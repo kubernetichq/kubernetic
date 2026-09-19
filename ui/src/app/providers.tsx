@@ -4,6 +4,7 @@ import { setFakeUser } from "@/api/fake/server"
 import type { User } from "@/api/types"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { ThemeProvider } from "./theme"
 
 export function makeQueryClient() {
   return new QueryClient({
@@ -15,18 +16,21 @@ export function makeQueryClient() {
 
 /**
  * App-wide providers. The query cache is per user: remount with `key={user.username}`
- * when the signed-in user changes so nothing leaks between sessions.
+ * when the signed-in user changes so nothing leaks between sessions. `theme` pins a
+ * Theme CR by name (stories); otherwise the user's pick or the default applies.
  */
-export function AppProviders({ user, children }: { user: User; children: ReactNode }) {
+export function AppProviders({ user, theme, children }: { user: User; theme?: string; children: ReactNode }) {
   // The fake backend authenticates by module state; a real one reads the session cookie.
   setFakeUser(user)
   const [client] = useState(makeQueryClient)
   return (
     <QueryClientProvider client={client}>
-      <TooltipProvider delayDuration={300}>
-        {children}
-        <Toaster position="bottom-right" richColors />
-      </TooltipProvider>
+      <ThemeProvider name={theme}>
+        <TooltipProvider delayDuration={300}>
+          {children}
+          <Toaster position="bottom-right" richColors />
+        </TooltipProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   )
 }

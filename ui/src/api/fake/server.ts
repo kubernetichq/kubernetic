@@ -4,10 +4,11 @@
 // pods and syncing Argo CD applications visibly change the fleet.
 
 import { parseAllDocuments } from "yaml"
-import { HUB_CLUSTER, type AccessPolicy } from "../idp"
+import { HUB_CLUSTER, IDP_GROUP, type AccessPolicy } from "../idp"
 import { ApiError, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type ObjectRef, type ResourceType, type User } from "../types"
 import { can, effectiveAccess, glob, type EffectiveAccess } from "@/lib/access"
 import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
+import { validateTheme } from "@/lib/theme"
 import { fakeLogs } from "./logs"
 import {
   makeEvent,
@@ -404,6 +405,10 @@ function validate(t: ResourceType, obj: K8sObject) {
     if (!obj.spec?.template?.spec?.containers?.length) {
       throw new ApiError(422, "Invalid", `${t.kind} "${name}" is invalid: spec.template.spec.containers: Required value`)
     }
+  }
+  if (t.group === IDP_GROUP && obj.kind === "Theme") {
+    const errs = validateTheme(obj.spec)
+    if (errs.length) throw new ApiError(422, "Invalid", `Theme "${name}" is invalid: ${errs.join(", ")}`)
   }
 }
 

@@ -1,9 +1,23 @@
-import { Check, ChevronsUpDown, Moon, Sun, UserRound } from "lucide-react"
+import { Check, ChevronsUpDown, Moon, Palette, Sun, UserRound } from "lucide-react"
 import { useEffect, useState } from "react"
 import { useWhoami } from "@/api/hooks"
 import { useSession } from "@/app/session"
+import { useThemeState } from "@/app/theme"
+import { ThemeSwatch } from "@/components/atoms/ThemeSwatch"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { SidebarMenuButton } from "@/components/ui/sidebar"
 
 const initials = (name: string) => name.split(" ").map((p) => p[0]).join("").slice(0, 2)
@@ -21,6 +35,7 @@ export function UserMenu() {
   const me = useWhoami().data
   const { personas, switchUser } = useSession()
   const [dark, setDark] = useTheme()
+  const { themes, active, select } = useThemeState()
   const user = me?.user
   return (
     <DropdownMenu>
@@ -61,6 +76,25 @@ export function UserMenu() {
           </>
         )}
         <DropdownMenuSeparator />
+        {themes.length > 0 && (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <Palette /> Theme
+              <span className="ml-auto text-xs text-muted-foreground">{active?.spec.displayName}</span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="w-56">
+              <DropdownMenuRadioGroup value={active?.metadata.name} onValueChange={select}>
+                {themes.map((t) => (
+                  <DropdownMenuRadioItem key={t.metadata.name} value={t.metadata.name} onSelect={(e) => e.preventDefault()}>
+                    <ThemeSwatch spec={t.spec} />
+                    <span className="truncate">{t.spec.displayName}</span>
+                    {t.spec.default && <span className="ml-auto text-xs text-muted-foreground">default</span>}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        )}
         <DropdownMenuItem onSelect={() => setDark(!dark)}>
           {dark ? <Sun /> : <Moon />} {dark ? "Light" : "Dark"} theme
         </DropdownMenuItem>

@@ -107,4 +107,12 @@ export const IDP_CRDS = [
     categories: ["idp"],
     shortNames: ["ap"],
   }),
+  crd("idp.kubernetic.io", "v1alpha1", "Theme", "themes", "Cluster", {
+    categories: ["idp"],
+    columns: [
+      { name: "Display Name", type: "string", jsonPath: ".spec.displayName" },
+      { name: "Preset", type: "string", jsonPath: ".spec.preset" },
+      { name: "Default", type: "boolean", jsonPath: ".spec.default" },
+    ],
+  }),
 ]

@@ -6,6 +6,7 @@
 //   ResourceView   how a resource type is listed and which actions it offers
 //   ResourceForm   a creation form that renders one or more manifests
 //   AccessPolicy   who may do what, on which clusters, and which pages they see
+//   Theme          the IDP's color scheme: a built-in preset and/or custom colors
 //
 // Everything the UI shows is driven by these objects; nothing is hard-coded
 // per resource type.
@@ -325,3 +326,32 @@ export interface ClusterStatus {
 }
 
 export type Cluster = Typed<ClusterSpec, ClusterStatus>
+
+// ---------------------------------------------------------------- Theme
+
+/** Built-in palettes a Theme can start from (see `lib/theme.ts`). */
+export const THEME_PRESETS = ["neutral", "indigo", "blue", "violet", "teal", "green", "orange", "rose"] as const
+export type ThemePreset = (typeof THEME_PRESETS)[number]
+
+/** Any CSS color: `#4f46e5`, `rgb(…)`, `oklch(0.51 0.26 277)`, `hsl(…)`. */
+export interface ThemeColors {
+  /** Main action color: primary buttons, active navigation, focus rings. */
+  primary?: string
+  /** Text on `primary`. Omitted: black or white, whichever reads better. */
+  primaryForeground?: string
+}
+
+export interface ThemeSpec {
+  displayName: string
+  description?: string
+  /** Palette to start from; `light`/`dark` override it. Omitted: `indigo`. */
+  preset?: ThemePreset
+  light?: ThemeColors
+  dark?: ThemeColors
+  /** Corner radius, a CSS length (e.g. `0.5rem`). */
+  radius?: string
+  /** The theme users get until they pick another. At most one Theme should set it. */
+  default?: boolean
+}
+
+export type Theme = Typed<ThemeSpec>

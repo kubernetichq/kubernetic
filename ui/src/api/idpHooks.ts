@@ -4,7 +4,7 @@
 import { useMemo } from "react"
 import { canSeePage } from "@/lib/access"
 import { useAccess, useResource, useResourceList } from "./hooks"
-import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, type Cluster, type Page, type ResourceForm, type ResourceView } from "./idp"
+import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, type Cluster, type Page, type ResourceForm, type ResourceView, type Theme } from "./idp"
 import type { ClusterObject } from "./types"
 
 const idp = (resource: string) => ({ cluster: HUB_CLUSTER, group: IDP_GROUP, version: IDP_VERSION, resource })
@@ -15,6 +15,7 @@ export const IDP_TYPES = {
   resourceViews: idp("resourceviews"),
   resourceForms: idp("resourceforms"),
   accessPolicies: idp("accesspolicies"),
+  themes: idp("themes"),
 }
 
 export function useClusters() {
@@ -68,4 +69,9 @@ export function useResourceForm(name: string | undefined) {
 export function useFormForType(group: string, resource: string): ResourceForm | undefined {
   const { forms } = useResourceForms()
   return forms.find((f) => f.spec.target?.group === group && f.spec.target?.resource === resource)
+}
+
+export function useThemes() {
+  const q = useResourceList(IDP_TYPES.themes, { watch: false })
+  return { ...q, themes: (q.data?.items ?? []) as ClusterObject<Theme>[] }
 }

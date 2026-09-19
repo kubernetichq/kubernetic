@@ -3,8 +3,13 @@ import { useEffect } from "react"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import "../src/index.css"
 import { configureFakeBackend, type FakeBackendConfig } from "../src/api/fake/server"
+import { parseAllDocuments } from "yaml"
+import themesYaml from "../src/api/fake/seed/idp/themes.yaml?raw"
 import { PERSONAS } from "../src/api/fake/seed/users"
+import type { Theme } from "../src/api/idp"
 import { AppProviders } from "../src/app/providers"
+
+const SEED_THEMES = parseAllDocuments(themesYaml).map((d) => d.toJS() as Theme)
 
 /** Runs each story against the fake backend, as the persona picked in the toolbar. */
 const withProviders: Decorator = (Story, ctx) => {
@@ -13,13 +18,15 @@ const withProviders: Decorator = (Story, ctx) => {
   const username = (ctx.parameters.persona as string | undefined) ?? (ctx.globals.persona as string) ?? "alex"
   const user = PERSONAS.find((p) => p.username === username) ?? PERSONAS[0]
   const theme = ctx.globals.theme === "dark" ? "dark" : "light"
+  // A Theme CR to pin; unset follows the default Theme (or the user's pick).
+  const idpTheme = (ctx.parameters.idpTheme as string | undefined) ?? ((ctx.globals.idpTheme as string) || undefined)
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark")
   }, [theme])
   // Full-app stories bring their own providers (and persona switcher).
   if (ctx.parameters.providers === false) return <Story />
   return (
-    <AppProviders key={`${user.username}-${ctx.id}`} user={user}>
+    <AppProviders key={`${user.username}-${ctx.id}-${idpTheme}`} user={user} theme={idpTheme}>
       <Story />
     </AppProviders>
   )
@@ -69,8 +76,17 @@ const preview: Preview = {
         dynamicTitle: true,
       },
     },
+    idpTheme: {
+      description: "Theme CR (idp.kubernetic.io) to apply",
+      toolbar: {
+        title: "Palette",
+        icon: "paintbrush",
+        items: [{ value: "", title: "Default Theme" }, ...SEED_THEMES.map((t) => ({ value: t.metadata.name, title: t.spec.displayName }))],
+        dynamicTitle: true,
+      },
+    },
   },
-  initialGlobals: { persona: "alex", theme: "light" },
+  initialGlobals: { persona: "alex", theme: "light", idpTheme: "" },
 }
 
 export default preview

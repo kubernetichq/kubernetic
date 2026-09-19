@@ -1,0 +1,61 @@
+# Themes set the IDP's colors. Users pick one from their menu; the Theme with
+# `default: true` applies until they do. Start from a built-in `preset`
+# (neutral, indigo, blue, violet, teal, green, orange, rose) and override any
+# color per mode with a CSS color.
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Theme
+metadata:
+  name: kubernetic
+spec:
+  displayName: Kubernetic
+  description: The default indigo palette.
+  preset: indigo
+  default: true
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Theme
+metadata:
+  name: ocean
+spec:
+  displayName: Ocean
+  preset: blue
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Theme
+metadata:
+  name: forest
+spec:
+  displayName: Forest
+  preset: green
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Theme
+metadata:
+  name: sunset
+spec:
+  displayName: Sunset
+  preset: orange
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Theme
+metadata:
+  name: monochrome
+spec:
+  displayName: Monochrome
+  description: shadcn's neutral palette — black actions in light mode, white in dark.
+  preset: neutral
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Theme
+metadata:
+  name: acme
+spec:
+  displayName: Acme brand
+  description: Custom brand colors on top of the violet preset.
+  preset: violet
+  light:
+    primary: "#c2185b"
+  dark:
+    primary: "#f06292"
+    primaryForeground: "#1a1a1a"
+  radius: 0.375rem
