@@ -106,8 +106,12 @@ export interface TableWidget extends WidgetBase {
   columns: Column[]
   /** Names of actions from the type's ResourceView to offer per row. */
   actions?: string[]
-  /** Row selection is published as `widgets.<id>.selectedRow`. */
-  selectable?: boolean
+  /**
+   * What clicking a row (outside its links and buttons) does. `select`
+   * publishes it as `widgets.<id>.selectedRow` for other widgets to bind to;
+   * `details` slides the object's detail page in from the right. Unset: nothing.
+   */
+  rowClick?: "select" | "details"
   /** IDs of selectable stats and charts whose active filter also applies to this table. */
   filterBy?: string[]
   pageSize?: number

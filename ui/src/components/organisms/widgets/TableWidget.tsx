@@ -1,4 +1,7 @@
+import { useState } from "react"
 import type { TableWidget as TableWidgetSpec } from "@/api/idp"
+import type { ClusterObject } from "@/api/types"
+import { ResourceDetailSheet } from "../ResourceDetailSheet"
 import { ResourceTable, rowKey } from "../ResourceTable"
 import { FilterChips } from "./FilterChips"
 import { useActiveFilters, useBound, usePageState } from "./pageState"
@@ -8,7 +11,10 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   const { value: query, missing } = useBound(widget.query)
   const { widgets, setWidget } = usePageState()
   const filters = useActiveFilters(widget.filterBy)
-  const selected = widgets[widget.id]?.selectedRow
+  // `details` keeps the opened row local: it is not published for other widgets.
+  const [opened, setOpened] = useState<ClusterObject>()
+  const selected = widget.rowClick === "details" ? opened : widgets[widget.id]?.selectedRow
+  const onSelect = widget.rowClick === "details" ? setOpened : (row: ClusterObject | undefined) => setWidget(widget.id, { selectedRow: row })
   return (
     <WidgetFrame title={widget.title} description={widget.description} actions={filters.active.length ? <FilterChips active={filters.active} onClear={filters.clear} /> : undefined}>
       {missing.length ? (
@@ -22,10 +28,16 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
           allowDelete={false}
           pageSize={widget.pageSize ?? 10}
           search={widget.search}
-          selectable={widget.selectable}
+          selectable={!!widget.rowClick}
           selectedKey={selected ? rowKey(selected) : undefined}
-          onSelect={(row) => setWidget(widget.id, { selectedRow: row })}
+          onSelect={onSelect}
           emptyText={filters.active.length ? "Nothing matches the active filters" : undefined}
+        />
+      )}
+      {widget.rowClick === "details" && (
+        <ResourceDetailSheet
+          objRef={opened && { cluster: opened.$cluster, group: query.group, version: query.version, resource: query.resource, namespace: opened.metadata.namespace, name: opened.metadata.name }}
+          onClose={() => setOpened(undefined)}
         />
       )}
     </WidgetFrame>

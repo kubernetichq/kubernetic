@@ -67,6 +67,7 @@ spec:
       description: Every pod in the fleet that is not Running or Completed.
       colSpan: 8
       pageSize: 8
+      rowClick: details
       query:
         cluster: "*"
         group: ""
@@ -170,7 +171,7 @@ spec:
       description: Select a deployment to see its pods.
       filterBy: [available, unavailable]
       colSpan: 12
-      selectable: true
+      rowClick: select
       search: true
       pageSize: 8
       actions: [scale, restart]
@@ -220,6 +221,7 @@ spec:
       title: StatefulSets
       colSpan: 12
       pageSize: 6
+      rowClick: details
       actions: [scale, restart]
       query: { cluster: "{{widgets.cluster.value}}", namespace: "{{widgets.namespace.value ?? ''}}", group: apps, version: v1, resource: statefulsets }
       columns:
@@ -344,7 +346,7 @@ spec:
       type: table
       title: Applications
       colSpan: 8
-      selectable: true
+      rowClick: select
       search: true
       pageSize: 12
       actions: [sync, refresh]
@@ -429,7 +431,7 @@ spec:
       type: table
       title: Deployments
       colSpan: 12
-      selectable: true
+      rowClick: select
       actions: [scale, restart]
       query: { cluster: "{{widgets.cluster.value}}", namespace: payments, group: apps, version: v1, resource: deployments }
       columns:
@@ -707,7 +709,7 @@ spec:
       type: table
       title: Access policies
       colSpan: 12
-      selectable: true
+      rowClick: details
       query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: accesspolicies }
       columns:
         - { header: Policy, path: metadata.name, format: link, link: $detail }

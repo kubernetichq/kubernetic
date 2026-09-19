@@ -169,7 +169,8 @@ function extensionTabs(obj: ClusterObject, isIdp: boolean): { id: string; label:
 }
 
 /** Everything about one object, in any cluster: overview, YAML, events, logs, related objects. */
-export function ResourceDetail({ objRef }: { objRef: ObjectRef }) {
+/** `onDeleted` replaces the default of navigating back to the list, e.g. to close a sheet. */
+export function ResourceDetail({ objRef, onDeleted }: { objRef: ObjectRef; onDeleted?: () => void }) {
   const navigate = useNavigate()
   const q = useResource(objRef)
   const discovery = useDiscovery(objRef.cluster)
@@ -228,7 +229,7 @@ export function ResourceDetail({ objRef }: { objRef: ObjectRef }) {
             target={{ ...objRef, namespaced: type?.namespaced ?? !!objRef.namespace }}
             obj={obj}
             actions={view?.spec.actions}
-            onDeleted={() => navigate(paths.list(objRef, objRef.namespace))}
+            onDeleted={onDeleted ?? (() => navigate(paths.list(objRef, objRef.namespace)))}
           />
         </div>
       </header>
