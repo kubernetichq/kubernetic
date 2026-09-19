@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { useState } from "react"
 import { BarList } from "./BarList"
 import { StackedBar } from "./StackedBar"
 
@@ -33,3 +34,30 @@ export const StackedOverflowFoldsToOther: Story = {
   render: () => <StackedBar data={"abcdefghijk".split("").map((c, i) => ({ label: `reason-${c}`, value: 12 - i }))} />,
 }
 export const Empty: Story = { render: () => <StackedBar data={[]} /> }
+
+const health = [
+  { label: "Healthy", value: 14, intent: "good" as const },
+  { label: "Degraded", value: 2, intent: "critical" as const },
+  { label: "Progressing", value: 2, intent: "warning" as const },
+  { label: "Unknown", value: 2, intent: "warning" as const },
+]
+
+/** Click a segment or legend entry to select it; the rest are muted. Click again to clear. */
+export const StackedSelectable: Story = {
+  render: () => {
+    const [selected, setSelected] = useState<string>()
+    return (
+      <div className="flex flex-col gap-3">
+        <StackedBar colorMode="intent" data={health} selected={selected} onSelect={setSelected} />
+        <p className="text-xs text-muted-foreground">Selected: {selected ?? "none"}</p>
+      </div>
+    )
+  },
+}
+export const StackedWithSelection: Story = { render: () => <StackedBar colorMode="intent" data={health} selected="Degraded" onSelect={() => {}} /> }
+export const BarListSelectable: Story = {
+  render: () => {
+    const [selected, setSelected] = useState<string | undefined>("prod-eu-west-1")
+    return <BarList data={[{ label: "prod-eu-west-1", value: 6 }, { label: "prod-us-east-1", value: 5 }, { label: "staging-eu-west-1", value: 3 }]} selected={selected} onSelect={setSelected} />
+  },
+}

@@ -1,3 +1,4 @@
+import type React from "react"
 import type { Intent } from "@/api/idp"
 
 export interface ChartDatum {
@@ -32,4 +33,13 @@ export function colorize(data: ChartDatum[], mode: ColorMode): (ChartDatum & { c
   const colored = head.map((d, i) => ({ ...d, color: `var(--viz-${i + 1})` }))
   if (tail.length) colored.push({ label: `Other (${tail.length})`, value: tail.reduce((n, d) => n + d.value, 0), color: "var(--status-neutral)" })
   return colored
+}
+
+/** Groups that can't be selected because they don't correspond to a single value. */
+export const isFolded = (label: string) => label.startsWith("Other (")
+
+/** Mutes everything but the selection, so the chosen group reads as the active filter. */
+export function selectionStyle(label: string, selected: string | undefined): React.CSSProperties | undefined {
+  if (selected === undefined || label === selected) return undefined
+  return { filter: "saturate(0.1)", opacity: 0.35 }
 }

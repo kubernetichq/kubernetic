@@ -10,17 +10,19 @@ import { cn } from "@/lib/utils"
 import { matchesWhere } from "@/lib/where"
 import { CellValue, columnHref } from "../CellValue"
 import { rowKey } from "../ResourceTable"
-import { useBound } from "./pageState"
+import { FilterChips } from "./FilterChips"
+import { useActiveFilters, useBound } from "./pageState"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
 
 /** A card per object. `title`, `subtitle`, `status` and `icon` are paths into the object. */
 export function CardsWidget({ widget }: { widget: CardsWidgetSpec }) {
   const { value: query, missing } = useBound(widget.query)
   const list = useResourceList(missing.length ? null : query)
-  const items = (list.data?.items ?? []).filter((o) => matchesWhere(o, query.where))
+  const filters = useActiveFilters(widget.filterBy)
+  const items = (list.data?.items ?? []).filter((o) => matchesWhere(o, query.where) && matchesWhere(o, filters.where))
   const c = widget.card
   return (
-    <WidgetFrame title={widget.title} description={widget.description} bare={!widget.title}>
+    <WidgetFrame title={widget.title} description={widget.description} bare={!widget.title} actions={filters.active.length ? <FilterChips active={filters.active} onClear={filters.clear} /> : undefined}>
       {missing.length ? (
         <WaitingForInput missing={missing} />
       ) : list.isError ? (

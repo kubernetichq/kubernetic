@@ -30,3 +30,29 @@ export const Bindings: Story = {
     ],
   },
 }
+
+/**
+ * Clickable stats and charts publish filters; the table lists them in
+ * `filterBy`. Filters combine, show as chips on the table, and clear on a
+ * second click or from the chip.
+ */
+export const StatsAndChartFilterTable: Story = {
+  args: {
+    widgets: [
+      { id: "degraded", type: "stat", title: "Degraded", icon: "heart-crack", colSpan: 4, selectable: true, intentWhenNonZero: "critical", query: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications" }, where: [{ path: "status.health.status", op: "eq", value: "Degraded" }] },
+      { id: "out-of-sync", type: "stat", title: "Out of sync", icon: "git-compare", colSpan: 4, selectable: true, intentWhenNonZero: "warning", query: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications" }, where: [{ path: "status.sync.status", op: "eq", value: "OutOfSync" }] },
+      { id: "total", type: "stat", title: "Applications (no filter, not clickable)", icon: "git-branch", colSpan: 4, selectable: true, query: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications" } },
+      { id: "health", type: "chart", title: "Health", colSpan: 12, chart: "stacked", selectable: true, groupBy: "status.health.status", query: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications" } },
+      {
+        id: "apps",
+        type: "table",
+        title: "Applications",
+        colSpan: 12,
+        pageSize: 8,
+        filterBy: ["degraded", "out-of-sync", "health"],
+        query: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications" },
+        columns: [{ header: "Application", path: "metadata.name" }, { header: "Sync", path: "status.sync.status", format: "status" }, { header: "Health", path: "status.health.status", format: "status" }],
+      },
+    ],
+  },
+}

@@ -1,3 +1,4 @@
+import { X } from "lucide-react"
 import { useMemo } from "react"
 import { useResourceList } from "@/api/hooks"
 import type { ChartWidget as ChartWidgetSpec } from "@/api/idp"
@@ -9,12 +10,22 @@ import { StackedBar } from "@/components/molecules/StackedBar"
 import { getPath } from "@/lib/path"
 import { intentOf } from "@/lib/status"
 import { matchesWhere } from "@/lib/where"
-import { useBound } from "./pageState"
+import { useBound, usePageState } from "./pageState"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
 
-/** Counts objects per value of `groupBy`. Status-like groups are colored by intent. */
+/**
+ * Counts objects per value of `groupBy`. Status-like groups are colored by
+ * intent. When `selectable`, the clicked group is published as
+ * `widgets.<id>.value` so tables can filter on it.
+ */
 export function ChartWidget({ widget }: { widget: ChartWidgetSpec }) {
   const { value: query, missing } = useBound(widget.query)
+  const { widgets, setWidget } = usePageState()
+  const selected = widget.selectable ? (widgets[widget.id]?.value as string | undefined) || undefined : undefined
+  const onSelect = widget.selectable
+    ? (label: string | undefined) =>
+        setWidget(widget.id, { value: label, filter: label ? { label, where: [{ path: widget.groupBy, op: "eq", value: label }] } : undefined })
+    : undefined
   const list = useResourceList(missing.length ? null : query)
   const data = useMemo<ChartDatum[]>(() => {
     const counts = new Map<string, number>()
@@ -28,7 +39,22 @@ export function ChartWidget({ widget }: { widget: ChartWidgetSpec }) {
   }, [list.data, widget.groupBy, widget.intents, query.where])
   const byIntent = data.length > 0 && data.filter((d) => d.intent !== "neutral").length >= Math.ceil(data.length / 2)
   return (
-    <WidgetFrame title={widget.title} description={widget.description}>
+    <WidgetFrame
+      title={widget.title}
+      description={widget.description}
+      actions={
+        selected && (
+          <button
+            type="button"
+            onClick={() => onSelect?.(undefined)}
+            className="flex items-center gap-1 rounded-full border bg-muted px-2 py-0.5 text-[11px] font-medium hover:bg-accent"
+            aria-label={`Clear filter ${selected}`}
+          >
+            {selected} <X className="size-3" />
+          </button>
+        )
+      }
+    >
       {missing.length ? (
         <WaitingForInput missing={missing} />
       ) : list.isPending ? (
@@ -40,7 +66,11 @@ export function ChartWidget({ widget }: { widget: ChartWidgetSpec }) {
       ) : (
         <div className="flex flex-col gap-3">
           <PartialErrorBanner errors={list.data.errors} />
-          {widget.chart === "stacked" ? <StackedBar data={data} colorMode={byIntent ? "intent" : "category"} /> : <BarList data={data} colorMode={byIntent ? "intent" : "single"} />}
+          {widget.chart === "stacked" ? (
+            <StackedBar data={data} colorMode={byIntent ? "intent" : "category"} selected={selected} onSelect={onSelect} />
+          ) : (
+            <BarList data={data} colorMode={byIntent ? "intent" : "single"} selected={selected} onSelect={onSelect} />
+          )}
         </div>
       )}
     </WidgetFrame>

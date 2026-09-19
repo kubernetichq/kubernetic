@@ -8,6 +8,7 @@ function asList(v: Where["value"]): string[] {
 export function matchesWhere(obj: unknown, where: Where[] | undefined): boolean {
   if (!where?.length) return true
   return where.every((w) => {
+    if (w.optional && (w.value === undefined || w.value === "" || (Array.isArray(w.value) && !w.value.length))) return true
     const v = getPath(obj, w.path)
     const s = v == null ? undefined : String(v)
     switch (w.op) {

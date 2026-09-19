@@ -41,6 +41,32 @@ function ActionsPicker({ widget, onChange }: { widget: Extract<Widget, { type: "
   )
 }
 
+/** Which clickable stats/charts on the page narrow this widget. */
+function FilterByPicker({ widget, page, onChange }: { widget: Extract<Widget, { type: "table" | "cards" }>; page: PageSpec; onChange: (w: Widget) => void }) {
+  const sources = page.widgets.filter((w) => (w.type === "stat" && w.selectable && w.where?.length) || (w.type === "chart" && w.selectable))
+  if (!sources.length) return <p className="text-[11px] text-muted-foreground">No clickable stats or charts on this page yet. Turn on “Click to filter” on one.</p>
+  const selected = new Set(widget.filterBy ?? [])
+  return (
+    <div className="flex flex-col gap-1.5">
+      {sources.map((w) => (
+        <label key={w.id} className="flex items-center gap-2 text-xs">
+          <Checkbox
+            checked={selected.has(w.id)}
+            onCheckedChange={(c) => {
+              const next = new Set(selected)
+              if (c) next.add(w.id)
+              else next.delete(w.id)
+              onChange({ ...widget, filterBy: next.size ? [...next] : undefined })
+            }}
+          />
+          {w.title ?? w.id} <span className="font-mono text-[10px] text-muted-foreground">{w.type}</span>
+        </label>
+      ))}
+      <p className="text-[11px] text-muted-foreground">Their filters must use paths that exist on {widget.query.resource}.</p>
+    </div>
+  )
+}
+
 /** Edits the selected widget. Every change is a change to the Page CR's spec. */
 export function WidgetInspector({ widget, page, onChange }: { widget: Widget; page: PageSpec; onChange: (w: Widget) => void }) {
   const { forms } = useResourceForms()
@@ -78,6 +104,9 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
           <SwitchField label="Show total (x / y)" checked={widget.showTotal} onChange={(showTotal) => set({ showTotal })} />
           <SelectField label="Icon" value={widget.icon ?? ""} options={[{ value: "", label: "None" }, ...ICON_NAMES.map((n) => ({ value: n, label: n }))]} onChange={(icon) => set({ icon: icon || undefined })} />
           <SelectField label="Intent when non-zero" value={widget.intentWhenNonZero ?? "neutral"} options={INTENTS.map((i) => ({ value: i, label: i }))} onChange={(v) => set({ intentWhenNonZero: v === "neutral" ? undefined : (v as Intent) })} />
+          <SwitchField label="Click to filter tables" checked={widget.selectable} onChange={(selectable) => set({ selectable })} />
+          {widget.selectable && !widget.where?.length && <p className="text-[11px] text-status-critical">Add a condition above: a stat filters by its “where”.</p>}
+          {widget.selectable && !!widget.where?.length && <p className="text-[11px] text-muted-foreground">Tables that list “{widget.id}” in Filtered by show only these objects while it's selected.</p>}
         </Section>
       )}
 
@@ -93,6 +122,9 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
             <Field label="Row actions (from the ResourceView)">
               <ActionsPicker widget={widget} onChange={onChange} />
             </Field>
+            <Field label="Filtered by (click-to-filter stats and charts)">
+              <FilterByPicker widget={widget} page={page} onChange={onChange} />
+            </Field>
           </Section>
         </>
       )}
@@ -101,6 +133,13 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
         <Section title="Chart">
           <SelectField label="Kind" value={widget.chart} options={[{ value: "bar", label: "Bars" }, { value: "stacked", label: "Stacked bar" }]} onChange={(chart) => set({ chart: chart as "bar" | "stacked" })} />
           <TextField label="Group by (path)" value={widget.groupBy} onChange={(groupBy) => set({ groupBy })} mono hint="e.g. $status, $cluster, spec.storageClassName" />
+          <SwitchField label="Click to filter tables" checked={widget.selectable} onChange={(selectable) => set({ selectable })} />
+          {widget.selectable && (
+            <p className="text-[11px] text-muted-foreground">
+              Tables that list “{widget.id}” in Filtered by show only objects whose <code className="font-mono">{widget.groupBy}</code> matches the clicked group.
+              The value is also available as <code className="font-mono">{`{{widgets.${widget.id}.value}}`}</code>.
+            </p>
+          )}
         </Section>
       )}
 
@@ -110,6 +149,9 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
             <TextField key={k} label={`${k[0].toUpperCase()}${k.slice(1)} (path)`} value={widget.card[k]} onChange={(v) => set({ card: { ...widget.card, [k]: v || undefined } as typeof widget.card })} mono />
           ))}
           <TextField label="Link" value={widget.card.link} onChange={(v) => set({ card: { ...widget.card, link: v || undefined } })} mono hint="$detail, or a URL template like /explore/{{metadata.name}}" />
+          <Field label="Filtered by">
+            <FilterByPicker widget={widget} page={page} onChange={onChange} />
+          </Field>
         </Section>
       )}
 
