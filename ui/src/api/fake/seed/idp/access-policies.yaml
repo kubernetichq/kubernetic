@@ -1,0 +1,108 @@
+# AccessPolicies decide what each group can do in which clusters, and which
+# Pages they see. The backend enforces the rules on every request; the UI
+# evaluates the same rules to hide what a user cannot do.
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: AccessPolicy
+metadata:
+  name: platform-admins
+spec:
+  description: Full control of the fleet and of the IDP itself.
+  subjects:
+    - kind: Group
+      name: platform-admins
+  rules:
+    - clusters: ["*"]
+      apiGroups: ["*"]
+      resources: ["*"]
+      verbs: ["*"]
+  ui:
+    pages: ["*"]
+    studio: true
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: AccessPolicy
+metadata:
+  name: developers
+spec:
+  description: Baseline for every engineer. Read the fleet inventory and the delivery pipeline.
+  subjects:
+    - kind: Group
+      name: developers
+  rules:
+    - clusters: [mgmt-eu-west]
+      apiGroups: [idp.kubernetic.io]
+      resources: [clusters, pages, resourceviews, resourceforms]
+      verbs: [get, list]
+    - clusters: ["*"]
+      apiGroups: [""]
+      resources: [namespaces, nodes]
+      verbs: [get, list]
+    - clusters: [mgmt-eu-west]
+      namespaces: [argocd]
+      apiGroups: [argoproj.io]
+      resources: [applications, appprojects]
+      verbs: [get, list]
+  ui:
+    pages: [home, self-service, argocd]
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: AccessPolicy
+metadata:
+  name: team-payments
+spec:
+  description: The payments team owns the payments namespace. Full control outside production, read-only in production.
+  subjects:
+    - kind: Group
+      name: team-payments
+  rules:
+    - clusters: ["dev-*", "staging-*"]
+      namespaces: [payments, "payments-pr-*"]
+      apiGroups: ["", apps, batch, autoscaling, networking.k8s.io, cert-manager.io, monitoring.coreos.com]
+      resources: ["*"]
+      verbs: ["*"]
+    - clusters: ["prod-*"]
+      namespaces: [payments]
+      apiGroups: ["", apps, batch, autoscaling, networking.k8s.io, cert-manager.io, monitoring.coreos.com]
+      resources: ["*"]
+      verbs: [get, list, watch]
+    - clusters: [mgmt-eu-west]
+      namespaces: [argocd]
+      apiGroups: [argoproj.io]
+      resources: [applications]
+      verbs: [get, list, create, patch]
+  ui:
+    pages: [payments, workloads, events]
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: AccessPolicy
+metadata:
+  name: sre-oncall
+spec:
+  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync).
+  subjects:
+    - kind: Group
+      name: sre-oncall
+  rules:
+    - clusters: ["*"]
+      apiGroups: ["*"]
+      resources: ["*"]
+      verbs: [get, list, watch]
+    - clusters: ["*"]
+      apiGroups: [apps]
+      resources: [deployments, statefulsets]
+      verbs: [patch]
+    - clusters: ["*"]
+      apiGroups: [""]
+      resources: [pods]
+      verbs: [delete]
+    - clusters: ["*"]
+      apiGroups: [""]
+      resources: [nodes]
+      verbs: [patch]
+    - clusters: [mgmt-eu-west]
+      namespaces: [argocd]
+      apiGroups: [argoproj.io]
+      resources: [applications]
+      verbs: [patch]
+  ui:
+    pages: [home, workloads, events, nodes, storage, certificates, argocd, payments, access]

@@ -1,0 +1,28 @@
+import type { Where } from "@/api/idp"
+import { getPath } from "./path"
+
+function asList(v: Where["value"]): string[] {
+  return v === undefined ? [] : Array.isArray(v) ? v : String(v).split(",").map((s) => s.trim())
+}
+
+export function matchesWhere(obj: unknown, where: Where[] | undefined): boolean {
+  if (!where?.length) return true
+  return where.every((w) => {
+    const v = getPath(obj, w.path)
+    const s = v == null ? undefined : String(v)
+    switch (w.op) {
+      case "eq":
+        return s === String(w.value)
+      case "neq":
+        return s !== String(w.value)
+      case "in":
+        return s !== undefined && asList(w.value).includes(s)
+      case "notin":
+        return s === undefined || !asList(w.value).includes(s)
+      case "exists":
+        return v !== undefined && v !== null
+      case "missing":
+        return v === undefined || v === null
+    }
+  })
+}

@@ -1,0 +1,118 @@
+import type { K8sObject, ObjectRef, ResourceType, TypeRef } from "@/api/types"
+
+export function apiVersionOf(group: string, version: string): string {
+  return group ? `${group}/${version}` : version
+}
+
+export function parseApiVersion(apiVersion: string): { group: string; version: string } {
+  const i = apiVersion.lastIndexOf("/")
+  return i < 0 ? { group: "", version: apiVersion } : { group: apiVersion.slice(0, i), version: apiVersion.slice(i + 1) }
+}
+
+export function typeKey(t: { group: string; resource: string }): string {
+  return t.group ? `${t.resource}.${t.group}` : t.resource
+}
+
+export function refOf(type: TypeRef, obj: K8sObject & { $cluster?: string }): ObjectRef {
+  return {
+    cluster: obj.$cluster ?? type.cluster,
+    group: type.group,
+    version: type.version,
+    resource: type.resource,
+    namespace: obj.metadata.namespace,
+    name: obj.metadata.name,
+  }
+}
+
+/** Resolves the resource type of an object from a discovery list. */
+export function typeOfObject(types: ResourceType[] | undefined, obj: K8sObject): ResourceType | undefined {
+  const { group } = parseApiVersion(obj.apiVersion)
+  return types?.find((t) => t.group === group && t.kind === obj.kind)
+}
+
+function condition(obj: K8sObject, type: string): { status?: string; reason?: string } | undefined {
+  return obj.status?.conditions?.find((c: { type: string }) => c.type === type)
+}
+
+/**
+ * The one-word status kubectl would print. Known kinds get kubectl's logic;
+ * custom resources fall back to common conventions (phase, health, Ready).
+ */
+export function displayStatus(obj: K8sObject | undefined): string | undefined {
+  if (!obj?.kind) return undefined
+  if (obj.metadata?.deletionTimestamp) return "Terminating"
+  switch (obj.kind) {
+    case "Pod": {
+      const waiting = obj.status?.containerStatuses?.find((c: { state?: { waiting?: unknown } }) => c.state?.waiting)
+      if (waiting?.state?.waiting?.reason) return waiting.state.waiting.reason
+      const terminated = obj.status?.containerStatuses?.find((c: { state?: { terminated?: unknown } }) => c.state?.terminated)
+      if (terminated?.state?.terminated?.reason) return terminated.state.terminated.reason
+      return obj.status?.phase
+    }
+    case "Node":
+      return condition(obj, "Ready")?.status === "True" ? "Ready" : "NotReady"
+    case "Deployment":
+    case "StatefulSet": {
+      const want = obj.spec?.replicas ?? 1
+      const ready = obj.status?.readyReplicas ?? 0
+      if (want === 0) return "ScaledDown"
+      if (ready >= want) return "Available"
+      return ready === 0 ? "Unavailable" : "Progressing"
+    }
+    case "DaemonSet":
+      return (obj.status?.numberReady ?? 0) >= (obj.status?.desiredNumberScheduled ?? 0) ? "Available" : "Progressing"
+    case "ReplicaSet":
+      return (obj.spec?.replicas ?? 0) === 0 ? "ScaledDown" : (obj.status?.readyReplicas ?? 0) >= obj.spec.replicas ? "Available" : "Progressing"
+    case "Namespace":
+    case "PersistentVolumeClaim":
+    case "PersistentVolume":
+      return obj.status?.phase
+    case "Service":
+      return obj.spec?.type
+    case "Event":
+      return obj.type
+    case "Application":
+      return obj.status?.health?.status
+    case "Cluster":
+      return obj.status?.phase
+  }
+  if (typeof obj.status?.phase === "string") return obj.status.phase
+  if (typeof obj.status?.health?.status === "string") return obj.status.health.status
+  const ready = condition(obj, "Ready")
+  if (ready) return ready.status === "True" ? "Ready" : (ready.reason ?? "NotReady")
+  return undefined
+}
+
+export function formatAge(timestamp: string | undefined, now = Date.now()): string {
+  if (!timestamp) return "—"
+  const s = Math.max(0, Math.floor((now - new Date(timestamp).getTime()) / 1000))
+  if (s < 60) return `${s}s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m}m`
+  const h = Math.floor(m / 60)
+  if (h < 24) return h < 10 && m % 60 ? `${h}h${m % 60}m` : `${h}h`
+  const d = Math.floor(h / 24)
+  return d < 365 ? `${d}d` : `${Math.floor(d / 365)}y`
+}
+
+export function matchesLabelSelector(labels: Record<string, string> | undefined, selector: string | undefined): boolean {
+  if (!selector) return true
+  return selector
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .every((term) => {
+      const neq = term.split("!=")
+      if (neq.length === 2) return labels?.[neq[0].trim()] !== neq[1].trim()
+      const eq = term.split("=")
+      // `key=` (an unresolved optional template) places no constraint.
+      if (eq.length === 2) return !eq[1].trim() || labels?.[eq[0].trim()] === eq[1].trim()
+      return labels?.[term] !== undefined
+    })
+}
+
+export function selectorToString(matchLabels: Record<string, string> | undefined): string {
+  return Object.entries(matchLabels ?? {})
+    .map(([k, v]) => `${k}=${v}`)
+    .join(",")
+}

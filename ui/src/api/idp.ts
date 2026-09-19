@@ -1,0 +1,298 @@
+// The IDP describes itself with Kubernetes custom resources in the
+// `idp.kubernetic.io` group, stored on the hub cluster:
+//
+//   Cluster        a connected cluster (the fleet)
+//   Page           a screen: navigation entry + a grid of widgets bound to queries
+//   ResourceView   how a resource type is listed and which actions it offers
+//   ResourceForm   a creation form that renders one or more manifests
+//   AccessPolicy   who may do what, on which clusters, and which pages they see
+//
+// Everything the UI shows is driven by these objects; nothing is hard-coded
+// per resource type.
+
+import type { K8sObject, Typed } from "./types"
+
+export const IDP_GROUP = "idp.kubernetic.io"
+export const IDP_VERSION = "v1alpha1"
+export const HUB_CLUSTER = "mgmt-eu-west"
+
+// ---------------------------------------------------------------- shared
+
+export type Intent = "good" | "warning" | "critical" | "info" | "neutral"
+
+export type ColumnFormat =
+  | "text"
+  | "mono"
+  | "status"
+  | "age"
+  | "number"
+  | "labels"
+  | "cluster"
+  | "link"
+  | "bytes"
+
+export interface Column {
+  header: string
+  /** Path into the object: `spec.replicas`, `status.conditions[type=Ready].status`, `$status`, `$cluster`. */
+  path?: string
+  /** Alternative to `path`: a string template, e.g. `{{status.readyReplicas ?? 0}}/{{spec.replicas}}`. */
+  template?: string
+  format?: ColumnFormat
+  /** For `link` format: a URL template, or `$detail` for the object's detail page. */
+  link?: string
+  /** Overrides the intent of `status`-formatted values. */
+  intents?: Record<string, Intent>
+  align?: "left" | "right"
+}
+
+export type WhereOp = "eq" | "neq" | "in" | "notin" | "exists" | "missing"
+
+export interface Where {
+  path: string
+  op: WhereOp
+  value?: string | string[]
+}
+
+/** A list query. `cluster` accepts a name, a glob (`prod-*`) or `*`; any field may be templated. */
+export interface Query {
+  cluster: string
+  group: string
+  version: string
+  resource: string
+  namespace?: string
+  labelSelector?: string
+  where?: Where[]
+}
+
+// ---------------------------------------------------------------- Page
+
+export type WidgetType =
+  | "stat"
+  | "table"
+  | "chart"
+  | "cards"
+  | "filter"
+  | "markdown"
+  | "form"
+  | "detail"
+
+interface WidgetBase {
+  id: string
+  type: WidgetType
+  title?: string
+  description?: string
+  /** Width on a 12-column grid. */
+  colSpan: number
+}
+
+export interface StatWidget extends WidgetBase {
+  type: "stat"
+  query: Query
+  /** Counted items; with `showTotal` the unfiltered count is shown as the denominator. */
+  where?: Where[]
+  showTotal?: boolean
+  icon?: string
+  /** Intent when the count is non-zero (e.g. `critical` for "failing pods"). */
+  intentWhenNonZero?: Intent
+}
+
+export interface TableWidget extends WidgetBase {
+  type: "table"
+  query: Query
+  columns: Column[]
+  /** Names of actions from the type's ResourceView to offer per row. */
+  actions?: string[]
+  /** Row selection is published as `widgets.<id>.selectedRow`. */
+  selectable?: boolean
+  pageSize?: number
+  search?: boolean
+}
+
+export interface ChartWidget extends WidgetBase {
+  type: "chart"
+  query: Query
+  groupBy: string
+  chart: "bar" | "stacked"
+  intents?: Record<string, Intent>
+}
+
+export interface CardsWidget extends WidgetBase {
+  type: "cards"
+  query: Query
+  card: {
+    title: string
+    subtitle?: string
+    status?: string
+    icon?: string
+    fields?: Column[]
+    /** URL template; `$detail` for the object's detail page. */
+    link?: string
+  }
+}
+
+export type FilterControl = "cluster" | "namespace" | "select" | "text"
+
+export interface FilterWidget extends WidgetBase {
+  type: "filter"
+  control: FilterControl
+  label: string
+  /** For `namespace`: the cluster to list namespaces from (templated). */
+  cluster?: string
+  options?: string[]
+  default?: string
+  /** Adds an "All" option whose value is `*` (cluster) or empty (namespace). */
+  allowAll?: boolean
+}
+
+export interface MarkdownWidget extends WidgetBase {
+  type: "markdown"
+  content: string
+}
+
+export interface FormWidget extends WidgetBase {
+  type: "form"
+  /** Name of a ResourceForm. */
+  form: string
+}
+
+export interface DetailWidget extends WidgetBase {
+  type: "detail"
+  /** A templated object; usually bound to another table's `selectedRow`. */
+  source: string
+  fields: Column[]
+  emptyText?: string
+}
+
+export type Widget =
+  | StatWidget
+  | TableWidget
+  | ChartWidget
+  | CardsWidget
+  | FilterWidget
+  | MarkdownWidget
+  | FormWidget
+  | DetailWidget
+
+export interface PageSpec {
+  title: string
+  description?: string
+  icon?: string
+  navigation?: { section: string; order: number; hidden?: boolean }
+  widgets: Widget[]
+}
+
+export type Page = Typed<PageSpec>
+
+// ---------------------------------------------------------------- ResourceView
+
+export interface FieldSpec {
+  name: string
+  label: string
+  type: "text" | "number" | "select" | "boolean" | "textarea" | "keyvalue" | "cluster" | "namespace"
+  required?: boolean
+  default?: unknown
+  placeholder?: string
+  help?: string
+  pattern?: string
+  patternMessage?: string
+  min?: number
+  max?: number
+  options?: string[]
+  /** For `namespace`: the name of the `cluster` field it depends on. */
+  clusterField?: string
+  section?: string
+}
+
+export interface ActionSpec {
+  name: string
+  label: string
+  icon?: string
+  destructive?: boolean
+  /** Confirmation prompt (templated against the object). */
+  confirm?: string
+  /** Inputs collected before running; available as `inputs.<name>`. */
+  inputs?: FieldSpec[]
+  /** A JSON merge patch template applied to the object. */
+  patch?: Record<string, unknown>
+  /** Only offered when the object matches. */
+  when?: Where[]
+}
+
+export interface ResourceViewSpec {
+  target: { group: string; resource: string }
+  icon?: string
+  columns: Column[]
+  /** Fields shown on the Overview tab of the detail page. */
+  summary?: Column[]
+  actions?: ActionSpec[]
+}
+
+export type ResourceView = Typed<ResourceViewSpec>
+
+// ---------------------------------------------------------------- ResourceForm
+
+export interface ResourceFormSpec {
+  title: string
+  description?: string
+  icon?: string
+  category?: string
+  /** Offer this form as the "Create" action on lists of this type. */
+  target?: { group: string; resource: string }
+  fields: FieldSpec[]
+  /** Target cluster (templated, usually `{{values.cluster}}`). */
+  cluster: string
+  /** Manifest templates, rendered against `values` and `user`. */
+  resources: K8sObject[]
+}
+
+export type ResourceForm = Typed<ResourceFormSpec>
+
+// ---------------------------------------------------------------- AccessPolicy
+
+export type Verb = "get" | "list" | "watch" | "create" | "update" | "patch" | "delete"
+
+export interface AccessRule {
+  clusters: string[]
+  /** Omitted: all namespaces and cluster-scoped resources. */
+  namespaces?: string[]
+  apiGroups: string[]
+  resources: string[]
+  verbs: (Verb | "*")[]
+}
+
+export interface AccessPolicySpec {
+  description?: string
+  subjects: { kind: "Group" | "User"; name: string }[]
+  rules: AccessRule[]
+  ui?: {
+    /** Page names (globs) this policy makes visible. */
+    pages?: string[]
+    /** Grants access to the Studio (editing Pages, Views, Forms). */
+    studio?: boolean
+  }
+}
+
+export type AccessPolicy = Typed<AccessPolicySpec>
+
+// ---------------------------------------------------------------- Cluster
+
+export type ClusterEnvironment = "production" | "staging" | "development" | "management"
+
+export interface ClusterSpec {
+  displayName: string
+  provider: "gke" | "eks" | "aks" | "kind" | "k3s"
+  region: string
+  environment: ClusterEnvironment
+  server: string
+}
+
+export interface ClusterStatus {
+  phase: "Ready" | "Degraded" | "Unreachable"
+  kubernetesVersion?: string
+  nodeCount?: number
+  podCount?: number
+  lastHeartbeat?: string
+  message?: string
+}
+
+export type Cluster = Typed<ClusterSpec, ClusterStatus>

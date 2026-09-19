@@ -1,0 +1,24 @@
+import type { K8sObject, ObjectRef, TypeRef } from "@/api/types"
+
+const e = encodeURIComponent
+
+/** The core API group has no name; it is spelled `core` in URLs. */
+export const groupToSegment = (group: string) => group || "core"
+export const segmentToGroup = (segment: string) => (segment === "core" ? "" : segment)
+
+/** Cluster-scoped objects have no namespace; it is spelled `_` in URLs. */
+export const CLUSTER_SCOPED = "_"
+
+export const paths = {
+  home: () => "/",
+  page: (name: string) => `/p/${e(name)}`,
+  list: (t: TypeRef, namespace?: string) =>
+    `/r/${e(t.cluster)}/${e(groupToSegment(t.group))}/${e(t.version)}/${e(t.resource)}${namespace ? `?namespace=${e(namespace)}` : ""}`,
+  object: (r: ObjectRef) =>
+    `/r/${e(r.cluster)}/${e(groupToSegment(r.group))}/${e(r.version)}/${e(r.resource)}/${e(r.namespace || CLUSTER_SCOPED)}/${e(r.name)}`,
+  objectOf: (t: TypeRef, obj: K8sObject & { $cluster?: string }) =>
+    paths.object({ ...t, cluster: obj.$cluster ?? t.cluster, namespace: obj.metadata.namespace, name: obj.metadata.name }),
+  create: (form: string) => `/create/${e(form)}`,
+  explore: (cluster: string) => `/explore/${e(cluster)}`,
+  studio: (page: string) => `/studio/${e(page)}`,
+}

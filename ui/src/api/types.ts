@@ -1,0 +1,117 @@
+// Kubernetes API shapes as the IDP backend exposes them. The backend is a thin,
+// multi-cluster proxy over the Kubernetes API: every object is a real
+// Kubernetes object, and every list may fan out across clusters.
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+export interface OwnerReference {
+  apiVersion: string
+  kind: string
+  name: string
+  uid: string
+  controller?: boolean
+}
+
+export interface ObjectMeta {
+  name: string
+  namespace?: string
+  uid?: string
+  resourceVersion?: string
+  generation?: number
+  creationTimestamp?: string
+  deletionTimestamp?: string
+  labels?: Record<string, string>
+  annotations?: Record<string, string>
+  ownerReferences?: OwnerReference[]
+  finalizers?: string[]
+}
+
+export interface K8sObject {
+  apiVersion: string
+  kind: string
+  metadata: ObjectMeta
+  spec?: any
+  status?: any
+  [key: string]: any
+}
+
+/** A custom resource with a typed spec and status. */
+export type Typed<Spec, Status = unknown> = {
+  apiVersion: string
+  kind: string
+  metadata: ObjectMeta
+  spec: Spec
+  status?: Status
+}
+
+/** An object returned by the IDP API, tagged with the cluster it lives in. */
+export type ClusterObject<T extends K8sObject = K8sObject> = T & { $cluster: string }
+
+export interface PrinterColumn {
+  name: string
+  type: string
+  jsonPath: string
+  priority?: number
+}
+
+/** A discovered API resource, as returned by `kubectl api-resources`. */
+export interface ResourceType {
+  group: string
+  version: string
+  resource: string
+  kind: string
+  namespaced: boolean
+  shortNames?: string[]
+  categories?: string[]
+  printerColumns?: PrinterColumn[]
+  /** Served by the Kubernetes core rather than by a CRD. */
+  builtin: boolean
+}
+
+/** Identifies a resource type in a cluster; `cluster` may be a glob or `*` for fan-out. */
+export interface TypeRef {
+  cluster: string
+  group: string
+  version: string
+  resource: string
+}
+
+export interface ListQuery extends TypeRef {
+  namespace?: string
+  labelSelector?: string
+}
+
+export interface ObjectRef extends TypeRef {
+  namespace?: string
+  name: string
+}
+
+export interface ClusterError {
+  cluster: string
+  status: number
+  message: string
+}
+
+export interface ListResult<T extends K8sObject = K8sObject> {
+  items: ClusterObject<T>[]
+  /** Clusters that failed during a fan-out list. The list is partial when non-empty. */
+  errors: ClusterError[]
+}
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly reason: string
+
+  constructor(status: number, reason: string, message: string) {
+    super(message)
+    this.status = status
+    this.reason = reason
+  }
+}
+
+export interface User {
+  username: string
+  displayName: string
+  email: string
+  groups: string[]
+}

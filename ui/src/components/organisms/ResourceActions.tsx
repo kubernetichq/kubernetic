@@ -1,0 +1,235 @@
+import { Ellipsis, Trash2 } from "lucide-react"
+import { useState, type ReactNode } from "react"
+import { toast } from "sonner"
+import { useAccess, useDeleteResource, usePatchResource, useWhoami } from "@/api/hooks"
+import type { ActionSpec, Verb } from "@/api/idp"
+import type { ClusterObject, TypeRef } from "@/api/types"
+import { DynamicIcon } from "@/components/atoms/DynamicIcon"
+import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
+import { FieldControl, validateField } from "@/components/molecules/FieldControl"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { can } from "@/lib/access"
+import { refOf } from "@/lib/k8s"
+import { renderDeep, renderString } from "@/lib/template"
+import { matchesWhere } from "@/lib/where"
+
+export interface ActionTarget extends TypeRef {
+  namespaced: boolean
+}
+
+type Pending = { kind: "action"; action: ActionSpec } | { kind: "delete" }
+
+function describeError(err: unknown) {
+  return (err as Error)?.message ?? String(err)
+}
+
+/**
+ * The actions a ResourceView offers for an object, plus delete. Actions the
+ * user's AccessPolicies don't allow are shown disabled, with the reason.
+ */
+export function ResourceActions({
+  target,
+  obj,
+  actions,
+  only,
+  allowDelete = true,
+  variant = "menu",
+  onDeleted,
+}: {
+  target: ActionTarget
+  obj: ClusterObject
+  actions: ActionSpec[] | undefined
+  /** Restricts to these action names (e.g. a table widget's `actions`). */
+  only?: string[]
+  allowDelete?: boolean
+  variant?: "menu" | "buttons"
+  onDeleted?: () => void
+}) {
+  const access = useAccess()
+  const user = useWhoami().data?.user
+  const patch = usePatchResource()
+  const del = useDeleteResource()
+  const [pending, setPending] = useState<Pending>()
+  const [inputs, setInputs] = useState<Record<string, unknown>>({})
+  const [touched, setTouched] = useState(false)
+
+  const ref = refOf(target, obj)
+  const allowed = (verb: Verb) => can(access, verb, { cluster: ref.cluster, group: target.group, resource: target.resource, namespace: ref.namespace, namespaced: target.namespaced })
+  const visible = (actions ?? []).filter((a) => (!only || only.includes(a.name)) && matchesWhere(obj, a.when))
+  const ctx = (extra: Record<string, unknown> = {}) => ({ ...obj, user, now: new Date().toISOString(), ...extra })
+
+  const run = (action: ActionSpec, values: Record<string, unknown>) => {
+    const body = renderDeep(action.patch ?? {}, ctx({ inputs: values }))
+    patch.mutate(
+      { ref, patch: body },
+      {
+        onSuccess: () => toast.success(`${action.label}: ${obj.metadata.name}`, { description: `Applied in ${ref.cluster}` }),
+        onError: (err) => toast.error(`${action.label} failed`, { description: describeError(err) }),
+      },
+    )
+  }
+
+  const start = (action: ActionSpec) => {
+    if (action.inputs?.length) {
+      setInputs(Object.fromEntries(action.inputs.map((f) => [f.name, renderDeep(f.default, ctx())])))
+      setTouched(false)
+      setPending({ kind: "action", action })
+    } else if (action.confirm) {
+      setPending({ kind: "action", action })
+    } else {
+      run(action, {})
+    }
+  }
+
+  const doDelete = () =>
+    del.mutate(ref, {
+      onSuccess: () => {
+        toast.success(`Deleted ${obj.kind.toLowerCase()} ${obj.metadata.name}`, { description: `in ${ref.cluster}` })
+        onDeleted?.()
+      },
+      onError: (err) => toast.error("Delete failed", { description: describeError(err) }),
+    })
+
+  const noPermission = "Your access policies don't allow this."
+  const canPatch = allowed("patch")
+  const canDelete = allowed("delete")
+
+  const dialogs = (
+    <>
+      {pending?.kind === "action" && pending.action.inputs?.length ? (
+        <Dialog open onOpenChange={(o) => !o && setPending(undefined)}>
+          <DialogContent className="sm:max-w-sm">
+            <DialogHeader>
+              <DialogTitle>
+                {pending.action.label} {obj.metadata.name}
+              </DialogTitle>
+              <DialogDescription>
+                {obj.kind} in <span className="font-mono">{ref.cluster}</span>
+                {ref.namespace && <> / <span className="font-mono">{ref.namespace}</span></>}
+              </DialogDescription>
+            </DialogHeader>
+            <form
+              id="action-form"
+              className="flex flex-col gap-3"
+              onSubmit={(e) => {
+                e.preventDefault()
+                setTouched(true)
+                if (pending.action.inputs!.some((f) => validateField(f, inputs[f.name]))) return
+                run(pending.action, inputs)
+                setPending(undefined)
+              }}
+            >
+              {pending.action.inputs.map((f) => (
+                <FieldControl key={f.name} field={f} value={inputs[f.name]} onChange={(v) => setInputs((s) => ({ ...s, [f.name]: v }))} error={touched ? validateField(f, inputs[f.name]) : undefined} />
+              ))}
+            </form>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setPending(undefined)}>
+                Cancel
+              </Button>
+              <Button type="submit" form="action-form">
+                {pending.action.label}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+      <ConfirmDialog
+        open={pending?.kind === "action" && !pending.action.inputs?.length && !!pending.action.confirm}
+        onOpenChange={(o) => !o && setPending(undefined)}
+        title={pending?.kind === "action" ? pending.action.label : ""}
+        description={pending?.kind === "action" && pending.action.confirm ? String(renderString(pending.action.confirm, ctx())) : undefined}
+        confirmLabel={pending?.kind === "action" ? pending.action.label : "Confirm"}
+        destructive={pending?.kind === "action" && pending.action.destructive}
+        onConfirm={() => {
+          if (pending?.kind === "action") run(pending.action, {})
+          setPending(undefined)
+        }}
+      />
+      <ConfirmDialog
+        open={pending?.kind === "delete"}
+        onOpenChange={(o) => !o && setPending(undefined)}
+        title={`Delete ${obj.kind.toLowerCase()} ${obj.metadata.name}?`}
+        description={
+          <>
+            This deletes it from <span className="font-mono">{ref.cluster}</span>
+            {ref.namespace && <> in <span className="font-mono">{ref.namespace}</span></>}. Objects it owns are deleted too; a controller may recreate it.
+          </>
+        }
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => {
+          doDelete()
+          setPending(undefined)
+        }}
+      />
+    </>
+  )
+
+  if (variant === "buttons") {
+    return (
+      <div className="flex flex-wrap items-center gap-1.5">
+        {visible.map((a) => (
+          <PermissionGate key={a.name} allowed={canPatch} reason={noPermission}>
+            <Button size="sm" variant="outline" disabled={!canPatch || patch.isPending} onClick={() => start(a)}>
+              <DynamicIcon name={a.icon} /> {a.label}
+            </Button>
+          </PermissionGate>
+        ))}
+        {allowDelete && (
+          <PermissionGate allowed={canDelete} reason={noPermission}>
+            <Button size="sm" variant="outline" className="text-destructive" disabled={!canDelete || del.isPending} onClick={() => setPending({ kind: "delete" })}>
+              <Trash2 /> Delete
+            </Button>
+          </PermissionGate>
+        )}
+        {dialogs}
+      </div>
+    )
+  }
+
+  if (!visible.length && !allowDelete) return null
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-xs" aria-label={`Actions for ${obj.metadata.name}`}>
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-40">
+          {visible.map((a) => (
+            <DropdownMenuItem key={a.name} disabled={!canPatch} onSelect={() => start(a)}>
+              <DynamicIcon name={a.icon} /> {a.label}
+            </DropdownMenuItem>
+          ))}
+          {allowDelete && (
+            <>
+              {visible.length > 0 && <DropdownMenuSeparator />}
+              <DropdownMenuItem variant="destructive" disabled={!canDelete} onSelect={() => setPending({ kind: "delete" })}>
+                <Trash2 /> Delete
+              </DropdownMenuItem>
+            </>
+          )}
+          {(!canPatch || !canDelete) && <p className="px-2 py-1.5 text-[11px] text-muted-foreground">Some actions are disabled by your access policies.</p>}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {dialogs}
+    </>
+  )
+}
+
+function PermissionGate({ allowed, reason, children }: { allowed: boolean; reason: string; children: ReactNode }) {
+  if (allowed) return <>{children}</>
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0}>{children}</span>
+      </TooltipTrigger>
+      <TooltipContent>{reason}</TooltipContent>
+    </Tooltip>
+  )
+}

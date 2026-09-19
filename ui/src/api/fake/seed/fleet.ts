@@ -1,0 +1,243 @@
+// The fake fleet: six clusters, a handful of product teams, and the usual
+// platform add-ons. A few things are deliberately broken so the UI has
+// something to show: a crash-looping worker, an unschedulable pod, a NotReady
+// node, a pending volume, an image that doesn't exist and an unreachable
+// edge cluster.
+
+import type { ClusterSpec } from "../../idp"
+import type { WorkloadSeed } from "../objects"
+
+export interface NamespaceSeed {
+  name: string
+  team?: string
+  workloads: WorkloadSeed[]
+}
+
+export interface NodePoolSeed {
+  name: string
+  count: number
+  instanceType: string
+  cpu: number
+  memoryGi: number
+}
+
+export interface ClusterSeed {
+  name: string
+  spec: ClusterSpec
+  version: string
+  ageDays: number
+  pools: NodePoolSeed[]
+  notReadyNodes?: number
+  unreachable?: boolean
+  namespaces: NamespaceSeed[]
+}
+
+const img = (repo: string, tag: string) => `ghcr.io/acme/${repo}:${tag}`
+
+// ---------------------------------------------------------------- namespaces
+
+const kubeSystem = (daemonImage = "registry.k8s.io/kube-proxy:v1.33.4"): NamespaceSeed => ({
+  name: "kube-system",
+  workloads: [
+    { name: "coredns", kind: "Deployment", image: "registry.k8s.io/coredns/coredns:v1.12.1", replicas: 2, port: 53, cpu: "100m", memory: "70Mi" },
+    { name: "metrics-server", kind: "Deployment", image: "registry.k8s.io/metrics-server/metrics-server:v0.8.0", replicas: 1, port: 10250, cpu: "100m", memory: "200Mi" },
+    { name: "kube-proxy", kind: "DaemonSet", image: daemonImage, cpu: "100m", memory: "64Mi" },
+  ],
+})
+
+const ingressNginx: NamespaceSeed = {
+  name: "ingress-nginx",
+  team: "platform",
+  workloads: [{ name: "ingress-nginx-controller", kind: "Deployment", image: "registry.k8s.io/ingress-nginx/controller:v1.13.2", replicas: 2, port: 80, component: "controller" }],
+}
+
+const certManager: NamespaceSeed = {
+  name: "cert-manager",
+  team: "platform",
+  workloads: [
+    { name: "cert-manager", kind: "Deployment", image: "quay.io/jetstack/cert-manager-controller:v1.18.2", replicas: 1, port: 9402, component: "controller" },
+    { name: "cert-manager-webhook", kind: "Deployment", image: "quay.io/jetstack/cert-manager-webhook:v1.18.2", replicas: 1, port: 10250, component: "webhook" },
+    { name: "cert-manager-cainjector", kind: "Deployment", image: "quay.io/jetstack/cert-manager-cainjector:v1.18.2", replicas: 1, component: "cainjector" },
+  ],
+}
+
+const monitoring = (prometheusReplicas: number, retention = "200Gi"): NamespaceSeed => ({
+  name: "monitoring",
+  team: "platform",
+  workloads: [
+    { name: "prometheus", kind: "StatefulSet", image: "quay.io/prometheus/prometheus:v3.5.0", replicas: prometheusReplicas, port: 9090, storage: retention, cpu: "1", memory: "4Gi" },
+    { name: "alertmanager", kind: "StatefulSet", image: "quay.io/prometheus/alertmanager:v0.28.1", replicas: 1, port: 9093, storage: "5Gi" },
+    { name: "grafana", kind: "Deployment", image: "grafana/grafana:12.1.1", replicas: 1, port: 3000 },
+    { name: "node-exporter", kind: "DaemonSet", image: "quay.io/prometheus/node-exporter:v1.9.1", cpu: "50m", memory: "64Mi" },
+  ],
+})
+
+const storefront = (scale: number, opts: { tag?: string; host: string; pendingWeb?: boolean }): NamespaceSeed => ({
+  name: "storefront",
+  team: "team-storefront",
+  workloads: [
+    {
+      name: "storefront-web",
+      kind: "Deployment",
+      image: img("storefront-web", opts.tag ?? "2.14.1"),
+      replicas: 2 * scale,
+      port: 8080,
+      host: opts.host,
+      component: "frontend",
+      ...(opts.pendingWeb ? { fault: "Unschedulable" as const } : {}),
+    },
+    { name: "storefront-api", kind: "Deployment", image: img("storefront-api", opts.tag ?? "2.14.1"), replicas: 1 + scale, port: 8080, component: "api", cpu: "500m", memory: "512Mi" },
+    { name: "storefront-cache", kind: "StatefulSet", image: "redis:7.4.5-alpine", replicas: scale > 1 ? 3 : 1, port: 6379, storage: "10Gi", component: "cache" },
+  ],
+})
+
+const payments = (scale: number, opts: { host?: string; crashWorker?: boolean; badImage?: boolean; tag?: string }): NamespaceSeed => ({
+  name: "payments",
+  team: "team-payments",
+  workloads: [
+    {
+      name: "payments-api",
+      kind: "Deployment",
+      image: img("payments-api", opts.badImage ? "3.9.0-rc.1" : (opts.tag ?? "3.8.2")),
+      replicas: 1 + scale,
+      port: 8080,
+      component: "api",
+      host: opts.host,
+      cpu: "500m",
+      memory: "512Mi",
+      ...(opts.badImage ? { fault: "ImagePullBackOff" as const } : {}),
+    },
+    {
+      name: "payments-worker",
+      kind: "Deployment",
+      image: img("payments-worker", opts.tag ?? "3.8.2"),
+      replicas: scale,
+      component: "worker",
+      ...(opts.crashWorker ? { fault: "CrashLoopBackOff" as const, faultCount: scale } : {}),
+    },
+    { name: "payments-db", kind: "StatefulSet", image: "postgres:17.6", replicas: scale > 1 ? 3 : 1, port: 5432, storage: scale > 1 ? "100Gi" : "20Gi", component: "database", cpu: "1", memory: "2Gi" },
+  ],
+})
+
+const search = (scale: number, opts: { pendingVolume?: boolean }): NamespaceSeed => ({
+  name: "search",
+  team: "team-search",
+  workloads: [
+    { name: "search-api", kind: "Deployment", image: img("search-api", "1.22.0"), replicas: scale + 1, port: 8080, component: "api" },
+    {
+      name: "elasticsearch",
+      kind: "StatefulSet",
+      image: "docker.elastic.co/elasticsearch/elasticsearch:9.1.3",
+      replicas: 3,
+      port: 9200,
+      storage: scale > 1 ? "250Gi" : "50Gi",
+      component: "search",
+      cpu: "1",
+      memory: "4Gi",
+      ...(opts.pendingVolume ? { fault: "UnboundPVC" as const } : {}),
+    },
+  ],
+})
+
+// ---------------------------------------------------------------- clusters
+
+export const FLEET: ClusterSeed[] = [
+  {
+    name: "mgmt-eu-west",
+    spec: { displayName: "Management (EU West)", provider: "gke", region: "europe-west1", environment: "management", server: "https://34.76.12.9" },
+    version: "v1.33.4-gke.1245000",
+    ageDays: 412,
+    pools: [{ name: "system", count: 3, instanceType: "e2-standard-4", cpu: 4, memoryGi: 16 }],
+    namespaces: [
+      kubeSystem(),
+      {
+        name: "argocd",
+        team: "platform",
+        workloads: [
+          { name: "argocd-server", kind: "Deployment", image: "quay.io/argoproj/argocd:v3.1.5", replicas: 2, port: 8080, component: "server", host: "argocd.acme.io" },
+          { name: "argocd-repo-server", kind: "Deployment", image: "quay.io/argoproj/argocd:v3.1.5", replicas: 2, port: 8081, component: "repo-server" },
+          { name: "argocd-application-controller", kind: "StatefulSet", image: "quay.io/argoproj/argocd:v3.1.5", replicas: 1, port: 8082, component: "application-controller", cpu: "1", memory: "2Gi" },
+          { name: "argocd-redis", kind: "Deployment", image: "redis:7.2.7-alpine", replicas: 1, port: 6379, component: "redis" },
+        ],
+      },
+      {
+        name: "kubernetic-system",
+        team: "platform",
+        workloads: [{ name: "kubernetic-idp", kind: "Deployment", image: "ghcr.io/kubernetic/idp:0.9.0", replicas: 2, port: 8080, host: "idp.acme.io", component: "server" }],
+      },
+      certManager,
+      ingressNginx,
+      monitoring(1, "50Gi"),
+    ],
+  },
+  {
+    name: "prod-eu-west-1",
+    spec: { displayName: "Production (EU West)", provider: "gke", region: "europe-west1", environment: "production", server: "https://35.205.88.41" },
+    version: "v1.33.4-gke.1245000",
+    ageDays: 388,
+    pools: [
+      { name: "default-pool", count: 4, instanceType: "n2-standard-8", cpu: 8, memoryGi: 32 },
+      { name: "highmem-pool", count: 2, instanceType: "n2-highmem-8", cpu: 8, memoryGi: 64 },
+    ],
+    namespaces: [kubeSystem(), storefront(3, { host: "shop.acme.io" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, certManager],
+  },
+  {
+    name: "prod-us-east-1",
+    spec: { displayName: "Production (US East)", provider: "eks", region: "us-east-1", environment: "production", server: "https://A1B2C3D4E5.gr7.us-east-1.eks.amazonaws.com" },
+    version: "v1.32.7-eks-7c2c2e1",
+    ageDays: 301,
+    pools: [{ name: "general", count: 5, instanceType: "m6i.2xlarge", cpu: 8, memoryGi: 32 }],
+    notReadyNodes: 1,
+    namespaces: [
+      kubeSystem("602401143452.dkr.ecr.us-east-1.amazonaws.com/eks/kube-proxy:v1.32.7-eksbuild.2"),
+      storefront(3, { host: "us.shop.acme.io", pendingWeb: true }),
+      payments(2, { host: "us.pay.acme.io" }),
+      monitoring(2),
+      ingressNginx,
+      certManager,
+    ],
+  },
+  {
+    name: "staging-eu-west-1",
+    spec: { displayName: "Staging (EU West)", provider: "gke", region: "europe-west1", environment: "staging", server: "https://34.140.7.201" },
+    version: "v1.34.1-gke.1070000",
+    ageDays: 190,
+    pools: [{ name: "default-pool", count: 3, instanceType: "e2-standard-8", cpu: 8, memoryGi: 32 }],
+    namespaces: [
+      kubeSystem("registry.k8s.io/kube-proxy:v1.34.1"),
+      storefront(1, { host: "staging.shop.acme.io", tag: "2.15.0-rc.2" }),
+      payments(1, { crashWorker: true, tag: "3.9.0-rc.1" }),
+      search(1, { pendingVolume: true }),
+      monitoring(1, "50Gi"),
+      ingressNginx,
+      certManager,
+    ],
+  },
+  {
+    name: "dev-kind",
+    spec: { displayName: "Dev (kind, local)", provider: "kind", region: "local", environment: "development", server: "https://127.0.0.1:6443" },
+    version: "v1.34.0",
+    ageDays: 12,
+    pools: [{ name: "control-plane", count: 1, instanceType: "kind", cpu: 12, memoryGi: 24 }],
+    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.34.0"), payments(1, { badImage: true })],
+  },
+  {
+    name: "edge-ap-south-1",
+    spec: { displayName: "Edge (Mumbai)", provider: "k3s", region: "ap-south-1", environment: "production", server: "https://edge-mum-01.acme.io:6443" },
+    version: "v1.33.3+k3s1",
+    ageDays: 64,
+    pools: [{ name: "edge", count: 2, instanceType: "c6g.xlarge", cpu: 4, memoryGi: 8 }],
+    unreachable: true,
+    namespaces: [],
+  },
+]
+
+export const shortName = (cluster: string) =>
+  ({
+    "mgmt-eu-west": "mgmt",
+    "prod-eu-west-1": "prod-eu",
+    "prod-us-east-1": "prod-us",
+    "staging-eu-west-1": "staging",
+    "dev-kind": "dev",
+    "edge-ap-south-1": "edge",
+  })[cluster] ?? cluster

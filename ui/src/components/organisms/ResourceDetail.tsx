@@ -1,0 +1,275 @@
+import { LayoutTemplate, Save, Undo2 } from "lucide-react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { Link, useNavigate } from "react-router"
+import { toast } from "sonner"
+import { parse, stringify } from "yaml"
+import { useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
+import { useResourceView } from "@/api/idpHooks"
+import { HUB_CLUSTER, IDP_GROUP, type Page, type ResourceForm, type ResourceView } from "@/api/idp"
+import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
+import { Age } from "@/components/atoms/Age"
+import { ClusterBadge } from "@/components/atoms/ClusterBadge"
+import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
+import { LabelChips } from "@/components/atoms/LabelChips"
+import { StatusBadge } from "@/components/atoms/StatusBadge"
+import { ConditionsTable } from "@/components/molecules/ConditionsTable"
+import { ErrorState } from "@/components/molecules/ErrorState"
+import { KeyValueList } from "@/components/molecules/KeyValueList"
+import { YamlEditor } from "@/components/molecules/YamlEditor"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { displayStatus } from "@/lib/k8s"
+import { paths } from "@/lib/routing"
+import { CellValue } from "./CellValue"
+import { EventsPanel } from "./EventsPanel"
+import { LogsPanel } from "./LogsPanel"
+import { RelatedPanel, relatedOf } from "./RelatedPanel"
+import { ResourceActions } from "./ResourceActions"
+import { ResourceFormRunner } from "./ResourceFormRunner"
+import { ResourceTable } from "./ResourceTable"
+import { useClusterEnvironments } from "./useClusterEnvironments"
+import { PageCanvas } from "./widgets/PageCanvas"
+
+/** The object as a user would `kubectl get -o yaml` it: no client-side fields. */
+function toYaml(obj: ClusterObject): string {
+  const { $cluster: _c, ...rest } = obj
+  void _c
+  return stringify(rest, { lineWidth: 0 })
+}
+
+function YamlTab({ objRef, obj }: { objRef: ObjectRef; obj: ClusterObject }) {
+  const canUpdate = useCan("update", { cluster: objRef.cluster, group: objRef.group, resource: objRef.resource, namespace: objRef.namespace })
+  const update = useUpdateResource()
+  const original = useMemo(() => toYaml(obj), [obj])
+  const [draft, setDraft] = useState(original)
+  const [dirty, setDirty] = useState(false)
+  // Follow the live object until the user starts editing.
+  useEffect(() => {
+    if (!dirty) setDraft(original)
+  }, [original, dirty])
+
+  let parseError: string | undefined
+  let parsed: K8sObject | undefined
+  try {
+    parsed = parse(draft)
+  } catch (e) {
+    parseError = (e as Error).message
+  }
+
+  const save = () => {
+    if (!parsed) return
+    update.mutate(
+      { cluster: objRef.cluster, object: parsed },
+      {
+        onSuccess: () => {
+          setDirty(false)
+          toast.success(`Saved ${obj.kind} ${obj.metadata.name}`)
+        },
+      },
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        {canUpdate ? (
+          <>
+            <Button size="sm" onClick={save} disabled={!dirty || !!parseError || update.isPending}>
+              <Save /> {update.isPending ? "Saving…" : "Save"}
+            </Button>
+            <Button size="sm" variant="outline" disabled={!dirty} onClick={() => (setDraft(original), setDirty(false), update.reset())}>
+              <Undo2 /> Discard
+            </Button>
+            <span className="text-xs text-muted-foreground">{dirty ? "Unsaved changes — the live object is no longer followed." : "Following the live object."}</span>
+          </>
+        ) : (
+          <span className="text-xs text-muted-foreground">Read-only: your access policies don't allow updating this object.</span>
+        )}
+      </div>
+      {parseError && (
+        <Alert variant="destructive">
+          <AlertDescription className="font-mono text-xs">{parseError}</AlertDescription>
+        </Alert>
+      )}
+      {update.isError && (
+        <Alert variant="destructive">
+          <AlertDescription className="font-mono text-xs break-words">{(update.error as Error).message}</AlertDescription>
+        </Alert>
+      )}
+      <YamlEditor value={draft} onChange={canUpdate ? (v) => (setDraft(v), setDirty(true)) : undefined} height="560px" />
+    </div>
+  )
+}
+
+function OverviewTab({ obj, view, objRef }: { obj: ClusterObject; view: ResourceView | undefined; objRef: ObjectRef }) {
+  const envs = useClusterEnvironments()
+  const summary = view?.spec.summary ?? []
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <section className="flex flex-col gap-4 rounded-xl border p-4">
+        <h3 className="text-sm font-semibold">Summary</h3>
+        <KeyValueList
+          items={[
+            ...summary.map((c) => ({ label: c.header, value: <CellValue column={c} obj={obj} type={objRef} /> })),
+            ...(summary.length ? [] : [{ label: "Status", value: <StatusBadge value={displayStatus(obj)} /> }]),
+            { label: "Cluster", value: <ClusterBadge name={obj.$cluster} environment={envs[obj.$cluster]} /> },
+            ...(obj.metadata.namespace ? [{ label: "Namespace", value: <span className="font-mono text-xs">{obj.metadata.namespace}</span> }] : []),
+            { label: "Created", value: <Age timestamp={obj.metadata.creationTimestamp} /> },
+            { label: "UID", value: <span className="font-mono text-xs text-muted-foreground">{obj.metadata.uid}</span> },
+          ]}
+        />
+      </section>
+      <section className="flex flex-col gap-4 rounded-xl border p-4">
+        <h3 className="text-sm font-semibold">Metadata</h3>
+        <KeyValueList
+          items={[
+            { label: "Labels", value: <LabelChips labels={obj.metadata.labels} max={8} /> },
+            { label: "Annotations", value: <LabelChips labels={obj.metadata.annotations} max={4} /> },
+            { label: "Resource version", value: <span className="font-mono text-xs">{obj.metadata.resourceVersion}</span> },
+            { label: "Generation", value: obj.metadata.generation },
+          ]}
+        />
+      </section>
+      {Array.isArray(obj.status?.conditions) && (
+        <section className="flex flex-col gap-3 lg:col-span-2">
+          <h3 className="text-sm font-semibold">Conditions</h3>
+          <ConditionsTable conditions={obj.status.conditions} />
+        </section>
+      )}
+    </div>
+  )
+}
+
+/** A ResourceView applied to its target type across the fleet. */
+function ViewPreview({ view }: { view: ResourceView }) {
+  const { group, resource } = view.spec.target
+  const discovery = useDiscovery(HUB_CLUSTER)
+  const version = discovery.data?.find((t) => t.group === group && t.resource === resource)?.version
+  if (!version) return <Skeleton className="h-40" />
+  return <ResourceTable query={{ cluster: "*", group, version, resource }} columns={view.spec.columns} actions="all" allowDelete={false} />
+}
+
+/** Kind-specific tabs: the IDP's own resources preview what they define. */
+function extensionTabs(obj: ClusterObject, isIdp: boolean): { id: string; label: string; content: ReactNode }[] {
+  if (!isIdp) return []
+  switch (obj.kind) {
+    case "Page":
+      return [{ id: "preview", label: "Preview", content: <PageCanvas widgets={(obj as unknown as Page).spec.widgets ?? []} /> }]
+    case "ResourceForm":
+      return [{ id: "preview", label: "Preview", content: <ResourceFormRunner form={obj as unknown as ResourceForm} preview /> }]
+    case "ResourceView": {
+      const v = obj as unknown as ResourceView
+      return [{ id: "preview", label: "Preview", content: <ViewPreview view={v} /> }]
+    }
+    default:
+      return []
+  }
+}
+
+/** Everything about one object, in any cluster: overview, YAML, events, logs, related objects. */
+export function ResourceDetail({ objRef }: { objRef: ObjectRef }) {
+  const navigate = useNavigate()
+  const q = useResource(objRef)
+  const discovery = useDiscovery(objRef.cluster)
+  const type = discovery.data?.find((t) => t.group === objRef.group && t.resource === objRef.resource)
+  const view = useResourceView(objRef.group, objRef.resource)
+  const envs = useClusterEnvironments()
+
+  if (q.isPending) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Skeleton className="h-10 w-80" />
+        <Skeleton className="h-8 w-96" />
+        <Skeleton className="h-64" />
+      </div>
+    )
+  }
+  if (q.isError) return <ErrorState error={q.error} action={<Button variant="outline" size="sm" asChild><Link to={paths.list(objRef)}>Back to {objRef.resource}</Link></Button>} />
+
+  const obj = q.data
+  const isIdp = objRef.group === IDP_GROUP
+  const extra = extensionTabs(obj, isIdp)
+  const hasRelated = (obj.metadata.ownerReferences?.length ?? 0) > 0 || relatedOf(obj).length > 0
+
+  return (
+    <div className="flex flex-col gap-5">
+      <header className="flex flex-wrap items-start gap-4">
+        <div className="flex size-11 items-center justify-center rounded-xl border bg-muted/50">
+          <DynamicIcon name={view?.spec.icon ?? iconForKind(obj.kind)} className="size-5" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-muted-foreground">
+            {obj.kind} · <span className="font-mono">{obj.apiVersion}</span>
+          </p>
+          <h1 className="truncate text-xl font-semibold tracking-tight">{obj.metadata.name}</h1>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <ClusterBadge name={obj.$cluster} environment={envs[obj.$cluster]} />
+            {obj.metadata.namespace && <span className="font-mono">ns/{obj.metadata.namespace}</span>}
+            <StatusBadge value={displayStatus(obj)} />
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {isIdp && obj.kind === "Page" && (
+            <Button size="sm" asChild>
+              <Link to={paths.studio(obj.metadata.name)}>
+                <LayoutTemplate /> Open in Studio
+              </Link>
+            </Button>
+          )}
+          {isIdp && obj.kind === "Page" && (
+            <Button size="sm" variant="outline" asChild>
+              <Link to={paths.page(obj.metadata.name)}>View page</Link>
+            </Button>
+          )}
+          <ResourceActions
+            variant="buttons"
+            target={{ ...objRef, namespaced: type?.namespaced ?? !!objRef.namespace }}
+            obj={obj}
+            actions={view?.spec.actions}
+            onDeleted={() => navigate(paths.list(objRef, objRef.namespace))}
+          />
+        </div>
+      </header>
+      <Tabs defaultValue={extra.length ? extra[0].id : "overview"} className="gap-4">
+        <TabsList>
+          {extra.map((t) => (
+            <TabsTrigger key={t.id} value={t.id}>
+              {t.label}
+            </TabsTrigger>
+          ))}
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="yaml">YAML</TabsTrigger>
+          <TabsTrigger value="events">Events</TabsTrigger>
+          {obj.kind === "Pod" && <TabsTrigger value="logs">Logs</TabsTrigger>}
+          {hasRelated && <TabsTrigger value="related">Related</TabsTrigger>}
+        </TabsList>
+        {extra.map((t) => (
+          <TabsContent key={t.id} value={t.id}>
+            {t.content}
+          </TabsContent>
+        ))}
+        <TabsContent value="overview">
+          <OverviewTab obj={obj} view={view} objRef={objRef} />
+        </TabsContent>
+        <TabsContent value="yaml">
+          <YamlTab objRef={objRef} obj={obj} />
+        </TabsContent>
+        <TabsContent value="events">
+          <EventsPanel objRef={objRef} obj={obj} />
+        </TabsContent>
+        {obj.kind === "Pod" && (
+          <TabsContent value="logs">
+            <LogsPanel objRef={objRef} pod={obj} />
+          </TabsContent>
+        )}
+        {hasRelated && (
+          <TabsContent value="related">
+            <RelatedPanel obj={obj} />
+          </TabsContent>
+        )}
+      </Tabs>
+    </div>
+  )
+}

@@ -1,0 +1,17 @@
+import type { Meta, StoryObj } from "@storybook/react-vite"
+import { ResourceDetail } from "./ResourceDetail"
+
+const meta = { title: "Organisms/ResourceDetail", component: ResourceDetail } satisfies Meta<typeof ResourceDetail>
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const StatefulSetWithPendingVolume: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "apps", version: "v1", resource: "statefulsets", namespace: "search", name: "elasticsearch" } } }
+export const PodWithLogs: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "pods", namespace: "payments", name: "payments-db-0" } } }
+export const ArgoApplication: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "storefront-prod-us" } } }
+export const Certificate: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "cert-manager.io", version: "v1", resource: "certificates", namespace: "storefront", name: "storefront-web-tls" } } }
+export const ClusterCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "clusters", name: "prod-us-east-1" } } }
+export const ResourceFormCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "resourceforms", name: "web-service" } } }
+export const ResourceViewCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "resourceviews", name: "argocd-applications" } } }
+export const NotFound: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "apps", version: "v1", resource: "deployments", namespace: "payments", name: "nope" } } }
+export const ReadOnlyForDeveloper: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "apps", version: "v1", resource: "deployments", namespace: "payments", name: "payments-api" } }, parameters: { persona: "sam" } }
+export const Loading: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "apps", version: "v1", resource: "deployments", namespace: "payments", name: "payments-api" } }, parameters: { fakeBackend: { latency: Infinity } } }

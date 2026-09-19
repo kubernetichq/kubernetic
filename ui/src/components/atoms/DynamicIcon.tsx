@@ -1,0 +1,42 @@
+import {
+  Activity, Ban, Box, Boxes, CircleCheck, CircleHelp, Clock, Cloud, Container, Cpu, CreditCard, Database, FileCode,
+  Folder, GitBranch, GitCompare, GitPullRequest, Globe, HardDrive, HeartCrack, Hourglass, KeyRound, Layers,
+  LayoutDashboard, Network, Palette, Pause, Play, Puzzle, RefreshCw, RotateCcw, Scaling, Search, Server, ServerCrash,
+  Settings, Shield, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, TriangleAlert, Waypoints, type LucideIcon,
+} from "lucide-react"
+import { cn } from "@/lib/utils"
+
+/** Icons CRs may reference by name (Pages, ResourceViews, ResourceForms, actions). */
+export const ICONS: Record<string, LucideIcon> = {
+  activity: Activity, ban: Ban, box: Box, boxes: Boxes, "circle-check": CircleCheck, "circle-help": CircleHelp,
+  clock: Clock, cloud: Cloud, container: Container, cpu: Cpu, "credit-card": CreditCard, database: Database,
+  "file-code": FileCode, folder: Folder, "git-branch": GitBranch, "git-compare": GitCompare,
+  "git-pull-request": GitPullRequest, globe: Globe, "hard-drive": HardDrive, "heart-crack": HeartCrack,
+  hourglass: Hourglass, key: KeyRound, layers: Layers, "layout-dashboard": LayoutDashboard, network: Network,
+  palette: Palette, pause: Pause, play: Play, puzzle: Puzzle, "refresh-cw": RefreshCw, "rotate-ccw": RotateCcw,
+  scaling: Scaling, search: Search, server: Server, "server-crash": ServerCrash, settings: Settings, shield: Shield,
+  "shield-alert": ShieldAlert, "shield-check": ShieldCheck, "shopping-cart": ShoppingCart, sparkles: Sparkles,
+  "triangle-alert": TriangleAlert, waypoints: Waypoints,
+  // Cluster providers
+  gke: Cloud, eks: Cloud, aks: Cloud, kind: Container, k3s: Cpu,
+}
+
+export const ICON_NAMES = Object.keys(ICONS).filter((n) => !["gke", "eks", "aks", "kind", "k3s"].includes(n))
+
+const KIND_ICONS: Record<string, string> = {
+  Pod: "box", Deployment: "layers", StatefulSet: "database", DaemonSet: "boxes", ReplicaSet: "layers",
+  Service: "network", Ingress: "waypoints", ConfigMap: "file-code", Secret: "key", Namespace: "folder",
+  Node: "server", PersistentVolumeClaim: "hard-drive", PersistentVolume: "hard-drive", StorageClass: "hard-drive",
+  Event: "activity", Job: "play", CronJob: "clock", Application: "git-branch", AppProject: "folder",
+  Certificate: "shield-check", ClusterIssuer: "shield", Cluster: "globe", Page: "layout-dashboard",
+  ResourceView: "layers", ResourceForm: "sparkles", AccessPolicy: "shield", CustomResourceDefinition: "puzzle",
+}
+
+export function iconForKind(kind: string | undefined): string {
+  return (kind && KIND_ICONS[kind]) || "puzzle"
+}
+
+export function DynamicIcon({ name, className }: { name: string | undefined; className?: string }) {
+  const Icon = (name && ICONS[name]) || Box
+  return <Icon className={cn("size-4 shrink-0", className)} aria-hidden />
+}

@@ -1,0 +1,25 @@
+import type { ListQuery, ObjectRef } from "./types"
+
+/**
+ * Keys are prefixed by resource type so a mutation can invalidate every list
+ * and object of the types it affects, in every cluster.
+ */
+export const queryKeys = {
+  all: ["k8s"] as const,
+  whoami: () => ["whoami"] as const,
+  discovery: (cluster: string) => ["discovery", cluster] as const,
+  type: (group: string, resource: string) => ["k8s", group, resource] as const,
+  list: (q: ListQuery) => [...queryKeys.type(q.group, q.resource), "list", q.cluster, q.namespace ?? "", q.labelSelector ?? ""] as const,
+  object: (r: ObjectRef) => [...queryKeys.type(r.group, r.resource), "object", r.cluster, r.namespace ?? "", r.name] as const,
+  logs: (r: ObjectRef, container: string) => ["logs", r.cluster, r.namespace ?? "", r.name, container] as const,
+}
+
+/** Types whose state a controller changes when an object of `resource` changes. */
+export const DEPENDENT_TYPES: Record<string, [string, string][]> = {
+  deployments: [["apps", "replicasets"], ["", "pods"], ["", "events"]],
+  statefulsets: [["", "pods"], ["", "persistentvolumeclaims"], ["", "events"]],
+  replicasets: [["", "pods"]],
+  pods: [["apps", "deployments"], ["apps", "replicasets"], ["apps", "statefulsets"], ["", "events"]],
+  namespaces: [["", "pods"], ["apps", "deployments"]],
+  applications: [],
+}

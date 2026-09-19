@@ -1,0 +1,330 @@
+# ResourceViews describe how a resource type is listed, what its detail page
+# summarises, and which actions it offers. Types without a view fall back to
+# name/namespace/age plus the CRD's additionalPrinterColumns.
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: pods
+spec:
+  target: { group: "", resource: pods }
+  icon: box
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Ready, template: "{{status.containerStatuses[0].ready ?? false}}", format: status }
+    - { header: Status, path: $status, format: status }
+    - { header: Restarts, template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
+    - { header: Node, path: spec.nodeName, format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Node, path: spec.nodeName, format: mono }
+    - { header: Pod IP, path: status.podIP, format: mono }
+    - { header: QoS class, path: status.qosClass }
+    - { header: Image, path: "spec.containers[0].image", format: mono }
+    - { header: Controlled by, template: "{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}" }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: deployments
+spec:
+  target: { group: apps, resource: deployments }
+  icon: layers
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
+    - { header: Status, path: $status, format: status }
+    - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Replicas, template: "{{status.readyReplicas ?? 0}} ready / {{spec.replicas}} desired" }
+    - { header: Strategy, path: spec.strategy.type }
+    - { header: Revision, path: 'metadata.annotations["deployment.kubernetes.io/revision"]' }
+    - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+    - { header: Selector, path: spec.selector.matchLabels, format: labels }
+  actions:
+    - name: scale
+      label: Scale
+      icon: scaling
+      inputs:
+        - { name: replicas, label: Replicas, type: number, min: 0, max: 50, required: true, default: "{{spec.replicas}}" }
+      patch:
+        spec:
+          replicas: "{{inputs.replicas}}"
+    - name: restart
+      label: Restart
+      icon: rotate-ccw
+      confirm: "Restart all pods of {{metadata.name}} in {{$cluster}}? Pods are replaced with a rolling update."
+      patch:
+        spec:
+          template:
+            metadata:
+              annotations:
+                kubectl.kubernetes.io/restartedAt: "{{now}}"
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: statefulsets
+spec:
+  target: { group: apps, resource: statefulsets }
+  icon: database
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
+    - { header: Status, path: $status, format: status }
+    - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+    - { header: Storage, path: "spec.volumeClaimTemplates[0].spec.resources.requests.storage" }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  actions:
+    - name: scale
+      label: Scale
+      icon: scaling
+      inputs:
+        - { name: replicas, label: Replicas, type: number, min: 0, max: 9, required: true, default: "{{spec.replicas}}" }
+      patch:
+        spec:
+          replicas: "{{inputs.replicas}}"
+    - name: restart
+      label: Restart
+      icon: rotate-ccw
+      confirm: "Restart {{metadata.name}}? Pods are replaced one at a time, highest ordinal first."
+      patch:
+        spec:
+          template:
+            metadata:
+              annotations:
+                kubectl.kubernetes.io/restartedAt: "{{now}}"
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: services
+spec:
+  target: { group: "", resource: services }
+  icon: network
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Type, path: spec.type }
+    - { header: Cluster IP, path: spec.clusterIP, format: mono }
+    - { header: External IP, path: "status.loadBalancer.ingress[0].ip", format: mono }
+    - { header: Ports, template: "{{spec.ports[0].port}}→{{spec.ports[0].targetPort}}/{{spec.ports[0].protocol}}" }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Type, path: spec.type }
+    - { header: Cluster IP, path: spec.clusterIP, format: mono }
+    - { header: Selector, path: spec.selector, format: labels }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: persistentvolumeclaims
+spec:
+  target: { group: "", resource: persistentvolumeclaims }
+  icon: hard-drive
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Capacity, path: spec.resources.requests.storage, align: right }
+    - { header: Storage class, path: spec.storageClassName }
+    - { header: Volume, path: spec.volumeName, format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: nodes
+spec:
+  target: { group: "", resource: nodes }
+  icon: server
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Status, path: $status, format: status }
+    - { header: Cordoned, template: "{{spec.unschedulable ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+    - { header: Pool, path: 'metadata.labels["idp.kubernetic.io/pool"]' }
+    - { header: Instance, path: 'metadata.labels["node.kubernetes.io/instance-type"]', format: mono }
+    - { header: Zone, path: 'metadata.labels["topology.kubernetes.io/zone"]' }
+    - { header: CPU, path: status.capacity.cpu, align: right }
+    - { header: Memory, path: status.capacity.memory, align: right }
+    - { header: Version, path: status.nodeInfo.kubeletVersion, format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Internal IP, path: "status.addresses[type=InternalIP].address", format: mono }
+    - { header: OS image, path: status.nodeInfo.osImage }
+    - { header: Container runtime, path: status.nodeInfo.containerRuntimeVersion, format: mono }
+    - { header: Allocatable CPU, path: status.allocatable.cpu }
+    - { header: Allocatable memory, path: status.allocatable.memory }
+  actions:
+    - name: cordon
+      label: Cordon
+      icon: ban
+      confirm: "Cordon {{metadata.name}}? No new pods will be scheduled on it."
+      when: [{ path: spec.unschedulable, op: missing }]
+      patch:
+        spec:
+          unschedulable: true
+    - name: uncordon
+      label: Uncordon
+      icon: circle-check
+      when: [{ path: spec.unschedulable, op: eq, value: "true" }]
+      patch:
+        spec:
+          unschedulable: null
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: events
+spec:
+  target: { group: "", resource: events }
+  icon: activity
+  columns:
+    - { header: Last seen, path: lastTimestamp, format: age }
+    - { header: Type, path: type, format: status, intents: { Warning: warning, Normal: neutral } }
+    - { header: Reason, path: reason }
+    - { header: Object, template: "{{involvedObject.kind}}/{{involvedObject.name}}", format: mono }
+    - { header: Message, path: message }
+    - { header: Count, path: count, align: right }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: argocd-applications
+spec:
+  target: { group: argoproj.io, resource: applications }
+  icon: git-branch
+  columns:
+    - { header: Application, path: metadata.name, format: link, link: $detail }
+    - { header: Project, path: spec.project }
+    - { header: Destination, path: spec.destination.name, format: cluster }
+    - { header: Namespace, path: spec.destination.namespace }
+    - { header: Sync, path: status.sync.status, format: status }
+    - { header: Health, path: status.health.status, format: status }
+    - { header: Target, path: spec.source.targetRevision, format: mono }
+    - { header: Last sync, path: status.operationState.finishedAt, format: age }
+  summary:
+    - { header: Sync, path: status.sync.status, format: status }
+    - { header: Health, path: status.health.status, format: status }
+    - { header: Repository, path: spec.source.repoURL, format: mono }
+    - { header: Path, path: spec.source.path, format: mono }
+    - { header: Revision, path: status.sync.revision, format: mono }
+    - { header: Last operation, path: status.operationState.message }
+    - { header: Images, path: "status.summary.images[0]", format: mono }
+  actions:
+    - name: sync
+      label: Sync
+      icon: refresh-cw
+      confirm: "Sync {{metadata.name}} to {{spec.source.targetRevision}}?"
+      patch:
+        operation:
+          initiatedBy: { username: "{{user.email}}" }
+          sync:
+            revision: "{{spec.source.targetRevision}}"
+            syncOptions: [CreateNamespace=true]
+    - name: refresh
+      label: Hard refresh
+      icon: rotate-ccw
+      patch:
+        metadata:
+          annotations:
+            argocd.argoproj.io/refresh: hard
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: certificates
+spec:
+  target: { group: cert-manager.io, resource: certificates }
+  icon: shield-check
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Ready, path: "status.conditions[type=Ready].status", format: status }
+    - { header: DNS name, path: "spec.dnsNames[0]", format: mono }
+    - { header: Issuer, path: spec.issuerRef.name }
+    - { header: Expires, path: status.notAfter, format: age }
+  summary:
+    - { header: Ready, path: "status.conditions[type=Ready].status", format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Secret, path: spec.secretName, format: mono }
+    - { header: Not after, path: status.notAfter, format: age }
+    - { header: Renewal, path: status.renewalTime, format: age }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: clusters
+spec:
+  target: { group: idp.kubernetic.io, resource: clusters }
+  icon: globe
+  columns:
+    - { header: Cluster, path: metadata.name, format: link, link: "/explore/{{metadata.name}}" }
+    - { header: Display name, path: spec.displayName }
+    - { header: Environment, path: spec.environment }
+    - { header: Provider, path: spec.provider }
+    - { header: Region, path: spec.region }
+    - { header: Phase, path: status.phase, format: status }
+    - { header: Version, path: status.kubernetesVersion, format: mono }
+    - { header: Nodes, path: status.nodeCount, align: right }
+    - { header: Heartbeat, path: status.lastHeartbeat, format: age }
+  summary:
+    - { header: Phase, path: status.phase, format: status }
+    - { header: Message, path: status.message }
+    - { header: API server, path: spec.server, format: mono }
+    - { header: Kubernetes, path: status.kubernetesVersion, format: mono }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: pages
+spec:
+  target: { group: idp.kubernetic.io, resource: pages }
+  icon: layout-dashboard
+  columns:
+    - { header: Page, path: metadata.name, format: link, link: $detail }
+    - { header: Title, path: spec.title }
+    - { header: Section, path: spec.navigation.section }
+    - { header: Widgets, path: spec.widgets.length, align: right }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: cronjobs
+spec:
+  target: { group: batch, resource: cronjobs }
+  icon: clock
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Schedule, path: spec.schedule, format: mono }
+    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+    - { header: Last schedule, path: status.lastScheduleTime, format: age }
+  actions:
+    - name: suspend
+      label: Suspend
+      icon: pause
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch: { spec: { suspend: true } }
+    - name: resume
+      label: Resume
+      icon: play
+      when: [{ path: spec.suspend, op: eq, value: "true" }]
+      patch: { spec: { suspend: false } }

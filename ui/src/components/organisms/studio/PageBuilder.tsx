@@ -1,0 +1,265 @@
+import { Code2, Eye, PencilRuler, Save, Undo2 } from "lucide-react"
+import { useMemo, useState } from "react"
+import { Link } from "react-router"
+import { toast } from "sonner"
+import { parse, stringify } from "yaml"
+import { useCan, useResourceList, useUpdateResource } from "@/api/hooks"
+import { IDP_TYPES } from "@/api/idpHooks"
+import { HUB_CLUSTER, type AccessPolicy, type Page, type PageSpec, type Widget } from "@/api/idp"
+import type { ClusterObject } from "@/api/types"
+import { DynamicIcon, ICON_NAMES } from "@/components/atoms/DynamicIcon"
+import { SelectField } from "@/components/molecules/SelectField"
+import { YamlEditor } from "@/components/molecules/YamlEditor"
+import { StudioLayout } from "@/components/templates/StudioLayout"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { glob } from "@/lib/access"
+import { paths } from "@/lib/routing"
+import { cn } from "@/lib/utils"
+import { PageCanvas } from "../widgets/PageCanvas"
+import { AreaField, Section, SwitchField, TextField } from "./fields"
+import { WidgetInspector } from "./WidgetInspector"
+import { uniqueId, WIDGET_TEMPLATES } from "./widgetTemplates"
+
+type Mode = "design" | "preview" | "yaml"
+
+function PageSettings({ spec, onChange, name }: { spec: PageSpec; onChange: (s: PageSpec) => void; name: string }) {
+  const policies = useResourceList(IDP_TYPES.accessPolicies, { watch: false })
+  const visibleTo = (policies.data?.items as AccessPolicy[] | undefined)?.filter((p) => p.spec.ui?.pages?.some((g) => glob(g, name))) ?? []
+  const nav = spec.navigation ?? { section: "Teams", order: 100 }
+  return (
+    <div className="flex flex-col">
+      <Section title="Page">
+        <TextField label="Title" value={spec.title} onChange={(title) => onChange({ ...spec, title })} />
+        <AreaField label="Description" value={spec.description} onChange={(description) => onChange({ ...spec, description: description || undefined })} rows={2} />
+        <SelectField label="Icon" value={spec.icon ?? ""} options={ICON_NAMES.map((n) => ({ value: n, label: <span className="flex items-center gap-2"><DynamicIcon name={n} />{n}</span> }))} onChange={(icon) => onChange({ ...spec, icon })} />
+      </Section>
+      <Section title="Navigation">
+        <TextField label="Section" value={nav.section} onChange={(section) => onChange({ ...spec, navigation: { ...nav, section } })} />
+        <TextField label="Order" value={String(nav.order)} onChange={(v) => onChange({ ...spec, navigation: { ...nav, order: Number(v) || 0 } })} />
+        <SwitchField label="Hidden from the sidebar" checked={nav.hidden} onChange={(hidden) => onChange({ ...spec, navigation: { ...nav, hidden } })} />
+      </Section>
+      <Section title="Who sees this page">
+        {visibleTo.length ? (
+          <ul className="flex flex-col gap-1 text-xs">
+            {visibleTo.map((p) => (
+              <li key={p.metadata.name} className="flex items-center justify-between gap-2">
+                <Link className="font-mono text-primary hover:underline" to={paths.object({ ...IDP_TYPES.accessPolicies, name: p.metadata.name })}>
+                  {p.metadata.name}
+                </Link>
+                <span className="truncate text-muted-foreground">{p.spec.subjects.map((s) => s.name).join(", ")}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs text-muted-foreground">No AccessPolicy lists this page in <code>ui.pages</code> yet — only admins with <code>*</code> will see it.</p>
+        )}
+      </Section>
+    </div>
+  )
+}
+
+/**
+ * The Studio: a visual editor for a Page CR. The canvas renders live data;
+ * saving writes the Page back to the hub cluster, where it is immediately
+ * what everyone sees.
+ */
+export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
+  const canUpdate = useCan("update", { cluster: HUB_CLUSTER, group: IDP_TYPES.pages.group, resource: "pages", namespaced: false })
+  const update = useUpdateResource()
+  const [base, setBase] = useState(page)
+  const [draft, setDraft] = useState<PageSpec>(page.spec)
+  const [selected, setSelected] = useState<string>()
+  const [mode, setMode] = useState<Mode>("design")
+  const [yamlText, setYamlText] = useState("")
+  const [yamlError, setYamlError] = useState<string>()
+
+  const dirty = JSON.stringify(draft) !== JSON.stringify(base.spec)
+  const selectedWidget = draft.widgets.find((w) => w.id === selected)
+  const ids = useMemo(() => new Set(draft.widgets.map((w) => w.id)), [draft.widgets])
+
+  const manifest = (spec: PageSpec) => {
+    const { $cluster: _c, ...rest } = base
+    void _c
+    return { ...rest, spec }
+  }
+
+  const setWidgets = (widgets: Widget[]) => setDraft((d) => ({ ...d, widgets }))
+  const replaceWidget = (id: string, w: Widget) => {
+    setWidgets(draft.widgets.map((x) => (x.id === id ? w : x)))
+    if (w.id !== id) setSelected(w.id)
+  }
+  const add = (type: Widget["type"]) => {
+    const t = WIDGET_TEMPLATES.find((x) => x.type === type)!
+    const w = t.create(uniqueId(type, ids))
+    const at = selected ? draft.widgets.findIndex((x) => x.id === selected) + 1 : draft.widgets.length
+    setWidgets([...draft.widgets.slice(0, at), w, ...draft.widgets.slice(at)])
+    setSelected(w.id)
+  }
+  const move = (from: number, to: number) => {
+    if (to < 0 || to >= draft.widgets.length) return
+    const next = [...draft.widgets]
+    const [w] = next.splice(from, 1)
+    next.splice(to, 0, w)
+    setWidgets(next)
+  }
+  const duplicate = (id: string) => {
+    const i = draft.widgets.findIndex((w) => w.id === id)
+    const copy = { ...structuredClone(draft.widgets[i]), id: uniqueId(id, ids) }
+    setWidgets([...draft.widgets.slice(0, i + 1), copy, ...draft.widgets.slice(i + 1)])
+    setSelected(copy.id)
+  }
+  const remove = (id: string) => {
+    setWidgets(draft.widgets.filter((w) => w.id !== id))
+    if (selected === id) setSelected(undefined)
+  }
+
+  const switchMode = (m: Mode) => {
+    if (m === "yaml") {
+      setYamlText(stringify(manifest(draft), { lineWidth: 0 }))
+      setYamlError(undefined)
+    }
+    setMode(m)
+  }
+
+  const onYaml = (text: string) => {
+    setYamlText(text)
+    try {
+      const obj = parse(text)
+      if (obj?.kind !== "Page" || !Array.isArray(obj?.spec?.widgets)) throw new Error("Expected a Page with spec.widgets")
+      setDraft(obj.spec)
+      setYamlError(undefined)
+    } catch (e) {
+      setYamlError((e as Error).message)
+    }
+  }
+
+  const save = () =>
+    update.mutate(
+      { cluster: HUB_CLUSTER, object: manifest(draft) },
+      {
+        onSuccess: (saved) => {
+          setBase(saved as ClusterObject<Page>)
+          toast.success(`Page “${draft.title}” saved`, { description: "Live for everyone who can see it." })
+        },
+        onError: (err) => toast.error("Save failed", { description: (err as Error).message }),
+      },
+    )
+
+  const toolbar = (
+    <>
+      <div className="flex min-w-0 items-center gap-2">
+        <DynamicIcon name={draft.icon} />
+        <span className="truncate text-sm font-semibold">{draft.title}</span>
+        <span className="font-mono text-xs text-muted-foreground">pages/{page.metadata.name}</span>
+        {dirty && <span className="rounded-full bg-status-warning/20 px-2 text-[11px] font-medium">Unsaved</span>}
+      </div>
+      <ToggleGroup type="single" variant="outline" size="sm" value={mode} onValueChange={(m) => m && switchMode(m as Mode)} className="mx-auto">
+        <ToggleGroupItem value="design" className="gap-1.5 px-3 text-xs"><PencilRuler className="size-3.5" /> Design</ToggleGroupItem>
+        <ToggleGroupItem value="preview" className="gap-1.5 px-3 text-xs"><Eye className="size-3.5" /> Preview</ToggleGroupItem>
+        <ToggleGroupItem value="yaml" className="gap-1.5 px-3 text-xs"><Code2 className="size-3.5" /> YAML</ToggleGroupItem>
+      </ToggleGroup>
+      <div className="flex items-center gap-1.5">
+        <Button size="sm" variant="ghost" asChild>
+          <Link to={paths.page(page.metadata.name)}>Open page</Link>
+        </Button>
+        <Button size="sm" variant="outline" disabled={!dirty} onClick={() => (setDraft(base.spec), setSelected(undefined))}>
+          <Undo2 /> Discard
+        </Button>
+        <Button size="sm" disabled={!dirty || !canUpdate || update.isPending || !!yamlError} onClick={save} title={canUpdate ? undefined : "Your access policies don't allow updating Pages."}>
+          <Save /> {update.isPending ? "Saving…" : "Save"}
+        </Button>
+      </div>
+    </>
+  )
+
+  const palette = (
+    <div className="flex flex-col">
+      <Section title="Add widget">
+        <div className="grid grid-cols-2 gap-1.5">
+          {WIDGET_TEMPLATES.map((t) => (
+            <button
+              key={t.type}
+              type="button"
+              onClick={() => add(t.type)}
+              title={t.description}
+              className="flex flex-col items-start gap-1 rounded-lg border bg-background p-2 text-left text-xs transition-colors hover:border-primary/50 hover:bg-accent"
+            >
+              <DynamicIcon name={t.icon} className="size-4 text-muted-foreground" />
+              <span className="font-medium">{t.label}</span>
+            </button>
+          ))}
+        </div>
+      </Section>
+      <Section title={`Outline · ${draft.widgets.length}`}>
+        <ul className="flex flex-col gap-0.5">
+          {draft.widgets.map((w, i) => (
+            <li key={w.id}>
+              <button
+                type="button"
+                onClick={() => setSelected(w.id)}
+                draggable
+                onDragStart={(e) => e.dataTransfer.setData("text/plain", String(i))}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => move(Number(e.dataTransfer.getData("text/plain")), i)}
+                className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-accent", selected === w.id && "bg-accent font-medium")}
+              >
+                <DynamicIcon name={WIDGET_TEMPLATES.find((t) => t.type === w.type)?.icon} className="size-3.5 text-muted-foreground" />
+                <span className="truncate font-mono">{w.id}</span>
+                <span className="ml-auto text-[10px] text-muted-foreground">{w.colSpan}/12</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section title="Bindings">
+        <ul className="flex flex-col gap-1 font-mono text-[10.5px] text-muted-foreground">
+          {draft.widgets.filter((w) => w.type === "filter").map((w) => <li key={w.id}>{`{{widgets.${w.id}.value}}`}</li>)}
+          {draft.widgets.filter((w) => w.type === "table" && w.selectable).map((w) => <li key={w.id}>{`{{widgets.${w.id}.selectedRow}}`}</li>)}
+          <li>{"{{user.email}}"}</li>
+        </ul>
+      </Section>
+    </div>
+  )
+
+  const inspector = selectedWidget ? (
+    <WidgetInspector key={selectedWidget.id} widget={selectedWidget} page={draft} onChange={(w) => replaceWidget(selectedWidget.id, w)} />
+  ) : (
+    <PageSettings spec={draft} onChange={setDraft} name={page.metadata.name} />
+  )
+
+  return (
+    <StudioLayout
+      toolbar={toolbar}
+      left={mode === "design" ? palette : undefined}
+      right={mode === "design" ? inspector : undefined}
+      notice={
+        !canUpdate ? (
+          <Alert className="border-status-warning/40 bg-status-warning/10 py-2">
+            <AlertDescription className="text-xs">You can experiment here, but your access policies don't allow saving Pages.</AlertDescription>
+          </Alert>
+        ) : undefined
+      }
+    >
+      {mode === "yaml" ? (
+        <div className="flex flex-col gap-2">
+          {yamlError && (
+            <Alert variant="destructive" className="py-2">
+              <AlertDescription className="font-mono text-xs">{yamlError}</AlertDescription>
+            </Alert>
+          )}
+          <YamlEditor value={yamlText} onChange={onYaml} height="calc(100vh - 12rem)" />
+        </div>
+      ) : (
+        <div onClick={(e) => e.target === e.currentTarget && setSelected(undefined)} className="min-h-full p-6">
+          <PageCanvas
+            widgets={draft.widgets}
+            editing={mode === "design" ? { selectedId: selected, onSelect: setSelected, onMove: move, onRemove: remove, onDuplicate: duplicate } : undefined}
+          />
+          {!draft.widgets.length && <p className="py-20 text-center text-sm text-muted-foreground">Empty page. Add a widget from the left.</p>}
+        </div>
+      )}
+    </StudioLayout>
+  )
+}

@@ -1,0 +1,25 @@
+import type { Meta, StoryObj } from "@storybook/react-vite"
+import { ResourceTable } from "./ResourceTable"
+
+const meta = {
+  title: "Organisms/ResourceTable",
+  component: ResourceTable,
+  args: { query: { cluster: "*", group: "apps", version: "v1", resource: "deployments" }, actions: "all" },
+} satisfies Meta<typeof ResourceTable>
+export default meta
+type Story = StoryObj<typeof meta>
+
+/** Columns and actions come from the `deployments` ResourceView. */
+export const DeploymentsAcrossFleet: Story = {}
+export const PodsInOneNamespace: Story = { args: { query: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "pods", namespace: "payments" } } }
+/** A CRD with a ResourceView (Argo CD). */
+export const ArgoApplications: Story = { args: { query: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications" } } }
+/** A CRD without a ResourceView falls back to its printer columns. */
+export const CrdWithoutView: Story = { args: { query: { cluster: "*", group: "monitoring.coreos.com", version: "v1", resource: "servicemonitors" } } }
+export const WithWhereFilter: Story = { args: { query: { cluster: "*", group: "", version: "v1", resource: "pods" }, where: [{ path: "$status", op: "notin", value: ["Running"] }] } }
+export const Empty: Story = { args: { query: { cluster: "dev-kind", group: "apps", version: "v1", resource: "statefulsets", namespace: "default" } } }
+export const Loading: Story = { parameters: { fakeBackend: { latency: Infinity } } }
+export const UnreachableCluster: Story = { args: { query: { cluster: "edge-ap-south-1", group: "", version: "v1", resource: "pods" } } }
+/** Sam can list deployments only in the payments namespace; the rest are filtered server-side. */
+export const AsDeveloper: Story = { parameters: { persona: "sam" } }
+export const Forbidden: Story = { args: { query: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "secrets" } }, parameters: { persona: "sam" } }

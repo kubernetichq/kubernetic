@@ -1,0 +1,239 @@
+import { ChevronDown, CircleCheck, Lock, TriangleAlert } from "lucide-react"
+import { useMemo, useState } from "react"
+import { Link } from "react-router"
+import { toast } from "sonner"
+import { stringify } from "yaml"
+import { useAccess, useCreateResources, useDiscovery, useResourceList, useWhoami } from "@/api/hooks"
+import { useClusters } from "@/api/idpHooks"
+import type { ResourceForm } from "@/api/idp"
+import type { K8sObject } from "@/api/types"
+import { DynamicIcon } from "@/components/atoms/DynamicIcon"
+import { FieldControl, validateField } from "@/components/molecules/FieldControl"
+import { YamlEditor } from "@/components/molecules/YamlEditor"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { can } from "@/lib/access"
+import { parseApiVersion } from "@/lib/k8s"
+import { paths } from "@/lib/routing"
+import { renderDeep, renderString } from "@/lib/template"
+import { cn } from "@/lib/utils"
+
+type Values = Record<string, unknown>
+
+/** Renders a form's manifest templates, dropping those whose `$when` is falsy. */
+export function renderManifests(form: ResourceForm, ctx: Record<string, unknown>): K8sObject[] {
+  return form.spec.resources
+    .map((tpl) => renderDeep(tpl, ctx))
+    .filter((obj) => !("$when" in obj) || (obj.$when !== false && obj.$when !== "false" && obj.$when !== undefined && obj.$when !== ""))
+    .map(({ $when: _w, ...rest }) => rest as K8sObject)
+}
+
+/**
+ * Runs a ResourceForm: fields → validated values → rendered manifests →
+ * created in the target cluster. The YAML preview is exactly what is applied.
+ */
+export function ResourceFormRunner({
+  form,
+  layout = "full",
+  preview = false,
+  initialValues,
+  onCreated,
+}: {
+  form: ResourceForm
+  layout?: "full" | "compact"
+  /** Renders the form without allowing submission (Studio previews). */
+  preview?: boolean
+  /** Prefills fields, e.g. from a deep link's query string. */
+  initialValues?: Values
+  onCreated?: (objects: K8sObject[], cluster: string) => void
+}) {
+  const user = useWhoami().data?.user
+  const access = useAccess()
+  const { clusters, isPending: clustersLoading } = useClusters()
+  const [values, setValues] = useState<Values>(() =>
+    Object.fromEntries(
+      form.spec.fields.map((f) => {
+        const given = initialValues?.[f.name]
+        if (given === undefined) return [f.name, renderDeep(f.default, { user })]
+        return [f.name, f.type === "number" ? Number(given) : f.type === "boolean" ? given === true || given === "true" : given]
+      }),
+    ),
+  )
+  const [submitted, setSubmitted] = useState(false)
+  const [created, setCreated] = useState<{ cluster: string; objects: K8sObject[] }>()
+  const create = useCreateResources()
+
+  const nsField = form.spec.fields.find((f) => f.type === "namespace")
+  const nsCluster = nsField?.clusterField ? (values[nsField.clusterField] as string | undefined) : undefined
+  const namespaces = useResourceList(nsCluster ? { cluster: nsCluster, group: "", version: "v1", resource: "namespaces" } : null, { watch: false })
+
+  const ctx = { values, user }
+  const targetCluster = String(renderString(form.spec.cluster, ctx) ?? "")
+  const manifests = useMemo(() => renderManifests(form, { values, user }), [form, values, user])
+  const discovery = useDiscovery(targetCluster || undefined)
+
+  const errors = Object.fromEntries(form.spec.fields.map((f) => [f.name, validateField(f, values[f.name])]))
+  const invalid = Object.values(errors).some(Boolean)
+
+  // What the user's AccessPolicies won't let them create, checked once the placement is known.
+  const denied = useMemo(() => {
+    if (invalid || !targetCluster || !discovery.data || !access) return []
+    return manifests.filter((m) => {
+      const { group } = parseApiVersion(m.apiVersion)
+      const t = discovery.data.find((x) => x.group === group && x.kind === m.kind)
+      if (!t) return false
+      return !can(access, "create", { cluster: targetCluster, group, resource: t.resource, namespace: t.namespaced ? m.metadata?.namespace || "default" : undefined, namespaced: t.namespaced })
+    })
+  }, [manifests, discovery.data, access, targetCluster, invalid])
+
+  const set = (name: string, v: unknown) => {
+    setValues((s) => {
+      const next = { ...s, [name]: v }
+      // Changing the cluster invalidates a namespace picked from the old one.
+      for (const f of form.spec.fields) if (f.type === "namespace" && f.clusterField === name) next[f.name] = undefined
+      return next
+    })
+    setCreated(undefined)
+  }
+
+  const submit = () => {
+    setSubmitted(true)
+    if (invalid || preview || denied.length) return
+    create.mutate(
+      { cluster: targetCluster, objects: manifests },
+      {
+        onSuccess: (objs) => {
+          setCreated({ cluster: targetCluster, objects: objs })
+          toast.success(`${form.spec.title} created`, { description: `${objs.length} object${objs.length > 1 ? "s" : ""} in ${targetCluster}` })
+          onCreated?.(objs, targetCluster)
+        },
+      },
+    )
+  }
+
+  const sections = [...new Set(form.spec.fields.map((f) => f.section ?? ""))]
+  const yamlText = manifests.map((m) => stringify(m, { lineWidth: 0 })).join("---\n")
+
+  const fields = (
+    <div className="flex flex-col gap-5">
+      {sections.map((s) => (
+        <fieldset key={s} className="flex flex-col gap-3">
+          {s && layout === "full" && <legend className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{s}</legend>}
+          <div className={cn("grid gap-3", layout === "full" && "sm:grid-cols-2")}>
+            {form.spec.fields
+              .filter((f) => (f.section ?? "") === s)
+              .map((f) => (
+                <div key={f.name} className={cn(f.type === "keyvalue" || f.type === "textarea" ? "sm:col-span-2" : undefined)}>
+                  <FieldControl
+                    field={f}
+                    value={values[f.name]}
+                    onChange={(v) => set(f.name, v)}
+                    error={submitted ? errors[f.name] : undefined}
+                    disabled={create.isPending}
+                    options={{
+                      clusters: clusters.map((c) => ({ name: c.metadata.name, environment: c.spec.environment, disabled: c.status?.phase === "Unreachable" })),
+                      namespaces: namespaces.data?.items.map((n) => n.metadata.name),
+                      loading: f.type === "cluster" ? clustersLoading : f.type === "namespace" ? namespaces.isFetching : false,
+                    }}
+                  />
+                </div>
+              ))}
+          </div>
+        </fieldset>
+      ))}
+    </div>
+  )
+
+  const feedback = (
+    <>
+      {denied.length > 0 && (
+        <Alert className="border-status-warning/40 bg-status-warning/10">
+          <Lock />
+          <AlertTitle>Your access policies don't allow this</AlertTitle>
+          <AlertDescription>
+            You can't create {denied.map((d) => `${d.kind} ${d.metadata?.name || ""}`.trim()).join(", ")} in <span className="font-mono">{targetCluster}</span>
+            {denied[0].metadata?.namespace && <> / <span className="font-mono">{denied[0].metadata.namespace}</span></>}.
+          </AlertDescription>
+        </Alert>
+      )}
+      {create.isError && (
+        <Alert variant="destructive">
+          <TriangleAlert />
+          <AlertTitle>Creation failed</AlertTitle>
+          <AlertDescription className="font-mono text-xs break-words">{(create.error as Error).message}</AlertDescription>
+        </Alert>
+      )}
+      {created && (
+        <Alert className="border-status-good/30 bg-status-good/10">
+          <CircleCheck />
+          <AlertTitle>Created in {created.cluster}</AlertTitle>
+          <AlertDescription>
+            <ul className="flex flex-col gap-0.5">
+              {created.objects.map((o) => {
+                const { group, version } = parseApiVersion(o.apiVersion)
+                const t = discovery.data?.find((x) => x.group === group && x.kind === o.kind)
+                return (
+                  <li key={`${o.kind}/${o.metadata.name}`}>
+                    {t ? (
+                      <Link className="font-mono text-xs text-primary hover:underline" to={paths.object({ cluster: created.cluster, group, version, resource: t.resource, namespace: o.metadata.namespace, name: o.metadata.name })}>
+                        {o.kind}/{o.metadata.name}
+                      </Link>
+                    ) : (
+                      <span className="font-mono text-xs">{o.kind}/{o.metadata.name}</span>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      )}
+    </>
+  )
+
+  const submitBar = (
+    <div className="flex items-center gap-3">
+      <Button onClick={submit} disabled={create.isPending || preview || (submitted && (invalid || denied.length > 0))}>
+        {create.isPending ? "Creating…" : `Create${targetCluster ? ` in ${targetCluster}` : ""}`}
+      </Button>
+      {preview && <span className="text-xs text-muted-foreground">Preview — submitting is disabled.</span>}
+      {submitted && invalid && <span className="text-xs text-status-critical">Fix the highlighted fields.</span>}
+    </div>
+  )
+
+  if (layout === "compact") {
+    return (
+      <form className="flex flex-col gap-4" onSubmit={(e) => (e.preventDefault(), submit())} noValidate>
+        {fields}
+        {feedback}
+        <Collapsible>
+          <CollapsibleTrigger className="group flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+            <ChevronDown className="size-3.5 transition-transform group-data-[state=closed]:-rotate-90" /> Preview YAML ({manifests.length})
+          </CollapsibleTrigger>
+          <CollapsibleContent className="pt-2">
+            <YamlEditor value={yamlText} height="260px" />
+          </CollapsibleContent>
+        </Collapsible>
+        {submitBar}
+      </form>
+    )
+  }
+
+  return (
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <form className="flex flex-col gap-6" onSubmit={(e) => (e.preventDefault(), submit())} noValidate>
+        {fields}
+        {feedback}
+        {submitBar}
+      </form>
+      <aside className="flex min-w-0 flex-col gap-2">
+        <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+          <DynamicIcon name="file-code" className="size-3.5" />
+          {manifests.length} manifest{manifests.length === 1 ? "" : "s"} for <span className="font-mono text-foreground">{targetCluster || "—"}</span>
+        </div>
+        <YamlEditor value={yamlText} height="560px" />
+      </aside>
+    </div>
+  )
+}

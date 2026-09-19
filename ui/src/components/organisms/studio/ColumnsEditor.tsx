@@ -1,0 +1,47 @@
+import { ArrowDown, ArrowUp, Plus, X } from "lucide-react"
+import type { Column, ColumnFormat } from "@/api/idp"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+
+const FORMATS: ColumnFormat[] = ["text", "mono", "status", "age", "number", "labels", "cluster", "link"]
+
+/** Columns are `header` + a `path` (or `{{ template }}`) + a format. */
+export function ColumnsEditor({ columns, onChange }: { columns: Column[]; onChange: (c: Column[]) => void }) {
+  const set = (i: number, patch: Partial<Column>) => onChange(columns.map((c, j) => (j === i ? { ...c, ...patch } : c)))
+  const move = (i: number, d: number) => {
+    const next = [...columns]
+    const [c] = next.splice(i, 1)
+    next.splice(i + d, 0, c)
+    onChange(next)
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      {columns.map((c, i) => (
+        <div key={i} className="flex flex-col gap-1 rounded-md border bg-muted/30 p-1.5">
+          <div className="flex gap-1">
+            <Input value={c.header} onChange={(e) => set(i, { header: e.target.value })} className="h-7 text-xs" aria-label="Header" />
+            <select value={c.format ?? "text"} onChange={(e) => set(i, { format: e.target.value as ColumnFormat, ...(e.target.value === "link" && !c.link ? { link: "$detail" } : {}) })} className="h-7 rounded-md border bg-background px-1 text-[11px]" aria-label="Format">
+              {FORMATS.map((f) => <option key={f}>{f}</option>)}
+            </select>
+            <Button variant="ghost" size="icon-xs" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp /></Button>
+            <Button variant="ghost" size="icon-xs" aria-label="Move down" disabled={i === columns.length - 1} onClick={() => move(i, 1)}><ArrowDown /></Button>
+            <Button variant="ghost" size="icon-xs" aria-label="Remove column" onClick={() => onChange(columns.filter((_, j) => j !== i))}><X /></Button>
+          </div>
+          <Input
+            value={c.template ?? c.path ?? ""}
+            onChange={(e) => {
+              const v = e.target.value
+              set(i, v.includes("{{") ? { template: v, path: undefined } : { path: v, template: undefined })
+            }}
+            placeholder="metadata.name or {{template}}"
+            className="h-7 font-mono text-[11px]"
+            aria-label="Path or template"
+          />
+        </div>
+      ))}
+      <Button variant="outline" size="xs" className="self-start" onClick={() => onChange([...columns, { header: "Column", path: "metadata.name" }])}>
+        <Plus /> Column
+      </Button>
+    </div>
+  )
+}

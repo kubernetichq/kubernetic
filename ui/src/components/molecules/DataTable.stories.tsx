@@ -1,0 +1,49 @@
+import type { Meta, StoryObj } from "@storybook/react-vite"
+import { useState } from "react"
+import { StatusBadge } from "@/components/atoms/StatusBadge"
+import { Button } from "@/components/ui/button"
+import { DataTable } from "./DataTable"
+import { ErrorState } from "./ErrorState"
+
+interface Row {
+  name: string
+  status: string
+  restarts: number
+}
+
+const rows: Row[] = Array.from({ length: 27 }, (_, i) => ({
+  name: `payments-api-7d9f8c6b4-${(i * 7919).toString(36).slice(0, 5)}`,
+  status: i % 9 === 4 ? "CrashLoopBackOff" : i % 7 === 3 ? "Pending" : "Running",
+  restarts: (i * 13) % 5,
+}))
+
+const columns = [
+  { id: "name", header: "Name", cell: (r: Row) => <span className="font-medium">{r.name}</span>, sortValue: (r: Row) => r.name },
+  { id: "status", header: "Status", cell: (r: Row) => <StatusBadge value={r.status} />, sortValue: (r: Row) => r.status },
+  { id: "restarts", header: "Restarts", align: "right" as const, cell: (r: Row) => r.restarts, sortValue: (r: Row) => r.restarts },
+]
+
+const meta = {
+  title: "Molecules/DataTable",
+  component: DataTable<Row>,
+  args: { rows, columns, getRowId: (r: Row) => r.name, searchText: (r: Row) => r.name },
+} satisfies Meta<typeof DataTable<Row>>
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Default: Story = {}
+export const Loading: Story = { args: { loading: true } }
+export const Empty: Story = { args: { rows: [] } }
+export const Error: Story = { args: { error: <ErrorState error={{ status: 503, message: "cluster edge-ap-south-1 is unreachable: dial tcp: i/o timeout" }} /> } }
+export const WithRowActions: Story = { args: { rowActions: () => <Button size="xs" variant="outline">Logs</Button> } }
+export const Selectable: Story = {
+  render: (args) => {
+    const [selected, setSelected] = useState<string>()
+    return (
+      <div className="flex flex-col gap-2">
+        <DataTable {...args} selectedId={selected} onSelect={(r) => setSelected(r?.name)} />
+        <p className="text-xs text-muted-foreground">Selected: {selected ?? "none"}</p>
+      </div>
+    )
+  },
+}

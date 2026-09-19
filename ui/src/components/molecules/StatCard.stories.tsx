@@ -1,0 +1,14 @@
+import type { Meta, StoryObj } from "@storybook/react-vite"
+import { StatCard } from "./StatCard"
+
+const meta = { title: "Molecules/StatCard", component: StatCard, args: { label: "Pods running", value: 212, total: 219, icon: "box" }, decorators: [(S) => <div className="w-64"><S /></div>] } satisfies Meta<typeof StatCard>
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const WithTotal: Story = {}
+export const AllHealthy: Story = { args: { label: "Clusters ready", value: 5, total: 5, icon: "globe" } }
+export const Count: Story = { args: { label: "Applications", value: 23, total: undefined, icon: "git-branch" } }
+export const Critical: Story = { args: { label: "Pods failing", value: 4, total: undefined, intent: "critical", icon: "triangle-alert" } }
+export const ZeroIsGood: Story = { args: { label: "Degraded", value: 0, total: undefined, icon: "heart-crack" } }
+export const Loading: Story = { args: { loading: true } }
+export const Error: Story = { args: { error: "Forbidden" } }

@@ -1,0 +1,70 @@
+import { Check, ChevronsUpDown, Moon, Sun, UserRound } from "lucide-react"
+import { useEffect, useState } from "react"
+import { useWhoami } from "@/api/hooks"
+import { useSession } from "@/app/session"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { SidebarMenuButton } from "@/components/ui/sidebar"
+
+const initials = (name: string) => name.split(" ").map((p) => p[0]).join("").slice(0, 2)
+
+function useTheme() {
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"))
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark)
+  }, [dark])
+  return [dark, setDark] as const
+}
+
+/** The signed-in user, their effective policies, and (in demo mode) a persona switcher. */
+export function UserMenu() {
+  const me = useWhoami().data
+  const { personas, switchUser } = useSession()
+  const [dark, setDark] = useTheme()
+  const user = me?.user
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
+          <Avatar className="size-8 rounded-lg">
+            <AvatarFallback className="rounded-lg text-xs">{user ? initials(user.displayName) : <UserRound className="size-4" />}</AvatarFallback>
+          </Avatar>
+          <div className="grid flex-1 text-left text-sm leading-tight">
+            <span className="truncate font-medium">{user?.displayName ?? "…"}</span>
+            <span className="truncate text-xs text-muted-foreground">{me?.access.policies.join(", ") || user?.email}</span>
+          </div>
+          <ChevronsUpDown className="ml-auto size-4" />
+        </SidebarMenuButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" className="w-72">
+        <DropdownMenuLabel className="flex flex-col gap-1 font-normal">
+          <span className="text-sm font-medium">{user?.email}</span>
+          <span className="text-xs text-muted-foreground">Groups: {user?.groups.join(", ")}</span>
+          <span className="text-xs text-muted-foreground">Policies: {me?.access.policies.join(", ") || "none"}</span>
+        </DropdownMenuLabel>
+        {personas && switchUser && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs text-muted-foreground">View as (demo)</DropdownMenuLabel>
+            {personas.map((p) => (
+              <DropdownMenuItem key={p.username} onSelect={() => switchUser(p.username)}>
+                <Avatar className="size-6 rounded-md">
+                  <AvatarFallback className="rounded-md text-[10px]">{initials(p.displayName)}</AvatarFallback>
+                </Avatar>
+                <div className="flex flex-col">
+                  <span className="text-sm">{p.displayName}</span>
+                  <span className="text-xs text-muted-foreground">{p.groups[0]}</span>
+                </div>
+                {p.username === user?.username && <Check className="ml-auto" />}
+              </DropdownMenuItem>
+            ))}
+          </>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => setDark(!dark)}>
+          {dark ? <Sun /> : <Moon />} {dark ? "Light" : "Dark"} theme
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

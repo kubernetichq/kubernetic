@@ -1,0 +1,222 @@
+# ResourceForms are the golden paths: a form whose values render one or more
+# manifests. `$when` on a resource template makes it conditional. Forms with a
+# `target` become the "Create" action on lists of that type.
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceForm
+metadata:
+  name: web-service
+spec:
+  title: Web service
+  description: A Deployment with a Service in front of it, ready for an Ingress.
+  icon: globe
+  category: Applications
+  target: { group: apps, resource: deployments }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, section: Placement }
+    - name: name
+      label: Name
+      type: text
+      required: true
+      placeholder: checkout-api
+      pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$"
+      patternMessage: Lowercase letters, digits and dashes; must start with a letter.
+      section: Service
+    - { name: image, label: Container image, type: text, required: true, placeholder: "ghcr.io/acme/checkout-api:1.0.0", section: Service }
+    - { name: replicas, label: Replicas, type: number, default: 2, min: 1, max: 20, section: Service }
+    - { name: port, label: Container port, type: number, default: 8080, min: 1, max: 65535, section: Service }
+    - { name: cpu, label: CPU request, type: select, options: [100m, 250m, 500m, "1", "2"], default: 250m, section: Resources }
+    - { name: memory, label: Memory, type: select, options: [128Mi, 256Mi, 512Mi, 1Gi, 2Gi], default: 256Mi, help: Used as both request and limit., section: Resources }
+    - { name: expose, label: Create a Service, type: boolean, default: true, section: Networking }
+    - { name: annotations, label: Annotations, type: keyvalue, default: { owner: "{{user.email}}" }, section: Metadata }
+  resources:
+    - apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+        labels:
+          app: "{{values.name}}"
+          app.kubernetes.io/managed-by: kubernetic-idp
+        annotations: "{{values.annotations}}"
+      spec:
+        replicas: "{{values.replicas}}"
+        selector:
+          matchLabels: { app: "{{values.name}}" }
+        template:
+          metadata:
+            labels: { app: "{{values.name}}" }
+          spec:
+            containers:
+              - name: "{{values.name}}"
+                image: "{{values.image}}"
+                ports: [{ name: http, containerPort: "{{values.port}}" }]
+                resources:
+                  requests: { cpu: "{{values.cpu}}", memory: "{{values.memory}}" }
+                  limits: { memory: "{{values.memory}}" }
+    - $when: "{{values.expose}}"
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+        labels: { app: "{{values.name}}" }
+      spec:
+        selector: { app: "{{values.name}}" }
+        ports: [{ name: http, port: 80, targetPort: "{{values.port}}" }]
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceForm
+metadata:
+  name: team-namespace
+spec:
+  title: Team namespace
+  description: A namespace with a resource quota, owned by a team.
+  icon: folder
+  category: Platform
+  target: { group: "", resource: namespaces }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1 }
+    - { name: name, label: Namespace, type: text, required: true, pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes." }
+    - { name: team, label: Owning team, type: select, required: true, options: [team-payments, team-storefront, team-search, platform] }
+    - { name: cpu, label: CPU quota (cores), type: number, default: 8, min: 1, max: 64 }
+    - { name: memory, label: Memory quota (GiB), type: number, default: 16, min: 1, max: 256 }
+  resources:
+    - apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{values.name}}"
+        labels: { team: "{{values.team}}", app.kubernetes.io/managed-by: kubernetic-idp }
+    - apiVersion: v1
+      kind: ResourceQuota
+      metadata:
+        name: default
+        namespace: "{{values.name}}"
+      spec:
+        hard:
+          requests.cpu: "{{values.cpu}}"
+          requests.memory: "{{values.memory}}Gi"
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceForm
+metadata:
+  name: persistent-volume
+spec:
+  title: Persistent volume
+  description: A PersistentVolumeClaim, provisioned by the cluster's default storage class.
+  icon: hard-drive
+  category: Storage
+  target: { group: "", resource: persistentvolumeclaims }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1 }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
+    - { name: name, label: Name, type: text, required: true, pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$" }
+    - { name: size, label: Size, type: select, options: [10Gi, 50Gi, 100Gi, 250Gi], default: 10Gi }
+    - { name: accessMode, label: Access mode, type: select, options: [ReadWriteOnce, ReadWriteMany, ReadOnlyMany], default: ReadWriteOnce }
+  resources:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        accessModes: ["{{values.accessMode}}"]
+        resources:
+          requests: { storage: "{{values.size}}" }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceForm
+metadata:
+  name: argocd-application
+spec:
+  title: Argo CD application
+  description: Deploy a path of the GitOps repository to a cluster, continuously.
+  icon: git-branch
+  category: Delivery
+  target: { group: argoproj.io, resource: applications }
+  cluster: mgmt-eu-west
+  fields:
+    - { name: name, label: Application name, type: text, required: true, pattern: "^[a-z]([-a-z0-9]{0,50}[a-z0-9])?$" }
+    - { name: project, label: Project, type: select, options: [storefront, payments, search, platform], required: true }
+    - { name: repoURL, label: Repository, type: text, default: "https://github.com/acme/deploy.git", required: true }
+    - { name: path, label: Path, type: text, required: true, placeholder: apps/payments/overlays/staging }
+    - { name: revision, label: Revision, type: text, default: main }
+    - { name: destination, label: Destination cluster, type: cluster, required: true }
+    - { name: namespace, label: Destination namespace, type: text, required: true }
+    - { name: autoSync, label: Sync automatically, type: boolean, default: true }
+  resources:
+    - apiVersion: argoproj.io/v1alpha1
+      kind: Application
+      metadata:
+        name: "{{values.name}}"
+        namespace: argocd
+        labels: { app.kubernetes.io/part-of: "{{values.project}}", idp.kubernetic.io/cluster: "{{values.destination}}" }
+      spec:
+        project: "{{values.project}}"
+        source: { repoURL: "{{values.repoURL}}", path: "{{values.path}}", targetRevision: "{{values.revision}}" }
+        destination: { name: "{{values.destination}}", namespace: "{{values.namespace}}" }
+        syncPolicy:
+          automated: { prune: true, selfHeal: "{{values.autoSync}}" }
+          syncOptions: [CreateNamespace=true]
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceForm
+metadata:
+  name: payments-preview
+spec:
+  title: Payments preview environment
+  description: Spin up the payments stack for a pull request, deployed by Argo CD into its own namespace.
+  icon: git-pull-request
+  category: Delivery
+  cluster: mgmt-eu-west
+  fields:
+    - { name: pr, label: Pull request number, type: number, required: true, min: 1, max: 99999 }
+    - { name: cluster, label: Cluster, type: select, options: [staging-eu-west-1, dev-kind], default: staging-eu-west-1 }
+    - { name: ttl, label: Tear down after, type: select, options: [24h, 72h, 7d], default: 72h }
+  resources:
+    - apiVersion: argoproj.io/v1alpha1
+      kind: Application
+      metadata:
+        name: "payments-pr-{{values.pr}}"
+        namespace: argocd
+        labels: { app.kubernetes.io/part-of: payments, idp.kubernetic.io/preview: "true", idp.kubernetic.io/cluster: "{{values.cluster}}" }
+        annotations: { idp.kubernetic.io/ttl: "{{values.ttl}}", idp.kubernetic.io/requested-by: "{{user.email}}" }
+      spec:
+        project: payments
+        source: { repoURL: "https://github.com/acme/deploy.git", path: apps/payments/overlays/preview, targetRevision: "refs/pull/{{values.pr}}/head" }
+        destination: { name: "{{values.cluster}}", namespace: "payments-pr-{{values.pr}}" }
+        syncPolicy: { automated: { prune: true, selfHeal: true }, syncOptions: [CreateNamespace=true] }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceForm
+metadata:
+  name: page
+spec:
+  title: Page
+  description: A new, empty page in the IDP. Build it in the Studio afterwards.
+  icon: layout-dashboard
+  category: IDP
+  target: { group: idp.kubernetic.io, resource: pages }
+  cluster: mgmt-eu-west
+  fields:
+    - { name: name, label: Name, type: text, required: true, pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$", help: Used in the URL, e.g. /p/checkout }
+    - { name: title, label: Title, type: text, required: true }
+    - { name: section, label: Navigation section, type: select, options: [Overview, Operations, Delivery, Infrastructure, Teams, Studio], default: Teams }
+    - { name: icon, label: Icon, type: select, options: [layout-dashboard, boxes, credit-card, shopping-cart, search, server, git-branch, activity, sparkles], default: layout-dashboard }
+  resources:
+    - apiVersion: idp.kubernetic.io/v1alpha1
+      kind: Page
+      metadata:
+        name: "{{values.name}}"
+      spec:
+        title: "{{values.title}}"
+        icon: "{{values.icon}}"
+        navigation: { section: "{{values.section}}", order: 100 }
+        widgets:
+          - id: intro
+            type: markdown
+            colSpan: 12
+            content: "## {{values.title}}\n\nThis page is empty. Open it in the **Studio** to add widgets."

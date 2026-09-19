@@ -1,0 +1,34 @@
+import { Navigate, Outlet, type RouteObject } from "react-router"
+import { AppShell } from "@/components/templates/AppShell"
+import { CreatePage } from "@/pages/CreatePage"
+import { ExplorePage } from "@/pages/ExplorePage"
+import { NotFoundPage } from "@/pages/NotFoundPage"
+import { PageViewPage } from "@/pages/PageViewPage"
+import { ResourceDetailPage } from "@/pages/ResourceDetailPage"
+import { ResourceListPage } from "@/pages/ResourceListPage"
+import { StudioPage } from "@/pages/StudioPage"
+
+/**
+ * The only hard-coded screens are generic: a Page renderer, a resource
+ * list/detail for any type, a form runner, a cluster explorer and the Studio.
+ * Everything else is a Page CR.
+ */
+export const routes: RouteObject[] = [
+  { path: "studio/:page", element: <StudioPage /> },
+  {
+    element: (
+      <AppShell>
+        <Outlet />
+      </AppShell>
+    ),
+    children: [
+      { index: true, element: <Navigate to="/p/home" replace /> },
+      { path: "p/:page", element: <PageViewPage /> },
+      { path: "r/:cluster/:group/:version/:resource", element: <ResourceListPage /> },
+      { path: "r/:cluster/:group/:version/:resource/:namespace/:name", element: <ResourceDetailPage /> },
+      { path: "create/:form", element: <CreatePage /> },
+      { path: "explore/:cluster", element: <ExplorePage /> },
+      { path: "*", element: <NotFoundPage /> },
+    ],
+  },
+]

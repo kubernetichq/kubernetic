@@ -1,0 +1,24 @@
+import type { Meta, StoryObj } from "@storybook/react-vite"
+import { CreatePage } from "./CreatePage"
+import { ExplorePage } from "./ExplorePage"
+import { PageViewPage } from "./PageViewPage"
+import { ResourceDetailPage } from "./ResourceDetailPage"
+import { ResourceListPage } from "./ResourceListPage"
+
+/** Route-level pages, each mounted at a URL by the router decorator (no app shell). */
+const meta = { title: "Pages", parameters: { layout: "padded" } } satisfies Meta
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const PageView: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/argocd" } }
+export const PageViewLoading: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/home", fakeBackend: { latency: Infinity } } }
+export const PageViewMissing: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/does-not-exist" } }
+export const ResourceList: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource", route: "/r/*/apps/v1/deployments" } }
+export const ResourceListNamespaced: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource", route: "/r/prod-eu-west-1/core/v1/pods?namespace=payments" } }
+export const ResourceDetail: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource/:namespace/:name", route: "/r/staging-eu-west-1/apps/v1/statefulsets/search/elasticsearch" } }
+export const ResourceDetailForbidden: Story = {
+  render: () => <ResourceDetailPage />,
+  parameters: { persona: "sam", routePath: "/r/:cluster/:group/:version/:resource/:namespace/:name", route: "/r/prod-eu-west-1/apps/v1/deployments/storefront/storefront-web" },
+}
+export const Create: Story = { render: () => <CreatePage />, parameters: { routePath: "/create/:form", route: "/create/team-namespace" } }
+export const Explore: Story = { render: () => <ExplorePage />, parameters: { routePath: "/explore/:cluster", route: "/explore/prod-eu-west-1" } }

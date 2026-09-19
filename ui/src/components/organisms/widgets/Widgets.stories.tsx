@@ -1,0 +1,32 @@
+import type { Meta, StoryObj } from "@storybook/react-vite"
+import type { Widget } from "@/api/idp"
+import { PageCanvas } from "./PageCanvas"
+
+/** Each widget type, configured inline exactly as it would be in a Page CR. */
+const meta = { title: "Organisms/Widgets", component: PageCanvas, decorators: [(S) => <div className="bg-muted/30 p-4"><S /></div>] } satisfies Meta<typeof PageCanvas>
+export default meta
+type Story = StoryObj<typeof meta>
+
+const nodes = { cluster: "*", group: "", version: "v1", resource: "nodes" }
+const w = (widget: Widget) => ({ args: { widgets: [widget] } })
+
+export const Stat: Story = w({ id: "s", type: "stat", title: "Nodes ready", icon: "server", colSpan: 4, showTotal: true, query: nodes, where: [{ path: "$status", op: "eq", value: "Ready" }] })
+export const StatCritical: Story = w({ id: "s", type: "stat", title: "Pods failing", icon: "triangle-alert", colSpan: 4, intentWhenNonZero: "critical", query: { cluster: "*", group: "", version: "v1", resource: "pods" }, where: [{ path: "$status", op: "notin", value: ["Running", "Completed"] }] })
+export const Table: Story = w({ id: "t", type: "table", title: "Certificates", colSpan: 12, query: { cluster: "*", group: "cert-manager.io", version: "v1", resource: "certificates" }, columns: [{ header: "Name", path: "metadata.name", format: "link", link: "$detail" }, { header: "Cluster", path: "$cluster", format: "cluster" }, { header: "Ready", path: "status.conditions[type=Ready].status", format: "status" }, { header: "Expires", path: "status.notAfter", format: "age" }] })
+export const ChartBars: Story = w({ id: "c", type: "chart", title: "Nodes per cluster", colSpan: 6, chart: "bar", groupBy: "$cluster", query: nodes })
+export const ChartStacked: Story = w({ id: "c", type: "chart", title: "Argo CD health", colSpan: 6, chart: "stacked", groupBy: "status.health.status", query: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications" } })
+export const Cards: Story = w({ id: "k", type: "cards", title: "Forms", colSpan: 12, query: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "resourceforms" }, card: { title: "spec.title", subtitle: "spec.description", icon: "spec.icon", status: "spec.category", link: "/create/{{metadata.name}}" } })
+export const Markdown: Story = w({ id: "m", type: "markdown", colSpan: 12, content: "### Hello {{user.displayName}}\nBindings work in text too." })
+export const Form: Story = w({ id: "f", type: "form", colSpan: 6, form: "persistent-volume" })
+/** A filter drives a table; selecting a row drives a detail pane. */
+export const Bindings: Story = {
+  args: {
+    widgets: [
+      { id: "cluster", type: "filter", control: "cluster", label: "Cluster", allowAll: true, colSpan: 4 },
+      { id: "ns", type: "filter", control: "namespace", label: "Namespace", cluster: "{{widgets.cluster.value}}", allowAll: true, colSpan: 4 },
+      { id: "svc", type: "table", title: "Services", colSpan: 8, selectable: true, pageSize: 6, query: { cluster: "{{widgets.cluster.value}}", namespace: "{{widgets.ns.value ?? ''}}", group: "", version: "v1", resource: "services" }, columns: [{ header: "Name", path: "metadata.name" }, { header: "Cluster", path: "$cluster", format: "cluster" }, { header: "Type", path: "spec.type" }] },
+      { id: "detail", type: "detail", title: "Service", colSpan: 4, source: "{{widgets.svc.selectedRow}}", emptyText: "Select a service.", fields: [{ header: "Name", path: "metadata.name", format: "link", link: "$detail" }, { header: "Cluster IP", path: "spec.clusterIP", format: "mono" }, { header: "Selector", path: "spec.selector", format: "labels" }] },
+      { id: "pods", type: "table", title: "Pods behind it", colSpan: 12, query: { cluster: "{{widgets.svc.selectedRow.$cluster}}", namespace: "{{widgets.svc.selectedRow.metadata.namespace}}", labelSelector: "app={{widgets.svc.selectedRow.spec.selector.app}}", group: "", version: "v1", resource: "pods" }, columns: [{ header: "Pod", path: "metadata.name" }, { header: "Status", path: "$status", format: "status" }] },
+    ],
+  },
+}

@@ -1,0 +1,694 @@
+# Pages are the IDP's screens. Each is a 12-column grid of widgets bound to
+# Kubernetes queries. Widgets publish state (a filter's `value`, a table's
+# `selectedRow`) that other widgets reference with {{ widgets.<id>.… }}.
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: home
+spec:
+  title: Fleet overview
+  description: Every cluster, node and workload the IDP manages, at a glance.
+  icon: layout-dashboard
+  navigation: { section: Overview, order: 0 }
+  widgets:
+    - id: clusters-ready
+      type: stat
+      title: Clusters ready
+      colSpan: 3
+      icon: globe
+      showTotal: true
+      query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: clusters }
+      where: [{ path: status.phase, op: eq, value: Ready }]
+    - id: nodes-ready
+      type: stat
+      title: Nodes ready
+      colSpan: 3
+      icon: server
+      showTotal: true
+      query: { cluster: "*", group: "", version: v1, resource: nodes }
+      where: [{ path: $status, op: eq, value: Ready }]
+    - id: pods-running
+      type: stat
+      title: Pods running
+      colSpan: 3
+      icon: box
+      showTotal: true
+      query: { cluster: "*", group: "", version: v1, resource: pods }
+      where: [{ path: $status, op: eq, value: Running }]
+    - id: apps-healthy
+      type: stat
+      title: Argo CD apps healthy
+      colSpan: 3
+      icon: git-branch
+      showTotal: true
+      query: { cluster: mgmt-eu-west, group: argoproj.io, version: v1alpha1, resource: applications, namespace: argocd }
+      where: [{ path: status.health.status, op: eq, value: Healthy }]
+    - id: fleet
+      type: cards
+      title: Clusters
+      colSpan: 12
+      query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: clusters }
+      card:
+        title: spec.displayName
+        subtitle: metadata.name
+        status: status.phase
+        icon: spec.provider
+        link: "/explore/{{metadata.name}}"
+        fields:
+          - { header: Env, path: spec.environment }
+          - { header: Region, path: spec.region }
+          - { header: Version, path: status.kubernetesVersion, format: mono }
+          - { header: Nodes, path: status.nodeCount }
+          - { header: Pods, path: status.podCount }
+          - { header: Heartbeat, path: status.lastHeartbeat, format: age }
+    - id: attention
+      type: table
+      title: Pods that need attention
+      description: Every pod in the fleet that is not Running or Completed.
+      colSpan: 8
+      pageSize: 8
+      query:
+        cluster: "*"
+        group: ""
+        version: v1
+        resource: pods
+        where: [{ path: $status, op: notin, value: [Running, Succeeded, Completed] }]
+      columns:
+        - { header: Pod, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Restarts, template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: pods-by-status
+      type: chart
+      title: Pods by status
+      colSpan: 4
+      chart: bar
+      groupBy: $status
+      query: { cluster: "*", group: "", version: v1, resource: pods }
+    - id: warnings
+      type: table
+      title: Recent warnings
+      colSpan: 12
+      pageSize: 6
+      search: true
+      query:
+        cluster: "*"
+        group: ""
+        version: v1
+        resource: events
+        where: [{ path: type, op: eq, value: Warning }]
+      columns:
+        - { header: Last seen, path: lastTimestamp, format: age }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Object, template: "{{involvedObject.kind}}/{{involvedObject.name}}", format: mono }
+        - { header: Reason, path: reason, format: status, intents: { BackOff: critical, Failed: critical, FailedScheduling: warning, ProvisioningFailed: warning } }
+        - { header: Message, path: message }
+        - { header: Count, path: count, align: right }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: self-service
+spec:
+  title: Self-service
+  description: Golden paths for creating things. Every form here is a ResourceForm.
+  icon: sparkles
+  navigation: { section: Overview, order: 5 }
+  widgets:
+    - id: intro
+      type: markdown
+      colSpan: 12
+      content: |
+        ### Build without a ticket
+        Each template below renders real Kubernetes manifests. You can review the YAML before anything is applied, and your AccessPolicy decides where you can create things.
+    - id: catalog
+      type: cards
+      colSpan: 12
+      query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: resourceforms }
+      card:
+        title: spec.title
+        subtitle: spec.description
+        icon: spec.icon
+        status: spec.category
+        link: "/create/{{metadata.name}}"
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: workloads
+spec:
+  title: Workloads
+  description: Deployments and StatefulSets across the fleet.
+  icon: boxes
+  navigation: { section: Operations, order: 10 }
+  widgets:
+    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
+    - { id: namespace, type: filter, control: namespace, label: Namespace, cluster: "{{widgets.cluster.value}}", allowAll: true, default: "", colSpan: 3 }
+    - id: available
+      type: stat
+      title: Deployments available
+      colSpan: 3
+      icon: layers
+      showTotal: true
+      query: { cluster: "{{widgets.cluster.value}}", namespace: "{{widgets.namespace.value ?? ''}}", group: apps, version: v1, resource: deployments }
+      where: [{ path: $status, op: eq, value: Available }]
+    - id: unavailable
+      type: stat
+      title: Not available
+      colSpan: 3
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      query: { cluster: "{{widgets.cluster.value}}", namespace: "{{widgets.namespace.value ?? ''}}", group: apps, version: v1, resource: deployments }
+      where: [{ path: $status, op: notin, value: [Available, ScaledDown] }]
+    - id: deployments
+      type: table
+      title: Deployments
+      description: Select a deployment to see its pods.
+      colSpan: 12
+      selectable: true
+      search: true
+      pageSize: 8
+      actions: [scale, restart]
+      query: { cluster: "{{widgets.cluster.value}}", namespace: "{{widgets.namespace.value ?? ''}}", group: apps, version: v1, resource: deployments }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
+        - { header: Status, path: $status, format: status }
+        - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: pods
+      type: table
+      title: Pods of the selected deployment
+      colSpan: 7
+      query:
+        cluster: "{{widgets.deployments.selectedRow.$cluster}}"
+        namespace: "{{widgets.deployments.selectedRow.metadata.namespace}}"
+        labelSelector: "app={{widgets.deployments.selectedRow.spec.selector.matchLabels.app}}"
+        group: ""
+        version: v1
+        resource: pods
+      columns:
+        - { header: Pod, path: metadata.name, format: link, link: $detail }
+        - { header: Status, path: $status, format: status }
+        - { header: Restarts, template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
+        - { header: Node, path: spec.nodeName, format: mono }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: selected
+      type: detail
+      title: Selected deployment
+      colSpan: 5
+      source: "{{widgets.deployments.selectedRow}}"
+      emptyText: Select a deployment in the table above.
+      fields:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Strategy, path: spec.strategy.type }
+        - { header: Replicas, template: "{{status.readyReplicas ?? 0}} ready / {{spec.replicas}} desired" }
+        - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+        - { header: CPU request, path: "spec.template.spec.containers[0].resources.requests.cpu" }
+        - { header: Memory, path: "spec.template.spec.containers[0].resources.requests.memory" }
+        - { header: Labels, path: metadata.labels, format: labels }
+    - id: statefulsets
+      type: table
+      title: StatefulSets
+      colSpan: 12
+      pageSize: 6
+      actions: [scale, restart]
+      query: { cluster: "{{widgets.cluster.value}}", namespace: "{{widgets.namespace.value ?? ''}}", group: apps, version: v1, resource: statefulsets }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
+        - { header: Status, path: $status, format: status }
+        - { header: Storage, path: "spec.volumeClaimTemplates[0].spec.resources.requests.storage" }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: events
+spec:
+  title: Events
+  icon: activity
+  navigation: { section: Operations, order: 15 }
+  widgets:
+    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
+    - { id: namespace, type: filter, control: namespace, label: Namespace, cluster: "{{widgets.cluster.value}}", allowAll: true, default: "", colSpan: 3 }
+    - { id: type, type: filter, control: select, label: Type, options: [Warning, Normal], default: Warning, colSpan: 3 }
+    - id: by-reason
+      type: chart
+      title: By reason
+      colSpan: 12
+      chart: stacked
+      groupBy: reason
+      query:
+        cluster: "{{widgets.cluster.value}}"
+        namespace: "{{widgets.namespace.value ?? ''}}"
+        group: ""
+        version: v1
+        resource: events
+        where: [{ path: type, op: eq, value: "{{widgets.type.value}}" }]
+    - id: events
+      type: table
+      colSpan: 12
+      search: true
+      pageSize: 15
+      query:
+        cluster: "{{widgets.cluster.value}}"
+        namespace: "{{widgets.namespace.value ?? ''}}"
+        group: ""
+        version: v1
+        resource: events
+        where: [{ path: type, op: eq, value: "{{widgets.type.value}}" }]
+      columns:
+        - { header: Last seen, path: lastTimestamp, format: age }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Object, template: "{{involvedObject.kind}}/{{involvedObject.name}}", format: mono }
+        - { header: Reason, path: reason }
+        - { header: Message, path: message }
+        - { header: Count, path: count, align: right }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: argocd
+spec:
+  title: Argo CD
+  description: Applications delivered by Argo CD from the GitOps repository.
+  icon: git-branch
+  navigation: { section: Delivery, order: 20 }
+  widgets:
+    - id: total
+      type: stat
+      title: Applications
+      colSpan: 3
+      icon: git-branch
+      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+    - id: out-of-sync
+      type: stat
+      title: Out of sync
+      colSpan: 3
+      icon: git-compare
+      intentWhenNonZero: warning
+      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+      where: [{ path: status.sync.status, op: eq, value: OutOfSync }]
+    - id: degraded
+      type: stat
+      title: Degraded
+      colSpan: 3
+      icon: heart-crack
+      intentWhenNonZero: critical
+      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+      where: [{ path: status.health.status, op: eq, value: Degraded }]
+    - id: unknown
+      type: stat
+      title: Unknown
+      colSpan: 3
+      icon: circle-help
+      intentWhenNonZero: warning
+      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+      where: [{ path: status.health.status, op: eq, value: Unknown }]
+    - id: health
+      type: chart
+      title: Health
+      colSpan: 6
+      chart: stacked
+      groupBy: status.health.status
+      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+    - id: sync
+      type: chart
+      title: Sync status
+      colSpan: 6
+      chart: stacked
+      groupBy: status.sync.status
+      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+    - id: apps
+      type: table
+      title: Applications
+      colSpan: 8
+      selectable: true
+      search: true
+      pageSize: 12
+      actions: [sync, refresh]
+      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+      columns:
+        - { header: Application, path: metadata.name, format: link, link: $detail }
+        - { header: Project, path: spec.project }
+        - { header: Destination, path: spec.destination.name, format: cluster }
+        - { header: Sync, path: status.sync.status, format: status }
+        - { header: Health, path: status.health.status, format: status }
+        - { header: Last sync, path: status.operationState.finishedAt, format: age }
+    - id: app
+      type: detail
+      title: Application
+      colSpan: 4
+      source: "{{widgets.apps.selectedRow}}"
+      emptyText: Select an application to see its source and last operation.
+      fields:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Repository, path: spec.source.repoURL, format: mono }
+        - { header: Path, path: spec.source.path, format: mono }
+        - { header: Target, path: spec.source.targetRevision, format: mono }
+        - { header: Revision, path: status.sync.revision, format: mono }
+        - { header: Destination, template: "{{spec.destination.name}} / {{spec.destination.namespace}}" }
+        - { header: Operation, path: status.operationState.phase, format: status }
+        - { header: Message, path: status.operationState.message }
+        - { header: Auto-sync, template: "{{spec.syncPolicy.automated.selfHeal ?? false}}", format: status, intents: { "true": good, "false": neutral } }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: payments
+spec:
+  title: Payments
+  description: Everything the payments team runs, in every environment.
+  icon: credit-card
+  navigation: { section: Teams, order: 30 }
+  widgets:
+    - id: about
+      type: markdown
+      colSpan: 8
+      content: |
+        ### team-payments
+        Owns `payments-api`, `payments-worker` and the `payments-db` Postgres cluster.
+        On-call: **#payments-oncall** · Runbooks: [payments/runbooks](https://github.com/acme/payments/tree/main/runbooks)
+
+        Staging and dev are yours to change. Production is read-only here — ship through Argo CD.
+    - { id: cluster, type: filter, control: cluster, label: Environment, allowAll: true, default: "*", colSpan: 4 }
+    - id: running
+      type: stat
+      title: Pods running
+      colSpan: 4
+      icon: box
+      showTotal: true
+      query: { cluster: "{{widgets.cluster.value}}", namespace: payments, group: "", version: v1, resource: pods }
+      where: [{ path: $status, op: eq, value: Running }]
+    - id: failing
+      type: stat
+      title: Pods failing
+      colSpan: 4
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      query: { cluster: "{{widgets.cluster.value}}", namespace: payments, group: "", version: v1, resource: pods }
+      where: [{ path: $status, op: notin, value: [Running, Completed, ContainerCreating] }]
+    - id: releases
+      type: stat
+      title: Argo CD apps out of sync
+      colSpan: 4
+      icon: git-compare
+      intentWhenNonZero: warning
+      query: { cluster: mgmt-eu-west, namespace: argocd, labelSelector: app.kubernetes.io/part-of=payments, group: argoproj.io, version: v1alpha1, resource: applications }
+      where: [{ path: status.sync.status, op: neq, value: Synced }]
+    - id: deployments
+      type: table
+      title: Deployments
+      colSpan: 12
+      selectable: true
+      actions: [scale, restart]
+      query: { cluster: "{{widgets.cluster.value}}", namespace: payments, group: apps, version: v1, resource: deployments }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
+        - { header: Status, path: $status, format: status }
+        - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: pods
+      type: table
+      title: Pods
+      colSpan: 7
+      pageSize: 8
+      query:
+        cluster: "{{widgets.deployments.selectedRow.$cluster ?? widgets.cluster.value}}"
+        namespace: payments
+        labelSelector: "app={{widgets.deployments.selectedRow.spec.selector.matchLabels.app ?? ''}}"
+        group: ""
+        version: v1
+        resource: pods
+      columns:
+        - { header: Pod, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Restarts, template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: preview
+      type: form
+      title: Preview environment
+      description: Deploy a pull request to its own namespace.
+      colSpan: 5
+      form: payments-preview
+    - id: apps
+      type: table
+      title: Argo CD applications
+      colSpan: 12
+      actions: [sync]
+      query: { cluster: mgmt-eu-west, namespace: argocd, labelSelector: app.kubernetes.io/part-of=payments, group: argoproj.io, version: v1alpha1, resource: applications }
+      columns:
+        - { header: Application, path: metadata.name, format: link, link: $detail }
+        - { header: Destination, path: spec.destination.name, format: cluster }
+        - { header: Sync, path: status.sync.status, format: status }
+        - { header: Health, path: status.health.status, format: status }
+        - { header: Path, path: spec.source.path, format: mono }
+        - { header: Last sync, path: status.operationState.finishedAt, format: age }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: nodes
+spec:
+  title: Nodes & capacity
+  icon: server
+  navigation: { section: Infrastructure, order: 40 }
+  widgets:
+    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
+    - id: ready
+      type: stat
+      title: Nodes ready
+      colSpan: 3
+      icon: server
+      showTotal: true
+      query: { cluster: "{{widgets.cluster.value}}", group: "", version: v1, resource: nodes }
+      where: [{ path: $status, op: eq, value: Ready }]
+    - id: not-ready
+      type: stat
+      title: NotReady
+      colSpan: 3
+      icon: server-crash
+      intentWhenNonZero: critical
+      query: { cluster: "{{widgets.cluster.value}}", group: "", version: v1, resource: nodes }
+      where: [{ path: $status, op: eq, value: NotReady }]
+    - id: cordoned
+      type: stat
+      title: Cordoned
+      colSpan: 3
+      icon: ban
+      intentWhenNonZero: warning
+      query: { cluster: "{{widgets.cluster.value}}", group: "", version: v1, resource: nodes }
+      where: [{ path: spec.unschedulable, op: eq, value: "true" }]
+    - id: by-cluster
+      type: chart
+      title: Nodes per cluster
+      colSpan: 6
+      chart: bar
+      groupBy: $cluster
+      query: { cluster: "{{widgets.cluster.value}}", group: "", version: v1, resource: nodes }
+    - id: by-type
+      type: chart
+      title: Instance types
+      colSpan: 6
+      chart: bar
+      groupBy: 'metadata.labels["node.kubernetes.io/instance-type"]'
+      query: { cluster: "{{widgets.cluster.value}}", group: "", version: v1, resource: nodes }
+    - id: nodes
+      type: table
+      title: Nodes
+      colSpan: 12
+      search: true
+      actions: [cordon, uncordon]
+      query: { cluster: "{{widgets.cluster.value}}", group: "", version: v1, resource: nodes }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Cordoned, template: "{{spec.unschedulable ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+        - { header: Pool, path: 'metadata.labels["idp.kubernetic.io/pool"]' }
+        - { header: Instance, path: 'metadata.labels["node.kubernetes.io/instance-type"]', format: mono }
+        - { header: CPU, path: status.capacity.cpu, align: right }
+        - { header: Memory, path: status.capacity.memory, align: right }
+        - { header: Kubelet, path: status.nodeInfo.kubeletVersion, format: mono }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: storage
+spec:
+  title: Storage
+  icon: hard-drive
+  navigation: { section: Infrastructure, order: 50 }
+  widgets:
+    - id: bound
+      type: stat
+      title: Volumes bound
+      colSpan: 4
+      icon: hard-drive
+      showTotal: true
+      query: { cluster: "*", group: "", version: v1, resource: persistentvolumeclaims }
+      where: [{ path: status.phase, op: eq, value: Bound }]
+    - id: pending
+      type: stat
+      title: Pending claims
+      colSpan: 4
+      icon: hourglass
+      intentWhenNonZero: critical
+      query: { cluster: "*", group: "", version: v1, resource: persistentvolumeclaims }
+      where: [{ path: status.phase, op: eq, value: Pending }]
+    - id: by-class
+      type: chart
+      title: By storage class
+      colSpan: 4
+      chart: stacked
+      groupBy: spec.storageClassName
+      query: { cluster: "*", group: "", version: v1, resource: persistentvolumeclaims }
+    - id: claims
+      type: table
+      title: PersistentVolumeClaims
+      colSpan: 12
+      search: true
+      query: { cluster: "*", group: "", version: v1, resource: persistentvolumeclaims }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Capacity, path: spec.resources.requests.storage, align: right }
+        - { header: Class, path: spec.storageClassName }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: certificates
+spec:
+  title: Certificates
+  description: TLS certificates issued by cert-manager.
+  icon: shield-check
+  navigation: { section: Infrastructure, order: 60 }
+  widgets:
+    - id: ready
+      type: stat
+      title: Certificates ready
+      colSpan: 6
+      icon: shield-check
+      showTotal: true
+      query: { cluster: "*", group: cert-manager.io, version: v1, resource: certificates }
+      where: [{ path: "status.conditions[type=Ready].status", op: eq, value: "True" }]
+    - id: failing
+      type: stat
+      title: Failing
+      colSpan: 6
+      icon: shield-alert
+      intentWhenNonZero: critical
+      query: { cluster: "*", group: cert-manager.io, version: v1, resource: certificates }
+      where: [{ path: "status.conditions[type=Ready].status", op: neq, value: "True" }]
+    - id: certs
+      type: table
+      colSpan: 12
+      query: { cluster: "*", group: cert-manager.io, version: v1, resource: certificates }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Ready, path: "status.conditions[type=Ready].status", format: status }
+        - { header: DNS name, path: "spec.dnsNames[0]", format: mono }
+        - { header: Expires, path: status.notAfter, format: age }
+        - { header: Message, path: "status.conditions[type=Ready].message" }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: studio
+spec:
+  title: Studio
+  description: The IDP is built from these custom resources. Edit them here or with kubectl.
+  icon: palette
+  navigation: { section: Studio, order: 90 }
+  widgets:
+    - id: intro
+      type: markdown
+      colSpan: 12
+      content: |
+        Every screen, list, action, form and permission in this IDP is a Kubernetes custom resource in `idp.kubernetic.io/v1alpha1` on **mgmt-eu-west**.
+        Open a Page to edit it visually, or open any resource to edit its YAML. Changes apply immediately to everyone.
+    - id: pages
+      type: table
+      title: Pages
+      colSpan: 12
+      search: true
+      query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: pages }
+      columns:
+        - { header: Page, path: metadata.name, format: link, link: "/studio/{{metadata.name}}" }
+        - { header: Title, path: spec.title }
+        - { header: Section, path: spec.navigation.section }
+        - { header: Widgets, path: spec.widgets.length, align: right }
+        - { header: YAML, template: "open", format: link, link: $detail }
+    - id: forms
+      type: table
+      title: Forms
+      colSpan: 6
+      query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: resourceforms }
+      columns:
+        - { header: Form, path: metadata.name, format: link, link: $detail }
+        - { header: Title, path: spec.title }
+        - { header: Fields, path: spec.fields.length, align: right }
+        - { header: Creates, path: spec.resources.length, align: right }
+    - id: views
+      type: table
+      title: Resource views
+      colSpan: 6
+      query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: resourceviews }
+      columns:
+        - { header: View, path: metadata.name, format: link, link: $detail }
+        - { header: Resource, template: "{{spec.target.resource}}.{{spec.target.group ?? ''}}", format: mono }
+        - { header: Columns, path: spec.columns.length, align: right }
+        - { header: Actions, template: "{{spec.actions.length ?? 0}}", align: right }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: access
+spec:
+  title: Access
+  description: Who can do what, where. AccessPolicies are enforced by the API and reflected in the UI.
+  icon: shield
+  navigation: { section: Studio, order: 95 }
+  widgets:
+    - id: policies
+      type: table
+      title: Access policies
+      colSpan: 12
+      selectable: true
+      query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: accesspolicies }
+      columns:
+        - { header: Policy, path: metadata.name, format: link, link: $detail }
+        - { header: Subject, template: "{{spec.subjects[0].kind}}: {{spec.subjects[0].name}}", format: mono }
+        - { header: Description, path: spec.description }
+        - { header: Rules, path: spec.rules.length, align: right }
+        - { header: Studio, template: "{{spec.ui.studio ?? false}}", format: status, intents: { "true": good, "false": neutral } }
+    - id: clusters
+      type: table
+      title: Registered clusters
+      colSpan: 12
+      query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: clusters }
+      columns:
+        - { header: Cluster, path: metadata.name, format: link, link: $detail }
+        - { header: Environment, path: spec.environment }
+        - { header: Provider, path: spec.provider }
+        - { header: API server, path: spec.server, format: mono }
+        - { header: Phase, path: status.phase, format: status }

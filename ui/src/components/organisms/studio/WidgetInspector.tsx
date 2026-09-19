@@ -1,0 +1,167 @@
+import { useResourceForms, useResourceView } from "@/api/idpHooks"
+import type { Intent, PageSpec, Widget } from "@/api/idp"
+import { ICON_NAMES } from "@/components/atoms/DynamicIcon"
+import { SelectField } from "@/components/molecules/SelectField"
+import { Checkbox } from "@/components/ui/checkbox"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { ColumnsEditor } from "./ColumnsEditor"
+import { AreaField, Field, Section, SwitchField, TextField } from "./fields"
+import { QueryEditor, WhereEditor } from "./QueryEditor"
+
+const WIDTHS = [3, 4, 6, 8, 12]
+const INTENTS: Intent[] = ["neutral", "good", "warning", "critical"]
+
+function ActionsPicker({ widget, onChange }: { widget: Extract<Widget, { type: "table" }>; onChange: (w: Widget) => void }) {
+  const view = useResourceView(widget.query.group, widget.query.resource)
+  const actions = view?.spec.actions ?? []
+  if (!actions.length) return <p className="text-[11px] text-muted-foreground">The ResourceView for {widget.query.resource} defines no actions.</p>
+  const selected = new Set(widget.actions ?? [])
+  return (
+    <div className="flex flex-col gap-1.5">
+      {actions.map((a) => (
+        <label key={a.name} className="flex items-center gap-2 text-xs">
+          <Checkbox
+            checked={selected.has(a.name)}
+            onCheckedChange={(c) => {
+              const next = new Set(selected)
+              if (c) next.add(a.name)
+              else next.delete(a.name)
+              onChange({ ...widget, actions: [...next] })
+            }}
+          />
+          {a.label} <span className="font-mono text-[10px] text-muted-foreground">{a.name}</span>
+        </label>
+      ))}
+      {view && (
+        <button type="button" className="self-start text-[11px] text-primary hover:underline" onClick={() => onChange({ ...widget, columns: view.spec.columns })}>
+          Reset columns from view “{view.metadata.name}”
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** Edits the selected widget. Every change is a change to the Page CR's spec. */
+export function WidgetInspector({ widget, page, onChange }: { widget: Widget; page: PageSpec; onChange: (w: Widget) => void }) {
+  const { forms } = useResourceForms()
+  const set = (patch: Partial<Widget>) => onChange({ ...widget, ...patch } as Widget)
+  const clusterFilters = page.widgets.filter((w) => w.type === "filter" && w.control === "cluster").map((w) => w.id)
+  const tables = page.widgets.filter((w) => w.type === "table" && w.selectable && w.id !== widget.id).map((w) => w.id)
+  const hasQuery = widget.type === "stat" || widget.type === "table" || widget.type === "chart" || widget.type === "cards"
+
+  return (
+    <div className="flex flex-col">
+      <Section title={`${widget.type} widget`}>
+        <TextField label="ID" value={widget.id} onChange={(v) => set({ id: v.replace(/[^a-z0-9-]/gi, "-").toLowerCase() })} mono hint={<>Bind to it as <code className="font-mono">{`{{widgets.${widget.id}…}}`}</code></>} />
+        {widget.type !== "filter" && <TextField label="Title" value={widget.title} onChange={(v) => set({ title: v || undefined })} />}
+        {widget.type !== "filter" && widget.type !== "markdown" && <TextField label="Description" value={widget.description} onChange={(v) => set({ description: v || undefined })} />}
+        <Field label="Width (of 12 columns)">
+          <ToggleGroup type="single" variant="outline" size="sm" value={String(widget.colSpan)} onValueChange={(v) => v && set({ colSpan: Number(v) })}>
+            {WIDTHS.map((w) => (
+              <ToggleGroupItem key={w} value={String(w)} className="px-2.5 text-xs">
+                {w}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </Field>
+      </Section>
+
+      {hasQuery && (
+        <Section title="Data">
+          <QueryEditor query={widget.query} onChange={(query) => set({ query })} clusterBindings={clusterFilters} />
+        </Section>
+      )}
+
+      {widget.type === "stat" && (
+        <Section title="Stat">
+          <WhereEditor label="Count only objects where" where={widget.where} onChange={(where) => set({ where })} />
+          <SwitchField label="Show total (x / y)" checked={widget.showTotal} onChange={(showTotal) => set({ showTotal })} />
+          <SelectField label="Icon" value={widget.icon ?? ""} options={[{ value: "", label: "None" }, ...ICON_NAMES.map((n) => ({ value: n, label: n }))]} onChange={(icon) => set({ icon: icon || undefined })} />
+          <SelectField label="Intent when non-zero" value={widget.intentWhenNonZero ?? "neutral"} options={INTENTS.map((i) => ({ value: i, label: i }))} onChange={(v) => set({ intentWhenNonZero: v === "neutral" ? undefined : (v as Intent) })} />
+        </Section>
+      )}
+
+      {widget.type === "table" && (
+        <>
+          <Section title="Columns">
+            <ColumnsEditor columns={widget.columns} onChange={(columns) => set({ columns })} />
+          </Section>
+          <Section title="Behaviour">
+            <SwitchField label="Rows are selectable (publishes selectedRow)" checked={widget.selectable} onChange={(selectable) => set({ selectable })} />
+            <SwitchField label="Search box" checked={widget.search} onChange={(search) => set({ search })} />
+            <TextField label="Rows per page" value={String(widget.pageSize ?? 10)} onChange={(v) => set({ pageSize: Number(v) || 10 })} />
+            <Field label="Row actions (from the ResourceView)">
+              <ActionsPicker widget={widget} onChange={onChange} />
+            </Field>
+          </Section>
+        </>
+      )}
+
+      {widget.type === "chart" && (
+        <Section title="Chart">
+          <SelectField label="Kind" value={widget.chart} options={[{ value: "bar", label: "Bars" }, { value: "stacked", label: "Stacked bar" }]} onChange={(chart) => set({ chart: chart as "bar" | "stacked" })} />
+          <TextField label="Group by (path)" value={widget.groupBy} onChange={(groupBy) => set({ groupBy })} mono hint="e.g. $status, $cluster, spec.storageClassName" />
+        </Section>
+      )}
+
+      {widget.type === "cards" && (
+        <Section title="Card">
+          {(["title", "subtitle", "status", "icon"] as const).map((k) => (
+            <TextField key={k} label={`${k[0].toUpperCase()}${k.slice(1)} (path)`} value={widget.card[k]} onChange={(v) => set({ card: { ...widget.card, [k]: v || undefined } as typeof widget.card })} mono />
+          ))}
+          <TextField label="Link" value={widget.card.link} onChange={(v) => set({ card: { ...widget.card, link: v || undefined } })} mono hint="$detail, or a URL template like /explore/{{metadata.name}}" />
+        </Section>
+      )}
+
+      {widget.type === "filter" && (
+        <Section title="Filter">
+          <SelectField label="Control" value={widget.control} options={["cluster", "namespace", "select", "text"].map((c) => ({ value: c, label: c }))} onChange={(control) => set({ control: control as typeof widget.control })} />
+          <TextField label="Label" value={widget.label} onChange={(label) => set({ label })} />
+          <TextField label="Default" value={widget.default} onChange={(v) => set({ default: v })} mono />
+          <SwitchField label="Offer “All”" checked={widget.allowAll} onChange={(allowAll) => set({ allowAll })} />
+          {widget.control === "select" && <TextField label="Options (comma-separated)" value={widget.options?.join(", ")} onChange={(v) => set({ options: v.split(",").map((s) => s.trim()).filter(Boolean) })} />}
+          {widget.control === "namespace" && (
+            <SelectField
+              label="List namespaces from"
+              value={widget.cluster ?? "*"}
+              options={[{ value: "*", label: "All clusters" }, ...clusterFilters.map((id) => ({ value: `{{widgets.${id}.value}}`, label: `↳ filter “${id}”` }))]}
+              onChange={(cluster) => set({ cluster })}
+            />
+          )}
+          <p className="text-[11px] text-muted-foreground">
+            Other widgets read it as <code className="font-mono">{`{{widgets.${widget.id}.value}}`}</code>.
+          </p>
+        </Section>
+      )}
+
+      {widget.type === "markdown" && (
+        <Section title="Text">
+          <AreaField label="Markdown" value={widget.content} onChange={(content) => set({ content })} rows={10} />
+        </Section>
+      )}
+
+      {widget.type === "form" && (
+        <Section title="Form">
+          <SelectField label="ResourceForm" value={widget.form} options={forms.map((f) => ({ value: f.metadata.name, label: f.spec.title }))} onChange={(form) => set({ form })} />
+        </Section>
+      )}
+
+      {widget.type === "detail" && (
+        <>
+          <Section title="Source">
+            <SelectField
+              label="Show the selected row of"
+              value={widget.source}
+              options={[...tables.map((id) => ({ value: `{{widgets.${id}.selectedRow}}`, label: `table “${id}”` })), ...(tables.length ? [] : [{ value: "", label: "No selectable tables on this page" }])]}
+              onChange={(source) => set({ source })}
+            />
+            <TextField label="Empty text" value={widget.emptyText} onChange={(emptyText) => set({ emptyText })} />
+          </Section>
+          <Section title="Fields">
+            <ColumnsEditor columns={widget.fields} onChange={(fields) => set({ fields })} />
+          </Section>
+        </>
+      )}
+    </div>
+  )
+}
