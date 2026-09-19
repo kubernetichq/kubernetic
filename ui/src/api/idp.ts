@@ -87,12 +87,23 @@ interface WidgetBase {
   colSpan: number
 }
 
+export interface MeterThreshold {
+  /** Percentage (0–100) the meter must reach for `intent` to apply. */
+  atLeast: number
+  intent: Intent
+}
+
 export interface StatWidget extends WidgetBase {
   type: "stat"
   query: Query
   /** Counted items; with `showTotal` the unfiltered count is shown as the denominator. */
   where?: Where[]
   showTotal?: boolean
+  /**
+   * Meter color under "x / y": one intent, or thresholds graded by the
+   * percentage (the highest `atLeast` it reaches wins). Defaults to `good`.
+   */
+  meter?: Intent | MeterThreshold[]
   icon?: string
   /** Intent when the count is non-zero (e.g. `critical` for "failing pods"). */
   intentWhenNonZero?: Intent

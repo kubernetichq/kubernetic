@@ -25,6 +25,7 @@ export function StatWidget({ widget }: { widget: StatWidgetSpec }) {
       icon={widget.icon}
       value={count}
       total={widget.showTotal ? base.length : undefined}
+      meter={widget.meter}
       intent={count > 0 && widget.intentWhenNonZero ? widget.intentWhenNonZero : "neutral"}
       loading={list.isPending && !missing.length}
       error={list.isError ? ((list.error as { status?: number }).status === 403 ? "No access" : "Failed to load") : missing.length ? "Waiting for input" : undefined}

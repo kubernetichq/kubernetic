@@ -1,5 +1,5 @@
 import { Filter, TriangleAlert, X } from "lucide-react"
-import type { Intent } from "@/api/idp"
+import type { Intent, MeterThreshold } from "@/api/idp"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { StatusDot } from "@/components/atoms/StatusBadge"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -13,8 +13,23 @@ const VALUE_TONE: Record<Intent, string> = {
   neutral: "",
 }
 
+const METER_FILL: Record<Intent, string> = {
+  good: "bg-status-good",
+  warning: "bg-status-warning",
+  critical: "bg-status-critical",
+  info: "bg-status-info",
+  neutral: "bg-status-neutral",
+}
+
+/** A fixed intent, or the highest threshold `pct` reaches (neutral if none). */
+export function meterIntent(meter: Intent | MeterThreshold[], pct: number): Intent {
+  if (!Array.isArray(meter)) return meter
+  return [...meter].sort((a, b) => b.atLeast - a.atLeast).find((t) => pct >= t.atLeast)?.intent ?? "neutral"
+}
+
 /**
- * A headline number. With `total`, reads "value / total" plus a thin meter.
+ * A headline number. With `total`, reads "value / total" plus a thin meter,
+ * colored by `meter` (default `good`).
  * With `onClick` it becomes a toggle (e.g. "filter tables to these objects").
  */
 export function StatCard({
@@ -22,6 +37,7 @@ export function StatCard({
   value,
   total,
   intent = "neutral",
+  meter = "good",
   icon,
   loading,
   error,
@@ -34,6 +50,7 @@ export function StatCard({
   value?: number
   total?: number
   intent?: Intent
+  meter?: Intent | MeterThreshold[]
   icon?: string
   loading?: boolean
   error?: string
@@ -83,7 +100,7 @@ export function StatCard({
       {pct !== undefined && !loading && !error && (
         <div className="mt-auto flex items-center gap-2">
           <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted" role="meter" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${label}: ${pct}%`}>
-            <div className={cn("h-full rounded-full", pct === 100 ? "bg-status-good" : pct >= 80 ? "bg-status-warning" : "bg-status-critical")} style={{ width: `${pct}%` }} />
+            <div className={cn("h-full rounded-full", METER_FILL[meterIntent(meter, pct)])} style={{ width: `${pct}%` }} />
           </div>
           <span className="text-xs text-muted-foreground tabular-nums">{pct}%</span>
         </div>

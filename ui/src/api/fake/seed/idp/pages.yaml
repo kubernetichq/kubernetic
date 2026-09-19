@@ -619,6 +619,7 @@ spec:
       colSpan: 6
       icon: shield-check
       showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
       query: { cluster: "*", group: cert-manager.io, version: v1, resource: certificates }
       where: [{ path: "status.conditions[type=Ready].status", op: eq, value: "True" }]
     - id: failing
