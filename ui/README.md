@@ -55,7 +55,9 @@ query:
 
 Widgets publish state that others bind to, Retool-style:
 `{{widgets.<id>.value}}` for filters, `{{widgets.<id>.selectedRow}}` for
-selectable tables. A widget whose bindings are unresolved waits and says why.
+tables with `rowClick: select`. A widget whose bindings are unresolved waits and
+says why. With `rowClick: details`, clicking a row instead slides the object's
+detail page in from the right, publishing nothing.
 
 Stats and charts with `selectable: true` are click-to-filter: a stat publishes
 its `where`, a chart publishes `groupBy == <clicked group>`. Tables and cards

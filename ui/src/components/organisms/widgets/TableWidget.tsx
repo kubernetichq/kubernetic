@@ -1,5 +1,8 @@
+import { useCallback } from "react"
 import type { TableWidget as TableWidgetSpec } from "@/api/idp"
+import type { ClusterObject } from "@/api/types"
 import { ResourceTable, rowKey } from "../ResourceTable"
+import { useDetailsPanel } from "./detailsPanel"
 import { FilterChips } from "./FilterChips"
 import { useActiveFilters, useBound, usePageState } from "./pageState"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
@@ -7,8 +10,18 @@ import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
 export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   const { value: query, missing } = useBound(widget.query)
   const { widgets, setWidget } = usePageState()
+  const panel = useDetailsPanel()
   const filters = useActiveFilters(widget.filterBy)
-  const selected = widgets[widget.id]?.selectedRow
+  const details = widget.rowClick === "details"
+  // `details` opens the page's shared panel; the row is not published for other widgets.
+  const selected = details ? (panel.opened?.source === widget.id ? panel.opened.row : undefined) : widgets[widget.id]?.selectedRow
+  const onSelect = (row: ClusterObject | undefined) => {
+    if (!details) setWidget(widget.id, { selectedRow: row })
+    else if (row) panel.open({ source: widget.id, type: { group: query.group, version: query.version, resource: query.resource }, row })
+    else panel.close()
+  }
+  const { setRows } = panel
+  const onRowsChange = useCallback((rows: ClusterObject[]) => setRows(widget.id, rows), [setRows, widget.id])
   return (
     <WidgetFrame title={widget.title} description={widget.description} actions={filters.active.length ? <FilterChips active={filters.active} onClear={filters.clear} /> : undefined}>
       {missing.length ? (
@@ -22,9 +35,10 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
           allowDelete={false}
           pageSize={widget.pageSize ?? 10}
           search={widget.search}
-          selectable={widget.selectable}
+          selectable={!!widget.rowClick}
           selectedKey={selected ? rowKey(selected) : undefined}
-          onSelect={(row) => setWidget(widget.id, { selectedRow: row })}
+          onSelect={onSelect}
+          onRowsChange={details ? onRowsChange : undefined}
           emptyText={filters.active.length ? "Nothing matches the active filters" : undefined}
         />
       )}

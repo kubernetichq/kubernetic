@@ -1,5 +1,5 @@
 import { useResourceForms, useResourceView } from "@/api/idpHooks"
-import type { Intent, MeterThreshold, PageSpec, StatWidget as StatWidgetSpec, Widget } from "@/api/idp"
+import type { Intent, MeterThreshold, PageSpec, StatWidget as StatWidgetSpec, TableWidget, Widget } from "@/api/idp"
 import { ICON_NAMES } from "@/components/atoms/DynamicIcon"
 import { SelectField } from "@/components/molecules/SelectField"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -112,7 +112,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
   const { forms } = useResourceForms()
   const set = (patch: Partial<Widget>) => onChange({ ...widget, ...patch } as Widget)
   const clusterFilters = page.widgets.filter((w) => w.type === "filter" && w.control === "cluster").map((w) => w.id)
-  const tables = page.widgets.filter((w) => w.type === "table" && w.selectable && w.id !== widget.id).map((w) => w.id)
+  const tables = page.widgets.filter((w) => w.type === "table" && w.rowClick === "select" && w.id !== widget.id).map((w) => w.id)
   const hasQuery = widget.type === "stat" || widget.type === "table" || widget.type === "chart" || widget.type === "cards"
 
   return (
@@ -157,7 +157,16 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
             <ColumnsEditor columns={widget.columns} onChange={(columns) => set({ columns })} />
           </Section>
           <Section title="Behaviour">
-            <SwitchField label="Rows are selectable (publishes selectedRow)" checked={widget.selectable} onChange={(selectable) => set({ selectable })} />
+            <SelectField
+              label="Clicking a row"
+              value={widget.rowClick ?? ""}
+              options={[
+                { value: "", label: "Does nothing" },
+                { value: "select", label: "Selects it (publishes selectedRow)" },
+                { value: "details", label: "Opens its details in a side sheet" },
+              ]}
+              onChange={(v) => set({ rowClick: (v || undefined) as TableWidget["rowClick"] })}
+            />
             <SwitchField label="Search box" checked={widget.search} onChange={(search) => set({ search })} />
             <TextField label="Rows per page" value={String(widget.pageSize ?? 10)} onChange={(v) => set({ pageSize: Number(v) || 10 })} />
             <Field label="Row actions (from the ResourceView)">

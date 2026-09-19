@@ -29,7 +29,7 @@ export const WIDGET_TEMPLATES: WidgetTemplate[] = [
       type: "table",
       title: "Deployments",
       colSpan: 12,
-      selectable: true,
+      rowClick: "select",
       search: true,
       actions: ["scale", "restart"],
       query: { cluster: "*", group: "apps", version: "v1", resource: "deployments" },

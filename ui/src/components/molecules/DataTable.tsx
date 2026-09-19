@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from "lucide-react"
-import { useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -29,6 +29,8 @@ export interface DataTableProps<T> {
   searchText?: (row: T) => string
   selectedId?: string
   onSelect?: (row: T | undefined) => void
+  /** Called with the rows in display order (searched and sorted, all pages). */
+  onRowsChange?: (rows: T[]) => void
   rowActions?: (row: T) => ReactNode
   toolbar?: ReactNode
   className?: string
@@ -46,6 +48,7 @@ export function DataTable<T>({
   searchText,
   selectedId,
   onSelect,
+  onRowsChange,
   rowActions,
   toolbar,
   className,
@@ -70,6 +73,17 @@ export function DataTable<T>({
     }
     return out
   }, [rows, query, searchText, sort, columns])
+
+  useEffect(() => {
+    onRowsChange?.(filtered)
+  }, [filtered, onRowsChange])
+
+  // Follow a selection made from outside (e.g. a details panel's prev/next) onto its page.
+  useEffect(() => {
+    const i = selectedId === undefined ? -1 : filtered.findIndex((r) => getRowId(r) === selectedId)
+    if (i >= 0) setPage(Math.floor(i / pageSize))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId])
 
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const current = Math.min(page, pages - 1)
