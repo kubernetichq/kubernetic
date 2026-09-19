@@ -14,6 +14,9 @@ export interface CanvasEditing {
   onDuplicate: (id: string) => void
 }
 
+/** Elements that keep their own pointer behaviour instead of starting a widget drag. */
+const INTERACTIVE = "input, textarea, select, button, a, label, [role=combobox], [role=switch], [role=slider], [contenteditable], .cm-editor"
+
 const span = (n: number): CSSProperties => ({ gridColumn: `span ${Math.min(12, Math.max(1, n))} / span ${Math.min(12, Math.max(1, n))}` })
 
 /**
@@ -40,12 +43,28 @@ export function PageCanvas({ widgets, editing }: { widgets: Widget[]; editing?: 
             <div
               key={w.id}
               className={cn(
-                "group/widget relative min-w-0 rounded-xl outline-offset-4 md:[grid-column:var(--span)]",
+                "group/widget relative min-w-0 cursor-grab rounded-xl outline-offset-4 select-none active:cursor-grabbing md:[grid-column:var(--span)]",
+                dragFrom === i && "opacity-40",
                 selected ? "outline-2 outline-primary" : "outline-1 outline-transparent hover:outline-dashed hover:outline-primary/40",
                 dragOver === i && dragFrom !== i && "outline-2 outline-dashed outline-primary",
               )}
               style={{ "--span": span(w.colSpan).gridColumn } as CSSProperties}
               onClickCapture={() => editing.onSelect(w.id)}
+              // The whole box is the drag handle, except where the widget itself needs the pointer
+              // (inputs, buttons, links, editors) — dragging there would steal text selection.
+              onPointerDown={(e) => {
+                e.currentTarget.draggable = !(e.target as HTMLElement).closest(INTERACTIVE)
+              }}
+              onDragStart={(e) => {
+                setDragFrom(i)
+                e.dataTransfer.effectAllowed = "move"
+                e.dataTransfer.setData("text/plain", w.id)
+              }}
+              onDragEnd={(e) => {
+                e.currentTarget.draggable = false
+                setDragFrom(undefined)
+                setDragOver(undefined)
+              }}
               onDragOver={(e) => {
                 if (dragFrom === undefined) return
                 e.preventDefault()
@@ -64,19 +83,7 @@ export function PageCanvas({ widgets, editing }: { widgets: Widget[]; editing?: 
                   selected ? "flex" : "hidden group-hover/widget:flex",
                 )}
               >
-                <span
-                  draggable
-                  onDragStart={(e) => {
-                    setDragFrom(i)
-                    e.dataTransfer.effectAllowed = "move"
-                  }}
-                  onDragEnd={() => {
-                    setDragFrom(undefined)
-                    setDragOver(undefined)
-                  }}
-                  className="flex cursor-grab items-center gap-1 px-1 font-mono text-muted-foreground active:cursor-grabbing"
-                  title="Drag to reorder"
-                >
+                <span className="flex items-center gap-1 px-1 font-mono text-muted-foreground" title="Drag the widget to reorder">
                   <GripVertical className="size-3" />
                   {w.id}
                   <span className="text-muted-foreground/70">· {w.type}</span>

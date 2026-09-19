@@ -4,6 +4,7 @@ import { useClusters } from "@/api/idpHooks"
 import { HUB_CLUSTER, type Query, type Where, type WhereOp } from "@/api/idp"
 import { SelectField } from "@/components/molecules/SelectField"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { typeKey } from "@/lib/k8s"
 import { Field, TextField } from "./fields"
@@ -14,10 +15,10 @@ export function WhereEditor({ where, onChange, label = "Where" }: { where: Where
   const rows = where ?? []
   const set = (i: number, patch: Partial<Where>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
   return (
-    <Field label={label} hint={rows.length ? undefined : "No conditions: every object counts."}>
+    <Field label={label} hint={rows.length ? "The checkbox marks a condition optional: skipped while its value is empty." : "No conditions: every object counts."}>
       <div className="flex flex-col gap-1.5">
         {rows.map((w, i) => (
-          <div key={i} className="grid grid-cols-[1fr_4.5rem_1fr_auto] gap-1">
+          <div key={i} className="grid grid-cols-[1fr_4.5rem_1fr_auto_auto] items-center gap-1">
             <Input value={w.path} onChange={(e) => set(i, { path: e.target.value })} placeholder="$status" className="h-7 font-mono text-[11px]" aria-label="Path" />
             <select value={w.op} onChange={(e) => set(i, { op: e.target.value as WhereOp })} className="h-7 rounded-md border bg-transparent px-1 text-[11px]" aria-label="Operator">
               {OPS.map((o) => <option key={o}>{o}</option>)}
@@ -30,6 +31,9 @@ export function WhereEditor({ where, onChange, label = "Where" }: { where: Where
               className="h-7 font-mono text-[11px]"
               aria-label="Value"
             />
+            <label className="flex items-center" title="Optional: skip this condition while its value is empty (e.g. no chart selection)">
+              <Checkbox checked={!!w.optional} onCheckedChange={(c) => set(i, { optional: c === true || undefined })} aria-label="Optional" />
+            </label>
             <Button variant="ghost" size="icon-xs" aria-label="Remove condition" onClick={() => onChange(rows.filter((_, j) => j !== i))}>
               <X />
             </Button>

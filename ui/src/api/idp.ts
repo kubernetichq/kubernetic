@@ -51,6 +51,8 @@ export interface Where {
   path: string
   op: WhereOp
   value?: string | string[]
+  /** Skip this condition when its value renders empty — for filters bound to an optional selection. */
+  optional?: boolean
 }
 
 /** A list query. `cluster` accepts a name, a glob (`prod-*`) or `*`; any field may be templated. */
@@ -94,6 +96,8 @@ export interface StatWidget extends WidgetBase {
   icon?: string
   /** Intent when the count is non-zero (e.g. `critical` for "failing pods"). */
   intentWhenNonZero?: Intent
+  /** Clicking the stat publishes its `where` as a filter (see TableWidget.filterBy); clicking again clears it. */
+  selectable?: boolean
 }
 
 export interface TableWidget extends WidgetBase {
@@ -104,6 +108,8 @@ export interface TableWidget extends WidgetBase {
   actions?: string[]
   /** Row selection is published as `widgets.<id>.selectedRow`. */
   selectable?: boolean
+  /** IDs of selectable stats and charts whose active filter also applies to this table. */
+  filterBy?: string[]
   pageSize?: number
   search?: boolean
 }
@@ -114,11 +120,19 @@ export interface ChartWidget extends WidgetBase {
   groupBy: string
   chart: "bar" | "stacked"
   intents?: Record<string, Intent>
+  /**
+   * Clicking a group selects it: published as `widgets.<id>.value` and as a
+   * filter (`groupBy` equals the value) for tables that list this chart in
+   * `filterBy`. Clicking again clears it.
+   */
+  selectable?: boolean
 }
 
 export interface CardsWidget extends WidgetBase {
   type: "cards"
   query: Query
+  /** IDs of selectable stats and charts whose active filter also applies. */
+  filterBy?: string[]
   card: {
     title: string
     subtitle?: string

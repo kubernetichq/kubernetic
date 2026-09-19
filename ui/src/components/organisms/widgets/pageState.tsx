@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react"
 import { useWhoami } from "@/api/hooks"
-import type { Widget } from "@/api/idp"
+import type { Where, Widget } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import { renderStrict } from "@/lib/template"
 
@@ -8,6 +8,8 @@ import { renderStrict } from "@/lib/template"
 export interface WidgetState {
   value?: unknown
   selectedRow?: ClusterObject
+  /** Conditions a clickable stat or chart contributes to widgets that list it in `filterBy`. */
+  filter?: { label: string; where: Where[] }
 }
 
 interface PageStateValue {
@@ -50,4 +52,18 @@ export function useBound<T>(value: T): { value: T; missing: string[] } {
   return useMemo(() => renderStrict(value, { widgets, user, now: new Date().toISOString() }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [key, widgets, user])
+}
+
+/** The filters currently published by the widgets listed in `filterBy`. */
+export function useActiveFilters(filterBy: string[] | undefined) {
+  const { widgets, setWidget } = usePageState()
+  const active = (filterBy ?? []).flatMap((id) => {
+    const f = widgets[id]?.filter
+    return f ? [{ id, ...f }] : []
+  })
+  return {
+    active,
+    where: active.flatMap((f) => f.where),
+    clear: (id: string) => setWidget(id, { value: undefined, filter: undefined }),
+  }
 }

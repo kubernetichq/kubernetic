@@ -215,7 +215,7 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
       </Section>
       <Section title="Bindings">
         <ul className="flex flex-col gap-1 font-mono text-[10.5px] text-muted-foreground">
-          {draft.widgets.filter((w) => w.type === "filter").map((w) => <li key={w.id}>{`{{widgets.${w.id}.value}}`}</li>)}
+          {draft.widgets.filter((w) => w.type === "filter" || ((w.type === "chart" || w.type === "stat") && w.selectable)).map((w) => <li key={w.id}>{`{{widgets.${w.id}.value}}`}</li>)}
           {draft.widgets.filter((w) => w.type === "table" && w.selectable).map((w) => <li key={w.id}>{`{{widgets.${w.id}.selectedRow}}`}</li>)}
           <li>{"{{user.email}}"}</li>
         </ul>

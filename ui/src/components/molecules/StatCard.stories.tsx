@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { useState } from "react"
 import { StatCard } from "./StatCard"
 
 const meta = { title: "Molecules/StatCard", component: StatCard, args: { label: "Pods running", value: 212, total: 219, icon: "box" }, decorators: [(S) => <div className="w-64"><S /></div>] } satisfies Meta<typeof StatCard>
@@ -12,3 +13,12 @@ export const Critical: Story = { args: { label: "Pods failing", value: 4, total:
 export const ZeroIsGood: Story = { args: { label: "Degraded", value: 0, total: undefined, icon: "heart-crack" } }
 export const Loading: Story = { args: { loading: true } }
 export const Error: Story = { args: { error: "Forbidden" } }
+/** Clickable: toggles a filter. */
+export const Clickable: Story = {
+  args: { label: "Degraded", value: 2, total: undefined, intent: "critical", icon: "heart-crack" },
+  render: (args) => {
+    const [on, setOn] = useState(false)
+    return <StatCard {...args} selected={on} onClick={() => setOn(!on)} />
+  },
+}
+export const Selected: Story = { args: { label: "Degraded", value: 2, total: undefined, intent: "critical", icon: "heart-crack", selected: true, onClick: () => {} } }

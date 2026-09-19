@@ -148,6 +148,7 @@ spec:
     - { id: namespace, type: filter, control: namespace, label: Namespace, cluster: "{{widgets.cluster.value}}", allowAll: true, default: "", colSpan: 3 }
     - id: available
       type: stat
+      selectable: true
       title: Deployments available
       colSpan: 3
       icon: layers
@@ -156,6 +157,7 @@ spec:
       where: [{ path: $status, op: eq, value: Available }]
     - id: unavailable
       type: stat
+      selectable: true
       title: Not available
       colSpan: 3
       icon: triangle-alert
@@ -166,6 +168,7 @@ spec:
       type: table
       title: Deployments
       description: Select a deployment to see its pods.
+      filterBy: [available, unavailable]
       colSpan: 12
       selectable: true
       search: true
@@ -245,6 +248,7 @@ spec:
       title: By reason
       colSpan: 12
       chart: stacked
+      selectable: true
       groupBy: reason
       query:
         cluster: "{{widgets.cluster.value}}"
@@ -265,6 +269,7 @@ spec:
         version: v1
         resource: events
         where: [{ path: type, op: eq, value: "{{widgets.type.value}}" }]
+      filterBy: [by-reason]
       columns:
         - { header: Last seen, path: lastTimestamp, format: age }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -292,6 +297,7 @@ spec:
       query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
     - id: out-of-sync
       type: stat
+      selectable: true
       title: Out of sync
       colSpan: 3
       icon: git-compare
@@ -300,6 +306,7 @@ spec:
       where: [{ path: status.sync.status, op: eq, value: OutOfSync }]
     - id: degraded
       type: stat
+      selectable: true
       title: Degraded
       colSpan: 3
       icon: heart-crack
@@ -308,6 +315,7 @@ spec:
       where: [{ path: status.health.status, op: eq, value: Degraded }]
     - id: unknown
       type: stat
+      selectable: true
       title: Unknown
       colSpan: 3
       icon: circle-help
@@ -319,6 +327,8 @@ spec:
       title: Health
       colSpan: 6
       chart: stacked
+      selectable: true
+      description: Click a status to filter the applications.
       groupBy: status.health.status
       query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
     - id: sync
@@ -326,6 +336,8 @@ spec:
       title: Sync status
       colSpan: 6
       chart: stacked
+      selectable: true
+      description: Click a status to filter the applications.
       groupBy: status.sync.status
       query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
     - id: apps
@@ -336,7 +348,13 @@ spec:
       search: true
       pageSize: 12
       actions: [sync, refresh]
-      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+      filterBy: [out-of-sync, degraded, unknown, health, sync]
+      query:
+        cluster: mgmt-eu-west
+        namespace: argocd
+        group: argoproj.io
+        version: v1alpha1
+        resource: applications
       columns:
         - { header: Application, path: metadata.name, format: link, link: $detail }
         - { header: Project, path: spec.project }
@@ -383,6 +401,7 @@ spec:
     - { id: cluster, type: filter, control: cluster, label: Environment, allowAll: true, default: "*", colSpan: 4 }
     - id: running
       type: stat
+      selectable: true
       title: Pods running
       colSpan: 4
       icon: box
@@ -391,6 +410,7 @@ spec:
       where: [{ path: $status, op: eq, value: Running }]
     - id: failing
       type: stat
+      selectable: true
       title: Pods failing
       colSpan: 4
       icon: triangle-alert
@@ -422,6 +442,7 @@ spec:
     - id: pods
       type: table
       title: Pods
+      filterBy: [running, failing]
       colSpan: 7
       pageSize: 8
       query:
@@ -469,6 +490,7 @@ spec:
     - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: ready
       type: stat
+      selectable: true
       title: Nodes ready
       colSpan: 3
       icon: server
@@ -477,6 +499,7 @@ spec:
       where: [{ path: $status, op: eq, value: Ready }]
     - id: not-ready
       type: stat
+      selectable: true
       title: NotReady
       colSpan: 3
       icon: server-crash
@@ -485,6 +508,7 @@ spec:
       where: [{ path: $status, op: eq, value: NotReady }]
     - id: cordoned
       type: stat
+      selectable: true
       title: Cordoned
       colSpan: 3
       icon: ban
@@ -496,6 +520,7 @@ spec:
       title: Nodes per cluster
       colSpan: 6
       chart: bar
+      selectable: true
       groupBy: $cluster
       query: { cluster: "{{widgets.cluster.value}}", group: "", version: v1, resource: nodes }
     - id: by-type
@@ -503,6 +528,7 @@ spec:
       title: Instance types
       colSpan: 6
       chart: bar
+      selectable: true
       groupBy: 'metadata.labels["node.kubernetes.io/instance-type"]'
       query: { cluster: "{{widgets.cluster.value}}", group: "", version: v1, resource: nodes }
     - id: nodes
@@ -511,6 +537,7 @@ spec:
       colSpan: 12
       search: true
       actions: [cordon, uncordon]
+      filterBy: [ready, not-ready, cordoned, by-cluster, by-type]
       query: { cluster: "{{widgets.cluster.value}}", group: "", version: v1, resource: nodes }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -535,6 +562,7 @@ spec:
   widgets:
     - id: bound
       type: stat
+      selectable: true
       title: Volumes bound
       colSpan: 4
       icon: hard-drive
@@ -543,6 +571,7 @@ spec:
       where: [{ path: status.phase, op: eq, value: Bound }]
     - id: pending
       type: stat
+      selectable: true
       title: Pending claims
       colSpan: 4
       icon: hourglass
@@ -554,6 +583,7 @@ spec:
       title: By storage class
       colSpan: 4
       chart: stacked
+      selectable: true
       groupBy: spec.storageClassName
       query: { cluster: "*", group: "", version: v1, resource: persistentvolumeclaims }
     - id: claims
@@ -561,6 +591,7 @@ spec:
       title: PersistentVolumeClaims
       colSpan: 12
       search: true
+      filterBy: [bound, pending, by-class]
       query: { cluster: "*", group: "", version: v1, resource: persistentvolumeclaims }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -583,6 +614,7 @@ spec:
   widgets:
     - id: ready
       type: stat
+      selectable: true
       title: Certificates ready
       colSpan: 6
       icon: shield-check
@@ -591,6 +623,7 @@ spec:
       where: [{ path: "status.conditions[type=Ready].status", op: eq, value: "True" }]
     - id: failing
       type: stat
+      selectable: true
       title: Failing
       colSpan: 6
       icon: shield-alert
@@ -600,6 +633,7 @@ spec:
     - id: certs
       type: table
       colSpan: 12
+      filterBy: [ready, failing]
       query: { cluster: "*", group: cert-manager.io, version: v1, resource: certificates }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }

@@ -37,7 +37,14 @@ export function WidgetFrame({
   bare?: boolean
   className?: string
 }) {
-  if (bare) return <div className={cn("h-full min-w-0", className)}>{children}</div>
+  if (bare) {
+    return (
+      <div className={cn("flex h-full min-w-0 flex-col gap-2", className)}>
+        {actions && <div className="flex justify-end">{actions}</div>}
+        {children}
+      </div>
+    )
+  }
   return (
     <section className={cn("flex h-full min-w-0 flex-col rounded-xl border bg-card", className)}>
       {(title || actions) && (

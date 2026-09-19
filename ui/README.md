@@ -57,6 +57,13 @@ Widgets publish state that others bind to, Retool-style:
 `{{widgets.<id>.value}}` for filters, `{{widgets.<id>.selectedRow}}` for
 selectable tables. A widget whose bindings are unresolved waits and says why.
 
+Stats and charts with `selectable: true` are click-to-filter: a stat publishes
+its `where`, a chart publishes `groupBy == <clicked group>`. Tables and cards
+opt in with `filterBy: [<widget ids>]`; active filters combine, show as
+removable chips, and clear on a second click. (A chart's selection is also
+`{{widgets.<id>.value}}`, and a `where` condition marked `optional: true` is
+skipped while its value is empty, for hand-written bindings.)
+
 Paths support `a.b[0]`, `labels["app.kubernetes.io/name"]`,
 `conditions[type=Ready].status`, and the virtual `$status` (kubectl's status
 word) and `$cluster`.

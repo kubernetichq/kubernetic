@@ -1,4 +1,4 @@
-import { TriangleAlert } from "lucide-react"
+import { Filter, TriangleAlert, X } from "lucide-react"
 import type { Intent } from "@/api/idp"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { StatusDot } from "@/components/atoms/StatusBadge"
@@ -13,7 +13,10 @@ const VALUE_TONE: Record<Intent, string> = {
   neutral: "",
 }
 
-/** A headline number. With `total`, reads "value / total" plus a thin meter. */
+/**
+ * A headline number. With `total`, reads "value / total" plus a thin meter.
+ * With `onClick` it becomes a toggle (e.g. "filter tables to these objects").
+ */
 export function StatCard({
   label,
   value,
@@ -23,6 +26,8 @@ export function StatCard({
   loading,
   error,
   hint,
+  selected,
+  onClick,
   className,
 }: {
   label: string
@@ -33,15 +38,35 @@ export function StatCard({
   loading?: boolean
   error?: string
   hint?: string
+  selected?: boolean
+  onClick?: () => void
   className?: string
 }) {
   const pct = total ? Math.round(((value ?? 0) / total) * 100) : undefined
+  const Root = onClick ? "button" : "div"
   return (
-    <div className={cn("flex h-full flex-col gap-2 rounded-xl border bg-card p-4", className)}>
-      <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+    <Root
+      {...(onClick ? { type: "button" as const, onClick, "aria-pressed": !!selected, title: selected ? "Click to clear the filter" : "Click to filter" } : {})}
+      className={cn(
+        "flex h-full w-full flex-col gap-2 rounded-xl border bg-card p-4 text-left",
+        onClick && "cursor-pointer transition-colors hover:border-primary/40 hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+        selected && "border-primary bg-primary/5 ring-1 ring-primary hover:bg-primary/5",
+        className,
+      )}
+    >
+      <div className="flex w-full items-center gap-2 text-xs font-medium text-muted-foreground">
         {icon && <DynamicIcon name={icon} className="size-3.5" />}
         <span className="truncate">{label}</span>
-        {intent !== "neutral" && !loading && !error && <StatusDot intent={intent} className="ml-auto" />}
+        <span className="ml-auto flex items-center gap-1.5">
+          {selected ? (
+            <span className="flex items-center gap-1 rounded-full bg-primary px-1.5 py-px text-[10px] text-primary-foreground">
+              <Filter className="size-2.5" /> Filtering <X className="size-2.5" />
+            </span>
+          ) : (
+            onClick && !loading && !error && <Filter aria-hidden className="size-3 opacity-0 transition-opacity [button:hover_&]:opacity-60" />
+          )}
+          {intent !== "neutral" && !loading && !error && <StatusDot intent={intent} />}
+        </span>
       </div>
       {loading ? (
         <Skeleton className="h-8 w-20" />
@@ -64,6 +89,6 @@ export function StatCard({
         </div>
       )}
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    </div>
+    </Root>
   )
 }
