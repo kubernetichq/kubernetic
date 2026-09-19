@@ -1,8 +1,9 @@
 import { useResourceForms, useResourceView } from "@/api/idpHooks"
-import type { Intent, PageSpec, Widget } from "@/api/idp"
+import type { Intent, MeterThreshold, PageSpec, StatWidget as StatWidgetSpec, Widget } from "@/api/idp"
 import { ICON_NAMES } from "@/components/atoms/DynamicIcon"
 import { SelectField } from "@/components/molecules/SelectField"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ColumnsEditor } from "./ColumnsEditor"
 import { AreaField, Field, Section, SwitchField, TextField } from "./fields"
@@ -10,6 +11,45 @@ import { QueryEditor, WhereEditor } from "./QueryEditor"
 
 const WIDTHS = [3, 4, 6, 8, 12]
 const INTENTS: Intent[] = ["neutral", "good", "warning", "critical"]
+
+const METER_INTENTS: Intent[] = ["good", "info", "warning", "critical", "neutral"]
+const GRADED: MeterThreshold[] = [
+  { atLeast: 100, intent: "good" },
+  { atLeast: 80, intent: "warning" },
+  { atLeast: 0, intent: "critical" },
+]
+
+/** Meter color: one intent, or percentage thresholds. */
+function MeterEditor({ meter, onChange }: { meter: StatWidgetSpec["meter"]; onChange: (m: StatWidgetSpec["meter"]) => void }) {
+  const graded = Array.isArray(meter)
+  return (
+    <div className="flex flex-col gap-1.5">
+      <SelectField
+        label="Meter color"
+        value={graded ? "graded" : (meter ?? "good")}
+        options={[...METER_INTENTS.map((i) => ({ value: i, label: i })), { value: "graded", label: "graded by %" }]}
+        onChange={(v) => onChange(v === "graded" ? GRADED : v === "good" ? undefined : (v as Intent))}
+      />
+      {graded &&
+        meter.map((t, i) => (
+          <div key={i} className="flex items-center gap-1.5 text-xs">
+            <span className="text-muted-foreground">≥</span>
+            <Input
+              type="number"
+              min={0}
+              max={100}
+              value={t.atLeast}
+              onChange={(e) => onChange(meter.map((m, j) => (j === i ? { ...m, atLeast: Number(e.target.value) } : m)))}
+              className="h-7 w-16 text-xs"
+              aria-label="Percentage"
+            />
+            <span className="text-muted-foreground">%</span>
+            <SelectField className="flex-1" value={t.intent} options={METER_INTENTS.map((x) => ({ value: x, label: x }))} onChange={(v) => onChange(meter.map((m, j) => (j === i ? { ...m, intent: v as Intent } : m)))} />
+          </div>
+        ))}
+    </div>
+  )
+}
 
 function ActionsPicker({ widget, onChange }: { widget: Extract<Widget, { type: "table" }>; onChange: (w: Widget) => void }) {
   const view = useResourceView(widget.query.group, widget.query.resource)
@@ -102,6 +142,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
         <Section title="Stat">
           <WhereEditor label="Count only objects where" where={widget.where} onChange={(where) => set({ where })} />
           <SwitchField label="Show total (x / y)" checked={widget.showTotal} onChange={(showTotal) => set({ showTotal })} />
+          {widget.showTotal && <MeterEditor meter={widget.meter} onChange={(meter) => set({ meter })} />}
           <SelectField label="Icon" value={widget.icon ?? ""} options={[{ value: "", label: "None" }, ...ICON_NAMES.map((n) => ({ value: n, label: n }))]} onChange={(icon) => set({ icon: icon || undefined })} />
           <SelectField label="Intent when non-zero" value={widget.intentWhenNonZero ?? "neutral"} options={INTENTS.map((i) => ({ value: i, label: i }))} onChange={(v) => set({ intentWhenNonZero: v === "neutral" ? undefined : (v as Intent) })} />
           <SwitchField label="Click to filter tables" checked={widget.selectable} onChange={(selectable) => set({ selectable })} />
