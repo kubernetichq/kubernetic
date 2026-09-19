@@ -26,6 +26,7 @@ export function ResourceTable({
   selectable,
   selectedKey,
   onSelect,
+  onRowsChange,
   pageSize = 10,
   search = true,
   toolbar,
@@ -40,6 +41,8 @@ export function ResourceTable({
   selectable?: boolean
   selectedKey?: string
   onSelect?: (obj: ClusterObject | undefined) => void
+  /** Rows in display order, for navigating them from outside the table. */
+  onRowsChange?: (rows: ClusterObject[]) => void
   pageSize?: number
   search?: boolean
   toolbar?: ReactNode
@@ -60,7 +63,7 @@ export function ResourceTable({
 
   const rows = useMemo(() => (list.data?.items ?? []).filter((o) => matchesWhere(o, where)), [list.data, where])
 
-  const dataColumns: DataColumn<ClusterObject>[] = cols.map((c, i) => ({
+  const dataColumns = useMemo<DataColumn<ClusterObject>[]>(() => cols.map((c, i) => ({
     id: `${i}-${c.header}`,
     header: c.header,
     align: c.align,
@@ -69,7 +72,7 @@ export function ResourceTable({
       const v = columnValue(c, o)
       return typeof v === "number" ? v : v == null ? undefined : String(v)
     },
-  }))
+  })), [cols, query])
 
   const target = { ...query, namespaced: type?.namespaced ?? true }
   const withActions = actions !== undefined || allowDelete
@@ -89,6 +92,7 @@ export function ResourceTable({
         searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.map((c) => columnText(c, o))].join(" ") : undefined}
         selectedId={selectedKey}
         onSelect={selectable ? onSelect : undefined}
+        onRowsChange={onRowsChange}
         toolbar={toolbar}
         rowActions={
           withActions
