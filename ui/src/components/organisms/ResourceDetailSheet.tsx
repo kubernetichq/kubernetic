@@ -179,7 +179,8 @@ export function ResourceDetailSheet({ objRef: current, nav, onClose }: { objRef:
         side="right"
         overlay={false}
         showCloseButton={false}
-        className="w-full gap-0"
+        // The panel takes the focus itself while stepping, and its tabs are reached by key: neither wants a ring.
+        className="w-full gap-0 outline-none [&_[role=tab]]:focus-visible:border-transparent [&_[role=tab]]:focus-visible:ring-0 [&_[role=tab]]:focus-visible:outline-none"
         style={{ width: fullScreen ? "100vw" : width, maxWidth: "100vw" }}
         // Clicks on the page (e.g. another row) must not close the panel, and opening it must not steal focus.
         onInteractOutside={(e) => e.preventDefault()}
@@ -202,8 +203,11 @@ export function ResourceDetailSheet({ objRef: current, nav, onClose }: { objRef:
                 onPointerUp={onHandleUp}
                 onPointerCancel={onHandleUp}
                 onKeyDown={onHandleKey}
-                className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize touch-none bg-transparent transition-colors hover:bg-primary/40 focus-visible:bg-primary/40 focus-visible:outline-none"
-              />
+                // Wide enough to grab, but only a hairline of it ever shows.
+                className="group absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize touch-none focus-visible:outline-none"
+              >
+                <div className="absolute inset-y-0 left-0 w-px bg-primary/50 transition-colors group-hover:bg-primary/50 group-focus-visible:bg-primary/50" />
+              </div>
             )}
             <SheetHeader className="flex-row items-center gap-1 border-b py-2">
               <SheetTitle className="sr-only">{objRef.name}</SheetTitle>
