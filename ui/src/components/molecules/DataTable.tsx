@@ -150,52 +150,60 @@ export function DataTable<T>({
   }
 
   const onRowKeyDown = (e: KeyboardEvent<HTMLTableRowElement>, index: number, row: T) => {
+    // An open menu renders in a portal, but React still bubbles its keys through
+    // the row that owns it. While it is up, every key is the menu's.
+    if (!e.currentTarget.contains(e.target as Node)) return
     // Let controls inside a cell (links, buttons, menus) keep their own keys.
     const onRowItself = (e.target as HTMLElement).dataset.rowIndex !== undefined
+    // A key the table acts on is the table's alone: it reaches no global handler.
+    const take = () => {
+      e.preventDefault()
+      e.stopPropagation()
+    }
     switch (e.key) {
       case "Tab": {
         // Tab walks the rows like the arrows do, rather than the controls inside
         // them; at either end it falls through so the focus can leave the table.
         const step = index + (e.shiftKey ? -1 : 1)
         if (step < 0 || step >= filtered.length) break
-        e.preventDefault()
+        take()
         focusRow(step)
         break
       }
       case "ArrowDown":
-        e.preventDefault()
+        take()
         focusRow(index + 1)
         break
       case "ArrowUp":
-        e.preventDefault()
+        take()
         focusRow(index - 1)
         break
       case "Home":
-        e.preventDefault()
+        take()
         focusRow(0)
         break
       case "End":
-        e.preventDefault()
+        take()
         focusRow(filtered.length - 1)
         break
       case "PageDown":
       case "ArrowRight":
-        e.preventDefault()
+        take()
         focusRow((current + 1) * pageSize)
         break
       case "PageUp":
       case "ArrowLeft":
-        e.preventDefault()
+        take()
         focusRow((current - 1) * pageSize)
         break
       case "Enter":
       case " ":
         if (!onRowItself || !onSelect) break
-        e.preventDefault()
+        take()
         onSelect(selectedId === getRowId(row) ? undefined : row)
         break
       case "Escape":
-        e.preventDefault()
+        take()
         // Escape steps out: from a control in a cell back to the row, then out of the row.
         if (!onRowItself) {
           const rowEl = e.currentTarget
@@ -209,17 +217,17 @@ export function DataTable<T>({
       case "A":
         // With the panel open the menu would open behind it, out of reach.
         if (!onRowItself || detailsOpen || e.metaKey || e.ctrlKey) break
-        e.preventDefault()
+        take()
         openActions(index)
         break
       case "F10":
         if (!e.shiftKey || detailsOpen) break
-        e.preventDefault()
+        take()
         openActions(index)
         break
       case "ContextMenu":
         if (detailsOpen) break
-        e.preventDefault()
+        take()
         openActions(index)
         break
     }
