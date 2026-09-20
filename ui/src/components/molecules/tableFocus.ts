@@ -13,6 +13,16 @@ const activeRow = (table: HTMLElement | undefined) =>
 /** Tables that have rows to focus right now. */
 export const focusableTables = () => tables().filter((t) => activeRow(t))
 
+/**
+ * Puts the focus back on the row a control belongs to — for a menu that would
+ * otherwise hand it back to the trigger inside the cell.
+ */
+export function focusOwningRow(el: Element | null | undefined) {
+  const row = el?.closest<HTMLElement>("[data-row-index]")
+  row?.focus()
+  return !!row
+}
+
 export function focusTable(table: HTMLElement | undefined, { preventScroll = false } = {}) {
   const row = activeRow(table)
   row?.focus({ preventScroll })

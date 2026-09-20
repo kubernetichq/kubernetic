@@ -37,6 +37,7 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
           search={widget.search}
           selectable={!!widget.rowClick}
           selectedKey={selected ? rowKey(selected) : undefined}
+          detailsOpen={details && !!selected}
           onSelect={onSelect}
           onRowsChange={details ? onRowsChange : undefined}
           emptyText={filters.active.length ? "Nothing matches the active filters" : undefined}

@@ -1,5 +1,5 @@
 import { Ellipsis, Trash2 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import { useAccess, useDeleteResource, usePatchResource, useWhoami } from "@/api/hooks"
 import type { ActionSpec, Verb } from "@/api/idp"
@@ -7,6 +7,7 @@ import type { ClusterObject, TypeRef } from "@/api/types"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
 import { FieldControl, validateField } from "@/components/molecules/FieldControl"
+import { focusOwningRow } from "@/components/molecules/tableFocus"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -55,6 +56,7 @@ export function ResourceActions({
   const [pending, setPending] = useState<Pending>()
   const [inputs, setInputs] = useState<Record<string, unknown>>({})
   const [touched, setTouched] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
 
   const ref = refOf(target, obj)
   const allowed = (verb: Verb) => can(access, verb, { cluster: ref.cluster, group: target.group, resource: target.resource, namespace: ref.namespace, namespaced: target.namespaced })
@@ -196,12 +198,20 @@ export function ResourceActions({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-xs" aria-label={`Actions for ${obj.metadata.name}`}>
+          {/* Not a tab stop: in a table the rows are what Tab walks, and the menu opens with A. */}
+          <Button ref={trigger} tabIndex={-1} variant="ghost" size="icon-xs" aria-label={`Actions for ${obj.metadata.name}`}>
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
         {/* Below the details panel (z-50): a row's menu must not float over the panel it opened. */}
-        <DropdownMenuContent align="end" className="z-40 min-w-40">
+        <DropdownMenuContent
+          align="end"
+          className="z-40 min-w-40"
+          // Closing hands the keyboard back to the row, not to the trigger inside it.
+          onCloseAutoFocus={(e) => {
+            if (focusOwningRow(trigger.current)) e.preventDefault()
+          }}
+        >
           {visible.map((a) => (
             <DropdownMenuItem key={a.name} disabled={!canPatch} onSelect={() => start(a)}>
               <DynamicIcon name={a.icon} /> {a.label}

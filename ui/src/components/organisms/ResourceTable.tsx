@@ -25,6 +25,7 @@ export function ResourceTable({
   actions,
   allowDelete = true,
   details,
+  detailsOpen,
   selectable,
   selectedKey,
   onSelect,
@@ -42,6 +43,8 @@ export function ResourceTable({
   allowDelete?: boolean
   /** Opens the clicked row in a details panel this table owns. */
   details?: boolean
+  /** A panel owned elsewhere (a page's shared one) is showing a row of this table. */
+  detailsOpen?: boolean
   selectable?: boolean
   selectedKey?: string
   onSelect?: (obj: ClusterObject | undefined) => void
@@ -113,6 +116,7 @@ export function ResourceTable({
         selectedId={details ? (opened && rowKey(opened)) : selectedKey}
         onSelect={details ? setOpened : selectable ? onSelect : undefined}
         onRowsChange={details ? trackRows : onRowsChange}
+        detailsOpen={details ? !!opened : detailsOpen}
         toolbar={toolbar}
         rowActions={
           withActions

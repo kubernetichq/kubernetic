@@ -34,6 +34,8 @@ export interface DataTableProps<T> {
   /** Called with the rows in display order (searched and sorted, all pages). */
   onRowsChange?: (rows: T[]) => void
   rowActions?: (row: T) => ReactNode
+  /** A details panel is showing the selected row; the actions shortcut steps aside for it. */
+  detailsOpen?: boolean
   toolbar?: ReactNode
   className?: string
 }
@@ -52,6 +54,7 @@ export function DataTable<T>({
   onSelect,
   onRowsChange,
   rowActions,
+  detailsOpen,
   toolbar,
   className,
 }: DataTableProps<T>) {
@@ -204,16 +207,18 @@ export function DataTable<T>({
         break
       case "a":
       case "A":
-        if (!onRowItself || e.metaKey || e.ctrlKey) break
+        // With the panel open the menu would open behind it, out of reach.
+        if (!onRowItself || detailsOpen || e.metaKey || e.ctrlKey) break
         e.preventDefault()
         openActions(index)
         break
       case "F10":
-        if (!e.shiftKey) break
+        if (!e.shiftKey || detailsOpen) break
         e.preventDefault()
         openActions(index)
         break
       case "ContextMenu":
+        if (detailsOpen) break
         e.preventDefault()
         openActions(index)
         break
@@ -224,11 +229,11 @@ export function DataTable<T>({
     const out: KeyHint[] = [{ keys: ["↑", "↓"], label: "navigate" }]
     if (filtered.length > pageSize) out.push({ keys: ["←", "→"], label: "page" })
     if (onSelect) out.push({ keys: ["Enter"], label: selectedId ? "close" : "open" })
-    if (rowActions) out.push({ keys: ["A"], label: "actions" })
+    if (rowActions && !detailsOpen) out.push({ keys: ["A"], label: "actions" })
     if (siblingTables) out.push({ keys: ["T"], label: "next table" })
     out.push({ keys: ["Esc"], label: selectedId ? "clear selection" : "leave table" })
     return out
-  }, [filtered.length, pageSize, onSelect, rowActions, selectedId, siblingTables])
+  }, [filtered.length, pageSize, onSelect, rowActions, selectedId, siblingTables, detailsOpen])
 
   const toggleSort = (id: string) =>
     setSort((s) => (s?.id !== id ? { id, dir: 1 } : s.dir === 1 ? { id, dir: -1 } : undefined))
