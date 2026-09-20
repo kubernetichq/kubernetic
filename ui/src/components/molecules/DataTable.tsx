@@ -341,6 +341,8 @@ export function DataTable<T>({
                     onClick={onSelect ? (e) => {
                       if ((e.target as HTMLElement).closest("a,button,[role=menuitem]")) return
                       setActive(index)
+                      // Clicking a row hands it the keyboard too, so Esc and the arrows carry on from here.
+                      if (navigable) e.currentTarget.focus()
                       onSelect(selected ? undefined : row)
                     } : undefined}
                     aria-selected={onSelect ? selected : undefined}

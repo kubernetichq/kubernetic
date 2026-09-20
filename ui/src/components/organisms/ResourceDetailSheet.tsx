@@ -34,6 +34,8 @@ export function ResourceDetailSheet({ objRef: current, nav, onClose }: { objRef:
         // Clicks on the page (e.g. another row) must not close the panel, and opening it must not steal focus.
         onInteractOutside={(e) => e.preventDefault()}
         onOpenAutoFocus={(e) => e.preventDefault()}
+        // It never took the focus, so on the way out it leaves it where it is — on the row.
+        onCloseAutoFocus={(e) => e.preventDefault()}
       >
         {objRef && (
           <>
