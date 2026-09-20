@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils"
 export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <kbd
+      data-slot="kbd"
       className={cn(
         "inline-flex h-4.5 min-w-4.5 items-center justify-center rounded border bg-background px-1 font-mono text-[10px] leading-none text-muted-foreground",
         className,

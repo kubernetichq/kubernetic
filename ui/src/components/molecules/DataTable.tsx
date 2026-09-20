@@ -259,6 +259,7 @@ export function DataTable<T>({
     const out: KeyHint[] = [{ keys: ["↑", "↓"], label: "navigate" }]
     if (filtered.length > pageSize) out.push({ keys: ["←", "→"], label: "page" })
     if (onSelect) out.push({ keys: ["Enter"], label: detailsOpen ? "close" : "open" })
+    if (detailsOpen) out.push({ keys: ["F"], label: "full screen" })
     if (rowActions && !detailsOpen) out.push({ keys: ["A"], label: "actions" })
     if (siblingTables) out.push({ keys: ["T"], label: "next table" })
     out.push({ keys: ["Esc"], label: detailsOpen ? "close" : selectedId ? "clear selection" : "leave table" })
