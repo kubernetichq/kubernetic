@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, useRef, useSyncExternalStore } from "react"
 
 /** Marks a table that takes part in keyboard navigation. */
 export const TABLE_SELECTOR = "[data-keyboard-table]"
@@ -59,17 +59,36 @@ function onKeyDown(e: KeyboardEvent) {
   if (focusTable(next)) e.preventDefault()
 }
 
-// One listener for the whole page, however many tables are mounted.
-let mounted = 0
+// The tables currently on the page, and who wants to hear about it. One
+// keydown listener serves them all.
+const ring = new Set<object>()
+const listeners = new Set<() => void>()
+const announce = () => listeners.forEach((l) => l())
+const subscribe = (l: () => void) => {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
 
-/** Joins this table to the page's ring of keyboard-navigable tables. */
-export function useTableRing() {
+/**
+ * Joins this table to the page's ring while it has rows to show, and reports
+ * how many tables are in it — a table that loads later is counted as it
+ * arrives, so the hint for T appears with it.
+ */
+export function useTableRing(joined: boolean) {
+  const token = useRef({})
   useEffect(() => {
-    if (mounted++ === 0) window.addEventListener("keydown", onKeyDown)
+    if (!joined) return
+    if (ring.size === 0) window.addEventListener("keydown", onKeyDown)
+    ring.add(token.current)
+    announce()
+    const self = token.current
     return () => {
-      if (--mounted === 0) window.removeEventListener("keydown", onKeyDown)
+      ring.delete(self)
+      announce()
+      if (ring.size === 0) window.removeEventListener("keydown", onKeyDown)
     }
-  }, [])
+  }, [joined])
+  return useSyncExternalStore(subscribe, () => ring.size)
 }
 
 /**

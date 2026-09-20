@@ -6,7 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils"
 import { KeyboardHints, type KeyHint } from "./KeyboardHints"
 import { SearchInput } from "./SearchInput"
-import { focusableTables, focusTable, shouldClaimFocus, useTableRing } from "./tableFocus"
+import { focusTable, shouldClaimFocus, useTableRing } from "./tableFocus"
 
 export interface DataColumn<T> {
   id: string
@@ -41,6 +41,8 @@ export interface DataTableProps<T> {
   detailsOpen?: boolean
   /** Closes that panel and leaves the row selected. Its presence means the table has a panel. */
   onCloseDetails?: () => void
+  /** Walks its rows with the keyboard. Defaults to tables whose rows do something. */
+  keyboardNav?: boolean
   toolbar?: ReactNode
   className?: string
 }
@@ -61,6 +63,7 @@ export function DataTable<T>({
   rowActions,
   detailsOpen,
   onCloseDetails,
+  keyboardNav,
   toolbar,
   className,
 }: DataTableProps<T>) {
@@ -70,13 +73,10 @@ export function DataTable<T>({
   // Index into `filtered` of the row the roving tabindex sits on.
   const [active, setActive] = useState(0)
   const [showHints, setShowHints] = useState(false)
-  const [siblingTables, setSiblingTables] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLTableSectionElement>(null)
   const wantFocus = useRef(false)
   const claimed = useRef(false)
-
-  useTableRing()
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -113,9 +113,12 @@ export function DataTable<T>({
   const current = Math.min(page, pages - 1)
   const visible = filtered.slice(current * pageSize, current * pageSize + pageSize)
   const colCount = columns.length + (rowActions ? 1 : 0)
-  // Interactive tables hold their place in the page's table order even while loading.
-  const interactive = !!(onSelect || rowActions)
+  // Navigable tables hold their place in the page's table order even while loading.
+  // A list of rows is worth walking whether or not the rows do anything.
+  const interactive = keyboardNav ?? !!(onSelect || rowActions)
   const navigable = interactive && !loading && !error && visible.length > 0
+
+  const siblingTables = useTableRing(navigable) > 1
 
   // Keep the roving tabindex on a row that exists after searching, sorting or paging.
   const clampedActive = Math.min(Math.max(active, current * pageSize), current * pageSize + visible.length - 1)
@@ -270,10 +273,7 @@ export function DataTable<T>({
       ref={rootRef}
       data-keyboard-table={interactive ? "" : undefined}
       className={cn("flex min-w-0 flex-col gap-2", className)}
-      onFocus={(e) => {
-        setShowHints(!!bodyRef.current?.contains(e.target as Node))
-        setSiblingTables(focusableTables().length > 1)
-      }}
+      onFocus={(e) => setShowHints(!!bodyRef.current?.contains(e.target as Node))}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setShowHints(false)
       }}

@@ -134,6 +134,7 @@ export function ResourceTable({
         selectedId={details ? (opened && rowKey(opened)) : selectedKey}
         onSelect={details ? select : selectable ? onSelect : undefined}
         onRowsChange={details ? trackRows : onRowsChange}
+        keyboardNav
         detailsOpen={details ? showPanel && !!opened : detailsOpen}
         onCloseDetails={details ? closePanel : onCloseDetails}
         toolbar={toolbar}
