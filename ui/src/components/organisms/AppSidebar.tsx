@@ -4,6 +4,7 @@ import { NavLink, useMatch } from "react-router"
 import { useClusters, useVisiblePages } from "@/api/idpHooks"
 import { HUB_CLUSTER } from "@/api/idp"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
+import { Kbd } from "@/components/atoms/Kbd"
 import { StatusDot } from "@/components/atoms/StatusBadge"
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge,
@@ -60,7 +61,7 @@ export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
               <SidebarMenuButton onClick={onSearch} tooltip="Search (⌘K)" className="text-muted-foreground">
                 <Search />
                 <span>Search</span>
-                <kbd className="ml-auto rounded border bg-background px-1.5 font-mono text-[10px]">⌘K</kbd>
+                <Kbd className="ml-auto px-1.5">⌘K</Kbd>
               </SidebarMenuButton>
             </SidebarMenuItem>
           )}

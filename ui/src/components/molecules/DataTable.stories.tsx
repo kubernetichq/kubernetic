@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { Ellipsis } from "lucide-react"
 import { useState } from "react"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
 import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { DataTable } from "./DataTable"
 import { ErrorState } from "./ErrorState"
 
@@ -36,6 +38,37 @@ export const Loading: Story = { args: { loading: true } }
 export const Empty: Story = { args: { rows: [] } }
 export const Error: Story = { args: { error: <ErrorState error={{ status: 503, message: "cluster edge-ap-south-1 is unreachable: dial tcp: i/o timeout" }} /> } }
 export const WithRowActions: Story = { args: { rowActions: () => <Button size="xs" variant="outline">Logs</Button> } }
+/** Tab into the table, then ↑/↓ to move, ←/→ to page, Enter to open, A for actions, Esc to clear. */
+export const KeyboardNavigation: Story = {
+  render: (args) => {
+    const [selected, setSelected] = useState<string>()
+    return (
+      <div className="flex flex-col gap-2">
+        <DataTable
+          {...args}
+          selectedId={selected}
+          onSelect={(r) => setSelected(r?.name)}
+          rowActions={(r) => (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="icon-xs" variant="ghost" aria-label={`Actions for ${r.name}`}>
+                  <Ellipsis />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem>Restart</DropdownMenuItem>
+                <DropdownMenuItem>View logs</DropdownMenuItem>
+                <DropdownMenuItem variant="destructive">Delete</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        />
+        <p className="text-xs text-muted-foreground">Selected: {selected ?? "none"}</p>
+      </div>
+    )
+  },
+}
+
 export const Selectable: Story = {
   render: (args) => {
     const [selected, setSelected] = useState<string>()

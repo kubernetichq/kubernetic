@@ -1,9 +1,10 @@
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from "lucide-react"
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
+import { KeyboardHints, type KeyHint } from "./KeyboardHints"
 import { SearchInput } from "./SearchInput"
 
 export interface DataColumn<T> {
@@ -36,7 +37,7 @@ export interface DataTableProps<T> {
   className?: string
 }
 
-/** A dense, sortable, paginated table. Knows nothing about Kubernetes. */
+/** A dense, sortable, paginated, keyboard-navigable table. Knows nothing about Kubernetes. */
 export function DataTable<T>({
   rows,
   columns,
@@ -56,6 +57,11 @@ export function DataTable<T>({
   const [query, setQuery] = useState("")
   const [sort, setSort] = useState<{ id: string; dir: 1 | -1 } | undefined>()
   const [page, setPage] = useState(0)
+  // Index into `filtered` of the row the roving tabindex sits on.
+  const [active, setActive] = useState(0)
+  const [showHints, setShowHints] = useState(false)
+  const bodyRef = useRef<HTMLTableSectionElement>(null)
+  const wantFocus = useRef(false)
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -81,7 +87,10 @@ export function DataTable<T>({
   // Follow a selection made from outside (e.g. a details panel's prev/next) onto its page.
   useEffect(() => {
     const i = selectedId === undefined ? -1 : filtered.findIndex((r) => getRowId(r) === selectedId)
-    if (i >= 0) setPage(Math.floor(i / pageSize))
+    if (i >= 0) {
+      setPage(Math.floor(i / pageSize))
+      setActive(i)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId])
 
@@ -89,12 +98,125 @@ export function DataTable<T>({
   const current = Math.min(page, pages - 1)
   const visible = filtered.slice(current * pageSize, current * pageSize + pageSize)
   const colCount = columns.length + (rowActions ? 1 : 0)
+  const navigable = !!(onSelect || rowActions) && !loading && !error && visible.length > 0
+
+  // Keep the roving tabindex on a row that exists after searching, sorting or paging.
+  const clampedActive = Math.min(Math.max(active, current * pageSize), current * pageSize + visible.length - 1)
+
+  // Move focus onto the active row once it has rendered (it may be on a new page).
+  useLayoutEffect(() => {
+    if (!wantFocus.current) return
+    wantFocus.current = false
+    bodyRef.current?.querySelector<HTMLElement>(`[data-row-index="${clampedActive}"]`)?.focus()
+  }, [clampedActive])
+
+  const focusRow = useCallback(
+    (index: number) => {
+      const next = Math.max(0, Math.min(filtered.length - 1, index))
+      setActive(next)
+      setPage(Math.floor(next / pageSize))
+      wantFocus.current = true
+      // With a row already open, moving the focus browses: the open detail follows.
+      if (selectedId !== undefined) onSelect?.(filtered[next])
+    },
+    [filtered, pageSize, selectedId, onSelect],
+  )
+
+  const openActions = (index: number) => {
+    const trigger = bodyRef.current?.querySelector<HTMLElement>(`[data-row-index="${index}"] [data-row-actions] button`)
+    if (!trigger) return
+    trigger.focus()
+    // A menu trigger opens on pointerdown, so a synthetic click does nothing: send the key instead.
+    if (trigger.getAttribute("aria-haspopup")) trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+    else trigger.click()
+  }
+
+  const onRowKeyDown = (e: KeyboardEvent<HTMLTableRowElement>, index: number, row: T) => {
+    // Let controls inside a cell (links, buttons, menus) keep their own keys.
+    const onRowItself = (e.target as HTMLElement).dataset.rowIndex !== undefined
+    switch (e.key) {
+      case "ArrowDown":
+        e.preventDefault()
+        focusRow(index + 1)
+        break
+      case "ArrowUp":
+        e.preventDefault()
+        focusRow(index - 1)
+        break
+      case "Home":
+        e.preventDefault()
+        focusRow(0)
+        break
+      case "End":
+        e.preventDefault()
+        focusRow(filtered.length - 1)
+        break
+      case "PageDown":
+      case "ArrowRight":
+        e.preventDefault()
+        focusRow((current + 1) * pageSize)
+        break
+      case "PageUp":
+      case "ArrowLeft":
+        e.preventDefault()
+        focusRow((current - 1) * pageSize)
+        break
+      case "Enter":
+      case " ":
+        if (!onRowItself || !onSelect) break
+        e.preventDefault()
+        onSelect(selectedId === getRowId(row) ? undefined : row)
+        break
+      case "Escape":
+        e.preventDefault()
+        // Escape steps out: from a control in a cell back to the row, then out of the row.
+        if (!onRowItself) {
+          const row = e.currentTarget
+          row.focus()
+          // A menu that is closing restores focus to its trigger afterwards; take it back.
+          requestAnimationFrame(() => row.focus())
+        }
+        else if (selectedId !== undefined) onSelect?.(undefined)
+        else e.currentTarget.blur()
+        break
+      case "a":
+      case "A":
+        if (!onRowItself || e.metaKey || e.ctrlKey) break
+        e.preventDefault()
+        openActions(index)
+        break
+      case "F10":
+        if (!e.shiftKey) break
+        e.preventDefault()
+        openActions(index)
+        break
+      case "ContextMenu":
+        e.preventDefault()
+        openActions(index)
+        break
+    }
+  }
+
+  const hints = useMemo<KeyHint[]>(() => {
+    const out: KeyHint[] = [{ keys: ["↑", "↓"], label: "navigate" }]
+    if (filtered.length > pageSize) out.push({ keys: ["←", "→"], label: "page" })
+    if (onSelect) out.push({ keys: ["Enter"], label: selectedId ? "close" : "open" })
+    if (rowActions) out.push({ keys: ["A"], label: "actions" })
+    out.push({ keys: ["Esc"], label: selectedId ? "clear selection" : "leave table" })
+    return out
+  }, [filtered.length, pageSize, onSelect, rowActions, selectedId])
 
   const toggleSort = (id: string) =>
     setSort((s) => (s?.id !== id ? { id, dir: 1 } : s.dir === 1 ? { id, dir: -1 } : undefined))
 
   return (
-    <div className={cn("flex min-w-0 flex-col gap-2", className)}>
+    <div
+      className={cn("flex min-w-0 flex-col gap-2", className)}
+      onFocus={(e) => setShowHints(!!bodyRef.current?.contains(e.target as Node))}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setShowHints(false)
+      }}
+    >
       {(searchText || toolbar) && (
         <div className="flex items-center gap-2">
           {searchText && (
@@ -133,7 +255,7 @@ export function DataTable<T>({
               {rowActions && <TableHead className="h-8 w-px" />}
             </TableRow>
           </TableHeader>
-          <TableBody>
+          <TableBody ref={bodyRef}>
             {error ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={colCount} className="p-0">
@@ -157,16 +279,26 @@ export function DataTable<T>({
                 </TableCell>
               </TableRow>
             ) : (
-              visible.map((row) => {
+              visible.map((row, i) => {
                 const id = getRowId(row)
+                const index = current * pageSize + i
                 const selected = selectedId === id
                 return (
                   <TableRow
                     key={id}
                     data-state={selected ? "selected" : undefined}
-                    className={cn(onSelect && "cursor-pointer", selected && "bg-primary/5 shadow-[inset_2px_0_0_var(--primary)]")}
+                    data-row-index={navigable ? index : undefined}
+                    tabIndex={navigable ? (index === clampedActive ? 0 : -1) : undefined}
+                    onKeyDown={navigable ? (e) => onRowKeyDown(e, index, row) : undefined}
+                    onFocus={navigable ? () => setActive(index) : undefined}
+                    className={cn(
+                      onSelect && "cursor-pointer",
+                      selected && "bg-primary/5 shadow-[inset_2px_0_0_var(--primary)]",
+                      navigable && "outline-none focus:bg-accent/60 focus:shadow-[inset_2px_0_0_var(--ring)]",
+                    )}
                     onClick={onSelect ? (e) => {
                       if ((e.target as HTMLElement).closest("a,button,[role=menuitem]")) return
+                      setActive(index)
                       onSelect(selected ? undefined : row)
                     } : undefined}
                     aria-selected={onSelect ? selected : undefined}
@@ -176,7 +308,11 @@ export function DataTable<T>({
                         {c.cell(row)}
                       </TableCell>
                     ))}
-                    {rowActions && <TableCell className="w-px py-1 text-right whitespace-nowrap">{rowActions(row)}</TableCell>}
+                    {rowActions && (
+                      <TableCell className="w-px py-1 text-right whitespace-nowrap">
+                        <span data-row-actions>{rowActions(row)}</span>
+                      </TableCell>
+                    )}
                   </TableRow>
                 )
               })
@@ -184,19 +320,24 @@ export function DataTable<T>({
           </TableBody>
         </Table>
       </div>
-      {!error && !loading && filtered.length > pageSize && (
-        <div className="flex items-center justify-end gap-2 text-xs text-muted-foreground">
-          <span className="tabular-nums">
-            {current * pageSize + 1}–{Math.min(filtered.length, (current + 1) * pageSize)} of {filtered.length}
-          </span>
-          <Button variant="ghost" size="icon-xs" aria-label="Previous page" disabled={current === 0} onClick={() => setPage(current - 1)}>
-            <ChevronLeft />
-          </Button>
-          <Button variant="ghost" size="icon-xs" aria-label="Next page" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>
-            <ChevronRight />
-          </Button>
+      {(navigable && showHints) || (!error && !loading && filtered.length > pageSize) ? (
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          {navigable && showHints && <KeyboardHints hints={hints} />}
+          {!error && !loading && filtered.length > pageSize && (
+            <div className="ml-auto flex items-center gap-2">
+              <span className="tabular-nums">
+                {current * pageSize + 1}–{Math.min(filtered.length, (current + 1) * pageSize)} of {filtered.length}
+              </span>
+              <Button variant="ghost" size="icon-xs" aria-label="Previous page" disabled={current === 0} onClick={() => setPage(current - 1)}>
+                <ChevronLeft />
+              </Button>
+              <Button variant="ghost" size="icon-xs" aria-label="Next page" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>
+                <ChevronRight />
+              </Button>
+            </div>
+          )}
         </div>
-      )}
+      ) : null}
     </div>
   )
 }

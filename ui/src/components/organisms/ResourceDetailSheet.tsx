@@ -44,10 +44,10 @@ export function ResourceDetailSheet({ objRef: current, nav, onClose }: { objRef:
               </SheetDescription>
               {nav && (
                 <>
-                  <Button variant="ghost" size="icon-sm" aria-label="Previous item" title="Previous item" disabled={!nav.onPrev} onClick={nav.onPrev}>
+                  <Button variant="ghost" size="icon-sm" aria-label="Previous item" title="Previous item (↑ in the list)" disabled={!nav.onPrev} onClick={nav.onPrev}>
                     <ChevronUp />
                   </Button>
-                  <Button variant="ghost" size="icon-sm" aria-label="Next item" title="Next item" disabled={!nav.onNext} onClick={nav.onNext}>
+                  <Button variant="ghost" size="icon-sm" aria-label="Next item" title="Next item (↓ in the list)" disabled={!nav.onNext} onClick={nav.onNext}>
                     <ChevronDown />
                   </Button>
                   <span className="px-1 text-xs text-muted-foreground tabular-nums">
