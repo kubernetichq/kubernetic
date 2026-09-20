@@ -86,8 +86,10 @@ export function ResourceTable({
   })), [cols, query])
 
   const target = { ...query, namespaced: type?.namespaced ?? true }
-  const withActions = actions !== undefined || allowDelete
   const actionSpecs = view?.spec.actions
+  const only = actions === "all" ? undefined : (actions ?? [])
+  // No action this table would offer means no actions column, and no hint for a key that does nothing.
+  const withActions = allowDelete || !!actionSpecs?.some((a) => !only || only.includes(a.name))
 
   // `details` mode: this table owns the panel, and the rows it is showing are
   // what the panel's prev/next step through. The selected row and whether the
@@ -138,7 +140,7 @@ export function ResourceTable({
         rowActions={
           withActions
             ? (o) => (
-                <ResourceActions target={{ ...target, cluster: o.$cluster }} obj={o} actions={actionSpecs} only={actions === "all" ? undefined : (actions ?? [])} allowDelete={allowDelete} />
+                <ResourceActions target={{ ...target, cluster: o.$cluster }} obj={o} actions={actionSpecs} only={only} allowDelete={allowDelete} />
               )
             : undefined
         }
