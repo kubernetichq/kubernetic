@@ -1,13 +1,16 @@
 import { ArrowUpRight } from "lucide-react"
+import { useCallback } from "react"
 import { Link } from "react-router"
 import { useDiscovery } from "@/api/hooks"
 import type { ClusterObject, ListQuery } from "@/api/types"
 import type { Where } from "@/api/idp"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
 import { EmptyState } from "@/components/atoms/EmptyState"
+import type { SelectReason } from "@/components/molecules/DataTable"
 import { parseApiVersion, selectorToString } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
-import { ResourceTable } from "./ResourceTable"
+import { useDetailsPanel } from "./detailsPanel"
+import { ResourceTable, rowKey } from "./ResourceTable"
 
 interface Related {
   title: string
@@ -99,10 +102,40 @@ export function RelatedPanel({ obj }: { obj: ClusterObject }) {
       {related.map((r) => (
         <section key={r.title} className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">{r.title}</h3>
-          <ResourceTable query={r.query} where={r.where} pageSize={5} search={false} allowDelete={false} />
+          <RelatedTable related={r} source={`related:${r.title}`} />
         </section>
       ))}
     </div>
   )
 }
 
+/** One related list. Selecting a row shows it in the page's shared details panel. */
+function RelatedTable({ related, source }: { related: Related; source: string }) {
+  const panel = useDetailsPanel()
+  const { query, where } = related
+  const selected = panel.opened?.source === source ? panel.opened.row : undefined
+  const { setRows } = panel
+  const onRowsChange = useCallback((rows: ClusterObject[]) => setRows(source, rows), [setRows, source])
+  const onSelect = (row: ClusterObject | undefined, reason: SelectReason) => {
+    if (!row) return panel.clear()
+    const next = { source, type: { group: query.group, version: query.version, resource: query.resource }, row }
+    // Arrowing with the panel closed moves the selection without reopening it.
+    if (reason === "browse" && !panel.isOpen) panel.select(next)
+    else panel.open(next)
+  }
+  return (
+    <ResourceTable
+      query={query}
+      where={where}
+      pageSize={5}
+      search={false}
+      allowDelete={false}
+      selectable={panel.enabled}
+      selectedKey={selected ? rowKey(selected) : undefined}
+      detailsOpen={panel.isOpen && !!selected}
+      onCloseDetails={panel.close}
+      onSelect={onSelect}
+      onRowsChange={panel.enabled ? onRowsChange : undefined}
+    />
+  )
+}

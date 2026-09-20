@@ -3,7 +3,7 @@ import type { TableWidget as TableWidgetSpec } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import type { SelectReason } from "@/components/molecules/DataTable"
 import { ResourceTable, rowKey } from "../ResourceTable"
-import { useDetailsPanel } from "./detailsPanel"
+import { useDetailsPanel } from "../detailsPanel"
 import { FilterChips } from "./FilterChips"
 import { useActiveFilters, useBound, usePageState } from "./pageState"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
@@ -13,8 +13,9 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   const { widgets, setWidget } = usePageState()
   const panel = useDetailsPanel()
   const filters = useActiveFilters(widget.filterBy)
-  const details = widget.rowClick === "details"
   // `details` opens the page's shared panel; the row is not published for other widgets.
+  // Inside the panel there is nothing left to open into, so those rows stop being selectable.
+  const details = widget.rowClick === "details" && panel.enabled
   const selected = details ? (panel.opened?.source === widget.id ? panel.opened.row : undefined) : widgets[widget.id]?.selectedRow
   const onSelect = (row: ClusterObject | undefined, reason: SelectReason) => {
     if (!details) return setWidget(widget.id, { selectedRow: row })
@@ -39,7 +40,7 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
           allowDelete={false}
           pageSize={widget.pageSize ?? 10}
           search={widget.search}
-          selectable={!!widget.rowClick}
+          selectable={widget.rowClick === "details" ? details : !!widget.rowClick}
           selectedKey={selected ? rowKey(selected) : undefined}
           detailsOpen={details && panel.isOpen && !!selected}
           onCloseDetails={details ? panel.close : undefined}

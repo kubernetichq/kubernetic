@@ -3,7 +3,7 @@ import { useState, type CSSProperties } from "react"
 import type { Widget } from "@/api/idp"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import { DetailsPanelProvider } from "./detailsPanel"
+import { DetailsPanelProvider } from "../detailsPanel"
 import { PageStateProvider } from "./pageState"
 import { WidgetRenderer } from "./WidgetRenderer"
 

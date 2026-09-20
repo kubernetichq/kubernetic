@@ -1,5 +1,6 @@
 import { useParams } from "react-router"
 import { PageHeader } from "@/components/molecules/PageHeader"
+import { DetailsPanelProvider } from "@/components/organisms/detailsPanel"
 import { ResourceDetail } from "@/components/organisms/ResourceDetail"
 import { CLUSTER_SCOPED, paths, segmentToGroup } from "@/lib/routing"
 import { typeKey } from "@/lib/k8s"
@@ -25,7 +26,9 @@ export function ResourceDetailPage() {
           { label: ref.name },
         ]}
       />
-      <ResourceDetail key={paths.object(ref)} objRef={ref} />
+      <DetailsPanelProvider>
+        <ResourceDetail key={paths.object(ref)} objRef={ref} />
+      </DetailsPanelProvider>
     </div>
   )
 }

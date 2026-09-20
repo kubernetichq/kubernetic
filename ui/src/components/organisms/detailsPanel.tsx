@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react"
 import type { ClusterObject, TypeRef } from "@/api/types"
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
-import { ResourceDetailSheet } from "../ResourceDetailSheet"
-import { rowKey } from "../ResourceTable"
+import { ResourceDetailSheet } from "./ResourceDetailSheet"
+import { rowKey } from "./ResourceTable"
 
 /** The row a table (`source`) opened in the page's details panel. */
 interface Opened {
@@ -12,6 +12,10 @@ interface Opened {
 }
 
 interface DetailsPanelValue {
+  /** False where there is no panel to open into, or where we are already inside one. */
+  enabled: boolean
+  /** True for anything rendered inside the panel itself. */
+  inPanel: boolean
   /** The selected row — still set once the panel is closed, so it stays marked. */
   opened?: Opened
   /** Whether the panel is showing it. */
@@ -28,7 +32,10 @@ interface DetailsPanelValue {
 }
 
 const noop = () => {}
-const DetailsPanelContext = createContext<DetailsPanelValue>({ isOpen: false, open: noop, select: noop, close: noop, clear: noop, setRows: noop })
+const NO_PANEL: DetailsPanelValue = { enabled: false, inPanel: false, isOpen: false, open: noop, select: noop, close: noop, clear: noop, setRows: noop }
+const IN_PANEL: DetailsPanelValue = { ...NO_PANEL, inPanel: true }
+
+const DetailsPanelContext = createContext<DetailsPanelValue>(NO_PANEL)
 
 const sameRows = (a: ClusterObject[] | undefined, b: ClusterObject[]) => !!a && a.length === b.length && a.every((r, i) => r === b[i])
 
@@ -37,6 +44,8 @@ const sameRows = (a: ClusterObject[] | undefined, b: ClusterObject[]) => !!a && 
  * clicking a row in any of them swaps the content of the already-open panel.
  */
 export function DetailsPanelProvider({ children }: { children: ReactNode }) {
+  // A page rendered inside the panel (a Page preview, say) keeps using the one panel there is.
+  const outer = useDetailsPanel()
   const [opened, setOpened] = useState<Opened>()
   const [isOpen, setIsOpen] = useState(false)
   const [rows, setRowsState] = useState<Record<string, ClusterObject[]>>({})
@@ -55,7 +64,10 @@ export function DetailsPanelProvider({ children }: { children: ReactNode }) {
     setIsOpen(false)
   }, [])
   const setRows = useCallback((source: string, next: ClusterObject[]) => setRowsState((s) => (sameRows(s[source], next) ? s : { ...s, [source]: next })), [])
-  const value = useMemo(() => ({ opened, isOpen, open, select, close, clear, setRows }), [opened, isOpen, open, select, close, clear, setRows])
+  const value = useMemo(
+    () => ({ enabled: true, inPanel: false, opened, isOpen, open, select, close, clear, setRows }),
+    [opened, isOpen, open, select, close, clear, setRows],
+  )
 
   const list = opened ? (rows[opened.source] ?? []) : []
   const index = opened ? list.findIndex((r) => rowKey(r) === rowKey(opened.row)) : -1
@@ -65,14 +77,18 @@ export function DetailsPanelProvider({ children }: { children: ReactNode }) {
       ? { index, count: list.length, onPrev: index > 0 ? () => go(index - 1) : undefined, onNext: index < list.length - 1 ? () => go(index + 1) : undefined }
       : undefined
 
+  if (outer.inPanel) return <>{children}</>
   return (
     <DetailsPanelContext.Provider value={value}>
       {children}
-      <ResourceDetailSheet
-        objRef={isOpen && opened ? { ...opened.type, cluster: opened.row.$cluster, namespace: opened.row.metadata.namespace, name: opened.row.metadata.name } : undefined}
-        nav={nav}
-        onClose={close}
-      />
+      {/* Inside the panel, rows can't open another panel — there is only one. */}
+      <DetailsPanelContext.Provider value={IN_PANEL}>
+        <ResourceDetailSheet
+          objRef={isOpen && opened ? { ...opened.type, cluster: opened.row.$cluster, namespace: opened.row.metadata.namespace, name: opened.row.metadata.name } : undefined}
+          nav={nav}
+          onClose={close}
+        />
+      </DetailsPanelContext.Provider>
     </DetailsPanelContext.Provider>
   )
 }
