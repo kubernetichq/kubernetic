@@ -18,6 +18,9 @@ export interface DataColumn<T> {
   className?: string
 }
 
+/** Why a row became the selected one: the user asked for it, or moved onto it. */
+export type SelectReason = "activate" | "browse"
+
 export interface DataTableProps<T> {
   rows: T[]
   columns: DataColumn<T>[]
@@ -30,12 +33,14 @@ export interface DataTableProps<T> {
   /** Adds a search box; rows match when this text contains the query. */
   searchText?: (row: T) => string
   selectedId?: string
-  onSelect?: (row: T | undefined) => void
+  onSelect?: (row: T | undefined, reason: SelectReason) => void
   /** Called with the rows in display order (searched and sorted, all pages). */
   onRowsChange?: (rows: T[]) => void
   rowActions?: (row: T) => ReactNode
   /** A details panel is showing the selected row; the actions shortcut steps aside for it. */
   detailsOpen?: boolean
+  /** Closes that panel and leaves the row selected. Its presence means the table has a panel. */
+  onCloseDetails?: () => void
   toolbar?: ReactNode
   className?: string
 }
@@ -55,6 +60,7 @@ export function DataTable<T>({
   onRowsChange,
   rowActions,
   detailsOpen,
+  onCloseDetails,
   toolbar,
   className,
 }: DataTableProps<T>) {
@@ -134,11 +140,23 @@ export function DataTable<T>({
       setActive(next)
       setPage(Math.floor(next / pageSize))
       wantFocus.current = true
-      // With a row already open, moving the focus browses: the open detail follows.
-      if (selectedId !== undefined) onSelect?.(filtered[next])
+      // With a row already selected, moving the focus browses: the detail follows.
+      if (selectedId !== undefined) onSelect?.(filtered[next], "browse")
     },
     [filtered, pageSize, selectedId, onSelect],
   )
+
+  /**
+   * Enter, Space or a click on a row. The ladder is: open the row, close its
+   * panel but keep it selected, then open it again — and with no panel at all,
+   * the second activation deselects.
+   */
+  const activate = (row: T) => {
+    if (selectedId !== getRowId(row)) return onSelect?.(row, "activate")
+    if (detailsOpen) return onCloseDetails?.()
+    if (onCloseDetails) return onSelect?.(row, "activate")
+    onSelect?.(undefined, "activate")
+  }
 
   const openActions = (index: number) => {
     const trigger = bodyRef.current?.querySelector<HTMLElement>(`[data-row-index="${index}"] [data-row-actions] button`)
@@ -200,7 +218,7 @@ export function DataTable<T>({
       case " ":
         if (!onRowItself || !onSelect) break
         take()
-        onSelect(selectedId === getRowId(row) ? undefined : row)
+        activate(row)
         break
       case "Escape":
         take()
@@ -210,7 +228,8 @@ export function DataTable<T>({
           rowEl.focus()
           // A menu that is closing restores focus to its trigger afterwards; take it back.
           requestAnimationFrame(() => rowEl.focus())
-        } else if (selectedId !== undefined) onSelect?.(undefined)
+        } else if (detailsOpen) onCloseDetails?.()
+        else if (selectedId !== undefined) onSelect?.(undefined, "activate")
         else e.currentTarget.blur()
         break
       case "a":
@@ -236,10 +255,10 @@ export function DataTable<T>({
   const hints = useMemo<KeyHint[]>(() => {
     const out: KeyHint[] = [{ keys: ["↑", "↓"], label: "navigate" }]
     if (filtered.length > pageSize) out.push({ keys: ["←", "→"], label: "page" })
-    if (onSelect) out.push({ keys: ["Enter"], label: selectedId ? "close" : "open" })
+    if (onSelect) out.push({ keys: ["Enter"], label: detailsOpen ? "close" : "open" })
     if (rowActions && !detailsOpen) out.push({ keys: ["A"], label: "actions" })
     if (siblingTables) out.push({ keys: ["T"], label: "next table" })
-    out.push({ keys: ["Esc"], label: selectedId ? "clear selection" : "leave table" })
+    out.push({ keys: ["Esc"], label: detailsOpen ? "close" : selectedId ? "clear selection" : "leave table" })
     return out
   }, [filtered.length, pageSize, onSelect, rowActions, selectedId, siblingTables, detailsOpen])
 
@@ -343,7 +362,7 @@ export function DataTable<T>({
                       setActive(index)
                       // Clicking a row hands it the keyboard too, so Esc and the arrows carry on from here.
                       if (navigable) e.currentTarget.focus()
-                      onSelect(selected ? undefined : row)
+                      activate(row)
                     } : undefined}
                     aria-selected={onSelect ? selected : undefined}
                   >

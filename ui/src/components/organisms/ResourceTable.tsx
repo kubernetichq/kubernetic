@@ -4,9 +4,9 @@ import { useResourceView } from "@/api/idpHooks"
 import { HUB_CLUSTER, type Column, type Where } from "@/api/idp"
 import type { ClusterObject, ListQuery } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
-import { DataTable, type DataColumn } from "@/components/molecules/DataTable"
-import { focusSelectedRow } from "@/components/molecules/tableFocus"
+import { DataTable, type DataColumn, type SelectReason } from "@/components/molecules/DataTable"
 import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorState"
+import { focusSelectedRow } from "@/components/molecules/tableFocus"
 import { defaultColumns } from "@/lib/columns"
 import { matchesWhere } from "@/lib/where"
 import { CellValue, columnText, columnValue } from "./CellValue"
@@ -27,6 +27,7 @@ export function ResourceTable({
   allowDelete = true,
   details,
   detailsOpen,
+  onCloseDetails,
   selectable,
   selectedKey,
   onSelect,
@@ -46,9 +47,11 @@ export function ResourceTable({
   details?: boolean
   /** A panel owned elsewhere (a page's shared one) is showing a row of this table. */
   detailsOpen?: boolean
+  /** Closes that panel, leaving the row selected. */
+  onCloseDetails?: () => void
   selectable?: boolean
   selectedKey?: string
-  onSelect?: (obj: ClusterObject | undefined) => void
+  onSelect?: (obj: ClusterObject | undefined, reason: SelectReason) => void
   /** Rows in display order, for navigating them from outside the table. */
   onRowsChange?: (rows: ClusterObject[]) => void
   pageSize?: number
@@ -87,12 +90,19 @@ export function ResourceTable({
   const actionSpecs = view?.spec.actions
 
   // `details` mode: this table owns the panel, and the rows it is showing are
-  // what the panel's prev/next step through.
+  // what the panel's prev/next step through. The selected row and whether the
+  // panel shows are separate state, so closing it leaves the row selected.
   const [opened, setOpened] = useState<ClusterObject>()
+  const [showPanel, setShowPanel] = useState(false)
+  const select = (row: ClusterObject | undefined, reason: SelectReason) => {
+    setOpened(row)
+    if (!row) setShowPanel(false)
+    else if (reason === "activate") setShowPanel(true)
+  }
   // Closing from the panel's own keys or buttons leaves the keyboard on the row it was showing.
   const closePanel = () => {
     focusSelectedRow()
-    setOpened(undefined)
+    setShowPanel(false)
   }
   const [shown, setShown] = useState<ClusterObject[]>([])
   const trackRows = useCallback((next: ClusterObject[]) => setShown((prev) => (prev.length === next.length && prev.every((r, i) => r === next[i]) ? prev : next)), [])
@@ -120,9 +130,10 @@ export function ResourceTable({
         pageSize={pageSize}
         searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.map((c) => columnText(c, o))].join(" ") : undefined}
         selectedId={details ? (opened && rowKey(opened)) : selectedKey}
-        onSelect={details ? setOpened : selectable ? onSelect : undefined}
+        onSelect={details ? select : selectable ? onSelect : undefined}
         onRowsChange={details ? trackRows : onRowsChange}
-        detailsOpen={details ? !!opened : detailsOpen}
+        detailsOpen={details ? showPanel && !!opened : detailsOpen}
+        onCloseDetails={details ? closePanel : onCloseDetails}
         toolbar={toolbar}
         rowActions={
           withActions
@@ -134,7 +145,7 @@ export function ResourceTable({
       />
       {details && (
         <ResourceDetailSheet
-          objRef={opened && { ...query, cluster: opened.$cluster, namespace: opened.metadata.namespace, name: opened.metadata.name }}
+          objRef={showPanel && opened ? { ...query, cluster: opened.$cluster, namespace: opened.metadata.namespace, name: opened.metadata.name } : undefined}
           nav={nav}
           onClose={closePanel}
         />
