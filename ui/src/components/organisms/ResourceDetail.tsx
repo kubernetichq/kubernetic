@@ -169,9 +169,26 @@ function extensionTabs(obj: ClusterObject, isIdp: boolean): { id: string; label:
 }
 
 /** Everything about one object, in any cluster: overview, YAML, events, logs, related objects. */
-/** `onDeleted` replaces the default of navigating back to the list, e.g. to close a sheet. */
-export function ResourceDetail({ objRef, onDeleted }: { objRef: ObjectRef; onDeleted?: () => void }) {
+/**
+ * `onDeleted` replaces the default of navigating back to the list, e.g. to close a sheet.
+ * `tab`/`onTabChange` hand the open tab to the caller, so a panel can keep it while
+ * stepping through a list; `linkTitle` makes the name a link to this object's own page.
+ */
+export function ResourceDetail({
+  objRef,
+  onDeleted,
+  linkTitle,
+  tab,
+  onTabChange,
+}: {
+  objRef: ObjectRef
+  onDeleted?: () => void
+  linkTitle?: boolean
+  tab?: string
+  onTabChange?: (tab: string) => void
+}) {
   const navigate = useNavigate()
+  const [ownTab, setOwnTab] = useState<string>()
   const q = useResource(objRef)
   const discovery = useDiscovery(objRef.cluster)
   const type = discovery.data?.find((t) => t.group === objRef.group && t.resource === objRef.resource)
@@ -193,6 +210,10 @@ export function ResourceDetail({ objRef, onDeleted }: { objRef: ObjectRef; onDel
   const isIdp = objRef.group === IDP_GROUP
   const extra = extensionTabs(obj, isIdp)
   const hasRelated = (obj.metadata.ownerReferences?.length ?? 0) > 0 || relatedOf(obj).length > 0
+  // A tab kept from another object may not exist on this one (Logs, Preview, Related).
+  const tabIds = [...extra.map((t) => t.id), "overview", "yaml", "events", ...(obj.kind === "Pod" ? ["logs"] : []), ...(hasRelated ? ["related"] : [])]
+  const wanted = tab ?? ownTab
+  const selectedTab = wanted && tabIds.includes(wanted) ? wanted : (extra[0]?.id ?? "overview")
 
   return (
     <div className="flex flex-col gap-5">
@@ -204,7 +225,19 @@ export function ResourceDetail({ objRef, onDeleted }: { objRef: ObjectRef; onDel
           <p className="text-xs text-muted-foreground">
             {obj.kind} · <span className="font-mono">{obj.apiVersion}</span>
           </p>
-          <h1 className="truncate text-xl font-semibold tracking-tight">{obj.metadata.name}</h1>
+          <h1 className="truncate text-xl font-semibold tracking-tight">
+            {linkTitle ? (
+              <Link
+                to={paths.object(objRef)}
+                title={`Open ${obj.metadata.name} as a page`}
+                className="rounded-sm hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                {obj.metadata.name}
+              </Link>
+            ) : (
+              obj.metadata.name
+            )}
+          </h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <ClusterBadge name={obj.$cluster} environment={envs[obj.$cluster]} />
             {obj.metadata.namespace && <span className="font-mono">ns/{obj.metadata.namespace}</span>}
@@ -233,7 +266,7 @@ export function ResourceDetail({ objRef, onDeleted }: { objRef: ObjectRef; onDel
           />
         </div>
       </header>
-      <Tabs defaultValue={extra.length ? extra[0].id : "overview"} className="gap-4">
+      <Tabs value={selectedTab} onValueChange={onTabChange ?? setOwnTab} className="gap-4">
         <TabsList>
           {extra.map((t) => (
             <TabsTrigger key={t.id} value={t.id}>
