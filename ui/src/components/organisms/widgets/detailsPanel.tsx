@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react"
 import type { ClusterObject, TypeRef } from "@/api/types"
+import { focusSelectedRow } from "@/components/molecules/tableFocus"
 import { ResourceDetailSheet } from "../ResourceDetailSheet"
 import { rowKey } from "../ResourceTable"
 
@@ -29,7 +30,11 @@ const sameRows = (a: ClusterObject[] | undefined, b: ClusterObject[]) => !!a && 
 export function DetailsPanelProvider({ children }: { children: ReactNode }) {
   const [opened, setOpened] = useState<Opened>()
   const [rows, setRowsState] = useState<Record<string, ClusterObject[]>>({})
-  const close = useCallback(() => setOpened(undefined), [])
+  // Closing from the panel itself leaves the keyboard on the row it was showing.
+  const close = useCallback(() => {
+    focusSelectedRow()
+    setOpened(undefined)
+  }, [])
   const setRows = useCallback((source: string, next: ClusterObject[]) => setRowsState((s) => (sameRows(s[source], next) ? s : { ...s, [source]: next })), [])
   const value = useMemo(() => ({ opened, open: setOpened, close, setRows }), [opened, close, setRows])
 

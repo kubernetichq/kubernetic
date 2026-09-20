@@ -5,6 +5,7 @@ import { HUB_CLUSTER, type Column, type Where } from "@/api/idp"
 import type { ClusterObject, ListQuery } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { DataTable, type DataColumn } from "@/components/molecules/DataTable"
+import { focusSelectedRow } from "@/components/molecules/tableFocus"
 import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorState"
 import { defaultColumns } from "@/lib/columns"
 import { matchesWhere } from "@/lib/where"
@@ -88,6 +89,11 @@ export function ResourceTable({
   // `details` mode: this table owns the panel, and the rows it is showing are
   // what the panel's prev/next step through.
   const [opened, setOpened] = useState<ClusterObject>()
+  // Closing from the panel's own keys or buttons leaves the keyboard on the row it was showing.
+  const closePanel = () => {
+    focusSelectedRow()
+    setOpened(undefined)
+  }
   const [shown, setShown] = useState<ClusterObject[]>([])
   const trackRows = useCallback((next: ClusterObject[]) => setShown((prev) => (prev.length === next.length && prev.every((r, i) => r === next[i]) ? prev : next)), [])
   const index = opened ? shown.findIndex((r) => rowKey(r) === rowKey(opened)) : -1
@@ -130,7 +136,7 @@ export function ResourceTable({
         <ResourceDetailSheet
           objRef={opened && { ...query, cluster: opened.$cluster, namespace: opened.metadata.namespace, name: opened.metadata.name }}
           nav={nav}
-          onClose={() => setOpened(undefined)}
+          onClose={closePanel}
         />
       )}
     </div>
