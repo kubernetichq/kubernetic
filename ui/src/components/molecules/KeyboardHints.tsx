@@ -15,7 +15,8 @@ export function KeyboardHints({ hints, className }: { hints: KeyHint[]; classNam
   return (
     <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground", className)}>
       {hints.map((h) => (
-        <span key={h.label} className="inline-flex items-center gap-1">
+        // Keyed by the keys too: two of them can share a label ("Enter close", "Esc close").
+        <span key={`${h.keys.join("+")} ${h.label}`} className="inline-flex items-center gap-1">
           {h.keys.map((k, i) => (
             <Fragment key={k}>
               {h.chord && i > 0 && <span className="text-muted-foreground/60">+</span>}

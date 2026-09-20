@@ -69,6 +69,25 @@ export const KeyboardNavigation: Story = {
   },
 }
 
+/** The first table takes the keyboard on arrival; T steps to the next one, ⇧T back. */
+export const MultipleTables: Story = {
+  render: (args) => {
+    const [selected, setSelected] = useState<string>()
+    return (
+      <div className="flex flex-col gap-6">
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium">Pods</h3>
+          <DataTable {...args} pageSize={5} selectedId={selected} onSelect={(r) => setSelected(r?.name)} />
+        </section>
+        <section className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium">Events</h3>
+          <DataTable {...args} rows={rows.slice(10)} pageSize={5} rowActions={() => <Button size="xs" variant="outline">Logs</Button>} />
+        </section>
+      </div>
+    )
+  },
+}
+
 export const Selectable: Story = {
   render: (args) => {
     const [selected, setSelected] = useState<string>()

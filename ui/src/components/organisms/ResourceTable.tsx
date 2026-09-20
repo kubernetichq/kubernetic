@@ -1,15 +1,17 @@
-import { useMemo, type ReactNode } from "react"
+import { useCallback, useMemo, useState, type ReactNode } from "react"
 import { useDiscovery, useResourceList } from "@/api/hooks"
 import { useResourceView } from "@/api/idpHooks"
 import { HUB_CLUSTER, type Column, type Where } from "@/api/idp"
 import type { ClusterObject, ListQuery } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
-import { DataTable, type DataColumn } from "@/components/molecules/DataTable"
+import { DataTable, type DataColumn, type SelectReason } from "@/components/molecules/DataTable"
 import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorState"
+import { focusSelectedRow } from "@/components/molecules/tableFocus"
 import { defaultColumns } from "@/lib/columns"
 import { matchesWhere } from "@/lib/where"
 import { CellValue, columnText, columnValue } from "./CellValue"
 import { ResourceActions } from "./ResourceActions"
+import { ResourceDetailSheet } from "./ResourceDetailSheet"
 
 export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespace ?? ""}/${o.metadata.name}`
 
@@ -23,6 +25,9 @@ export function ResourceTable({
   columns,
   actions,
   allowDelete = true,
+  details,
+  detailsOpen,
+  onCloseDetails,
   selectable,
   selectedKey,
   onSelect,
@@ -38,9 +43,15 @@ export function ResourceTable({
   /** Action names to offer per row; `"all"` for every action in the view. */
   actions?: string[] | "all"
   allowDelete?: boolean
+  /** Opens the clicked row in a details panel this table owns. */
+  details?: boolean
+  /** A panel owned elsewhere (a page's shared one) is showing a row of this table. */
+  detailsOpen?: boolean
+  /** Closes that panel, leaving the row selected. */
+  onCloseDetails?: () => void
   selectable?: boolean
   selectedKey?: string
-  onSelect?: (obj: ClusterObject | undefined) => void
+  onSelect?: (obj: ClusterObject | undefined, reason: SelectReason) => void
   /** Rows in display order, for navigating them from outside the table. */
   onRowsChange?: (rows: ClusterObject[]) => void
   pageSize?: number
@@ -75,8 +86,38 @@ export function ResourceTable({
   })), [cols, query])
 
   const target = { ...query, namespaced: type?.namespaced ?? true }
-  const withActions = actions !== undefined || allowDelete
   const actionSpecs = view?.spec.actions
+  const only = actions === "all" ? undefined : (actions ?? [])
+  // No action this table would offer means no actions column, and no hint for a key that does nothing.
+  const withActions = allowDelete || !!actionSpecs?.some((a) => !only || only.includes(a.name))
+
+  // `details` mode: this table owns the panel, and the rows it is showing are
+  // what the panel's prev/next step through. The selected row and whether the
+  // panel shows are separate state, so closing it leaves the row selected.
+  const [opened, setOpened] = useState<ClusterObject>()
+  const [showPanel, setShowPanel] = useState(false)
+  const select = (row: ClusterObject | undefined, reason: SelectReason) => {
+    setOpened(row)
+    if (!row) setShowPanel(false)
+    else if (reason === "activate") setShowPanel(true)
+  }
+  // Closing from the panel's own keys or buttons leaves the keyboard on the row it was showing.
+  const closePanel = () => {
+    focusSelectedRow()
+    setShowPanel(false)
+  }
+  const [shown, setShown] = useState<ClusterObject[]>([])
+  const trackRows = useCallback((next: ClusterObject[]) => setShown((prev) => (prev.length === next.length && prev.every((r, i) => r === next[i]) ? prev : next)), [])
+  const index = opened ? shown.findIndex((r) => rowKey(r) === rowKey(opened)) : -1
+  const nav =
+    index >= 0
+      ? {
+          index,
+          count: shown.length,
+          onPrev: index > 0 ? () => setOpened(shown[index - 1]) : undefined,
+          onNext: index < shown.length - 1 ? () => setOpened(shown[index + 1]) : undefined,
+        }
+      : undefined
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -90,18 +131,28 @@ export function ResourceTable({
         empty={<EmptyState icon="search" title={emptyText ?? "Nothing here"} description={query.namespace ? `No ${query.resource} in ${query.namespace}.` : `No ${query.resource} match.`} />}
         pageSize={pageSize}
         searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.map((c) => columnText(c, o))].join(" ") : undefined}
-        selectedId={selectedKey}
-        onSelect={selectable ? onSelect : undefined}
-        onRowsChange={onRowsChange}
+        selectedId={details ? (opened && rowKey(opened)) : selectedKey}
+        onSelect={details ? select : selectable ? onSelect : undefined}
+        onRowsChange={details ? trackRows : onRowsChange}
+        keyboardNav
+        detailsOpen={details ? showPanel && !!opened : detailsOpen}
+        onCloseDetails={details ? closePanel : onCloseDetails}
         toolbar={toolbar}
         rowActions={
           withActions
             ? (o) => (
-                <ResourceActions target={{ ...target, cluster: o.$cluster }} obj={o} actions={actionSpecs} only={actions === "all" ? undefined : (actions ?? [])} allowDelete={allowDelete} />
+                <ResourceActions target={{ ...target, cluster: o.$cluster }} obj={o} actions={actionSpecs} only={only} allowDelete={allowDelete} />
               )
             : undefined
         }
       />
+      {details && (
+        <ResourceDetailSheet
+          objRef={showPanel && opened ? { ...query, cluster: opened.$cluster, namespace: opened.metadata.namespace, name: opened.metadata.name } : undefined}
+          nav={nav}
+          onClose={closePanel}
+        />
+      )}
     </div>
   )
 }

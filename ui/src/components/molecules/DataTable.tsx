@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils"
 import { KeyboardHints, type KeyHint } from "./KeyboardHints"
 import { SearchInput } from "./SearchInput"
+import { focusTable, shouldClaimFocus, useTableRing } from "./tableFocus"
 
 export interface DataColumn<T> {
   id: string
@@ -16,6 +17,9 @@ export interface DataColumn<T> {
   sortValue?: (row: T) => string | number | undefined
   className?: string
 }
+
+/** Why a row became the selected one: the user asked for it, or moved onto it. */
+export type SelectReason = "activate" | "browse"
 
 export interface DataTableProps<T> {
   rows: T[]
@@ -29,10 +33,16 @@ export interface DataTableProps<T> {
   /** Adds a search box; rows match when this text contains the query. */
   searchText?: (row: T) => string
   selectedId?: string
-  onSelect?: (row: T | undefined) => void
+  onSelect?: (row: T | undefined, reason: SelectReason) => void
   /** Called with the rows in display order (searched and sorted, all pages). */
   onRowsChange?: (rows: T[]) => void
   rowActions?: (row: T) => ReactNode
+  /** A details panel is showing the selected row; the actions shortcut steps aside for it. */
+  detailsOpen?: boolean
+  /** Closes that panel and leaves the row selected. Its presence means the table has a panel. */
+  onCloseDetails?: () => void
+  /** Walks its rows with the keyboard. Defaults to tables whose rows do something. */
+  keyboardNav?: boolean
   toolbar?: ReactNode
   className?: string
 }
@@ -51,6 +61,9 @@ export function DataTable<T>({
   onSelect,
   onRowsChange,
   rowActions,
+  detailsOpen,
+  onCloseDetails,
+  keyboardNav,
   toolbar,
   className,
 }: DataTableProps<T>) {
@@ -60,8 +73,10 @@ export function DataTable<T>({
   // Index into `filtered` of the row the roving tabindex sits on.
   const [active, setActive] = useState(0)
   const [showHints, setShowHints] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLTableSectionElement>(null)
   const wantFocus = useRef(false)
+  const claimed = useRef(false)
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -98,10 +113,22 @@ export function DataTable<T>({
   const current = Math.min(page, pages - 1)
   const visible = filtered.slice(current * pageSize, current * pageSize + pageSize)
   const colCount = columns.length + (rowActions ? 1 : 0)
-  const navigable = !!(onSelect || rowActions) && !loading && !error && visible.length > 0
+  // Navigable tables hold their place in the page's table order even while loading.
+  // A list of rows is worth walking whether or not the rows do anything.
+  const interactive = keyboardNav ?? !!(onSelect || rowActions)
+  const navigable = interactive && !loading && !error && visible.length > 0
+
+  const siblingTables = useTableRing(navigable) > 1
 
   // Keep the roving tabindex on a row that exists after searching, sorting or paging.
   const clampedActive = Math.min(Math.max(active, current * pageSize), current * pageSize + visible.length - 1)
+
+  // Arriving on a page puts the keyboard in its first table, once its rows are there.
+  useEffect(() => {
+    if (!navigable || claimed.current) return
+    claimed.current = true
+    if (shouldClaimFocus(rootRef.current)) focusTable(rootRef.current ?? undefined, { preventScroll: true })
+  }, [navigable])
 
   // Move focus onto the active row once it has rendered (it may be on a new page).
   useLayoutEffect(() => {
@@ -116,11 +143,23 @@ export function DataTable<T>({
       setActive(next)
       setPage(Math.floor(next / pageSize))
       wantFocus.current = true
-      // With a row already open, moving the focus browses: the open detail follows.
-      if (selectedId !== undefined) onSelect?.(filtered[next])
+      // With a row already selected, moving the focus browses: the detail follows.
+      if (selectedId !== undefined) onSelect?.(filtered[next], "browse")
     },
     [filtered, pageSize, selectedId, onSelect],
   )
+
+  /**
+   * Enter, Space or a click on a row. The ladder is: open the row, close its
+   * panel but keep it selected, then open it again — and with no panel at all,
+   * the second activation deselects.
+   */
+  const activate = (row: T) => {
+    if (selectedId !== getRowId(row)) return onSelect?.(row, "activate")
+    if (detailsOpen) return onCloseDetails?.()
+    if (onCloseDetails) return onSelect?.(row, "activate")
+    onSelect?.(undefined, "activate")
+  }
 
   const openActions = (index: number) => {
     const trigger = bodyRef.current?.querySelector<HTMLElement>(`[data-row-index="${index}"] [data-row-actions] button`)
@@ -132,66 +171,85 @@ export function DataTable<T>({
   }
 
   const onRowKeyDown = (e: KeyboardEvent<HTMLTableRowElement>, index: number, row: T) => {
+    // An open menu renders in a portal, but React still bubbles its keys through
+    // the row that owns it. While it is up, every key is the menu's.
+    if (!e.currentTarget.contains(e.target as Node)) return
     // Let controls inside a cell (links, buttons, menus) keep their own keys.
     const onRowItself = (e.target as HTMLElement).dataset.rowIndex !== undefined
+    // A key the table acts on is the table's alone: it reaches no global handler.
+    const take = () => {
+      e.preventDefault()
+      e.stopPropagation()
+    }
     switch (e.key) {
+      case "Tab": {
+        // Tab walks the rows like the arrows do, rather than the controls inside
+        // them; at either end it falls through so the focus can leave the table.
+        const step = index + (e.shiftKey ? -1 : 1)
+        if (step < 0 || step >= filtered.length) break
+        take()
+        focusRow(step)
+        break
+      }
       case "ArrowDown":
-        e.preventDefault()
+        take()
         focusRow(index + 1)
         break
       case "ArrowUp":
-        e.preventDefault()
+        take()
         focusRow(index - 1)
         break
       case "Home":
-        e.preventDefault()
+        take()
         focusRow(0)
         break
       case "End":
-        e.preventDefault()
+        take()
         focusRow(filtered.length - 1)
         break
       case "PageDown":
       case "ArrowRight":
-        e.preventDefault()
+        take()
         focusRow((current + 1) * pageSize)
         break
       case "PageUp":
       case "ArrowLeft":
-        e.preventDefault()
+        take()
         focusRow((current - 1) * pageSize)
         break
       case "Enter":
       case " ":
         if (!onRowItself || !onSelect) break
-        e.preventDefault()
-        onSelect(selectedId === getRowId(row) ? undefined : row)
+        take()
+        activate(row)
         break
       case "Escape":
-        e.preventDefault()
+        take()
         // Escape steps out: from a control in a cell back to the row, then out of the row.
         if (!onRowItself) {
-          const row = e.currentTarget
-          row.focus()
+          const rowEl = e.currentTarget
+          rowEl.focus()
           // A menu that is closing restores focus to its trigger afterwards; take it back.
-          requestAnimationFrame(() => row.focus())
-        }
-        else if (selectedId !== undefined) onSelect?.(undefined)
+          requestAnimationFrame(() => rowEl.focus())
+        } else if (detailsOpen) onCloseDetails?.()
+        else if (selectedId !== undefined) onSelect?.(undefined, "activate")
         else e.currentTarget.blur()
         break
       case "a":
       case "A":
-        if (!onRowItself || e.metaKey || e.ctrlKey) break
-        e.preventDefault()
+        // With the panel open the menu would open behind it, out of reach.
+        if (!onRowItself || detailsOpen || e.metaKey || e.ctrlKey) break
+        take()
         openActions(index)
         break
       case "F10":
-        if (!e.shiftKey) break
-        e.preventDefault()
+        if (!e.shiftKey || detailsOpen) break
+        take()
         openActions(index)
         break
       case "ContextMenu":
-        e.preventDefault()
+        if (detailsOpen) break
+        take()
         openActions(index)
         break
     }
@@ -200,17 +258,20 @@ export function DataTable<T>({
   const hints = useMemo<KeyHint[]>(() => {
     const out: KeyHint[] = [{ keys: ["↑", "↓"], label: "navigate" }]
     if (filtered.length > pageSize) out.push({ keys: ["←", "→"], label: "page" })
-    if (onSelect) out.push({ keys: ["Enter"], label: selectedId ? "close" : "open" })
-    if (rowActions) out.push({ keys: ["A"], label: "actions" })
-    out.push({ keys: ["Esc"], label: selectedId ? "clear selection" : "leave table" })
+    if (onSelect) out.push({ keys: ["Enter"], label: detailsOpen ? "close" : "open" })
+    if (rowActions && !detailsOpen) out.push({ keys: ["A"], label: "actions" })
+    if (siblingTables) out.push({ keys: ["T"], label: "next table" })
+    out.push({ keys: ["Esc"], label: detailsOpen ? "close" : selectedId ? "clear selection" : "leave table" })
     return out
-  }, [filtered.length, pageSize, onSelect, rowActions, selectedId])
+  }, [filtered.length, pageSize, onSelect, rowActions, selectedId, siblingTables, detailsOpen])
 
   const toggleSort = (id: string) =>
     setSort((s) => (s?.id !== id ? { id, dir: 1 } : s.dir === 1 ? { id, dir: -1 } : undefined))
 
   return (
     <div
+      ref={rootRef}
+      data-keyboard-table={interactive ? "" : undefined}
       className={cn("flex min-w-0 flex-col gap-2", className)}
       onFocus={(e) => setShowHints(!!bodyRef.current?.contains(e.target as Node))}
       onBlur={(e) => {
@@ -299,7 +360,9 @@ export function DataTable<T>({
                     onClick={onSelect ? (e) => {
                       if ((e.target as HTMLElement).closest("a,button,[role=menuitem]")) return
                       setActive(index)
-                      onSelect(selected ? undefined : row)
+                      // Clicking a row hands it the keyboard too, so Esc and the arrows carry on from here.
+                      if (navigable) e.currentTarget.focus()
+                      activate(row)
                     } : undefined}
                     aria-selected={onSelect ? selected : undefined}
                   >

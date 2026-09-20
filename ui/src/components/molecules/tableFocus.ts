@@ -1,0 +1,104 @@
+import { useEffect, useRef, useSyncExternalStore } from "react"
+
+/** Marks a table that takes part in keyboard navigation. */
+export const TABLE_SELECTOR = "[data-keyboard-table]"
+
+/** Every table on the page, in document order — including ones still loading. */
+const tables = () => Array.from(document.querySelectorAll<HTMLElement>(TABLE_SELECTOR))
+
+/** The row a table's roving tabindex sits on, else its first row. */
+const activeRow = (table: HTMLElement | undefined) =>
+  table?.querySelector<HTMLElement>('[data-row-index][tabindex="0"]') ?? table?.querySelector<HTMLElement>("[data-row-index]")
+
+/** Tables that have rows to focus right now. */
+export const focusableTables = () => tables().filter((t) => activeRow(t))
+
+/**
+ * Puts the focus back on the row a control belongs to — for a menu that would
+ * otherwise hand it back to the trigger inside the cell.
+ */
+export function focusOwningRow(el: Element | null | undefined) {
+  const row = el?.closest<HTMLElement>("[data-row-index]")
+  row?.focus()
+  return !!row
+}
+
+/**
+ * Hands the keyboard back to the selected row — for a panel closing from a
+ * control of its own. Call it before clearing the selection, while the row is
+ * still marked.
+ */
+export function focusSelectedRow() {
+  const row = document.querySelector<HTMLElement>('[data-row-index][data-state="selected"]')
+  row?.focus()
+  return !!row
+}
+
+export function focusTable(table: HTMLElement | undefined, { preventScroll = false } = {}) {
+  const row = activeRow(table)
+  row?.focus({ preventScroll })
+  return !!row
+}
+
+const editing = (el: Element | null) => !!el?.closest("input,textarea,select,[contenteditable='true']")
+/** A dialog or menu owns the keyboard while it is open. */
+const layered = (el: Element | null) => !!el?.closest("[role='dialog'],[role='alertdialog'],[role='menu']")
+
+/** T steps to the next table on the page (⇧T the previous), from anywhere. */
+function onKeyDown(e: KeyboardEvent) {
+  if ((e.key !== "t" && e.key !== "T") || e.metaKey || e.ctrlKey || e.altKey) return
+  const active = document.activeElement
+  if (editing(active) || layered(active)) return
+  const all = focusableTables()
+  if (!all.length) return
+  const here = active instanceof Element ? active.closest<HTMLElement>(TABLE_SELECTOR) : null
+  const from = here ? all.indexOf(here) : -1
+  const step = e.key === "T" ? -1 : 1
+  // Outside any table, T goes to the first one.
+  const next = from < 0 ? all[0] : all[(from + step + all.length) % all.length]
+  if (focusTable(next)) e.preventDefault()
+}
+
+// The tables currently on the page, and who wants to hear about it. One
+// keydown listener serves them all.
+const ring = new Set<object>()
+const listeners = new Set<() => void>()
+const announce = () => listeners.forEach((l) => l())
+const subscribe = (l: () => void) => {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+
+/**
+ * Joins this table to the page's ring while it has rows to show, and reports
+ * how many tables are in it — a table that loads later is counted as it
+ * arrives, so the hint for T appears with it.
+ */
+export function useTableRing(joined: boolean) {
+  const token = useRef({})
+  useEffect(() => {
+    if (!joined) return
+    if (ring.size === 0) window.addEventListener("keydown", onKeyDown)
+    ring.add(token.current)
+    announce()
+    const self = token.current
+    return () => {
+      ring.delete(self)
+      announce()
+      if (ring.size === 0) window.removeEventListener("keydown", onKeyDown)
+    }
+  }, [joined])
+  return useSyncExternalStore(subscribe, () => ring.size)
+}
+
+/**
+ * True when this table should take the keyboard on arrival: it is the page's
+ * first table, and the focus is not somewhere that would be rude to take it
+ * from. Arriving from a nav link leaves the focus on that link, so "nothing is
+ * focused" would be too strict a test.
+ */
+export function shouldClaimFocus(el: HTMLElement | null) {
+  if (!el || tables()[0] !== el) return false
+  const active = document.activeElement
+  return !editing(active) && !layered(active) && !active?.closest(TABLE_SELECTOR)
+}

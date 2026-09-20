@@ -1,6 +1,7 @@
 import { useCallback } from "react"
 import type { TableWidget as TableWidgetSpec } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
+import type { SelectReason } from "@/components/molecules/DataTable"
 import { ResourceTable, rowKey } from "../ResourceTable"
 import { useDetailsPanel } from "./detailsPanel"
 import { FilterChips } from "./FilterChips"
@@ -15,10 +16,13 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   const details = widget.rowClick === "details"
   // `details` opens the page's shared panel; the row is not published for other widgets.
   const selected = details ? (panel.opened?.source === widget.id ? panel.opened.row : undefined) : widgets[widget.id]?.selectedRow
-  const onSelect = (row: ClusterObject | undefined) => {
-    if (!details) setWidget(widget.id, { selectedRow: row })
-    else if (row) panel.open({ source: widget.id, type: { group: query.group, version: query.version, resource: query.resource }, row })
-    else panel.close()
+  const onSelect = (row: ClusterObject | undefined, reason: SelectReason) => {
+    if (!details) return setWidget(widget.id, { selectedRow: row })
+    if (!row) return panel.clear()
+    const next = { source: widget.id, type: { group: query.group, version: query.version, resource: query.resource }, row }
+    // Arrowing with the panel closed moves the selection without reopening it.
+    if (reason === "browse" && !panel.isOpen) panel.select(next)
+    else panel.open(next)
   }
   const { setRows } = panel
   const onRowsChange = useCallback((rows: ClusterObject[]) => setRows(widget.id, rows), [setRows, widget.id])
@@ -37,6 +41,8 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
           search={widget.search}
           selectable={!!widget.rowClick}
           selectedKey={selected ? rowKey(selected) : undefined}
+          detailsOpen={details && panel.isOpen && !!selected}
+          onCloseDetails={details ? panel.close : undefined}
           onSelect={onSelect}
           onRowsChange={details ? onRowsChange : undefined}
           emptyText={filters.active.length ? "Nothing matches the active filters" : undefined}
