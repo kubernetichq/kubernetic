@@ -264,6 +264,7 @@ spec:
       colSpan: 12
       search: true
       pageSize: 15
+      rowClick: details
       query:
         cluster: "{{widgets.cluster.value}}"
         namespace: "{{widgets.namespace.value ?? ''}}"

@@ -150,6 +150,15 @@ export function DataTable<T>({
     // Let controls inside a cell (links, buttons, menus) keep their own keys.
     const onRowItself = (e.target as HTMLElement).dataset.rowIndex !== undefined
     switch (e.key) {
+      case "Tab": {
+        // Tab walks the rows like the arrows do, rather than the controls inside
+        // them; at either end it falls through so the focus can leave the table.
+        const step = index + (e.shiftKey ? -1 : 1)
+        if (step < 0 || step >= filtered.length) break
+        e.preventDefault()
+        focusRow(step)
+        break
+      }
       case "ArrowDown":
         e.preventDefault()
         focusRow(index + 1)

@@ -11,6 +11,8 @@ type Story = StoryObj<typeof meta>
 
 /** Columns and actions come from the `deployments` ResourceView. */
 export const DeploymentsAcrossFleet: Story = {}
+/** Rows open in a details panel the table owns; ↑/↓ or Tab then browse through it. */
+export const WithDetailsPanel: Story = { args: { details: true } }
 export const PodsInOneNamespace: Story = { args: { query: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "pods", namespace: "payments" } } }
 /** A CRD with a ResourceView (Argo CD). */
 export const ArgoApplications: Story = { args: { query: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications" } } }

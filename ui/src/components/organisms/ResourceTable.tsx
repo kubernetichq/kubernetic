@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react"
+import { useCallback, useMemo, useState, type ReactNode } from "react"
 import { useDiscovery, useResourceList } from "@/api/hooks"
 import { useResourceView } from "@/api/idpHooks"
 import { HUB_CLUSTER, type Column, type Where } from "@/api/idp"
@@ -10,6 +10,7 @@ import { defaultColumns } from "@/lib/columns"
 import { matchesWhere } from "@/lib/where"
 import { CellValue, columnText, columnValue } from "./CellValue"
 import { ResourceActions } from "./ResourceActions"
+import { ResourceDetailSheet } from "./ResourceDetailSheet"
 
 export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespace ?? ""}/${o.metadata.name}`
 
@@ -23,6 +24,7 @@ export function ResourceTable({
   columns,
   actions,
   allowDelete = true,
+  details,
   selectable,
   selectedKey,
   onSelect,
@@ -38,6 +40,8 @@ export function ResourceTable({
   /** Action names to offer per row; `"all"` for every action in the view. */
   actions?: string[] | "all"
   allowDelete?: boolean
+  /** Opens the clicked row in a details panel this table owns. */
+  details?: boolean
   selectable?: boolean
   selectedKey?: string
   onSelect?: (obj: ClusterObject | undefined) => void
@@ -78,6 +82,22 @@ export function ResourceTable({
   const withActions = actions !== undefined || allowDelete
   const actionSpecs = view?.spec.actions
 
+  // `details` mode: this table owns the panel, and the rows it is showing are
+  // what the panel's prev/next step through.
+  const [opened, setOpened] = useState<ClusterObject>()
+  const [shown, setShown] = useState<ClusterObject[]>([])
+  const trackRows = useCallback((next: ClusterObject[]) => setShown((prev) => (prev.length === next.length && prev.every((r, i) => r === next[i]) ? prev : next)), [])
+  const index = opened ? shown.findIndex((r) => rowKey(r) === rowKey(opened)) : -1
+  const nav =
+    index >= 0
+      ? {
+          index,
+          count: shown.length,
+          onPrev: index > 0 ? () => setOpened(shown[index - 1]) : undefined,
+          onNext: index < shown.length - 1 ? () => setOpened(shown[index + 1]) : undefined,
+        }
+      : undefined
+
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {list.data && <PartialErrorBanner errors={list.data.errors} />}
@@ -90,9 +110,9 @@ export function ResourceTable({
         empty={<EmptyState icon="search" title={emptyText ?? "Nothing here"} description={query.namespace ? `No ${query.resource} in ${query.namespace}.` : `No ${query.resource} match.`} />}
         pageSize={pageSize}
         searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.map((c) => columnText(c, o))].join(" ") : undefined}
-        selectedId={selectedKey}
-        onSelect={selectable ? onSelect : undefined}
-        onRowsChange={onRowsChange}
+        selectedId={details ? (opened && rowKey(opened)) : selectedKey}
+        onSelect={details ? setOpened : selectable ? onSelect : undefined}
+        onRowsChange={details ? trackRows : onRowsChange}
         toolbar={toolbar}
         rowActions={
           withActions
@@ -102,6 +122,13 @@ export function ResourceTable({
             : undefined
         }
       />
+      {details && (
+        <ResourceDetailSheet
+          objRef={opened && { ...query, cluster: opened.$cluster, namespace: opened.metadata.namespace, name: opened.metadata.name }}
+          nav={nav}
+          onClose={() => setOpened(undefined)}
+        />
+      )}
     </div>
   )
 }

@@ -200,7 +200,8 @@ export function ResourceActions({
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-40">
+        {/* Below the details panel (z-50): a row's menu must not float over the panel it opened. */}
+        <DropdownMenuContent align="end" className="z-40 min-w-40">
           {visible.map((a) => (
             <DropdownMenuItem key={a.name} disabled={!canPatch} onSelect={() => start(a)}>
               <DynamicIcon name={a.icon} /> {a.label}
