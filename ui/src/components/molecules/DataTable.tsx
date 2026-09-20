@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils"
 import { KeyboardHints, type KeyHint } from "./KeyboardHints"
 import { SearchInput } from "./SearchInput"
+import { focusableTables, focusTable, shouldClaimFocus, useTableRing } from "./tableFocus"
 
 export interface DataColumn<T> {
   id: string
@@ -60,8 +61,13 @@ export function DataTable<T>({
   // Index into `filtered` of the row the roving tabindex sits on.
   const [active, setActive] = useState(0)
   const [showHints, setShowHints] = useState(false)
+  const [siblingTables, setSiblingTables] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLTableSectionElement>(null)
   const wantFocus = useRef(false)
+  const claimed = useRef(false)
+
+  useTableRing()
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -98,10 +104,19 @@ export function DataTable<T>({
   const current = Math.min(page, pages - 1)
   const visible = filtered.slice(current * pageSize, current * pageSize + pageSize)
   const colCount = columns.length + (rowActions ? 1 : 0)
-  const navigable = !!(onSelect || rowActions) && !loading && !error && visible.length > 0
+  // Interactive tables hold their place in the page's table order even while loading.
+  const interactive = !!(onSelect || rowActions)
+  const navigable = interactive && !loading && !error && visible.length > 0
 
   // Keep the roving tabindex on a row that exists after searching, sorting or paging.
   const clampedActive = Math.min(Math.max(active, current * pageSize), current * pageSize + visible.length - 1)
+
+  // Arriving on a page puts the keyboard in its first table, once its rows are there.
+  useEffect(() => {
+    if (!navigable || claimed.current) return
+    claimed.current = true
+    if (shouldClaimFocus(rootRef.current)) focusTable(rootRef.current ?? undefined, { preventScroll: true })
+  }, [navigable])
 
   // Move focus onto the active row once it has rendered (it may be on a new page).
   useLayoutEffect(() => {
@@ -171,12 +186,11 @@ export function DataTable<T>({
         e.preventDefault()
         // Escape steps out: from a control in a cell back to the row, then out of the row.
         if (!onRowItself) {
-          const row = e.currentTarget
-          row.focus()
+          const rowEl = e.currentTarget
+          rowEl.focus()
           // A menu that is closing restores focus to its trigger afterwards; take it back.
-          requestAnimationFrame(() => row.focus())
-        }
-        else if (selectedId !== undefined) onSelect?.(undefined)
+          requestAnimationFrame(() => rowEl.focus())
+        } else if (selectedId !== undefined) onSelect?.(undefined)
         else e.currentTarget.blur()
         break
       case "a":
@@ -202,17 +216,23 @@ export function DataTable<T>({
     if (filtered.length > pageSize) out.push({ keys: ["←", "→"], label: "page" })
     if (onSelect) out.push({ keys: ["Enter"], label: selectedId ? "close" : "open" })
     if (rowActions) out.push({ keys: ["A"], label: "actions" })
+    if (siblingTables) out.push({ keys: ["T"], label: "next table" })
     out.push({ keys: ["Esc"], label: selectedId ? "clear selection" : "leave table" })
     return out
-  }, [filtered.length, pageSize, onSelect, rowActions, selectedId])
+  }, [filtered.length, pageSize, onSelect, rowActions, selectedId, siblingTables])
 
   const toggleSort = (id: string) =>
     setSort((s) => (s?.id !== id ? { id, dir: 1 } : s.dir === 1 ? { id, dir: -1 } : undefined))
 
   return (
     <div
+      ref={rootRef}
+      data-keyboard-table={interactive ? "" : undefined}
       className={cn("flex min-w-0 flex-col gap-2", className)}
-      onFocus={(e) => setShowHints(!!bodyRef.current?.contains(e.target as Node))}
+      onFocus={(e) => {
+        setShowHints(!!bodyRef.current?.contains(e.target as Node))
+        setSiblingTables(focusableTables().length > 1)
+      }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setShowHints(false)
       }}

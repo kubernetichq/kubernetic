@@ -1,0 +1,64 @@
+import { useEffect } from "react"
+
+/** Marks a table that takes part in keyboard navigation. */
+export const TABLE_SELECTOR = "[data-keyboard-table]"
+
+/** Every table on the page, in document order — including ones still loading. */
+const tables = () => Array.from(document.querySelectorAll<HTMLElement>(TABLE_SELECTOR))
+
+/** The row a table's roving tabindex sits on, else its first row. */
+const activeRow = (table: HTMLElement | undefined) =>
+  table?.querySelector<HTMLElement>('[data-row-index][tabindex="0"]') ?? table?.querySelector<HTMLElement>("[data-row-index]")
+
+/** Tables that have rows to focus right now. */
+export const focusableTables = () => tables().filter((t) => activeRow(t))
+
+export function focusTable(table: HTMLElement | undefined, { preventScroll = false } = {}) {
+  const row = activeRow(table)
+  row?.focus({ preventScroll })
+  return !!row
+}
+
+const editing = (el: Element | null) => !!el?.closest("input,textarea,select,[contenteditable='true']")
+/** A dialog or menu owns the keyboard while it is open. */
+const layered = (el: Element | null) => !!el?.closest("[role='dialog'],[role='alertdialog'],[role='menu']")
+
+/** T steps to the next table on the page (⇧T the previous), from anywhere. */
+function onKeyDown(e: KeyboardEvent) {
+  if ((e.key !== "t" && e.key !== "T") || e.metaKey || e.ctrlKey || e.altKey) return
+  const active = document.activeElement
+  if (editing(active) || layered(active)) return
+  const all = focusableTables()
+  if (!all.length) return
+  const here = active instanceof Element ? active.closest<HTMLElement>(TABLE_SELECTOR) : null
+  const from = here ? all.indexOf(here) : -1
+  const step = e.key === "T" ? -1 : 1
+  // Outside any table, T goes to the first one.
+  const next = from < 0 ? all[0] : all[(from + step + all.length) % all.length]
+  if (focusTable(next)) e.preventDefault()
+}
+
+// One listener for the whole page, however many tables are mounted.
+let mounted = 0
+
+/** Joins this table to the page's ring of keyboard-navigable tables. */
+export function useTableRing() {
+  useEffect(() => {
+    if (mounted++ === 0) window.addEventListener("keydown", onKeyDown)
+    return () => {
+      if (--mounted === 0) window.removeEventListener("keydown", onKeyDown)
+    }
+  }, [])
+}
+
+/**
+ * True when this table should take the keyboard on arrival: it is the page's
+ * first table, and the focus is not somewhere that would be rude to take it
+ * from. Arriving from a nav link leaves the focus on that link, so "nothing is
+ * focused" would be too strict a test.
+ */
+export function shouldClaimFocus(el: HTMLElement | null) {
+  if (!el || tables()[0] !== el) return false
+  const active = document.activeElement
+  return !editing(active) && !layered(active) && !active?.closest(TABLE_SELECTOR)
+}
