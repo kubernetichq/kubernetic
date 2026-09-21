@@ -2,7 +2,8 @@ import {
   Activity, Ban, Box, Boxes, CircleCheck, CircleHelp, Clock, Cloud, Container, Cpu, CreditCard, Database, FileCode,
   Folder, GitBranch, GitCompare, GitPullRequest, Globe, HardDrive, HeartCrack, Hourglass, KeyRound, Layers,
   LayoutDashboard, Network, Palette, Pause, Play, Puzzle, RefreshCw, RotateCcw, Scaling, Search, Server, ServerCrash,
-  Settings, Shield, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, TriangleAlert, Waypoints, type LucideIcon,
+  Settings, Shield, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, TriangleAlert, Waypoints, Bell, Package, Send, Webhook, Workflow,
+  type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -16,7 +17,8 @@ export const ICONS: Record<string, LucideIcon> = {
   palette: Palette, pause: Pause, play: Play, puzzle: Puzzle, "refresh-cw": RefreshCw, "rotate-ccw": RotateCcw,
   scaling: Scaling, search: Search, server: Server, "server-crash": ServerCrash, settings: Settings, shield: Shield,
   "shield-alert": ShieldAlert, "shield-check": ShieldCheck, "shopping-cart": ShoppingCart, sparkles: Sparkles,
-  "triangle-alert": TriangleAlert, waypoints: Waypoints,
+  "triangle-alert": TriangleAlert, waypoints: Waypoints, bell: Bell, package: Package, send: Send, webhook: Webhook,
+  workflow: Workflow,
   // Cluster providers
   gke: Cloud, eks: Cloud, aks: Cloud, kind: Container, k3s: Cpu,
 }
@@ -30,6 +32,8 @@ const KIND_ICONS: Record<string, string> = {
   Event: "activity", Job: "play", CronJob: "clock", Application: "git-branch", AppProject: "folder",
   Certificate: "shield-check", ClusterIssuer: "shield", Cluster: "globe", Page: "layout-dashboard",
   ResourceView: "layers", ResourceForm: "sparkles", AccessPolicy: "shield", CustomResourceDefinition: "puzzle",
+  EndpointSlice: "network", Kustomization: "workflow", GitRepository: "git-branch", OCIRepository: "container",
+  HelmRepository: "package", HelmChart: "package", HelmRelease: "package", Provider: "send", Alert: "bell", Receiver: "webhook",
 }
 
 export function iconForKind(kind: string | undefined): string {

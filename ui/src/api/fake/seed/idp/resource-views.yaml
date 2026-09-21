@@ -346,3 +346,202 @@ spec:
       icon: play
       when: [{ path: spec.suspend, op: eq, value: "true" }]
       patch: { spec: { suspend: false } }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: flux-kustomizations
+spec:
+  target: { group: kustomize.toolkit.fluxcd.io, resource: kustomizations }
+  icon: workflow
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Source, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}" }
+    - { header: Path, path: spec.path, format: mono }
+    - { header: Revision, path: status.lastAppliedRevision, format: mono }
+    - { header: Reconciled, path: "status.conditions[type=Ready].lastTransitionTime", format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Source, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}" }
+    - { header: Path, path: spec.path, format: mono }
+    - { header: Applied revision, path: status.lastAppliedRevision, format: mono }
+    - { header: Attempted revision, path: status.lastAttemptedRevision, format: mono }
+    - { header: Interval, path: spec.interval, format: mono }
+    - { header: Prune, template: "{{spec.prune ?? false}}", format: status, intents: { "true": good, "false": neutral } }
+    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+  tabs:
+    - id: tree
+      label: Resources
+      widgets:
+        - id: resources
+          type: tree
+          colSpan: 12
+          description: What the Kustomization applied (its inventory), each with its live status, and what those own in turn.
+          source: "{{object}}"
+          resources: status.inventory.entries
+          entries: flux
+          liveStatus: true
+          rootBadges:
+            - { header: Status, path: $status, format: status }
+          emptyText: This Kustomization hasn't applied anything yet.
+  actions:
+    - name: reconcile
+      label: Reconcile
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+    - name: suspend
+      label: Suspend
+      icon: pause
+      confirm: "Suspend {{metadata.name}}? Flux stops applying it until it is resumed."
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch: { spec: { suspend: true } }
+    - name: resume
+      label: Resume
+      icon: play
+      when: [{ path: spec.suspend, op: eq, value: "true" }]
+      patch: { spec: { suspend: false } }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: flux-helmreleases
+spec:
+  target: { group: helm.toolkit.fluxcd.io, resource: helmreleases }
+  icon: package
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Chart, template: "{{spec.chart.spec.chart}}@{{status.history[0].chartVersion ?? spec.chart.spec.version}}", format: mono }
+    - { header: Target, path: spec.targetNamespace }
+    - { header: Reconciled, path: "status.conditions[type=Ready].lastTransitionTime", format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Chart, path: spec.chart.spec.chart, format: mono }
+    - { header: Version constraint, path: spec.chart.spec.version, format: mono }
+    - { header: Deployed version, path: "status.history[0].chartVersion", format: mono }
+    - { header: Release, template: "{{spec.targetNamespace ?? metadata.namespace}}/{{spec.releaseName ?? metadata.name}} v{{status.history[0].version ?? '?'}}", format: mono }
+    - { header: Source, template: "{{spec.chart.spec.sourceRef.kind}}/{{spec.chart.spec.sourceRef.name}}" }
+    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+  actions:
+    - name: reconcile
+      label: Reconcile
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+    - name: suspend
+      label: Suspend
+      icon: pause
+      confirm: "Suspend {{metadata.name}}? Flux stops upgrading it until it is resumed."
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch: { spec: { suspend: true } }
+    - name: resume
+      label: Resume
+      icon: play
+      when: [{ path: spec.suspend, op: eq, value: "true" }]
+      patch: { spec: { suspend: false } }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: flux-gitrepositories
+spec:
+  target: { group: source.toolkit.fluxcd.io, resource: gitrepositories }
+  icon: git-branch
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: URL, path: spec.url, format: mono }
+    - { header: Ref, template: "{{spec.ref.branch ?? spec.ref.tag ?? spec.ref.semver ?? spec.ref.commit}}", format: mono }
+    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Fetched, path: status.artifact.lastUpdateTime, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: URL, path: spec.url, format: mono }
+    - { header: Ref, template: "{{spec.ref.branch ?? spec.ref.tag ?? spec.ref.semver ?? spec.ref.commit}}", format: mono }
+    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Interval, path: spec.interval, format: mono }
+  actions:
+    - name: reconcile
+      label: Reconcile
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: flux-ocirepositories
+spec:
+  target: { group: source.toolkit.fluxcd.io, resource: ocirepositories }
+  icon: container
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: URL, path: spec.url, format: mono }
+    - { header: Ref, template: "{{spec.ref.tag ?? spec.ref.semver ?? spec.ref.digest}}", format: mono }
+    - { header: Fetched, path: status.artifact.lastUpdateTime, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: URL, path: spec.url, format: mono }
+    - { header: Revision, path: status.artifact.revision, format: mono }
+  actions:
+    - name: reconcile
+      label: Reconcile
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: flux-helmrepositories
+spec:
+  target: { group: source.toolkit.fluxcd.io, resource: helmrepositories }
+  icon: package
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: URL, path: spec.url, format: mono }
+    - { header: Fetched, path: status.artifact.lastUpdateTime, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: URL, path: spec.url, format: mono }
+    - { header: Interval, path: spec.interval, format: mono }
+  actions:
+    - name: reconcile
+      label: Reconcile
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"

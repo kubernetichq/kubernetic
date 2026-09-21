@@ -216,8 +216,19 @@ export interface TreeWidget extends WidgetBase {
   type: "tree"
   /** The root object, templated: `{{object}}` on a detail tab, or a table's `{{widgets.<id>.selectedRow}}`. */
   source: string
-  /** Path in `source` to the resources it manages: a list of `{group, version, kind, namespace, name}`. */
+  /** Path in `source` to the resources it manages. */
   resources: string
+  /**
+   * How each entry names its object. `reference` (default): fields
+   * `{group, version, kind, namespace, name}`, as in Argo CD's
+   * `status.resources`. `flux`: Flux's inventory, `{id: "<namespace>_<name>_<group>_<Kind>", v: "<version>"}`.
+   */
+  entries?: "reference" | "flux"
+  /**
+   * Also show each listed resource's live status, looked up by listing its
+   * type. For lists that carry no state of their own, like Flux's inventory.
+   */
+  liveStatus?: boolean
   /** Path in `source` to the cluster those resources live in. Omitted: the source's own cluster. */
   cluster?: string
   /** State shown on the root node, read from `source`. */

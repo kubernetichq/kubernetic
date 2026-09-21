@@ -23,7 +23,7 @@ export const DEFAULT_TREE_CHILDREN: TreeChildType[] = [
   { group: "discovery.k8s.io", version: "v1", resource: "endpointslices" },
 ]
 
-/** An entry in the root's resource list, e.g. Argo CD's `status.resources[]`. */
+/** An entry in the root's resource list, once parsed. */
 interface ResourceEntry {
   group?: string
   version?: string
@@ -34,6 +34,25 @@ interface ResourceEntry {
 }
 
 const ownerKey = (kind: string, namespace: string | undefined, name: string) => `${kind}|${namespace ?? ""}|${name}`
+
+/** Reads the root's resource list in either format (see `TreeWidget.entries`). */
+function parseEntries(listed: unknown, format: TreeWidgetSpec["entries"]): ResourceEntry[] {
+  if (!Array.isArray(listed)) return []
+  if (format !== "flux") return (listed as ResourceEntry[]).filter((e) => e?.kind && e.name)
+  // Flux: `<namespace>_<name>_<group>_<Kind>`; none of those may contain `_`, and cluster-scoped objects have no namespace.
+  return (listed as { id?: unknown; v?: string }[]).flatMap((e) => {
+    const parts = typeof e?.id === "string" ? e.id.split("_") : []
+    if (parts.length !== 4 || !parts[1] || !parts[3]) return []
+    const [namespace, name, group, kind] = parts
+    return [{ ...e, namespace: namespace || undefined, name, group, kind, version: e.v }]
+  })
+}
+
+/** A live object's status word. A ReplicaSet left scaled down by a rollout is history, not a problem. */
+function liveBadge(o: ClusterObject): GraphBadge[] {
+  const status = displayStatus(o)
+  return status ? [{ label: "Status", value: status, intent: intentOf(status, o.kind === "ReplicaSet" ? { ScaledDown: "neutral" } : undefined) }] : []
+}
 
 function badgesOf(columns: Column[] | undefined, obj: unknown): GraphBadge[] {
   return (columns ?? []).flatMap((c) => {
@@ -67,21 +86,27 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
   const cluster = widget.cluster ? String(getPath(source, widget.cluster) ?? "") : source.$cluster
   const hidden = useMemo(() => new Set(widget.hideKinds ?? []), [widget.hideKinds])
   const listed = getPath(source, widget.resources)
-  const entries = useMemo(
-    () => (Array.isArray(listed) ? (listed as ResourceEntry[]) : []).filter((e) => e?.kind && e.name && !hidden.has(e.kind)),
-    [listed, hidden],
-  )
+  const entries = useMemo(() => parseEntries(listed, widget.entries).filter((e) => !hidden.has(e.kind)), [listed, widget.entries, hidden])
+  const discovery = useDiscovery(cluster || undefined)
+  const rootDiscovery = useDiscovery(source.$cluster)
 
-  // Children are found by listing the child types, as the user, in each namespace the resources live in.
+  // Everything is found by listing, as the user: the child types in each namespace the resources
+  // live in (to follow ownerReferences), and with `liveStatus` the resources' own types.
   const childTypes = widget.children ?? DEFAULT_TREE_CHILDREN
   const queries = useMemo<ListQuery[]>(() => {
     if (!cluster) return []
     const namespaces = [...new Set(entries.map((e) => e.namespace).filter((n): n is string => !!n))]
-    return namespaces.flatMap((namespace) => childTypes.map((t) => ({ cluster, namespace, ...t })))
-  }, [cluster, entries, childTypes])
+    const children = namespaces.flatMap((namespace) => childTypes.map((t) => ({ cluster, namespace, ...t })))
+    const own = widget.liveStatus
+      ? entries.flatMap((e) => {
+          const t = discovery.data?.find((x) => x.group === (e.group ?? "") && x.kind === e.kind)
+          return t ? [{ cluster, group: t.group, version: t.version, resource: t.resource, ...(t.namespaced && e.namespace ? { namespace: e.namespace } : {}) }] : []
+        })
+      : []
+    const unique = new Map([...children, ...own].map((q) => [JSON.stringify([q.group, q.resource, q.namespace ?? ""]), q]))
+    return [...unique.values()]
+  }, [cluster, entries, childTypes, widget.liveStatus, discovery.data])
   const lists = useResourceLists(queries)
-  const discovery = useDiscovery(cluster || undefined)
-  const rootDiscovery = useDiscovery(source.$cluster)
 
   // An unreachable cluster fails every list the same way; say it once.
   const failures = [...new Set(lists.flatMap((l) => [...(l.error ? [(l.error as Error).message] : []), ...(l.data?.errors ?? []).map((e) => e.message)]))]
@@ -91,8 +116,10 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
   const { root, rows } = useMemo(() => {
     const rows = new Map<string, { row: ClusterObject; type: ResourceType }>()
     const owned = new Map<string, ClusterObject[]>()
+    const live = new Map<string, ClusterObject>()
     for (const l of lists) {
       for (const obj of l.data?.items ?? []) {
+        live.set(ownerKey(obj.kind, obj.metadata.namespace, obj.metadata.name), obj)
         if (hidden.has(obj.kind)) continue
         for (const o of obj.metadata.ownerReferences ?? []) {
           const k = ownerKey(o.kind, obj.metadata.namespace, o.name)
@@ -119,16 +146,14 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
         .filter((o) => !seen.has(o.metadata.uid ?? `${o.kind}/${o.metadata.name}`) && seen.add(o.metadata.uid ?? `${o.kind}/${o.metadata.name}`))
         .map((o) => {
           const { group, version } = parseApiVersion(o.apiVersion)
-          const status = displayStatus(o)
-          // A ReplicaSet left scaled down by a rollout is history, not a problem.
-          const intent = intentOf(status, o.kind === "ReplicaSet" ? { ScaledDown: "neutral" } : undefined)
-          const n = node(group, version, o.kind, o.metadata.namespace, o.metadata.name, cluster, discovery.data, status ? [{ label: "Status", value: status, intent }] : [], o)
+          const n = node(group, version, o.kind, o.metadata.namespace, o.metadata.name, cluster, discovery.data, liveBadge(o), o)
           return { ...n, children: childrenOf(o.kind, o.metadata.namespace, o.metadata.name).sort(byKindThenName) }
         })
 
     const managed = entries
       .map((e) => {
-        const n = node(e.group ?? "", e.version, e.kind, e.namespace, e.name, cluster, discovery.data, badgesOf(widget.badges, e))
+        const obj = widget.liveStatus ? live.get(ownerKey(e.kind, e.namespace, e.name)) : undefined
+        const n = node(e.group ?? "", e.version, e.kind, e.namespace, e.name, cluster, discovery.data, [...badgesOf(widget.badges, e), ...(obj ? liveBadge(obj) : [])], obj)
         return { ...n, children: childrenOf(e.kind, e.namespace, e.name).sort(byKindThenName) }
       })
       .sort(byKindThenName)
@@ -138,7 +163,7 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
     return { root: { ...top, children: managed }, rows }
     // `lists` changes identity every render; its data only when a list refetches with changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lists.map((l) => l.dataUpdatedAt).join(), entries, hidden, cluster, discovery.data, rootDiscovery.data, source, widget.badges, widget.rootBadges])
+  }, [lists.map((l) => l.dataUpdatedAt).join(), entries, hidden, cluster, discovery.data, rootDiscovery.data, source, widget.badges, widget.rootBadges, widget.liveStatus])
 
   const opened = panel.isOpen && panel.opened?.source === widget.id ? panel.opened.row : undefined
   const selectedId = opened && [...rows].find(([, { row }]) => row.$cluster === opened.$cluster && row.kind === opened.kind && row.metadata.namespace === opened.metadata.namespace && row.metadata.name === opened.metadata.name)?.[0]
@@ -155,7 +180,7 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
       {failures.length > 0 && (
         <Alert>
           <AlertDescription className="text-xs">
-            Showing the listed resources only; their children could not be read from <span className="font-mono">{cluster}</span>:
+            Some of this could not be read from <span className="font-mono">{cluster}</span>, so the graph may be incomplete:
             <ul className="mt-1 list-disc pl-4 font-mono">
               {failures.slice(0, 3).map((f) => (
                 <li key={f} className="break-words">{f}</li>
@@ -164,7 +189,7 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
           </AlertDescription>
         </Alert>
       )}
-      {lists.some((l) => l.isPending) && <p className="text-xs text-muted-foreground">Looking up what the resources own in {cluster}…</p>}
+      {lists.some((l) => l.isPending) && <p className="text-xs text-muted-foreground">Looking up the resources in {cluster}…</p>}
       <ResourceGraph root={root} selectedId={selectedId} onOpen={onOpen} className="max-h-[640px]" />
       {!entries.length && <p className="text-xs text-muted-foreground">{widget.emptyText ?? `${source.kind} ${source.metadata.name} lists no resources.`}</p>}
     </div>

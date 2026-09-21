@@ -268,7 +268,17 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
               ]}
               onChange={(source) => set({ source })}
             />
-            <TextField label="Resources (path in the root)" value={widget.resources} onChange={(resources) => set({ resources })} mono hint="A list of {group, version, kind, namespace, name}, e.g. status.resources" />
+            <TextField label="Resources (path in the root)" value={widget.resources} onChange={(resources) => set({ resources })} mono hint="e.g. status.resources (Argo CD), status.inventory.entries (Flux)" />
+            <SelectField
+              label="Entries name their object by"
+              value={widget.entries ?? "reference"}
+              options={[
+                { value: "reference", label: "fields: group, version, kind, namespace, name" },
+                { value: "flux", label: "Flux inventory id: ns_name_group_Kind" },
+              ]}
+              onChange={(v) => set({ entries: v === "flux" ? "flux" : undefined })}
+            />
+            <SwitchField label="Show each resource's live status" checked={widget.liveStatus} onChange={(liveStatus) => set({ liveStatus: liveStatus || undefined })} />
             <TextField label="Cluster (path in the root)" value={widget.cluster} onChange={(v) => set({ cluster: v || undefined })} mono hint="e.g. spec.destination.name. Empty: the root's own cluster." />
             <ListField
               label="Children listed (group/version/resource)"

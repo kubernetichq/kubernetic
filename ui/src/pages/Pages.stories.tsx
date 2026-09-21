@@ -11,6 +11,8 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const PageView: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/argocd" } }
+/** Flux across the fleet: select a Kustomization to see what it applied. */
+export const PageViewFlux: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/flux" } }
 export const PageViewLoading: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/home", fakeBackend: { latency: Infinity } } }
 export const PageViewMissing: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/does-not-exist" } }
 export const ResourceList: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource", route: "/r/*/apps/v1/deployments" } }

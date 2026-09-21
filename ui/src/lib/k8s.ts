@@ -78,6 +78,8 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
   }
   if (typeof obj.status?.phase === "string") return obj.status.phase
   if (typeof obj.status?.health?.status === "string") return obj.status.health.status
+  // `spec.suspend` is the convention for "stop reconciling" (CronJobs, Flux objects).
+  if (obj.spec?.suspend === true) return "Suspended"
   const ready = condition(obj, "Ready")
   if (ready) return ready.status === "True" ? "Ready" : (ready.reason ?? "NotReady")
   return undefined

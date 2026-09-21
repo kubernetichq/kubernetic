@@ -6,11 +6,14 @@ const GOOD = new Set([
 ])
 const WARNING = new Set([
   "pending", "progressing", "containercreating", "outofsync", "unknown", "terminating", "suspended",
-  "podinitializing", "degraded-partial", "scaleddown", "warning", "missing", "renewing",
+  "podinitializing", "degraded-partial", "scaleddown", "warning", "missing", "renewing", "dependencynotready",
 ])
 const CRITICAL = new Set([
   "failed", "crashloopbackoff", "error", "degraded", "notready", "false", "unreachable", "imagepullbackoff",
   "errimagepull", "lost", "oomkilled", "unavailable", "expired", "forbidden",
+  // Flux reasons
+  "buildfailed", "reconciliationfailed", "healthcheckfailed", "artifactfailed", "installfailed", "upgradefailed",
+  "authenticationfailed", "gitoperationfailed", "retriesexceeded",
 ])
 
 /** Maps a status word to an intent. Unknown words are neutral. */

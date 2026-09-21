@@ -12,6 +12,10 @@ export const ArgoApplication: Story = { args: { objRef: { cluster: "mgmt-eu-west
 export const ArgoApplicationDegraded: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "payments-staging" } } }
 /** The destination is unreachable: the tree shows the application alone and says so. */
 export const ArgoApplicationUnreachable: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "storefront-edge" } } }
+/** A Flux Kustomization's ResourceView adds a Resources tab: its inventory with live status. */
+export const FluxKustomization: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "kustomize.toolkit.fluxcd.io", version: "v1", resource: "kustomizations", namespace: "flux-system", name: "flux-system" } } }
+/** A failed build: Flux keeps the last applied inventory, so the tree still shows it. */
+export const FluxKustomizationBuildFailed: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "kustomize.toolkit.fluxcd.io", version: "v1", resource: "kustomizations", namespace: "flux-system", name: "infrastructure" } } }
 export const Certificate: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "cert-manager.io", version: "v1", resource: "certificates", namespace: "storefront", name: "storefront-web-tls" } } }
 export const ClusterCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "clusters", name: "prod-us-east-1" } } }
 export const ResourceFormCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "resourceforms", name: "web-service" } } }

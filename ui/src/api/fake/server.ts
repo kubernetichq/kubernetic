@@ -322,6 +322,24 @@ function reconcileApplication(obj: K8sObject) {
   })
 }
 
+/**
+ * Flux handles a `reconcile.fluxcd.io/requestedAt` annotation it hasn't seen by
+ * reconciling now, unless the object is suspended; a failing object stays failed.
+ */
+function reconcileFlux(cluster: string, obj: K8sObject) {
+  const requested = obj.metadata.annotations?.["reconcile.fluxcd.io/requestedAt"]
+  if (!requested || requested === obj.status?.lastHandledReconcileAt || obj.spec?.suspend) return
+  schedule(1500, () => {
+    const live = all(cluster, obj.kind, obj.metadata.namespace).find((o) => o.metadata.uid === obj.metadata.uid)
+    if (!live) return
+    const now = new Date().toISOString()
+    const conditions = (live.status?.conditions ?? []).map((c: { type: string; status: string }) => (c.type === "Ready" && c.status === "True" ? { ...c, lastTransitionTime: now } : c))
+    live.status = { ...live.status, lastHandledReconcileAt: requested, conditions }
+    if (live.status.artifact) live.status.artifact = { ...live.status.artifact, lastUpdateTime: now }
+    bump(live)
+  })
+}
+
 function reconcile(cluster: string, obj: K8sObject) {
   switch (obj.kind) {
     case "Deployment":
@@ -331,6 +349,7 @@ function reconcile(cluster: string, obj: K8sObject) {
     case "Application":
       return reconcileApplication(obj)
   }
+  if (parseApiVersion(obj.apiVersion).group.endsWith(".toolkit.fluxcd.io")) reconcileFlux(cluster, obj)
 }
 
 function onCreate(cluster: string, obj: K8sObject) {

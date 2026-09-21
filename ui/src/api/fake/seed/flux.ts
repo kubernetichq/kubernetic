@@ -1,0 +1,178 @@
+// Flux on every reachable cluster: bootstrapped from the fleet repo, it runs
+// the platform layer (ingress-nginx, metrics-server, and Argo CD itself on the
+// hub) while Argo CD delivers the apps. A few things are broken so the UI has
+// something to show: a Kustomization whose path went missing on staging, a
+// Helm upgrade that timed out in prod-us, and a suspended dev cluster.
+
+import { parseApiVersion } from "@/lib/k8s"
+import type { K8sObject } from "../../types"
+import { meta, type BuildCtx } from "../objects"
+import { ago, DAY, HOUR, MIN } from "../rand"
+import { shortName, type ClusterSeed } from "./fleet"
+
+const NS = "flux-system"
+const REPO = "ssh://git@github.com/acme/fleet"
+
+/** Objects nothing else creates, so no GitOps tool applied them. */
+const NOT_APPLIED = new Set(["Event", "Pod", "ReplicaSet", "PersistentVolumeClaim", "ServiceAccount", "Namespace", "EndpointSlice"])
+
+/** The top-level objects in a namespace that a GitOps tool would have applied. */
+export function appliedIn(objs: K8sObject[], ns: string): K8sObject[] {
+  return objs.filter((o) => o.metadata.namespace === ns && !o.metadata.ownerReferences?.length && !NOT_APPLIED.has(o.kind) && o.metadata.name !== "kube-root-ca.crt")
+}
+
+/** Flux's inventory entry: `<namespace>_<name>_<group>_<Kind>` plus the version. */
+function entry(o: K8sObject) {
+  const { group, version } = parseApiVersion(o.apiVersion)
+  return { id: `${o.metadata.namespace ?? ""}_${o.metadata.name}_${group}_${o.kind}`, v: version }
+}
+
+const ready = (ok: boolean, reason: string, message: string, at: string) => ({ type: "Ready", status: ok ? "True" : "False", reason, message, lastTransitionTime: at, observedGeneration: 1 })
+
+export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K8sObject[] {
+  if (!c.namespaces.some((n) => n.name === NS)) return []
+  const r = ctx.r
+  const short = shortName(c.name)
+  const hex = (n: number) => Array.from({ length: n }, () => "0123456789abcdef"[r.int(0, 15)]).join("")
+  const age = Math.max(2, c.ageDays - 1) * DAY
+  const revision = `main@sha1:${hex(40)}`
+  const synced = ago(r.int(1, 9) * MIN)
+  const out: K8sObject[] = []
+  const obj = (apiVersion: string, kind: string, name: string, spec: unknown, status: unknown): K8sObject => {
+    const o = { apiVersion, kind, metadata: meta(ctx, name, NS, age, { labels: { "kustomize.toolkit.fluxcd.io/name": "flux-system", "kustomize.toolkit.fluxcd.io/namespace": NS } }), spec, status }
+    out.push(o)
+    return o
+  }
+  const namespace = (name: string) => objs.find((o) => o.kind === "Namespace" && o.metadata.name === name)
+
+  // Sources
+  obj("source.toolkit.fluxcd.io/v1", "GitRepository", "flux-system", { interval: "1m0s", url: REPO, ref: { branch: "main" }, secretRef: { name: "flux-system" } }, {
+    artifact: { path: `gitrepository/${NS}/flux-system/${revision.slice(10, 50)}.tar.gz`, revision, digest: `sha256:${hex(64)}`, lastUpdateTime: synced, size: r.int(40_000, 90_000) },
+    conditions: [ready(true, "Succeeded", `stored artifact for revision '${revision}'`, synced), { type: "ArtifactInStorage", status: "True", reason: "Succeeded", message: `stored artifact for revision '${revision}'`, lastTransitionTime: synced }],
+    observedGeneration: 1,
+  })
+  const chartDigest = `sha256:${hex(64)}`
+  obj("source.toolkit.fluxcd.io/v1", "HelmRepository", "metrics-server", { interval: "24h0m0s", url: "https://kubernetes-sigs.github.io/metrics-server/" }, {
+    artifact: { revision: chartDigest, digest: chartDigest, lastUpdateTime: ago(r.int(1, 20) * HOUR) },
+    conditions: [ready(true, "Succeeded", `stored artifact: revision '${chartDigest}'`, ago(r.int(1, 20) * HOUR))],
+  })
+  obj("source.toolkit.fluxcd.io/v1", "HelmChart", `${NS}-metrics-server`, { chart: "metrics-server", version: "3.13.x", sourceRef: { kind: "HelmRepository", name: "metrics-server" }, interval: "24h0m0s", reconcileStrategy: "ChartVersion" }, {
+    artifact: { revision: "3.13.0", digest: `sha256:${hex(64)}`, lastUpdateTime: ago(3 * DAY) },
+    conditions: [ready(true, "ChartPullSucceeded", "pulled 'metrics-server' chart with version '3.13.0'", ago(3 * DAY))],
+  })
+  if (c.spec.environment === "management") {
+    const tag = "v3.1.5"
+    obj("source.toolkit.fluxcd.io/v1", "OCIRepository", "argocd", { interval: "10m0s", url: "oci://ghcr.io/acme/manifests/argocd", ref: { tag } }, {
+      artifact: { revision: `${tag}@sha256:${hex(64)}`, digest: `sha256:${hex(64)}`, lastUpdateTime: ago(6 * DAY) },
+      conditions: [ready(true, "Succeeded", `stored artifact for digest '${tag}@sha256:…'`, ago(6 * DAY))],
+    })
+  }
+
+  // Helm: metrics-server, upgraded by Flux; the prod-us upgrade timed out.
+  const helmFailed = c.name === "prod-us-east-1"
+  obj(
+    "helm.toolkit.fluxcd.io/v2",
+    "HelmRelease",
+    "metrics-server",
+    {
+      interval: "30m0s",
+      releaseName: "metrics-server",
+      targetNamespace: "kube-system",
+      chart: { spec: { chart: "metrics-server", version: "3.13.x", sourceRef: { kind: "HelmRepository", name: "metrics-server" } } },
+      upgrade: { remediation: { retries: 3 } },
+      values: { args: c.spec.provider === "kind" ? ["--kubelet-insecure-tls"] : [], replicas: 1 },
+    },
+    {
+      lastAttemptedRevision: "3.13.0",
+      history: [{ chartName: "metrics-server", chartVersion: "3.13.0", appVersion: "0.8.0", status: helmFailed ? "failed" : "deployed", version: helmFailed ? 4 : 3, firstDeployed: ago(age), lastDeployed: ago(helmFailed ? 40 * MIN : 3 * DAY) }],
+      conditions: helmFailed
+        ? [
+            ready(false, "UpgradeFailed", "Helm upgrade failed for release kube-system/metrics-server with chart metrics-server@3.13.0: context deadline exceeded", ago(40 * MIN)),
+            { type: "Released", status: "False", reason: "UpgradeFailed", message: "Helm upgrade failed: context deadline exceeded", lastTransitionTime: ago(40 * MIN) },
+            { type: "Stalled", status: "True", reason: "RetriesExceeded", message: "Failed to upgrade after 3 attempt(s)", lastTransitionTime: ago(25 * MIN) },
+          ]
+        : [
+            ready(true, "UpgradeSucceeded", "Helm upgrade succeeded for release kube-system/metrics-server.v3 with chart metrics-server@3.13.0", ago(3 * DAY)),
+            { type: "Released", status: "True", reason: "UpgradeSucceeded", message: "Helm upgrade succeeded for release kube-system/metrics-server.v3 with chart metrics-server@3.13.0", lastTransitionTime: ago(3 * DAY) },
+          ],
+    },
+  )
+
+  // Notifications
+  obj("notification.toolkit.fluxcd.io/v1beta3", "Provider", "slack", { type: "slack", channel: c.spec.environment === "production" ? "platform-alerts" : "platform-alerts-nonprod", secretRef: { name: "slack-webhook" } }, {})
+  obj(
+    "notification.toolkit.fluxcd.io/v1beta3",
+    "Alert",
+    "platform",
+    {
+      providerRef: { name: "slack" },
+      eventSeverity: c.spec.environment === "production" ? "error" : "info",
+      eventSources: [
+        { kind: "GitRepository", name: "*" },
+        { kind: "Kustomization", name: "*" },
+        { kind: "HelmRelease", name: "*" },
+      ],
+      summary: `Cluster: ${c.name}`,
+    },
+    {},
+  )
+  if (c.spec.environment === "management") {
+    const path = `/hook/${hex(64)}`
+    obj("notification.toolkit.fluxcd.io/v1", "Receiver", "github", { type: "github", events: ["ping", "push"], secretRef: { name: "webhook-token" }, resources: [{ apiVersion: "source.toolkit.fluxcd.io/v1", kind: "GitRepository", name: "flux-system" }] }, {
+      webhookPath: path,
+      conditions: [ready(true, "Succeeded", `Receiver initialized for path: ${path}`, ago(age))],
+    })
+  }
+
+  // Kustomizations: the cluster's platform layer.
+  const kustomization = (name: string, spec: Record<string, unknown>, applied: K8sObject[], failure?: { reason: string; message: string; attempted: string }) => {
+    const applyAt = ago(r.int(2, 50) * MIN)
+    return obj("kustomize.toolkit.fluxcd.io/v1", "Kustomization", name, { interval: "10m0s", prune: true, timeout: "5m0s", ...spec }, {
+      // Flux keeps the last applied inventory when a later build fails.
+      inventory: { entries: applied.map(entry) },
+      lastAppliedRevision: revision,
+      lastAttemptedRevision: failure?.attempted ?? revision,
+      lastHandledReconcileAt: applyAt,
+      observedGeneration: 1,
+      conditions: failure
+        ? [ready(false, failure.reason, failure.message, ago(2 * HOUR)), { type: "Healthy", status: "True", reason: "Succeeded", message: "Health check passed", lastTransitionTime: ago(2 * DAY) }]
+        : [ready(true, "ReconciliationSucceeded", `Applied revision: ${revision}`, applyAt), { type: "Healthy", status: "True", reason: "Succeeded", message: "Health check passed", lastTransitionTime: applyAt }],
+    })
+  }
+  const git = { kind: "GitRepository", name: "flux-system" }
+  const children: K8sObject[] = []
+  const ingress = namespace("ingress-nginx")
+  if (ingress) {
+    const attempted = `main@sha1:${hex(40)}`
+    children.push(
+      kustomization(
+        "infrastructure",
+        { path: `./infrastructure/${short}`, sourceRef: git, wait: true },
+        [ingress, ...appliedIn(objs, "ingress-nginx")],
+        c.name === "staging-eu-west-1"
+          ? {
+              reason: "BuildFailed",
+              attempted,
+              message: `kustomize build failed: accumulating resources: accumulation err='accumulating resources from 'ingress-nginx': evalsymlink failure on '/tmp/kustomization-${r.int(100000, 999999)}/infrastructure/staging/ingress-nginx' : lstat /tmp/kustomization-${r.int(100000, 999999)}/infrastructure/staging/ingress-nginx: no such file or directory'`,
+            }
+          : undefined,
+      ),
+    )
+  }
+  const argocd = namespace("argocd")
+  if (argocd) {
+    children.push(
+      kustomization("argocd", { path: "./", sourceRef: { kind: "OCIRepository", name: "argocd" }, targetNamespace: "argocd", ...(ingress ? { dependsOn: [{ name: "infrastructure" }] } : {}), wait: true }, [argocd, ...appliedIn(objs, "argocd")]),
+    )
+  }
+  // The root Kustomization applies Flux itself and everything above.
+  const fluxNs = namespace(NS)!
+  const root = kustomization(
+    "flux-system",
+    { interval: "10m0s", path: `./clusters/${short}`, sourceRef: git, ...(c.spec.environment === "development" ? { suspend: true } : {}) },
+    [fluxNs, ...appliedIn(objs, NS), ...out.filter((o) => o.kind !== "HelmChart")],
+  )
+  // Its own entry: the root Kustomization applies itself.
+  root.status.inventory.entries.push(entry(root))
+  return out
+}

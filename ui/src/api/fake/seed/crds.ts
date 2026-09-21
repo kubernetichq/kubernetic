@@ -74,6 +74,55 @@ export const ARGO_CRDS = [
   crd("argoproj.io", "v1alpha1", "AppProject", "appprojects", "Namespaced", { shortNames: ["appproj"], categories: ["argocd"] }),
 ]
 
+const fluxReady: PrinterColumn[] = [
+  { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
+  { name: "Status", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].message', priority: 10 },
+]
+
+/** Flux's source, kustomize, helm and notification controllers. */
+export const FLUX_CRDS = [
+  crd("source.toolkit.fluxcd.io", "v1", "GitRepository", "gitrepositories", "Namespaced", {
+    shortNames: ["gitrepo"],
+    categories: ["fluxcd"],
+    columns: [{ name: "URL", type: "string", jsonPath: ".spec.url" }, age, ...fluxReady],
+  }),
+  crd("source.toolkit.fluxcd.io", "v1", "OCIRepository", "ocirepositories", "Namespaced", {
+    shortNames: ["ocirepo"],
+    categories: ["fluxcd"],
+    columns: [{ name: "URL", type: "string", jsonPath: ".spec.url" }, ...fluxReady, age],
+  }),
+  crd("source.toolkit.fluxcd.io", "v1", "HelmRepository", "helmrepositories", "Namespaced", {
+    shortNames: ["helmrepo"],
+    categories: ["fluxcd"],
+    columns: [{ name: "URL", type: "string", jsonPath: ".spec.url" }, age, ...fluxReady],
+  }),
+  crd("source.toolkit.fluxcd.io", "v1", "HelmChart", "helmcharts", "Namespaced", {
+    shortNames: ["hc"],
+    categories: ["fluxcd"],
+    columns: [
+      { name: "Chart", type: "string", jsonPath: ".spec.chart" },
+      { name: "Version", type: "string", jsonPath: ".spec.version" },
+      { name: "Source Kind", type: "string", jsonPath: ".spec.sourceRef.kind" },
+      { name: "Source Name", type: "string", jsonPath: ".spec.sourceRef.name" },
+      age,
+      ...fluxReady,
+    ],
+  }),
+  crd("kustomize.toolkit.fluxcd.io", "v1", "Kustomization", "kustomizations", "Namespaced", {
+    shortNames: ["ks"],
+    categories: ["fluxcd"],
+    columns: [age, ...fluxReady],
+  }),
+  crd("helm.toolkit.fluxcd.io", "v2", "HelmRelease", "helmreleases", "Namespaced", {
+    shortNames: ["hr"],
+    categories: ["fluxcd"],
+    columns: [age, ...fluxReady],
+  }),
+  crd("notification.toolkit.fluxcd.io", "v1beta3", "Provider", "providers", "Namespaced", { categories: ["fluxcd"], columns: [age] }),
+  crd("notification.toolkit.fluxcd.io", "v1beta3", "Alert", "alerts", "Namespaced", { categories: ["fluxcd"], columns: [age] }),
+  crd("notification.toolkit.fluxcd.io", "v1", "Receiver", "receivers", "Namespaced", { categories: ["fluxcd"], columns: [age, ...fluxReady] }),
+]
+
 export const IDP_CRDS = [
   crd("idp.kubernetic.io", "v1alpha1", "Cluster", "clusters", "Cluster", {
     categories: ["idp"],

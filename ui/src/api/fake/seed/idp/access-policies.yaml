@@ -42,8 +42,13 @@ spec:
       apiGroups: [argoproj.io]
       resources: [applications, appprojects]
       verbs: [get, list]
+    - clusters: ["*"]
+      namespaces: [flux-system]
+      apiGroups: [source.toolkit.fluxcd.io, kustomize.toolkit.fluxcd.io, helm.toolkit.fluxcd.io, notification.toolkit.fluxcd.io]
+      resources: ["*"]
+      verbs: [get, list]
   ui:
-    pages: [home, self-service, argocd]
+    pages: [home, self-service, argocd, flux]
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: AccessPolicy
@@ -78,7 +83,7 @@ kind: AccessPolicy
 metadata:
   name: sre-oncall
 spec:
-  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync).
+  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, Flux reconcile and suspend).
   subjects:
     - kind: Group
       name: sre-oncall
@@ -104,5 +109,10 @@ spec:
       apiGroups: [argoproj.io]
       resources: [applications]
       verbs: [patch]
+    - clusters: ["*"]
+      namespaces: [flux-system]
+      apiGroups: [source.toolkit.fluxcd.io, kustomize.toolkit.fluxcd.io, helm.toolkit.fluxcd.io]
+      resources: [gitrepositories, ocirepositories, helmrepositories, kustomizations, helmreleases]
+      verbs: [patch]
   ui:
-    pages: [home, workloads, events, nodes, storage, certificates, argocd, payments, access]
+    pages: [home, workloads, events, nodes, storage, certificates, argocd, flux, payments, access]

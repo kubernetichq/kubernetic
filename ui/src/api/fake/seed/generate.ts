@@ -17,7 +17,8 @@ import {
   type BuildCtx,
 } from "../objects"
 import { ago, DAY, HOUR, MIN, rng } from "../rand"
-import { ARGO_CRDS, CERT_MANAGER_CRDS, IDP_CRDS, MONITORING_CRDS } from "./crds"
+import { ARGO_CRDS, CERT_MANAGER_CRDS, FLUX_CRDS, IDP_CRDS, MONITORING_CRDS } from "./crds"
+import { appliedIn, fluxObjects } from "./flux"
 import { FLEET, shortName, type ClusterSeed } from "./fleet"
 
 const STORAGE_CLASS: Record<string, string> = { gke: "standard-rwo", eks: "gp3", kind: "standard", k3s: "local-path", aks: "managed-csi" }
@@ -89,6 +90,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   const nsNames = new Set(c.namespaces.map((n) => n.name))
   if (nsNames.has("cert-manager")) out.push(...structuredClone(CERT_MANAGER_CRDS))
   if (nsNames.has("monitoring")) out.push(...structuredClone(MONITORING_CRDS))
+  if (nsNames.has("flux-system")) out.push(...structuredClone(FLUX_CRDS))
   if (c.name === HUB_CLUSTER) out.push(...structuredClone(ARGO_CRDS), ...structuredClone(IDP_CRDS))
   out.push({
     apiVersion: "storage.k8s.io/v1",
@@ -327,6 +329,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
       status: { conditions: [{ type: "Ready", status: "True", reason: "ACMEAccountRegistered", message: "The ACME account was registered with the ACME server" }] },
     })
   }
+  out.push(...fluxObjects(c, ctx, out))
   return out
 }
 
@@ -373,9 +376,6 @@ function clusterObjects(generated: Map<string, K8sObject[]>): K8sObject[] {
   })
 }
 
-/** Objects nothing else creates: what an Argo CD application would have applied. */
-const NOT_APPLIED = new Set(["Event", "Pod", "ReplicaSet", "PersistentVolumeClaim", "ServiceAccount", "Namespace"])
-
 /** Argo CD's per-resource health, as it reports it in `status.resources[].health`. */
 function resourceHealth(o: K8sObject): string | undefined {
   switch (o.kind) {
@@ -395,7 +395,7 @@ function resourceHealth(o: K8sObject): string | undefined {
 
 /** `status.resources`: the top-level objects the application applied, with their sync and health. */
 function appResources(objs: K8sObject[], ns: string, outOfSync: boolean) {
-  const applied = objs.filter((o) => o.metadata.namespace === ns && !o.metadata.ownerReferences?.length && !NOT_APPLIED.has(o.kind) && o.metadata.name !== "kube-root-ca.crt")
+  const applied = appliedIn(objs, ns)
   // An out-of-sync app has drifted in its config: the first ConfigMap differs from git.
   const drifted = outOfSync ? applied.find((o) => o.kind === "ConfigMap") : undefined
   return applied.map((o) => {
@@ -458,7 +458,7 @@ function argoApplications(generated: Map<string, K8sObject[]>): K8sObject[] {
   for (const c of FLEET) {
     const short = shortName(c.name)
     for (const ns of c.namespaces) {
-      if (["kube-system", "argocd", "cert-manager", "ingress-nginx"].includes(ns.name)) continue
+      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system"].includes(ns.name)) continue
       if (ns.name === "kubernetic-system") add("kubernetic-idp", c.name, ns.name, "platform/kubernetic-idp")
       else add(`${ns.name}-${short}`, c.name, ns.name, `apps/${ns.name}/overlays/${short}`)
     }

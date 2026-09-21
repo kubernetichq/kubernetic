@@ -748,3 +748,210 @@ spec:
         - { header: Provider, path: spec.provider }
         - { header: API server, path: spec.server, format: mono }
         - { header: Phase, path: status.phase, format: status }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: flux
+spec:
+  title: Flux
+  description: The platform layer Flux reconciles on every cluster from the fleet repository, and every Flux object behind it.
+  icon: workflow
+  navigation: { section: Delivery, order: 25 }
+  widgets:
+    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
+    - id: ks-ready
+      type: stat
+      title: Kustomizations ready
+      colSpan: 3
+      icon: workflow
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
+      query: { cluster: "{{widgets.cluster.value}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
+      where: [{ path: $status, op: eq, value: Ready }]
+    - id: hr-ready
+      type: stat
+      title: Helm releases ready
+      colSpan: 3
+      icon: package
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
+      query: { cluster: "{{widgets.cluster.value}}", group: helm.toolkit.fluxcd.io, version: v2, resource: helmreleases }
+      where: [{ path: $status, op: eq, value: Ready }]
+    - id: suspended
+      type: stat
+      selectable: true
+      title: Suspended
+      colSpan: 3
+      icon: pause
+      intentWhenNonZero: warning
+      query: { cluster: "{{widgets.cluster.value}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
+      where: [{ path: spec.suspend, op: eq, value: "true" }]
+    - id: ks-status
+      type: chart
+      title: Kustomizations
+      description: Click a status to filter the Kustomizations.
+      colSpan: 6
+      chart: stacked
+      selectable: true
+      groupBy: $status
+      query: { cluster: "{{widgets.cluster.value}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
+    - id: ks-clusters
+      type: chart
+      title: Kustomizations per cluster
+      colSpan: 6
+      chart: bar
+      groupBy: $cluster
+      query: { cluster: "{{widgets.cluster.value}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
+    - id: kustomizations
+      type: table
+      title: Kustomizations
+      description: Select one to see what it applied below.
+      colSpan: 12
+      rowClick: select
+      search: true
+      pageSize: 8
+      actions: [reconcile, suspend, resume]
+      filterBy: [suspended, ks-status]
+      query: { cluster: "{{widgets.cluster.value}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Source, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}" }
+        - { header: Path, path: spec.path, format: mono }
+        - { header: Revision, path: status.lastAppliedRevision, format: mono }
+        - { header: Reconciled, path: "status.conditions[type=Ready].lastTransitionTime", format: age }
+    - id: ks-detail
+      type: detail
+      title: Kustomization
+      colSpan: 4
+      source: "{{widgets.kustomizations.selectedRow}}"
+      emptyText: Select a Kustomization.
+      fields:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Status, path: $status, format: status }
+        - { header: Message, path: "status.conditions[type=Ready].message" }
+        - { header: Applied, path: status.lastAppliedRevision, format: mono }
+        - { header: Attempted, path: status.lastAttemptedRevision, format: mono }
+        - { header: Interval, path: spec.interval, format: mono }
+        - { header: Depends on, path: "spec.dependsOn[0].name" }
+        - { header: Target namespace, path: spec.targetNamespace }
+    - id: ks-tree
+      type: tree
+      title: Applied resources
+      description: The selected Kustomization's inventory, with each object's live status.
+      colSpan: 8
+      source: "{{widgets.kustomizations.selectedRow}}"
+      resources: status.inventory.entries
+      entries: flux
+      liveStatus: true
+      hideKinds: [EndpointSlice]
+      rootBadges:
+        - { header: Status, path: $status, format: status }
+    - id: helmreleases
+      type: table
+      title: Helm releases
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      actions: [reconcile, suspend, resume]
+      query: { cluster: "{{widgets.cluster.value}}", group: helm.toolkit.fluxcd.io, version: v2, resource: helmreleases }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Chart, template: "{{spec.chart.spec.chart}}@{{status.history[0].chartVersion ?? spec.chart.spec.version}}", format: mono }
+        - { header: Release, template: "{{spec.targetNamespace ?? metadata.namespace}}/{{spec.releaseName ?? metadata.name}}", format: mono }
+        - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { id: sources-heading, type: markdown, colSpan: 12, content: "### Sources\nWhere Flux fetches what it applies. Kustomizations and Helm releases read the artifacts these produce." }
+    - id: gitrepositories
+      type: table
+      title: Git repositories
+      colSpan: 6
+      rowClick: details
+      pageSize: 5
+      actions: [reconcile]
+      query: { cluster: "{{widgets.cluster.value}}", group: source.toolkit.fluxcd.io, version: v1, resource: gitrepositories }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Ref, template: "{{spec.ref.branch ?? spec.ref.tag ?? spec.ref.commit}}", format: mono }
+        - { header: Fetched, path: status.artifact.lastUpdateTime, format: age }
+    - id: ocirepositories
+      type: table
+      title: OCI repositories
+      colSpan: 6
+      rowClick: details
+      pageSize: 5
+      actions: [reconcile]
+      query: { cluster: "{{widgets.cluster.value}}", group: source.toolkit.fluxcd.io, version: v1, resource: ocirepositories }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: URL, path: spec.url, format: mono }
+        - { header: Ref, path: spec.ref.tag, format: mono }
+    - id: helmrepositories
+      type: table
+      title: Helm repositories
+      colSpan: 6
+      rowClick: details
+      pageSize: 5
+      actions: [reconcile]
+      query: { cluster: "{{widgets.cluster.value}}", group: source.toolkit.fluxcd.io, version: v1, resource: helmrepositories }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: URL, path: spec.url, format: mono }
+    - id: helmcharts
+      type: table
+      title: Helm charts
+      colSpan: 6
+      rowClick: details
+      pageSize: 5
+      query: { cluster: "{{widgets.cluster.value}}", group: source.toolkit.fluxcd.io, version: v1, resource: helmcharts }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Chart, template: "{{spec.chart}}@{{status.artifact.revision ?? spec.version}}", format: mono }
+    - { id: notifications-heading, type: markdown, colSpan: 12, content: "### Notifications\nWhere Flux sends its events, and the webhooks that make it reconcile on push." }
+    - id: alerts
+      type: table
+      title: Alerts
+      colSpan: 4
+      rowClick: details
+      pageSize: 5
+      query: { cluster: "{{widgets.cluster.value}}", group: notification.toolkit.fluxcd.io, version: v1beta3, resource: alerts }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Provider, path: spec.providerRef.name }
+        - { header: Severity, path: spec.eventSeverity }
+    - id: providers
+      type: table
+      title: Providers
+      colSpan: 4
+      rowClick: details
+      pageSize: 5
+      query: { cluster: "{{widgets.cluster.value}}", group: notification.toolkit.fluxcd.io, version: v1beta3, resource: providers }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Type, path: spec.type }
+        - { header: Channel, path: spec.channel, format: mono }
+    - id: receivers
+      type: table
+      title: Receivers
+      colSpan: 4
+      rowClick: details
+      pageSize: 5
+      query: { cluster: "{{widgets.cluster.value}}", group: notification.toolkit.fluxcd.io, version: v1, resource: receivers }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Type, path: spec.type }
+        - { header: Status, path: $status, format: status }

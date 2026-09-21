@@ -61,6 +61,18 @@ const certManager: NamespaceSeed = {
   ],
 }
 
+/** Flux bootstraps every cluster's platform layer from the fleet repo; Argo CD delivers the apps. */
+const fluxSystem: NamespaceSeed = {
+  name: "flux-system",
+  team: "platform",
+  workloads: [
+    { name: "source-controller", kind: "Deployment", image: "ghcr.io/fluxcd/source-controller:v1.6.2", replicas: 1, port: 9090, component: "source-controller" },
+    { name: "kustomize-controller", kind: "Deployment", image: "ghcr.io/fluxcd/kustomize-controller:v1.6.1", replicas: 1, component: "kustomize-controller" },
+    { name: "helm-controller", kind: "Deployment", image: "ghcr.io/fluxcd/helm-controller:v1.3.0", replicas: 1, component: "helm-controller" },
+    { name: "notification-controller", kind: "Deployment", image: "ghcr.io/fluxcd/notification-controller:v1.6.0", replicas: 1, port: 9292, component: "notification-controller" },
+  ],
+}
+
 const monitoring = (prometheusReplicas: number, retention = "200Gi"): NamespaceSeed => ({
   name: "monitoring",
   team: "platform",
@@ -149,7 +161,7 @@ export const FLEET: ClusterSeed[] = [
     ageDays: 412,
     pools: [{ name: "system", count: 3, instanceType: "e2-standard-4", cpu: 4, memoryGi: 16 }],
     namespaces: [
-      kubeSystem(),
+      kubeSystem(), fluxSystem,
       {
         name: "argocd",
         team: "platform",
@@ -179,7 +191,7 @@ export const FLEET: ClusterSeed[] = [
       { name: "default-pool", count: 4, instanceType: "n2-standard-8", cpu: 8, memoryGi: 32 },
       { name: "highmem-pool", count: 2, instanceType: "n2-highmem-8", cpu: 8, memoryGi: 64 },
     ],
-    namespaces: [kubeSystem(), storefront(3, { host: "shop.acme.io" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, certManager],
+    namespaces: [kubeSystem(), fluxSystem, storefront(3, { host: "shop.acme.io" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, certManager],
   },
   {
     name: "prod-us-east-1",
@@ -189,7 +201,7 @@ export const FLEET: ClusterSeed[] = [
     pools: [{ name: "general", count: 5, instanceType: "m6i.2xlarge", cpu: 8, memoryGi: 32 }],
     notReadyNodes: 1,
     namespaces: [
-      kubeSystem("602401143452.dkr.ecr.us-east-1.amazonaws.com/eks/kube-proxy:v1.32.7-eksbuild.2"),
+      kubeSystem("602401143452.dkr.ecr.us-east-1.amazonaws.com/eks/kube-proxy:v1.32.7-eksbuild.2"), fluxSystem,
       storefront(3, { host: "us.shop.acme.io", pendingWeb: true }),
       payments(2, { host: "us.pay.acme.io" }),
       monitoring(2),
@@ -204,7 +216,7 @@ export const FLEET: ClusterSeed[] = [
     ageDays: 190,
     pools: [{ name: "default-pool", count: 3, instanceType: "e2-standard-8", cpu: 8, memoryGi: 32 }],
     namespaces: [
-      kubeSystem("registry.k8s.io/kube-proxy:v1.34.1"),
+      kubeSystem("registry.k8s.io/kube-proxy:v1.34.1"), fluxSystem,
       storefront(1, { host: "staging.shop.acme.io", tag: "2.15.0-rc.2" }),
       payments(1, { crashWorker: true, tag: "3.9.0-rc.1" }),
       search(1, { pendingVolume: true }),
@@ -219,7 +231,7 @@ export const FLEET: ClusterSeed[] = [
     version: "v1.34.0",
     ageDays: 12,
     pools: [{ name: "control-plane", count: 1, instanceType: "kind", cpu: 12, memoryGi: 24 }],
-    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.34.0"), payments(1, { badImage: true })],
+    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.34.0"), fluxSystem, payments(1, { badImage: true })],
   },
   {
     name: "edge-ap-south-1",
