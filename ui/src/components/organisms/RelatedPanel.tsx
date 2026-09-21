@@ -82,7 +82,7 @@ export function RelatedPanel({ obj }: { obj: ClusterObject }) {
               const href = t && paths.object({ cluster: obj.$cluster, group: t.group, version: t.version, resource: t.resource, namespace: obj.metadata.namespace, name: o.name })
               const body = (
                 <>
-                  <DynamicIcon name={iconForKind(o.kind)} />
+                  <DynamicIcon name={iconForKind(o.kind, parseApiVersion(o.apiVersion).group)} />
                   <span className="text-muted-foreground">{o.kind}</span>
                   <span className="font-mono text-xs">{o.name}</span>
                   {href && <ArrowUpRight className="size-3.5 text-muted-foreground" />}

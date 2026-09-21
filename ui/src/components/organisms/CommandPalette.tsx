@@ -68,7 +68,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
               value={`type ${t.kind} ${t.resource} ${t.group} ${(t.shortNames ?? []).join(" ")}`}
               onSelect={() => go(paths.list({ cluster: "*", group: t.group, version: t.version, resource: t.resource }))}
             >
-              <DynamicIcon name={iconForKind(t.kind)} /> {t.kind}
+              <DynamicIcon name={iconForKind(t.kind, t.group)} /> {t.kind}
               <CommandShortcut className="font-mono">{typeKey(t)}</CommandShortcut>
             </CommandItem>
           ))}

@@ -20,7 +20,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { displayStatus } from "@/lib/k8s"
+import { displayStatus, parseApiVersion } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { CellValue } from "./CellValue"
 import { objectYaml } from "./EditYamlDialog"
@@ -227,7 +227,7 @@ export function ResourceDetail({
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-start gap-4">
         <div className="flex size-11 items-center justify-center rounded-xl border bg-muted/50">
-          <DynamicIcon name={view?.spec.icon ?? iconForKind(obj.kind)} className="size-5" />
+          <DynamicIcon name={view?.spec.icon ?? iconForKind(obj.kind, parseApiVersion(obj.apiVersion).group)} className="size-5" />
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-xs text-muted-foreground">

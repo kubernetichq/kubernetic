@@ -13,6 +13,8 @@ type Story = StoryObj<typeof meta>
 export const PageView: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/argocd" } }
 /** Flux across the fleet: select a Kustomization to see what it applied. */
 export const PageViewFlux: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/flux" } }
+/** CloudNativePG across the fleet: select a Postgres cluster to see its instances and roles. */
+export const PageViewPostgres: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/cnpg" } }
 export const PageViewLoading: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/home", fakeBackend: { latency: Infinity } } }
 export const PageViewMissing: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/does-not-exist" } }
 export const ResourceList: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource", route: "/r/*/apps/v1/deployments" } }
@@ -23,4 +25,6 @@ export const ResourceDetailForbidden: Story = {
   parameters: { persona: "sam", routePath: "/r/:cluster/:group/:version/:resource/:namespace/:name", route: "/r/prod-eu-west-1/apps/v1/deployments/storefront/storefront-web" },
 }
 export const Create: Story = { render: () => <CreatePage />, parameters: { routePath: "/create/:form", route: "/create/team-namespace" } }
+/** The Postgres cluster template: a CloudNativePG Cluster and, optionally, its daily backup schedule. */
+export const CreatePostgresCluster: Story = { render: () => <CreatePage />, parameters: { routePath: "/create/:form", route: "/create/postgres-cluster" } }
 export const Explore: Story = { render: () => <ExplorePage />, parameters: { routePath: "/explore/:cluster", route: "/explore/prod-eu-west-1" } }

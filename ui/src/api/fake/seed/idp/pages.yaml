@@ -413,7 +413,7 @@ spec:
       colSpan: 8
       content: |
         ### team-payments
-        Owns `payments-api`, `payments-worker` and the `payments-db` Postgres cluster.
+        Owns `payments-api`, `payments-worker` and the `payments-db` Postgres cluster ([Postgres](/p/cnpg)).
         On-call: **#payments-oncall** · Runbooks: [payments/runbooks](https://github.com/acme/payments/tree/main/runbooks)
 
         Staging and dev are yours to change. Production is read-only here — ship through Argo CD.
@@ -955,3 +955,218 @@ spec:
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Type, path: spec.type }
         - { header: Status, path: $status, format: status }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: cnpg
+spec:
+  title: Postgres
+  description: Every Postgres cluster CloudNativePG runs across the fleet, with its instances, roles, databases, backups and poolers.
+  icon: database
+  navigation: { section: Infrastructure, order: 45 }
+  widgets:
+    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
+    - id: healthy
+      type: stat
+      title: Postgres clusters healthy
+      colSpan: 3
+      icon: database
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
+      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
+      where: [{ path: $status, op: eq, value: Cluster in healthy state }]
+    - id: archiving
+      type: stat
+      selectable: true
+      title: WAL archiving failing
+      description: Point-in-time recovery stops at the last archived WAL.
+      colSpan: 3
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
+      where: [{ path: "status.conditions[type=ContinuousArchiving].status", op: eq, value: "False" }]
+    - id: failed-backups
+      type: stat
+      selectable: true
+      title: Failed backups
+      colSpan: 3
+      icon: archive
+      intentWhenNonZero: critical
+      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: backups }
+      where: [{ path: status.phase, op: eq, value: failed }]
+    - id: pg-status
+      type: chart
+      title: Postgres clusters
+      description: Click a status to filter the clusters.
+      colSpan: 6
+      chart: stacked
+      selectable: true
+      groupBy: $status
+      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
+    - id: backup-phases
+      type: chart
+      title: Backups
+      description: Click a phase to filter the backups.
+      colSpan: 6
+      chart: stacked
+      selectable: true
+      groupBy: status.phase
+      intents: { completed: good, running: info, failed: critical }
+      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: backups }
+    - id: clusters
+      type: table
+      title: Postgres clusters
+      description: Select one to see its instances and roles below.
+      colSpan: 12
+      rowClick: select
+      search: true
+      create: true
+      pageSize: 8
+      actions: [scale, restart, add-role, edit, delete]
+      filterBy: [archiving, pg-status]
+      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Ready, template: "{{status.readyInstances ?? 0}}/{{spec.instances}}", align: right }
+        - { header: Primary, path: status.currentPrimary, format: mono }
+        - { header: Image, path: spec.imageName, format: mono }
+        - { header: Storage, path: spec.storage.size }
+        - { header: WAL archiving, path: "status.conditions[type=ContinuousArchiving].status", format: status }
+        - { header: Last backup, path: status.lastSuccessfulBackup, format: age }
+    - id: pg-detail
+      type: detail
+      title: Postgres cluster
+      colSpan: 4
+      source: "{{widgets.clusters.selectedRow}}"
+      emptyText: Select a Postgres cluster.
+      fields:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Status, path: $status, format: status }
+        - { header: Connect to, template: "{{metadata.name}}-rw.{{metadata.namespace}}.svc:5432", format: mono }
+        - { header: App credentials, template: "Secret {{metadata.name}}-app" }
+        - { header: Database, template: "{{spec.bootstrap.initdb.database ?? 'app'}} (owner {{spec.bootstrap.initdb.owner ?? 'app'}})" }
+        - { header: WAL archiving, path: "status.conditions[type=ContinuousArchiving].message" }
+        - { header: Backups to, path: spec.backup.barmanObjectStore.destinationPath, format: mono }
+        - { header: Recoverable since, path: status.firstRecoverabilityPoint, format: age }
+    - id: instances
+      type: table
+      title: Instances
+      description: One pod per Postgres instance. Delete one and the operator recreates it.
+      colSpan: 8
+      actions: [delete]
+      query:
+        cluster: "{{widgets.clusters.selectedRow.$cluster}}"
+        namespace: "{{widgets.clusters.selectedRow.metadata.namespace}}"
+        labelSelector: "cnpg.io/cluster={{widgets.clusters.selectedRow.metadata.name}}"
+        group: ""
+        version: v1
+        resource: pods
+      columns:
+        - { header: Instance, path: metadata.name, format: link, link: $detail }
+        - { header: Role, path: 'metadata.labels["cnpg.io/instanceRole"]', format: status, intents: { primary: info, replica: neutral } }
+        - { header: Status, path: $status, format: status }
+        - { header: Node, path: spec.nodeName, format: mono }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: roles
+      type: detail
+      title: Roles
+      description: Postgres users the operator manages for the selected cluster. Add one with the Add role action.
+      colSpan: 12
+      source: "{{widgets.clusters.selectedRow}}"
+      rows: spec.managed.roles
+      emptyText: Select a Postgres cluster.
+      fields:
+        - { header: Role, path: name, format: mono }
+        - { header: Ensure, path: ensure, format: status, intents: { present: good, absent: neutral } }
+        - { header: Login, template: "{{login ?? false}}", format: status, intents: { "true": info, "false": neutral } }
+        - { header: Member of, path: inRoles }
+        - { header: Connection limit, template: "{{connectionLimit ?? -1}}", align: right }
+        - { header: Password secret, path: passwordSecret.name, format: mono }
+        - { header: Comment, path: comment }
+    - id: databases
+      type: table
+      title: Databases
+      description: Declared as Database objects; the operator creates them in their cluster.
+      colSpan: 12
+      rowClick: details
+      create: true
+      search: true
+      pageSize: 6
+      actions: [edit, delete]
+      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: databases }
+      columns:
+        - { header: Database, path: spec.name, format: mono }
+        - { header: Postgres, path: spec.cluster.name, format: mono }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Owner, path: spec.owner, format: mono }
+        - { header: Applied, template: "{{status.applied ?? false}}", format: status, intents: { "true": good, "false": critical } }
+        - { header: Message, path: status.message }
+    - { id: backups-heading, type: markdown, colSpan: 12, content: "### Backups\nBase backups go to each cluster's bucket, with WALs archived continuously in between: together they allow point-in-time recovery." }
+    - id: backups
+      type: table
+      title: Backups
+      colSpan: 12
+      rowClick: details
+      create: true
+      search: true
+      pageSize: 8
+      actions: [delete]
+      filterBy: [failed-backups, backup-phases]
+      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: backups }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Postgres, path: spec.cluster.name, format: mono }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Phase, path: status.phase, format: status }
+        - { header: Started, path: status.startedAt, format: age }
+        - { header: Taken on, path: status.instanceID.podName, format: mono }
+        - { header: Error, path: status.error }
+    - id: schedules
+      type: table
+      title: Backup schedules
+      colSpan: 6
+      rowClick: details
+      create: true
+      pageSize: 5
+      actions: [suspend, resume]
+      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: scheduledbackups }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Schedule, path: spec.schedule, format: mono }
+        - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+        - { header: Last run, path: status.lastScheduleTime, format: age }
+    - id: poolers
+      type: table
+      title: Connection poolers
+      colSpan: 6
+      rowClick: details
+      create: true
+      pageSize: 5
+      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: poolers }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Type, path: spec.type }
+        - { header: Instances, template: "{{status.instances ?? 0}}/{{spec.instances}}", align: right }
+        - { header: Pool mode, path: spec.pgbouncer.poolMode }
+    - { id: templates-heading, type: markdown, colSpan: 12, content: "### Templates\nGolden paths for Postgres. Each renders CloudNativePG manifests you can review before they're applied." }
+    - id: templates
+      type: cards
+      colSpan: 12
+      query:
+        cluster: mgmt-eu-west
+        group: idp.kubernetic.io
+        version: v1alpha1
+        resource: resourceforms
+        where: [{ path: spec.category, op: eq, value: Databases }]
+      card:
+        title: spec.title
+        subtitle: spec.description
+        icon: spec.icon
+        link: "/create/{{metadata.name}}"

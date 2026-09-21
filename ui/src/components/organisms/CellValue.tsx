@@ -55,7 +55,9 @@ export function CellValue({ column, obj, type }: { column: Column; obj: ClusterO
     case "mono":
       return empty ? <span className="text-muted-foreground">—</span> : <span className="block max-w-[28rem] truncate font-mono text-xs" title={String(value)}>{String(value)}</span>
     default:
-      if (empty) return <span className="text-muted-foreground">—</span>
+      if (empty || (Array.isArray(value) && !value.length)) return <span className="text-muted-foreground">—</span>
+      // A list of plain values reads as a list: `pg_read_all_data, pg_monitor`.
+      if (Array.isArray(value) && value.every((v) => v === null || typeof v !== "object")) return <span className="line-clamp-2">{value.join(", ")}</span>
       if (typeof value === "object") return <span className="font-mono text-xs">{JSON.stringify(value)}</span>
       return <span className="line-clamp-2" title={String(value)}>{String(value)}</span>
   }

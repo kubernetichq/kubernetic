@@ -197,6 +197,12 @@ export interface DetailWidget extends WidgetBase {
   /** A templated object; usually bound to another table's `selectedRow`. */
   source: string
   fields: Column[]
+  /**
+   * Path in `source` to a list, e.g. `spec.managed.roles`: shows one row per
+   * item with `fields` as columns, for things an object lists rather than
+   * separate objects.
+   */
+  rows?: string
   emptyText?: string
 }
 

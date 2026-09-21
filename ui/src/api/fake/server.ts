@@ -11,6 +11,8 @@ import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { validateTheme } from "@/lib/theme"
 import { fakeLogs } from "./logs"
 import {
+  isPodReady,
+  makeDeploymentChain,
   makeEvent,
   makePod,
   makePvc,
@@ -24,6 +26,7 @@ import {
 } from "./objects"
 import { ago, rng, uid, type Rng } from "./rand"
 import { BUILTIN_TYPES } from "./registry"
+import { clusterServices, clusterStatus, instanceTemplate, instanceVolumes, isCnpg } from "./seed/cnpg"
 import { FLEET } from "./seed/fleet"
 import { generateFleet } from "./seed/generate"
 import { PERSONAS } from "./seed/users"
@@ -218,6 +221,11 @@ function refreshStatuses(cluster: string) {
     workloadStatus(w, podsOfWorkload(cluster, w))
     if (w.kind === "Deployment") for (const rs of ownedBy(cluster, "ReplicaSet", w)) workloadStatus(rs, ownedBy(cluster, "Pod", rs))
   }
+  for (const c of all(cluster, "Cluster").filter(isCnpg)) {
+    const before = JSON.stringify(c.status)
+    c.status = clusterStatus(c, ownedBy(cluster, "Pod", c))
+    if (JSON.stringify(c.status) !== before) bump(c)
+  }
 }
 
 function startPod(cluster: string, owner: K8sObject, template: K8sObject["spec"], name: string, finalState: PodState) {
@@ -340,7 +348,196 @@ function reconcileFlux(cluster: string, obj: K8sObject) {
   })
 }
 
+// ------------------------------------------------------------------ CloudNativePG
+
+function liveOf(cluster: string, obj: K8sObject): K8sObject | undefined {
+  return all(cluster, obj.kind, obj.metadata.namespace).find((o) => o.metadata.uid === obj.metadata.uid)
+}
+
+function pgCluster(cluster: string, ns: string | undefined, name: string): K8sObject | undefined {
+  return all(cluster, "Cluster", ns).find((o) => isCnpg(o) && o.metadata.name === name)
+}
+
+const instanceNumber = (pod: K8sObject) => Number(pod.metadata.name.split("-").pop())
+
+/**
+ * The operator's loop, roughly: the primary first, then one replica at a time
+ * (instance names are never reused), scale-down removes the newest replicas
+ * and their volumes, and `kubectl.kubernetes.io/restartedAt` on the Cluster
+ * restarts the instances replicas first. Deleted instances come back.
+ */
+function reconcileCnpgCluster(cluster: string, c: K8sObject) {
+  const ctx = ctxFor(cluster)
+  const ns = c.metadata.namespace!
+  if (!all(cluster, "Service", ns).some((s) => s.metadata.name === `${c.metadata.name}-rw`)) {
+    for (const o of clusterServices(ctx, c, 0)) put(cluster, o)
+  }
+  c.status ??= {}
+  const pods = ownedBy(cluster, "Pod", c).sort((a, b) => instanceNumber(a) - instanceNumber(b))
+  const want = Math.max(1, Number(c.spec.instances ?? 1))
+
+  // Scale down: newest replicas first, with their volumes.
+  const replicas = pods.filter((p) => p.metadata.labels?.["cnpg.io/instanceRole"] !== "primary")
+  const excess = Math.max(0, pods.length - want)
+  for (const p of excess ? replicas.slice(-excess) : []) {
+    drop(cluster, p)
+    for (const v of ownedBy(cluster, "PersistentVolumeClaim", c).filter((x) => x.metadata.labels?.["cnpg.io/instanceName"] === p.metadata.name)) drop(cluster, v)
+    put(cluster, makeEvent(ctx, c, "Normal", "ScaleDown", `Scaling down: removing instance ${p.metadata.name}`, { ageMs: 0, source: "cloudnative-pg" }))
+  }
+
+  // Rolling restart: replicas first, the primary last, one at a time.
+  const restartedAt = c.metadata.annotations?.["kubectl.kubernetes.io/restartedAt"]
+  const live = ownedBy(cluster, "Pod", c)
+  if (restartedAt) {
+    const stale = live.filter((p) => p.metadata.annotations?.["cnpg.io/restartedAt"] !== restartedAt)
+    const next = stale.find((p) => p.metadata.labels?.["cnpg.io/instanceRole"] !== "primary") ?? stale[0]
+    const restarting = !!next && live.every(isPodReady)
+    if (restarting) {
+      drop(cluster, next)
+      startPod(cluster, c, { metadata: { labels: next.metadata.labels }, spec: next.spec }, next.metadata.name, "Running")
+      const created = all(cluster, "Pod", ns).find((p) => p.metadata.name === next.metadata.name)
+      if (created) created.metadata.annotations = { "cnpg.io/restartedAt": restartedAt }
+      put(cluster, makeEvent(ctx, c, "Normal", "RestartInstance", `Restarting instance ${next.metadata.name}`, { ageMs: 0, source: "cloudnative-pg" }))
+    }
+    if (stale.length > (restarting ? 1 : 0)) schedule(2500, () => (liveOf(cluster, c) ? reconcileCnpgCluster(cluster, liveOf(cluster, c)!) : undefined))
+  }
+
+  // Scale up / recreate: one instance at a time, once the others are ready.
+  const current = ownedBy(cluster, "Pod", c)
+  const hasPrimary = current.some((p) => p.metadata.labels?.["cnpg.io/instanceRole"] === "primary")
+  if (current.length < want && current.every(isPodReady)) {
+    const serial = Math.max(Number(c.status.latestGeneratedNode ?? 0), ...current.map(instanceNumber)) + 1
+    // A lost instance comes back under its own name, with its volume.
+    const lost = (c.status.instanceNames as string[] | undefined)?.find((n) => !current.some((p) => p.metadata.name === n))
+    const n = lost ? Number(lost.split("-").pop()) : serial
+    const role = hasPrimary ? "replica" : "primary"
+    if (!all(cluster, "PersistentVolumeClaim", ns).some((v) => v.metadata.name === `${c.metadata.name}-${n}`)) {
+      for (const v of instanceVolumes(ctx, c, n, 0, true)) put(cluster, v)
+    }
+    startPod(cluster, c, instanceTemplate(c, n, role), `${c.metadata.name}-${n}`, "Running")
+    const created = all(cluster, "Pod", ns).find((p) => p.metadata.name === `${c.metadata.name}-${n}`)
+    if (created && restartedAt) created.metadata.annotations = { "cnpg.io/restartedAt": restartedAt }
+    if (!lost) c.status.latestGeneratedNode = n
+    put(cluster, makeEvent(ctx, c, "Normal", role === "primary" ? "CreatingPrimary" : "CreatingInstance", role === "primary" ? `Primary instance ${c.metadata.name}-${n} (initdb)` : `Creating instance ${c.metadata.name}-${n}`, { ageMs: 0, source: "cloudnative-pg" }))
+  }
+  if (ownedBy(cluster, "Pod", c).length < want) schedule(3000, () => (liveOf(cluster, c) ? reconcileCnpgCluster(cluster, liveOf(cluster, c)!) : undefined))
+
+  // Managed roles need their password secret.
+  const roles = (c.spec.managed?.roles ?? []) as { name: string; ensure?: string; passwordSecret?: { name: string } }[]
+  if (roles.length) {
+    const secrets = new Set(all(cluster, "Secret", ns).map((s) => s.metadata.name))
+    const byStatus: Record<string, string[]> = { reconciled: [], "not-managed": [c.spec.bootstrap?.initdb?.owner ?? "app"], reserved: ["postgres", "streaming_replica"] }
+    const cannotReconcile: Record<string, string[]> = {}
+    for (const r of roles) {
+      if (r.ensure !== "absent" && r.passwordSecret && !secrets.has(r.passwordSecret.name)) {
+        ;(byStatus["pending-reconciliation"] ??= []).push(r.name)
+        cannotReconcile[r.name] = [`secret "${r.passwordSecret.name}" not found`]
+      } else byStatus.reconciled.push(r.name)
+    }
+    c.status.managedRolesStatus = { byStatus, ...(Object.keys(cannotReconcile).length ? { cannotReconcile } : {}) }
+  } else delete c.status.managedRolesStatus
+  refreshStatuses(cluster)
+}
+
+/** An on-demand or scheduled backup runs on a standby and finishes a few seconds later, unless archiving is broken. */
+function runCnpgBackup(cluster: string, b: K8sObject) {
+  const ctx = ctxFor(cluster)
+  const c = pgCluster(cluster, b.metadata.namespace, b.spec?.cluster?.name ?? "")
+  b.metadata.labels = { ...b.metadata.labels, "cnpg.io/cluster": b.spec?.cluster?.name ?? "" }
+  const now = new Date().toISOString()
+  const fail = (error: string) => {
+    b.status = { phase: "failed", error, startedAt: now, stoppedAt: now, method: b.spec?.method ?? "barmanObjectStore" }
+    put(cluster, makeEvent(ctx, b, "Warning", "BackupFailed", error, { ageMs: 0, source: "cloudnative-pg" }))
+  }
+  if (!c) return fail(`Unknown cluster ${b.spec?.cluster?.name}, will retry in 30 seconds`)
+  if (!c.spec.backup) return fail("cannot proceed with the backup as the cluster has no backup section")
+  const pods = ownedBy(cluster, "Pod", c).filter(isPodReady)
+  const standby = pods.find((p) => p.metadata.labels?.["cnpg.io/instanceRole"] === "replica") ?? pods[0]
+  b.status = { phase: "started", method: "barmanObjectStore", online: true, startedAt: now, serverName: c.metadata.name, destinationPath: c.spec.backup.barmanObjectStore?.destinationPath, instanceID: { podName: standby?.metadata.name } }
+  schedule(1500, () => {
+    const live = liveOf(cluster, b)
+    if (!live) return
+    live.status = { ...live.status, phase: "running", backupId: now.replace(/[-:]/g, "").slice(0, 15), beginWal: `000000010000000${ctx.r.int(1, 9)}000000${ctx.r.int(10, 99)}` }
+    bump(live)
+  })
+  schedule(5000, () => {
+    const live = liveOf(cluster, b)
+    const lc = pgCluster(cluster, b.metadata.namespace, b.spec.cluster.name)
+    if (!live || !lc) return
+    const archiving = lc.status?.conditions?.find((x: { type: string }) => x.type === "ContinuousArchiving")
+    const stopped = new Date().toISOString()
+    if (archiving?.status === "False") {
+      live.status = { ...live.status, phase: "failed", stoppedAt: stopped, error: archiving.message.replace("unexpected failure invoking barman-cloud-wal-archive", "can't execute barman-cloud-backup") }
+      lc.status.lastFailedBackup = stopped
+    } else {
+      live.status = { ...live.status, phase: "completed", stoppedAt: stopped, endWal: `000000010000000${ctx.r.int(1, 9)}000000${ctx.r.int(10, 99)}` }
+      lc.status.lastSuccessfulBackup = stopped
+    }
+    bump(live)
+    bump(lc)
+  })
+}
+
+/** A Database is applied once its cluster runs and its owner role exists. */
+function applyCnpgDatabase(cluster: string, d: K8sObject) {
+  d.status = { applied: false, message: "Waiting for the cluster to be ready" }
+  schedule(1500, () => {
+    const live = liveOf(cluster, d)
+    if (!live) return
+    const c = pgCluster(cluster, d.metadata.namespace, live.spec?.cluster?.name ?? "")
+    const owner = live.spec?.owner
+    const roles = new Set<string>([c?.spec.bootstrap?.initdb?.owner ?? "app", "postgres", ...(c?.spec.managed?.roles ?? []).filter((r: { ensure?: string }) => r.ensure !== "absent").map((r: { name: string }) => r.name)])
+    live.status = !c
+      ? { applied: false, message: `cluster "${live.spec?.cluster?.name}" not found`, observedGeneration: live.metadata.generation }
+      : owner && !roles.has(owner)
+        ? { applied: false, message: `while creating database "${live.spec.name}": ERROR: role "${owner}" does not exist (SQLSTATE 42704)`, observedGeneration: live.metadata.generation }
+        : { applied: true, observedGeneration: live.metadata.generation }
+    bump(live)
+  })
+}
+
+function onCreateCnpg(cluster: string, obj: K8sObject) {
+  switch (obj.kind) {
+    case "Cluster":
+      obj.status = { phase: "Setting up primary", instances: 0, readyInstances: 0, latestGeneratedNode: 0, conditions: [] }
+      return reconcileCnpgCluster(cluster, obj)
+    case "Backup":
+      return runCnpgBackup(cluster, obj)
+    case "Database":
+      return applyCnpgDatabase(cluster, obj)
+    case "ScheduledBackup": {
+      const next = new Date()
+      next.setUTCHours(2, 0, 0, 0)
+      if (next.getTime() < Date.now()) next.setUTCDate(next.getUTCDate() + 1)
+      obj.status = { lastCheckTime: new Date().toISOString(), nextScheduleTime: next.toISOString() }
+      if (obj.spec?.immediate) {
+        const now = new Date()
+        const b: K8sObject = {
+          apiVersion: obj.apiVersion,
+          kind: "Backup",
+          metadata: { name: `${obj.metadata.name}-${now.toISOString().replace(/[-:T]/g, "").slice(0, 14)}`, namespace: obj.metadata.namespace, uid: uid(getDb().r), resourceVersion: "1", creationTimestamp: now.toISOString(), labels: { "cnpg.io/scheduled-backup": obj.metadata.name }, ownerReferences: [{ apiVersion: obj.apiVersion, kind: obj.kind, name: obj.metadata.name, uid: obj.metadata.uid!, controller: true }] },
+          spec: { cluster: obj.spec.cluster, method: obj.spec.method ?? "barmanObjectStore", target: obj.spec.target, online: true },
+        }
+        put(cluster, b)
+        runCnpgBackup(cluster, b)
+        obj.status.lastScheduleTime = now.toISOString()
+      }
+      return
+    }
+    case "Pooler": {
+      const c = pgCluster(cluster, obj.metadata.namespace, obj.spec?.cluster?.name ?? "")
+      const replicas = Number(obj.spec?.instances ?? 1)
+      obj.status = { instances: replicas }
+      if (!c) return
+      const name = obj.metadata.name
+      for (const o of makeDeploymentChain(ctxFor(cluster), obj, { name, image: "ghcr.io/cloudnative-pg/pgbouncer:1.24.1", replicas, port: 5432, labels: { "cnpg.io/poolerName": name, "cnpg.io/podRole": "pooler" }, ageMs: 0 })) put(cluster, o)
+      return
+    }
+  }
+}
+
 function reconcile(cluster: string, obj: K8sObject) {
+  if (obj.kind === "Cluster" && isCnpg(obj)) return reconcileCnpgCluster(cluster, obj)
   switch (obj.kind) {
     case "Deployment":
       return reconcileDeployment(cluster, obj)
@@ -353,6 +550,7 @@ function reconcile(cluster: string, obj: K8sObject) {
 }
 
 function onCreate(cluster: string, obj: K8sObject) {
+  if (isCnpg(obj)) return onCreateCnpg(cluster, obj)
   const ctx = ctxFor(cluster)
   switch (obj.kind) {
     case "Namespace":
@@ -398,6 +596,10 @@ function cascadeDelete(cluster: string, obj: K8sObject) {
     } else if (owner?.kind === "StatefulSet") {
       const sts = all(cluster, "StatefulSet", obj.metadata.namespace).find((s) => s.metadata.uid === owner.uid)
       if (sts) reconcileStatefulSet(cluster, sts)
+    } else if (owner?.kind === "Cluster") {
+      // CloudNativePG recreates a lost instance under the same name.
+      const pg = all(cluster, "Cluster", obj.metadata.namespace).find((c) => c.metadata.uid === owner.uid)
+      if (pg) reconcileCnpgCluster(cluster, pg)
     }
   }
 }
@@ -425,9 +627,44 @@ function validate(t: ResourceType, obj: K8sObject) {
       throw new ApiError(422, "Invalid", `${t.kind} "${name}" is invalid: spec.template.spec.containers: Required value`)
     }
   }
+  if (isCnpg(obj)) validateCnpg(obj)
   if (t.group === IDP_GROUP && obj.kind === "Theme") {
     const errs = validateTheme(obj.spec)
     if (errs.length) throw new ApiError(422, "Invalid", `Theme "${name}" is invalid: ${errs.join(", ")}`)
+  }
+}
+
+/** What CloudNativePG's admission webhook and CRD schema reject. */
+function validateCnpg(obj: K8sObject) {
+  const name = obj.metadata.name
+  const invalid = (field: string, msg: string) => {
+    throw new ApiError(422, "Invalid", `${obj.kind}.postgresql.cnpg.io "${name}" is invalid: ${field}: ${msg}`)
+  }
+  switch (obj.kind) {
+    case "Cluster": {
+      const n = obj.spec?.instances
+      if (!Number.isInteger(n) || n < 1) invalid("spec.instances", `Invalid value: ${JSON.stringify(n)}: spec.instances in body should be greater than or equal to 1`)
+      if (!obj.spec?.storage?.size) invalid("spec.storage.size", "Required value: Size not configured. Please add it, or a storage class")
+      if (!/^\d+(Mi|Gi|Ti)$/.test(obj.spec.storage.size)) invalid("spec.storage.size", `Invalid value: "${obj.spec.storage.size}": quantities must match the regular expression '^([+-]?[0-9.]+)([eEinumkKMGTP]*[-+]?[0-9]*)$'`)
+      if (name.length > 50) invalid("metadata.name", `Invalid value: "${name}": the maximum length of a cluster name is 50 characters`)
+      const roles: string[] = (obj.spec.managed?.roles ?? []).map((r: { name: string }) => r.name)
+      const dup = roles.find((r, i) => roles.indexOf(r) !== i)
+      if (dup) invalid("spec.managed.roles", `Duplicate value: "${dup}": role names must be unique`)
+      const reserved = roles.find((r) => ["postgres", "streaming_replica"].includes(r))
+      if (reserved) invalid("spec.managed.roles", `Invalid value: "${reserved}": this role is reserved for the operator`)
+      return
+    }
+    case "Backup":
+    case "ScheduledBackup":
+    case "Pooler":
+    case "Database":
+      if (!obj.spec?.cluster?.name) invalid("spec.cluster.name", "Required value")
+      if (obj.kind === "Database" && !obj.spec?.name) invalid("spec.name", "Required value")
+      if (obj.kind === "Database" && !obj.spec?.owner) invalid("spec.owner", "Required value")
+      if (obj.kind === "ScheduledBackup" && (obj.spec?.schedule ?? "").trim().split(/\s+/).length !== 6) {
+        invalid("spec.schedule", `Invalid value: "${obj.spec?.schedule}": the schedule has six fields, seconds first (e.g. "0 0 2 * * *")`)
+      }
+      return
   }
 }
 
@@ -488,7 +725,7 @@ async function respond<T>(fn: () => T): Promise<T> {
 }
 
 function registeredClusters(): string[] {
-  return all(HUB_CLUSTER, "Cluster").map((c) => c.metadata.name)
+  return all(HUB_CLUSTER, "Cluster").filter((c) => parseApiVersion(c.apiVersion).group === IDP_GROUP).map((c) => c.metadata.name)
 }
 
 function findObject(ref: ObjectRef): { t: ResourceType; obj: K8sObject } {

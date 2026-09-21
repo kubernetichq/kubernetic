@@ -73,6 +73,13 @@ const fluxSystem: NamespaceSeed = {
   ],
 }
 
+/** CloudNativePG's operator; the Postgres clusters themselves live with their teams (see `cnpg.ts`). */
+const cnpgSystem: NamespaceSeed = {
+  name: "cnpg-system",
+  team: "platform",
+  workloads: [{ name: "cnpg-controller-manager", kind: "Deployment", image: "ghcr.io/cloudnative-pg/cloudnative-pg:1.27.1", replicas: 1, port: 9443, component: "manager", cpu: "100m", memory: "200Mi" }],
+}
+
 const monitoring = (prometheusReplicas: number, retention = "200Gi"): NamespaceSeed => ({
   name: "monitoring",
   team: "platform",
@@ -127,7 +134,6 @@ const payments = (scale: number, opts: { host?: string; crashWorker?: boolean; b
       component: "worker",
       ...(opts.crashWorker ? { fault: "CrashLoopBackOff" as const, faultCount: scale } : {}),
     },
-    { name: "payments-db", kind: "StatefulSet", image: "postgres:17.6", replicas: scale > 1 ? 3 : 1, port: 5432, storage: scale > 1 ? "100Gi" : "20Gi", component: "database", cpu: "1", memory: "2Gi" },
   ],
 })
 
@@ -191,7 +197,7 @@ export const FLEET: ClusterSeed[] = [
       { name: "default-pool", count: 4, instanceType: "n2-standard-8", cpu: 8, memoryGi: 32 },
       { name: "highmem-pool", count: 2, instanceType: "n2-highmem-8", cpu: 8, memoryGi: 64 },
     ],
-    namespaces: [kubeSystem(), fluxSystem, storefront(3, { host: "shop.acme.io" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, certManager],
+    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, storefront(3, { host: "shop.acme.io" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, certManager],
   },
   {
     name: "prod-us-east-1",
@@ -201,7 +207,7 @@ export const FLEET: ClusterSeed[] = [
     pools: [{ name: "general", count: 5, instanceType: "m6i.2xlarge", cpu: 8, memoryGi: 32 }],
     notReadyNodes: 1,
     namespaces: [
-      kubeSystem("602401143452.dkr.ecr.us-east-1.amazonaws.com/eks/kube-proxy:v1.32.7-eksbuild.2"), fluxSystem,
+      kubeSystem("602401143452.dkr.ecr.us-east-1.amazonaws.com/eks/kube-proxy:v1.32.7-eksbuild.2"), fluxSystem, cnpgSystem,
       storefront(3, { host: "us.shop.acme.io", pendingWeb: true }),
       payments(2, { host: "us.pay.acme.io" }),
       monitoring(2),
@@ -216,7 +222,7 @@ export const FLEET: ClusterSeed[] = [
     ageDays: 190,
     pools: [{ name: "default-pool", count: 3, instanceType: "e2-standard-8", cpu: 8, memoryGi: 32 }],
     namespaces: [
-      kubeSystem("registry.k8s.io/kube-proxy:v1.34.1"), fluxSystem,
+      kubeSystem("registry.k8s.io/kube-proxy:v1.34.1"), fluxSystem, cnpgSystem,
       storefront(1, { host: "staging.shop.acme.io", tag: "2.15.0-rc.2" }),
       payments(1, { crashWorker: true, tag: "3.9.0-rc.1" }),
       search(1, { pendingVolume: true }),
@@ -231,7 +237,7 @@ export const FLEET: ClusterSeed[] = [
     version: "v1.34.0",
     ageDays: 12,
     pools: [{ name: "control-plane", count: 1, instanceType: "kind", cpu: 12, memoryGi: 24 }],
-    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.34.0"), fluxSystem, payments(1, { badImage: true })],
+    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.34.0"), fluxSystem, cnpgSystem, payments(1, { badImage: true })],
   },
   {
     name: "edge-ap-south-1",

@@ -3,7 +3,7 @@ import {
   Folder, GitBranch, GitCompare, GitPullRequest, Globe, HardDrive, HeartCrack, Hourglass, KeyRound, Layers,
   LayoutDashboard, Network, Palette, Pause, Play, Puzzle, RefreshCw, RotateCcw, Scaling, Search, Server, ServerCrash,
   Settings, Shield, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, TriangleAlert, Waypoints, Bell, Package, Send, Webhook, Workflow,
-  type LucideIcon,
+  Archive, UserRound, type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -18,7 +18,7 @@ export const ICONS: Record<string, LucideIcon> = {
   scaling: Scaling, search: Search, server: Server, "server-crash": ServerCrash, settings: Settings, shield: Shield,
   "shield-alert": ShieldAlert, "shield-check": ShieldCheck, "shopping-cart": ShoppingCart, sparkles: Sparkles,
   "triangle-alert": TriangleAlert, waypoints: Waypoints, bell: Bell, package: Package, send: Send, webhook: Webhook,
-  workflow: Workflow,
+  workflow: Workflow, archive: Archive, user: UserRound,
   // Cluster providers
   gke: Cloud, eks: Cloud, aks: Cloud, kind: Container, k3s: Cpu,
 }
@@ -34,10 +34,16 @@ const KIND_ICONS: Record<string, string> = {
   ResourceView: "layers", ResourceForm: "sparkles", AccessPolicy: "shield", CustomResourceDefinition: "puzzle",
   EndpointSlice: "network", Kustomization: "workflow", GitRepository: "git-branch", OCIRepository: "container",
   HelmRepository: "package", HelmChart: "package", HelmRelease: "package", Provider: "send", Alert: "bell", Receiver: "webhook",
+  Backup: "archive", ScheduledBackup: "clock", Database: "database", Pooler: "waypoints",
 }
 
-export function iconForKind(kind: string | undefined): string {
-  return (kind && KIND_ICONS[kind]) || "puzzle"
+/** Kinds whose name another group also uses, keyed `<group>/<Kind>`. */
+const GROUP_KIND_ICONS: Record<string, string> = {
+  "postgresql.cnpg.io/Cluster": "database",
+}
+
+export function iconForKind(kind: string | undefined, group?: string): string {
+  return (kind && ((group !== undefined && GROUP_KIND_ICONS[`${group}/${kind}`]) || KIND_ICONS[kind])) || "puzzle"
 }
 
 export function DynamicIcon({ name, className }: { name: string | undefined; className?: string }) {

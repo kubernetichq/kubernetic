@@ -545,3 +545,303 @@ spec:
         metadata:
           annotations:
             reconcile.fluxcd.io/requestedAt: "{{now}}"
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: cnpg-clusters
+spec:
+  target: { group: postgresql.cnpg.io, resource: clusters }
+  icon: database
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Ready, template: "{{status.readyInstances ?? 0}}/{{spec.instances}}", align: right }
+    - { header: Primary, path: status.currentPrimary, format: mono }
+    - { header: Image, path: spec.imageName, format: mono }
+    - { header: Storage, path: spec.storage.size }
+    - { header: Last backup, path: status.lastSuccessfulBackup, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Instances, template: "{{status.readyInstances ?? 0}} ready / {{spec.instances}} desired" }
+    - { header: Primary, path: status.currentPrimary, format: mono }
+    - { header: Image, path: spec.imageName, format: mono }
+    - { header: Storage, template: "{{spec.storage.size}} data · {{spec.walStorage.size ?? 'no separate'}} WAL" }
+    - { header: Read-write service, template: "{{metadata.name}}-rw.{{metadata.namespace}}.svc:5432", format: mono }
+    - { header: App credentials, template: "Secret {{metadata.name}}-app ({{spec.bootstrap.initdb.owner ?? 'app'}} on {{spec.bootstrap.initdb.database ?? 'app'}})" }
+    - { header: WAL archiving, path: "status.conditions[type=ContinuousArchiving].reason", format: status, intents: { ContinuousArchivingSuccess: good } }
+    - { header: Backups to, path: spec.backup.barmanObjectStore.destinationPath, format: mono }
+    - { header: Retention, path: spec.backup.retentionPolicy }
+    - { header: Last backup, path: status.lastSuccessfulBackup, format: age }
+    - { header: Recoverable since, path: status.firstRecoverabilityPoint, format: age }
+  tabs:
+    - id: instances
+      label: Instances
+      widgets:
+        - id: instances
+          type: table
+          colSpan: 12
+          description: One pod per Postgres instance. Delete one and the operator recreates it under the same name, with its volume.
+          actions: [delete]
+          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "cnpg.io/cluster={{object.metadata.name}}", group: "", version: v1, resource: pods }
+          columns:
+            - { header: Instance, path: metadata.name, format: link, link: $detail }
+            - { header: Role, path: 'metadata.labels["cnpg.io/instanceRole"]', format: status, intents: { primary: info, replica: neutral } }
+            - { header: Status, path: $status, format: status }
+            - { header: Node, path: spec.nodeName, format: mono }
+            - { header: Restarts, template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
+            - { header: Age, path: metadata.creationTimestamp, format: age }
+        - id: volumes
+          type: table
+          colSpan: 12
+          title: Volumes
+          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "cnpg.io/cluster={{object.metadata.name}}", group: "", version: v1, resource: persistentvolumeclaims }
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Instance, path: 'metadata.labels["cnpg.io/instanceName"]', format: mono }
+            - { header: Holds, path: 'metadata.labels["cnpg.io/pvcRole"]' }
+            - { header: Status, path: $status, format: status }
+            - { header: Size, path: spec.resources.requests.storage }
+    - id: roles
+      label: Roles
+      widgets:
+        - id: roles
+          type: detail
+          colSpan: 12
+          title: Managed roles
+          description: Postgres users the operator keeps in step with the spec. Passwords come from the Secret each role names, synced from Secret Manager. Add one with the Add role action.
+          source: "{{object}}"
+          rows: spec.managed.roles
+          fields:
+            - { header: Role, path: name, format: mono }
+            - { header: Ensure, path: ensure, format: status, intents: { present: good, absent: neutral } }
+            - { header: Login, template: "{{login ?? false}}", format: status, intents: { "true": info, "false": neutral } }
+            - { header: Member of, path: inRoles }
+            - { header: Connection limit, template: "{{connectionLimit ?? -1}}", align: right }
+            - { header: Password secret, path: passwordSecret.name, format: mono }
+            - { header: Comment, path: comment }
+        - id: roles-status
+          type: detail
+          colSpan: 12
+          title: Reconciliation
+          source: "{{object}}"
+          fields:
+            - { header: Reconciled, path: status.managedRolesStatus.byStatus.reconciled }
+            - { header: Pending, path: 'status.managedRolesStatus.byStatus["pending-reconciliation"]' }
+            - { header: Errors, path: status.managedRolesStatus.cannotReconcile }
+            - { header: Not managed, path: 'status.managedRolesStatus.byStatus["not-managed"]' }
+    - id: backups
+      label: Backups
+      widgets:
+        - id: backups
+          type: table
+          colSpan: 12
+          title: Backups
+          create: true
+          pageSize: 8
+          actions: [delete]
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: postgresql.cnpg.io
+            version: v1
+            resource: backups
+            where: [{ path: spec.cluster.name, op: eq, value: "{{object.metadata.name}}" }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Phase, path: status.phase, format: status }
+            - { header: Started, path: status.startedAt, format: age }
+            - { header: Taken on, path: status.instanceID.podName, format: mono }
+            - { header: Error, path: status.error }
+        - id: scheduled
+          type: table
+          colSpan: 12
+          title: Schedules
+          create: true
+          actions: [suspend, resume, delete]
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: postgresql.cnpg.io
+            version: v1
+            resource: scheduledbackups
+            where: [{ path: spec.cluster.name, op: eq, value: "{{object.metadata.name}}" }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Schedule, path: spec.schedule, format: mono }
+            - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+            - { header: Last run, path: status.lastScheduleTime, format: age }
+    - id: databases
+      label: Databases
+      widgets:
+        - id: databases
+          type: table
+          colSpan: 12
+          create: true
+          actions: [edit, delete]
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: postgresql.cnpg.io
+            version: v1
+            resource: databases
+            where: [{ path: spec.cluster.name, op: eq, value: "{{object.metadata.name}}" }]
+          columns:
+            - { header: Database, path: spec.name, format: mono }
+            - { header: Owner, path: spec.owner, format: mono }
+            - { header: Applied, template: "{{status.applied ?? false}}", format: status, intents: { "true": good, "false": critical } }
+            - { header: Message, path: status.message }
+            - { header: Object, path: metadata.name, format: link, link: $detail }
+  actions:
+    - name: scale
+      label: Scale
+      icon: scaling
+      inputs:
+        - { name: instances, label: Instances, type: number, min: 1, max: 9, required: true, default: "{{spec.instances}}", help: "One primary; the rest are streaming replicas. Scaling down removes the newest replicas and their volumes." }
+      patch:
+        spec:
+          instances: "{{inputs.instances}}"
+    - name: restart
+      label: Restart
+      icon: rotate-ccw
+      confirm: "Restart {{metadata.name}} in {{$cluster}}? Replicas restart one at a time, then the primary."
+      patch:
+        metadata:
+          annotations:
+            kubectl.kubernetes.io/restartedAt: "{{now}}"
+    - name: add-role
+      label: Add role
+      icon: user
+      inputs:
+        - { name: name, label: Role name, type: text, required: true, pattern: "^[a-z_][a-z0-9_]{0,62}$", patternMessage: "Lowercase letters, digits and underscores." }
+        - { name: login, label: Can log in, type: boolean, default: true }
+        - { name: inRole, label: Member of, type: select, options: [pg_read_all_data, pg_write_all_data, pg_monitor, pg_read_all_stats], default: pg_read_all_data }
+        - { name: connectionLimit, label: Connection limit, type: number, min: -1, max: 1000, default: 20, help: "-1 for no limit." }
+        - { name: comment, label: Comment, type: text }
+      patch:
+        spec:
+          managed:
+            roles:
+              - "{{...spec.managed.roles}}"
+              - name: "{{inputs.name}}"
+                ensure: present
+                login: "{{inputs.login}}"
+                inRoles: ["{{inputs.inRole}}"]
+                connectionLimit: "{{inputs.connectionLimit}}"
+                comment: "{{inputs.comment ?? ''}}"
+                passwordSecret: { name: "{{metadata.name}}-{{inputs.name}}" }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: cnpg-backups
+spec:
+  target: { group: postgresql.cnpg.io, resource: backups }
+  icon: archive
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Postgres, path: spec.cluster.name, format: mono }
+    - { header: Phase, path: status.phase, format: status }
+    - { header: Method, path: spec.method }
+    - { header: Started, path: status.startedAt, format: age }
+    - { header: Error, path: status.error }
+  summary:
+    - { header: Phase, path: status.phase, format: status }
+    - { header: Error, path: status.error }
+    - { header: Postgres cluster, path: spec.cluster.name, format: mono }
+    - { header: Method, path: spec.method }
+    - { header: Taken on, path: status.instanceID.podName, format: mono }
+    - { header: Started, path: status.startedAt, format: age }
+    - { header: Stopped, path: status.stoppedAt, format: age }
+    - { header: Backup ID, path: status.backupId, format: mono }
+    - { header: WAL, template: "{{status.beginWal ?? '?'}} → {{status.endWal ?? '…'}}", format: mono }
+    - { header: Destination, path: status.destinationPath, format: mono }
+    - { header: Scheduled by, path: 'metadata.labels["cnpg.io/scheduled-backup"]' }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: cnpg-scheduledbackups
+spec:
+  target: { group: postgresql.cnpg.io, resource: scheduledbackups }
+  icon: clock
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Postgres, path: spec.cluster.name, format: mono }
+    - { header: Schedule, path: spec.schedule, format: mono }
+    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+    - { header: Last run, path: status.lastScheduleTime, format: age }
+  summary:
+    - { header: Postgres cluster, path: spec.cluster.name, format: mono }
+    - { header: Schedule, path: spec.schedule, format: mono }
+    - { header: Method, path: spec.method }
+    - { header: Target, path: spec.target }
+    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+    - { header: Last run, path: status.lastScheduleTime, format: age }
+    - { header: Next run, path: status.nextScheduleTime, format: mono }
+  actions:
+    - name: suspend
+      label: Suspend
+      icon: pause
+      confirm: "Suspend {{metadata.name}}? No new backups are taken until it is resumed; WAL archiving continues."
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch: { spec: { suspend: true } }
+    - name: resume
+      label: Resume
+      icon: play
+      when: [{ path: spec.suspend, op: eq, value: "true" }]
+      patch: { spec: { suspend: false } }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: cnpg-databases
+spec:
+  target: { group: postgresql.cnpg.io, resource: databases }
+  icon: database
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Postgres, path: spec.cluster.name, format: mono }
+    - { header: Database, path: spec.name, format: mono }
+    - { header: Owner, path: spec.owner, format: mono }
+    - { header: Applied, template: "{{status.applied ?? false}}", format: status, intents: { "true": good, "false": critical } }
+    - { header: Message, path: status.message }
+  summary:
+    - { header: Applied, template: "{{status.applied ?? false}}", format: status, intents: { "true": good, "false": critical } }
+    - { header: Message, path: status.message }
+    - { header: Postgres cluster, path: spec.cluster.name, format: mono }
+    - { header: Database, path: spec.name, format: mono }
+    - { header: Owner, path: spec.owner, format: mono }
+    - { header: Ensure, path: spec.ensure }
+    - { header: On delete, path: spec.databaseReclaimPolicy }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: cnpg-poolers
+spec:
+  target: { group: postgresql.cnpg.io, resource: poolers }
+  icon: waypoints
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Postgres, path: spec.cluster.name, format: mono }
+    - { header: Type, path: spec.type }
+    - { header: Instances, template: "{{status.instances ?? 0}}/{{spec.instances}}", align: right }
+    - { header: Pool mode, path: spec.pgbouncer.poolMode }
+  summary:
+    - { header: Postgres cluster, path: spec.cluster.name, format: mono }
+    - { header: Type, path: spec.type }
+    - { header: Instances, template: "{{status.instances ?? 0}}/{{spec.instances}}" }
+    - { header: Pool mode, path: spec.pgbouncer.poolMode }
+    - { header: Parameters, path: spec.pgbouncer.parameters, format: labels }
+    - { header: Service, template: "{{metadata.name}}.{{metadata.namespace}}.svc:5432", format: mono }

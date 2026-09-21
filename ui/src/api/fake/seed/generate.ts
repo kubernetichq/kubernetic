@@ -17,7 +17,8 @@ import {
   type BuildCtx,
 } from "../objects"
 import { ago, DAY, HOUR, MIN, rng } from "../rand"
-import { ARGO_CRDS, CERT_MANAGER_CRDS, FLUX_CRDS, IDP_CRDS, MONITORING_CRDS } from "./crds"
+import { cnpgObjects, isCnpg } from "./cnpg"
+import { ARGO_CRDS, CERT_MANAGER_CRDS, CNPG_CRDS, FLUX_CRDS, IDP_CRDS, MONITORING_CRDS } from "./crds"
 import { appliedIn, fluxObjects } from "./flux"
 import { FLEET, shortName, type ClusterSeed } from "./fleet"
 
@@ -91,6 +92,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (nsNames.has("cert-manager")) out.push(...structuredClone(CERT_MANAGER_CRDS))
   if (nsNames.has("monitoring")) out.push(...structuredClone(MONITORING_CRDS))
   if (nsNames.has("flux-system")) out.push(...structuredClone(FLUX_CRDS))
+  if (nsNames.has("cnpg-system")) out.push(...structuredClone(CNPG_CRDS))
   if (c.name === HUB_CLUSTER) out.push(...structuredClone(ARGO_CRDS), ...structuredClone(IDP_CRDS))
   out.push({
     apiVersion: "storage.k8s.io/v1",
@@ -282,13 +284,6 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
     }
     if (ns.name === "payments") {
       out.push({
-        apiVersion: "v1",
-        kind: "Secret",
-        type: "Opaque",
-        metadata: meta(ctx, "payments-db-credentials", ns.name, nsAge, { labels: { app: "payments-db" } }),
-        data: { username: "cGF5bWVudHM=", password: "KioqKioqKio=" },
-      })
-      out.push({
         apiVersion: "batch/v1",
         kind: "CronJob",
         metadata: meta(ctx, "ledger-reconcile", ns.name, nsAge, { labels: { app: "ledger-reconcile", team: "team-payments" } }),
@@ -329,6 +324,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
       status: { conditions: [{ type: "Ready", status: "True", reason: "ACMEAccountRegistered", message: "The ACME account was registered with the ACME server" }] },
     })
   }
+  out.push(...cnpgObjects(c, ctx))
   out.push(...fluxObjects(c, ctx, out))
   return out
 }
@@ -386,6 +382,10 @@ function resourceHealth(o: K8sObject): string | undefined {
     case "Service":
     case "Ingress":
       return "Healthy"
+    case "Cluster":
+      // Argo CD's built-in health check for CloudNativePG clusters.
+      if (!isCnpg(o)) return undefined
+      return o.status?.phase === "Cluster in healthy state" ? "Healthy" : "Progressing"
     case "Certificate":
       return o.status?.conditions?.some((c: { type: string; status: string }) => c.type === "Ready" && c.status === "True") ? "Healthy" : "Degraded"
     default:
@@ -458,7 +458,7 @@ function argoApplications(generated: Map<string, K8sObject[]>): K8sObject[] {
   for (const c of FLEET) {
     const short = shortName(c.name)
     for (const ns of c.namespaces) {
-      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system"].includes(ns.name)) continue
+      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system"].includes(ns.name)) continue
       if (ns.name === "kubernetic-system") add("kubernetic-idp", c.name, ns.name, "platform/kubernetic-idp")
       else add(`${ns.name}-${short}`, c.name, ns.name, `apps/${ns.name}/overlays/${short}`)
     }

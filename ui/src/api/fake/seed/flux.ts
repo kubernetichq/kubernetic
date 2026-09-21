@@ -14,7 +14,7 @@ const NS = "flux-system"
 const REPO = "ssh://git@github.com/acme/fleet"
 
 /** Objects nothing else creates, so no GitOps tool applied them. */
-const NOT_APPLIED = new Set(["Event", "Pod", "ReplicaSet", "PersistentVolumeClaim", "ServiceAccount", "Namespace", "EndpointSlice"])
+const NOT_APPLIED = new Set(["Event", "Pod", "ReplicaSet", "PersistentVolumeClaim", "ServiceAccount", "Namespace", "EndpointSlice", "Backup"])
 
 /** The top-level objects in a namespace that a GitOps tool would have applied. */
 export function appliedIn(objs: K8sObject[], ns: string): K8sObject[] {
@@ -142,13 +142,14 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
   const git = { kind: "GitRepository", name: "flux-system" }
   const children: K8sObject[] = []
   const ingress = namespace("ingress-nginx")
+  const cnpg = namespace("cnpg-system")
   if (ingress) {
     const attempted = `main@sha1:${hex(40)}`
     children.push(
       kustomization(
         "infrastructure",
         { path: `./infrastructure/${short}`, sourceRef: git, wait: true },
-        [ingress, ...appliedIn(objs, "ingress-nginx")],
+        [ingress, ...appliedIn(objs, "ingress-nginx"), ...(cnpg ? [cnpg, ...appliedIn(objs, "cnpg-system"), ...objs.filter((o) => o.kind === "CustomResourceDefinition" && o.spec.group === "postgresql.cnpg.io")] : [])],
         c.name === "staging-eu-west-1"
           ? {
               reason: "BuildFailed",

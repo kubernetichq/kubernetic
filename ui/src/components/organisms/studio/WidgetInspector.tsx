@@ -249,6 +249,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
               onChange={(source) => set({ source })}
             />
             <TextField label="Empty text" value={widget.emptyText} onChange={(emptyText) => set({ emptyText })} />
+            <TextField label="Rows" value={widget.rows} onChange={(v) => set({ rows: v || undefined })} mono hint="A list in the object, e.g. spec.managed.roles: one row per item, the fields as columns" />
           </Section>
           <Section title="Fields">
             <ColumnsEditor columns={widget.fields} onChange={(fields) => set({ fields })} />

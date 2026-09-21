@@ -6,7 +6,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const StatefulSetWithPendingVolume: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "apps", version: "v1", resource: "statefulsets", namespace: "search", name: "elasticsearch" } } }
-export const PodWithLogs: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "pods", namespace: "payments", name: "payments-db-0" } } }
+export const PodWithLogs: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "pods", namespace: "payments", name: "payments-db-1" } } }
 export const ArgoApplication: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "storefront-prod-us" } } }
 /** Its ResourceView adds a Resources tab: the tree of what it deployed into its destination. */
 export const ArgoApplicationDegraded: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "payments-staging" } } }
@@ -16,6 +16,14 @@ export const ArgoApplicationUnreachable: Story = { args: { objRef: { cluster: "m
 export const FluxKustomization: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "kustomize.toolkit.fluxcd.io", version: "v1", resource: "kustomizations", namespace: "flux-system", name: "flux-system" } } }
 /** A failed build: Flux keeps the last applied inventory, so the tree still shows it. */
 export const FluxKustomizationBuildFailed: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "kustomize.toolkit.fluxcd.io", version: "v1", resource: "kustomizations", namespace: "flux-system", name: "infrastructure" } } }
+/** A CloudNativePG cluster: its ResourceView adds Instances, Roles, Backups and Databases tabs. */
+export const PostgresCluster: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "postgresql.cnpg.io", version: "v1", resource: "clusters", namespace: "payments", name: "payments-db" } } }
+/** WAL archiving is failing: backups can't reach the bucket. */
+export const PostgresClusterArchivingFailing: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "postgresql.cnpg.io", version: "v1", resource: "clusters", namespace: "payments", name: "payments-db" } } }
+/** A replica can't be scheduled; the cluster waits for it. */
+export const PostgresClusterReplicaPending: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "postgresql.cnpg.io", version: "v1", resource: "clusters", namespace: "payments", name: "payments-db" } } }
+/** A Database whose owner role doesn't exist. */
+export const PostgresDatabaseNotApplied: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "postgresql.cnpg.io", version: "v1", resource: "databases", namespace: "storefront", name: "storefront-db-catalog" } } }
 export const Certificate: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "cert-manager.io", version: "v1", resource: "certificates", namespace: "storefront", name: "storefront-web-tls" } } }
 export const ClusterCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "clusters", name: "prod-us-east-1" } } }
 export const ResourceFormCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "resourceforms", name: "web-service" } } }

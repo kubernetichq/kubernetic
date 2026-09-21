@@ -3,10 +3,15 @@ import type { Intent } from "@/api/idp"
 const GOOD = new Set([
   "running", "ready", "true", "healthy", "synced", "bound", "active", "succeeded", "completed",
   "available", "normal", "established", "issued", "connected",
+  // CloudNativePG
+  "cluster in healthy state",
 ])
 const WARNING = new Set([
   "pending", "progressing", "containercreating", "outofsync", "unknown", "terminating", "suspended",
   "podinitializing", "degraded-partial", "scaleddown", "warning", "missing", "renewing", "dependencynotready",
+  // CloudNativePG, while it works on a cluster or a backup
+  "setting up primary", "creating a new replica", "waiting for the instances to become active", "upgrading cluster",
+  "switchover in progress", "failing over", "started", "finalizing",
 ])
 const CRITICAL = new Set([
   "failed", "crashloopbackoff", "error", "degraded", "notready", "false", "unreachable", "imagepullbackoff",
@@ -14,6 +19,8 @@ const CRITICAL = new Set([
   // Flux reasons
   "buildfailed", "reconciliationfailed", "healthcheckfailed", "artifactfailed", "installfailed", "upgradefailed",
   "authenticationfailed", "gitoperationfailed", "retriesexceeded",
+  // CloudNativePG
+  "walarchivingfailing", "continuousarchivingfailing", "lastbackupfailed",
 ])
 
 /** Maps a status word to an intent. Unknown words are neutral. */

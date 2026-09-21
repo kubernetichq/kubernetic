@@ -41,7 +41,7 @@ export function ResourceListPage() {
             <span className="font-mono">{typeKey({ group, resource })}</span> · {view ? `view “${view.metadata.name}”` : type?.builtin === false ? "CRD printer columns" : "default columns"}
           </>
         }
-        icon={view?.spec.icon ?? iconForKind(type?.kind)}
+        icon={view?.spec.icon ?? iconForKind(type?.kind, type?.group)}
         actions={<CreateResourceButton list={typeRef} namespace={namespace || undefined} yaml />}
       />
       <div className="flex flex-wrap items-end gap-3">

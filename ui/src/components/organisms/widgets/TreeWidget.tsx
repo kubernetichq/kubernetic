@@ -136,7 +136,7 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
         const row = live ?? ({ apiVersion: group ? `${group}/${ref!.version}` : ref!.version, kind, metadata: { name, namespace }, $cluster: clusterName } as ClusterObject)
         rows.set(id, { row, type: { ...t, version: ref!.version } })
       }
-      return { id, kind, name, icon: iconForKind(kind), badges, href: ref ? paths.object(ref) : undefined }
+      return { id, kind, name, icon: iconForKind(kind, group), badges, href: ref ? paths.object(ref) : undefined }
     }
 
     // Owner references can loop in broken clusters; each object appears once.

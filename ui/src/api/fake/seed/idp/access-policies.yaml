@@ -62,28 +62,34 @@ spec:
   rules:
     - clusters: ["dev-*", "staging-*"]
       namespaces: [payments, "payments-pr-*"]
-      apiGroups: ["", apps, batch, autoscaling, networking.k8s.io, cert-manager.io, monitoring.coreos.com]
+      apiGroups: ["", apps, batch, autoscaling, networking.k8s.io, cert-manager.io, monitoring.coreos.com, postgresql.cnpg.io]
       resources: ["*"]
       verbs: ["*"]
     - clusters: ["prod-*"]
       namespaces: [payments]
-      apiGroups: ["", apps, batch, autoscaling, networking.k8s.io, cert-manager.io, monitoring.coreos.com]
+      apiGroups: ["", apps, batch, autoscaling, networking.k8s.io, cert-manager.io, monitoring.coreos.com, postgresql.cnpg.io]
       resources: ["*"]
       verbs: [get, list, watch]
+    # Production databases are read-only too, but the team can take a backup before a migration.
+    - clusters: ["prod-*"]
+      namespaces: [payments]
+      apiGroups: [postgresql.cnpg.io]
+      resources: [backups]
+      verbs: [create]
     - clusters: [mgmt-eu-west]
       namespaces: [argocd]
       apiGroups: [argoproj.io]
       resources: [applications]
       verbs: [get, list, create, patch]
   ui:
-    pages: [payments, workloads, events]
+    pages: [payments, workloads, events, cnpg]
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: AccessPolicy
 metadata:
   name: sre-oncall
 spec:
-  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, Flux reconcile and suspend).
+  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, Flux reconcile and suspend, Postgres scale, restart, roles and backups).
   subjects:
     - kind: Group
       name: sre-oncall
@@ -114,5 +120,13 @@ spec:
       apiGroups: [source.toolkit.fluxcd.io, kustomize.toolkit.fluxcd.io, helm.toolkit.fluxcd.io]
       resources: [gitrepositories, ocirepositories, helmrepositories, kustomizations, helmreleases]
       verbs: [patch]
+    - clusters: ["*"]
+      apiGroups: [postgresql.cnpg.io]
+      resources: [clusters, scheduledbackups]
+      verbs: [patch]
+    - clusters: ["*"]
+      apiGroups: [postgresql.cnpg.io]
+      resources: [backups]
+      verbs: [create]
   ui:
-    pages: [home, workloads, events, nodes, storage, certificates, argocd, flux, payments, access]
+    pages: [home, workloads, events, nodes, storage, certificates, argocd, flux, cnpg, payments, access]

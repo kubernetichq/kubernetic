@@ -337,6 +337,45 @@ export function makeEvent(
   }
 }
 
+/**
+ * A Deployment an operator created for `owner` (e.g. a Pooler's PgBouncer),
+ * with its ReplicaSet, running pods and a Service of the same name.
+ */
+export function makeDeploymentChain(
+  ctx: BuildCtx,
+  owner: K8sObject,
+  d: { name: string; image: string; replicas: number; port: number; labels: Record<string, string>; ageMs: number },
+): K8sObject[] {
+  const ns = owner.metadata.namespace!
+  const deploy: K8sObject = {
+    apiVersion: "apps/v1",
+    kind: "Deployment",
+    metadata: meta(ctx, d.name, ns, d.ageMs, { labels: { ...d.labels }, ownerReferences: [ownerRef(owner)] }),
+    spec: {
+      replicas: d.replicas,
+      selector: { matchLabels: { ...d.labels } },
+      strategy: { type: "RollingUpdate", rollingUpdate: { maxSurge: "25%", maxUnavailable: "25%" } },
+      template: podTemplate(ns, { name: d.name, kind: "Deployment", image: d.image, port: d.port, cpu: "100m", memory: "128Mi" }),
+    },
+    status: {},
+  }
+  deploy.spec.template.metadata.labels = { ...d.labels }
+  const hash = templateHash(deploy.spec.template)
+  const rs = makeReplicaSet(ctx, deploy, hash, d.replicas, d.ageMs)
+  const podAge = ctx.r.int(2, 72) * HOUR
+  const pods = Array.from({ length: d.replicas }, () => makePod(ctx, rs, rs.spec.template, `${rs.metadata.name}-${ctx.r.hash(5)}`, "Running", podAge))
+  workloadStatus(rs, pods)
+  workloadStatus(deploy, pods)
+  const svc: K8sObject = {
+    apiVersion: "v1",
+    kind: "Service",
+    metadata: meta(ctx, d.name, ns, d.ageMs, { labels: { ...d.labels }, ownerReferences: [ownerRef(owner)] }),
+    spec: { type: "ClusterIP", clusterIP: `10.96.${ctx.r.int(0, 255)}.${ctx.r.int(2, 254)}`, selector: { ...d.labels }, ports: [{ name: "pgbouncer", port: d.port, targetPort: d.port, protocol: "TCP" }] },
+    status: { loadBalancer: {} },
+  }
+  return [deploy, rs, ...pods, svc]
+}
+
 export function makeService(ctx: BuildCtx, ns: string, name: string, port: number, labels: Record<string, string>, ageMs: number, type = "ClusterIP"): K8sObject {
   const svc: K8sObject = {
     apiVersion: "v1",

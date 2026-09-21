@@ -225,3 +225,215 @@ spec:
             type: markdown
             colSpan: 12
             content: "## {{values.title}}\n\nThis page is empty. Open it in the **Studio** to add widgets."
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceForm
+metadata:
+  name: postgres-cluster
+spec:
+  title: Postgres cluster
+  description: A highly available Postgres cluster run by CloudNativePG, with a primary, streaming replicas, WAL archiving and daily backups to object storage.
+  icon: database
+  category: Databases
+  target: { group: postgresql.cnpg.io, resource: clusters }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, section: Placement }
+    - name: name
+      label: Name
+      type: text
+      required: true
+      placeholder: orders-db
+      pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$"
+      patternMessage: Lowercase letters, digits and dashes; at most 42 characters.
+      help: "Services are <name>-rw (the primary), <name>-ro (replicas) and <name>-r (any instance)."
+      section: Postgres
+    - { name: instances, label: Instances, type: number, default: 3, min: 1, max: 5, help: "One primary; the rest are streaming replicas, spread across zones. Use 3 in production.", section: Postgres }
+    - { name: version, label: Postgres version, type: select, options: ["17.6", "16.10", "18.0"], default: "17.6", section: Postgres }
+    - { name: database, label: Application database, type: text, default: app, pattern: "^[a-z_][a-z0-9_]{0,62}$", section: Postgres }
+    - { name: owner, label: Owner role, type: text, default: app, pattern: "^[a-z_][a-z0-9_]{0,62}$", help: "Its credentials land in the Secret <name>-app.", section: Postgres }
+    - { name: storage, label: Data volume, type: select, options: [10Gi, 20Gi, 50Gi, 100Gi, 250Gi], default: 20Gi, section: Resources }
+    - { name: cpu, label: CPU request, type: select, options: [250m, 500m, "1", "2", "4"], default: 500m, section: Resources }
+    - { name: memory, label: Memory, type: select, options: [512Mi, 1Gi, 2Gi, 4Gi, 8Gi, 16Gi], default: 2Gi, help: Used as both request and limit., section: Resources }
+    - { name: maxConnections, label: max_connections, type: select, options: ["100", "200", "300", "500", "1000"], default: "200", help: Put a pooler in front rather than going much higher., section: Resources }
+    - { name: bucket, label: Backup bucket, type: text, required: true, placeholder: "gs://acme-pg-backups-staging", help: "WALs are archived here continuously; base backups too. Access is through the cluster's Workload Identity.", section: Backups }
+    - { name: retention, label: Keep backups for, type: select, options: [7d, 14d, 30d, 90d], default: 14d, section: Backups }
+    - { name: scheduled, label: Daily base backup (02:00 UTC), type: boolean, default: true, section: Backups }
+  resources:
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: Cluster
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+        labels: { app.kubernetes.io/managed-by: kubernetic-idp }
+        annotations: { idp.kubernetic.io/requested-by: "{{user.email}}" }
+      spec:
+        instances: "{{values.instances}}"
+        imageName: "ghcr.io/cloudnative-pg/postgresql:{{values.version}}"
+        primaryUpdateStrategy: unsupervised
+        enableSuperuserAccess: false
+        postgresql:
+          parameters: { max_connections: "{{values.maxConnections}}" }
+        bootstrap:
+          initdb: { database: "{{values.database}}", owner: "{{values.owner}}" }
+        storage: { size: "{{values.storage}}" }
+        resources:
+          requests: { cpu: "{{values.cpu}}", memory: "{{values.memory}}" }
+          limits: { memory: "{{values.memory}}" }
+        affinity: { enablePodAntiAffinity: true, topologyKey: topology.kubernetes.io/zone }
+        monitoring: { enablePodMonitor: true }
+        backup:
+          retentionPolicy: "{{values.retention}}"
+          barmanObjectStore:
+            destinationPath: "{{values.bucket}}"
+            googleCredentials: { gkeEnvironment: true }
+            wal: { compression: gzip }
+            data: { compression: gzip }
+    - $when: "{{values.scheduled}}"
+      apiVersion: postgresql.cnpg.io/v1
+      kind: ScheduledBackup
+      metadata:
+        name: "{{values.name}}-daily"
+        namespace: "{{values.namespace}}"
+      spec:
+        schedule: "0 0 2 * * *"
+        backupOwnerReference: self
+        cluster: { name: "{{values.name}}" }
+        method: barmanObjectStore
+        target: prefer-standby
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceForm
+metadata:
+  name: postgres-database
+spec:
+  title: Postgres database
+  description: A database in an existing Postgres cluster, owned by one of its roles. The operator creates it and keeps it.
+  icon: database
+  category: Databases
+  target: { group: postgresql.cnpg.io, resource: databases }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1 }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
+    - { name: pgCluster, label: Postgres cluster, type: text, required: true, placeholder: payments-db, path: spec.cluster.name }
+    - { name: database, label: Database name, type: text, required: true, pattern: "^[a-z_][a-z0-9_]{0,62}$", path: spec.name }
+    - { name: owner, label: Owner role, type: text, required: true, help: "The cluster's app owner, or one of its managed roles (Roles tab).", path: spec.owner }
+    - { name: reclaim, label: When this object is deleted, type: select, options: [retain, delete], default: retain, help: "retain keeps the data in Postgres; delete drops the database.", path: spec.databaseReclaimPolicy }
+  resources:
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: Database
+      metadata:
+        name: "{{values.pgCluster}}-{{values.database}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        name: "{{values.database}}"
+        owner: "{{values.owner}}"
+        cluster: { name: "{{values.pgCluster}}" }
+        ensure: present
+        encoding: UTF8
+        databaseReclaimPolicy: "{{values.reclaim}}"
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceForm
+metadata:
+  name: postgres-backup
+spec:
+  title: Postgres backup
+  description: Take a base backup of a Postgres cluster now, e.g. before a risky migration. Nothing owns it, so retention doesn't remove it.
+  icon: archive
+  category: Databases
+  target: { group: postgresql.cnpg.io, resource: backups }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1 }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
+    - { name: pgCluster, label: Postgres cluster, type: text, required: true, placeholder: payments-db, path: spec.cluster.name }
+    - { name: name, label: Backup name, type: text, required: true, placeholder: payments-db-before-migration, pattern: "^[a-z]([-a-z0-9]{0,60}[a-z0-9])?$" }
+    - { name: target, label: Take it from, type: select, options: [prefer-standby, primary], default: prefer-standby, help: A standby keeps the load off the primary. }
+  resources:
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: Backup
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+        annotations: { idp.kubernetic.io/requested-by: "{{user.email}}" }
+      spec:
+        cluster: { name: "{{values.pgCluster}}" }
+        method: barmanObjectStore
+        target: "{{values.target}}"
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceForm
+metadata:
+  name: postgres-backup-schedule
+spec:
+  title: Postgres backup schedule
+  description: Base backups of a Postgres cluster on a schedule, kept for the cluster's retention period.
+  icon: clock
+  category: Databases
+  target: { group: postgresql.cnpg.io, resource: scheduledbackups }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1 }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
+    - { name: pgCluster, label: Postgres cluster, type: text, required: true, placeholder: payments-db, path: spec.cluster.name }
+    - { name: name, label: Name, type: text, required: true, placeholder: payments-db-hourly, pattern: "^[a-z]([-a-z0-9]{0,50}[a-z0-9])?$" }
+    - name: schedule
+      label: When
+      type: select
+      options: ["0 0 2 * * *", "0 0 */6 * * *", "0 0 * * * *", "0 0 3 * * 0"]
+      default: "0 0 2 * * *"
+      help: "Six fields, seconds first: daily at 02:00, every 6 hours, hourly, Sundays at 03:00 (UTC)."
+    - { name: immediate, label: Take the first backup now, type: boolean, default: true }
+  resources:
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: ScheduledBackup
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        schedule: "{{values.schedule}}"
+        backupOwnerReference: self
+        cluster: { name: "{{values.pgCluster}}" }
+        method: barmanObjectStore
+        target: prefer-standby
+        immediate: "{{values.immediate}}"
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceForm
+metadata:
+  name: postgres-pooler
+spec:
+  title: Postgres connection pooler
+  description: PgBouncer in front of a Postgres cluster, for apps that open many short-lived connections.
+  icon: waypoints
+  category: Databases
+  target: { group: postgresql.cnpg.io, resource: poolers }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1 }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
+    - { name: pgCluster, label: Postgres cluster, type: text, required: true, placeholder: payments-db, path: spec.cluster.name }
+    - { name: type, label: Connects to, type: select, options: [rw, ro], default: rw, help: "rw: the primary. ro: the replicas.", path: spec.type }
+    - { name: instances, label: PgBouncer instances, type: number, default: 2, min: 1, max: 10 }
+    - { name: poolMode, label: Pool mode, type: select, options: [transaction, session], default: transaction, help: Session mode is needed for prepared statements and advisory locks. }
+    # PgBouncer parameters are strings in the Pooler spec.
+    - { name: maxClientConn, label: Max client connections, type: select, options: ["100", "500", "1000", "5000"], default: "1000" }
+    - { name: poolSize, label: Server connections per database, type: select, options: ["10", "25", "50", "100"], default: "25" }
+  resources:
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: Pooler
+      metadata:
+        name: "{{values.pgCluster}}-pooler-{{values.type}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        cluster: { name: "{{values.pgCluster}}" }
+        instances: "{{values.instances}}"
+        type: "{{values.type}}"
+        pgbouncer:
+          poolMode: "{{values.poolMode}}"
+          parameters:
+            max_client_conn: "{{values.maxClientConn}}"
+            default_pool_size: "{{values.poolSize}}"

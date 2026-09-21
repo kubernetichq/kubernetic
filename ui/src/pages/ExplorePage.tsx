@@ -74,7 +74,7 @@ export function ExplorePage() {
                     {types.map((t) => (
                       <li key={t.resource}>
                         <Link to={paths.list({ cluster, group: t.group, version: t.version, resource: t.resource })} className="flex items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-accent">
-                          <DynamicIcon name={iconForKind(t.kind)} className="text-muted-foreground" />
+                          <DynamicIcon name={iconForKind(t.kind, t.group)} className="text-muted-foreground" />
                           <span>{t.kind}</span>
                           {t.shortNames?.[0] && <span className="font-mono text-[11px] text-muted-foreground">{t.shortNames[0]}</span>}
                           <span className="ml-auto font-mono text-[11px] text-muted-foreground">{t.version}{t.namespaced ? "" : " · cluster"}</span>

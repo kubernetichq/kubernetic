@@ -20,7 +20,7 @@ export function fakeLogs(pod: K8sObject, container: string, tail = 200): string[
     return [
       `${ts(0)} {"level":"info","msg":"starting ${container}","version":"${image.split(":")[1]}"}`,
       `${ts(1)} {"level":"info","msg":"loading configuration","source":"env"}`,
-      `${ts(2)} {"level":"info","msg":"connecting to database","host":"payments-db.payments.svc.cluster.local:5432"}`,
+      `${ts(2)} {"level":"info","msg":"connecting to database","host":"payments-db-rw.payments.svc.cluster.local:5432"}`,
       `${ts(3)} {"level":"warn","msg":"database connection attempt failed","attempt":1,"err":"dial tcp 10.96.14.3:5432: connect: connection refused"}`,
       `${ts(4)} {"level":"warn","msg":"database connection attempt failed","attempt":2,"err":"dial tcp 10.96.14.3:5432: connect: connection refused"}`,
       `${ts(5)} {"level":"error","msg":"migration 0042_ledger_partitions requires schema version >= 41, found 39"}`,
@@ -33,7 +33,21 @@ export function fakeLogs(pod: K8sObject, container: string, tail = 200): string[
     ]
   }
   for (let i = 0; i < n; i++) {
-    if (image.includes("postgres")) {
+    if (image.includes("cloudnative-pg/postgresql")) {
+      // CloudNativePG's instance manager wraps Postgres' own log records in JSON.
+      const db = pod.metadata.labels?.["cnpg.io/cluster"] ?? "app"
+      const record = r.pick([
+        `"message":"checkpoint starting: time"`,
+        `"message":"checkpoint complete: wrote ${r.int(40, 900)} buffers (${r.int(1, 9)}.${r.int(0, 9)}%)"`,
+        `"message":"connection authorized: user=app database=${db.replace(/-db$/, "")} SSL enabled (protocol=TLSv1.3)"`,
+        `"message":"automatic vacuum of table \\"${db.replace(/-db$/, "")}.public.${r.pick(["ledger_entries", "orders", "sessions"])}\\": index scans: 1"`,
+      ])
+      lines.push(
+        r.next() < 0.1
+          ? `{"level":"info","ts":"${ts(i)}","logger":"wal-archive","msg":"Archived WAL file","logging_pod":"${pod.metadata.name}","walName":"pg_wal/0000000${r.int(1, 3)}000000${r.int(10, 99)}000000${r.int(10, 99)}","elapsedWalTime":${(r.next() * 2).toFixed(3)}}`
+          : `{"level":"info","ts":"${ts(i)}","logger":"postgres","msg":"record","logging_pod":"${pod.metadata.name}","record":{"log_time":"${ts(i)}","user_name":"app","process_id":"${r.int(100, 9999)}","error_severity":"LOG",${record}}}`,
+      )
+    } else if (image.includes("postgres")) {
       lines.push(`${ts(i)} UTC [${r.int(100, 9999)}] LOG:  ${r.pick(["checkpoint starting: time", "checkpoint complete: wrote 412 buffers (2.5%)", "automatic vacuum of table \"payments.public.ledger_entries\"", "connection received: host=10.4.2.17 port=51544", "connection authorized: user=payments database=payments"])}`)
     } else if (image.includes("redis")) {
       lines.push(`1:M ${ts(i)} * ${r.pick(["Background saving started by pid 412", "DB saved on disk", "100 changes in 300 seconds. Saving...", "Background saving terminated with success"])}`)

@@ -43,10 +43,24 @@ export function renderString(tpl: string, ctx: unknown, missing: string[] = []):
   })
 }
 
-/** Renders every string in a value. Keys whose rendered value is `undefined` are dropped. */
+const SPREAD = /^\s*\{\{\s*\.\.\.\s*([^}]+?)\s*\}\}\s*$/
+
+/**
+ * Renders every string in a value. Keys whose rendered value is `undefined`
+ * are dropped. A list item `{{...path}}` spreads the list at `path` into it
+ * (nothing when absent), e.g. to append to a list in a merge patch, which
+ * replaces lists whole: `["{{...spec.managed.roles}}", { name: … }]`.
+ */
 export function renderDeep<T>(value: T, ctx: unknown, missing: string[] = []): T {
   if (typeof value === "string") return renderString(value, ctx, missing) as T
-  if (Array.isArray(value)) return value.map((v) => renderDeep(v, ctx, missing)) as T
+  if (Array.isArray(value)) {
+    return value.flatMap((v) => {
+      const spread = typeof v === "string" ? v.match(SPREAD) : null
+      if (!spread) return [renderDeep(v, ctx, missing)]
+      const list = evaluate(spread[1], ctx, [])
+      return Array.isArray(list) ? structuredClone(list) : []
+    }) as T
+  }
   if (value && typeof value === "object") {
     const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(value)) {

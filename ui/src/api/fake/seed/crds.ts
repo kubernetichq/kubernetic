@@ -123,6 +123,48 @@ export const FLUX_CRDS = [
   crd("notification.toolkit.fluxcd.io", "v1", "Receiver", "receivers", "Namespaced", { categories: ["fluxcd"], columns: [age, ...fluxReady] }),
 ]
 
+/** CloudNativePG: Postgres clusters and what hangs off them. */
+export const CNPG_CRDS = [
+  crd("postgresql.cnpg.io", "v1", "Cluster", "clusters", "Namespaced", {
+    categories: ["cnpg"],
+    columns: [
+      age,
+      { name: "Instances", type: "integer", jsonPath: ".status.instances" },
+      { name: "Ready", type: "integer", jsonPath: ".status.readyInstances" },
+      { name: "Status", type: "string", jsonPath: ".status.phase" },
+      { name: "Primary", type: "string", jsonPath: ".status.currentPrimary" },
+    ],
+  }),
+  crd("postgresql.cnpg.io", "v1", "Backup", "backups", "Namespaced", {
+    categories: ["cnpg"],
+    columns: [
+      age,
+      { name: "Cluster", type: "string", jsonPath: ".spec.cluster.name" },
+      { name: "Method", type: "string", jsonPath: ".spec.method" },
+      { name: "Phase", type: "string", jsonPath: ".status.phase" },
+      { name: "Error", type: "string", jsonPath: ".status.error" },
+    ],
+  }),
+  crd("postgresql.cnpg.io", "v1", "ScheduledBackup", "scheduledbackups", "Namespaced", {
+    categories: ["cnpg"],
+    columns: [age, { name: "Cluster", type: "string", jsonPath: ".spec.cluster.name" }, { name: "Last Backup", type: "date", jsonPath: ".status.lastScheduleTime" }],
+  }),
+  crd("postgresql.cnpg.io", "v1", "Pooler", "poolers", "Namespaced", {
+    categories: ["cnpg"],
+    columns: [age, { name: "Cluster", type: "string", jsonPath: ".spec.cluster.name" }, { name: "Type", type: "string", jsonPath: ".spec.type" }],
+  }),
+  crd("postgresql.cnpg.io", "v1", "Database", "databases", "Namespaced", {
+    categories: ["cnpg"],
+    columns: [
+      age,
+      { name: "Cluster", type: "string", jsonPath: ".spec.cluster.name" },
+      { name: "PG Name", type: "string", jsonPath: ".spec.name" },
+      { name: "Applied", type: "boolean", jsonPath: ".status.applied" },
+      { name: "Message", type: "string", jsonPath: ".status.message" },
+    ],
+  }),
+]
+
 export const IDP_CRDS = [
   crd("idp.kubernetic.io", "v1alpha1", "Cluster", "clusters", "Cluster", {
     categories: ["idp"],

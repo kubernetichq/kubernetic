@@ -14,6 +14,45 @@ export const Stat: Story = w({ id: "s", type: "stat", title: "Nodes ready", icon
 export const StatCritical: Story = w({ id: "s", type: "stat", title: "Pods failing", icon: "triangle-alert", colSpan: 4, intentWhenNonZero: "critical", query: { cluster: "*", group: "", version: "v1", resource: "pods" }, where: [{ path: "$status", op: "notin", value: ["Running", "Completed"] }] })
 export const Table: Story = w({ id: "t", type: "table", title: "Certificates", colSpan: 12, query: { cluster: "*", group: "cert-manager.io", version: "v1", resource: "certificates" }, columns: [{ header: "Name", path: "metadata.name", format: "link", link: "$detail" }, { header: "Cluster", path: "$cluster", format: "cluster" }, { header: "Ready", path: "status.conditions[type=Ready].status", format: "status" }, { header: "Expires", path: "status.notAfter", format: "age" }] })
 /** Clicking a row (not its name link) slides the object's detail page in from the right. */
+/** `rows`: a list inside the object (here a Postgres cluster's managed roles), one row per item. */
+export const DetailRows: Story = {
+  args: {
+    context: {
+      object: {
+        apiVersion: "postgresql.cnpg.io/v1",
+        kind: "Cluster",
+        metadata: { name: "payments-db", namespace: "payments" },
+        spec: {
+          managed: {
+            roles: [
+              { name: "ledger", ensure: "present", login: true, connectionLimit: 50, passwordSecret: { name: "payments-db-ledger" }, comment: "Ledger service" },
+              { name: "analytics_ro", ensure: "present", login: true, inRoles: ["pg_read_all_data"], connectionLimit: 10, passwordSecret: { name: "payments-db-analytics-ro" } },
+              { name: "legacy_reports", ensure: "absent" },
+            ],
+          },
+        },
+      },
+    },
+    widgets: [
+      {
+        id: "roles",
+        type: "detail",
+        title: "Managed roles",
+        colSpan: 12,
+        source: "{{object}}",
+        rows: "spec.managed.roles",
+        fields: [
+          { header: "Role", path: "name", format: "mono" },
+          { header: "Ensure", path: "ensure", format: "status", intents: { present: "good", absent: "neutral" } },
+          { header: "Login", template: "{{login ?? false}}", format: "status" },
+          { header: "Member of", path: "inRoles" },
+          { header: "Connection limit", template: "{{connectionLimit ?? -1}}", align: "right" },
+          { header: "Password secret", path: "passwordSecret.name", format: "mono" },
+        ],
+      },
+    ],
+  },
+}
 export const TableRowDetails: Story = w({ id: "t", type: "table", title: "Deployments", colSpan: 12, rowClick: "details", actions: ["scale", "restart"], query: { cluster: "*", group: "apps", version: "v1", resource: "deployments" }, columns: [{ header: "Name", path: "metadata.name", format: "link", link: "$detail" }, { header: "Cluster", path: "$cluster", format: "cluster" }, { header: "Namespace", path: "metadata.namespace" }, { header: "Status", path: "$status", format: "status" }] })
 export const ChartBars: Story = w({ id: "c", type: "chart", title: "Nodes per cluster", colSpan: 6, chart: "bar", groupBy: "$cluster", query: nodes })
 export const ChartStacked: Story = w({ id: "c", type: "chart", title: "Argo CD health", colSpan: 6, chart: "stacked", groupBy: "status.health.status", query: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications" } })
