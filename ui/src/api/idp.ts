@@ -277,16 +277,20 @@ export interface ResourceFormSpec {
   description?: string
   icon?: string
   category?: string
-  /**
-   * Offer this form as the "Create" and "Edit" actions on lists of this type.
-   * Editing reads the fields back from the object and applies the rendered
-   * manifests; fields that place the object (cluster, namespace, name) are locked.
-   */
+  /** Offer this form as the "Create" action on lists of this type. */
   target?: { group: string; resource: string }
   fields: FieldSpec[]
   /** Target cluster (templated, usually `{{values.cluster}}`). */
   cluster: string
-  /** Manifest templates, rendered against `values` and `user`. */
+  /**
+   * Manifest templates, rendered against `values` and `user`. Each object
+   * created is annotated `idp.kubernetic.io/form: <this form>`; the first is
+   * the primary object. Primary objects this form created (and only those)
+   * offer "Edit" through it: fields are read back from them and the objects
+   * created with them, fields that place the object (cluster, namespace, name)
+   * are locked, saving applies the manifests and deletes what this form
+   * created that a `$when` now switches off.
+   */
   resources: K8sObject[]
 }
 

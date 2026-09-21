@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router"
 import { toast } from "sonner"
 import { parse } from "yaml"
 import { useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
-import { useFormForType, useResourceView } from "@/api/idpHooks"
+import { useFormOf, useResourceView } from "@/api/idpHooks"
 import { HUB_CLUSTER, IDP_GROUP, type Page, type ResourceForm, type ResourceView } from "@/api/idp"
 import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
@@ -187,7 +187,7 @@ export function ResourceDetail({
   const discovery = useDiscovery(objRef.cluster)
   const type = discovery.data?.find((t) => t.group === objRef.group && t.resource === objRef.resource)
   const view = useResourceView(objRef.group, objRef.resource)
-  const form = useFormForType(objRef.group, objRef.resource)
+  const form = useFormOf(q.data)
   const envs = useClusterEnvironments()
 
   if (q.isPending) {

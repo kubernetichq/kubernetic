@@ -14,29 +14,37 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { can } from "@/lib/access"
-import { placementFields } from "@/lib/formValues"
-import { parseApiVersion } from "@/lib/k8s"
+import { FORM_ANNOTATION, isEnabled, placementFields, prunable } from "@/lib/formValues"
+import { parseApiVersion, typeOfObject } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { renderDeep, renderString } from "@/lib/template"
 import { cn } from "@/lib/utils"
 
 type Values = Record<string, unknown>
 
-/** Renders a form's manifest templates, dropping those whose `$when` is falsy. */
+/** Renders each of a form's manifest templates, `$when` included. */
+function renderTemplates(form: ResourceForm, ctx: Record<string, unknown>): K8sObject[] {
+  return form.spec.resources.map((tpl) => renderDeep(tpl, ctx))
+}
+
+/**
+ * The manifests a form applies: templates whose `$when` is falsy dropped,
+ * each stamped with the form's name so the objects can be edited with it later.
+ */
 export function renderManifests(form: ResourceForm, ctx: Record<string, unknown>): K8sObject[] {
-  return form.spec.resources
-    .map((tpl) => renderDeep(tpl, ctx))
-    .filter((obj) => !("$when" in obj) || (obj.$when !== false && obj.$when !== "false" && obj.$when !== undefined && obj.$when !== ""))
-    .map(({ $when: _w, ...rest }) => rest as K8sObject)
+  return renderTemplates(form, ctx)
+    .filter(isEnabled)
+    .map(({ $when: _w, ...rest }) => ({ ...rest, metadata: { ...rest.metadata, annotations: { ...rest.metadata?.annotations, [FORM_ANNOTATION]: form.metadata.name } } }) as K8sObject)
 }
 
 /**
  * Runs a ResourceForm: fields → validated values → rendered manifests →
  * created in the target cluster. The YAML preview is exactly what is applied.
  *
- * With `edit`, submitting server-side applies the manifests instead, so fields
- * the form doesn't manage survive; `initialValues` should then be the values
- * read back from the object (see `useFormEditValues`).
+ * With `edit` (an object this form created), submitting server-side applies
+ * the manifests instead, so fields the form doesn't manage survive, and
+ * deletes the objects it created that are now switched off. `initialValues`
+ * and `live` come from `useFormEditValues`.
  */
 export function ResourceFormRunner({
   form,
@@ -44,6 +52,7 @@ export function ResourceFormRunner({
   preview = false,
   initialValues,
   edit,
+  live,
   onCreated,
 }: {
   form: ResourceForm
@@ -54,6 +63,8 @@ export function ResourceFormRunner({
   initialValues?: Values
   /** An existing object of the form's target type to edit. Its placement fields are locked. */
   edit?: ClusterObject
+  /** With `edit`: the objects each manifest created, where they still exist. */
+  live?: (K8sObject | undefined)[]
   onCreated?: (objects: K8sObject[], cluster: string) => void
 }) {
   const user = useWhoami().data?.user
@@ -68,7 +79,7 @@ export function ResourceFormRunner({
       }),
     )
   })
-  const locked = useMemo(() => (edit ? placementFields(form, edit) : new Set<string>()), [form, edit])
+  const locked = useMemo(() => (edit ? placementFields(form) : new Set<string>()), [form, edit])
   const [submitted, setSubmitted] = useState(false)
   const [created, setCreated] = useState<{ cluster: string; objects: K8sObject[] }>()
   const createMutation = useCreateResources()
@@ -85,6 +96,12 @@ export function ResourceFormRunner({
   const targetCluster = String(renderString(form.spec.cluster, ctx) ?? "")
   const manifests = useMemo(() => renderManifests(form, { values, user }), [form, values, user])
   const discovery = useDiscovery(targetCluster || undefined)
+  // Editing: what the form created that the new values switch off, e.g. the Service once "expose" is off.
+  const toDelete = useMemo(() => (edit && live ? prunable(form, renderTemplates(form, { values, user }), live) : []), [form, values, user, edit, live])
+  const deleteRefs = toDelete.flatMap((o) => {
+    const t = typeOfObject(discovery.data, o)
+    return t ? [{ cluster: targetCluster, group: t.group, version: t.version, resource: t.resource, namespace: t.namespaced ? o.metadata.namespace : undefined, name: o.metadata.name }] : []
+  })
 
   const errors = Object.fromEntries(form.spec.fields.map((f) => [f.name, validateField(f, values[f.name])]))
   const invalid = Object.values(errors).some(Boolean)
@@ -92,13 +109,13 @@ export function ResourceFormRunner({
   // What the user's AccessPolicies won't let them create, checked once the placement is known.
   const denied = useMemo(() => {
     if (invalid || !targetCluster || !discovery.data || !access) return []
-    return manifests.filter((m) => {
-      const { group } = parseApiVersion(m.apiVersion)
-      const t = discovery.data.find((x) => x.group === group && x.kind === m.kind)
+    const check = (m: K8sObject, v: typeof verb | "delete") => {
+      const t = typeOfObject(discovery.data, m)
       if (!t) return false
-      return !can(access, verb, { cluster: targetCluster, group, resource: t.resource, namespace: t.namespaced ? m.metadata?.namespace || "default" : undefined, namespaced: t.namespaced })
-    })
-  }, [manifests, discovery.data, access, targetCluster, invalid, verb])
+      return !can(access, v, { cluster: targetCluster, group: t.group, resource: t.resource, namespace: t.namespaced ? m.metadata?.namespace || "default" : undefined, namespaced: t.namespaced })
+    }
+    return [...manifests.filter((m) => check(m, verb)), ...toDelete.filter((m) => check(m, "delete"))]
+  }, [manifests, toDelete, discovery.data, access, targetCluster, invalid, verb])
 
   const set = (name: string, v: unknown) => {
     setValues((s) => {
@@ -114,7 +131,7 @@ export function ResourceFormRunner({
     setSubmitted(true)
     if (invalid || preview || denied.length) return
     create.mutate(
-      { cluster: targetCluster, objects: manifests },
+      { cluster: targetCluster, objects: manifests, prune: deleteRefs },
       {
         onSuccess: (objs) => {
           setCreated({ cluster: targetCluster, objects: objs })
@@ -175,6 +192,17 @@ export function ResourceFormRunner({
           <TriangleAlert />
           <AlertTitle>{edit ? "Saving failed" : "Creation failed"}</AlertTitle>
           <AlertDescription className="font-mono text-xs break-words">{(create.error as Error).message}</AlertDescription>
+        </Alert>
+      )}
+      {toDelete.length > 0 && (
+        <Alert className="border-status-warning/40 bg-status-warning/10">
+          <TriangleAlert />
+          <AlertTitle>Saving also deletes</AlertTitle>
+          <AlertDescription>
+            <span>
+              {toDelete.map((o) => `${o.kind} ${o.metadata.name}`).join(", ")}: created by this form, now switched off.
+            </span>
+          </AlertDescription>
         </Alert>
       )}
       {created && (

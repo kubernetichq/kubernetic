@@ -396,6 +396,8 @@ function argoApplications(generated: Map<string, K8sObject[]>): K8sObject[] {
         resourceVersion: String(r.int(1000, 999999)),
         creationTimestamp: ago(r.int(20, 200) * DAY),
         labels: { "app.kubernetes.io/part-of": project(ns), "idp.kubernetic.io/cluster": cluster, "idp.kubernetic.io/environment": seed.spec.environment },
+        // Team apps were created through the IDP's Argo CD form; the platform's own were bootstrapped by hand.
+        ...(project(ns) !== "platform" ? { annotations: { "idp.kubernetic.io/form": "argocd-application" } } : {}),
         finalizers: ["resources-finalizer.argocd.argoproj.io"],
       },
       spec: {

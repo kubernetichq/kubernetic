@@ -2,7 +2,7 @@ import { Ellipsis, FileCode, Pencil, Trash2 } from "lucide-react"
 import { useRef, useState } from "react"
 import { toast } from "sonner"
 import { useAccess, useDeleteResource, usePatchResource, useWhoami } from "@/api/hooks"
-import { useFormForType } from "@/api/idpHooks"
+import { useFormOf } from "@/api/idpHooks"
 import type { ActionSpec, Verb } from "@/api/idp"
 import type { ClusterObject, TypeRef } from "@/api/types"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
@@ -32,8 +32,8 @@ function describeError(err: unknown) {
 
 /**
  * The actions a ResourceView offers for an object, plus the built-in edit and
- * delete. Edit opens the type's ResourceForm (applied, so it needs `patch`),
- * else the object's YAML (replaced, so it needs `update`). Actions the user's
+ * delete. Edit opens the ResourceForm that created the object (applied, so it
+ * needs `patch`), else the object's YAML (replaced, so it needs `update`). Actions the user's
  * AccessPolicies don't allow are shown disabled, with the reason.
  */
 export function ResourceActions({
@@ -64,7 +64,7 @@ export function ResourceActions({
   const [inputs, setInputs] = useState<Record<string, unknown>>({})
   const [touched, setTouched] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const form = useFormForType(target.group, target.resource)
+  const form = useFormOf(obj)
 
   const ref = refOf(target, obj)
   const allowed = (verb: Verb) => can(access, verb, { cluster: ref.cluster, group: target.group, resource: target.resource, namespace: ref.namespace, namespaced: target.namespaced })

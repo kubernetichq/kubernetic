@@ -4,7 +4,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { canSeePage } from "@/lib/access"
-import { primaryIndex, valuesFromObjects } from "@/lib/formValues"
+import { formOf, isPrimaryOf, valuesFromObjects } from "@/lib/formValues"
 import { typeOfObject } from "@/lib/k8s"
 import { renderDeep } from "@/lib/template"
 import { api } from "./client"
@@ -78,9 +78,23 @@ export function useFormForType(group: string, resource: string): ResourceForm | 
 }
 
 /**
- * The field values for editing `obj` with `form`. Read from `obj` and from
- * the other objects the form renders alongside it (a Deployment's Service, a
- * Namespace's ResourceQuota), which are fetched by the names `obj` implies.
+ * The form that edits `obj`: the one that created it, if `obj` is that
+ * form's primary object. Not the form targeting its type — a Deployment
+ * made by hand or by a pipeline doesn't fit the "Web service" form just
+ * because that form also makes Deployments.
+ */
+export function useFormOf(obj: ClusterObject | undefined): ResourceForm | undefined {
+  const { forms } = useResourceForms()
+  const name = formOf(obj)
+  const form = name ? forms.find((f) => f.metadata.name === name) : undefined
+  return form && obj && isPrimaryOf(form, obj) ? form : undefined
+}
+
+/**
+ * The field values for editing `obj` with the form that created it. Read
+ * from `obj` and from the other objects the form created alongside it (a
+ * Deployment's Service, a Namespace's ResourceQuota), fetched by the names
+ * `obj` implies. `live[i]` is what manifest `i` created, if it still exists.
  */
 export function useFormEditValues(form: ClusterObject<ResourceForm> | ResourceForm | undefined, obj: ClusterObject | undefined, ref: ObjectRef | undefined) {
   const user = useWhoami().data?.user
@@ -93,10 +107,9 @@ export function useFormEditValues(form: ClusterObject<ResourceForm> | ResourceFo
     queryFn: async () => {
       const f = form!
       const cluster = obj!.$cluster
-      const primary = primaryIndex(f, obj!)
-      const live: (K8sObject | undefined)[] = f.spec.resources.map((_, i) => (i === primary ? obj : undefined))
-      const known = valuesFromObjects(f, live, primary, cluster).values
-      const others = f.spec.resources.map((_, i) => i).filter((i) => i !== primary)
+      const live: (K8sObject | undefined)[] = f.spec.resources.map((_, i) => (i === 0 ? obj : undefined))
+      const known = valuesFromObjects(f, live, cluster).values
+      const others = f.spec.resources.map((_, i) => i).slice(1)
       if (others.length) {
         const types = await api.discovery(cluster)
         await Promise.all(
@@ -105,7 +118,9 @@ export function useFormEditValues(form: ClusterObject<ResourceForm> | ResourceFo
             const t = typeOfObject(types, m)
             if (!t || !m.metadata?.name) return
             try {
-              live[i] = await api.get({ cluster, group: t.group, version: t.version, resource: t.resource, namespace: t.namespaced ? m.metadata.namespace || "default" : undefined, name: m.metadata.name })
+              const got = await api.get({ cluster, group: t.group, version: t.version, resource: t.resource, namespace: t.namespaced ? m.metadata.namespace || "default" : undefined, name: m.metadata.name })
+              // Something under that name the form didn't create tells nothing about the form's values.
+              if (formOf(got) === f.metadata.name) live[i] = got
             } catch (err) {
               // Missing is an answer (the form didn't create it); anything else is a real failure.
               if ((err as { status?: number }).status !== 404) throw err
@@ -113,7 +128,7 @@ export function useFormEditValues(form: ClusterObject<ResourceForm> | ResourceFo
           }),
         )
       }
-      return valuesFromObjects(f, live, primary, cluster)
+      return { ...valuesFromObjects(f, live, cluster), live }
     },
   })
 }

@@ -10,7 +10,8 @@ import { ResourceFormRunner } from "./ResourceFormRunner"
 /**
  * A ResourceForm in a side sheet, so creating or editing an object doesn't
  * leave the page listing it. Closes once the objects are applied.
- * Editing needs `editRef` (the object's type) to read its companions back.
+ * Editing takes an object the form created (see `useFormOf`), and `editRef`
+ * (its type) to read back the objects created with it.
  */
 export function ResourceFormSheet({
   form,
@@ -56,6 +57,7 @@ export function ResourceFormSheet({
               form={form}
               edit={edit}
               initialValues={edit ? editValues.data?.values : initialValues}
+              live={editValues.data?.live}
               layout="compact"
               onCreated={(objs, cluster) => {
                 onOpenChange(false)
