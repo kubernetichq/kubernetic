@@ -58,14 +58,14 @@ function Editor({ obj, onClose }: { obj: ClusterObject; onClose: () => void }) {
   )
 }
 
-/** Edits any object as YAML: the escape hatch for types without a ResourceForm. */
+/** Edits any object as YAML: the escape hatch for objects no ResourceForm created. */
 export function EditYamlDialog({ obj, open, onOpenChange }: { obj: ClusterObject; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            Edit {obj.kind.toLowerCase()} {obj.metadata.name}
+            Edit {obj.kind.toLowerCase()} {obj.metadata.name} as YAML
           </DialogTitle>
           <DialogDescription>
             Replaces the object in <span className="font-mono">{obj.$cluster}</span>

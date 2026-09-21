@@ -1,4 +1,4 @@
-import { Ellipsis, FileCode, Pencil, Trash2 } from "lucide-react"
+import { Ellipsis, Pencil, Trash2 } from "lucide-react"
 import { useRef, useState } from "react"
 import { toast } from "sonner"
 import { useAccess, useDeleteResource, usePatchResource, useWhoami } from "@/api/hooks"
@@ -105,9 +105,12 @@ export function ResourceActions({
 
   const canPatch = allowed("patch")
   const canDelete = allowed("delete")
+  // One "Edit", two ways in: the form that created the object applies only the fields it
+  // manages (a patch); anything else opens as YAML, and saving that replaces the object (an update).
   const canEdit = allowed(form ? "patch" : "update")
-  const editLabel = form ? "Edit" : "Edit YAML"
-  const EditIcon = form ? Pencil : FileCode
+  const editReason = form
+    ? `Editing through the “${form.spec.title}” form needs patch on ${target.resource}, which your access policies don't allow.`
+    : `Not created through a form, so it is edited as YAML, which replaces it: that needs update on ${target.resource}, which your access policies don't allow.`
 
   const dialogs = (
     <>
@@ -198,9 +201,9 @@ export function ResourceActions({
           </PermissionGate>
         ))}
         {allowEdit && (
-          <PermissionGate allowed={canEdit}>
+          <PermissionGate allowed={canEdit} reason={editReason}>
             <Button size="sm" variant="outline" disabled={!canEdit} onClick={() => setPending({ kind: "edit" })}>
-              <EditIcon /> {editLabel}
+              <Pencil /> Edit
             </Button>
           </PermissionGate>
         )}
@@ -244,7 +247,7 @@ export function ResourceActions({
             <>
               {visible.length > 0 && <DropdownMenuSeparator />}
               <DropdownMenuItem disabled={!canEdit} onSelect={() => setPending({ kind: "edit" })}>
-                <EditIcon /> {editLabel}
+                <Pencil /> Edit
               </DropdownMenuItem>
             </>
           )}
@@ -256,7 +259,8 @@ export function ResourceActions({
               </DropdownMenuItem>
             </>
           )}
-          {((visible.length > 0 && !canPatch) || (allowEdit && !canEdit) || (allowDelete && !canDelete)) && <p className="px-2 py-1.5 text-[11px] text-muted-foreground">Some actions are disabled by your access policies.</p>}
+          {allowEdit && !canEdit && <p className="max-w-64 px-2 py-1.5 text-[11px] text-muted-foreground">{editReason}</p>}
+          {((visible.length > 0 && !canPatch) || (allowDelete && !canDelete)) && <p className="px-2 py-1.5 text-[11px] text-muted-foreground">Some actions are disabled by your access policies.</p>}
         </DropdownMenuContent>
       </DropdownMenu>
       {dialogs}

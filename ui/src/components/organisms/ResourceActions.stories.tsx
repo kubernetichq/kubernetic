@@ -32,7 +32,7 @@ export const ArgoNotFromFormEditsYaml: Story = { args: { objRef: { ...argoApp, n
 export const ArgoNoDeleteForSam: Story = { args: { objRef: argoApp, variant: "menu" }, parameters: { persona: "sam" } }
 /** No ResourceForm targets pods, so a row's Edit is the object's YAML (the detail page has its YAML tab instead). */
 export const PodEditYaml: Story = { args: { objRef: pod, variant: "menu" } }
-/** On-call may delete pods but not replace them: Edit YAML is disabled. */
+/** On-call may delete pods but not replace them: Edit (as YAML, an update) is disabled, with the reason. */
 export const PodDeleteOnlyForOnCall: Story = { args: { objRef: pod, variant: "menu" }, parameters: { persona: "jordan" } }
 export const ArgoSync: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "storefront-prod-us" } } }
 /** In production, Sam can read but not act: actions are disabled with the reason. */
