@@ -209,6 +209,39 @@ export const CNPG_CRDS = [
   }),
 ]
 
+const esoReady: PrinterColumn[] = [
+  { name: "Status", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].reason' },
+  { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
+]
+const storeColumns: PrinterColumn[] = [age, ...esoReady, { name: "Capabilities", type: "string", jsonPath: ".status.capabilities" }]
+
+export const ESO_CRDS = [
+  crd("external-secrets.io", "v1", "ExternalSecret", "externalsecrets", "Namespaced", {
+    shortNames: ["es"],
+    categories: ["external-secrets"],
+    columns: [
+      { name: "StoreType", type: "string", jsonPath: ".spec.secretStoreRef.kind" },
+      { name: "Store", type: "string", jsonPath: ".spec.secretStoreRef.name" },
+      { name: "Refresh Interval", type: "string", jsonPath: ".spec.refreshInterval" },
+      ...esoReady,
+      age,
+    ],
+  }),
+  crd("external-secrets.io", "v1", "ClusterExternalSecret", "clusterexternalsecrets", "Cluster", {
+    shortNames: ["ces"],
+    categories: ["external-secrets"],
+    columns: [
+      { name: "Store", type: "string", jsonPath: ".spec.externalSecretSpec.secretStoreRef.name" },
+      { name: "Refresh Interval", type: "string", jsonPath: ".spec.refreshTime" },
+      { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
+      age,
+    ],
+  }),
+  crd("external-secrets.io", "v1", "SecretStore", "secretstores", "Namespaced", { shortNames: ["ss"], categories: ["external-secrets"], columns: storeColumns }),
+  crd("external-secrets.io", "v1", "ClusterSecretStore", "clustersecretstores", "Cluster", { shortNames: ["css"], categories: ["external-secrets"], columns: storeColumns }),
+  crd("external-secrets.io", "v1alpha1", "PushSecret", "pushsecrets", "Namespaced", { categories: ["external-secrets"], columns: [age, ...esoReady] }),
+]
+
 export const IDP_CRDS = [
   crd("idp.kubernetic.io", "v1alpha1", "Cluster", "clusters", "Cluster", {
     categories: ["idp"],

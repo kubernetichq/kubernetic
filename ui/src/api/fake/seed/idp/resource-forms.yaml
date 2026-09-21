@@ -437,3 +437,57 @@ spec:
           parameters:
             max_client_conn: "{{values.maxClientConn}}"
             default_pool_size: "{{values.poolSize}}"
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceForm
+metadata:
+  name: external-secret
+spec:
+  title: External secret
+  description: A Kubernetes Secret kept in sync with a secret in Google Secret Manager, AWS Secrets Manager or Vault. The operator creates the Secret, refreshes it on an interval, and deletes it with this object.
+  icon: key-square
+  category: Secrets
+  target: { group: external-secrets.io, resource: externalsecrets }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1 }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
+    - { name: name, label: Secret name, type: text, required: true, placeholder: payments-api-sendgrid, pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", help: "The ExternalSecret and the Secret it creates share this name." }
+    - name: storeKind
+      label: Read from
+      type: select
+      options: [ClusterSecretStore, SecretStore]
+      default: ClusterSecretStore
+      help: "ClusterSecretStore: the platform's store, in every namespace. SecretStore: one your team runs in this namespace."
+      path: spec.secretStoreRef.kind
+    - { name: store, label: Store, type: text, required: true, default: platform-secrets, help: "platform-secrets on every cluster; payments-vault in payments.", path: spec.secretStoreRef.name }
+    - { name: secretKey, label: Key in the Secret, type: text, required: true, placeholder: SENDGRID_API_KEY, pattern: "^[-._a-zA-Z0-9]+$", path: "spec.data[0].secretKey" }
+    - { name: remoteKey, label: Remote secret, type: text, required: true, placeholder: sendgrid, help: "Its name in Secret Manager, or its path under the Vault mount.", path: "spec.data[0].remoteRef.key" }
+    - { name: property, label: Property, type: text, placeholder: api_key, help: "For a JSON secret or a Vault secret with several fields: which one. Leave empty for the whole value.", path: "spec.data[0].remoteRef.property" }
+    - name: refresh
+      label: Refresh every
+      type: select
+      options: [15m, 1h, 12h, 24h]
+      default: 1h
+      help: A rotated value reaches the Secret within this interval. Pods see it only when they reread the file or restart.
+      path: spec.refreshInterval
+  resources:
+    - apiVersion: external-secrets.io/v1
+      kind: ExternalSecret
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        refreshInterval: "{{values.refresh}}"
+        secretStoreRef:
+          kind: "{{values.storeKind}}"
+          name: "{{values.store}}"
+        target:
+          name: "{{values.name}}"
+          creationPolicy: Owner
+          deletionPolicy: Retain
+        data:
+          - secretKey: "{{values.secretKey}}"
+            remoteRef:
+              key: "{{values.remoteKey}}"
+              property: "{{values.property}}"

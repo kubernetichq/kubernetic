@@ -143,13 +143,19 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
   const children: K8sObject[] = []
   const ingress = namespace("ingress-nginx")
   const cnpg = namespace("cnpg-system")
+  const eso = namespace("external-secrets")
   if (ingress) {
     const attempted = `main@sha1:${hex(40)}`
     children.push(
       kustomization(
         "infrastructure",
         { path: `./infrastructure/${short}`, sourceRef: git, wait: true },
-        [ingress, ...appliedIn(objs, "ingress-nginx"), ...(cnpg ? [cnpg, ...appliedIn(objs, "cnpg-system"), ...objs.filter((o) => o.kind === "CustomResourceDefinition" && o.spec.group === "postgresql.cnpg.io")] : [])],
+        [
+          ingress,
+          ...appliedIn(objs, "ingress-nginx"),
+          ...(cnpg ? [cnpg, ...appliedIn(objs, "cnpg-system"), ...objs.filter((o) => o.kind === "CustomResourceDefinition" && o.spec.group === "postgresql.cnpg.io")] : []),
+          ...(eso ? [eso, ...appliedIn(objs, "external-secrets"), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && o.spec.group === "external-secrets.io") || ["ClusterSecretStore", "ClusterExternalSecret"].includes(o.kind))] : []),
+        ],
         c.name === "staging-eu-west-1"
           ? {
               reason: "BuildFailed",

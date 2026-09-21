@@ -7,6 +7,8 @@ const GOOD = new Set([
   "cluster in healthy state",
   // cert-manager
   "valid", "keypairverified", "acmeaccountregistered", "isready",
+  // External Secrets
+  "secretsynced",
 ])
 const WARNING = new Set([
   "pending", "progressing", "containercreating", "outofsync", "unknown", "terminating", "suspended",
@@ -27,6 +29,8 @@ const CRITICAL = new Set([
   "walarchivingfailing", "continuousarchivingfailing", "lastbackupfailed",
   // cert-manager
   "invalid", "errored", "denied", "errgetkeypair", "errinitissuer", "errregisteracmeaccount",
+  // External Secrets
+  "secretsyncederror", "invalidproviderconfig", "validationfailed",
 ])
 
 /** Maps a status word to an intent. Unknown words are neutral. */

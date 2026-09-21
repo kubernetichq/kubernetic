@@ -3,7 +3,7 @@ import {
   Folder, GitBranch, GitCompare, GitPullRequest, Globe, HardDrive, HeartCrack, Hourglass, KeyRound, Layers,
   LayoutDashboard, Network, Palette, Pause, Play, Puzzle, RefreshCw, RotateCcw, Scaling, Search, Server, ServerCrash,
   Settings, Shield, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, TriangleAlert, Waypoints, Bell, Package, Send, Webhook, Workflow,
-  Archive, UserRound, FileKey, ClipboardList, ShieldEllipsis, type LucideIcon,
+  Archive, UserRound, FileKey, ClipboardList, ShieldEllipsis, Vault, KeySquare, CloudUpload, type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -19,7 +19,7 @@ export const ICONS: Record<string, LucideIcon> = {
   "shield-alert": ShieldAlert, "shield-check": ShieldCheck, "shopping-cart": ShoppingCart, sparkles: Sparkles,
   "triangle-alert": TriangleAlert, waypoints: Waypoints, bell: Bell, package: Package, send: Send, webhook: Webhook,
   workflow: Workflow, archive: Archive, user: UserRound, "file-key": FileKey, "clipboard-list": ClipboardList,
-  "shield-ellipsis": ShieldEllipsis,
+  "shield-ellipsis": ShieldEllipsis, vault: Vault, "key-square": KeySquare, "cloud-upload": CloudUpload,
   // Cluster providers
   gke: Cloud, eks: Cloud, aks: Cloud, kind: Container, k3s: Cpu,
 }
@@ -37,6 +37,8 @@ const KIND_ICONS: Record<string, string> = {
   HelmRepository: "package", HelmChart: "package", HelmRelease: "package", Provider: "send", Alert: "bell", Receiver: "webhook",
   Backup: "archive", ScheduledBackup: "clock", Database: "database", Pooler: "waypoints",
   CertificateRequest: "file-key", Issuer: "shield",
+  ExternalSecret: "key-square", ClusterExternalSecret: "key-square", SecretStore: "vault", ClusterSecretStore: "vault",
+  PushSecret: "cloud-upload",
 }
 
 /** Kinds whose name another group also uses, keyed `<group>/<Kind>`. */

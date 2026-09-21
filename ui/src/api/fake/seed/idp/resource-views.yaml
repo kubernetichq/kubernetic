@@ -1105,3 +1105,237 @@ spec:
     - { header: Pool mode, path: spec.pgbouncer.poolMode }
     - { header: Parameters, path: spec.pgbouncer.parameters, format: labels }
     - { header: Service, template: "{{metadata.name}}.{{metadata.namespace}}.svc:5432", format: mono }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: externalsecrets
+spec:
+  target: { group: external-secrets.io, resource: externalsecrets }
+  icon: key-square
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Store, template: "{{spec.secretStoreRef.kind}}/{{spec.secretStoreRef.name}}" }
+    - { header: Refresh, path: spec.refreshInterval, format: mono }
+    - { header: Last sync, path: status.refreshTime, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Since, path: "status.conditions[type=Ready].lastTransitionTime", format: age }
+    - { header: Store, template: "{{spec.secretStoreRef.kind}} {{spec.secretStoreRef.name}}" }
+    - header: Target Secret
+      path: spec.target.name
+      format: link
+      link: "/r/{{$cluster}}/core/v1/secrets/{{metadata.namespace}}/{{spec.target.name ?? metadata.name}}"
+    - { header: Secret type, template: "{{spec.target.template.type ?? 'Opaque'}}", format: mono }
+    - { header: Creation policy, path: spec.target.creationPolicy }
+    - { header: Refresh interval, path: spec.refreshInterval, format: mono }
+    - { header: Last successful sync, path: status.refreshTime, format: age }
+    - { header: Synced version, path: status.syncedResourceVersion, format: mono }
+    - { header: Managed by, template: "{{metadata.ownerReferences[0].kind ?? ''}} {{metadata.ownerReferences[0].name ?? ''}}" }
+  tabs:
+    - id: keys
+      label: Keys
+      widgets:
+        - id: data
+          type: detail
+          colSpan: 12
+          title: Keys
+          description: Each key of the Secret and where in the store its value comes from. The Secret only changes when every key could be fetched.
+          source: "{{object}}"
+          rows: spec.data
+          emptyText: This ExternalSecret copies whole secrets with dataFrom.
+          fields:
+            - { header: Secret key, path: secretKey, format: mono }
+            - { header: Remote key, path: remoteRef.key, format: mono }
+            - { header: Property, path: remoteRef.property, format: mono }
+  actions:
+    - name: sync
+      label: Sync now
+      icon: refresh-cw
+      patch:
+        metadata:
+          annotations:
+            force-sync: "{{now}}"
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: clusterexternalsecrets
+spec:
+  target: { group: external-secrets.io, resource: clusterexternalsecrets }
+  icon: key-square
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Status, path: $status, format: status }
+    - { header: Store, template: "{{spec.externalSecretSpec.secretStoreRef.kind}}/{{spec.externalSecretSpec.secretStoreRef.name}}" }
+    - { header: Namespaces, path: status.provisionedNamespaces }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: ExternalSecret name, path: status.externalSecretName, format: mono }
+    - { header: Store, template: "{{spec.externalSecretSpec.secretStoreRef.kind}} {{spec.externalSecretSpec.secretStoreRef.name}}" }
+    - { header: Provisioned in, path: status.provisionedNamespaces }
+    - { header: Failed in, path: status.failedNamespaces }
+    - { header: Namespace refresh, path: spec.refreshTime, format: mono }
+    - { header: Secret refresh, path: spec.externalSecretSpec.refreshInterval, format: mono }
+  tabs:
+    - id: externalsecrets
+      label: ExternalSecrets
+      widgets:
+        - id: externalsecrets
+          type: table
+          colSpan: 12
+          description: The ExternalSecret it keeps in each namespace its selectors match.
+          query:
+            cluster: "{{object.$cluster}}"
+            group: external-secrets.io
+            version: v1
+            resource: externalsecrets
+            where: [{ path: "metadata.ownerReferences[0].uid", op: eq, value: "{{object.metadata.uid}}" }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace }
+            - { header: Status, path: $status, format: status }
+            - { header: Last sync, path: status.refreshTime, format: age }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: clustersecretstores
+spec:
+  target: { group: external-secrets.io, resource: clustersecretstores }
+  icon: vault
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Status, path: $status, format: status }
+    - { header: Backend, template: "{{spec.provider.gcpsm.projectID ?? spec.provider.aws.region ?? spec.provider.vault.server ?? ''}}", format: mono }
+    - { header: Capabilities, path: status.capabilities }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Capabilities, path: status.capabilities }
+    - { header: GCP project, path: spec.provider.gcpsm.projectID, format: mono }
+    - { header: AWS service, template: "{{spec.provider.aws.service ?? ''}} {{spec.provider.aws.region ?? ''}}" }
+    - { header: Vault, template: "{{spec.provider.vault.server ?? ''}} {{spec.provider.vault.path ?? ''}}", format: mono }
+    - { header: Authenticates as, template: "{{spec.provider.gcpsm.auth.workloadIdentity.serviceAccountRef.namespace ?? spec.provider.aws.auth.jwt.serviceAccountRef.namespace ?? ''}}/{{spec.provider.gcpsm.auth.workloadIdentity.serviceAccountRef.name ?? spec.provider.aws.auth.jwt.serviceAccountRef.name ?? ''}}", format: mono }
+  tabs:
+    - id: externalsecrets
+      label: ExternalSecrets
+      widgets:
+        - id: externalsecrets
+          type: table
+          colSpan: 12
+          description: ExternalSecrets in any namespace of this cluster that read from this store.
+          search: true
+          actions: [sync]
+          query:
+            cluster: "{{object.$cluster}}"
+            group: external-secrets.io
+            version: v1
+            resource: externalsecrets
+            where:
+              - { path: spec.secretStoreRef.kind, op: eq, value: ClusterSecretStore }
+              - { path: spec.secretStoreRef.name, op: eq, value: "{{object.metadata.name}}" }
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace }
+            - { header: Status, path: $status, format: status }
+            - { header: Last sync, path: status.refreshTime, format: age }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: secretstores
+spec:
+  target: { group: external-secrets.io, resource: secretstores }
+  icon: vault
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Backend, template: "{{spec.provider.vault.server ?? spec.provider.gcpsm.projectID ?? spec.provider.aws.region ?? ''}}", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Since, path: "status.conditions[type=Ready].lastTransitionTime", format: age }
+    - { header: Capabilities, path: status.capabilities }
+    - { header: Vault, template: "{{spec.provider.vault.server ?? ''}} {{spec.provider.vault.path ?? ''}} (KV {{spec.provider.vault.version ?? ''}})", format: mono }
+    - { header: Vault auth, template: "{{spec.provider.vault.auth.kubernetes.mountPath ?? ''}} role {{spec.provider.vault.auth.kubernetes.role ?? ''}}", format: mono }
+    - { header: Service account, path: spec.provider.vault.auth.kubernetes.serviceAccountRef.name, format: mono }
+    - { header: GCP project, path: spec.provider.gcpsm.projectID, format: mono }
+    - { header: AWS region, path: spec.provider.aws.region, format: mono }
+  tabs:
+    - id: externalsecrets
+      label: ExternalSecrets
+      widgets:
+        - id: externalsecrets
+          type: table
+          colSpan: 12
+          description: ExternalSecrets in this namespace that read from this store.
+          actions: [sync]
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: external-secrets.io
+            version: v1
+            resource: externalsecrets
+            where:
+              - { path: spec.secretStoreRef.kind, op: eq, value: SecretStore }
+              - { path: spec.secretStoreRef.name, op: eq, value: "{{object.metadata.name}}" }
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Status, path: $status, format: status }
+            - { header: Refresh, path: spec.refreshInterval, format: mono }
+            - { header: Last sync, path: status.refreshTime, format: age }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: pushsecrets
+spec:
+  target: { group: external-secrets.io, resource: pushsecrets }
+  icon: cloud-upload
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Secret, path: spec.selector.secret.name, format: mono }
+    - { header: Store, path: "spec.secretStoreRefs[0].name" }
+    - { header: Last push, path: status.refreshTime, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - header: Source Secret
+      path: spec.selector.secret.name
+      format: link
+      link: "/r/{{$cluster}}/core/v1/secrets/{{metadata.namespace}}/{{spec.selector.secret.name}}"
+    - { header: Store, template: "{{spec.secretStoreRefs[0].kind ?? 'SecretStore'}} {{spec.secretStoreRefs[0].name}}" }
+    - { header: Update policy, path: spec.updatePolicy }
+    - { header: Deletion policy, path: spec.deletionPolicy }
+    - { header: Refresh interval, path: spec.refreshInterval, format: mono }
+    - { header: Last push, path: status.refreshTime, format: age }
+  tabs:
+    - id: keys
+      label: Keys
+      widgets:
+        - id: data
+          type: detail
+          colSpan: 12
+          title: Keys
+          description: Which keys of the Secret are written where in the store.
+          source: "{{object}}"
+          rows: spec.data
+          fields:
+            - { header: Secret key, path: match.secretKey, format: mono }
+            - { header: Remote key, path: match.remoteRef.remoteKey, format: mono }
+            - { header: Property, path: match.remoteRef.property, format: mono }

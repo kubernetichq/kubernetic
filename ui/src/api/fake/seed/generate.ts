@@ -19,7 +19,8 @@ import {
 import { ago, DAY, HOUR, MIN, rng } from "../rand"
 import { certManagerObjects } from "./certmanager"
 import { cnpgObjects, isCnpg } from "./cnpg"
-import { ARGO_CRDS, CERT_MANAGER_CRDS, CNPG_CRDS, FLUX_CRDS, IDP_CRDS, MONITORING_CRDS } from "./crds"
+import { ARGO_CRDS, CERT_MANAGER_CRDS, CNPG_CRDS, ESO_CRDS, FLUX_CRDS, IDP_CRDS, MONITORING_CRDS } from "./crds"
+import { esoObjects } from "./eso"
 import { appliedIn, fluxObjects } from "./flux"
 import { FLEET, shortName, type ClusterSeed } from "./fleet"
 
@@ -94,6 +95,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (nsNames.has("monitoring")) out.push(...structuredClone(MONITORING_CRDS))
   if (nsNames.has("flux-system")) out.push(...structuredClone(FLUX_CRDS))
   if (nsNames.has("cnpg-system")) out.push(...structuredClone(CNPG_CRDS))
+  if (nsNames.has("external-secrets")) out.push(...structuredClone(ESO_CRDS))
   if (c.name === HUB_CLUSTER) out.push(...structuredClone(ARGO_CRDS), ...structuredClone(IDP_CRDS))
   out.push({
     apiVersion: "storage.k8s.io/v1",
@@ -294,6 +296,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
 
   out.push(...certManagerObjects(c, ctx, out))
   out.push(...cnpgObjects(c, ctx))
+  out.push(...esoObjects(c, ctx, out))
   out.push(...fluxObjects(c, ctx, out))
   return out
 }
@@ -356,6 +359,10 @@ function resourceHealth(o: K8sObject): string | undefined {
       if (!isCnpg(o)) return undefined
       return o.status?.phase === "Cluster in healthy state" ? "Healthy" : "Progressing"
     case "Certificate":
+      return o.status?.conditions?.some((c: { type: string; status: string }) => c.type === "Ready" && c.status === "True") ? "Healthy" : "Degraded"
+    case "ExternalSecret":
+    case "PushSecret":
+      // Argo CD's built-in checks for External Secrets.
       return o.status?.conditions?.some((c: { type: string; status: string }) => c.type === "Ready" && c.status === "True") ? "Healthy" : "Degraded"
     default:
       return undefined
@@ -427,7 +434,7 @@ function argoApplications(generated: Map<string, K8sObject[]>): K8sObject[] {
   for (const c of FLEET) {
     const short = shortName(c.name)
     for (const ns of c.namespaces) {
-      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system"].includes(ns.name)) continue
+      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "external-secrets"].includes(ns.name)) continue
       if (ns.name === "kubernetic-system") add("kubernetic-idp", c.name, ns.name, "platform/kubernetic-idp")
       else add(`${ns.name}-${short}`, c.name, ns.name, `apps/${ns.name}/overlays/${short}`)
     }

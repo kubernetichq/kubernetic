@@ -80,6 +80,17 @@ const cnpgSystem: NamespaceSeed = {
   workloads: [{ name: "cnpg-controller-manager", kind: "Deployment", image: "ghcr.io/cloudnative-pg/cloudnative-pg:1.27.1", replicas: 1, port: 9443, component: "manager", cpu: "100m", memory: "200Mi" }],
 }
 
+/** External Secrets Operator: syncs Secrets from the cloud's secret manager and Vault (see `eso.ts`). */
+const externalSecrets: NamespaceSeed = {
+  name: "external-secrets",
+  team: "platform",
+  workloads: [
+    { name: "external-secrets", kind: "Deployment", image: "ghcr.io/external-secrets/external-secrets:v0.19.2", replicas: 1, port: 8080, component: "controller", cpu: "50m", memory: "128Mi" },
+    { name: "external-secrets-webhook", kind: "Deployment", image: "ghcr.io/external-secrets/external-secrets:v0.19.2", replicas: 1, port: 10250, component: "webhook" },
+    { name: "external-secrets-cert-controller", kind: "Deployment", image: "ghcr.io/external-secrets/external-secrets:v0.19.2", replicas: 1, component: "cert-controller" },
+  ],
+}
+
 const monitoring = (prometheusReplicas: number, retention = "200Gi"): NamespaceSeed => ({
   name: "monitoring",
   team: "platform",
@@ -184,6 +195,7 @@ export const FLEET: ClusterSeed[] = [
         workloads: [{ name: "kubernetic-idp", kind: "Deployment", image: "ghcr.io/kubernetic/idp:0.9.0", replicas: 2, port: 8080, host: "idp.acme.io", component: "server" }],
       },
       certManager,
+      externalSecrets,
       ingressNginx,
       monitoring(1, "50Gi"),
     ],
@@ -197,7 +209,7 @@ export const FLEET: ClusterSeed[] = [
       { name: "default-pool", count: 4, instanceType: "n2-standard-8", cpu: 8, memoryGi: 32 },
       { name: "highmem-pool", count: 2, instanceType: "n2-highmem-8", cpu: 8, memoryGi: 64 },
     ],
-    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, storefront(3, { host: "shop.acme.io" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, certManager],
+    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, storefront(3, { host: "shop.acme.io" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, certManager, externalSecrets],
   },
   {
     name: "prod-us-east-1",
@@ -213,6 +225,7 @@ export const FLEET: ClusterSeed[] = [
       monitoring(2),
       ingressNginx,
       certManager,
+      externalSecrets,
     ],
   },
   {
@@ -229,6 +242,7 @@ export const FLEET: ClusterSeed[] = [
       monitoring(1, "50Gi"),
       ingressNginx,
       certManager,
+      externalSecrets,
     ],
   },
   {

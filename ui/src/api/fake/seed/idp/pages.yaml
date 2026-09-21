@@ -802,6 +802,191 @@ spec:
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: Page
 metadata:
+  name: external-secrets
+spec:
+  title: External Secrets
+  description: Secrets the External Secrets Operator syncs into the fleet from Google Secret Manager, AWS Secrets Manager and Vault, the stores it reads them through, and what it pushes back.
+  icon: key-square
+  navigation: { section: Infrastructure, order: 65 }
+  widgets:
+    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
+    - id: synced
+      type: stat
+      title: ExternalSecrets synced
+      colSpan: 3
+      icon: key-square
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1, resource: externalsecrets }
+      where: [{ path: "status.conditions[type=Ready].status", op: eq, value: "True" }]
+    - id: failing
+      type: stat
+      selectable: true
+      title: Sync failing
+      description: The last sync failed. The Secret keeps the values it last synced, and they go stale until it recovers.
+      colSpan: 3
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1, resource: externalsecrets }
+      where: [{ path: "status.conditions[type=Ready].status", op: neq, value: "True" }]
+    - id: stores-down
+      type: stat
+      title: SecretStores not ready
+      description: Every ExternalSecret reading through a store that isn't ready fails to sync.
+      colSpan: 3
+      icon: vault
+      intentWhenNonZero: critical
+      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1, resource: secretstores }
+      where: [{ path: "status.conditions[type=Ready].status", op: neq, value: "True" }]
+    - id: by-store
+      type: chart
+      title: ExternalSecrets per store
+      description: Click a store to filter the ExternalSecrets.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: spec.secretStoreRef.name
+      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1, resource: externalsecrets }
+    - id: by-namespace
+      type: chart
+      title: ExternalSecrets per namespace
+      description: Click a namespace to filter the ExternalSecrets.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: metadata.namespace
+      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1, resource: externalsecrets }
+    - id: externalsecrets
+      type: table
+      title: ExternalSecrets
+      description: Select one to see its keys and sync errors below.
+      colSpan: 12
+      rowClick: select
+      search: true
+      create: true
+      pageSize: 8
+      actions: [sync, edit, delete]
+      filterBy: [failing, by-store, by-namespace]
+      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1, resource: externalsecrets }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Store, template: "{{spec.secretStoreRef.kind}}/{{spec.secretStoreRef.name}}" }
+        - { header: Target, path: spec.target.name, format: mono }
+        - { header: Refresh, path: spec.refreshInterval, format: mono }
+        - { header: Last sync, path: status.refreshTime, format: age }
+    - id: es-detail
+      type: detail
+      title: ExternalSecret
+      colSpan: 4
+      source: "{{widgets.externalsecrets.selectedRow}}"
+      emptyText: Select an ExternalSecret.
+      fields:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Status, path: $status, format: status }
+        - { header: Message, path: "status.conditions[type=Ready].message" }
+        - { header: Since, path: "status.conditions[type=Ready].lastTransitionTime", format: age }
+        - { header: Store, template: "{{spec.secretStoreRef.kind}} {{spec.secretStoreRef.name}}" }
+        - header: Target Secret
+          path: spec.target.name
+          format: link
+          link: "/r/{{$cluster}}/core/v1/secrets/{{metadata.namespace}}/{{spec.target.name ?? metadata.name}}"
+        - { header: Secret type, template: "{{spec.target.template.type ?? 'Opaque'}}", format: mono }
+        - { header: Last successful sync, path: status.refreshTime, format: age }
+        - { header: Managed by, template: "{{metadata.ownerReferences[0].kind ?? ''}} {{metadata.ownerReferences[0].name ?? ''}}" }
+    - id: es-keys
+      type: detail
+      title: Keys
+      description: Each key of the Secret and where its value comes from.
+      colSpan: 8
+      source: "{{widgets.externalsecrets.selectedRow}}"
+      rows: spec.data
+      emptyText: Select an ExternalSecret to see its keys.
+      fields:
+        - { header: Secret key, path: secretKey, format: mono }
+        - { header: Remote key, path: remoteRef.key, format: mono }
+        - { header: Property, path: remoteRef.property, format: mono }
+    - id: errors
+      type: table
+      title: Sync errors
+      description: Why syncs fail, as the operator reports them. ExternalSecrets only say "could not get secret data from provider"; the reason is here. Scoped to the selected ExternalSecret when there is one.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      query:
+        cluster: "{{widgets.externalsecrets.selectedRow.$cluster ?? widgets.cluster.value}}"
+        group: ""
+        version: v1
+        resource: events
+        where:
+          - { path: type, op: eq, value: Warning }
+          - { path: involvedObject.kind, op: in, value: [ExternalSecret, SecretStore, ClusterSecretStore, PushSecret, ClusterExternalSecret] }
+          - { path: involvedObject.namespace, op: eq, value: "{{widgets.externalsecrets.selectedRow.metadata.namespace ?? ''}}", optional: true }
+          - { path: involvedObject.name, op: eq, value: "{{widgets.externalsecrets.selectedRow.metadata.name ?? ''}}", optional: true }
+      columns:
+        - { header: Last seen, path: lastTimestamp, format: age }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Object, template: "{{involvedObject.kind}}/{{involvedObject.namespace}}/{{involvedObject.name}}", format: mono }
+        - { header: Reason, path: reason }
+        - { header: Message, path: message }
+        - { header: Count, path: count, align: right }
+    - { id: stores-heading, type: markdown, colSpan: 12, content: "### Stores\nWhere secrets are read from and written to, and how the operator authenticates there. ClusterSecretStores serve every namespace of their cluster; SecretStores only their own." }
+    - id: clustersecretstores
+      type: table
+      title: Cluster secret stores
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1, resource: clustersecretstores }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Backend, template: "{{spec.provider.gcpsm.projectID ?? spec.provider.aws.region ?? spec.provider.vault.server ?? ''}}", format: mono }
+    - id: secretstores
+      type: table
+      title: Secret stores
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1, resource: secretstores }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Status, path: $status, format: status }
+    - { id: fleet-heading, type: markdown, colSpan: 12, content: "### Across namespaces, and back to the store\nA ClusterExternalSecret keeps the same ExternalSecret in every namespace its selectors match. A PushSecret goes the other way: it writes a Secret from the cluster into a store." }
+    - id: clusterexternalsecrets
+      type: table
+      title: Cluster external secrets
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1, resource: clusterexternalsecrets }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Namespaces, path: status.provisionedNamespaces }
+    - id: pushsecrets
+      type: table
+      title: Push secrets
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1alpha1, resource: pushsecrets }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Secret, path: spec.selector.secret.name, format: mono }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
   name: studio
 spec:
   title: Studio

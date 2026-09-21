@@ -536,7 +536,162 @@ function onCreateCnpg(cluster: string, obj: K8sObject) {
   }
 }
 
+// ------------------------------------------------------------------ External Secrets
+
+const ESO_GROUP = "external-secrets.io"
+const isEso = (o: K8sObject) => parseApiVersion(o.apiVersion).group === ESO_GROUP
+const isReady = (o: K8sObject | undefined) => !!o?.status?.conditions?.some((c: { type: string; status: string }) => c.type === "Ready" && c.status === "True")
+
+function secretStore(cluster: string, ns: string | undefined, ref: { kind?: string; name?: string } | undefined): K8sObject | undefined {
+  const kind = ref?.kind ?? "SecretStore"
+  return all(cluster, kind, kind === "SecretStore" ? ns : undefined).find((s) => isEso(s) && s.metadata.name === ref?.name)
+}
+
+/**
+ * The ExternalSecret controller, once per change (a `force-sync` annotation is
+ * one): fetch every key through the store and write the target Secret, or
+ * report why not and leave the Secret as it was. Keys listed in the store's
+ * `fake.kubernetic.io/missing-keys` don't exist in its backend.
+ */
+function syncExternalSecret(cluster: string, es: K8sObject) {
+  schedule(1200, () => {
+    const live = liveOf(cluster, es)
+    if (!live) return
+    const ctx = ctxFor(cluster)
+    const ns = live.metadata.namespace!
+    const ref = live.spec?.secretStoreRef ?? {}
+    const kind = ref.kind ?? "SecretStore"
+    const store = secretStore(cluster, ns, ref)
+    const missing = (store?.metadata.annotations?.["fake.kubernetic.io/missing-keys"] ?? "").split(",").filter(Boolean)
+    const data: { secretKey: string; remoteRef: { key: string } }[] = live.spec?.data ?? []
+    const bad = data.findIndex((d) => missing.includes(d.remoteRef?.key))
+    const error = !store
+      ? `could not get ${kind} "${ref.name}": ${kind.toLowerCase()}s.${ESO_GROUP} "${ref.name}" not found`
+      : !isReady(store)
+        ? `${kind} "${ref.name}" is not ready`
+        : bad >= 0
+          ? `error processing spec.data[${bad}] (key: ${data[bad].remoteRef.key}), err: Secret does not exist`
+          : undefined
+    const now = new Date().toISOString()
+    const was = live.status?.conditions?.find((c: { type: string }) => c.type === "Ready")
+    const since = (ok: boolean) => (was && (was.status === "True") === ok ? was.lastTransitionTime : now)
+    if (error) {
+      live.status = { ...live.status, conditions: [{ type: "Ready", status: "False", reason: "SecretSyncedError", message: "could not get secret data from provider", lastTransitionTime: since(false) }] }
+      put(cluster, makeEvent(ctx, live, "Warning", "UpdateFailed", error, { ageMs: 0, source: "external-secrets" }))
+    } else {
+      const name = live.spec?.target?.name ?? live.metadata.name
+      const template = live.spec?.target?.template
+      const keys = template?.data ? Object.keys(template.data) : data.map((d) => d.secretKey)
+      const existing = all(cluster, "Secret", ns).find((x) => x.metadata.name === name)
+      const secret: K8sObject = existing ?? {
+        apiVersion: "v1",
+        kind: "Secret",
+        metadata: { name, namespace: ns, uid: uid(ctx.r), resourceVersion: "1", creationTimestamp: now, ...(live.spec?.target?.creationPolicy === "Orphan" ? {} : { ownerReferences: [{ apiVersion: live.apiVersion, kind: live.kind, name: live.metadata.name, uid: live.metadata.uid!, controller: true }] }) },
+      }
+      secret.type = template?.type ?? existing?.type ?? "Opaque"
+      secret.metadata.labels = { ...secret.metadata.labels, "reconcile.external-secrets.io/managed": "true", ...template?.metadata?.labels, ...template?.labels }
+      secret.metadata.annotations = { ...secret.metadata.annotations, "reconcile.external-secrets.io/data-hash": ctx.r.hash(32) }
+      secret.data = { ...(live.spec?.dataFrom ? existing?.data : {}), ...Object.fromEntries(keys.map((k) => [k, btoa("********")])) }
+      bump(secret)
+      put(cluster, secret)
+      live.status = {
+        refreshTime: now,
+        syncedResourceVersion: `${live.metadata.generation ?? 1}-${ctx.r.hash(32)}`,
+        binding: { name },
+        conditions: [{ type: "Ready", status: "True", reason: "SecretSynced", message: "secret synced", lastTransitionTime: since(true) }],
+      }
+      put(cluster, makeEvent(ctx, live, "Normal", "Updated", "Updated Secret", { ageMs: 0, source: "external-secrets" }))
+    }
+    bump(live)
+  })
+}
+
+/** Namespaces a ClusterExternalSecret's `namespaceSelectors` match (matchLabels and In/NotIn/Exists/DoesNotExist). */
+function selectedNamespaces(cluster: string, ces: K8sObject): K8sObject[] {
+  type Expr = { key: string; operator: string; values?: string[] }
+  const selectors: { matchLabels?: Record<string, string>; matchExpressions?: Expr[] }[] = ces.spec?.namespaceSelectors ?? []
+  const matches = (labels: Record<string, string>, sel: (typeof selectors)[number]) =>
+    Object.entries(sel.matchLabels ?? {}).every(([k, v]) => labels[k] === v) &&
+    (sel.matchExpressions ?? []).every((e) =>
+      e.operator === "In" ? (e.values ?? []).includes(labels[e.key]) : e.operator === "NotIn" ? !(e.values ?? []).includes(labels[e.key]) : e.operator === "Exists" ? e.key in labels : !(e.key in labels),
+    )
+  return all(cluster, "Namespace").filter((n) => selectors.some((sel) => matches(n.metadata.labels ?? {}, sel)))
+}
+
+/** Stamps the ClusterExternalSecret's ExternalSecret into every namespace it selects, and removes it from the rest. */
+function reconcileClusterExternalSecret(cluster: string, ces: K8sObject) {
+  const name = ces.spec?.externalSecretName ?? ces.metadata.name
+  const selected = selectedNamespaces(cluster, ces).map((n) => n.metadata.name)
+  for (const es of all(cluster, "ExternalSecret").filter((o) => o.metadata.ownerReferences?.some((r) => r.uid === ces.metadata.uid))) {
+    if (!selected.includes(es.metadata.namespace!)) cascadeDelete(cluster, es)
+  }
+  const r = getDb().r
+  for (const ns of selected) {
+    const existing = all(cluster, "ExternalSecret", ns).find((o) => o.metadata.name === name)
+    const es: K8sObject = existing ?? {
+      apiVersion: ces.apiVersion,
+      kind: "ExternalSecret",
+      metadata: { name, namespace: ns, uid: uid(r), resourceVersion: "1", generation: 1, creationTimestamp: new Date().toISOString(), ownerReferences: [{ apiVersion: ces.apiVersion, kind: ces.kind, name: ces.metadata.name, uid: ces.metadata.uid!, controller: true }] },
+    }
+    es.spec = structuredClone(ces.spec?.externalSecretSpec ?? {})
+    bump(es)
+    put(cluster, es)
+    syncExternalSecret(cluster, es)
+  }
+  ces.status = { externalSecretName: name, provisionedNamespaces: selected, conditions: [{ type: "Ready", status: "True", lastTransitionTime: new Date().toISOString() }] }
+}
+
+/** A PushSecret writes its Secret's keys through each store; it needs the Secret and ready stores. */
+function syncPushSecret(cluster: string, ps: K8sObject) {
+  schedule(1200, () => {
+    const live = liveOf(cluster, ps)
+    if (!live) return
+    const ns = live.metadata.namespace!
+    const source = live.spec?.selector?.secret?.name
+    const stores: { kind?: string; name?: string }[] = live.spec?.secretStoreRefs ?? []
+    const notReady = stores.find((ref) => !isReady(secretStore(cluster, ns, ref)))
+    const now = new Date().toISOString()
+    const error = !all(cluster, "Secret", ns).some((x) => x.metadata.name === source)
+      ? `could not get source secret: secrets "${source}" not found`
+      : notReady
+        ? `${notReady.kind ?? "SecretStore"} "${notReady.name}" is not ready`
+        : undefined
+    live.status = error
+      ? { ...live.status, conditions: [{ type: "Ready", status: "False", reason: "Errored", message: error, lastTransitionTime: now }] }
+      : {
+          refreshTime: now,
+          syncedResourceVersion: `${live.metadata.generation ?? 1}-${getDb().r.hash(32)}`,
+          syncedPushSecrets: Object.fromEntries(stores.map((ref) => [`${ref.kind ?? "SecretStore"}/${ref.name}`, Object.fromEntries((live.spec?.data ?? []).map((d: { match: { remoteRef: { remoteKey: string } } }) => [d.match.remoteRef.remoteKey, d]))])),
+          conditions: [{ type: "Ready", status: "True", reason: "Synced", message: "PushSecret synced successfully", lastTransitionTime: now }],
+        }
+    bump(live)
+  })
+}
+
+function reconcileEso(cluster: string, obj: K8sObject) {
+  switch (obj.kind) {
+    case "ExternalSecret":
+      return syncExternalSecret(cluster, obj)
+    case "ClusterExternalSecret":
+      return reconcileClusterExternalSecret(cluster, obj)
+    case "PushSecret":
+      return syncPushSecret(cluster, obj)
+    case "SecretStore":
+    case "ClusterSecretStore":
+      // The fake can't reach a backend: a new or changed store validates.
+      obj.status = { capabilities: "ReadWrite", conditions: [{ type: "Ready", status: "False", reason: "ValidationFailed", message: "validating store", lastTransitionTime: new Date().toISOString() }] }
+      schedule(1000, () => {
+        const live = liveOf(cluster, obj)
+        if (!live) return
+        live.status = { capabilities: "ReadWrite", conditions: [{ type: "Ready", status: "True", reason: "Valid", message: "store validated", lastTransitionTime: new Date().toISOString() }] }
+        bump(live)
+      })
+      return
+  }
+}
+
 function reconcile(cluster: string, obj: K8sObject) {
+  if (isEso(obj)) return reconcileEso(cluster, obj)
   if (obj.kind === "Cluster" && isCnpg(obj)) return reconcileCnpgCluster(cluster, obj)
   switch (obj.kind) {
     case "Deployment":

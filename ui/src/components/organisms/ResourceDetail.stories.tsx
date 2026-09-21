@@ -33,6 +33,15 @@ export const CertificateRequestPending: Story = { args: { objRef: { cluster: "st
 /** A CA Issuer whose secret was never issued, and the certificates waiting on it. */
 export const IssuerNotReady: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "cert-manager.io", version: "v1", resource: "issuers", namespace: "payments", name: "payments-ca" } } }
 export const ClusterIssuer: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "cert-manager.io", version: "v1", resource: "clusterissuers", name: "letsencrypt-prod" } } }
+/** Syncing through a Vault store that can't log in; the Keys tab shows what it reads, Events why it fails. */
+export const ExternalSecretStoreNotReady: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "external-secrets.io", version: "v1", resource: "externalsecrets", namespace: "payments", name: "payments-api-stripe" } } }
+/** One key doesn't exist in AWS Secrets Manager; the Secret still has the other two. */
+export const ExternalSecretMissingKey: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "external-secrets.io", version: "v1", resource: "externalsecrets", namespace: "storefront", name: "storefront-api" } } }
+/** Vault refuses the store's Kubernetes login; its ExternalSecrets tab lists everything that went stale. */
+export const SecretStoreNotReady: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "external-secrets.io", version: "v1", resource: "secretstores", namespace: "payments", name: "payments-vault" } } }
+export const ClusterSecretStore: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "external-secrets.io", version: "v1", resource: "clustersecretstores", name: "platform-secrets" } } }
+export const ClusterExternalSecret: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "external-secrets.io", version: "v1", resource: "clusterexternalsecrets", name: "ghcr-pull" } } }
+export const PushSecret: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "external-secrets.io", version: "v1alpha1", resource: "pushsecrets", namespace: "payments", name: "payments-db-warehouse" } } }
 export const ClusterCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "clusters", name: "prod-us-east-1" } } }
 export const ResourceFormCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "resourceforms", name: "web-service" } } }
 export const ResourceViewCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "resourceviews", name: "argocd-applications" } } }
