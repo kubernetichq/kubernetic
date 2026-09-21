@@ -78,6 +78,7 @@ export type WidgetType =
   | "markdown"
   | "form"
   | "detail"
+  | "tree"
 
 interface WidgetBase {
   id: string
@@ -199,6 +200,41 @@ export interface DetailWidget extends WidgetBase {
   emptyText?: string
 }
 
+/** A type listed to find the children of the tree's resources. */
+export interface TreeChildType {
+  group: string
+  version: string
+  resource: string
+}
+
+/**
+ * The objects another object manages, drawn as a graph the way Argo CD draws
+ * an application: the root, the resources it lists, and what those own in
+ * turn (Deployment → ReplicaSet → Pod), each with its state.
+ */
+export interface TreeWidget extends WidgetBase {
+  type: "tree"
+  /** The root object, templated: `{{object}}` on a detail tab, or a table's `{{widgets.<id>.selectedRow}}`. */
+  source: string
+  /** Path in `source` to the resources it manages: a list of `{group, version, kind, namespace, name}`. */
+  resources: string
+  /** Path in `source` to the cluster those resources live in. Omitted: the source's own cluster. */
+  cluster?: string
+  /** State shown on the root node, read from `source`. */
+  rootBadges?: Column[]
+  /** State shown on each listed resource, read from its entry in `resources`. */
+  badges?: Column[]
+  /**
+   * Types listed, in the namespaces the resources live in, to find what they
+   * own through `ownerReferences`. Omitted: ReplicaSets, Pods, Jobs and
+   * EndpointSlices. Their nodes show the live object's status.
+   */
+  children?: TreeChildType[]
+  /** Kinds left out of the graph. */
+  hideKinds?: string[]
+  emptyText?: string
+}
+
 export type Widget =
   | StatWidget
   | TableWidget
@@ -208,6 +244,7 @@ export type Widget =
   | MarkdownWidget
   | FormWidget
   | DetailWidget
+  | TreeWidget
 
 export interface PageSpec {
   title: string
@@ -259,12 +296,24 @@ export interface ActionSpec {
   when?: Where[]
 }
 
+/**
+ * A tab on the detail page of the view's type: a grid of widgets, laid out
+ * like a Page's, that bind to the object shown as `{{object}}`.
+ */
+export interface DetailTab {
+  id: string
+  label: string
+  widgets: Widget[]
+}
+
 export interface ResourceViewSpec {
   target: { group: string; resource: string }
   icon?: string
   columns: Column[]
   /** Fields shown on the Overview tab of the detail page. */
   summary?: Column[]
+  /** Extra tabs on the detail page, placed before Overview; the first one opens by default. */
+  tabs?: DetailTab[]
   actions?: ActionSpec[]
 }
 

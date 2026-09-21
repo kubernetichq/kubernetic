@@ -8,6 +8,10 @@ type Story = StoryObj<typeof meta>
 export const StatefulSetWithPendingVolume: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "apps", version: "v1", resource: "statefulsets", namespace: "search", name: "elasticsearch" } } }
 export const PodWithLogs: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "pods", namespace: "payments", name: "payments-db-0" } } }
 export const ArgoApplication: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "storefront-prod-us" } } }
+/** Its ResourceView adds a Resources tab: the tree of what it deployed into its destination. */
+export const ArgoApplicationDegraded: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "payments-staging" } } }
+/** The destination is unreachable: the tree shows the application alone and says so. */
+export const ArgoApplicationUnreachable: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "storefront-edge" } } }
 export const Certificate: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "cert-manager.io", version: "v1", resource: "certificates", namespace: "storefront", name: "storefront-web-tls" } } }
 export const ClusterCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "clusters", name: "prod-us-east-1" } } }
 export const ResourceFormCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "resourceforms", name: "web-service" } } }

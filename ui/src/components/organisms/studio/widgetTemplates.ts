@@ -78,6 +78,30 @@ export const WIDGET_TEMPLATES: WidgetTemplate[] = [
     create: (id) => ({ id, type: "detail", title: "Selected", colSpan: 4, source: "", emptyText: "Select a row.", fields: [{ header: "Name", path: "metadata.name" }, { header: "Labels", path: "metadata.labels", format: "labels" }] }),
   },
   {
+    type: "tree",
+    label: "Resource tree",
+    icon: "waypoints",
+    description: "What an object manages, as a graph with each resource's state.",
+    create: (id) => ({
+      id,
+      type: "tree",
+      title: "Resources",
+      colSpan: 12,
+      source: "",
+      resources: "status.resources",
+      cluster: "spec.destination.name",
+      rootBadges: [
+        { header: "Health", path: "status.health.status", format: "status" },
+        { header: "Sync", path: "status.sync.status", format: "status" },
+      ],
+      badges: [
+        { header: "Health", path: "health.status", format: "status" },
+        { header: "Sync", path: "status", format: "status" },
+      ],
+      emptyText: "Select an application.",
+    }),
+  },
+  {
     type: "form",
     label: "Form",
     icon: "sparkles",

@@ -360,6 +360,26 @@ export function makeService(ctx: BuildCtx, ns: string, name: string, port: numbe
   return svc
 }
 
+/** The EndpointSlice the endpoint-slice controller keeps for a Service: its ready pods' addresses. */
+export function makeEndpointSlice(ctx: BuildCtx, svc: K8sObject, pods: K8sObject[]): K8sObject {
+  return {
+    apiVersion: "discovery.k8s.io/v1",
+    kind: "EndpointSlice",
+    metadata: meta(ctx, `${svc.metadata.name}-${ctx.r.hash(5)}`, svc.metadata.namespace, Date.now() - Date.parse(svc.metadata.creationTimestamp!), {
+      labels: { "kubernetes.io/service-name": svc.metadata.name, "endpointslice.kubernetes.io/managed-by": "endpointslice-controller.k8s.io" },
+      ownerReferences: [ownerRef(svc)],
+    }),
+    addressType: "IPv4",
+    endpoints: pods.map((p) => ({
+      addresses: [p.status?.podIP ?? `10.${ctx.r.int(0, 255)}.${ctx.r.int(0, 255)}.${ctx.r.int(2, 254)}`],
+      conditions: { ready: p.status?.conditions?.some((c: { type: string; status: string }) => c.type === "Ready" && c.status === "True") ?? false },
+      targetRef: { kind: "Pod", namespace: p.metadata.namespace, name: p.metadata.name, uid: p.metadata.uid },
+      ...(p.spec?.nodeName ? { nodeName: p.spec.nodeName } : {}),
+    })),
+    ports: (svc.spec.ports ?? []).map((pt: { name: string; targetPort: number; protocol: string }) => ({ name: pt.name, port: pt.targetPort, protocol: pt.protocol })),
+  }
+}
+
 export function makePvc(ctx: BuildCtx, ns: string, name: string, size: string, labels: Record<string, string>, ageMs: number, bound: boolean): { pvc: K8sObject; pv?: K8sObject } {
   const volumeName = `pvc-${uid(ctx.r)}`
   const pvc: K8sObject = {

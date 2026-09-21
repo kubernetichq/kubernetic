@@ -23,13 +23,14 @@ const span = (n: number): CSSProperties => ({ gridColumn: `span ${Math.min(12, M
 /**
  * Lays out a Page's widgets on a 12-column grid and wires their shared state.
  * With `editing`, widgets become selectable and draggable (the Studio canvas);
- * they stay live, so the builder always shows real data.
+ * they stay live, so the builder always shows real data. `context` adds values
+ * templates can read, e.g. `object` on a ResourceView's detail tab.
  */
-export function PageCanvas({ widgets, editing }: { widgets: Widget[]; editing?: CanvasEditing }) {
+export function PageCanvas({ widgets, editing, context }: { widgets: Widget[]; editing?: CanvasEditing; context?: Record<string, unknown> }) {
   const [dragFrom, setDragFrom] = useState<number>()
   const [dragOver, setDragOver] = useState<number>()
   return (
-    <PageStateProvider widgets={widgets}>
+    <PageStateProvider widgets={widgets} context={context}>
       <DetailsPanelProvider>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
           {widgets.map((w, i) => {

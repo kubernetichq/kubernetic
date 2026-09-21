@@ -1,0 +1,57 @@
+import type { Meta, StoryObj } from "@storybook/react-vite"
+import { useState } from "react"
+import { ResourceGraph, type GraphNode } from "./ResourceGraph"
+
+const meta = { title: "Molecules/ResourceGraph", component: ResourceGraph } satisfies Meta<typeof ResourceGraph>
+export default meta
+type Story = StoryObj<typeof meta>
+
+const synced = (health?: string, sync = "Synced") => [...(health ? [{ label: "Health", value: health, intent: health === "Healthy" ? ("good" as const) : health === "Degraded" ? ("critical" as const) : ("warning" as const) }] : []), { label: "Sync", value: sync, intent: sync === "Synced" ? ("good" as const) : ("warning" as const) }]
+const pod = (name: string, status: string): GraphNode => ({ id: name, kind: "Pod", name, icon: "box", badges: [{ label: "Status", value: status, intent: status === "Running" ? "good" : "critical" }] })
+
+/** An Argo CD application: what it applied, and what those own in turn. */
+const app: GraphNode = {
+  id: "app",
+  kind: "Application",
+  name: "payments-prod-eu",
+  icon: "git-branch",
+  badges: synced("Degraded", "OutOfSync"),
+  children: [
+    { id: "cm", kind: "ConfigMap", name: "payments-api-config", icon: "file-code", badges: synced(undefined, "OutOfSync") },
+    {
+      id: "deploy",
+      kind: "Deployment",
+      name: "payments-api",
+      icon: "layers",
+      badges: synced("Healthy"),
+      children: [
+        { id: "rs-old", kind: "ReplicaSet", name: "payments-api-5d8f9c7b6a", icon: "layers", badges: [{ label: "Status", value: "ScaledDown", intent: "warning" }] },
+        { id: "rs", kind: "ReplicaSet", name: "payments-api-7c9d4f5b8e", icon: "layers", badges: [{ label: "Status", value: "Available", intent: "good" }], children: [pod("payments-api-7c9d4f5b8e-x2k4p", "Running"), pod("payments-api-7c9d4f5b8e-q8m1z", "Running")] },
+      ],
+    },
+    {
+      id: "worker",
+      kind: "Deployment",
+      name: "payments-worker",
+      icon: "layers",
+      badges: synced("Degraded"),
+      children: [{ id: "rs-w", kind: "ReplicaSet", name: "payments-worker-6b7c8d9e0f", icon: "layers", badges: [{ label: "Status", value: "Progressing", intent: "warning" }], children: [pod("payments-worker-6b7c8d9e0f-a1b2c", "CrashLoopBackOff"), pod("payments-worker-6b7c8d9e0f-d3e4f", "Running")] }],
+    },
+    { id: "svc", kind: "Service", name: "payments-api", icon: "network", badges: synced("Healthy"), children: [{ id: "eps", kind: "EndpointSlice", name: "payments-api-k7x2q", icon: "network" }] },
+  ],
+}
+
+/** Clicking a node selects it; the ‹ / count buttons collapse and expand its children. */
+export const Application: Story = {
+  args: { root: app },
+  render: (args) => {
+    const [selected, setSelected] = useState<string>()
+    return <ResourceGraph {...args} selectedId={selected} onOpen={(n) => setSelected(n.id)} />
+  },
+}
+
+/** Without `onOpen`, nodes with an `href` are links to the object's page. */
+export const Links: Story = { args: { root: { ...app, children: app.children!.map((c) => ({ ...c, href: "#" })) } } }
+
+/** Nothing reported yet: the root alone. */
+export const RootOnly: Story = { args: { root: { id: "app", kind: "Application", name: "storefront-edge", icon: "git-branch", badges: synced("Unknown", "Unknown") } } }

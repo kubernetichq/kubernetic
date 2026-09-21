@@ -7,6 +7,7 @@ import { FormWidget } from "./FormWidget"
 import { MarkdownWidget } from "./MarkdownWidget"
 import { StatWidget } from "./StatWidget"
 import { TableWidget } from "./TableWidget"
+import { TreeWidget } from "./TreeWidget"
 import { WidgetFrame } from "./WidgetFrame"
 
 export function WidgetRenderer({ widget }: { widget: Widget }) {
@@ -27,6 +28,8 @@ export function WidgetRenderer({ widget }: { widget: Widget }) {
       return <FormWidget widget={widget} />
     case "detail":
       return <DetailWidget widget={widget} />
+    case "tree":
+      return <TreeWidget widget={widget} />
     default:
       return (
         <WidgetFrame title={(widget as Widget).title}>

@@ -225,6 +225,24 @@ spec:
     - { header: Revision, path: status.sync.revision, format: mono }
     - { header: Last operation, path: status.operationState.message }
     - { header: Images, path: "status.summary.images[0]", format: mono }
+  tabs:
+    - id: tree
+      label: Resources
+      widgets:
+        - id: resources
+          type: tree
+          colSpan: 12
+          description: What the application applied to its destination, and what those own in turn. Click a resource for its details.
+          source: "{{object}}"
+          resources: status.resources
+          cluster: spec.destination.name
+          rootBadges:
+            - { header: Health, path: status.health.status, format: status }
+            - { header: Sync, path: status.sync.status, format: status }
+          badges:
+            - { header: Health, path: health.status, format: status }
+            - { header: Sync, path: status, format: status }
+          emptyText: Argo CD hasn't reported any resources for this application yet.
   actions:
     - name: sync
       label: Sync

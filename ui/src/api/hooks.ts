@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { can, type AccessTarget } from "@/lib/access"
 import { parseApiVersion } from "@/lib/k8s"
 import { api } from "./client"
@@ -39,6 +39,13 @@ export function useResourceList(q: ListQuery | null, opts: { watch?: boolean } =
     queryFn: () => api.list(q!),
     enabled: !!q,
     refetchInterval: opts.watch === false ? false : WATCH_INTERVAL,
+  })
+}
+
+/** Several lists at once, each cached as `useResourceList` would cache it. */
+export function useResourceLists(qs: ListQuery[]) {
+  return useQueries({
+    queries: qs.map((q) => ({ queryKey: queryKeys.list(q), queryFn: () => api.list(q), refetchInterval: WATCH_INTERVAL })),
   })
 }
 

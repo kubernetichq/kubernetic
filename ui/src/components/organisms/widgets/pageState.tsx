@@ -14,6 +14,8 @@ export interface WidgetState {
 
 interface PageStateValue {
   widgets: Record<string, WidgetState>
+  /** Extra values templates can read, e.g. `object` on a detail tab. */
+  context?: Record<string, unknown>
   setWidget: (id: string, patch: Partial<WidgetState>) => void
 }
 
@@ -27,7 +29,7 @@ export function initialValue(w: Widget): unknown {
 }
 
 /** Holds the live state of a Page's widgets. Filters start at their defaults. */
-export function PageStateProvider({ widgets, children }: { widgets: Widget[]; children: ReactNode }) {
+export function PageStateProvider({ widgets, context, children }: { widgets: Widget[]; context?: Record<string, unknown>; children: ReactNode }) {
   const [state, setState] = useState<Record<string, WidgetState>>({})
   const setWidget = useCallback((id: string, patch: Partial<WidgetState>) => setState((s) => ({ ...s, [id]: { ...s[id], ...patch } })), [])
   // Widgets added later (e.g. in the Studio) get their defaults without resetting others.
@@ -36,7 +38,7 @@ export function PageStateProvider({ widgets, children }: { widgets: Widget[]; ch
     for (const w of widgets) out[w.id] = state[w.id] ?? (w.type === "filter" ? { value: initialValue(w) } : {})
     return out
   }, [widgets, state])
-  const value = useMemo(() => ({ widgets: merged, setWidget }), [merged, setWidget])
+  const value = useMemo(() => ({ widgets: merged, context, setWidget }), [merged, context, setWidget])
   return <PageStateContext.Provider value={value}>{children}</PageStateContext.Provider>
 }
 
@@ -44,14 +46,14 @@ export function usePageState() {
   return useContext(PageStateContext)
 }
 
-/** Renders a templated value against the page (`widgets`, `user`, `now`). */
+/** Renders a templated value against the page (`widgets`, `user`, `now`, and the page's context). */
 export function useBound<T>(value: T): { value: T; missing: string[] } {
-  const { widgets } = usePageState()
+  const { widgets, context } = usePageState()
   const user = useWhoami().data?.user
   const key = JSON.stringify(value)
-  return useMemo(() => renderStrict(value, { widgets, user, now: new Date().toISOString() }),
+  return useMemo(() => renderStrict(value, { ...context, widgets, user, now: new Date().toISOString() }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [key, widgets, user])
+    [key, widgets, context, user])
 }
 
 /** The filters currently published by the widgets listed in `filterBy`. */

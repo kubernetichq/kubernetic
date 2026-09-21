@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
@@ -21,6 +21,23 @@ export function TextField({ label, value, onChange, placeholder, mono, hint }: {
   return (
     <Field label={label} hint={hint}>
       <Input value={value ?? ""} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={cn("h-7 text-xs", mono && "font-mono")} />
+    </Field>
+  )
+}
+
+/** A comma-separated list, parsed when the field loses focus so typing a separator isn't undone. */
+export function ListField({ label, value, onChange, mono, hint }: { label: string; value: string[] | undefined; onChange: (v: string[]) => void; mono?: boolean; hint?: ReactNode }) {
+  const joined = (value ?? []).join(", ")
+  const [draft, setDraft] = useState(joined)
+  useEffect(() => setDraft(joined), [joined])
+  return (
+    <Field label={label} hint={hint}>
+      <Input
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => onChange(draft.split(",").map((s) => s.trim()).filter(Boolean))}
+        className={cn("h-7 text-xs", mono && "font-mono")}
+      />
     </Field>
   )
 }

@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ColumnsEditor } from "./ColumnsEditor"
-import { AreaField, Field, Section, SwitchField, TextField } from "./fields"
+import { AreaField, Field, ListField, Section, SwitchField, TextField } from "./fields"
 import { QueryEditor, WhereEditor } from "./QueryEditor"
 
 const WIDTHS = [3, 4, 6, 8, 12]
@@ -252,6 +252,45 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
           </Section>
           <Section title="Fields">
             <ColumnsEditor columns={widget.fields} onChange={(fields) => set({ fields })} />
+          </Section>
+        </>
+      )}
+
+      {widget.type === "tree" && (
+        <>
+          <Section title="Source">
+            <SelectField
+              label="Root object"
+              value={widget.source}
+              options={[
+                ...tables.map((id) => ({ value: `{{widgets.${id}.selectedRow}}`, label: `selected row of table “${id}”` })),
+                { value: "{{object}}", label: "the object (on a ResourceView tab)" },
+              ]}
+              onChange={(source) => set({ source })}
+            />
+            <TextField label="Resources (path in the root)" value={widget.resources} onChange={(resources) => set({ resources })} mono hint="A list of {group, version, kind, namespace, name}, e.g. status.resources" />
+            <TextField label="Cluster (path in the root)" value={widget.cluster} onChange={(v) => set({ cluster: v || undefined })} mono hint="e.g. spec.destination.name. Empty: the root's own cluster." />
+            <ListField
+              label="Children listed (group/version/resource)"
+              value={widget.children?.map((c) => `${c.group || "core"}/${c.version}/${c.resource}`)}
+              onChange={(v) => {
+                const children = v
+                  .map((s) => s.split("/"))
+                  .filter((p) => p.length === 3 && p.every(Boolean))
+                  .map(([g, version, resource]) => ({ group: g === "core" ? "" : g, version, resource }))
+                set({ children: children.length ? children : undefined })
+              }}
+              mono
+              hint="Comma-separated; found through ownerReferences. Empty: ReplicaSets, Pods, Jobs, EndpointSlices."
+            />
+            <ListField label="Hidden kinds" value={widget.hideKinds} onChange={(k) => set({ hideKinds: k.length ? k : undefined })} mono hint="Comma-separated, e.g. EndpointSlice, ReplicaSet" />
+            <TextField label="Empty text" value={widget.emptyText} onChange={(emptyText) => set({ emptyText: emptyText || undefined })} />
+          </Section>
+          <Section title="Root state">
+            <ColumnsEditor columns={widget.rootBadges ?? []} onChange={(rootBadges) => set({ rootBadges })} />
+          </Section>
+          <Section title="Resource state (read from each entry)">
+            <ColumnsEditor columns={widget.badges ?? []} onChange={(badges) => set({ badges })} />
           </Section>
         </>
       )}

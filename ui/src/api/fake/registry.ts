@@ -29,6 +29,7 @@ export const BUILTIN_TYPES: ResourceType[] = [
   t("apps", "v1", "replicasets", "ReplicaSet", true, ["rs"], ["all", "workloads"]),
   t("batch", "v1", "jobs", "Job", true, [], ["all", "workloads"]),
   t("batch", "v1", "cronjobs", "CronJob", true, ["cj"], ["all", "workloads"]),
+  t("discovery.k8s.io", "v1", "endpointslices", "EndpointSlice", true, [], ["networking"]),
   t("networking.k8s.io", "v1", "ingresses", "Ingress", true, ["ing"], ["networking"]),
   t("autoscaling", "v2", "horizontalpodautoscalers", "HorizontalPodAutoscaler", true, ["hpa"], ["workloads"]),
   t("storage.k8s.io", "v1", "storageclasses", "StorageClass", false, ["sc"], ["storage"]),

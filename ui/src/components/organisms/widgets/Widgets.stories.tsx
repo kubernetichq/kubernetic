@@ -58,3 +58,24 @@ export const StatsAndChartFilterTable: Story = {
     ],
   },
 }
+
+const argoTree = {
+  resources: "status.resources",
+  cluster: "spec.destination.name",
+  rootBadges: [{ header: "Health", path: "status.health.status", format: "status" as const }, { header: "Sync", path: "status.sync.status", format: "status" as const }],
+  badges: [{ header: "Health", path: "health.status", format: "status" as const }, { header: "Sync", path: "status", format: "status" as const }],
+}
+
+/**
+ * A tree bound to a table's selected row: the application's resources in its
+ * destination cluster, found through `ownerReferences` as the user. Clicking a
+ * node opens it in the details panel.
+ */
+export const TreeFromSelectedRow: Story = {
+  args: {
+    widgets: [
+      { id: "apps", type: "table", title: "Applications", colSpan: 12, rowClick: "select", pageSize: 5, search: true, query: { cluster: "mgmt-eu-west", namespace: "argocd", group: "argoproj.io", version: "v1alpha1", resource: "applications" }, columns: [{ header: "Application", path: "metadata.name" }, { header: "Sync", path: "status.sync.status", format: "status" }, { header: "Health", path: "status.health.status", format: "status" }] },
+      { id: "tree", type: "tree", title: "Resources", colSpan: 12, source: "{{widgets.apps.selectedRow}}", ...argoTree },
+    ],
+  },
+}

@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { parse } from "yaml"
 import { useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
 import { useFormOf, useResourceView } from "@/api/idpHooks"
-import { HUB_CLUSTER, IDP_GROUP, type Page, type ResourceForm, type ResourceView } from "@/api/idp"
+import { HUB_CLUSTER, IDP_GROUP, type DetailTab, type Page, type ResourceForm, type ResourceView } from "@/api/idp"
 import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
@@ -145,9 +145,22 @@ function ViewPreview({ view }: { view: ResourceView }) {
   return <ResourceTable query={{ cluster: "*", group, version, resource }} columns={view.spec.columns} actions="all" allowDelete={false} allowEdit={false} />
 }
 
-/** Kind-specific tabs: the IDP's own resources preview what they define. */
-function extensionTabs(obj: ClusterObject, isIdp: boolean): { id: string; label: string; content: ReactNode }[] {
-  if (!isIdp) return []
+/** A ResourceView's own detail tab: its widgets, bound to the object as `{{object}}`. */
+function ViewTab({ tab, obj }: { tab: DetailTab; obj: ClusterObject }) {
+  const context = useMemo(() => ({ object: obj }), [obj])
+  return <PageCanvas widgets={tab.widgets ?? []} context={context} />
+}
+
+/**
+ * Tabs before Overview: those the type's ResourceView defines, and for the
+ * IDP's own resources a preview of what they define.
+ */
+function extensionTabs(obj: ClusterObject, isIdp: boolean, view: ResourceView | undefined): { id: string; label: string; content: ReactNode }[] {
+  const own = (view?.spec.tabs ?? []).map((t) => ({ id: `view:${t.id}`, label: t.label, content: <ViewTab tab={t} obj={obj} /> }))
+  return isIdp ? [...idpTabs(obj), ...own] : own
+}
+
+function idpTabs(obj: ClusterObject): { id: string; label: string; content: ReactNode }[] {
   switch (obj.kind) {
     case "Page":
       return [{ id: "preview", label: "Preview", content: <PageCanvas widgets={(obj as unknown as Page).spec.widgets ?? []} /> }]
@@ -203,7 +216,7 @@ export function ResourceDetail({
 
   const obj = q.data
   const isIdp = objRef.group === IDP_GROUP
-  const extra = extensionTabs(obj, isIdp)
+  const extra = extensionTabs(obj, isIdp, view)
   const hasRelated = (obj.metadata.ownerReferences?.length ?? 0) > 0 || relatedOf(obj).length > 0
   // A tab kept from another object may not exist on this one (Logs, Preview, Related).
   const tabIds = [...extra.map((t) => t.id), "overview", "yaml", "events", ...(obj.kind === "Pod" ? ["logs"] : []), ...(hasRelated ? ["related"] : [])]

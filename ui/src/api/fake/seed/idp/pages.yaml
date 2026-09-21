@@ -382,6 +382,21 @@ spec:
         - { header: Operation, path: status.operationState.phase, format: status }
         - { header: Message, path: status.operationState.message }
         - { header: Auto-sync, template: "{{spec.syncPolicy.automated.selfHeal ?? false}}", format: status, intents: { "true": good, "false": neutral } }
+    - id: resources
+      type: tree
+      title: Resources
+      description: What the selected application deployed, and the state of each resource.
+      colSpan: 12
+      source: "{{widgets.apps.selectedRow}}"
+      resources: status.resources
+      cluster: spec.destination.name
+      hideKinds: [EndpointSlice]
+      rootBadges:
+        - { header: Health, path: status.health.status, format: status }
+        - { header: Sync, path: status.sync.status, format: status }
+      badges:
+        - { header: Health, path: health.status, format: status }
+        - { header: Sync, path: status, format: status }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: Page

@@ -1,6 +1,8 @@
 import type { K8sObject } from "../../types"
 import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION } from "../../idp"
+import { displayStatus, parseApiVersion } from "@/lib/k8s"
 import {
+  makeEndpointSlice,
   makeEvent,
   makeNode,
   makePod,
@@ -216,7 +218,8 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
 
       if (w.port) {
         const isIngress = w.name === "ingress-nginx-controller"
-        out.push(makeService(ctx, ns.name, w.name, w.port, workloadLabels(ns.name, w.name, ns.team), wAge, isIngress ? "LoadBalancer" : "ClusterIP"))
+        const svc = makeService(ctx, ns.name, w.name, w.port, workloadLabels(ns.name, w.name, ns.team), wAge, isIngress ? "LoadBalancer" : "ClusterIP")
+        out.push(svc, makeEndpointSlice(ctx, svc, pods))
       }
       if (w.kind === "Deployment" && w.port && ns.name !== "kube-system") {
         out.push({
@@ -370,6 +373,38 @@ function clusterObjects(generated: Map<string, K8sObject[]>): K8sObject[] {
   })
 }
 
+/** Objects nothing else creates: what an Argo CD application would have applied. */
+const NOT_APPLIED = new Set(["Event", "Pod", "ReplicaSet", "PersistentVolumeClaim", "ServiceAccount", "Namespace"])
+
+/** Argo CD's per-resource health, as it reports it in `status.resources[].health`. */
+function resourceHealth(o: K8sObject): string | undefined {
+  switch (o.kind) {
+    case "Deployment":
+    case "StatefulSet":
+    case "DaemonSet":
+      return { Available: "Healthy", ScaledDown: "Healthy", Progressing: "Progressing" }[displayStatus(o) ?? ""] ?? "Degraded"
+    case "Service":
+    case "Ingress":
+      return "Healthy"
+    case "Certificate":
+      return o.status?.conditions?.some((c: { type: string; status: string }) => c.type === "Ready" && c.status === "True") ? "Healthy" : "Degraded"
+    default:
+      return undefined
+  }
+}
+
+/** `status.resources`: the top-level objects the application applied, with their sync and health. */
+function appResources(objs: K8sObject[], ns: string, outOfSync: boolean) {
+  const applied = objs.filter((o) => o.metadata.namespace === ns && !o.metadata.ownerReferences?.length && !NOT_APPLIED.has(o.kind) && o.metadata.name !== "kube-root-ca.crt")
+  // An out-of-sync app has drifted in its config: the first ConfigMap differs from git.
+  const drifted = outOfSync ? applied.find((o) => o.kind === "ConfigMap") : undefined
+  return applied.map((o) => {
+    const { group, version } = parseApiVersion(o.apiVersion)
+    const health = resourceHealth(o)
+    return { group, version, kind: o.kind, namespace: ns, name: o.metadata.name, status: o === drifted ? "OutOfSync" : "Synced", ...(health ? { health: { status: health } } : {}) }
+  })
+}
+
 function argoApplications(generated: Map<string, K8sObject[]>): K8sObject[] {
   const r = rng("argocd")
   const apps: K8sObject[] = []
@@ -413,6 +448,7 @@ function argoApplications(generated: Map<string, K8sObject[]>): K8sObject[] {
           ? { phase: "Error", message: `failed to connect to cluster ${cluster}: i/o timeout`, startedAt: ago(3 * HOUR), finishedAt: ago(3 * HOUR) }
           : { phase: "Succeeded", message: "successfully synced (all tasks run)", startedAt: finished, finishedAt: finished, syncResult: { revision } },
         summary: { images: [...new Set(pods.map((p) => p.spec.containers[0].image))] },
+        resources: appResources(objs, ns, sync === "OutOfSync"),
         reconciledAt: ago(r.int(1, 3) * MIN),
         ...(seed.unreachable ? { conditions: [{ type: "ComparisonError", message: `Failed to load live state: failed to get cluster info for "${seed.spec.server}": i/o timeout` }] } : {}),
       },
