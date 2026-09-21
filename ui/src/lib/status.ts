@@ -5,6 +5,8 @@ const GOOD = new Set([
   "available", "normal", "established", "issued", "connected",
   // CloudNativePG
   "cluster in healthy state",
+  // cert-manager
+  "valid", "keypairverified", "acmeaccountregistered", "isready",
 ])
 const WARNING = new Set([
   "pending", "progressing", "containercreating", "outofsync", "unknown", "terminating", "suspended",
@@ -12,6 +14,8 @@ const WARNING = new Set([
   // CloudNativePG, while it works on a cluster or a backup
   "setting up primary", "creating a new replica", "waiting for the instances to become active", "upgrading cluster",
   "switchover in progress", "failing over", "started", "finalizing",
+  // cert-manager, while it issues
+  "processing", "issuing", "renewing", "doesnotexist",
 ])
 const CRITICAL = new Set([
   "failed", "crashloopbackoff", "error", "degraded", "notready", "false", "unreachable", "imagepullbackoff",
@@ -21,6 +25,8 @@ const CRITICAL = new Set([
   "authenticationfailed", "gitoperationfailed", "retriesexceeded",
   // CloudNativePG
   "walarchivingfailing", "continuousarchivingfailing", "lastbackupfailed",
+  // cert-manager
+  "invalid", "errored", "denied", "errgetkeypair", "errinitissuer", "errregisteracmeaccount",
 ])
 
 /** Maps a status word to an intent. Unknown words are neutral. */

@@ -49,11 +49,55 @@ export const CERT_MANAGER_CRDS = [
       age,
     ],
   }),
-  crd("cert-manager.io", "v1", "ClusterIssuer", "clusterissuers", "Cluster", {
+  crd("cert-manager.io", "v1", "CertificateRequest", "certificaterequests", "Namespaced", {
+    shortNames: ["cr", "crs"],
     categories: ["cert-manager"],
-    columns: [{ name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' }, age],
+    columns: [
+      { name: "Approved", type: "string", jsonPath: '.status.conditions[?(@.type=="Approved")].status' },
+      { name: "Denied", type: "string", jsonPath: '.status.conditions[?(@.type=="Denied")].status' },
+      { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
+      { name: "Issuer", type: "string", jsonPath: ".spec.issuerRef.name" },
+      { name: "Requester", type: "string", jsonPath: ".spec.username" },
+      { name: "Status", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].message', priority: 1 },
+      age,
+    ],
   }),
-  crd("cert-manager.io", "v1", "Issuer", "issuers", "Namespaced", { categories: ["cert-manager"] }),
+  crd("cert-manager.io", "v1", "ClusterIssuer", "clusterissuers", "Cluster", {
+    shortNames: ["ciss"],
+    categories: ["cert-manager"],
+    columns: [
+      { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
+      { name: "Status", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].message', priority: 1 },
+      age,
+    ],
+  }),
+  crd("cert-manager.io", "v1", "Issuer", "issuers", "Namespaced", {
+    shortNames: ["iss"],
+    categories: ["cert-manager"],
+    columns: [
+      { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
+      { name: "Status", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].message', priority: 1 },
+      age,
+    ],
+  }),
+  crd("acme.cert-manager.io", "v1", "Order", "orders", "Namespaced", {
+    categories: ["cert-manager", "cert-manager-acme"],
+    columns: [
+      { name: "State", type: "string", jsonPath: ".status.state" },
+      { name: "Issuer", type: "string", jsonPath: ".spec.issuerRef.name", priority: 1 },
+      { name: "Reason", type: "string", jsonPath: ".status.reason", priority: 1 },
+      age,
+    ],
+  }),
+  crd("acme.cert-manager.io", "v1", "Challenge", "challenges", "Namespaced", {
+    categories: ["cert-manager", "cert-manager-acme"],
+    columns: [
+      { name: "State", type: "string", jsonPath: ".status.state" },
+      { name: "Domain", type: "string", jsonPath: ".spec.dnsName" },
+      { name: "Reason", type: "string", jsonPath: ".status.reason", priority: 1 },
+      age,
+    ],
+  }),
 ]
 
 export const MONITORING_CRDS = [

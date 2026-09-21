@@ -24,7 +24,15 @@ export const PostgresClusterArchivingFailing: Story = { args: { objRef: { cluste
 export const PostgresClusterReplicaPending: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "postgresql.cnpg.io", version: "v1", resource: "clusters", namespace: "payments", name: "payments-db" } } }
 /** A Database whose owner role doesn't exist. */
 export const PostgresDatabaseNotApplied: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "postgresql.cnpg.io", version: "v1", resource: "databases", namespace: "storefront", name: "storefront-db-catalog" } } }
+/** Renewal keeps failing (Let's Encrypt can't look up CAA); the current certificate still serves. The Requests tab has both. */
 export const Certificate: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "cert-manager.io", version: "v1", resource: "certificates", namespace: "storefront", name: "storefront-web-tls" } } }
+/** The failed request; its Order tab shows the invalid ACME order. */
+export const CertificateRequestFailed: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "cert-manager.io", version: "v1", resource: "certificaterequests", namespace: "storefront", name: "storefront-web-tls-2" } } }
+/** A renewal stuck on its HTTP-01 challenge: request → Order tab → order → Challenges tab. */
+export const CertificateRequestPending: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "cert-manager.io", version: "v1", resource: "certificaterequests", namespace: "storefront", name: "storefront-web-tls-2" } } }
+/** A CA Issuer whose secret was never issued, and the certificates waiting on it. */
+export const IssuerNotReady: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "cert-manager.io", version: "v1", resource: "issuers", namespace: "payments", name: "payments-ca" } } }
+export const ClusterIssuer: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "cert-manager.io", version: "v1", resource: "clusterissuers", name: "letsencrypt-prod" } } }
 export const ClusterCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "clusters", name: "prod-us-east-1" } } }
 export const ResourceFormCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "resourceforms", name: "web-service" } } }
 export const ResourceViewCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "resourceviews", name: "argocd-applications" } } }

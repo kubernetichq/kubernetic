@@ -17,6 +17,7 @@ import {
   type BuildCtx,
 } from "../objects"
 import { ago, DAY, HOUR, MIN, rng } from "../rand"
+import { certManagerObjects } from "./certmanager"
 import { cnpgObjects, isCnpg } from "./cnpg"
 import { ARGO_CRDS, CERT_MANAGER_CRDS, CNPG_CRDS, FLUX_CRDS, IDP_CRDS, MONITORING_CRDS } from "./crds"
 import { appliedIn, fluxObjects } from "./flux"
@@ -239,7 +240,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
           kind: "Ingress",
           metadata: meta(ctx, w.name, ns.name, wAge, {
             labels: { app: w.name },
-            annotations: { "cert-manager.io/cluster-issuer": "letsencrypt-prod" },
+            annotations: { "cert-manager.io/cluster-issuer": ["staging", "development"].includes(c.spec.environment) ? "letsencrypt-staging" : "letsencrypt-prod" },
           }),
           spec: {
             ingressClassName: "nginx",
@@ -247,30 +248,6 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
             rules: [{ host: w.host, http: { paths: [{ path: "/", pathType: "Prefix", backend: { service: { name: w.name, port: { name: "http" } } } }] } }],
           },
           status: { loadBalancer: { ingress: [{ ip: `34.${r.int(20, 160)}.${r.int(0, 255)}.${r.int(2, 254)}` }] } },
-        })
-        const failing = c.name === "prod-us-east-1" && w.name === "storefront-web"
-        out.push({
-          apiVersion: "cert-manager.io/v1",
-          kind: "Certificate",
-          metadata: meta(ctx, `${w.name}-tls`, ns.name, wAge, { labels: { app: w.name } }),
-          spec: { secretName: `${w.name}-tls`, dnsNames: [w.host], issuerRef: { kind: "ClusterIssuer", name: "letsencrypt-prod" }, privateKey: { algorithm: "ECDSA", size: 256 } },
-          status: {
-            notBefore: ago(failing ? 86 * DAY : r.int(5, 50) * DAY),
-            notAfter: new Date(Date.now() + (failing ? 4 : r.int(40, 85)) * DAY).toISOString(),
-            renewalTime: new Date(Date.now() + (failing ? -26 : r.int(10, 55)) * DAY).toISOString(),
-            conditions: [
-              failing
-                ? { type: "Ready", status: "False", reason: "Failed", message: "The certificate request has failed to complete and will be retried: ACME challenge failed: DNS problem: SERVFAIL looking up CAA for us.shop.acme.io", lastTransitionTime: ago(26 * DAY) }
-                : { type: "Ready", status: "True", reason: "Ready", message: "Certificate is up to date and has not expired", lastTransitionTime: ago(r.int(5, 50) * DAY) },
-            ],
-          },
-        })
-        out.push({
-          apiVersion: "v1",
-          kind: "Secret",
-          type: "kubernetes.io/tls",
-          metadata: meta(ctx, `${w.name}-tls`, ns.name, wAge, { annotations: { "cert-manager.io/certificate-name": `${w.name}-tls` } }),
-          data: { "tls.crt": "LS0tLS1CRUdJTi…", "tls.key": "LS0tLS1CRUdJTi…" },
         })
       }
       if (nsNames.has("monitoring") && w.kind === "Deployment" && w.component === "api") {
@@ -315,15 +292,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
     }
   }
 
-  if (nsNames.has("cert-manager")) {
-    out.push({
-      apiVersion: "cert-manager.io/v1",
-      kind: "ClusterIssuer",
-      metadata: meta(ctx, "letsencrypt-prod", undefined, clusterAge - DAY),
-      spec: { acme: { server: "https://acme-v02.api.letsencrypt.org/directory", email: "platform@acme.io", privateKeySecretRef: { name: "letsencrypt-prod" }, solvers: [{ http01: { ingress: { ingressClassName: "nginx" } } }] } },
-      status: { conditions: [{ type: "Ready", status: "True", reason: "ACMEAccountRegistered", message: "The ACME account was registered with the ACME server" }] },
-    })
-  }
+  out.push(...certManagerObjects(c, ctx, out))
   out.push(...cnpgObjects(c, ctx))
   out.push(...fluxObjects(c, ctx, out))
   return out

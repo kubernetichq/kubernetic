@@ -15,6 +15,8 @@ export const PageView: Story = { render: () => <PageViewPage />, parameters: { r
 export const PageViewFlux: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/flux" } }
 /** CloudNativePG across the fleet: select a Postgres cluster to see its instances and roles. */
 export const PageViewPostgres: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/cnpg" } }
+/** cert-manager across the fleet: select a certificate to see its requests; issuers, orders and challenges below. */
+export const PageViewCertificates: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/certificates" } }
 export const PageViewLoading: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/home", fakeBackend: { latency: Infinity } } }
 export const PageViewMissing: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/does-not-exist" } }
 export const ResourceList: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource", route: "/r/*/apps/v1/deployments" } }

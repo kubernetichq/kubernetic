@@ -629,42 +629,175 @@ metadata:
   name: certificates
 spec:
   title: Certificates
-  description: TLS certificates issued by cert-manager.
+  description: TLS certificates cert-manager issues across the fleet, the issuers that sign them, and the requests, ACME orders and challenges behind each one.
   icon: shield-check
   navigation: { section: Infrastructure, order: 60 }
   widgets:
+    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: ready
       type: stat
       selectable: true
       title: Certificates ready
-      colSpan: 6
+      colSpan: 3
       icon: shield-check
       showTotal: true
       meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
-      query: { cluster: "*", group: cert-manager.io, version: v1, resource: certificates }
+      query: { cluster: "{{widgets.cluster.value}}", group: cert-manager.io, version: v1, resource: certificates }
       where: [{ path: "status.conditions[type=Ready].status", op: eq, value: "True" }]
     - id: failing
       type: stat
       selectable: true
-      title: Failing
-      colSpan: 6
+      title: Not ready
+      description: No valid certificate in the Secret yet, or it has expired.
+      colSpan: 3
       icon: shield-alert
       intentWhenNonZero: critical
-      query: { cluster: "*", group: cert-manager.io, version: v1, resource: certificates }
+      query: { cluster: "{{widgets.cluster.value}}", group: cert-manager.io, version: v1, resource: certificates }
       where: [{ path: "status.conditions[type=Ready].status", op: neq, value: "True" }]
+    - id: renewal-failing
+      type: stat
+      selectable: true
+      title: Issuance failing
+      description: The last attempt failed and cert-manager is backing off. The current certificate still serves until it expires.
+      colSpan: 3
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      query: { cluster: "{{widgets.cluster.value}}", group: cert-manager.io, version: v1, resource: certificates }
+      where: [{ path: status.lastFailureTime, op: exists }]
+    - id: by-issuer
+      type: chart
+      title: Certificates per issuer
+      description: Click an issuer to filter the certificates.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: spec.issuerRef.name
+      query: { cluster: "{{widgets.cluster.value}}", group: cert-manager.io, version: v1, resource: certificates }
+    - id: requests-status
+      type: chart
+      title: Certificate requests
+      description: The latest request of each certificate, and any being worked on.
+      colSpan: 6
+      chart: stacked
+      groupBy: $status
+      query: { cluster: "{{widgets.cluster.value}}", group: cert-manager.io, version: v1, resource: certificaterequests }
     - id: certs
       type: table
+      title: Certificates
+      description: Select one to see its details and requests below.
       colSpan: 12
-      filterBy: [ready, failing]
-      query: { cluster: "*", group: cert-manager.io, version: v1, resource: certificates }
+      rowClick: select
+      search: true
+      pageSize: 8
+      filterBy: [ready, failing, renewal-failing, by-issuer]
+      query: { cluster: "{{widgets.cluster.value}}", group: cert-manager.io, version: v1, resource: certificates }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Namespace, path: metadata.namespace }
-        - { header: Ready, path: "status.conditions[type=Ready].status", format: status }
-        - { header: DNS name, path: "spec.dnsNames[0]", format: mono }
+        - { header: Ready, path: $status, format: status }
+        - { header: Issuing, path: "status.conditions[type=Issuing].reason", format: status, intents: { Failed: critical } }
+        - { header: DNS name, template: "{{spec.dnsNames[0] ?? spec.commonName}}", format: mono }
+        - { header: Issuer, path: spec.issuerRef.name }
         - { header: Expires, path: status.notAfter, format: age }
+        - { header: Renews, path: status.renewalTime, format: age }
+    - id: cert-detail
+      type: detail
+      title: Certificate
+      colSpan: 4
+      source: "{{widgets.certs.selectedRow}}"
+      emptyText: Select a certificate.
+      fields:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Ready, path: $status, format: status }
         - { header: Message, path: "status.conditions[type=Ready].message" }
+        - { header: Issuing, path: "status.conditions[type=Issuing].message" }
+        - { header: DNS names, path: spec.dnsNames }
+        - { header: Issuer, template: "{{spec.issuerRef.kind}} {{spec.issuerRef.name}}" }
+        - { header: Secret, path: spec.secretName, format: mono }
+        - { header: Not after, path: status.notAfter, format: age }
+        - { header: Failed attempts, path: status.failedIssuanceAttempts }
+    - id: requests
+      type: table
+      title: Certificate requests
+      description: Every request in the fleet, or only the selected certificate's.
+      colSpan: 8
+      rowClick: details
+      pageSize: 8
+      query:
+        cluster: "{{widgets.certs.selectedRow.$cluster ?? widgets.cluster.value}}"
+        group: cert-manager.io
+        version: v1
+        resource: certificaterequests
+        where:
+          - { path: metadata.namespace, op: eq, value: "{{widgets.certs.selectedRow.metadata.namespace ?? ''}}", optional: true }
+          - { path: 'metadata.annotations["cert-manager.io/certificate-name"]', op: eq, value: "{{widgets.certs.selectedRow.metadata.name ?? ''}}", optional: true }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Approved, path: "status.conditions[type=Approved].status", format: status }
+        - { header: Ready, path: $status, format: status }
+        - { header: Message, path: "status.conditions[type=Ready].message" }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - { id: issuers-heading, type: markdown, colSpan: 12, content: "### Issuers\nWho signs the certificates. ClusterIssuers serve every namespace of their cluster; Issuers only their own." }
+    - id: clusterissuers
+      type: table
+      title: Cluster issuers
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{widgets.cluster.value}}", group: cert-manager.io, version: v1, resource: clusterissuers }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Ready, path: $status, format: status }
+        - { header: Issues from, template: "{{spec.acme.server ?? spec.ca.secretName ?? spec.vault.server ?? 'self-signed'}}", format: mono }
+    - id: issuers
+      type: table
+      title: Issuers
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{widgets.cluster.value}}", group: cert-manager.io, version: v1, resource: issuers }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Ready, path: $status, format: status }
+        - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { id: acme-heading, type: markdown, colSpan: 12, content: "### ACME\nFor ACME issuers such as Let's Encrypt, each request becomes an Order, and each DNS name in it a Challenge that cert-manager solves. Challenges are removed once their order completes, so any listed here are in flight." }
+    - id: orders
+      type: table
+      title: Orders
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      query: { cluster: "{{widgets.cluster.value}}", group: acme.cert-manager.io, version: v1, resource: orders }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: State, path: $status, format: status }
+        - { header: DNS names, path: spec.dnsNames }
+        - { header: Issuer, path: spec.issuerRef.name }
+        - { header: Reason, path: status.reason }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: challenges
+      type: table
+      title: Challenges
+      colSpan: 12
+      rowClick: details
+      query: { cluster: "{{widgets.cluster.value}}", group: acme.cert-manager.io, version: v1, resource: challenges }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: State, path: $status, format: status }
+        - { header: Type, path: spec.type }
+        - { header: Domain, path: spec.dnsName, format: mono }
+        - { header: Reason, path: status.reason }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: Page

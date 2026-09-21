@@ -273,16 +273,276 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Ready, path: "status.conditions[type=Ready].status", format: status }
-    - { header: DNS name, path: "spec.dnsNames[0]", format: mono }
+    - { header: Ready, path: $status, format: status }
+    - { header: Issuing, path: "status.conditions[type=Issuing].reason", format: status, intents: { Failed: critical } }
+    - { header: DNS name, template: "{{spec.dnsNames[0] ?? spec.commonName}}", format: mono }
     - { header: Issuer, path: spec.issuerRef.name }
     - { header: Expires, path: status.notAfter, format: age }
   summary:
-    - { header: Ready, path: "status.conditions[type=Ready].status", format: status }
+    - { header: Ready, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Issuing, path: "status.conditions[type=Issuing].reason", format: status, intents: { Failed: critical } }
+    - { header: Issuing message, path: "status.conditions[type=Issuing].message" }
+    - { header: DNS names, path: spec.dnsNames }
+    - { header: Common name, path: spec.commonName }
+    - { header: Issuer, template: "{{spec.issuerRef.kind}} {{spec.issuerRef.name}}" }
     - { header: Secret, path: spec.secretName, format: mono }
+    - { header: Private key, template: "{{spec.privateKey.algorithm}} {{spec.privateKey.size}}" }
+    - { header: Not before, path: status.notBefore, format: age }
     - { header: Not after, path: status.notAfter, format: age }
     - { header: Renewal, path: status.renewalTime, format: age }
+    - { header: Revision, path: status.revision, align: right }
+    - { header: Failed attempts, path: status.failedIssuanceAttempts, align: right }
+    - { header: Last failure, path: status.lastFailureTime, format: age }
+  tabs:
+    - id: requests
+      label: Requests
+      widgets:
+        - id: requests
+          type: table
+          colSpan: 12
+          description: Each issuance is a CertificateRequest, numbered by revision. cert-manager keeps the latest, and the one it is working on.
+          actions: [delete]
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: cert-manager.io
+            version: v1
+            resource: certificaterequests
+            where: [{ path: 'metadata.annotations["cert-manager.io/certificate-name"]', op: eq, value: "{{object.metadata.name}}" }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Revision, path: 'metadata.annotations["cert-manager.io/certificate-revision"]', align: right }
+            - { header: Approved, path: "status.conditions[type=Approved].status", format: status }
+            - { header: Ready, path: $status, format: status }
+            - { header: Message, path: "status.conditions[type=Ready].message" }
+            - { header: Age, path: metadata.creationTimestamp, format: age }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: certificaterequests
+spec:
+  target: { group: cert-manager.io, resource: certificaterequests }
+  icon: file-key
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Approved, path: "status.conditions[type=Approved].status", format: status }
+    - { header: Ready, path: $status, format: status }
+    - { header: Certificate, path: 'metadata.annotations["cert-manager.io/certificate-name"]' }
+    - { header: Issuer, path: spec.issuerRef.name }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Ready, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Approved, path: "status.conditions[type=Approved].message" }
+    - header: Certificate
+      path: 'metadata.annotations["cert-manager.io/certificate-name"]'
+      format: link
+      link: '/r/{{$cluster}}/cert-manager.io/v1/certificates/{{metadata.namespace}}/{{metadata.annotations["cert-manager.io/certificate-name"]}}'
+    - { header: Revision, path: 'metadata.annotations["cert-manager.io/certificate-revision"]' }
+    - { header: Issuer, template: "{{spec.issuerRef.kind}} {{spec.issuerRef.name}}" }
+    - { header: Requested by, path: spec.username, format: mono }
+    - { header: Duration, path: spec.duration, format: mono }
+    - { header: Usages, path: spec.usages }
+    - { header: Failed, path: status.failureTime, format: age }
+  tabs:
+    - id: order
+      label: Order
+      widgets:
+        - id: orders
+          type: table
+          colSpan: 12
+          description: The ACME order placed with the issuer for this request. Requests to CA and self-signed issuers have none.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: acme.cert-manager.io
+            version: v1
+            resource: orders
+            where: [{ path: "metadata.ownerReferences[0].name", op: eq, value: "{{object.metadata.name}}" }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: State, path: $status, format: status }
+            - { header: DNS names, path: spec.dnsNames }
+            - { header: Reason, path: status.reason }
+            - { header: Age, path: metadata.creationTimestamp, format: age }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: clusterissuers
+spec:
+  target: { group: cert-manager.io, resource: clusterissuers }
+  icon: shield
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Ready, path: $status, format: status }
+    - { header: Issues from, template: "{{spec.acme.server ?? spec.ca.secretName ?? spec.vault.server ?? 'self-signed'}}", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Ready, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: ACME server, path: spec.acme.server, format: mono }
+    - { header: ACME account, path: status.acme.uri, format: mono }
+    - { header: Email, path: spec.acme.email }
+    - { header: Account key, path: spec.acme.privateKeySecretRef.name, format: mono }
+    - { header: CA secret, path: spec.ca.secretName, format: mono }
+  tabs:
+    - id: certificates
+      label: Certificates
+      widgets:
+        - id: certificates
+          type: table
+          colSpan: 12
+          description: Certificates in any namespace of this cluster that this issuer signs.
+          search: true
+          query:
+            cluster: "{{object.$cluster}}"
+            group: cert-manager.io
+            version: v1
+            resource: certificates
+            where:
+              - { path: spec.issuerRef.kind, op: eq, value: ClusterIssuer }
+              - { path: spec.issuerRef.name, op: eq, value: "{{object.metadata.name}}" }
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace }
+            - { header: Ready, path: $status, format: status }
+            - { header: DNS name, template: "{{spec.dnsNames[0] ?? spec.commonName}}", format: mono }
+            - { header: Expires, path: status.notAfter, format: age }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: issuers
+spec:
+  target: { group: cert-manager.io, resource: issuers }
+  icon: shield
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Ready, path: $status, format: status }
+    - { header: Issues from, template: "{{spec.acme.server ?? spec.ca.secretName ?? spec.vault.server ?? 'self-signed'}}", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Ready, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: CA secret, path: spec.ca.secretName, format: mono }
+    - { header: ACME server, path: spec.acme.server, format: mono }
+    - { header: Email, path: spec.acme.email }
+  tabs:
+    - id: certificates
+      label: Certificates
+      widgets:
+        - id: certificates
+          type: table
+          colSpan: 12
+          description: Certificates in this namespace that this issuer signs.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: cert-manager.io
+            version: v1
+            resource: certificates
+            where:
+              - { path: spec.issuerRef.kind, op: eq, value: Issuer }
+              - { path: spec.issuerRef.name, op: eq, value: "{{object.metadata.name}}" }
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Ready, path: $status, format: status }
+            - { header: DNS name, template: "{{spec.dnsNames[0] ?? spec.commonName}}", format: mono }
+            - { header: Expires, path: status.notAfter, format: age }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: acme-orders
+spec:
+  target: { group: acme.cert-manager.io, resource: orders }
+  icon: clipboard-list
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: State, path: $status, format: status }
+    - { header: DNS names, path: spec.dnsNames }
+    - { header: Issuer, path: spec.issuerRef.name }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: State, path: $status, format: status }
+    - { header: Reason, path: status.reason }
+    - { header: DNS names, path: spec.dnsNames }
+    - { header: Issuer, template: "{{spec.issuerRef.kind}} {{spec.issuerRef.name}}" }
+    - { header: Request, path: "metadata.ownerReferences[0].name", format: mono }
+    - { header: Order URL, path: status.url, format: mono }
+    - { header: Failed, path: status.failureTime, format: age }
+  tabs:
+    - id: challenges
+      label: Challenges
+      widgets:
+        - id: authorizations
+          type: detail
+          colSpan: 12
+          title: Authorizations
+          description: What the ACME server asked cert-manager to prove, one per DNS name.
+          source: "{{object}}"
+          rows: status.authorizations
+          fields:
+            - { header: Identifier, path: identifier, format: mono }
+            - { header: Initial state, path: initialState, format: status }
+            - { header: Wildcard, template: "{{wildcard ?? false}}" }
+            - { header: Offered, template: "{{challenges[0].type}}, {{challenges[1].type}}" }
+        - id: challenges
+          type: table
+          colSpan: 12
+          title: Challenges
+          description: Challenges being solved for this order. cert-manager removes them once the order is valid or has failed.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: acme.cert-manager.io
+            version: v1
+            resource: challenges
+            where: [{ path: "metadata.ownerReferences[0].name", op: eq, value: "{{object.metadata.name}}" }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Type, path: spec.type }
+            - { header: Domain, path: spec.dnsName, format: mono }
+            - { header: State, path: $status, format: status }
+            - { header: Reason, path: status.reason }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: acme-challenges
+spec:
+  target: { group: acme.cert-manager.io, resource: challenges }
+  icon: shield-ellipsis
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: State, path: $status, format: status }
+    - { header: Type, path: spec.type }
+    - { header: Domain, path: spec.dnsName, format: mono }
+    - { header: Reason, path: status.reason }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: State, path: $status, format: status }
+    - { header: Reason, path: status.reason }
+    - { header: Type, path: spec.type }
+    - { header: Domain, path: spec.dnsName, format: mono }
+    - { header: Presented, template: "{{status.presented ?? false}}", format: status, intents: { "true": good, "false": neutral } }
+    - { header: Processing, template: "{{status.processing ?? false}}", format: status, intents: { "true": info, "false": neutral } }
+    - { header: HTTP-01 ingress class, path: spec.solver.http01.ingress.ingressClassName, format: mono }
+    - { header: Order, path: "metadata.ownerReferences[0].name", format: mono }
+    - { header: Token, path: spec.token, format: mono }
+    - { header: Authorization, path: spec.authorizationURL, format: mono }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceView

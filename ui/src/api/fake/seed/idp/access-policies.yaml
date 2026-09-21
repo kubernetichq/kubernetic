@@ -62,12 +62,12 @@ spec:
   rules:
     - clusters: ["dev-*", "staging-*"]
       namespaces: [payments, "payments-pr-*"]
-      apiGroups: ["", apps, batch, autoscaling, networking.k8s.io, cert-manager.io, monitoring.coreos.com, postgresql.cnpg.io]
+      apiGroups: ["", apps, batch, autoscaling, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, postgresql.cnpg.io]
       resources: ["*"]
       verbs: ["*"]
     - clusters: ["prod-*"]
       namespaces: [payments]
-      apiGroups: ["", apps, batch, autoscaling, networking.k8s.io, cert-manager.io, monitoring.coreos.com, postgresql.cnpg.io]
+      apiGroups: ["", apps, batch, autoscaling, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, postgresql.cnpg.io]
       resources: ["*"]
       verbs: [get, list, watch]
     # Production databases are read-only too, but the team can take a backup before a migration.
