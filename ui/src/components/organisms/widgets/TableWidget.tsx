@@ -2,6 +2,7 @@ import { useCallback } from "react"
 import type { TableWidget as TableWidgetSpec } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import type { SelectReason } from "@/components/molecules/DataTable"
+import { CreateResourceButton } from "../CreateResourceButton"
 import { ResourceTable, rowKey } from "../ResourceTable"
 import { useDetailsPanel } from "../detailsPanel"
 import { FilterChips } from "./FilterChips"
@@ -27,8 +28,16 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   }
   const { setRows } = panel
   const onRowsChange = useCallback((rows: ClusterObject[]) => setRows(widget.id, rows), [setRows, widget.id])
+  const actions = widget.actions ?? []
+  const header =
+    filters.active.length || (widget.create && !missing.length) ? (
+      <div className="flex items-center gap-2">
+        {filters.active.length > 0 && <FilterChips active={filters.active} onClear={filters.clear} />}
+        {widget.create && !missing.length && <CreateResourceButton list={query} namespace={query.namespace} />}
+      </div>
+    ) : undefined
   return (
-    <WidgetFrame title={widget.title} description={widget.description} actions={filters.active.length ? <FilterChips active={filters.active} onClear={filters.clear} /> : undefined}>
+    <WidgetFrame title={widget.title} description={widget.description} actions={header}>
       {missing.length ? (
         <WaitingForInput missing={missing} />
       ) : (
@@ -36,8 +45,9 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
           query={query}
           where={[...(query.where ?? []), ...filters.where]}
           columns={widget.columns}
-          actions={widget.actions ?? []}
-          allowDelete={false}
+          actions={actions}
+          allowEdit={actions.includes("edit")}
+          allowDelete={actions.includes("delete")}
           pageSize={widget.pageSize ?? 10}
           search={widget.search}
           selectable={widget.rowClick === "details" ? details : !!widget.rowClick}

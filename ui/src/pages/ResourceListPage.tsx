@@ -1,15 +1,13 @@
-import { Plus } from "lucide-react"
-import { Link, useParams, useSearchParams } from "react-router"
-import { useCan, useDiscovery, useResourceList } from "@/api/hooks"
-import { useClusters, useFormForType, useResourceView } from "@/api/idpHooks"
+import { useParams, useSearchParams } from "react-router"
+import { useDiscovery, useResourceList } from "@/api/hooks"
+import { useClusters, useResourceView } from "@/api/idpHooks"
 import { HUB_CLUSTER } from "@/api/idp"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
 import { iconForKind } from "@/components/atoms/DynamicIcon"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { SelectField } from "@/components/molecules/SelectField"
-import { CreateFromYamlDialog } from "@/components/organisms/CreateFromYamlDialog"
+import { CreateResourceButton } from "@/components/organisms/CreateResourceButton"
 import { ResourceTable } from "@/components/organisms/ResourceTable"
-import { Button } from "@/components/ui/button"
 import { typeKey } from "@/lib/k8s"
 import { paths, segmentToGroup } from "@/lib/routing"
 import { useNavigate } from "react-router"
@@ -29,10 +27,8 @@ export function ResourceListPage() {
   const discovery = useDiscovery(cluster.includes("*") ? HUB_CLUSTER : cluster)
   const type = discovery.data?.find((t) => t.group === group && t.resource === resource)
   const view = useResourceView(group, resource)
-  const form = useFormForType(group, resource)
   const { clusters } = useClusters()
   const namespaces = useResourceList(type?.namespaced ? { cluster, group: "", version: "v1", resource: "namespaces" } : null, { watch: false })
-  const canCreate = useCan("create", { cluster: cluster.includes("*") ? HUB_CLUSTER : cluster, group, resource, namespace: namespace || undefined, namespaced: type?.namespaced })
 
   const kind = type?.kind ?? resource
   return (
@@ -46,18 +42,7 @@ export function ResourceListPage() {
           </>
         }
         icon={view?.spec.icon ?? iconForKind(type?.kind)}
-        actions={
-          <>
-            {form && (
-              <Button size="sm" asChild>
-                <Link to={paths.create(form.metadata.name)}>
-                  <Plus /> New {form.spec.title.toLowerCase()}
-                </Link>
-              </Button>
-            )}
-            {type && !cluster.includes("*") && <CreateFromYamlDialog cluster={cluster} type={type} namespace={namespace} disabled={!canCreate} />}
-          </>
-        }
+        actions={<CreateResourceButton list={typeRef} namespace={namespace || undefined} yaml />}
       />
       <div className="flex flex-wrap items-end gap-3">
         <SelectField

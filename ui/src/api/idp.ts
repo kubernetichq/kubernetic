@@ -116,8 +116,14 @@ export interface TableWidget extends WidgetBase {
   type: "table"
   query: Query
   columns: Column[]
-  /** Names of actions from the type's ResourceView to offer per row. */
+  /**
+   * Names of actions from the type's ResourceView to offer per row, plus the
+   * built-ins `edit` (the type's ResourceForm, else its YAML) and `delete`.
+   * Each is enabled only when the user's AccessPolicies allow it.
+   */
   actions?: string[]
+  /** Offers "New" above the table: the type's ResourceForm, else a YAML editor. */
+  create?: boolean
   /**
    * What clicking a row (outside its links and buttons) does. `select`
    * publishes it as `widgets.<id>.selectedRow` for other widgets to bind to;
@@ -231,6 +237,11 @@ export interface FieldSpec {
   /** For `namespace`: the name of the `cluster` field it depends on. */
   clusterField?: string
   section?: string
+  /**
+   * Where the value lives in the form's target object, read back when the form
+   * edits an existing object. Inferred from the manifest templates when omitted.
+   */
+  path?: string
 }
 
 export interface ActionSpec {
@@ -271,7 +282,15 @@ export interface ResourceFormSpec {
   fields: FieldSpec[]
   /** Target cluster (templated, usually `{{values.cluster}}`). */
   cluster: string
-  /** Manifest templates, rendered against `values` and `user`. */
+  /**
+   * Manifest templates, rendered against `values` and `user`. Each object
+   * created is annotated `idp.kubernetic.io/form: <this form>`; the first is
+   * the primary object. Primary objects this form created (and only those)
+   * offer "Edit" through it: fields are read back from them and the objects
+   * created with them, fields that place the object (cluster, namespace, name)
+   * are locked, saving applies the manifests and deletes what this form
+   * created that a `$when` now switches off.
+   */
   resources: K8sObject[]
 }
 

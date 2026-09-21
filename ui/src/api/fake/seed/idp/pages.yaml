@@ -350,7 +350,8 @@ spec:
       rowClick: select
       search: true
       pageSize: 12
-      actions: [sync, refresh]
+      create: true
+      actions: [sync, refresh, edit, delete]
       filterBy: [out-of-sync, degraded, unknown, health, sync]
       query:
         cluster: mgmt-eu-west
@@ -433,7 +434,8 @@ spec:
       title: Deployments
       colSpan: 12
       rowClick: select
-      actions: [scale, restart]
+      create: true
+      actions: [scale, restart, edit, delete]
       query: { cluster: "{{widgets.cluster.value}}", namespace: payments, group: apps, version: v1, resource: deployments }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -448,6 +450,7 @@ spec:
       filterBy: [running, failing]
       colSpan: 7
       pageSize: 8
+      actions: [delete]
       query:
         cluster: "{{widgets.deployments.selectedRow.$cluster ?? widgets.cluster.value}}"
         namespace: payments
@@ -471,7 +474,7 @@ spec:
       type: table
       title: Argo CD applications
       colSpan: 12
-      actions: [sync]
+      actions: [sync, edit]
       query: { cluster: mgmt-eu-west, namespace: argocd, labelSelector: app.kubernetes.io/part-of=payments, group: argoproj.io, version: v1alpha1, resource: applications }
       columns:
         - { header: Application, path: metadata.name, format: link, link: $detail }

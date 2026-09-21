@@ -1,6 +1,11 @@
 # ResourceForms are the golden paths: a form whose values render one or more
 # manifests. `$when` on a resource template makes it conditional. Forms with a
 # `target` become the "Create" action on lists of that type.
+#
+# Every object a form creates is annotated `idp.kubernetic.io/form: <name>`.
+# The first manifest is the form's primary object: objects it created offer
+# "Edit" through the form (fields read back from them); anything else of the
+# same type is edited as YAML.
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceForm
 metadata:
@@ -28,7 +33,7 @@ spec:
     - { name: port, label: Container port, type: number, default: 8080, min: 1, max: 65535, section: Service }
     - { name: cpu, label: CPU request, type: select, options: [100m, 250m, 500m, "1", "2"], default: 250m, section: Resources }
     - { name: memory, label: Memory, type: select, options: [128Mi, 256Mi, 512Mi, 1Gi, 2Gi], default: 256Mi, help: Used as both request and limit., section: Resources }
-    - { name: expose, label: Create a Service, type: boolean, default: true, section: Networking }
+    - { name: expose, label: Expose with a Service, type: boolean, default: true, section: Networking }
     - { name: annotations, label: Annotations, type: keyvalue, default: { owner: "{{user.email}}" }, section: Metadata }
   resources:
     - apiVersion: apps/v1

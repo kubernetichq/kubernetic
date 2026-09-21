@@ -2,9 +2,9 @@ import { LayoutTemplate, Save, Undo2 } from "lucide-react"
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
 import { toast } from "sonner"
-import { parse, stringify } from "yaml"
+import { parse } from "yaml"
 import { useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
-import { useResourceView } from "@/api/idpHooks"
+import { useFormOf, useResourceView } from "@/api/idpHooks"
 import { HUB_CLUSTER, IDP_GROUP, type Page, type ResourceForm, type ResourceView } from "@/api/idp"
 import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
@@ -23,6 +23,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { displayStatus } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { CellValue } from "./CellValue"
+import { objectYaml } from "./EditYamlDialog"
 import { EventsPanel } from "./EventsPanel"
 import { LogsPanel } from "./LogsPanel"
 import { RelatedPanel, relatedOf } from "./RelatedPanel"
@@ -32,17 +33,10 @@ import { ResourceTable } from "./ResourceTable"
 import { useClusterEnvironments } from "./useClusterEnvironments"
 import { PageCanvas } from "./widgets/PageCanvas"
 
-/** The object as a user would `kubectl get -o yaml` it: no client-side fields. */
-function toYaml(obj: ClusterObject): string {
-  const { $cluster: _c, ...rest } = obj
-  void _c
-  return stringify(rest, { lineWidth: 0 })
-}
-
-function YamlTab({ objRef, obj }: { objRef: ObjectRef; obj: ClusterObject }) {
-  const canUpdate = useCan("update", { cluster: objRef.cluster, group: objRef.group, resource: objRef.resource, namespace: objRef.namespace })
+function YamlTab({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: ClusterObject; namespaced: boolean }) {
+  const canUpdate = useCan("update", { cluster: objRef.cluster, group: objRef.group, resource: objRef.resource, namespace: objRef.namespace, namespaced })
   const update = useUpdateResource()
-  const original = useMemo(() => toYaml(obj), [obj])
+  const original = useMemo(() => objectYaml(obj), [obj])
   const [draft, setDraft] = useState(original)
   const [dirty, setDirty] = useState(false)
   // Follow the live object until the user starts editing.
@@ -148,7 +142,7 @@ function ViewPreview({ view }: { view: ResourceView }) {
   const discovery = useDiscovery(HUB_CLUSTER)
   const version = discovery.data?.find((t) => t.group === group && t.resource === resource)?.version
   if (!version) return <Skeleton className="h-40" />
-  return <ResourceTable query={{ cluster: "*", group, version, resource }} columns={view.spec.columns} actions="all" allowDelete={false} />
+  return <ResourceTable query={{ cluster: "*", group, version, resource }} columns={view.spec.columns} actions="all" allowDelete={false} allowEdit={false} />
 }
 
 /** Kind-specific tabs: the IDP's own resources preview what they define. */
@@ -193,6 +187,7 @@ export function ResourceDetail({
   const discovery = useDiscovery(objRef.cluster)
   const type = discovery.data?.find((t) => t.group === objRef.group && t.resource === objRef.resource)
   const view = useResourceView(objRef.group, objRef.resource)
+  const form = useFormOf(q.data)
   const envs = useClusterEnvironments()
 
   if (q.isPending) {
@@ -259,6 +254,8 @@ export function ResourceDetail({
           )}
           <ResourceActions
             variant="buttons"
+            // Without a form, editing is the YAML tab; a button opening the same YAML would repeat it.
+            allowEdit={!!form}
             target={{ ...objRef, namespaced: type?.namespaced ?? !!objRef.namespace }}
             obj={obj}
             actions={view?.spec.actions}
@@ -288,7 +285,7 @@ export function ResourceDetail({
           <OverviewTab obj={obj} view={view} objRef={objRef} />
         </TabsContent>
         <TabsContent value="yaml">
-          <YamlTab objRef={objRef} obj={obj} />
+          <YamlTab objRef={objRef} obj={obj} namespaced={type?.namespaced ?? !!objRef.namespace} />
         </TabsContent>
         <TabsContent value="events">
           <EventsPanel objRef={objRef} obj={obj} />

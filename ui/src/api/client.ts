@@ -18,6 +18,12 @@ export const api = {
   create: (cluster: string, obj: K8sObject) => fakeServer.create(cluster, obj),
   /** PUT …/{name} */
   update: (cluster: string, obj: K8sObject) => fakeServer.update(cluster, obj),
+  /**
+   * PATCH …/{name}?fieldManager=kubernetic-idp (application/apply-patch+yaml):
+   * server-side apply. Creates the object if missing; otherwise merges the
+   * fields it sets and leaves the rest alone. How ResourceForms save edits.
+   */
+  apply: (cluster: string, obj: K8sObject) => fakeServer.apply(cluster, obj),
   /** PATCH …/{name} (application/merge-patch+json) */
   patch: (ref: ObjectRef, patch: Record<string, unknown>) => fakeServer.patch(ref, patch),
   /** DELETE …/{name} */

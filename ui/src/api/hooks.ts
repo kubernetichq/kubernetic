@@ -84,10 +84,27 @@ function invalidateAll(qc: QueryClient, objs: K8sObject[]) {
 export function useCreateResources() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ cluster, objects }: { cluster: string; objects: K8sObject[] }) => {
+    mutationFn: async ({ cluster, objects }: { cluster: string; objects: K8sObject[]; prune?: ObjectRef[] }) => {
       const created: K8sObject[] = []
       for (const obj of objects) created.push(await api.create(cluster, obj))
       return created
+    },
+    onSettled: (_d, _e, v) => invalidateAll(qc, v.objects),
+  })
+}
+
+/**
+ * Server-side applies each object in order: creates what is missing, merges
+ * what exists. Then deletes `prune`, the objects the caller no longer wants.
+ */
+export function useApplyResources() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ cluster, objects, prune = [] }: { cluster: string; objects: K8sObject[]; prune?: ObjectRef[] }) => {
+      const applied: K8sObject[] = []
+      for (const obj of objects) applied.push(await api.apply(cluster, obj))
+      for (const ref of prune) await api.remove(ref)
+      return applied
     },
     onSettled: (_d, _e, v) => invalidateAll(qc, v.objects),
   })

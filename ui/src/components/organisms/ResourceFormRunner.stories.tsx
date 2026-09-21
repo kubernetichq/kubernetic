@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { useResourceForm } from "@/api/idpHooks"
+import { useResource } from "@/api/hooks"
+import { useFormEditValues, useFormOf, useResourceForm } from "@/api/idpHooks"
+import type { ObjectRef } from "@/api/types"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ResourceFormRunner } from "./ResourceFormRunner"
 
@@ -7,6 +9,15 @@ function FormByName({ name, layout, preview, initialValues }: { name: string; la
   const form = useResourceForm(name)
   if (!form.data) return <Skeleton className="h-96" />
   return <ResourceFormRunner form={form.data} layout={layout} preview={preview} initialValues={initialValues} />
+}
+
+/** Edit mode: the form that created a live object, fields read back from it (and the objects created with it). */
+function EditForm({ objRef }: { objRef: ObjectRef }) {
+  const obj = useResource(objRef)
+  const form = useFormOf(obj.data)
+  const values = useFormEditValues(form, obj.data, objRef)
+  if (!form || !obj.data || !values.data) return <Skeleton className="h-96" />
+  return <ResourceFormRunner form={form} edit={obj.data} initialValues={values.data.values} live={values.data.live} />
 }
 
 const meta = {
@@ -26,3 +37,8 @@ export const Compact: Story = { args: { name: "payments-preview", layout: "compa
 export const Preview: Story = { args: { preview: true } }
 export const Prefilled: Story = { args: { initialValues: { cluster: "staging-eu-west-1", namespace: "payments", name: "ledger-api", image: "ghcr.io/acme/ledger-api:0.1.0" } } }
 export const DeniedForDeveloper: Story = { args: { initialValues: { cluster: "prod-eu-west-1", namespace: "payments", name: "ledger-api", image: "ghcr.io/acme/ledger-api:0.1.0" } }, parameters: { persona: "sam" } }
+
+/** payments-staging was created by the Argo CD form. Name is locked (it places the object); saving applies the manifest, keeping fields the form doesn't manage. */
+export const EditArgoCDApplication: Story = {
+  render: () => <EditForm objRef={{ cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "payments-staging" }} />,
+}

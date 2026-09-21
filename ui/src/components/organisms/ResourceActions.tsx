@@ -1,35 +1,40 @@
-import { Ellipsis, Trash2 } from "lucide-react"
-import { useRef, useState, type ReactNode } from "react"
+import { Ellipsis, Pencil, Trash2 } from "lucide-react"
+import { useRef, useState } from "react"
 import { toast } from "sonner"
 import { useAccess, useDeleteResource, usePatchResource, useWhoami } from "@/api/hooks"
+import { useFormOf } from "@/api/idpHooks"
 import type { ActionSpec, Verb } from "@/api/idp"
 import type { ClusterObject, TypeRef } from "@/api/types"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
 import { FieldControl, validateField } from "@/components/molecules/FieldControl"
+import { PermissionGate } from "@/components/molecules/PermissionGate"
 import { focusOwningRow } from "@/components/molecules/tableFocus"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { can } from "@/lib/access"
 import { refOf } from "@/lib/k8s"
 import { renderDeep, renderString } from "@/lib/template"
 import { matchesWhere } from "@/lib/where"
+import { EditYamlDialog } from "./EditYamlDialog"
+import { ResourceFormSheet } from "./ResourceFormSheet"
 
 export interface ActionTarget extends TypeRef {
   namespaced: boolean
 }
 
-type Pending = { kind: "action"; action: ActionSpec } | { kind: "delete" }
+type Pending = { kind: "action"; action: ActionSpec } | { kind: "delete" } | { kind: "edit" }
 
 function describeError(err: unknown) {
   return (err as Error)?.message ?? String(err)
 }
 
 /**
- * The actions a ResourceView offers for an object, plus delete. Actions the
- * user's AccessPolicies don't allow are shown disabled, with the reason.
+ * The actions a ResourceView offers for an object, plus the built-in edit and
+ * delete. Edit opens the ResourceForm that created the object (applied, so it
+ * needs `patch`), else the object's YAML (replaced, so it needs `update`). Actions the user's
+ * AccessPolicies don't allow are shown disabled, with the reason.
  */
 export function ResourceActions({
   target,
@@ -37,6 +42,7 @@ export function ResourceActions({
   actions,
   only,
   allowDelete = true,
+  allowEdit = true,
   variant = "menu",
   onDeleted,
 }: {
@@ -46,6 +52,7 @@ export function ResourceActions({
   /** Restricts to these action names (e.g. a table widget's `actions`). */
   only?: string[]
   allowDelete?: boolean
+  allowEdit?: boolean
   variant?: "menu" | "buttons"
   onDeleted?: () => void
 }) {
@@ -57,6 +64,7 @@ export function ResourceActions({
   const [inputs, setInputs] = useState<Record<string, unknown>>({})
   const [touched, setTouched] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
+  const form = useFormOf(obj)
 
   const ref = refOf(target, obj)
   const allowed = (verb: Verb) => can(access, verb, { cluster: ref.cluster, group: target.group, resource: target.resource, namespace: ref.namespace, namespaced: target.namespaced })
@@ -95,12 +103,23 @@ export function ResourceActions({
       onError: (err) => toast.error("Delete failed", { description: describeError(err) }),
     })
 
-  const noPermission = "Your access policies don't allow this."
   const canPatch = allowed("patch")
   const canDelete = allowed("delete")
+  // One "Edit", two ways in: the form that created the object applies only the fields it
+  // manages (a patch); anything else opens as YAML, and saving that replaces the object (an update).
+  const canEdit = allowed(form ? "patch" : "update")
+  const editReason = form
+    ? `Editing through the “${form.spec.title}” form needs patch on ${target.resource}, which your access policies don't allow.`
+    : `Not created through a form, so it is edited as YAML, which replaces it: that needs update on ${target.resource}, which your access policies don't allow.`
 
   const dialogs = (
     <>
+      {allowEdit &&
+        (form ? (
+          <ResourceFormSheet form={form} edit={obj} editRef={ref} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />
+        ) : (
+          <EditYamlDialog obj={obj} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />
+        ))}
       {pending?.kind === "action" && pending.action.inputs?.length ? (
         <Dialog open onOpenChange={(o) => !o && setPending(undefined)}>
           <DialogContent className="sm:max-w-sm">
@@ -175,14 +194,21 @@ export function ResourceActions({
     return (
       <div className="flex flex-wrap items-center gap-1.5">
         {visible.map((a) => (
-          <PermissionGate key={a.name} allowed={canPatch} reason={noPermission}>
+          <PermissionGate key={a.name} allowed={canPatch}>
             <Button size="sm" variant="outline" disabled={!canPatch || patch.isPending} onClick={() => start(a)}>
               <DynamicIcon name={a.icon} /> {a.label}
             </Button>
           </PermissionGate>
         ))}
+        {allowEdit && (
+          <PermissionGate allowed={canEdit} reason={editReason}>
+            <Button size="sm" variant="outline" disabled={!canEdit} onClick={() => setPending({ kind: "edit" })}>
+              <Pencil /> Edit
+            </Button>
+          </PermissionGate>
+        )}
         {allowDelete && (
-          <PermissionGate allowed={canDelete} reason={noPermission}>
+          <PermissionGate allowed={canDelete}>
             <Button size="sm" variant="outline" className="text-destructive" disabled={!canDelete || del.isPending} onClick={() => setPending({ kind: "delete" })}>
               <Trash2 /> Delete
             </Button>
@@ -193,7 +219,7 @@ export function ResourceActions({
     )
   }
 
-  if (!visible.length && !allowDelete) return null
+  if (!visible.length && !allowDelete && !allowEdit) return null
   return (
     <>
       <DropdownMenu>
@@ -217,30 +243,27 @@ export function ResourceActions({
               <DynamicIcon name={a.icon} /> {a.label}
             </DropdownMenuItem>
           ))}
-          {allowDelete && (
+          {allowEdit && (
             <>
               {visible.length > 0 && <DropdownMenuSeparator />}
+              <DropdownMenuItem disabled={!canEdit} onSelect={() => setPending({ kind: "edit" })}>
+                <Pencil /> Edit
+              </DropdownMenuItem>
+            </>
+          )}
+          {allowDelete && (
+            <>
+              {visible.length > 0 && !allowEdit && <DropdownMenuSeparator />}
               <DropdownMenuItem variant="destructive" disabled={!canDelete} onSelect={() => setPending({ kind: "delete" })}>
                 <Trash2 /> Delete
               </DropdownMenuItem>
             </>
           )}
-          {(!canPatch || !canDelete) && <p className="px-2 py-1.5 text-[11px] text-muted-foreground">Some actions are disabled by your access policies.</p>}
+          {allowEdit && !canEdit && <p className="max-w-64 px-2 py-1.5 text-[11px] text-muted-foreground">{editReason}</p>}
+          {((visible.length > 0 && !canPatch) || (allowDelete && !canDelete)) && <p className="px-2 py-1.5 text-[11px] text-muted-foreground">Some actions are disabled by your access policies.</p>}
         </DropdownMenuContent>
       </DropdownMenu>
       {dialogs}
     </>
-  )
-}
-
-function PermissionGate({ allowed, reason, children }: { allowed: boolean; reason: string; children: ReactNode }) {
-  if (allowed) return <>{children}</>
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span tabIndex={0}>{children}</span>
-      </TooltipTrigger>
-      <TooltipContent>{reason}</TooltipContent>
-    </Tooltip>
   )
 }
