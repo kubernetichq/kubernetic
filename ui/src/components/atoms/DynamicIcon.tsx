@@ -3,7 +3,7 @@ import {
   Folder, GitBranch, GitCompare, GitPullRequest, Globe, HardDrive, HeartCrack, Hourglass, KeyRound, Layers,
   LayoutDashboard, Network, Palette, Pause, Play, Puzzle, RefreshCw, RotateCcw, Scaling, Search, Server, ServerCrash,
   Settings, Shield, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, TriangleAlert, Waypoints, Bell, Package, Send, Webhook, Workflow,
-  Archive, UserRound, FileKey, ClipboardList, ShieldEllipsis, Vault, KeySquare, CloudUpload, type LucideIcon,
+  Archive, UserRound, FileKey, ClipboardList, ShieldEllipsis, Vault, KeySquare, CloudUpload, ScrollText, FileCheck, ShieldOff, type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -20,6 +20,7 @@ export const ICONS: Record<string, LucideIcon> = {
   "triangle-alert": TriangleAlert, waypoints: Waypoints, bell: Bell, package: Package, send: Send, webhook: Webhook,
   workflow: Workflow, archive: Archive, user: UserRound, "file-key": FileKey, "clipboard-list": ClipboardList,
   "shield-ellipsis": ShieldEllipsis, vault: Vault, "key-square": KeySquare, "cloud-upload": CloudUpload,
+  "scroll-text": ScrollText, "file-check": FileCheck, "shield-off": ShieldOff,
   // Cluster providers
   gke: Cloud, eks: Cloud, aks: Cloud, kind: Container, k3s: Cpu,
 }
@@ -39,6 +40,7 @@ const KIND_ICONS: Record<string, string> = {
   CertificateRequest: "file-key", Issuer: "shield",
   ExternalSecret: "key-square", ClusterExternalSecret: "key-square", SecretStore: "vault", ClusterSecretStore: "vault",
   PushSecret: "cloud-upload",
+  ClusterPolicy: "scroll-text", PolicyException: "shield-off", PolicyReport: "file-check", ClusterPolicyReport: "file-check",
 }
 
 /** Kinds whose name another group also uses, keyed `<group>/<Kind>`. */
@@ -46,6 +48,7 @@ const GROUP_KIND_ICONS: Record<string, string> = {
   "postgresql.cnpg.io/Cluster": "database",
   "acme.cert-manager.io/Order": "clipboard-list",
   "acme.cert-manager.io/Challenge": "shield-ellipsis",
+  "kyverno.io/Policy": "scroll-text",
 }
 
 export function iconForKind(kind: string | undefined, group?: string): string {

@@ -1339,3 +1339,331 @@ spec:
             - { header: Secret key, path: match.secretKey, format: mono }
             - { header: Remote key, path: match.remoteRef.remoteKey, format: mono }
             - { header: Property, path: match.remoteRef.property, format: mono }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: clusterpolicies
+spec:
+  target: { group: kyverno.io, resource: clusterpolicies }
+  icon: scroll-text
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Status, path: $status, format: status }
+    - { header: Category, path: 'metadata.annotations["policies.kyverno.io/category"]' }
+    - { header: Severity, path: 'metadata.annotations["policies.kyverno.io/severity"]', format: status, intents: { high: critical, medium: warning, low: neutral } }
+    - { header: Action, template: "{{spec.rules[0].validate.failureAction ?? spec.rules[0].verifyImages[0].failureAction ?? ''}}", format: status, intents: { Enforce: info, Audit: neutral } }
+    - { header: Background, path: spec.background }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Title, path: 'metadata.annotations["policies.kyverno.io/title"]' }
+    - { header: Description, path: 'metadata.annotations["policies.kyverno.io/description"]' }
+    - { header: Category, path: 'metadata.annotations["policies.kyverno.io/category"]' }
+    - { header: Severity, path: 'metadata.annotations["policies.kyverno.io/severity"]', format: status, intents: { high: critical, medium: warning, low: neutral } }
+    - { header: Applies to, path: 'metadata.annotations["policies.kyverno.io/subject"]' }
+    - { header: Scored, template: "{{metadata.annotations[\"policies.kyverno.io/scored\"] ?? 'true'}}" }
+    - { header: Admission, path: spec.admission }
+    - { header: Background scans, path: spec.background }
+    - { header: Rules, template: "{{status.rulecount.validate ?? 0}} validate, {{status.rulecount.mutate ?? 0}} mutate, {{status.rulecount.generate ?? 0}} generate, {{status.rulecount.verifyimages ?? 0}} verify images" }
+  tabs:
+    - id: findings
+      label: Findings
+      widgets:
+        - id: failing
+          type: table
+          colSpan: 12
+          title: Resources out of compliance
+          description: Resources where this policy's rule fails or warns. Result is the resource's worst across all policies.
+          search: true
+          rowClick: details
+          query:
+            cluster: "{{object.$cluster}}"
+            group: wgpolicyk8s.io
+            version: v1alpha2
+            resource: policyreports
+            where: [{ path: "results[policy={{object.metadata.name}}].result", op: in, value: [fail, warn, error] }]
+          columns:
+            - { header: Resource, template: "{{scope.kind}}/{{scope.name}}", format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace }
+            - { header: Result, path: $status, format: status }
+            - { header: Fail, path: summary.fail, align: right }
+            - { header: Warn, path: summary.warn, align: right }
+        - id: blocked
+          type: table
+          colSpan: 12
+          title: Blocked requests
+          description: Requests this policy turned away at admission.
+          rowClick: details
+          pageSize: 5
+          query:
+            cluster: "{{object.$cluster}}"
+            group: ""
+            version: v1
+            resource: events
+            where:
+              - { path: reason, op: eq, value: PolicyViolation }
+              - { path: involvedObject.kind, op: eq, value: ClusterPolicy }
+              - { path: involvedObject.name, op: eq, value: "{{object.metadata.name}}" }
+          columns:
+            - { header: Last seen, path: lastTimestamp, format: age }
+            - { header: Message, path: message }
+            - { header: Count, path: count, align: right }
+        - id: failing-cluster-scoped
+          type: table
+          colSpan: 12
+          title: Cluster-scoped resources out of compliance
+          description: Namespaces and other resources outside any namespace.
+          rowClick: details
+          pageSize: 5
+          query:
+            cluster: "{{object.$cluster}}"
+            group: wgpolicyk8s.io
+            version: v1alpha2
+            resource: clusterpolicyreports
+            where: [{ path: "results[policy={{object.metadata.name}}].result", op: in, value: [fail, warn, error] }]
+          columns:
+            - { header: Resource, template: "{{scope.kind}}/{{scope.name}}", format: link, link: $detail }
+            - { header: Result, path: $status, format: status }
+    - id: rules
+      label: Rules
+      widgets:
+        - id: rules
+          type: detail
+          colSpan: 12
+          title: Rules
+          description: Rules on Pods also apply to their controllers (Deployments, StatefulSets, DaemonSets, Jobs…) through the autogen- rules Kyverno generates.
+          source: "{{object}}"
+          rows: spec.rules
+          fields:
+            - { header: Rule, path: name, format: mono }
+            - { header: Kinds, path: "match.any[0].resources.kinds" }
+            - { header: Action, template: "{{validate.failureAction ?? verifyImages[0].failureAction ?? ''}}", format: status, intents: { Enforce: info, Audit: neutral } }
+            - { header: Message, path: validate.message }
+            - { header: Images, path: "verifyImages[0].imageReferences" }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: kyverno-policies
+spec:
+  target: { group: kyverno.io, resource: policies }
+  icon: scroll-text
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Category, path: 'metadata.annotations["policies.kyverno.io/category"]' }
+    - { header: Action, template: "{{spec.rules[0].validate.failureAction ?? spec.rules[0].verifyImages[0].failureAction ?? ''}}", format: status, intents: { Enforce: info, Audit: neutral } }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Title, path: 'metadata.annotations["policies.kyverno.io/title"]' }
+    - { header: Description, path: 'metadata.annotations["policies.kyverno.io/description"]' }
+    - { header: Category, path: 'metadata.annotations["policies.kyverno.io/category"]' }
+    - { header: Severity, path: 'metadata.annotations["policies.kyverno.io/severity"]', format: status, intents: { high: critical, medium: warning, low: neutral } }
+    - { header: Admission, path: spec.admission }
+    - { header: Background scans, path: spec.background }
+    - { header: Rules, template: "{{status.rulecount.validate ?? 0}} validate, {{status.rulecount.mutate ?? 0}} mutate, {{status.rulecount.generate ?? 0}} generate, {{status.rulecount.verifyimages ?? 0}} verify images" }
+  tabs:
+    - id: findings
+      label: Findings
+      widgets:
+        - id: failing
+          type: table
+          colSpan: 12
+          title: Resources out of compliance
+          description: Resources in this namespace where this policy's rule fails or warns.
+          rowClick: details
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: wgpolicyk8s.io
+            version: v1alpha2
+            resource: policyreports
+            where: [{ path: "results[policy={{object.metadata.name}}].result", op: in, value: [fail, warn, error] }]
+          columns:
+            - { header: Resource, template: "{{scope.kind}}/{{scope.name}}", format: link, link: $detail }
+            - { header: Result, path: $status, format: status }
+            - { header: Fail, path: summary.fail, align: right }
+            - { header: Warn, path: summary.warn, align: right }
+        - id: blocked
+          type: table
+          colSpan: 12
+          title: Blocked requests
+          description: Requests this policy turned away at admission.
+          rowClick: details
+          pageSize: 5
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: ""
+            version: v1
+            resource: events
+            where:
+              - { path: reason, op: eq, value: PolicyViolation }
+              - { path: involvedObject.kind, op: eq, value: Policy }
+              - { path: involvedObject.name, op: eq, value: "{{object.metadata.name}}" }
+          columns:
+            - { header: Last seen, path: lastTimestamp, format: age }
+            - { header: Message, path: message }
+            - { header: Count, path: count, align: right }
+    - id: rules
+      label: Rules
+      widgets:
+        - id: rules
+          type: detail
+          colSpan: 12
+          title: Rules
+          source: "{{object}}"
+          rows: spec.rules
+          fields:
+            - { header: Rule, path: name, format: mono }
+            - { header: Kinds, path: "match.any[0].resources.kinds" }
+            - { header: Action, template: "{{validate.failureAction ?? verifyImages[0].failureAction ?? ''}}", format: status, intents: { Enforce: info, Audit: neutral } }
+            - { header: Images, path: "verifyImages[0].imageReferences" }
+            - { header: Signed by, path: "verifyImages[0].attestors[0].entries[0].keyless.subject", format: mono }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: policyreports
+spec:
+  target: { group: wgpolicyk8s.io, resource: policyreports }
+  icon: file-check
+  columns:
+    - { header: Resource, template: "{{scope.kind}}/{{scope.name}}", format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Result, path: $status, format: status }
+    - { header: Pass, path: summary.pass, align: right }
+    - { header: Fail, path: summary.fail, align: right }
+    - { header: Warn, path: summary.warn, align: right }
+    - { header: Skip, path: summary.skip, align: right }
+  summary:
+    - { header: Resource, template: "{{scope.kind}} {{scope.namespace}}/{{scope.name}}" }
+    - { header: Result, path: $status, format: status }
+    - { header: Summary, template: "{{summary.pass ?? 0}} pass, {{summary.fail ?? 0}} fail, {{summary.warn ?? 0}} warn, {{summary.error ?? 0}} error, {{summary.skip ?? 0}} skip" }
+  tabs:
+    - id: results
+      label: Results
+      widgets:
+        - id: results
+          type: detail
+          colSpan: 12
+          title: Results
+          description: Every rule that applied to the resource in the last scan.
+          source: "{{object}}"
+          rows: results
+          fields:
+            - { header: Policy, path: policy }
+            - { header: Rule, path: rule, format: mono }
+            - { header: Result, path: result, format: status }
+            - { header: Severity, path: severity, format: status, intents: { high: critical, medium: warning, low: neutral } }
+            - { header: Message, path: message }
+            - { header: Exception, path: properties.exceptions, format: mono }
+    - id: events
+      label: Violations
+      widgets:
+        - id: events
+          type: table
+          colSpan: 12
+          description: What background scans recorded on the resource.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: ""
+            version: v1
+            resource: events
+            where:
+              - { path: reason, op: eq, value: PolicyViolation }
+              - { path: involvedObject.uid, op: eq, value: "{{object.scope.uid}}" }
+          columns:
+            - { header: Last seen, path: lastTimestamp, format: age }
+            - { header: Message, path: message }
+            - { header: Count, path: count, align: right }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: clusterpolicyreports
+spec:
+  target: { group: wgpolicyk8s.io, resource: clusterpolicyreports }
+  icon: file-check
+  columns:
+    - { header: Resource, template: "{{scope.kind}}/{{scope.name}}", format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Result, path: $status, format: status }
+    - { header: Pass, path: summary.pass, align: right }
+    - { header: Fail, path: summary.fail, align: right }
+    - { header: Warn, path: summary.warn, align: right }
+    - { header: Skip, path: summary.skip, align: right }
+  summary:
+    - { header: Resource, template: "{{scope.kind}} {{scope.name}}" }
+    - { header: Result, path: $status, format: status }
+    - { header: Summary, template: "{{summary.pass ?? 0}} pass, {{summary.fail ?? 0}} fail, {{summary.warn ?? 0}} warn, {{summary.error ?? 0}} error, {{summary.skip ?? 0}} skip" }
+  tabs:
+    - id: results
+      label: Results
+      widgets:
+        - id: results
+          type: detail
+          colSpan: 12
+          title: Results
+          source: "{{object}}"
+          rows: results
+          fields:
+            - { header: Policy, path: policy }
+            - { header: Rule, path: rule, format: mono }
+            - { header: Result, path: result, format: status }
+            - { header: Severity, path: severity, format: status, intents: { high: critical, medium: warning, low: neutral } }
+            - { header: Message, path: message }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: policyexceptions
+spec:
+  target: { group: kyverno.io, resource: policyexceptions }
+  icon: shield-off
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Policy, path: "spec.exceptions[0].policyName" }
+    - { header: Resources, template: "{{spec.match.any[0].resources.namespaces[0] ?? '*'}}/{{spec.match.any[0].resources.names[0] ?? '*'}}", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Why, path: 'metadata.annotations["kyverno.io/description"]' }
+    - { header: Policy, path: "spec.exceptions[0].policyName" }
+    - { header: Rules, path: "spec.exceptions[0].ruleNames" }
+    - { header: Kinds, path: "spec.match.any[0].resources.kinds" }
+    - { header: Namespaces, path: "spec.match.any[0].resources.namespaces" }
+    - { header: Names, path: "spec.match.any[0].resources.names" }
+  tabs:
+    - id: exceptions
+      label: Exceptions
+      widgets:
+        - id: exceptions
+          type: detail
+          colSpan: 12
+          title: Exempted rules
+          source: "{{object}}"
+          rows: spec.exceptions
+          fields:
+            - { header: Policy, path: policyName }
+            - { header: Rules, path: ruleNames }
+        - id: matches
+          type: detail
+          colSpan: 12
+          title: Resources it covers
+          source: "{{object}}"
+          rows: spec.match.any
+          fields:
+            - { header: Kinds, path: resources.kinds }
+            - { header: Namespaces, path: resources.namespaces }
+            - { header: Names, path: resources.names }

@@ -42,6 +42,15 @@ export const SecretStoreNotReady: Story = { args: { objRef: { cluster: "staging-
 export const ClusterSecretStore: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "external-secrets.io", version: "v1", resource: "clustersecretstores", name: "platform-secrets" } } }
 export const ClusterExternalSecret: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "external-secrets.io", version: "v1", resource: "clusterexternalsecrets", name: "ghcr-pull" } } }
 export const PushSecret: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "external-secrets.io", version: "v1alpha1", resource: "pushsecrets", namespace: "payments", name: "payments-db-warehouse" } } }
+/** In Audit: Grafana and the storefront's Redis still come from Docker Hub. */
+export const ClusterPolicyAudit: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "kyverno.io", version: "v1", resource: "clusterpolicies", name: "restrict-image-registries" } } }
+/** Enforced on production; its Blocked requests list the `:latest` debug build turned away. */
+export const ClusterPolicyBlocked: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "kyverno.io", version: "v1", resource: "clusterpolicies", name: "disallow-latest-tag" } } }
+/** On namespaces: the `default` namespace predates it and has no owner. */
+export const ClusterPolicyNamespaces: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "kyverno.io", version: "v1", resource: "clusterpolicies", name: "require-namespace-owner" } } }
+/** The payments team's signature check: staging's release candidates were signed by the release branch, not main. */
+export const KyvernoPolicySignatures: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "kyverno.io", version: "v1", resource: "policies", namespace: "payments", name: "verify-image-signatures" } } }
+export const PolicyException: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "kyverno.io", version: "v2", resource: "policyexceptions", namespace: "kyverno", name: "node-exporter-host-namespaces" } } }
 export const ClusterCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "clusters", name: "prod-us-east-1" } } }
 export const ResourceFormCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "resourceforms", name: "web-service" } } }
 export const ResourceViewCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "resourceviews", name: "argocd-applications" } } }

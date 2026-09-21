@@ -19,6 +19,8 @@ export const PageViewPostgres: Story = { render: () => <PageViewPage />, paramet
 export const PageViewCertificates: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/certificates" } }
 /** External Secrets across the fleet: select an ExternalSecret to see its keys and why it fails; stores, ClusterExternalSecrets and PushSecrets below. */
 export const PageViewExternalSecrets: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/external-secrets" } }
+/** Kyverno across the fleet: select a resource's report to see every rule's result and its violations; policies and exceptions below. */
+export const PageViewKyverno: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/kyverno" } }
 export const PageViewLoading: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/home", fakeBackend: { latency: Infinity } } }
 export const PageViewMissing: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/does-not-exist" } }
 export const ResourceList: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource", route: "/r/*/apps/v1/deployments" } }

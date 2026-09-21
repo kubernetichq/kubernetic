@@ -144,6 +144,7 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
   const ingress = namespace("ingress-nginx")
   const cnpg = namespace("cnpg-system")
   const eso = namespace("external-secrets")
+  const kyverno = namespace("kyverno")
   if (ingress) {
     const attempted = `main@sha1:${hex(40)}`
     children.push(
@@ -155,6 +156,8 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
           ...appliedIn(objs, "ingress-nginx"),
           ...(cnpg ? [cnpg, ...appliedIn(objs, "cnpg-system"), ...objs.filter((o) => o.kind === "CustomResourceDefinition" && o.spec.group === "postgresql.cnpg.io")] : []),
           ...(eso ? [eso, ...appliedIn(objs, "external-secrets"), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && o.spec.group === "external-secrets.io") || ["ClusterSecretStore", "ClusterExternalSecret"].includes(o.kind))] : []),
+          // Kyverno, the platform's policies and their exceptions (in its namespace).
+          ...(kyverno ? [kyverno, ...appliedIn(objs, "kyverno"), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && ["kyverno.io", "wgpolicyk8s.io"].includes(o.spec.group)) || o.kind === "ClusterPolicy")] : []),
         ],
         c.name === "staging-eu-west-1"
           ? {

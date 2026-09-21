@@ -242,6 +242,36 @@ export const ESO_CRDS = [
   crd("external-secrets.io", "v1alpha1", "PushSecret", "pushsecrets", "Namespaced", { categories: ["external-secrets"], columns: [age, ...esoReady] }),
 ]
 
+const kyvernoPolicyColumns: PrinterColumn[] = [
+  { name: "Admission", type: "boolean", jsonPath: ".spec.admission" },
+  { name: "Background", type: "boolean", jsonPath: ".spec.background" },
+  { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type == "Ready")].status' },
+  age,
+  { name: "Validate", type: "integer", jsonPath: ".status.rulecount.validate", priority: 1 },
+  { name: "Mutate", type: "integer", jsonPath: ".status.rulecount.mutate", priority: 1 },
+  { name: "Generate", type: "integer", jsonPath: ".status.rulecount.generate", priority: 1 },
+  { name: "Verifyimages", type: "integer", jsonPath: ".status.rulecount.verifyimages", priority: 1 },
+  { name: "Message", type: "string", jsonPath: '.status.conditions[?(@.type == "Ready")].message' },
+]
+const reportColumns: PrinterColumn[] = [
+  { name: "Kind", type: "string", jsonPath: ".scope.kind" },
+  { name: "Name", type: "string", jsonPath: ".scope.name" },
+  { name: "Pass", type: "integer", jsonPath: ".summary.pass" },
+  { name: "Fail", type: "integer", jsonPath: ".summary.fail" },
+  { name: "Warn", type: "integer", jsonPath: ".summary.warn" },
+  { name: "Error", type: "integer", jsonPath: ".summary.error" },
+  { name: "Skip", type: "integer", jsonPath: ".summary.skip" },
+  age,
+]
+
+export const KYVERNO_CRDS = [
+  crd("kyverno.io", "v1", "ClusterPolicy", "clusterpolicies", "Cluster", { shortNames: ["cpol"], categories: ["kyverno"], columns: kyvernoPolicyColumns }),
+  crd("kyverno.io", "v1", "Policy", "policies", "Namespaced", { shortNames: ["pol"], categories: ["kyverno"], columns: kyvernoPolicyColumns }),
+  crd("kyverno.io", "v2", "PolicyException", "policyexceptions", "Namespaced", { shortNames: ["polex"], categories: ["kyverno"], columns: [age] }),
+  crd("wgpolicyk8s.io", "v1alpha2", "PolicyReport", "policyreports", "Namespaced", { shortNames: ["polr"], columns: reportColumns }),
+  crd("wgpolicyk8s.io", "v1alpha2", "ClusterPolicyReport", "clusterpolicyreports", "Cluster", { shortNames: ["cpolr"], columns: reportColumns }),
+]
+
 export const IDP_CRDS = [
   crd("idp.kubernetic.io", "v1alpha1", "Cluster", "clusters", "Cluster", {
     categories: ["idp"],

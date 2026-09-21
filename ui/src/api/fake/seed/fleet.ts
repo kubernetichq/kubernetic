@@ -91,6 +91,18 @@ const externalSecrets: NamespaceSeed = {
   ],
 }
 
+/** Kyverno: admission and background policy checks, reported per resource (see `kyverno.ts`). */
+const kyverno = (admissionReplicas: number): NamespaceSeed => ({
+  name: "kyverno",
+  team: "platform",
+  workloads: [
+    { name: "kyverno-admission-controller", kind: "Deployment", image: "ghcr.io/kyverno/kyverno:v1.15.2", replicas: admissionReplicas, port: 9443, component: "admission-controller", cpu: "100m", memory: "384Mi" },
+    { name: "kyverno-background-controller", kind: "Deployment", image: "ghcr.io/kyverno/background-controller:v1.15.2", replicas: 1, port: 9443, component: "background-controller", cpu: "100m", memory: "128Mi" },
+    { name: "kyverno-cleanup-controller", kind: "Deployment", image: "ghcr.io/kyverno/cleanup-controller:v1.15.2", replicas: 1, port: 9443, component: "cleanup-controller", cpu: "100m", memory: "128Mi" },
+    { name: "kyverno-reports-controller", kind: "Deployment", image: "ghcr.io/kyverno/reports-controller:v1.15.2", replicas: 1, port: 9443, component: "reports-controller", cpu: "100m", memory: "256Mi" },
+  ],
+})
+
 const monitoring = (prometheusReplicas: number, retention = "200Gi"): NamespaceSeed => ({
   name: "monitoring",
   team: "platform",
@@ -196,6 +208,7 @@ export const FLEET: ClusterSeed[] = [
       },
       certManager,
       externalSecrets,
+      kyverno(1),
       ingressNginx,
       monitoring(1, "50Gi"),
     ],
@@ -209,7 +222,7 @@ export const FLEET: ClusterSeed[] = [
       { name: "default-pool", count: 4, instanceType: "n2-standard-8", cpu: 8, memoryGi: 32 },
       { name: "highmem-pool", count: 2, instanceType: "n2-highmem-8", cpu: 8, memoryGi: 64 },
     ],
-    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, storefront(3, { host: "shop.acme.io" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, certManager, externalSecrets],
+    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, storefront(3, { host: "shop.acme.io" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, certManager, externalSecrets, kyverno(3)],
   },
   {
     name: "prod-us-east-1",
@@ -226,6 +239,7 @@ export const FLEET: ClusterSeed[] = [
       ingressNginx,
       certManager,
       externalSecrets,
+      kyverno(3),
     ],
   },
   {
@@ -243,6 +257,7 @@ export const FLEET: ClusterSeed[] = [
       ingressNginx,
       certManager,
       externalSecrets,
+      kyverno(1),
     ],
   },
   {

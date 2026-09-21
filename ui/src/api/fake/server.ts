@@ -28,6 +28,7 @@ import { ago, rng, uid, type Rng } from "./rand"
 import { BUILTIN_TYPES } from "./registry"
 import { clusterServices, clusterStatus, instanceTemplate, instanceVolumes, isCnpg } from "./seed/cnpg"
 import { FLEET } from "./seed/fleet"
+import { blockedEvent, evaluate, EVALUATED_KINDS, isKyvernoPolicy, KYVERNO_NS, policyReport, policyStatus, violationEvent } from "./seed/kyverno"
 import { generateFleet } from "./seed/generate"
 import { PERSONAS } from "./seed/users"
 
@@ -690,8 +691,88 @@ function reconcileEso(cluster: string, obj: K8sObject) {
   }
 }
 
+// ------------------------------------------------------------------ Kyverno
+
+const kyvernoRuns = (cluster: string) => all(cluster, "Namespace").some((n) => n.metadata.name === KYVERNO_NS)
+const kyvernoPolicies = (cluster: string) => [...all(cluster, "ClusterPolicy"), ...all(cluster, "Policy")].filter(isKyvernoPolicy)
+const isPolicyException = (o: K8sObject) => o.kind === "PolicyException" && parseApiVersion(o.apiVersion).group === "kyverno.io"
+const policyExceptions = (cluster: string) => all(cluster, "PolicyException").filter(isPolicyException)
+
+/**
+ * Kyverno's admission webhooks: a request that fails an Enforce rule is
+ * denied with every failing rule, and each policy records the attempt.
+ */
+function admitKyverno(cluster: string, obj: K8sObject) {
+  if (!EVALUATED_KINDS.includes(obj.kind) || !kyvernoRuns(cluster)) return
+  const blocking = evaluate(obj, kyvernoPolicies(cluster), policyExceptions(cluster)).filter((f) => f.blocks)
+  if (!blocking.length) return
+  const ctx = ctxFor(cluster)
+  for (const f of blocking) put(cluster, blockedEvent(ctx, f, obj))
+  const byPolicy = new Map<string, string[]>()
+  for (const f of blocking) byPolicy.set(f.policy.metadata.name, [...(byPolicy.get(f.policy.metadata.name) ?? []), `  ${f.rule}: '${f.message}'`])
+  // Images are verified by the mutating webhook, patterns by the validating one.
+  const webhook = blocking.every((f) => f.message.startsWith("failed to verify image")) ? "mutate.kyverno.svc-fail" : "validate.kyverno.svc-fail"
+  const what = [obj.kind, obj.metadata.namespace, obj.metadata.name].filter(Boolean).join("/")
+  const reasons = [...byPolicy].map(([p, rules]) => `${p}:\n${rules.join("\n")}`).join("\n")
+  throw new ApiError(400, "BadRequest", `admission webhook "${webhook}" denied the request: \n\nresource ${what} was blocked due to the following policies \n\n${reasons}`)
+}
+
+/**
+ * The background scan of one resource: its report is rebuilt from the
+ * current policies and exceptions (and dropped when nothing applies), and a
+ * rule it newly fails is recorded on it.
+ */
+function scanKyverno(cluster: string, obj: K8sObject) {
+  const live = liveOf(cluster, obj)
+  if (!live) return
+  const findings = evaluate(live, kyvernoPolicies(cluster), policyExceptions(cluster))
+  const kind = live.metadata.namespace ? "PolicyReport" : "ClusterPolicyReport"
+  const existing = all(cluster, kind, live.metadata.namespace).find((o) => o.metadata.name === live.metadata.uid)
+  if (!findings.length) {
+    if (existing) drop(cluster, existing)
+    return
+  }
+  const body = policyReport(live, findings)
+  const report: K8sObject = {
+    ...body,
+    metadata: { ...body.metadata, uid: existing?.metadata.uid ?? uid(getDb().r), resourceVersion: existing?.metadata.resourceVersion ?? "1", creationTimestamp: existing?.metadata.creationTimestamp ?? new Date().toISOString() },
+  }
+  if (existing) bump(report)
+  put(cluster, report)
+  const failed = new Set((existing?.results ?? []).filter((x: { result: string }) => x.result === "fail").map((x: { policy: string; rule: string }) => `${x.policy}/${x.rule}`))
+  const ctx = ctxFor(cluster)
+  for (const f of findings.filter((f) => f.result === "fail" && !failed.has(`${f.policy.metadata.name}/${f.rule}`))) put(cluster, violationEvent(ctx, f, live))
+}
+
+/** The reports controller aggregates a moment after a change. */
+function scanKyvernoLater(cluster: string, obj: K8sObject) {
+  if (EVALUATED_KINDS.includes(obj.kind) && kyvernoRuns(cluster)) schedule(1500, () => scanKyverno(cluster, obj))
+}
+
+/** Policies or exceptions changed: every resource is evaluated again. */
+function rescanKyverno(cluster: string) {
+  schedule(1500, () => {
+    for (const o of all(cluster).filter((o) => EVALUATED_KINDS.includes(o.kind))) scanKyverno(cluster, o)
+  })
+}
+
+/** A new or changed policy is ready once its webhooks are configured; then background scans apply it. */
+function reconcileKyverno(cluster: string, obj: K8sObject) {
+  if (isPolicyException(obj)) return rescanKyverno(cluster)
+  obj.status = { ...obj.status, conditions: [{ type: "Ready", status: "False", reason: "Pending", message: "policy is not ready yet", lastTransitionTime: new Date().toISOString() }] }
+  schedule(1000, () => {
+    const live = liveOf(cluster, obj)
+    if (!live) return
+    live.status = policyStatus(live, new Date().toISOString())
+    bump(live)
+    rescanKyverno(cluster)
+  })
+}
+
 function reconcile(cluster: string, obj: K8sObject) {
   if (isEso(obj)) return reconcileEso(cluster, obj)
+  if (isKyvernoPolicy(obj) || isPolicyException(obj)) return reconcileKyverno(cluster, obj)
+  scanKyvernoLater(cluster, obj)
   if (obj.kind === "Cluster" && isCnpg(obj)) return reconcileCnpgCluster(cluster, obj)
   switch (obj.kind) {
     case "Deployment":
@@ -710,6 +791,7 @@ function onCreate(cluster: string, obj: K8sObject) {
   switch (obj.kind) {
     case "Namespace":
       obj.status = { phase: "Active" }
+      scanKyvernoLater(cluster, obj)
       return
     case "Pod":
       obj.spec.nodeName ??= ctx.r.pick(ctx.nodes)
@@ -739,6 +821,8 @@ function onCreate(cluster: string, obj: K8sObject) {
 
 function cascadeDelete(cluster: string, obj: K8sObject) {
   drop(cluster, obj)
+  // Reports go with their resources (they're owned); a policy or exception that goes changes everyone's.
+  if (isKyvernoPolicy(obj) || isPolicyException(obj)) rescanKyverno(cluster)
   const dependents = all(cluster).filter((o) => o.metadata.ownerReferences?.some((r) => r.uid === obj.metadata.uid))
   for (const d of dependents) cascadeDelete(cluster, d)
   if (obj.kind === "Namespace") for (const o of all(cluster, undefined, obj.metadata.name)) drop(cluster, o)
@@ -955,6 +1039,7 @@ export const fakeServer = {
       if (t.namespaced && obj.kind !== "Namespace" && !all(cluster, "Namespace").some((n) => n.metadata.name === obj.metadata.namespace)) {
         throw new ApiError(404, "NotFound", `namespaces "${obj.metadata.namespace}" not found in cluster ${cluster}`)
       }
+      admitKyverno(cluster, obj)
       const key = keyOf(t.group, t.resource, obj.metadata.namespace, obj.metadata.name)
       if (store(cluster).has(key)) {
         throw new ApiError(409, "AlreadyExists", `${t.group ? `${t.resource}.${t.group}` : t.resource} "${obj.metadata.name}" already exists`)
@@ -977,6 +1062,7 @@ export const fakeServer = {
       if (obj.metadata.resourceVersion && obj.metadata.resourceVersion !== current.metadata.resourceVersion) {
         throw new ApiError(409, "Conflict", `Operation cannot be fulfilled on ${t.resource} "${obj.metadata.name}": the object has been modified; please apply your changes to the latest version and try again`)
       }
+      admitKyverno(cluster, obj)
       const imageChanged = JSON.stringify(current.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image)) !== JSON.stringify(obj.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image))
       const specChanged = JSON.stringify(current.spec) !== JSON.stringify(obj.spec)
       const next: K8sObject = {
@@ -1007,6 +1093,7 @@ export const fakeServer = {
       next.status = current.status
       keepInternal(current, next)
       validate(t, next)
+      admitKyverno(cluster, next)
       const specChanged = JSON.stringify(current.spec) !== JSON.stringify(next.spec)
       if (specChanged) next.metadata.generation = (current.metadata.generation ?? 1) + 1
       bump(next)
@@ -1024,6 +1111,7 @@ export const fakeServer = {
       next.metadata.uid = obj.metadata.uid
       next.metadata.name = obj.metadata.name
       validate(t, next)
+      admitKyverno(ref.cluster, next)
       const imageChanged = JSON.stringify(obj.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image)) !== JSON.stringify(next.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image))
       if (imageChanged && next.metadata.annotations) delete next.metadata.annotations["fake.kubernetic.io/fault"]
       if (JSON.stringify(obj.spec) !== JSON.stringify(next.spec)) next.metadata.generation = (obj.metadata.generation ?? 1) + 1

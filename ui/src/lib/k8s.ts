@@ -80,6 +80,12 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
       // cert-manager's ACME objects: pending, processing, valid, invalid, errored…
       if (parseApiVersion(obj.apiVersion).group === "acme.cert-manager.io") return obj.status?.state
       break
+    case "PolicyReport":
+    case "ClusterPolicyReport": {
+      // The worst result across the resource's rules.
+      const s = obj.summary ?? {}
+      return s.fail ? "Fail" : s.error ? "Error" : s.warn ? "Warn" : "Pass"
+    }
   }
   if (typeof obj.status?.phase === "string") return obj.status.phase
   if (typeof obj.status?.health?.status === "string") return obj.status.health.status

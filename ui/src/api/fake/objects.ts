@@ -73,6 +73,13 @@ export function podTemplate(ns: string, w: WorkloadSeed, team?: string) {
           name: w.name,
           image: w.image,
           ...(w.port ? { ports: [{ name: "http", containerPort: w.port, protocol: "TCP" }] } : {}),
+          // Whatever listens on a port is probed on it; workers that don't have no probes.
+          ...(w.port
+            ? {
+                readinessProbe: { tcpSocket: { port: w.port }, periodSeconds: 10 },
+                livenessProbe: { tcpSocket: { port: w.port }, initialDelaySeconds: 15, periodSeconds: 20 },
+              }
+            : {}),
           resources: {
             requests: { cpu: w.cpu ?? "250m", memory: w.memory ?? "256Mi" },
             limits: { memory: w.memory ?? "256Mi" },

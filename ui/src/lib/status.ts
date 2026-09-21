@@ -9,6 +9,8 @@ const GOOD = new Set([
   "valid", "keypairverified", "acmeaccountregistered", "isready",
   // External Secrets
   "secretsynced",
+  // Kyverno policy results
+  "pass",
 ])
 const WARNING = new Set([
   "pending", "progressing", "containercreating", "outofsync", "unknown", "terminating", "suspended",
@@ -18,6 +20,8 @@ const WARNING = new Set([
   "switchover in progress", "failing over", "started", "finalizing",
   // cert-manager, while it issues
   "processing", "issuing", "renewing", "doesnotexist",
+  // Kyverno: a rule that fails without being scored
+  "warn",
 ])
 const CRITICAL = new Set([
   "failed", "crashloopbackoff", "error", "degraded", "notready", "false", "unreachable", "imagepullbackoff",
@@ -31,6 +35,8 @@ const CRITICAL = new Set([
   "invalid", "errored", "denied", "errgetkeypair", "errinitissuer", "errregisteracmeaccount",
   // External Secrets
   "secretsyncederror", "invalidproviderconfig", "validationfailed",
+  // Kyverno policy results
+  "fail",
 ])
 
 /** Maps a status word to an intent. Unknown words are neutral. */

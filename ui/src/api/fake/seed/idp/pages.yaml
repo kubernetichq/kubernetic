@@ -987,6 +987,199 @@ spec:
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: Page
 metadata:
+  name: kyverno
+spec:
+  title: Kyverno
+  description: The policies Kyverno enforces across the fleet, what its background scans find in what's already running, and the requests it turned away.
+  icon: shield-check
+  navigation: { section: Infrastructure, order: 70 }
+  widgets:
+    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
+    - id: compliant
+      type: stat
+      title: Resources compliant
+      description: No rule fails. Warnings, from rules that aren't scored, don't count against it.
+      colSpan: 3
+      icon: shield-check
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{widgets.cluster.value}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
+      where: [{ path: $status, op: in, value: [Pass, Warn] }]
+    - id: failing
+      type: stat
+      selectable: true
+      title: Failing a rule
+      description: At least one rule fails. Under an Audit rule the resource keeps running; Enforce would turn the same change away today.
+      colSpan: 3
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      query: { cluster: "{{widgets.cluster.value}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
+      where: [{ path: $status, op: eq, value: Fail }]
+    - id: warnings
+      type: stat
+      selectable: true
+      title: Warnings only
+      description: Only rules that aren't scored fail, such as missing probes.
+      colSpan: 3
+      icon: shield-alert
+      intentWhenNonZero: warning
+      query: { cluster: "{{widgets.cluster.value}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
+      where: [{ path: $status, op: eq, value: Warn }]
+    - id: by-result
+      type: chart
+      title: Resources by result
+      description: The worst result across each resource's rules. Click one to filter the reports.
+      colSpan: 4
+      chart: bar
+      selectable: true
+      groupBy: $status
+      query: { cluster: "{{widgets.cluster.value}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
+    - id: by-namespace
+      type: chart
+      title: Out of compliance, per namespace
+      description: Resources that fail or warn. Click a namespace to filter the reports.
+      colSpan: 4
+      chart: bar
+      selectable: true
+      groupBy: metadata.namespace
+      query:
+        cluster: "{{widgets.cluster.value}}"
+        group: wgpolicyk8s.io
+        version: v1alpha2
+        resource: policyreports
+        where: [{ path: $status, op: in, value: [Fail, Warn] }]
+    - id: by-kind
+      type: chart
+      title: Resources checked, per kind
+      description: Click a kind to filter the reports.
+      colSpan: 4
+      chart: bar
+      selectable: true
+      groupBy: scope.kind
+      query: { cluster: "{{widgets.cluster.value}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
+    - id: reports
+      type: table
+      title: Policy reports
+      description: One per resource, with every rule that applied to it. Select one to see its results below.
+      colSpan: 12
+      rowClick: select
+      search: true
+      pageSize: 8
+      filterBy: [failing, warnings, by-result, by-namespace, by-kind]
+      query: { cluster: "{{widgets.cluster.value}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
+      columns:
+        - { header: Resource, template: "{{scope.kind}}/{{scope.name}}", format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Result, path: $status, format: status }
+        - { header: Pass, path: summary.pass, align: right }
+        - { header: Fail, path: summary.fail, align: right }
+        - { header: Warn, path: summary.warn, align: right }
+        - { header: Skip, path: summary.skip, align: right }
+    - id: results
+      type: detail
+      title: Results
+      description: Every rule that applied to the selected resource. Skipped rules name the exception that covers it.
+      colSpan: 12
+      source: "{{widgets.reports.selectedRow}}"
+      rows: results
+      emptyText: Select a report to see its results.
+      fields:
+        - { header: Policy, path: policy }
+        - { header: Rule, path: rule, format: mono }
+        - { header: Result, path: result, format: status }
+        - { header: Severity, path: severity, format: status, intents: { high: critical, medium: warning, low: neutral } }
+        - { header: Category, path: category }
+        - { header: Message, path: message }
+    - id: violations
+      type: table
+      title: Violations and blocked requests
+      description: A background scan records a failing rule on the resource. Admission records the requests it turned away on the policy, marked "blocked". Scoped to the selected resource when there is one.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      query:
+        cluster: "{{widgets.reports.selectedRow.$cluster ?? widgets.cluster.value}}"
+        group: ""
+        version: v1
+        resource: events
+        where:
+          - { path: type, op: eq, value: Warning }
+          - { path: reason, op: eq, value: PolicyViolation }
+          - { path: involvedObject.namespace, op: eq, value: "{{widgets.reports.selectedRow.scope.namespace ?? ''}}", optional: true }
+          - { path: involvedObject.name, op: eq, value: "{{widgets.reports.selectedRow.scope.name ?? ''}}", optional: true }
+      columns:
+        - { header: Last seen, path: lastTimestamp, format: age }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Object, template: "{{involvedObject.kind}}/{{involvedObject.name}}", format: mono }
+        - { header: From, path: source.component }
+        - { header: Message, path: message }
+        - { header: Count, path: count, align: right }
+    - { id: policies-heading, type: markdown, colSpan: 12, content: "### Policies\nA ClusterPolicy applies to the whole cluster, a Policy only to its own namespace. A rule in Enforce turns away requests that fail it; in Audit they go through and are only reported. Background scans check what's already running either way." }
+    - id: clusterpolicies
+      type: table
+      title: Cluster policies
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      query: { cluster: "{{widgets.cluster.value}}", group: kyverno.io, version: v1, resource: clusterpolicies }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Category, path: 'metadata.annotations["policies.kyverno.io/category"]' }
+        - { header: Severity, path: 'metadata.annotations["policies.kyverno.io/severity"]', format: status, intents: { high: critical, medium: warning, low: neutral } }
+        - { header: Action, template: "{{spec.rules[0].validate.failureAction ?? spec.rules[0].verifyImages[0].failureAction ?? ''}}", format: status, intents: { Enforce: info, Audit: neutral } }
+        - { header: Background, path: spec.background }
+    - id: policies
+      type: table
+      title: Namespace policies
+      description: Policies teams keep for their own namespaces.
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{widgets.cluster.value}}", group: kyverno.io, version: v1, resource: policies }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Action, template: "{{spec.rules[0].validate.failureAction ?? spec.rules[0].verifyImages[0].failureAction ?? ''}}", format: status, intents: { Enforce: info, Audit: neutral } }
+    - id: exceptions
+      type: table
+      title: Policy exceptions
+      description: Resources a policy's rules don't apply to. Their results show as skipped.
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{widgets.cluster.value}}", group: kyverno.io, version: v2, resource: policyexceptions }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Policy, path: "spec.exceptions[0].policyName" }
+        - { header: Resources, template: "{{spec.match.any[0].resources.namespaces[0] ?? '*'}}/{{spec.match.any[0].resources.names[0] ?? '*'}}", format: mono }
+    - id: clusterreports
+      type: table
+      title: Cluster-scoped resources
+      description: Reports on namespaces and other resources outside any namespace.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      query: { cluster: "{{widgets.cluster.value}}", group: wgpolicyk8s.io, version: v1alpha2, resource: clusterpolicyreports }
+      columns:
+        - { header: Resource, template: "{{scope.kind}}/{{scope.name}}", format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Result, path: $status, format: status }
+        - { header: Pass, path: summary.pass, align: right }
+        - { header: Fail, path: summary.fail, align: right }
+        - { header: Warn, path: summary.warn, align: right }
+        - { header: Skip, path: summary.skip, align: right }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
   name: studio
 spec:
   title: Studio
