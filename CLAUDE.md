@@ -17,3 +17,34 @@ will live in a sibling folder and embed the built UI.
 - Stories run against the fake backend. Use `parameters.persona`,
   `parameters.fakeBackend`, `parameters.route`/`routePath`.
 - `pnpm typecheck` and `pnpm build-storybook` must pass.
+
+## Access model
+
+The backend holds **no credentials that act for users**. Kubernetes RBAC is the
+only enforcer; the IDP never decides on its own whether a user may do something.
+
+- **The hub never asserts identity.** It relays the user's IdP-signed token and
+  nothing else. Whatever acts on that token verifies it itself, in the target
+  cluster, so a compromised hub can only misuse live tokens within their own
+  permissions, never mint an admin.
+- **Per-cluster access, in order of preference:**
+  1. `oidc`: the API server trusts the IdP; the hub forwards the user's token
+     as the bearer. Nothing is installed in the cluster.
+  2. `agent`: for clusters that can't trust the IdP or can't be reached. A small
+     in-cluster agent dials out to the hub, verifies the token's signature
+     against the IdP, and impersonates only the user and groups from its claims
+     (prefixed, e.g. `oidc:`). Its `impersonate` rule is limited by
+     `resourceNames` to the mapped groups.
+- **Never** give the hub impersonation rights or an admin ServiceAccount (the
+  Rancher model). Hub compromise must not mean every cluster is compromised.
+- User requests never fall back to a ServiceAccount. The only IDP-owned identity
+  is a narrow ServiceAccount for the IDP's own controllers, limited to
+  `idp.kubernetic.io` resources on the hub.
+- `AccessPolicy` grants nothing at request time: a controller renders its
+  `rules` into `Role`/`RoleBinding`s on each cluster. `ui.pages`/`ui.studio`
+  only gate the IDP's own screens. The UI shows or hides actions based on
+  `SelfSubjectAccessReview`/`SelfSubjectRulesReview` made as the user.
+- No shared informer cache filtered per user: list/watch calls run as each user.
+  Size the multi-cluster fan-out for that.
+- Tokens (ID and refresh) live in an encrypted server-side session, never in
+  browser JS.
