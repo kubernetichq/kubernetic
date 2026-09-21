@@ -18,7 +18,12 @@ will live in a sibling folder and embed the built UI.
   `parameters.fakeBackend`, `parameters.route`/`routePath`.
 - `pnpm typecheck` and `pnpm build-storybook` must pass.
 
+Design decisions (access, licensing, product) live in `docs/design/`. Read the
+relevant doc before changing auth, `Cluster`/`AccessPolicy` semantics, or `ee/`.
+
 ## Access model
+
+Full rationale: `docs/design/access-model.md`.
 
 The backend holds **no credentials that act for users**. Kubernetes RBAC is the
 only enforcer; the IDP never decides on its own whether a user may do something.
