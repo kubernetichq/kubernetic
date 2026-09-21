@@ -21,6 +21,17 @@ type Story = StoryObj<typeof meta>
 /** Scale opens an input dialog; Restart asks for confirmation. Both are ResourceView actions. */
 export const DeploymentButtons: Story = {}
 export const DeploymentMenu: Story = { args: { variant: "menu" } }
+const argoApp: ObjectRef = { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "payments-staging" }
+const pod: ObjectRef = { cluster: "mgmt-eu-west", group: "", version: "v1", resource: "pods", namespace: "argocd", name: "argocd-application-controller-0" }
+
+/** Edit opens the Argo CD application form in a sheet, prefilled from the object; Delete asks first. */
+export const ArgoEditWithForm: Story = { args: { objRef: argoApp } }
+/** Sam may create and patch applications but not delete them. */
+export const ArgoNoDeleteForSam: Story = { args: { objRef: argoApp, variant: "menu" }, parameters: { persona: "sam" } }
+/** No ResourceForm targets pods, so Edit is the object's YAML. */
+export const PodEditYaml: Story = { args: { objRef: pod } }
+/** On-call may delete pods but not replace them: Edit YAML is disabled. */
+export const PodDeleteOnlyForOnCall: Story = { args: { objRef: pod }, parameters: { persona: "jordan" } }
 export const ArgoSync: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "storefront-prod-us" } } }
 /** In production, Sam can read but not act: actions are disabled with the reason. */
 export const DisabledByPolicy: Story = { args: { objRef: { ...deploy, cluster: "prod-eu-west-1", namespace: "payments", name: "payments-api" } }, parameters: { persona: "sam" } }

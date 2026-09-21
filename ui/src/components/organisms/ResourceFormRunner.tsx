@@ -3,10 +3,10 @@ import { useMemo, useState } from "react"
 import { Link } from "react-router"
 import { toast } from "sonner"
 import { stringify } from "yaml"
-import { useAccess, useCreateResources, useDiscovery, useResourceList, useWhoami } from "@/api/hooks"
+import { useAccess, useApplyResources, useCreateResources, useDiscovery, useResourceList, useWhoami } from "@/api/hooks"
 import { useClusters } from "@/api/idpHooks"
 import type { ResourceForm } from "@/api/idp"
-import type { K8sObject } from "@/api/types"
+import type { ClusterObject, K8sObject } from "@/api/types"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { FieldControl, validateField } from "@/components/molecules/FieldControl"
 import { YamlEditor } from "@/components/molecules/YamlEditor"
@@ -14,6 +14,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { can } from "@/lib/access"
+import { placementFields } from "@/lib/formValues"
 import { parseApiVersion } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { renderDeep, renderString } from "@/lib/template"
@@ -32,12 +33,17 @@ export function renderManifests(form: ResourceForm, ctx: Record<string, unknown>
 /**
  * Runs a ResourceForm: fields → validated values → rendered manifests →
  * created in the target cluster. The YAML preview is exactly what is applied.
+ *
+ * With `edit`, submitting server-side applies the manifests instead, so fields
+ * the form doesn't manage survive; `initialValues` should then be the values
+ * read back from the object (see `useFormEditValues`).
  */
 export function ResourceFormRunner({
   form,
   layout = "full",
   preview = false,
   initialValues,
+  edit,
   onCreated,
 }: {
   form: ResourceForm
@@ -46,23 +52,30 @@ export function ResourceFormRunner({
   preview?: boolean
   /** Prefills fields, e.g. from a deep link's query string. */
   initialValues?: Values
+  /** An existing object of the form's target type to edit. Its placement fields are locked. */
+  edit?: ClusterObject
   onCreated?: (objects: K8sObject[], cluster: string) => void
 }) {
   const user = useWhoami().data?.user
   const access = useAccess()
   const { clusters, isPending: clustersLoading } = useClusters()
-  const [values, setValues] = useState<Values>(() =>
-    Object.fromEntries(
+  const [values, setValues] = useState<Values>(() => {
+    return Object.fromEntries(
       form.spec.fields.map((f) => {
         const given = initialValues?.[f.name]
         if (given === undefined) return [f.name, renderDeep(f.default, { user })]
         return [f.name, f.type === "number" ? Number(given) : f.type === "boolean" ? given === true || given === "true" : given]
       }),
-    ),
-  )
+    )
+  })
+  const locked = useMemo(() => (edit ? placementFields(form, edit) : new Set<string>()), [form, edit])
   const [submitted, setSubmitted] = useState(false)
   const [created, setCreated] = useState<{ cluster: string; objects: K8sObject[] }>()
-  const create = useCreateResources()
+  const createMutation = useCreateResources()
+  const applyMutation = useApplyResources()
+  const create = edit ? applyMutation : createMutation
+  // Applying an existing object is a patch; RBAC checks it as one.
+  const verb = edit ? "patch" : "create"
 
   const nsField = form.spec.fields.find((f) => f.type === "namespace")
   const nsCluster = nsField?.clusterField ? (values[nsField.clusterField] as string | undefined) : undefined
@@ -83,9 +96,9 @@ export function ResourceFormRunner({
       const { group } = parseApiVersion(m.apiVersion)
       const t = discovery.data.find((x) => x.group === group && x.kind === m.kind)
       if (!t) return false
-      return !can(access, "create", { cluster: targetCluster, group, resource: t.resource, namespace: t.namespaced ? m.metadata?.namespace || "default" : undefined, namespaced: t.namespaced })
+      return !can(access, verb, { cluster: targetCluster, group, resource: t.resource, namespace: t.namespaced ? m.metadata?.namespace || "default" : undefined, namespaced: t.namespaced })
     })
-  }, [manifests, discovery.data, access, targetCluster, invalid])
+  }, [manifests, discovery.data, access, targetCluster, invalid, verb])
 
   const set = (name: string, v: unknown) => {
     setValues((s) => {
@@ -105,7 +118,7 @@ export function ResourceFormRunner({
       {
         onSuccess: (objs) => {
           setCreated({ cluster: targetCluster, objects: objs })
-          toast.success(`${form.spec.title} created`, { description: `${objs.length} object${objs.length > 1 ? "s" : ""} in ${targetCluster}` })
+          toast.success(`${form.spec.title} ${edit ? "updated" : "created"}`, { description: `${objs.length} object${objs.length > 1 ? "s" : ""} in ${targetCluster}` })
           onCreated?.(objs, targetCluster)
         },
       },
@@ -130,7 +143,7 @@ export function ResourceFormRunner({
                     value={values[f.name]}
                     onChange={(v) => set(f.name, v)}
                     error={submitted ? errors[f.name] : undefined}
-                    disabled={create.isPending}
+                    disabled={create.isPending || locked.has(f.name)}
                     options={{
                       clusters: clusters.map((c) => ({ name: c.metadata.name, environment: c.spec.environment, disabled: c.status?.phase === "Unreachable" })),
                       namespaces: namespaces.data?.items.map((n) => n.metadata.name),
@@ -152,7 +165,7 @@ export function ResourceFormRunner({
           <Lock />
           <AlertTitle>Your access policies don't allow this</AlertTitle>
           <AlertDescription>
-            You can't create {denied.map((d) => `${d.kind} ${d.metadata?.name || ""}`.trim()).join(", ")} in <span className="font-mono">{targetCluster}</span>
+            You can't {edit ? "change" : "create"} {denied.map((d) => `${d.kind} ${d.metadata?.name || ""}`.trim()).join(", ")} in <span className="font-mono">{targetCluster}</span>
             {denied[0].metadata?.namespace && <> / <span className="font-mono">{denied[0].metadata.namespace}</span></>}.
           </AlertDescription>
         </Alert>
@@ -160,14 +173,16 @@ export function ResourceFormRunner({
       {create.isError && (
         <Alert variant="destructive">
           <TriangleAlert />
-          <AlertTitle>Creation failed</AlertTitle>
+          <AlertTitle>{edit ? "Saving failed" : "Creation failed"}</AlertTitle>
           <AlertDescription className="font-mono text-xs break-words">{(create.error as Error).message}</AlertDescription>
         </Alert>
       )}
       {created && (
         <Alert className="border-status-good/30 bg-status-good/10">
           <CircleCheck />
-          <AlertTitle>Created in {created.cluster}</AlertTitle>
+          <AlertTitle>
+            {edit ? "Saved" : "Created"} in {created.cluster}
+          </AlertTitle>
           <AlertDescription>
             <ul className="flex flex-col gap-0.5">
               {created.objects.map((o) => {
@@ -195,7 +210,7 @@ export function ResourceFormRunner({
   const submitBar = (
     <div className="flex items-center gap-3">
       <Button onClick={submit} disabled={create.isPending || preview || (submitted && (invalid || denied.length > 0))}>
-        {create.isPending ? "Creating…" : `Create${targetCluster ? ` in ${targetCluster}` : ""}`}
+        {edit ? (create.isPending ? "Saving…" : "Save changes") : create.isPending ? "Creating…" : `Create${targetCluster ? ` in ${targetCluster}` : ""}`}
       </Button>
       {preview && <span className="text-xs text-muted-foreground">Preview — submitting is disabled.</span>}
       {submitted && invalid && <span className="text-xs text-status-critical">Fix the highlighted fields.</span>}

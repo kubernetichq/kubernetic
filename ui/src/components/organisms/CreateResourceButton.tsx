@@ -1,0 +1,61 @@
+import { Plus } from "lucide-react"
+import { useState } from "react"
+import { useAccess, useDiscovery } from "@/api/hooks"
+import { useFormForType } from "@/api/idpHooks"
+import { HUB_CLUSTER } from "@/api/idp"
+import type { TypeRef } from "@/api/types"
+import { PermissionGate } from "@/components/molecules/PermissionGate"
+import { Button } from "@/components/ui/button"
+import { can, canSomewhere } from "@/lib/access"
+import { CreateFromYamlDialog } from "./CreateFromYamlDialog"
+import { ResourceFormSheet } from "./ResourceFormSheet"
+
+/** `x` when the template is exactly `{{values.x}}`. */
+const valueRef = (tpl: unknown) => (typeof tpl === "string" ? /^\s*\{\{\s*values\.([\w-]+)\s*\}\}\s*$/.exec(tpl)?.[1] : undefined)
+
+/**
+ * "New" for a list of any type: its ResourceForm in a sheet when one targets
+ * the type, else (or additionally, with `yaml`) a YAML editor. Disabled, with
+ * the reason, when the user's AccessPolicies allow no create for the type.
+ */
+export function CreateResourceButton({ list, namespace, yaml = false }: { list: TypeRef; namespace?: string; yaml?: boolean }) {
+  const access = useAccess()
+  const [open, setOpen] = useState(false)
+  const fanOut = list.cluster.includes("*")
+  const discovery = useDiscovery(fanOut ? HUB_CLUSTER : list.cluster)
+  const type = discovery.data?.find((t) => t.group === list.group && t.resource === list.resource)
+  const form = useFormForType(list.group, list.resource)
+  const allowed = fanOut
+    ? canSomewhere(access, "create", list)
+    : type
+      ? can(access, "create", { cluster: list.cluster, group: list.group, resource: list.resource, namespace: namespace || undefined, namespaced: type.namespaced })
+      : false
+
+  // Start the form where the list is: the fields that place the object (not, say, an Argo CD destination).
+  const clusterField = form && form.spec.fields.find((f) => f.name === valueRef(form.spec.cluster))
+  const nsField = form && type && form.spec.fields.find((f) => f.name === valueRef(form.spec.resources.find((r) => r.kind === type.kind)?.metadata?.namespace))
+  const initialValues = {
+    ...(clusterField && !fanOut ? { [clusterField.name]: list.cluster } : {}),
+    ...(nsField && namespace && !fanOut ? { [nsField.name]: namespace } : {}),
+  }
+
+  return (
+    <>
+      {form && (
+        <>
+          <PermissionGate allowed={allowed}>
+            <Button size="sm" disabled={!allowed} onClick={() => setOpen(true)}>
+              <Plus /> New {form.spec.title}
+            </Button>
+          </PermissionGate>
+          <ResourceFormSheet form={form} initialValues={initialValues} open={open} onOpenChange={setOpen} />
+        </>
+      )}
+      {type && (!form || yaml) && (
+        <PermissionGate allowed={allowed}>
+          <CreateFromYamlDialog cluster={list.cluster} type={type} namespace={namespace} disabled={!allowed} />
+        </PermissionGate>
+      )}
+    </>
+  )
+}

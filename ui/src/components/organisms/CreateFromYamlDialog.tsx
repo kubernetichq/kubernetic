@@ -4,11 +4,15 @@ import { useNavigate } from "react-router"
 import { toast } from "sonner"
 import { parseAllDocuments, stringify } from "yaml"
 import { useCreateResources } from "@/api/hooks"
+import { useClusters } from "@/api/idpHooks"
 import type { K8sObject, ResourceType } from "@/api/types"
+import { ClusterBadge } from "@/components/atoms/ClusterBadge"
+import { SelectField } from "@/components/molecules/SelectField"
 import { YamlEditor } from "@/components/molecules/YamlEditor"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { glob } from "@/lib/access"
 import { apiVersionOf } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 
@@ -22,9 +26,17 @@ function skeleton(t: ResourceType, namespace?: string): string {
   return stringify(obj)
 }
 
-/** The escape hatch for any type without a ResourceForm: write the manifest. */
-export function CreateFromYamlDialog({ cluster, type, namespace, disabled }: { cluster: string; type: ResourceType; namespace?: string; disabled?: boolean }) {
+/**
+ * The escape hatch for any type without a ResourceForm: write the manifest.
+ * `cluster` may be a glob (a fleet-wide list); the user then picks one of its clusters.
+ */
+export function CreateFromYamlDialog({ cluster: listCluster, type, namespace, disabled }: { cluster: string; type: ResourceType; namespace?: string; disabled?: boolean }) {
   const [open, setOpen] = useState(false)
+  const fanOut = listCluster.includes("*")
+  const { clusters: all } = useClusters()
+  const choices = all.filter((c) => glob(listCluster, c.metadata.name) && c.status?.phase !== "Unreachable")
+  const [picked, setPicked] = useState<string>()
+  const cluster = fanOut ? (picked ?? choices[0]?.metadata.name ?? "") : listCluster
   const [text, setText] = useState(() => skeleton(type, namespace))
   const create = useCreateResources()
   const navigate = useNavigate()
@@ -52,6 +64,15 @@ export function CreateFromYamlDialog({ cluster, type, namespace, disabled }: { c
             Applied to <span className="font-mono">{cluster}</span>. Separate several objects with <code>---</code>.
           </DialogDescription>
         </DialogHeader>
+        {fanOut && (
+          <SelectField
+            label="Cluster"
+            className="w-64"
+            value={cluster}
+            onChange={setPicked}
+            options={choices.map((c) => ({ value: c.metadata.name, label: <ClusterBadge name={c.metadata.name} environment={c.spec.environment} /> }))}
+          />
+        )}
         <YamlEditor value={text} onChange={setText} height="360px" />
         {(parseError || create.isError) && (
           <Alert variant="destructive">
@@ -63,7 +84,7 @@ export function CreateFromYamlDialog({ cluster, type, namespace, disabled }: { c
             Cancel
           </Button>
           <Button
-            disabled={!!parseError || !objects.length || create.isPending}
+            disabled={!!parseError || !objects.length || !cluster || create.isPending}
             onClick={() =>
               create.mutate(
                 { cluster, objects },

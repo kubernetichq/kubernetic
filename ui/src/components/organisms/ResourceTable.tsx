@@ -25,6 +25,7 @@ export function ResourceTable({
   columns,
   actions,
   allowDelete = true,
+  allowEdit = true,
   details,
   detailsOpen,
   onCloseDetails,
@@ -43,6 +44,8 @@ export function ResourceTable({
   /** Action names to offer per row; `"all"` for every action in the view. */
   actions?: string[] | "all"
   allowDelete?: boolean
+  /** Offers "Edit": the type's ResourceForm, else its YAML. */
+  allowEdit?: boolean
   /** Opens the clicked row in a details panel this table owns. */
   details?: boolean
   /** A panel owned elsewhere (a page's shared one) is showing a row of this table. */
@@ -89,7 +92,7 @@ export function ResourceTable({
   const actionSpecs = view?.spec.actions
   const only = actions === "all" ? undefined : (actions ?? [])
   // No action this table would offer means no actions column, and no hint for a key that does nothing.
-  const withActions = allowDelete || !!actionSpecs?.some((a) => !only || only.includes(a.name))
+  const withActions = allowDelete || allowEdit || !!actionSpecs?.some((a) => !only || only.includes(a.name))
 
   // `details` mode: this table owns the panel, and the rows it is showing are
   // what the panel's prev/next step through. The selected row and whether the
@@ -141,7 +144,7 @@ export function ResourceTable({
         rowActions={
           withActions
             ? (o) => (
-                <ResourceActions target={{ ...target, cluster: o.$cluster }} obj={o} actions={actionSpecs} only={only} allowDelete={allowDelete} />
+                <ResourceActions target={{ ...target, cluster: o.$cluster }} obj={o} actions={actionSpecs} only={only} allowDelete={allowDelete} allowEdit={allowEdit} />
               )
             : undefined
         }

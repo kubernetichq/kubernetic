@@ -93,6 +93,19 @@ export function useCreateResources() {
   })
 }
 
+/** Server-side applies each object in order: creates what is missing, merges what exists. */
+export function useApplyResources() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ cluster, objects }: { cluster: string; objects: K8sObject[] }) => {
+      const applied: K8sObject[] = []
+      for (const obj of objects) applied.push(await api.apply(cluster, obj))
+      return applied
+    },
+    onSettled: (_d, _e, v) => invalidateAll(qc, v.objects),
+  })
+}
+
 export function useUpdateResource() {
   const qc = useQueryClient()
   return useMutation({

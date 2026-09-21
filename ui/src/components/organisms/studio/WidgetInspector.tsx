@@ -53,8 +53,8 @@ function MeterEditor({ meter, onChange }: { meter: StatWidgetSpec["meter"]; onCh
 
 function ActionsPicker({ widget, onChange }: { widget: Extract<Widget, { type: "table" }>; onChange: (w: Widget) => void }) {
   const view = useResourceView(widget.query.group, widget.query.resource)
-  const actions = view?.spec.actions ?? []
-  if (!actions.length) return <p className="text-[11px] text-muted-foreground">The ResourceView for {widget.query.resource} defines no actions.</p>
+  // Edit and delete are built in: every type has them, gated by the user's permissions.
+  const actions = [...(view?.spec.actions ?? []), { name: "edit", label: "Edit" }, { name: "delete", label: "Delete" }]
   const selected = new Set(widget.actions ?? [])
   return (
     <div className="flex flex-col gap-1.5">
@@ -169,7 +169,8 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
             />
             <SwitchField label="Search box" checked={widget.search} onChange={(search) => set({ search })} />
             <TextField label="Rows per page" value={String(widget.pageSize ?? 10)} onChange={(v) => set({ pageSize: Number(v) || 10 })} />
-            <Field label="Row actions (from the ResourceView)">
+            <SwitchField label="“New” button (the type's form, else YAML)" checked={widget.create} onChange={(create) => set({ create: create || undefined })} />
+            <Field label="Row actions">
               <ActionsPicker widget={widget} onChange={onChange} />
             </Field>
             <Field label="Filtered by (click-to-filter stats and charts)">

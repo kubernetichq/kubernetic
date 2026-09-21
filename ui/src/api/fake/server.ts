@@ -422,6 +422,21 @@ function mergePatch(target: unknown, patch: unknown): unknown {
   return out
 }
 
+/**
+ * Server-side apply, roughly: maps merge like a merge patch, and lists of
+ * objects keyed by `name` (containers, ports, env) merge item by item, the way
+ * Kubernetes' list-map merge keys do. Other lists are replaced.
+ */
+function applyMerge(target: unknown, applied: unknown): unknown {
+  if (Array.isArray(applied) && Array.isArray(target) && applied.every((x) => x && typeof x === "object" && "name" in x)) {
+    return applied.map((item) => applyMerge(target.find((t) => t && typeof t === "object" && t.name === item.name), item))
+  }
+  if (applied === null || typeof applied !== "object" || Array.isArray(applied)) return applied
+  const out: Record<string, unknown> = target && typeof target === "object" && !Array.isArray(target) ? { ...(target as Record<string, unknown>) } : {}
+  for (const [k, v] of Object.entries(applied)) out[k] = applyMerge(out[k], v)
+  return out
+}
+
 const INTERNAL = "fake.kubernetic.io/"
 
 /** Clones an object for the client, hiding the fake backend's bookkeeping annotations. */
@@ -565,6 +580,30 @@ export const fakeServer = {
       if (specChanged || obj.operation) reconcile(cluster, next)
       return tagged(cluster, next)
     }),
+
+  apply: (cluster: string, input: K8sObject): Promise<ClusterObject> => {
+    const obj = stripClientFields(input)
+    const t = typeOfKind(cluster, obj.apiVersion, obj.kind)
+    const namespace = t.namespaced ? obj.metadata.namespace || "default" : undefined
+    if (!store(cluster).has(keyOf(t.group, t.resource, namespace, obj.metadata.name))) return fakeServer.create(cluster, obj)
+    return respond(() => {
+      const { obj: current } = findObject({ cluster, group: t.group, version: t.version, resource: t.resource, namespace, name: obj.metadata.name })
+      authorize(access(), "patch", cluster, t, namespace)
+      const { status: _s, ...applied } = obj
+      void _s
+      const next = applyMerge(structuredClone(current), applied) as K8sObject
+      next.metadata = { ...next.metadata, uid: current.metadata.uid, name: current.metadata.name, namespace: current.metadata.namespace, resourceVersion: current.metadata.resourceVersion, creationTimestamp: current.metadata.creationTimestamp }
+      next.status = current.status
+      keepInternal(current, next)
+      validate(t, next)
+      const specChanged = JSON.stringify(current.spec) !== JSON.stringify(next.spec)
+      if (specChanged) next.metadata.generation = (current.metadata.generation ?? 1) + 1
+      bump(next)
+      put(cluster, next)
+      if (specChanged) reconcile(cluster, next)
+      return tagged(cluster, next)
+    })
+  },
 
   patch: (ref: ObjectRef, patch: Record<string, unknown>) =>
     respond(() => {

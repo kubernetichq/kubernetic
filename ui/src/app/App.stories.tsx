@@ -33,6 +33,7 @@ export const ExploreHub: Story = { name: "Explore › Hub cluster API", args: { 
 export const ExploreUnreachable: Story = { name: "Explore › Unreachable cluster", args: { initialPath: "/explore/edge-ap-south-1" } }
 
 export const AsDeveloper: Story = { name: "Persona › Sam (team-payments)", args: { initialUser: "sam", initialPath: "/p/payments" } }
+export const DeveloperOnArgoCD: Story = { name: "Persona › Sam on Argo CD (create and edit, no delete)", args: { initialUser: "sam", initialPath: "/p/argocd" } }
 export const DeveloperForbiddenPage: Story = { name: "Persona › Sam opens a page not shared", args: { initialUser: "sam", initialPath: "/p/nodes" } }
 export const DeveloperCreatesInProd: Story = { name: "Persona › Sam tries prod (denied)", args: { initialUser: "sam", initialPath: "/create/web-service?cluster=prod-eu-west-1&namespace=payments&name=ledger-api&image=ghcr.io/acme/ledger-api:0.1.0" } }
 export const AsOnCall: Story = { name: "Persona › Jordan (sre-oncall)", args: { initialUser: "jordan", initialPath: "/p/workloads" } }

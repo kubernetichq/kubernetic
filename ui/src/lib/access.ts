@@ -64,6 +64,15 @@ export function can(access: EffectiveAccess | undefined, verb: Verb, target: Acc
   return !!access?.rules.some((r) => ruleAllows(r, verb, target))
 }
 
+/**
+ * Whether `verb` is allowed on the type in at least one cluster and namespace.
+ * For offering "New" before the user has picked where the object goes; the
+ * server still checks the actual placement.
+ */
+export function canSomewhere(access: EffectiveAccess | undefined, verb: Verb, t: { group: string; resource: string }): boolean {
+  return !!access?.rules.some((r) => (r.verbs.includes("*") || r.verbs.includes(verb)) && anyGlob(r.apiGroups, t.group) && anyGlob(r.resources, t.resource))
+}
+
 export function canSeePage(access: EffectiveAccess | undefined, page: string): boolean {
   return anyGlob(access?.pages, page)
 }

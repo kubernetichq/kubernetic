@@ -7,12 +7,29 @@ import { ErrorState, PartialErrorBanner } from "./ErrorState"
 import { KeyValueList } from "./KeyValueList"
 import { LogViewer } from "./LogViewer"
 import { Markdown } from "./Markdown"
+import { PermissionGate } from "./PermissionGate"
 import { SearchInput } from "./SearchInput"
 import { YamlEditor } from "./YamlEditor"
 
 const meta = { title: "Molecules/Misc" } satisfies Meta
 export default meta
 type Story = StoryObj<typeof meta>
+
+/** A control the user's policies don't allow stays visible, disabled, and says why on hover. */
+export const PermissionGated: Story = {
+  render: () => (
+    <div className="flex gap-2">
+      <PermissionGate allowed>
+        <Button size="sm">Allowed</Button>
+      </PermissionGate>
+      <PermissionGate allowed={false}>
+        <Button size="sm" disabled>
+          Not allowed
+        </Button>
+      </PermissionGate>
+    </div>
+  ),
+}
 
 export const Search: Story = {
   render: () => {

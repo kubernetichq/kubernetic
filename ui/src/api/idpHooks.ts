@@ -1,11 +1,17 @@
 // Hooks for the IDP's own custom resources. They are plain Kubernetes lists
 // on the hub cluster — the same hooks any other resource uses.
 
+import { useQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { canSeePage } from "@/lib/access"
-import { useAccess, useResource, useResourceList } from "./hooks"
+import { primaryIndex, valuesFromObjects } from "@/lib/formValues"
+import { typeOfObject } from "@/lib/k8s"
+import { renderDeep } from "@/lib/template"
+import { api } from "./client"
+import { useAccess, useResource, useResourceList, useWhoami } from "./hooks"
 import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, type Cluster, type Page, type ResourceForm, type ResourceView, type Theme } from "./idp"
-import type { ClusterObject } from "./types"
+import { queryKeys } from "./queryKeys"
+import type { ClusterObject, K8sObject, ObjectRef } from "./types"
 
 const idp = (resource: string) => ({ cluster: HUB_CLUSTER, group: IDP_GROUP, version: IDP_VERSION, resource })
 
@@ -69,6 +75,47 @@ export function useResourceForm(name: string | undefined) {
 export function useFormForType(group: string, resource: string): ResourceForm | undefined {
   const { forms } = useResourceForms()
   return forms.find((f) => f.spec.target?.group === group && f.spec.target?.resource === resource)
+}
+
+/**
+ * The field values for editing `obj` with `form`. Read from `obj` and from
+ * the other objects the form renders alongside it (a Deployment's Service, a
+ * Namespace's ResourceQuota), which are fetched by the names `obj` implies.
+ */
+export function useFormEditValues(form: ClusterObject<ResourceForm> | ResourceForm | undefined, obj: ClusterObject | undefined, ref: ObjectRef | undefined) {
+  const user = useWhoami().data?.user
+  return useQuery({
+    queryKey: form && ref ? queryKeys.formEdit(form.metadata.name, ref) : ["form-edit", "disabled"],
+    enabled: !!form && !!obj && !!ref && !!user,
+    // A snapshot for the draft: refetched on every open, never under the user's typing.
+    staleTime: Infinity,
+    gcTime: 0,
+    queryFn: async () => {
+      const f = form!
+      const cluster = obj!.$cluster
+      const primary = primaryIndex(f, obj!)
+      const live: (K8sObject | undefined)[] = f.spec.resources.map((_, i) => (i === primary ? obj : undefined))
+      const known = valuesFromObjects(f, live, primary, cluster).values
+      const others = f.spec.resources.map((_, i) => i).filter((i) => i !== primary)
+      if (others.length) {
+        const types = await api.discovery(cluster)
+        await Promise.all(
+          others.map(async (i) => {
+            const m = renderDeep(f.spec.resources[i], { values: known, user })
+            const t = typeOfObject(types, m)
+            if (!t || !m.metadata?.name) return
+            try {
+              live[i] = await api.get({ cluster, group: t.group, version: t.version, resource: t.resource, namespace: t.namespaced ? m.metadata.namespace || "default" : undefined, name: m.metadata.name })
+            } catch (err) {
+              // Missing is an answer (the form didn't create it); anything else is a real failure.
+              if ((err as { status?: number }).status !== 404) throw err
+            }
+          }),
+        )
+      }
+      return valuesFromObjects(f, live, primary, cluster)
+    },
+  })
 }
 
 export function useThemes() {
