@@ -178,7 +178,7 @@ export function ResourceFormRunner({
   const feedback = (
     <>
       {denied.length > 0 && (
-        <Alert className="border-status-warning/40 bg-status-warning/10">
+        <Alert variant="warning">
           <Lock />
           <AlertTitle>Your access policies don't allow this</AlertTitle>
           <AlertDescription>
@@ -195,7 +195,7 @@ export function ResourceFormRunner({
         </Alert>
       )}
       {toDelete.length > 0 && (
-        <Alert className="border-status-warning/40 bg-status-warning/10">
+        <Alert variant="warning">
           <TriangleAlert />
           <AlertTitle>Saving also deletes</AlertTitle>
           <AlertDescription>
@@ -206,7 +206,7 @@ export function ResourceFormRunner({
         </Alert>
       )}
       {created && (
-        <Alert className="border-status-good/30 bg-status-good/10">
+        <Alert variant="success">
           <CircleCheck />
           <AlertTitle>
             {edit ? "Saved" : "Created"} in {created.cluster}

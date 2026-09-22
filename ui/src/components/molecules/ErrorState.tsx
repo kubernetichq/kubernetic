@@ -2,7 +2,6 @@ import { Lock, TriangleAlert, Unplug } from "lucide-react"
 import type { ReactNode } from "react"
 import type { ClusterError } from "@/api/types"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 
 function describe(status: number | undefined) {
@@ -34,20 +33,16 @@ export function ErrorState({ error, action, className }: { error: unknown; actio
 export function PartialErrorBanner({ errors, className }: { errors: ClusterError[]; className?: string }) {
   if (!errors.length) return null
   return (
-    <Alert className={cn("min-w-0 overflow-hidden border-status-warning/40 bg-status-warning/10 py-2", className)}>
+    <Alert variant="warning" className={cn("min-w-0 overflow-hidden py-2", className)}>
       <Unplug className="size-4" />
       <AlertTitle className="text-[13px]">
         Partial results — {errors.length} cluster{errors.length > 1 ? "s" : ""} didn't respond
       </AlertTitle>
       <AlertDescription className="min-w-0 text-xs">
         {errors.map((e) => (
-          // Radix scrollbar, not the native one: macOS widens its overlay bar on hover, over the text.
-          <ScrollArea key={e.cluster} className="min-w-0">
-            <span className="block pb-2 font-mono whitespace-nowrap">
-              {e.cluster}: {e.message}
-            </span>
-            <ScrollBar orientation="horizontal" className="data-horizontal:h-1.5 [&>[data-slot=scroll-area-thumb]]:bg-foreground/15" />
-          </ScrollArea>
+          <span key={e.cluster} className="block overflow-x-auto font-mono whitespace-nowrap">
+            {e.cluster}: {e.message}
+          </span>
         ))}
       </AlertDescription>
     </Alert>

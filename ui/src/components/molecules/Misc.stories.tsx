@@ -3,7 +3,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { ConditionsTable } from "./ConditionsTable"
 import { ConfirmDialog } from "./ConfirmDialog"
-import { ErrorState, PartialErrorBanner } from "./ErrorState"
+import { ErrorState } from "./ErrorState"
 import { KeyValueList } from "./KeyValueList"
 import { LogViewer } from "./LogViewer"
 import { Markdown } from "./Markdown"
@@ -80,12 +80,6 @@ export const Errors: Story = {
     <div className="grid max-w-3xl gap-4">
       <ErrorState error={{ status: 403, message: 'pods is forbidden: User "sam@acme.io" cannot list resource "pods" in API group "" in the namespace "storefront" in cluster prod-eu-west-1' }} />
       <ErrorState error={{ status: 503, message: 'cluster edge-ap-south-1 is unreachable: Get "https://edge-mum-01.acme.io:6443/api": dial tcp: i/o timeout' }} />
-      <PartialErrorBanner
-        errors={[
-          { cluster: "edge-ap-south-1", status: 503, message: "dial tcp: i/o timeout" },
-          { cluster: "edge-eu-central-1", status: 503, message: 'Get "https://edge-fra-01.acme.io:6443/apis/apps/v1/deployments?limit=500": tls: failed to verify certificate: x509: certificate signed by unknown authority (possibly because of "crypto/rsa: verification error" while trying to verify candidate authority certificate "kubernetes")' },
-        ]}
-      />
     </div>
   ),
 }

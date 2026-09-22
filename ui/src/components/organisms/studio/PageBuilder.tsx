@@ -236,7 +236,7 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
       right={mode === "design" ? inspector : undefined}
       notice={
         !canUpdate ? (
-          <Alert className="border-status-warning/40 bg-status-warning/10 py-2">
+          <Alert variant="warning" className="py-2">
             <AlertDescription className="text-xs">You can experiment here, but your access policies don't allow saving Pages.</AlertDescription>
           </Alert>
         ) : undefined

@@ -133,6 +133,34 @@
   html {
     @apply font-sans bg-background;
     }
+  /* One scrollbar everywhere: fixed size, theme-coloured, beside the content rather
+     than over it. Styling ::-webkit-scrollbar opts Chrome and Safari out of macOS
+     overlay bars, which widen over the text on hover. Firefox has no such
+     pseudo-elements and gets the standard properties instead; setting those where
+     the pseudo-elements exist would switch them off. */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+    background: transparent;
+    }
+  ::-webkit-scrollbar-thumb {
+    background-color: color-mix(in oklab, var(--foreground) 15%, transparent);
+    background-clip: padding-box;
+    border: 2px solid transparent;
+    border-radius: 9999px;
+    }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in oklab, var(--foreground) 25%, transparent);
+    }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+    }
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in oklab, var(--foreground) 15%, transparent) transparent;
+      }
+    }
   /* A tooltip is a label, not a surface. The wrapper Radix positions it with is out
      of our reach and would catch the pointer while the tooltip fades out, covering
      the control next door (the sidebar toggle's over Back). */
