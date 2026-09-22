@@ -41,6 +41,13 @@ type ClusterAPI interface {
 	// Exec runs command in a container with a TTY until it exits, returning its exit status.
 	Exec(ctx context.Context, ref domain.ObjectRef, container string, command []string, streams domain.ExecStreams) (int, error)
 
+	// Probe asks the API server its version, and counts nodes and pods when allowed.
+	// It fails only when the cluster doesn't answer.
+	Probe(ctx context.Context) (domain.ClusterProbe, error)
+	// PatchStatus merge-patches an object's status, through the status
+	// subresource when its type has one.
+	PatchStatus(ctx context.Context, ref domain.ObjectRef, status map[string]any) error
+
 	// WaitEstablished waits until the named CustomResourceDefinition serves its types.
 	WaitEstablished(ctx context.Context, crd string) error
 	// Server is the cluster's API server URL.

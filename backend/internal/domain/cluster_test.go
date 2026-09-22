@@ -1,0 +1,53 @@
+package domain
+
+import (
+	"errors"
+	"reflect"
+	"testing"
+	"time"
+)
+
+func TestClusterStatus(t *testing.T) {
+	now := time.Date(2026, 9, 23, 10, 0, 0, 0, time.UTC)
+	n := func(i int) *int { return &i }
+	previous := map[string]any{"phase": "Ready", "kubernetesVersion": "v1.33.1", "nodeCount": 3, "lastHeartbeat": "2026-09-23T09:59:30Z"}
+
+	tests := []struct {
+		name  string
+		probe ClusterProbe
+		err   error
+		want  map[string]any
+	}{
+		{
+			"answers, every node Ready",
+			ClusterProbe{Version: "v1.33.2", Nodes: n(3), NotReadyNodes: n(0), Pods: n(87)},
+			nil,
+			map[string]any{"phase": "Ready", "kubernetesVersion": "v1.33.2", "nodeCount": 3, "podCount": 87, "lastHeartbeat": "2026-09-23T10:00:00Z", "message": nil},
+		},
+		{
+			"answers, a node NotReady",
+			ClusterProbe{Version: "v1.33.2", Nodes: n(3), NotReadyNodes: n(1)},
+			nil,
+			map[string]any{"phase": "Degraded", "kubernetesVersion": "v1.33.2", "nodeCount": 3, "lastHeartbeat": "2026-09-23T10:00:00Z", "message": "1 of 3 nodes are NotReady"},
+		},
+		{
+			"answers, nodes not listable",
+			ClusterProbe{Version: "v1.33.2"},
+			nil,
+			map[string]any{"phase": "Ready", "kubernetesVersion": "v1.33.2", "lastHeartbeat": "2026-09-23T10:00:00Z", "message": nil},
+		},
+		{
+			"doesn't answer: keeps what was last known",
+			ClusterProbe{},
+			errors.New("dial tcp: i/o timeout"),
+			map[string]any{"phase": "Unreachable", "message": "dial tcp: i/o timeout", "kubernetesVersion": "v1.33.1", "nodeCount": 3, "lastHeartbeat": "2026-09-23T09:59:30Z"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ClusterStatus(previous, tt.probe, tt.err, now); !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("got  %v\nwant %v", got, tt.want)
+			}
+		})
+	}
+}

@@ -15,6 +15,9 @@ hub:
   name: hub
 fanOut:
   timeout: 10s
+controllers:
+  clusterStatus:
+    interval: 30s
 `
 
 func TestParse(t *testing.T) {
@@ -36,6 +39,7 @@ func TestParseRejects(t *testing.T) {
 		{"unknown auth mode", "mode: kubeconfig", "mode: oidc", `auth.mode: "oidc" is not supported`},
 		{"hub name not a DNS label", "name: hub", "name: Hub_1", "hub.name"},
 		{"no fan-out timeout", "timeout: 10s", "timeout: 0s", "fanOut.timeout"},
+		{"no cluster status interval", "interval: 30s", "interval: 0s", "controllers.clusterStatus.interval"},
 		{"unknown field", "fanOut:", "fanout:", "field fanout not found"},
 	}
 	for _, tt := range tests {

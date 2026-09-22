@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"log/slog"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -33,6 +35,8 @@ type fakeCluster struct {
 	created    []domain.Object
 	applied    []domain.Object
 	user       domain.User
+	mu         sync.Mutex
+	statuses   map[string]map[string]any
 }
 
 func (c *fakeCluster) List(_ context.Context, q domain.ListQuery) ([]domain.Object, error) {
@@ -50,8 +54,8 @@ func (c *fakeCluster) List(_ context.Context, q domain.ListQuery) ([]domain.Obje
 	return out, nil
 }
 
-func (c *fakeCluster) WhoAmI(context.Context) (domain.User, error) { return c.user, nil }
-func (c *fakeCluster) Server() string                               { return "https://127.0.0.1:6443" }
+func (c *fakeCluster) WhoAmI(context.Context) (domain.User, error)   { return c.user, nil }
+func (c *fakeCluster) Server() string                                { return "https://127.0.0.1:6443" }
 func (c *fakeCluster) WaitEstablished(context.Context, string) error { return nil }
 
 func (c *fakeCluster) Apply(_ context.Context, o domain.Object) (domain.Object, error) {
@@ -181,5 +185,43 @@ func TestInstall(t *testing.T) {
 	subjects := policy["spec"].(map[string]any)["subjects"].([]any)
 	if len(subjects) != 1 || subjects[0].(map[string]any)["name"] != "dana@example.com" {
 		t.Fatalf("admin not added as a subject: %v", subjects)
+	}
+}
+
+func (c *fakeCluster) Probe(context.Context) (domain.ClusterProbe, error) {
+	nodes, notReady := 2, 0
+	return domain.ClusterProbe{Version: "v1.33.2", Nodes: &nodes, NotReadyNodes: &notReady}, nil
+}
+
+func (c *fakeCluster) PatchStatus(_ context.Context, ref domain.ObjectRef, status map[string]any) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.statuses == nil {
+		c.statuses = map[string]map[string]any{}
+	}
+	c.statuses[ref.Name] = status
+	return nil
+}
+
+func TestClusterStatusController(t *testing.T) {
+	f := fleet()
+	hub := f.clusters["hub"]
+	hub.objects["clusters"] = []domain.Object{obj("Cluster", "", "hub"), obj("Cluster", "", "prod-gone")}
+	c := NewClusterStatusController(f, time.Minute, time.Second, slog.New(slog.DiscardHandler))
+	if err := c.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := hub.statuses["hub"]["phase"]; got != "Ready" {
+		t.Errorf("hub: phase %v, want Ready", got)
+	}
+	if got := hub.statuses["prod-gone"]["phase"]; got != "Unreachable" {
+		t.Errorf("prod-gone: phase %v, want Unreachable", got)
+	}
+}
+
+func TestClusterStatusControllerBeforeInstall(t *testing.T) {
+	f := &fakeClusters{hub: "hub", clusters: map[string]*fakeCluster{"hub": {objects: map[string][]domain.Object{}}}}
+	if err := NewClusterStatusController(f, time.Minute, time.Second, slog.New(slog.DiscardHandler)).Reconcile(context.Background()); err != nil {
+		t.Fatalf("no Cluster type yet should be nothing to do, got %v", err)
 	}
 }

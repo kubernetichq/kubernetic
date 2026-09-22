@@ -11,3 +11,6 @@ kubeconfig:
   context: ""   # the current context
 fanOut:
   timeout: 10s
+controllers:
+  clusterStatus:
+    interval: 30s   # how often each Cluster's status (phase, version, heartbeat) is refreshed

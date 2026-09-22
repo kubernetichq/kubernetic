@@ -38,7 +38,7 @@ type AccessRule struct {
 // AccessPolicy is the spec of an `AccessPolicy` custom resource.
 type AccessPolicy struct {
 	Name     string
-	Subjects []Subject   `json:"subjects"`
+	Subjects []Subject    `json:"subjects"`
 	Rules    []AccessRule `json:"rules"`
 	UI       *struct {
 		Pages  []string `json:"pages"`

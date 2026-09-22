@@ -48,7 +48,10 @@ func AsError(err error) *Error {
 	return newError(500, "InternalError", "%s", err.Error())
 }
 
-// StatusOf is the status code of err, 500 when it has none.
+// StatusOf is the status code of err: 0 for no error, 500 when it has none.
 func StatusOf(err error) int {
+	if err == nil {
+		return 0
+	}
 	return AsError(err).Status
 }

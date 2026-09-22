@@ -1,0 +1,77 @@
+package kube
+
+import (
+	"context"
+	"encoding/json"
+
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/version"
+
+	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+)
+
+func (c *Cluster) Probe(ctx context.Context) (domain.ClusterProbe, error) {
+	raw, err := c.typed.CoreV1().RESTClient().Get().AbsPath("/version").Do(ctx).Raw()
+	if err != nil {
+		return domain.ClusterProbe{}, c.toDomain(err)
+	}
+	var v version.Info
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return domain.ClusterProbe{}, domain.Unavailable("cluster %s answered /version with %q", c.name, raw)
+	}
+	p := domain.ClusterProbe{Version: v.GitVersion}
+
+	// Counts are best effort: not being allowed to list is not being unreachable.
+	if nodes, err := c.typed.CoreV1().Nodes().List(ctx, metav1.ListOptions{}); err == nil {
+		total, notReady := len(nodes.Items), 0
+		for _, n := range nodes.Items {
+			if !nodeReady(n) {
+				notReady++
+			}
+		}
+		p.Nodes, p.NotReadyNodes = &total, &notReady
+	} else if !apierrors.IsForbidden(err) {
+		return domain.ClusterProbe{}, c.toDomain(err)
+	}
+	// One item and the count of the rest: the pods themselves aren't needed.
+	if pods, err := c.typed.CoreV1().Pods("").List(ctx, metav1.ListOptions{Limit: 1}); err == nil {
+		n := len(pods.Items)
+		if rest := pods.RemainingItemCount; rest != nil {
+			n += int(*rest)
+		}
+		p.Pods = &n
+	} else if !apierrors.IsForbidden(err) {
+		return domain.ClusterProbe{}, c.toDomain(err)
+	}
+	return p, nil
+}
+
+func nodeReady(n corev1.Node) bool {
+	for _, c := range n.Status.Conditions {
+		if c.Type == corev1.NodeReady {
+			return c.Status == corev1.ConditionTrue
+		}
+	}
+	return false
+}
+
+func (c *Cluster) PatchStatus(ctx context.Context, ref domain.ObjectRef, status map[string]any) error {
+	r, err := c.forRef(ref)
+	if err != nil {
+		return err
+	}
+	body, err := json.Marshal(map[string]any{"status": status})
+	if err != nil {
+		return domain.BadRequest("status is not JSON: %v", err)
+	}
+	opts := metav1.PatchOptions{FieldManager: FieldManager}
+	_, err = r.Patch(ctx, ref.Name, types.MergePatchType, body, opts, "status")
+	// A type without a status subresource keeps status in the object itself.
+	if apierrors.IsNotFound(err) {
+		_, err = r.Patch(ctx, ref.Name, types.MergePatchType, body, opts)
+	}
+	return c.toDomain(err)
+}

@@ -12,6 +12,11 @@ UI and seed. `make build` builds `bin/kubernetic-idp`; `make` lists the rest
   name), which config validation pins to a loopback address and the server
   guards against DNS rebinding and cross-origin requests. A shared deployment
   needs the `oidc` mode of the access model below; it does not exist yet.
+- `serve` runs the IDP's controllers. So far one: cluster status, which
+  probes each `Cluster` every `controllers.clusterStatus.interval` and writes
+  `phase` (Ready, Degraded, Unreachable), version, node and pod counts and
+  `lastHeartbeat`, as the fake's seed does. In kubeconfig mode it writes as you.
+  Rendering AccessPolicies into RBAC is not built yet.
 - `kubernetic-idp install` applies the CRDs (`backend/manifests/crds/`) and
   the built-ins admission policy, and creates each seed CR and the hub's
   `Cluster` if missing, making the installer a `platform-admins` subject. The

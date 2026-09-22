@@ -26,6 +26,9 @@ spec:
         openAPIV3Schema:
           type: object
           x-kubernetes-preserve-unknown-fields: true
+      # Written by the IDP's cluster status controller, not by whoever edits the spec.
+      subresources:
+        status: {}
       additionalPrinterColumns:
         - { name: Environment, type: string, jsonPath: .spec.environment }
         - { name: Provider, type: string, jsonPath: .spec.provider }

@@ -24,11 +24,12 @@ const (
 const AuthKubeconfig = "kubeconfig"
 
 type Config struct {
-	Server     Server     `yaml:"server"`
-	Auth       Auth       `yaml:"auth"`
-	Hub        Hub        `yaml:"hub"`
-	Kubeconfig Kubeconfig `yaml:"kubeconfig"`
-	FanOut     FanOut     `yaml:"fanOut"`
+	Server      Server      `yaml:"server"`
+	Auth        Auth        `yaml:"auth"`
+	Hub         Hub         `yaml:"hub"`
+	Kubeconfig  Kubeconfig  `yaml:"kubeconfig"`
+	FanOut      FanOut      `yaml:"fanOut"`
+	Controllers Controllers `yaml:"controllers"`
 }
 
 type Server struct {
@@ -58,6 +59,17 @@ type Kubeconfig struct {
 type FanOut struct {
 	// Timeout bounds each cluster's share of a fan-out list.
 	Timeout time.Duration `yaml:"timeout"`
+}
+
+// Controllers are the IDP's own control loops, run by `serve`.
+type Controllers struct {
+	ClusterStatus ClusterStatus `yaml:"clusterStatus"`
+}
+
+// ClusterStatus keeps each `Cluster`'s status (phase, version, heartbeat) current.
+type ClusterStatus struct {
+	// Interval between probes of every cluster.
+	Interval time.Duration `yaml:"interval"`
 }
 
 // Load reads the file named by $CONFIG_FILE, or application.yaml, and validates it.
@@ -113,6 +125,9 @@ func (c Config) Validate() error {
 	}
 	if c.FanOut.Timeout <= 0 {
 		errs = append(errs, fmt.Errorf("fanOut.timeout: must be a positive duration such as 10s, got %q", c.FanOut.Timeout))
+	}
+	if c.Controllers.ClusterStatus.Interval <= 0 {
+		errs = append(errs, fmt.Errorf("controllers.clusterStatus.interval: must be a positive duration such as 30s, got %q", c.Controllers.ClusterStatus.Interval))
 	}
 	return errors.Join(errs...)
 }

@@ -96,6 +96,8 @@ func serve(ctx context.Context, args []string) error {
 		UI:        web.UI(),
 		LocalOnly: cfg.Auth.Mode == config.AuthKubeconfig,
 	})
+	// Kubeconfig mode: the controller writes as you, like every other request.
+	go app.NewClusterStatusController(clusters, cfg.Controllers.ClusterStatus.Interval, cfg.FanOut.Timeout, slog.Default()).Run(ctx)
 	srv := &http.Server{Addr: cfg.Server.Address, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 
 	slog.Info("serving", "url", "http://"+cfg.Server.Address, "docs", "http://"+cfg.Server.Address+"/docs",
