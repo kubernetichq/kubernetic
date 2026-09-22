@@ -26,11 +26,14 @@ ordered list of Pages, with optional per-entry title and icon overrides.
   the user's AccessPolicies make it visible (`ui.pages`). Sections that end up
   empty are hidden. Pages a Profile leaves out are still reachable by URL and
   by ⌘K.
-- **The default Profile is for everyone else.** A Profile with
-  `default: true` applies to users no other Profile is for. It can't name
-  subjects. If several claim it, the first by `order` wins. Pages carry no
-  navigation of their own: where a Page sits is only ever set in Profiles. The
-  Studio shows, for each Page, the Profiles and sections that list it.
+- **The default Profile is the fallback.** A Profile with `default: true`
+  still goes to its own subjects like any other, and is also what users no
+  Profile is for fall back to. If several claim it, the first by `order`
+  wins. In the seed, Developer is the default: the baseline for developers,
+  and the fallback for everyone else.
+- **Pages carry no navigation of their own.** Where a Page sits is only ever
+  set in Profiles. The Studio shows, for each Page, the Profiles and sections
+  that list it.
 - **No page becomes unreachable.** A user with no Profile and no default (or
   who can't read Profiles) gets every visible Page in one alphabetical
   section.

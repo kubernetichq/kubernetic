@@ -439,17 +439,18 @@ export interface ProfileSection {
  * lists, in order. It arranges the Pages a user can already see and grants
  * nothing; a Page it leaves out is still reachable by URL and search. Users
  * matching several Profiles switch between them at the top of the sidebar;
- * users matching none get the `default` Profile.
+ * users matching none fall back to the `default` one.
  */
 export interface ProfileSpec {
   displayName: string
   description?: string
   icon?: string
-  /** Who gets this Profile. Omitted or empty: everyone. Not allowed with `default`. */
+  /** Who gets this Profile. Omitted or empty: everyone. */
   subjects?: Subject[]
   /**
-   * The Profile for everyone no other Profile is for. At most one Profile
-   * should set it; if several do, the first by `order` wins.
+   * Also the fallback for users no Profile is for, on top of its own
+   * subjects. At most one Profile should set it; if several do, the first by
+   * `order` wins.
    */
   default?: boolean
   /** Position in the switcher, ascending; the first is the default. Omitted: after those that set it. */

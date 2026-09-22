@@ -20,6 +20,6 @@ export const AsPaymentsDeveloper: Story = { parameters: { persona: "sam", profil
 export const AsOnCall: Story = { parameters: { persona: "jordan", profile: "on-call" } }
 /** The baseline Profile: sam's Payments pages are still reachable by URL and ⌘K, just not listed. */
 export const DeveloperProfile: Story = { parameters: { persona: "sam", profile: "developer" } }
-/** No profile is for QA, so Morgan gets the default one, trimmed to the pages QA's AccessPolicy shows. */
+/** No profile is for QA, so Morgan falls back to the default (Developer), trimmed to the pages QA's AccessPolicy shows. */
 export const DefaultProfile: Story = { parameters: { persona: "morgan" } }
 export const Loading: Story = { parameters: { fakeBackend: { latency: Infinity } } }

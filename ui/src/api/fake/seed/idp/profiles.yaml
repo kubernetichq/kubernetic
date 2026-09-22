@@ -2,8 +2,8 @@
 # lists. Users get every Profile whose subjects match their IdP groups and
 # switch between them at the top of the sidebar; the pick is remembered per
 # browser. A Profile grants nothing: Pages the user's AccessPolicies don't make
-# visible are left out, and sections left empty are hidden. The `default`
-# Profile is for everyone no other Profile is for. Each is stamped as
+# visible are left out, and sections left empty are hidden. Anyone no Profile
+# is for falls back to the one marked `default`. Each is stamped as
 # made by the `profile` ResourceForm, so "Edit" opens that form.
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: Profile
@@ -132,32 +132,13 @@ spec:
   description: The baseline every engineer gets.
   icon: box
   order: 90
+  # Also what anyone no profile is for falls back to.
+  default: true
   subjects:
     - kind: Group
       name: developers
   sections:
     - title: Start
-      items:
-        - page: home
-        - page: self-service
-    - title: Delivery
-      items:
-        - page: argocd
-        - page: flux
----
-apiVersion: idp.kubernetic.io/v1alpha1
-kind: Profile
-metadata:
-  name: default
-  annotations: { idp.kubernetic.io/form: profile }
-spec:
-  displayName: Default
-  description: For everyone no other profile is for.
-  icon: layout-dashboard
-  order: 100
-  default: true
-  sections:
-    - title: Overview
       items:
         - page: home
         - page: self-service
@@ -170,20 +151,3 @@ spec:
       items:
         - page: argocd
         - page: flux
-    - title: Teams
-      items:
-        - page: payments
-    - title: Infrastructure
-      items:
-        - page: nodes
-        - page: cnpg
-        - page: storage
-        - page: certificates
-        - page: external-secrets
-        - page: kyverno
-        - page: crossplane
-    - title: Studio
-      items:
-        - page: studio
-        - page: access
-        - page: profiles

@@ -15,9 +15,6 @@ export function validateProfile(spec: Partial<ProfileSpec> | undefined): string[
   if (spec.order !== undefined && !Number.isFinite(spec.order)) errs.push(`spec.order: Invalid value: ${JSON.stringify(spec.order)}: must be a number`)
   if (spec.explore !== undefined && typeof spec.explore !== "boolean") errs.push("spec.explore: Invalid value: must be a boolean")
   if (spec.default !== undefined && typeof spec.default !== "boolean") errs.push("spec.default: Invalid value: must be a boolean")
-  if (spec.default === true && Array.isArray(spec.subjects) && spec.subjects.length) {
-    errs.push("spec.subjects: Forbidden: the default Profile is for everyone no other Profile is for, so it can't name subjects")
-  }
   if (spec.subjects !== undefined) {
     if (!Array.isArray(spec.subjects)) errs.push("spec.subjects: Invalid value: must be a list")
     else
@@ -43,8 +40,8 @@ const byOrder = (a: Profile, b: Profile) => (a.spec.order ?? Infinity) - (b.spec
 
 /**
  * The valid Profiles `user` is a subject of, in switcher order. A user no
- * Profile is for gets the default one alone (the first by `order`, if
- * several claim it).
+ * Profile is for falls back to the default one (the first by `order`, if
+ * several claim it), whoever its own subjects are.
  */
 export function profilesFor<P extends Profile>(user: User | undefined, profiles: P[]): P[] {
   if (!user) return []
@@ -53,7 +50,7 @@ export function profilesFor<P extends Profile>(user: User | undefined, profiles:
     if (errs.length) console.warn(`[profile] ignoring Profile "${p.metadata.name}": ${errs.join(", ")}`)
     return !errs.length
   })
-  const mine = valid.filter((p) => !p.spec.default && (!p.spec.subjects?.length || subjectsMatch(p.spec.subjects, user))).sort(byOrder)
+  const mine = valid.filter((p) => !p.spec.subjects?.length || subjectsMatch(p.spec.subjects, user)).sort(byOrder)
   if (mine.length) return mine
   const defaults = valid.filter((p) => p.spec.default).sort(byOrder)
   if (defaults.length > 1) console.warn(`[profile] several default Profiles (${defaults.map((p) => p.metadata.name).join(", ")}); using "${defaults[0].metadata.name}"`)
