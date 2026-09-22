@@ -23,6 +23,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { BUILT_IN_REASON, displayStatus, isBuiltIn, parseApiVersion } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { CellValue } from "./CellValue"
+import { ClusterResources } from "./ClusterResources"
 import { objectYaml } from "./EditYamlDialog"
 import { EventsPanel } from "./EventsPanel"
 import { LogsPanel, PodSetLogsPanel } from "./LogsPanel"
@@ -169,6 +170,8 @@ function idpTabs(obj: ClusterObject): { id: string; label: string; content: Reac
       return [{ id: "preview", label: "Preview", content: <PageCanvas widgets={(obj as unknown as Page).spec.widgets ?? []} /> }]
     case "ResourceForm":
       return [{ id: "preview", label: "Preview", content: <ResourceFormRunner form={obj as unknown as ResourceForm} preview /> }]
+    case "Cluster":
+      return [{ id: "resources", label: "Resources", content: <ClusterResources cluster={obj.metadata.name} /> }]
     case "ResourceView": {
       const v = obj as unknown as ResourceView
       return [{ id: "preview", label: "Preview", content: <ViewPreview view={v} /> }]

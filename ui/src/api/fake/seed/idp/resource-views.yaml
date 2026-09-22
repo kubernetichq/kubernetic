@@ -562,10 +562,16 @@ spec:
     - { header: Nodes, path: status.nodeCount, align: right }
     - { header: Heartbeat, path: status.lastHeartbeat, format: age }
   summary:
+    - { header: Display name, path: spec.displayName }
     - { header: Phase, path: status.phase, format: status }
     - { header: Message, path: status.message }
+    - { header: Environment, path: spec.environment }
+    - { header: Provider, path: spec.provider }
+    - { header: Region, path: spec.region }
     - { header: API server, path: spec.server, format: mono }
     - { header: Kubernetes, path: status.kubernetesVersion, format: mono }
+    - { header: Nodes, path: status.nodeCount }
+    - { header: Heartbeat, path: status.lastHeartbeat, format: age }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceView

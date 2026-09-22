@@ -1,8 +1,8 @@
-import { useParams } from "react-router"
+import { Navigate, useParams } from "react-router"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { DetailsPanelProvider } from "@/components/organisms/detailsPanel"
 import { ResourceDetail } from "@/components/organisms/ResourceDetail"
-import { CLUSTER_SCOPED, paths, segmentToGroup } from "@/lib/routing"
+import { CLUSTER_SCOPED, isClusterObject, paths, segmentToGroup } from "@/lib/routing"
 import { typeKey } from "@/lib/k8s"
 
 export function ResourceDetailPage() {
@@ -15,6 +15,8 @@ export function ResourceDetailPage() {
     namespace: p.namespace === CLUSTER_SCOPED ? undefined : p.namespace,
     name: p.name!,
   }
+  // One page per cluster: its explorer.
+  if (isClusterObject(ref)) return <Navigate to={paths.explore(ref.name)} replace />
   return (
     <div className="flex flex-col gap-4">
       <PageHeader

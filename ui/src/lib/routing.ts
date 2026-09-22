@@ -1,3 +1,4 @@
+import { HUB_CLUSTER, IDP_GROUP } from "@/api/idp"
 import type { K8sObject, ObjectRef, TypeRef } from "@/api/types"
 
 const e = encodeURIComponent
@@ -14,10 +15,18 @@ export const paths = {
   page: (name: string) => `/p/${e(name)}`,
   list: (t: TypeRef, namespace?: string) =>
     `/r/${e(t.cluster)}/${e(groupToSegment(t.group))}/${e(t.version)}/${e(t.resource)}${namespace ? `?namespace=${e(namespace)}` : ""}`,
-  object: (r: ObjectRef) =>
-    `/r/${e(r.cluster)}/${e(groupToSegment(r.group))}/${e(r.version)}/${e(r.resource)}/${e(r.namespace || CLUSTER_SCOPED)}/${e(r.name)}`,
+  /** An object's own page. A `Cluster` on the hub has its explorer as its page. */
+  object: (r: ObjectRef): string =>
+    isClusterObject(r)
+      ? paths.explore(r.name)
+      : `/r/${e(r.cluster)}/${e(groupToSegment(r.group))}/${e(r.version)}/${e(r.resource)}/${e(r.namespace || CLUSTER_SCOPED)}/${e(r.name)}`,
   objectOf: (t: TypeRef, obj: K8sObject & { $cluster?: string }) =>
     paths.object({ ...t, cluster: obj.$cluster ?? t.cluster, namespace: obj.metadata.namespace, name: obj.metadata.name }),
   create: (form: string) => `/create/${e(form)}`,
   explore: (cluster: string) => `/explore/${e(cluster)}`,
   studio: (page: string) => `/studio/${e(page)}`,}
+
+/** Whether ref is an IDP `Cluster`, whose page is `paths.explore`. */
+export function isClusterObject(r: ObjectRef): boolean {
+  return r.cluster === HUB_CLUSTER && r.group === IDP_GROUP && r.resource === "clusters"
+}
