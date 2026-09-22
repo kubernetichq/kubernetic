@@ -1,5 +1,9 @@
 import { ArrowDown, ArrowUp, GripVertical, Plus, X } from "lucide-react"
-import { useState, type DragEvent } from "react"
+import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors } from "@dnd-kit/core"
+import { restrictToParentElement, restrictToVerticalAxis } from "@dnd-kit/modifiers"
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
+import { CSS } from "@dnd-kit/utilities"
+import { useState, type ReactNode } from "react"
 import { useResourceList } from "@/api/hooks"
 import type { ClusterEnvironment, FieldSpec } from "@/api/idp"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
@@ -43,21 +47,61 @@ function QuerySelect({ id, field, value, onChange, disabled }: { id: string; fie
   )
 }
 
+let lastKey = 0
+const newKey = () => `item-${++lastKey}`
+
 /**
- * A repeatable group of fields. Items reorder with the arrows or by dragging
- * their header; empty values are dropped so optional fields stay unset.
+ * One reorderable item. `handle` starts a drag (pointer, or Space and the
+ * arrow keys); the item follows the pointer and its neighbours make room.
+ */
+function SortableItem({ id, label, disabled, children }: { id: string; label: string; disabled?: boolean; children: (p: { handle: ReactNode; dragging: boolean }) => ReactNode }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled })
+  const handle = (
+    <button
+      type="button"
+      ref={setActivatorNodeRef}
+      {...attributes}
+      {...listeners}
+      aria-label={label}
+      disabled={disabled}
+      className="flex shrink-0 cursor-grab touch-none items-center rounded p-0.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing disabled:cursor-default disabled:opacity-50"
+    >
+      <GripVertical className="size-3.5" aria-hidden />
+    </button>
+  )
+  // Translate only: scaling would squash items of different heights as they pass each other.
+  return (
+    <div ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn("relative", isDragging && "z-10")}>
+      {children({ handle, dragging: isDragging })}
+    </div>
+  )
+}
+
+/**
+ * A repeatable group of fields. Items reorder by dragging their handle, or
+ * with the arrows; empty values are dropped so optional fields stay unset.
  */
 function ListControl({ id, field, value, onChange, disabled, showErrors }: { id: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean; showErrors: boolean }) {
   const items = Array.isArray(value) ? (value as Item[]) : []
-  const [dragFrom, setDragFrom] = useState<number>()
+  // Stable keys, so an item's controls move with it rather than staying at its old index.
+  const [storedKeys, setKeys] = useState<string[]>(() => items.map(newKey))
+  let keys = storedKeys
+  if (keys.length !== items.length) {
+    // The value changed from outside (a reset, an edit read back): one key per item again.
+    keys = [...keys.slice(0, items.length), ...Array.from({ length: Math.max(0, items.length - keys.length) }, newKey)]
+    setKeys(keys)
+  }
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
   const noun = field.itemLabel ?? "item"
   const sub = field.fields ?? []
   const move = (from: number, to: number) => {
-    if (from === to || to < 0 || to >= items.length) return
-    const next = [...items]
-    const [it] = next.splice(from, 1)
-    next.splice(to, 0, it)
-    onChange(next)
+    if (from === to || from < 0 || to < 0 || to >= items.length) return
+    setKeys(arrayMove(keys, from, to))
+    onChange(arrayMove(items, from, to))
+  }
+  const remove = (i: number) => {
+    setKeys(keys.filter((_, j) => j !== i))
+    onChange(items.filter((_, j) => j !== i))
   }
   const setItem = (i: number, name: string, v: unknown) => {
     const next = { ...items[i], [name]: v }
@@ -66,77 +110,78 @@ function ListControl({ id, field, value, onChange, disabled, showErrors }: { id:
   }
   // Nested lists start empty rather than absent, so the item has the shape its object expects.
   const blank = () => Object.fromEntries(sub.flatMap((f) => (f.default !== undefined ? [[f.name, structuredClone(f.default)]] : f.type === "list" ? [[f.name, []]] : [])))
+  const add = () => {
+    setKeys([...keys, newKey()])
+    onChange([...items, blank()])
+  }
   // Items of a single plain field are rows of just that control, without a card or repeated label.
   const compact = sub.length === 1 && sub[0].type !== "list"
-  const dropTarget = (i: number) => ({
-    onDragOver: (e: DragEvent) => dragFrom !== undefined && e.preventDefault(),
-    onDrop: (e: DragEvent) => {
-      e.stopPropagation()
-      if (dragFrom !== undefined) move(dragFrom, i)
-      setDragFrom(undefined)
-    },
-  })
-  const dragHandle = (i: number) => ({
-    draggable: !disabled,
-    onDragStart: (e: DragEvent) => {
-      e.stopPropagation()
-      e.dataTransfer.effectAllowed = "move"
-      setDragFrom(i)
-    },
-    onDragEnd: () => setDragFrom(undefined),
-  })
-  const grip = <GripVertical className="size-3.5 shrink-0 cursor-grab text-muted-foreground" aria-hidden />
   const rowButtons = (i: number) => (
     <>
       <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move ${noun} up`} disabled={disabled || i === 0} onClick={() => move(i, i - 1)}><ArrowUp /></Button>
       <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move ${noun} down`} disabled={disabled || i === items.length - 1} onClick={() => move(i, i + 1)}><ArrowDown /></Button>
-      <Button type="button" variant="ghost" size="icon-xs" aria-label={`Remove ${noun}`} disabled={disabled} onClick={() => onChange(items.filter((_, j) => j !== i))}><X /></Button>
+      <Button type="button" variant="ghost" size="icon-xs" aria-label={`Remove ${noun}`} disabled={disabled} onClick={() => remove(i)}><X /></Button>
     </>
   )
   return (
     <div className="flex flex-col gap-2">
-      {items.map((item, i) => {
-        if (compact) {
-          const f = sub[0]
-          return (
-            <div key={i} {...dropTarget(i)} className={cn("flex items-start gap-1", dragFrom === i && "opacity-50")}>
-              <span {...dragHandle(i)} className="flex h-8 items-center px-0.5">{grip}</span>
-              <div className="min-w-0 flex-1">
-                <FieldControl field={f} idPrefix={`${id}-${i}`} hideLabel value={item[f.name]} onChange={(v) => setItem(i, f.name, v)} error={showErrors ? validateField(f, item[f.name]) : undefined} disabled={disabled} />
-              </div>
-              <div className="flex h-8 items-center">{rowButtons(i)}</div>
-            </div>
-          )
-        }
-        const title = field.itemTitle ? item[field.itemTitle] : undefined
-        return (
-          <div key={i} {...dropTarget(i)} className={cn("rounded-lg border bg-muted/20", dragFrom === i && "opacity-50")}>
-            <div {...dragHandle(i)} className="flex items-center gap-1 border-b py-1 pr-1 pl-1.5">
-              {grip}
-              <span className="min-w-0 flex-1 truncate text-xs font-medium">
-                {title ? String(title) : <span className="text-muted-foreground capitalize">{noun} {i + 1}</span>}
-              </span>
-              {rowButtons(i)}
-            </div>
-            <div className="grid gap-3 p-2.5 sm:grid-cols-2">
-              {sub.map((f) => (
-                <div key={f.name} className={cn(WIDE.has(f.type) && "sm:col-span-2")}>
-                  <FieldControl
-                    field={f}
-                    idPrefix={`${id}-${i}`}
-                    value={item[f.name]}
-                    onChange={(v) => setItem(i, f.name, v)}
-                    error={showErrors ? validateField(f, item[f.name]) : undefined}
-                    disabled={disabled}
-                  />
-                </div>
-              ))}
-            </div>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        modifiers={[restrictToVerticalAxis, restrictToParentElement]}
+        onDragEnd={({ active, over }) => over && move(keys.indexOf(String(active.id)), keys.indexOf(String(over.id)))}
+      >
+        <SortableContext items={keys} strategy={verticalListSortingStrategy}>
+          <div className="flex flex-col gap-2">
+            {items.map((item, i) => (
+              <SortableItem key={keys[i]} id={keys[i]} label={`Reorder ${noun} ${i + 1}`} disabled={disabled}>
+                {({ handle, dragging }) => {
+                  if (compact) {
+                    const f = sub[0]
+                    return (
+                      <div className={cn("flex items-start gap-1 rounded-md transition-shadow", dragging && "bg-background shadow-lg ring-1 ring-border")}>
+                        <div className="flex h-8 items-center">{handle}</div>
+                        <div className="min-w-0 flex-1">
+                          <FieldControl field={f} idPrefix={`${id}-${keys[i]}`} hideLabel value={item[f.name]} onChange={(v) => setItem(i, f.name, v)} error={showErrors ? validateField(f, item[f.name]) : undefined} disabled={disabled} />
+                        </div>
+                        <div className="flex h-8 items-center">{rowButtons(i)}</div>
+                      </div>
+                    )
+                  }
+                  const title = field.itemTitle ? item[field.itemTitle] : undefined
+                  return (
+                    <div className={cn("rounded-lg border bg-muted/20 transition-shadow", dragging && "bg-background shadow-lg ring-1 ring-border")}>
+                      <div className="flex items-center gap-1 border-b py-1 pr-1 pl-1">
+                        {handle}
+                        <span className="min-w-0 flex-1 truncate text-xs font-medium">
+                          {title ? String(title) : <span className="text-muted-foreground capitalize">{noun} {i + 1}</span>}
+                        </span>
+                        {rowButtons(i)}
+                      </div>
+                      <div className="grid gap-3 p-2.5 sm:grid-cols-2">
+                        {sub.map((f) => (
+                          <div key={f.name} className={cn(WIDE.has(f.type) && "sm:col-span-2")}>
+                            <FieldControl
+                              field={f}
+                              idPrefix={`${id}-${keys[i]}`}
+                              value={item[f.name]}
+                              onChange={(v) => setItem(i, f.name, v)}
+                              error={showErrors ? validateField(f, item[f.name]) : undefined}
+                              disabled={disabled}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                }}
+              </SortableItem>
+            ))}
           </div>
-        )
-      })}
+        </SortableContext>
+      </DndContext>
       {!items.length && <p className="text-xs text-muted-foreground">No {noun}s yet.</p>}
-      <Button type="button" variant="outline" size="xs" className="self-start capitalize" disabled={disabled} onClick={() => onChange([...items, blank()])}>
+      <Button type="button" variant="outline" size="xs" className="self-start capitalize" disabled={disabled} onClick={add}>
         <Plus /> {noun}
       </Button>
     </div>
