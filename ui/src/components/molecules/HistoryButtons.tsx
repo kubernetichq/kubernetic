@@ -1,34 +1,110 @@
 import { ChevronLeft, ChevronRight } from "lucide-react"
-import { useNavHistory } from "@/app/navHistory"
+import { useRef, useState, type ComponentType } from "react"
+import { useNavHistory, type NavEntry } from "@/app/navHistory"
+import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
-/** Back / forward through the session history, for when the browser chrome isn't there (Storybook, embedded). */
+const LONG_PRESS_MS = 400
+const MAX_ENTRIES = 15
+
+/**
+ * Back / forward through the session history, for when the browser chrome isn't
+ * there (Storybook, embedded). Hold (or right-click) either one to jump further.
+ */
 export function HistoryButtons() {
-  const { canGoBack, canGoForward, back, forward } = useNavHistory()
+  const nav = useNavHistory()
   return (
     <div className="flex items-center">
+      <HistoryButton label="Back" shortcut="⌘[" icon={ChevronLeft} enabled={nav.canGoBack} onStep={nav.back} entries={nav.backEntries} onJump={nav.go} />
+      <HistoryButton label="Forward" shortcut="⌘]" icon={ChevronRight} enabled={nav.canGoForward} onStep={nav.forward} entries={nav.forwardEntries} onJump={nav.go} />
+    </div>
+  )
+}
+
+function HistoryButton({
+  label,
+  shortcut,
+  icon: Icon,
+  enabled,
+  onStep,
+  entries,
+  onJump,
+}: {
+  label: string
+  shortcut: string
+  icon: ComponentType
+  enabled: boolean
+  onStep: () => void
+  entries: { entry: NavEntry; delta: number }[]
+  onJump: (delta: number) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  // Set when a hold opened the menu, so the release doesn't also step.
+  const held = useRef(false)
+  const cancel = () => clearTimeout(timer.current)
+
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <Tooltip>
         <TooltipTrigger asChild>
           {/* A span keeps the tooltip working while the button is disabled. */}
           <span>
-            <Button variant="ghost" size="icon-sm" aria-label="Back" disabled={!canGoBack} onClick={back}>
-              <ChevronLeft />
-            </Button>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={label}
+                disabled={!enabled}
+                // The menu opens on a hold, not on press: stop the trigger's own pointer and key handling.
+                onPointerDown={(e) => {
+                  e.preventDefault()
+                  if (e.button !== 0) return
+                  held.current = false
+                  cancel()
+                  timer.current = setTimeout(() => {
+                    held.current = true
+                    setOpen(true)
+                  }, LONG_PRESS_MS)
+                }}
+                onPointerUp={cancel}
+                onPointerLeave={cancel}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  cancel()
+                  setOpen(true)
+                }}
+                onClick={() => {
+                  if (held.current) held.current = false
+                  else onStep()
+                }}
+                onKeyDown={(e) => {
+                  // Enter/Space step; ArrowDown still opens the menu.
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault()
+                    onStep()
+                  }
+                }}
+              >
+                <Icon />
+              </Button>
+            </DropdownMenuTrigger>
           </span>
         </TooltipTrigger>
-        <TooltipContent side="bottom">Back (⌘[)</TooltipContent>
+        <TooltipContent side="bottom">
+          {label} ({shortcut}) · hold for history
+        </TooltipContent>
       </Tooltip>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span>
-            <Button variant="ghost" size="icon-sm" aria-label="Forward" disabled={!canGoForward} onClick={forward}>
-              <ChevronRight />
-            </Button>
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">Forward (⌘])</TooltipContent>
-      </Tooltip>
-    </div>
+      <DropdownMenuContent align="start" className="w-64">
+        {entries.slice(0, MAX_ENTRIES).map(({ entry, delta }) => (
+          <DropdownMenuItem key={entry.key} onSelect={() => onJump(delta)}>
+            <DynamicIcon name={entry.icon} className="text-muted-foreground" />
+            <span className="truncate">{entry.title ?? entry.path}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

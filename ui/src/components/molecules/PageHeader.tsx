@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react"
 import { Link } from "react-router"
+import { useNavTitle } from "@/app/navHistory"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 
@@ -9,6 +10,8 @@ export interface Crumb {
 }
 
 export function PageHeader({ title, description, icon, crumbs, actions }: { title?: ReactNode; description?: ReactNode; icon?: string; crumbs?: Crumb[]; actions?: ReactNode }) {
+  // Names this screen in the back/forward menus and the browser tab.
+  useNavTitle(typeof title === "string" ? title : crumbs?.at(-1)?.label, icon)
   return (
     <header className="flex flex-col gap-2">
       {crumbs && crumbs.length > 0 && (
