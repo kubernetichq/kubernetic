@@ -194,6 +194,23 @@ func (s *Service) Logs(ctx context.Context, ref domain.ObjectRef, container stri
 	return c.Logs(ctx, ref, container, LogTail)
 }
 
+// LogFollowTail is how far back a followed log goes at most, however old `since` is.
+const LogFollowTail = 5 * LogTail
+
+// FollowLogs streams a container's lines as it writes them, from since, as
+// the caller. It returns nil when the container stops writing (it exited or
+// restarted) or ctx ends.
+func (s *Service) FollowLogs(ctx context.Context, ref domain.ObjectRef, container string, since time.Time, emit func(line string)) error {
+	if container == "" {
+		return domain.BadRequest("container is required")
+	}
+	c, err := s.clusters.Client(ctx, ref.Cluster)
+	if err != nil {
+		return err
+	}
+	return c.FollowLogs(ctx, ref, container, since, LogFollowTail, emit)
+}
+
 // Exec attaches to a new process in a running container. It checks what it
 // can before attaching, calling onOpen once the process is about to start, so
 // the caller hears about a 403 or a stopped container as an error rather than

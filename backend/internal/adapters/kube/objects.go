@@ -57,37 +57,10 @@ func (c *Cluster) CanI(ctx context.Context, verb string, ref domain.ObjectRef, s
 	return r.Status.Allowed, nil
 }
 
-// discoveryTTL is how long an answer to Discovery is reused. Discovery walks
-// every API group of the cluster, and every browser tab opening a cluster asks.
-const discoveryTTL = 30 * time.Second
-
 // Discovery lists the types the cluster serves at their preferred version,
-// with printer columns from their CRDs when the caller may read those. The
-// answer is reused for discoveryTTL, or until a type the cache doesn't know
-// is asked for.
+// with printer columns from their CRDs when the caller may read those. It asks
+// the cluster every time: the UI caches the answer, per user.
 func (c *Cluster) Discovery(ctx context.Context) ([]domain.ResourceType, error) {
-	c.discoveredMu.Lock()
-	defer c.discoveredMu.Unlock()
-	if c.discovered != nil && time.Since(c.discoveredAt) < discoveryTTL {
-		return c.discovered, nil
-	}
-	types, err := c.discover(ctx)
-	if err != nil {
-		return nil, err
-	}
-	c.discovered, c.discoveredAt = types, time.Now()
-	return types, nil
-}
-
-// forgetDiscovery drops what discovery knows, after a type turned up or went away.
-func (c *Cluster) forgetDiscovery() {
-	c.discoveredMu.Lock()
-	c.discovered = nil
-	c.discoveredMu.Unlock()
-	c.mapper.Reset()
-}
-
-func (c *Cluster) discover(ctx context.Context) ([]domain.ResourceType, error) {
 	c.discovery.Invalidate()
 	c.mapper.Reset()
 	lists, err := c.discovery.ServerPreferredResources()
@@ -165,7 +138,7 @@ func (c *Cluster) mapping(gvr schema.GroupVersionResource) (*meta.RESTMapping, e
 	}
 	m, err := resolve()
 	if err != nil && meta.IsNoMatchError(err) {
-		c.forgetDiscovery()
+		c.mapper.Reset()
 		m, err = resolve()
 	}
 	if err != nil {
@@ -189,7 +162,7 @@ func (c *Cluster) mappingForKind(apiVersion, kind string) (*meta.RESTMapping, er
 	gk := schema.GroupKind{Group: gv.Group, Kind: kind}
 	m, err := c.mapper.RESTMapping(gk, gv.Version)
 	if err != nil && meta.IsNoMatchError(err) {
-		c.forgetDiscovery()
+		c.mapper.Reset()
 		m, err = c.mapper.RESTMapping(gk, gv.Version)
 	}
 	if err != nil {
@@ -377,7 +350,7 @@ func (c *Cluster) WaitEstablished(ctx context.Context, name string) error {
 		}
 		return err
 	}
-	c.forgetDiscovery()
+	c.mapper.Reset()
 	return nil
 }
 

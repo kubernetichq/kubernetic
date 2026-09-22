@@ -9,15 +9,22 @@
 // shows the cached data at once and resumes the watch from there, replaying
 // what changed meanwhile, without listing again. Only when the cluster no
 // longer has that history (410), or the watch fails, is the list fetched again.
+//
+// A container's logs work the same way: the query fetches the last lines,
+// then follows the log from the last one, and resumes from there after the
+// page is left and come back to.
+//
+// The cache is the only one the IDP keeps: it is per user (the query client
+// is), and everything in it came from requests the cluster authorized as them.
 
 import type { Query, QueryClient } from "@tanstack/react-query"
 import { api } from "./client"
 import { queryKeys } from "./queryKeys"
-import type { ApiError, ClusterObject, ListQuery, ListResult, ObjectRef, WatchEvent, WatchTarget } from "./types"
+import { ApiError, type ClusterObject, type ListQuery, type ListResult, type ObjectRef, type WatchEvent, type WatchTarget } from "./types"
 import { IDP_GROUP } from "./idp"
 
 /** What a query watches, as its `meta.watch`. */
-export type WatchSpec = { list: ListQuery } | { object: ObjectRef }
+export type WatchSpec = { list: ListQuery } | { object: ObjectRef } | { logs: { ref: ObjectRef; container: string } }
 
 /** A watch stops this long after its last observer goes, so a re-render or a quick back-and-forth keeps it. */
 const LINGER_MS = 2_000
@@ -26,14 +33,22 @@ const FLUSH_MS = 100
 /** After a watch fails, the query polls; watching is tried again after this long. */
 const RETRY_MS = { unavailable: 10_000, forbidden: 5 * 60_000 }
 
+/** A followed log keeps at most this many lines, dropping the oldest. */
+export const MAX_LOG_LINES = 1_000
+
 interface Entry {
   stop?: () => void
-  /** The clusters being watched, to notice a fan-out list that gained or lost one. */
-  clusters: string
+  /**
+   * Where the running stream started, as `startKey` says: fresh data from a
+   * fetch that would start elsewhere (a fan-out gained a cluster, logs were
+   * fetched again) restarts it.
+   */
+  key: string
   /** Set while the query polls because watching failed; watching is retried after `retryAt`. */
   failed?: { retryAt: number }
   linger?: ReturnType<typeof setTimeout>
-  pending: WatchEvent[]
+  /** Watch events, or log lines, not yet in the cache. */
+  pending: unknown[]
   flush?: ReturnType<typeof setTimeout>
 }
 
@@ -58,7 +73,7 @@ export function isWatched(q: AnyQuery): boolean {
   return !!entries.get(q)?.stop
 }
 
-function targetOf(spec: WatchSpec, data: unknown): WatchTarget | undefined {
+function targetOf(spec: { list: ListQuery } | { object: ObjectRef }, data: unknown): WatchTarget | undefined {
   if ("list" in spec) {
     const rvs = (data as ListResult | undefined)?.resourceVersions
     return rvs && Object.keys(rvs).length ? { ...spec.list, resourceVersions: rvs } : undefined
@@ -66,6 +81,49 @@ function targetOf(spec: WatchSpec, data: unknown): WatchTarget | undefined {
   const rv = (data as ClusterObject | undefined)?.metadata?.resourceVersion
   const { name, ...type } = spec.object
   return rv ? { ...type, name, resourceVersions: { [spec.object.cluster]: rv } } : undefined
+}
+
+const LOG_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/
+
+/** When a line was written, from the timestamp it carries, in ms. */
+function timeOf(line: string): number | undefined {
+  const m = LOG_TIME.exec(line)
+  return m ? Date.parse(m[0]) : undefined
+}
+
+/** Where to follow a log from: its last line's time, or when it was fetched if it has none. */
+function sinceOf(lines: string[], fetchedAt: number): string {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const at = timeOf(lines[i])
+    if (at !== undefined) return new Date(at).toISOString()
+  }
+  return new Date(fetchedAt).toISOString()
+}
+
+/**
+ * Appends followed lines. A stream resumes from the start of its last line's
+ * second (that's all the API takes), so it sends that second again: lines
+ * older than the last one are dropped, and lines of its very moment kept only
+ * if new.
+ */
+function appendLogs(old: string[], incoming: string[]): string[] {
+  let last: number | undefined
+  for (let i = old.length - 1; i >= 0 && last === undefined; i--) last = timeOf(old[i])
+  const boundary = new Set(old.slice(-200))
+  const fresh = incoming.filter((line) => {
+    const at = timeOf(line)
+    if (at === undefined || last === undefined || at > last) return true
+    return at === last && !boundary.has(line)
+  })
+  return fresh.length ? [...old, ...fresh].slice(-MAX_LOG_LINES) : old
+}
+
+/** Where a stream over `data` would start; a fetch that moves it restarts the stream. */
+function startKey(spec: WatchSpec, q: Query): string {
+  if ("logs" in spec) return sinceOf((q.state.data as string[] | undefined) ?? [], q.state.dataUpdatedAt)
+  const target = targetOf(spec, q.state.data)
+  // Only a fan-out list's clusters matter: a watch carries on over a newer list of the same ones.
+  return target && "list" in spec ? Object.keys(target.resourceVersions).sort().join(",") : ""
 }
 
 const sameObject = (a: ClusterObject, b: ClusterObject) =>
@@ -114,8 +172,13 @@ export function connectWatches(qc: QueryClient): () => void {
     const spec = specOf(q)
     if (!e || !spec) return
     e.flush = undefined
-    const events = e.pending.splice(0)
-    if (!events.length) return
+    const pending = e.pending.splice(0)
+    if (!pending.length) return
+    if ("logs" in spec) {
+      qc.setQueryData<string[]>(q.queryKey, (d) => d && appendLogs(d, pending as string[]))
+      return
+    }
+    const events = pending as WatchEvent[]
     if ("list" in spec) {
       qc.setQueryData<ListResult>(q.queryKey, (d) => d && applyToList(d, events))
       // Objects open elsewhere see the change too, without a GET of their own.
@@ -159,30 +222,41 @@ export function connectWatches(qc: QueryClient): () => void {
 
   const start = (q: Query) => {
     const spec = specOf(q)
-    const target = spec && targetOf(spec, q.state.data)
+    if (!spec) return
     let e = entries.get(q)
-    if (!e) entries.set(q, (e = { clusters: "", pending: [] }))
-    if (!target) {
-      // Nothing answered (every cluster of a fan-out failed): poll.
-      e.failed = { retryAt: Date.now() + RETRY_MS.unavailable }
-      return
-    }
+    if (!e) entries.set(q, (e = { key: "", pending: [] }))
     const entry = e
-    entry.clusters = Object.keys(target.resourceVersions).sort().join(",")
-    live.add(q)
-    entry.stop = api.watch(target, {
-      onEvent: (ev) => {
-        // A watch that stopped may still have events in flight.
-        if (!entry.stop) return
-        entry.pending.push(ev)
-        entry.flush ??= setTimeout(() => flush(q), FLUSH_MS)
-      },
-      onError: (err) => {
-        if (!entry.stop) return
-        entry.stop = undefined
-        fail(q, err)
-      },
-    })
+    const receive = (items: unknown[]) => {
+      // A stream that stopped may still have messages in flight.
+      if (!entry.stop) return
+      entry.pending.push(...items)
+      entry.flush ??= setTimeout(() => flush(q), FLUSH_MS)
+    }
+    const failed = (err: ApiError) => {
+      if (!entry.stop) return
+      entry.stop = undefined
+      fail(q, err)
+    }
+    if ("logs" in spec) {
+      entry.key = startKey(spec, q)
+      live.add(q)
+      entry.stop = api.followLogs(spec.logs.ref, spec.logs.container, entry.key, {
+        onLines: receive,
+        // The container exited or restarted: poll until it writes again.
+        onEnd: () => failed(new ApiError(503, "Ended", "the container stopped writing")),
+        onError: failed,
+      })
+    } else {
+      const target = targetOf(spec, q.state.data)
+      if (!target) {
+        // Nothing answered (every cluster of a fan-out failed): poll.
+        entry.failed = { retryAt: Date.now() + RETRY_MS.unavailable }
+        return
+      }
+      entry.key = startKey(spec, q)
+      live.add(q)
+      entry.stop = api.watch(target, { onEvent: (ev) => receive([ev]), onError: failed })
+    }
     // Started again after failing: polling stops with the next result.
     entry.failed = undefined
   }
@@ -209,14 +283,12 @@ export function connectWatches(qc: QueryClient): () => void {
     start(q)
   }
 
-  /** Fresh data from a fetch: start watching from it, or again to take in clusters it gained or lost. */
+  /** Fresh data from a fetch: start from it, or again when it moved where to start (a fan-out's clusters, logs fetched anew). */
   const fetched = (q: Query) => {
     const e = entries.get(q)
     const spec = specOf(q)
     if (e?.stop && spec) {
-      const target = targetOf(spec, q.state.data)
-      const clusters = target ? Object.keys(target.resourceVersions).sort().join(",") : ""
-      if (clusters === e.clusters) return
+      if (startKey(spec, q) === e.key) return
       stop(q)
     }
     sync(q)

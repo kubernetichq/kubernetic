@@ -5,13 +5,13 @@
 
 import { parseAllDocuments } from "yaml"
 import { HUB_CLUSTER, IDP_GROUP, type AccessPolicy } from "../idp"
-import { ApiError, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type ObjectRef, type ResourceType, type User, type WatchHandlers, type WatchTarget } from "../types"
+import { ApiError, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type ObjectRef, type ResourceType, type User, type WatchHandlers, type WatchTarget } from "../types"
 import { can, effectiveAccess, glob, type EffectiveAccess } from "@/lib/access"
 import { isBuiltIn, matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { validateProfile } from "@/lib/profile"
 import { validateTheme } from "@/lib/theme"
 import { fakeExec } from "./exec"
-import { fakeLogs } from "./logs"
+import { fakeLogs, logLine } from "./logs"
 import {
   isPodReady,
   makeDeploymentChain,
@@ -1385,6 +1385,42 @@ function watchFake(target: WatchTarget, h: WatchHandlers): () => void {
   return stop
 }
 
+/**
+ * A running container writes a line every second or few, from now: the fake
+ * keeps no log history to replay since `sinceTime`. One that isn't running
+ * (any more) ends the stream, as the API server does.
+ */
+function followFake(ref: ObjectRef, container: string, sinceTime: string, h: LogStreamHandlers): () => void {
+  const r = rng(`follow/${ref.cluster}/${ref.namespace}/${ref.name}/${container}/${sinceTime}`)
+  let stopped = false
+  let timer: ReturnType<typeof setTimeout>
+  const next = () => {
+    if (stopped || config.latency === Infinity) return
+    tick()
+    let pod: K8sObject
+    try {
+      const { t, obj } = findObject(ref)
+      authorize(access(), "get", ref.cluster, t, ref.namespace)
+      pod = obj
+    } catch (err) {
+      stopped = true
+      return h.onError(err as ApiError)
+    }
+    if (!pod.status?.containerStatuses?.find((c: { name: string }) => c.name === container)?.state?.running) {
+      stopped = true
+      return h.onEnd()
+    }
+    const image = pod.spec.containers.find((c: { name: string }) => c.name === container)?.image ?? ""
+    h.onLines([logLine(pod, container, image, r, new Date().toISOString())])
+    timer = setTimeout(next, r.int(700, 3_000))
+  }
+  timer = setTimeout(next, config.latency)
+  return () => {
+    stopped = true
+    clearTimeout(timer)
+  }
+}
+
 // ------------------------------------------------------------------ API
 
 export const fakeServer = {
@@ -1552,6 +1588,8 @@ export const fakeServer = {
       authorize(access(), "get", ref.cluster, t, ref.namespace)
       return fakeLogs(obj, container)
     }),
+
+  followLogs: (ref: ObjectRef, container: string, sinceTime: string, h: LogStreamHandlers): (() => void) => followFake(ref, container, sinceTime, h),
 
   exec: (ref: ObjectRef, container: string, command: string[]) =>
     respond(() => {

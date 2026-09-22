@@ -18,7 +18,7 @@ export function LogsPanel({ objRef, pod }: { objRef: ObjectRef; pod: K8sObject }
     <div className="flex flex-col gap-3">
       <div className="flex items-end gap-3">
         <SelectField label="Container" value={container} options={containers.map((c) => ({ value: c, label: c }))} onChange={setContainer} className="w-64" />
-        <span className="pb-2 text-xs text-muted-foreground">Following — refreshes every 5s</span>
+        <span className="pb-2 text-xs text-muted-foreground">Following — live</span>
       </div>
       {logs.isError ? (
         <ErrorState error={logs.error} />
@@ -92,7 +92,7 @@ export function PodSetLogsPanel({ sets, kind }: { sets: PodSets; kind: string })
         <SelectField label="Pod" value={pod ? podName : ALL} options={[{ value: ALL, label: `All pods (${pods.length})` }, ...pods.map((p) => ({ value: p.metadata.name, label: p.metadata.name }))]} onChange={setPodName} className="w-72" />
         <SelectField label="Container" value={container} options={containers.map((c) => ({ value: c, label: c }))} onChange={setContainer} className="w-56" />
         <span className="pb-2 text-xs text-muted-foreground">
-          {pods.length > targets.length ? `Following the first ${targets.length} of ${pods.length} pods; pick one for the rest` : "Following"} — refreshes every 5s
+          {pods.length > targets.length ? `Following the first ${targets.length} of ${pods.length} pods; pick one for the rest` : "Following"} — live
         </span>
       </div>
       {failed && logs.every((l) => l.isError || !l.data) ? (

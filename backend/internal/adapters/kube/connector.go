@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"sync"
-	"time"
 
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/discovery/cached/memory"
@@ -14,8 +13,8 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/restmapper"
 	"k8s.io/client-go/tools/clientcmd"
-	"k8s.io/client-go/util/flowcontrol"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
+	"k8s.io/client-go/util/flowcontrol"
 
 	"github.com/dkapanidis/kubernetic-idp/backend/internal/app"
 	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
@@ -100,10 +99,6 @@ type Cluster struct {
 	typed     kubernetes.Interface
 	discovery discovery.CachedDiscoveryInterface
 	mapper    *restmapper.DeferredDiscoveryRESTMapper
-
-	discoveredMu sync.Mutex
-	discovered   []domain.ResourceType
-	discoveredAt time.Time
 }
 
 // Limits bounds the requests to one cluster's API server.

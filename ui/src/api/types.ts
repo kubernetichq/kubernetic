@@ -121,6 +121,15 @@ export interface WatchEvent {
   object?: ClusterObject
 }
 
+export interface LogStreamHandlers {
+  /** New lines, each prefixed with its RFC 3339 timestamp, in the order the container wrote them. */
+  onLines(lines: string[]): void
+  /** The container stopped writing: it exited or restarted. The stream is over. */
+  onEnd(): void
+  /** The stream is over: 403 without `get` on `pods/log`, 400 when the container isn't running. */
+  onError(err: ApiError): void
+}
+
 export interface WatchHandlers {
   onEvent(e: WatchEvent): void
   /**

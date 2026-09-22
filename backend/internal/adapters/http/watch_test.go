@@ -3,6 +3,7 @@ package http
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -25,6 +26,14 @@ func (c *streamingCluster) Watch(ctx context.Context, q domain.ListQuery, name, 
 	fn(domain.WatchEvent{Type: domain.Modified, Object: domain.Object{"kind": "Deployment", "metadata": map[string]any{"name": name, "resourceVersion": rv + "1"}}})
 	<-ctx.Done()
 	c.stopped <- name
+	return nil
+}
+
+// FollowLogs writes three lines, from since, then the container exits.
+func (c *streamingCluster) FollowLogs(_ context.Context, ref domain.ObjectRef, container string, since time.Time, _ int, fn func(string)) error {
+	for i := range 3 {
+		fn(fmt.Sprintf("%s %s/%s line %d", since.Add(time.Duration(i)*time.Second).Format(time.RFC3339), ref.Name, container, i))
+	}
 	return nil
 }
 
@@ -85,5 +94,31 @@ func TestWatchSocket(t *testing.T) {
 		}
 	case <-ctx.Done():
 		t.Fatal("unwatch did not stop the watch")
+	}
+
+	// A followed log comes in batches, then ends when the container stops writing.
+	send(`{"type":"logs","id":"3","cluster":"hub","namespace":"shop","name":"web-1","container":"app","sinceTime":"2026-09-23T10:00:00Z"}`)
+	var lines []string
+	for {
+		m := read()
+		if m.ID != "3" {
+			t.Fatalf("got %+v", m)
+		}
+		if m.Type == "end" {
+			break
+		}
+		if m.Type != "lines" {
+			t.Fatalf("got %+v", m)
+		}
+		lines = append(lines, m.Lines...)
+	}
+	want := []string{"2026-09-23T10:00:00Z web-1/app line 0", "2026-09-23T10:00:01Z web-1/app line 1", "2026-09-23T10:00:02Z web-1/app line 2"}
+	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("lines %q, want %q", lines, want)
+	}
+
+	send(`{"type":"logs","id":"4","cluster":"hub","namespace":"shop","name":"web-1","container":"app","sinceTime":"yesterday"}`)
+	if m := read(); m.ID != "4" || m.Type != "error" || m.Status != 400 {
+		t.Fatalf("got %+v", m)
 	}
 }

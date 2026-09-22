@@ -49,11 +49,16 @@ UI and seed. `make build` builds `bin/kubernetic-idp`; `make` lists the rest
 - `ui/src/api/client.ts` is the backend seam; the fake in `ui/src/api/fake/`
   must keep behaving like the real API (fan-out, 403/404/409/422/503, controllers,
   watches with 410 on an unknown resourceVersion).
-- Lists and objects are watched, not polled: `useResourceList`/`useResource`
-  mark their query `meta.watch`, and `ui/src/api/watch.ts` runs a watch (over
-  one `/api/watch` WebSocket) while the query has observers, patching events
-  into the cache. Cached data never goes stale; polling is only the fallback
-  when a watch fails. Don't add `refetchInterval` to them.
+- Lists, objects and logs are watched, not polled: `useResourceList`,
+  `useResource` and `useLogs` mark their query `meta.watch`, and
+  `ui/src/api/watch.ts` runs a watch or log follow (over one `/api/watch`
+  WebSocket) while the query has observers, patching what arrives into the
+  cache. Cached data never goes stale; polling is only the fallback when a
+  watch fails. Don't add `refetchInterval` to them.
+- Caching lives in the browser's query cache, which is per user. The backend
+  keeps no responses: users see different things, and RBAC answers every
+  request. The only state a cluster client keeps (client-go's discovery and
+  REST mapping) belongs to one caller's `ClusterAPI` and never serves another.
 - Stories run against the fake backend. Use `parameters.persona`,
   `parameters.fakeBackend`, `parameters.route`/`routePath`.
 - `pnpm typecheck` and `pnpm build-storybook` must pass, and so must `make test`

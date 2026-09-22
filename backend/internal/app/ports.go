@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"time"
 
 	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
 )
@@ -14,6 +15,11 @@ type Clusters interface {
 	Hub() string
 	// Client is the Kubernetes API of cluster, acting as the caller in ctx. Fails
 	// with a 503 domain error when the IDP has no route to the cluster.
+	//
+	// A ClusterAPI is one caller's: whatever it keeps between calls (client-go's
+	// discovery and REST mapping) must never serve another caller, who may see
+	// less. The IDP keeps no responses of its own: caching is the browser's,
+	// per user, and Kubernetes RBAC answers every request.
 	Client(ctx context.Context, cluster string) (ClusterAPI, error)
 }
 
@@ -44,6 +50,11 @@ type ClusterAPI interface {
 
 	// Logs returns the last tail lines of a container, each prefixed with its RFC 3339 timestamp.
 	Logs(ctx context.Context, ref domain.ObjectRef, container string, tail int) ([]string, error)
+	// FollowLogs streams a container's log lines as it writes them, each
+	// prefixed with its RFC 3339 timestamp, to fn: from since (zero: now), at
+	// most tail lines back. It returns nil when the container stops writing or
+	// ctx ends.
+	FollowLogs(ctx context.Context, ref domain.ObjectRef, container string, since time.Time, tail int, fn func(line string)) error
 	// Exec runs command in a container with a TTY until it exits, returning its exit status.
 	Exec(ctx context.Context, ref domain.ObjectRef, container string, command []string, streams domain.ExecStreams) (int, error)
 

@@ -1,5 +1,5 @@
 import type { K8sObject } from "../types"
-import { rng } from "./rand"
+import { rng, type Rng } from "./rand"
 
 const PATHS = ["/", "/api/cart", "/api/products?page=2", "/api/checkout", "/healthz", "/static/app.3f9a1c.js", "/api/payments/intents", "/api/search?q=shoes"]
 const LEVELS = ["info", "info", "info", "info", "debug", "warn"]
@@ -35,42 +35,45 @@ export function fakeLogs(pod: K8sObject, container: string, tail = 200): string[
       `exit status 2`,
     ]
   }
-  for (let i = 0; i < n; i++) {
-    if (image.includes("cloudnative-pg/postgresql")) {
-      // CloudNativePG's instance manager wraps Postgres' own log records in JSON.
-      const db = pod.metadata.labels?.["cnpg.io/cluster"] ?? "app"
-      const record = r.pick([
-        `"message":"checkpoint starting: time"`,
-        `"message":"checkpoint complete: wrote ${r.int(40, 900)} buffers (${r.int(1, 9)}.${r.int(0, 9)}%)"`,
-        `"message":"connection authorized: user=app database=${db.replace(/-db$/, "")} SSL enabled (protocol=TLSv1.3)"`,
-        `"message":"automatic vacuum of table \\"${db.replace(/-db$/, "")}.public.${r.pick(["ledger_entries", "orders", "sessions"])}\\": index scans: 1"`,
-      ])
-      lines.push(
-        r.next() < 0.1
-          ? `{"level":"info","ts":"${ts(i)}","logger":"wal-archive","msg":"Archived WAL file","logging_pod":"${pod.metadata.name}","walName":"pg_wal/0000000${r.int(1, 3)}000000${r.int(10, 99)}000000${r.int(10, 99)}","elapsedWalTime":${(r.next() * 2).toFixed(3)}}`
-          : `{"level":"info","ts":"${ts(i)}","logger":"postgres","msg":"record","logging_pod":"${pod.metadata.name}","record":{"log_time":"${ts(i)}","user_name":"app","process_id":"${r.int(100, 9999)}","error_severity":"LOG",${record}}}`,
-      )
-    } else if (image.includes("postgres")) {
-      lines.push(`${ts(i)} UTC [${r.int(100, 9999)}] LOG:  ${r.pick(["checkpoint starting: time", "checkpoint complete: wrote 412 buffers (2.5%)", "automatic vacuum of table \"payments.public.ledger_entries\"", "connection received: host=10.4.2.17 port=51544", "connection authorized: user=payments database=payments"])}`)
-    } else if (image.includes("redis")) {
-      lines.push(`1:M ${ts(i)} * ${r.pick(["Background saving started by pid 412", "DB saved on disk", "100 changes in 300 seconds. Saving...", "Background saving terminated with success"])}`)
-    } else if (image.includes("envoyproxy/envoy")) {
-      const status = r.next() < 0.02 ? 503 : 200
-      lines.push(`[${ts(i)}] "${r.pick(["GET", "GET", "POST"])} ${r.pick(PATHS)} HTTP/1.1" ${status} ${status === 503 ? "UF" : "-"} ${r.int(0, 900)} ${r.int(120, 48000)} ${r.int(2, 180)} ${r.int(1, 170)} "-" "Go-http-client/1.1" "${r.hash(8)}-${r.hash(4)}" "${pod.metadata.labels?.app ?? "app"}" "127.0.0.1:8080"`)
-    } else if (image.includes("prometheus-config-reloader")) {
-      lines.push(
-        r.next() < 0.2
-          ? `level=info ts=${ts(i)} caller=reloader.go:548 msg="Reload triggered" cfg_in=/etc/prometheus/config/prometheus.yaml.gz cfg_out=/etc/prometheus/config_out/prometheus.env.yaml watched_dirs=/etc/prometheus/rules/prometheus-k8s-rulefiles-0`
-          : `level=info ts=${ts(i)} caller=reloader.go:420 msg="config unchanged, skipping reload" cfg_in=/etc/prometheus/config/prometheus.yaml.gz`,
-      )
-    } else if (image.includes("nginx") || container.includes("web")) {
-      const status = r.next() < 0.03 ? 502 : r.next() < 0.1 ? 304 : 200
-      lines.push(`10.${r.int(0, 60)}.${r.int(0, 255)}.${r.int(2, 254)} - - [${ts(i)}] "GET ${r.pick(PATHS)} HTTP/2.0" ${status} ${r.int(120, 48000)} "-" "Mozilla/5.0" ${(r.next() * 0.3).toFixed(3)}`)
-    } else {
-      const level = r.pick(LEVELS)
-      const ms = r.int(2, 180)
-      lines.push(`${ts(i)} {"level":"${level}","msg":"${level === "warn" ? "slow request" : "request completed"}","method":"${r.pick(["GET", "GET", "POST"])}","path":"${r.pick(PATHS)}","status":${level === "warn" ? 200 : r.pick([200, 200, 201, 204, 404])},"duration_ms":${level === "warn" ? ms * 20 : ms},"trace_id":"${r.hash(16)}"}`)
-    }
-  }
+  for (let i = 0; i < n; i++) lines.push(logLine(pod, container, image, r, ts(i)))
   return lines
+}
+
+/** One line such as the container's image writes, at `at`. */
+export function logLine(pod: K8sObject, container: string, image: string, r: Rng, at: string): string {
+  if (image.includes("cloudnative-pg/postgresql")) {
+    // CloudNativePG's instance manager wraps Postgres' own log records in JSON.
+    const db = pod.metadata.labels?.["cnpg.io/cluster"] ?? "app"
+    const record = r.pick([
+      `"message":"checkpoint starting: time"`,
+      `"message":"checkpoint complete: wrote ${r.int(40, 900)} buffers (${r.int(1, 9)}.${r.int(0, 9)}%)"`,
+      `"message":"connection authorized: user=app database=${db.replace(/-db$/, "")} SSL enabled (protocol=TLSv1.3)"`,
+      `"message":"automatic vacuum of table \\"${db.replace(/-db$/, "")}.public.${r.pick(["ledger_entries", "orders", "sessions"])}\\": index scans: 1"`,
+    ])
+    return (
+      r.next() < 0.1
+        ? `{"level":"info","ts":"${at}","logger":"wal-archive","msg":"Archived WAL file","logging_pod":"${pod.metadata.name}","walName":"pg_wal/0000000${r.int(1, 3)}000000${r.int(10, 99)}000000${r.int(10, 99)}","elapsedWalTime":${(r.next() * 2).toFixed(3)}}`
+        : `{"level":"info","ts":"${at}","logger":"postgres","msg":"record","logging_pod":"${pod.metadata.name}","record":{"log_time":"${at}","user_name":"app","process_id":"${r.int(100, 9999)}","error_severity":"LOG",${record}}}`
+    )
+  } else if (image.includes("postgres")) {
+    return `${at} UTC [${r.int(100, 9999)}] LOG:  ${r.pick(["checkpoint starting: time", "checkpoint complete: wrote 412 buffers (2.5%)", "automatic vacuum of table \"payments.public.ledger_entries\"", "connection received: host=10.4.2.17 port=51544", "connection authorized: user=payments database=payments"])}`
+  } else if (image.includes("redis")) {
+    return `1:M ${at} * ${r.pick(["Background saving started by pid 412", "DB saved on disk", "100 changes in 300 seconds. Saving...", "Background saving terminated with success"])}`
+  } else if (image.includes("envoyproxy/envoy")) {
+    const status = r.next() < 0.02 ? 503 : 200
+    return `[${at}] "${r.pick(["GET", "GET", "POST"])} ${r.pick(PATHS)} HTTP/1.1" ${status} ${status === 503 ? "UF" : "-"} ${r.int(0, 900)} ${r.int(120, 48000)} ${r.int(2, 180)} ${r.int(1, 170)} "-" "Go-http-client/1.1" "${r.hash(8)}-${r.hash(4)}" "${pod.metadata.labels?.app ?? "app"}" "127.0.0.1:8080"`
+  } else if (image.includes("prometheus-config-reloader")) {
+    return (
+      r.next() < 0.2
+        ? `level=info ts=${at} caller=reloader.go:548 msg="Reload triggered" cfg_in=/etc/prometheus/config/prometheus.yaml.gz cfg_out=/etc/prometheus/config_out/prometheus.env.yaml watched_dirs=/etc/prometheus/rules/prometheus-k8s-rulefiles-0`
+        : `level=info ts=${at} caller=reloader.go:420 msg="config unchanged, skipping reload" cfg_in=/etc/prometheus/config/prometheus.yaml.gz`
+    )
+  } else if (image.includes("nginx") || container.includes("web")) {
+    const status = r.next() < 0.03 ? 502 : r.next() < 0.1 ? 304 : 200
+    return `10.${r.int(0, 60)}.${r.int(0, 255)}.${r.int(2, 254)} - - [${at}] "GET ${r.pick(PATHS)} HTTP/2.0" ${status} ${r.int(120, 48000)} "-" "Mozilla/5.0" ${(r.next() * 0.3).toFixed(3)}`
+  } else {
+    const level = r.pick(LEVELS)
+    const ms = r.int(2, 180)
+    return `${at} {"level":"${level}","msg":"${level === "warn" ? "slow request" : "request completed"}","method":"${r.pick(["GET", "GET", "POST"])}","path":"${r.pick(PATHS)}","status":${level === "warn" ? 200 : r.pick([200, 200, 201, 204, 404])},"duration_ms":${level === "warn" ? ms * 20 : ms},"trace_id":"${r.hash(16)}"}`
+  }
 }

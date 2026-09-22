@@ -48,7 +48,7 @@ export function StandaloneApp() {
   if (boot.status === "loading") return <div className="flex h-svh items-center justify-center text-sm text-muted-foreground">Connecting…</div>
   if (boot.status === "error") return <ErrorState className="h-svh justify-center" error={boot.error} />
   return (
-    <AppProviders user={boot.user}>
+    <AppProviders key={boot.user.username} user={boot.user}>
       <RouterProvider router={router} />
     </AppProviders>
   )

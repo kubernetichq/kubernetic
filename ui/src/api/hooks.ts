@@ -8,15 +8,16 @@ import type { ClusterObject, K8sObject, ListQuery, ListResult, ObjectRef } from 
 import { isWatched, watchFailed, type WatchSpec } from "./watch"
 
 /**
- * How often what can't be watched is fetched again: logs, a list whose watch
- * failed (say, the user may list but not watch), a fan-out missing clusters.
+ * How often what can't be watched is fetched again: a list whose watch failed
+ * (say, the user may list but not watch), a fan-out missing clusters, the logs
+ * of a container that isn't running.
  */
 export const POLL_INTERVAL = 5_000
 
 /**
- * Lists and objects are watched while on screen (see `./watch`): their
+ * Lists, objects and logs are watched while on screen (see `./watch`): their
  * cached data is current, so it never goes stale and is never polled, and
- * coming back to a page reuses it rather than listing again. They fall back
+ * coming back to a page reuses it rather than fetching again. They fall back
  * to polling when their watch fails.
  */
 function watched<T>(spec: WatchSpec | null) {
@@ -94,23 +95,24 @@ export function useResource(ref: ObjectRef | null) {
   })
 }
 
+/** A container's last lines, then followed as it writes them while on screen. */
 export function useLogs(ref: ObjectRef | null, container: string | undefined) {
   return useQuery({
     queryKey: ref && container ? queryKeys.logs(ref, container) : ["logs", "disabled"],
     queryFn: () => api.logs(ref!, container!),
     enabled: !!ref && !!container,
-    refetchInterval: POLL_INTERVAL,
+    ...watched<string[]>(ref && container ? { logs: { ref, container } } : null),
   })
 }
 
-/** One container's logs from each of several pods, each cached as `useLogs` would cache it. */
+/** One container's logs from each of several pods, each cached and followed as `useLogs` would. */
 export function usePodsLogs(refs: ObjectRef[], container: string | undefined) {
   return useQueries({
     queries: refs.map((ref) => ({
       queryKey: queryKeys.logs(ref, container ?? ""),
       queryFn: () => api.logs(ref, container!),
       enabled: !!container,
-      refetchInterval: POLL_INTERVAL,
+      ...watched<string[]>(container ? { logs: { ref, container } } : null),
     })),
   })
 }

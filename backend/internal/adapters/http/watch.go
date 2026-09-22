@@ -13,26 +13,34 @@ import (
 	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
 )
 
-// maxWatches bounds the watches one connection may hold open at once.
-const maxWatches = 256
+// maxStreams bounds the watches and log streams one connection may hold open at once.
+const maxStreams = 256
 
 // watchPing keeps an idle connection open through proxies that drop quiet ones.
 const watchPing = 30 * time.Second
 
-// watchHandler multiplexes a browser tab's watches over one WebSocket, since a
-// browser opens only a handful of HTTP/1.1 connections per host. Every
-// message is JSON:
+// Log lines go out in batches, so a chatty container isn't a message per line.
+const (
+	logFlushEvery = 100 * time.Millisecond
+	logBatchMax   = 500
+)
+
+// watchHandler multiplexes a browser tab's streams over one WebSocket, since a
+// browser opens only a handful of HTTP/1.1 connections per host: watches of
+// what lists returned, and containers' logs as they are written. Every message
+// is JSON; each stream runs as the caller until unwatched, or until it ends.
 //
 //	client → server  {"type":"watch","id":"1","cluster":"prod-*","group":"apps","version":"v1",
 //	                  "resource":"deployments","namespace":"","labelSelector":"","name":"",
 //	                  "resourceVersions":{"prod-eu":"4711"}}
+//	                 {"type":"logs","id":"2","cluster":"prod-eu","namespace":"shop","name":"web-5d9f",
+//	                  "container":"web","sinceTime":"2026-09-23T10:00:00.123Z"}
 //	                 {"type":"unwatch","id":"1"}
 //	server → client  {"type":"event","id":"1","event":"MODIFIED","cluster":"prod-eu","resourceVersion":"4712","object":{…}}
 //	                 {"type":"event","id":"1","event":"BOOKMARK","cluster":"prod-eu","resourceVersion":"4800"}
+//	                 {"type":"lines","id":"2","lines":["2026-09-23T10:00:01.5Z GET /","…"]}
+//	                 {"type":"end","id":"2"}     the container stopped writing: exited or restarted
 //	                 {"type":"error","id":"1","status":410,"reason":"Expired","message":"…"}
-//
-// A watch starts from the resourceVersions a list returned and runs as the
-// caller until unwatched, or until it fails with an error, which ends it.
 type watchHandler struct {
 	svc *app.Service
 }
@@ -48,10 +56,13 @@ type watchMessage struct {
 	LabelSelector    string            `json:"labelSelector,omitempty"`
 	Name             string            `json:"name,omitempty"`
 	ResourceVersions map[string]string `json:"resourceVersions,omitempty"`
+	Container        string            `json:"container,omitempty"`
+	SinceTime        string            `json:"sinceTime,omitempty"`
 
 	Event           string     `json:"event,omitempty"`
 	ResourceVersion string     `json:"resourceVersion,omitempty"`
 	Object          KubeObject `json:"object,omitempty"`
+	Lines           []string   `json:"lines,omitempty"`
 	Status          int        `json:"status,omitempty"`
 	Reason          string     `json:"reason,omitempty"`
 	Message         string     `json:"message,omitempty"`
@@ -72,6 +83,10 @@ func (m watchMessage) query() domain.WatchQuery {
 	}
 }
 
+func (m watchMessage) pod() domain.ObjectRef {
+	return domain.ObjectRef{TypeRef: domain.TypeRef{Cluster: m.Cluster, Version: "v1", Resource: "pods"}, Namespace: m.Namespace, Name: m.Name}
+}
+
 func (h *watchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Accept checks that the page opening it is served from this same host.
 	conn, err := websocket.Accept(w, r, nil)
@@ -79,7 +94,7 @@ func (h *watchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer conn.CloseNow()
-	// The request's context ends with the connection: so do its watches.
+	// The request's context ends with the connection: so do its streams.
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 
@@ -115,18 +130,60 @@ func (h *watchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	type running struct{ cancel context.CancelFunc }
 	var (
-		wmu     sync.Mutex
-		watches = map[string]*running{}
+		smu     sync.Mutex
+		streams = map[string]*running{}
 	)
-	// stop ends watch id; given w, only if id is still that watch.
-	stop := func(id string, w *running) {
-		wmu.Lock()
-		defer wmu.Unlock()
-		if cur, ok := watches[id]; ok && (w == nil || cur == w) {
+	// stop ends stream id; given s, only if id is still that stream.
+	stop := func(id string, s *running) {
+		smu.Lock()
+		defer smu.Unlock()
+		if cur, ok := streams[id]; ok && (s == nil || cur == s) {
 			cur.cancel()
-			delete(watches, id)
+			delete(streams, id)
 		}
 	}
+	// start runs one stream until it ends or is unwatched. run returns nil when
+	// its stream ended on its own, which ends says how to tell the client.
+	start := func(id string, run func(ctx context.Context) error, ended func() error) {
+		smu.Lock()
+		_, dup := streams[id]
+		full := len(streams) >= maxStreams
+		var (
+			sctx context.Context
+			self *running
+		)
+		if !dup && !full {
+			var scancel context.CancelFunc
+			sctx, scancel = context.WithCancel(ctx)
+			self = &running{cancel: scancel}
+			streams[id] = self
+		}
+		smu.Unlock()
+		switch {
+		case dup:
+			fail(id, domain.BadRequest("stream %s is already running", id))
+			return
+		case full:
+			fail(id, &domain.Error{Status: http.StatusTooManyRequests, Reason: "TooManyRequests", Message: "too many streams on one connection"})
+			return
+		}
+		go func() {
+			err := run(sctx)
+			// An unwatched stream ends quietly; one that ended on its own says so.
+			if sctx.Err() == nil {
+				if err == nil {
+					err = ended()
+				}
+				if err != nil {
+					fail(id, err)
+				} else {
+					send(watchMessage{Type: "end", ID: id})
+				}
+			}
+			stop(id, self)
+		}()
+	}
+
 	for {
 		_, raw, err := conn.Read(ctx)
 		if err != nil {
@@ -140,41 +197,72 @@ func (h *watchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "unwatch":
 			stop(m.ID, nil)
 		case "watch":
-			wmu.Lock()
-			_, dup := watches[m.ID]
-			full := len(watches) >= maxWatches
-			var (
-				wctx context.Context
-				self *running
-			)
-			if !dup && !full {
-				var wcancel context.CancelFunc
-				wctx, wcancel = context.WithCancel(ctx)
-				self = &running{cancel: wcancel}
-				watches[m.ID] = self
-			}
-			wmu.Unlock()
-			switch {
-			case dup:
-				fail(m.ID, domain.BadRequest("watch %s is already running", m.ID))
-				continue
-			case full:
-				fail(m.ID, &domain.Error{Status: http.StatusTooManyRequests, Reason: "TooManyRequests", Message: "too many watches on one connection"})
-				continue
-			}
-			go func(id string, q domain.WatchQuery) {
-				err := h.svc.Watch(wctx, q, func(e domain.WatchEvent) {
+			id, q := m.ID, m.query()
+			start(id, func(ctx context.Context) error {
+				return h.svc.Watch(ctx, q, func(e domain.WatchEvent) {
 					send(watchMessage{Type: "event", ID: id, Event: e.Type, Cluster: e.Cluster, ResourceVersion: e.ResourceVersion, Object: KubeObject(e.Object)})
 				})
-				// An unwatched watch ends quietly; one that failed says why.
-				if wctx.Err() == nil {
-					if err == nil {
-						err = domain.Unavailable("the watch ended")
-					}
-					fail(id, err)
+			}, func() error { return domain.Unavailable("the watch ended") })
+		case "logs":
+			var since time.Time
+			if m.SinceTime != "" {
+				if since, err = time.Parse(time.RFC3339Nano, m.SinceTime); err != nil {
+					fail(m.ID, domain.BadRequest("sinceTime %q is not an RFC 3339 time", m.SinceTime))
+					continue
 				}
-				stop(id, self)
-			}(m.ID, m.query())
+			}
+			id, ref, container := m.ID, m.pod(), m.Container
+			start(id, func(ctx context.Context) error {
+				return h.followLogs(ctx, ref, container, since, func(lines []string) {
+					send(watchMessage{Type: "lines", ID: id, Lines: lines})
+				})
+			}, func() error { return nil })
 		}
 	}
+}
+
+// followLogs streams a container's lines to emit in batches, flushed every
+// logFlushEvery or every logBatchMax lines, and once more at the end.
+func (h *watchHandler) followLogs(ctx context.Context, ref domain.ObjectRef, container string, since time.Time, emit func([]string)) error {
+	var (
+		mu      sync.Mutex // guards pending
+		flushMu sync.Mutex // keeps batches in order
+		pending []string
+	)
+	flush := func() {
+		flushMu.Lock()
+		defer flushMu.Unlock()
+		mu.Lock()
+		batch := pending
+		pending = nil
+		mu.Unlock()
+		if len(batch) > 0 {
+			emit(batch)
+		}
+	}
+	done := make(chan struct{})
+	go func() {
+		t := time.NewTicker(logFlushEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-t.C:
+				flush()
+			}
+		}
+	}()
+	err := h.svc.FollowLogs(ctx, ref, container, since, func(line string) {
+		mu.Lock()
+		pending = append(pending, line)
+		full := len(pending) >= logBatchMax
+		mu.Unlock()
+		if full {
+			flush()
+		}
+	})
+	close(done)
+	flush()
+	return err
 }

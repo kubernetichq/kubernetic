@@ -4,7 +4,7 @@
 // in-memory fake (`./fake/server`). Nothing above this file knows which.
 
 import type { EffectiveAccess } from "@/lib/access"
-import type { ClusterObject, ExecSession, K8sObject, ListQuery, ListResult, ObjectRef, ResourceType, User, WatchHandlers, WatchTarget } from "./types"
+import type { ClusterObject, ExecSession, K8sObject, ListQuery, ListResult, LogStreamHandlers, ObjectRef, ResourceType, User, WatchHandlers, WatchTarget } from "./types"
 
 export interface Backend {
   /** GET /api/whoami — the caller and their effective AccessPolicies. */
@@ -43,6 +43,12 @@ export interface Backend {
    * stops it; after `onError`, it has stopped on its own.
    */
   watch(target: WatchTarget, handlers: WatchHandlers): () => void
+  /**
+   * Streams a container's log lines as it writes them, from `sinceTime` (RFC
+   * 3339; second precision on the wire, so lines of that second come again),
+   * over the same WebSocket, as the user. Returns a function that stops it.
+   */
+  followLogs(ref: ObjectRef, container: string, sinceTime: string, handlers: LogStreamHandlers): () => void
 }
 
 let backend: Backend | undefined
@@ -70,4 +76,5 @@ export const api: Backend = {
   logs: (ref, container) => current().logs(ref, container),
   exec: (ref, container, command) => current().exec(ref, container, command),
   watch: (target, handlers) => current().watch(target, handlers),
+  followLogs: (ref, container, sinceTime, handlers) => current().followLogs(ref, container, sinceTime, handlers),
 }

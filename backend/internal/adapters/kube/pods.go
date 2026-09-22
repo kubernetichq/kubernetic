@@ -1,12 +1,15 @@
 package kube
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/httpstream"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/tools/remotecommand"
@@ -29,6 +32,32 @@ func (c *Cluster) Logs(ctx context.Context, ref domain.ObjectRef, container stri
 	}
 	return strings.Split(text, "\n"), nil
 }
+
+func (c *Cluster) FollowLogs(ctx context.Context, ref domain.ObjectRef, container string, since time.Time, tail int, fn func(string)) error {
+	lines := int64(tail)
+	opts := &corev1.PodLogOptions{Container: container, Follow: true, Timestamps: true, TailLines: &lines}
+	if !since.IsZero() {
+		t := metav1.NewTime(since)
+		opts.SinceTime = &t
+	}
+	stream, err := c.typed.CoreV1().Pods(ref.Namespace).GetLogs(ref.Name, opts).Stream(ctx)
+	if err != nil {
+		return c.toDomain(err)
+	}
+	defer stream.Close()
+	sc := bufio.NewScanner(stream)
+	sc.Buffer(make([]byte, 64*1024), maxLogLine)
+	for sc.Scan() {
+		fn(sc.Text())
+	}
+	if err := sc.Err(); err != nil && ctx.Err() == nil {
+		return c.toDomain(err)
+	}
+	return nil
+}
+
+// maxLogLine is the longest log line FollowLogs passes on; a longer one ends the stream.
+const maxLogLine = 1 << 20
 
 func (c *Cluster) Exec(ctx context.Context, ref domain.ObjectRef, container string, command []string, streams domain.ExecStreams) (int, error) {
 	req := c.typed.CoreV1().RESTClient().Post().
