@@ -8,6 +8,7 @@ import { HUB_CLUSTER, IDP_GROUP, type AccessPolicy } from "../idp"
 import { ApiError, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type ObjectRef, type ResourceType, type User } from "../types"
 import { can, effectiveAccess, glob, type EffectiveAccess } from "@/lib/access"
 import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
+import { validateProfile } from "@/lib/profile"
 import { validateTheme } from "@/lib/theme"
 import { fakeLogs } from "./logs"
 import {
@@ -1155,6 +1156,10 @@ function validate(t: ResourceType, obj: K8sObject) {
   if (t.group === IDP_GROUP && obj.kind === "Theme") {
     const errs = validateTheme(obj.spec)
     if (errs.length) throw new ApiError(422, "Invalid", `Theme "${name}" is invalid: ${errs.join(", ")}`)
+  }
+  if (t.group === IDP_GROUP && obj.kind === "Profile") {
+    const errs = validateProfile(obj.spec)
+    if (errs.length) throw new ApiError(422, "Invalid", `Profile "${name}" is invalid: ${errs.join(", ")}`)
   }
 }
 

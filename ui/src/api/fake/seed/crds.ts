@@ -391,4 +391,11 @@ export const IDP_CRDS = [
       { name: "Default", type: "boolean", jsonPath: ".spec.default" },
     ],
   }),
+  crd("idp.kubernetic.io", "v1alpha1", "Profile", "profiles", "Cluster", {
+    categories: ["idp"],
+    columns: [
+      { name: "Display Name", type: "string", jsonPath: ".spec.displayName" },
+      { name: "Order", type: "integer", jsonPath: ".spec.order" },
+    ],
+  }),
 ]

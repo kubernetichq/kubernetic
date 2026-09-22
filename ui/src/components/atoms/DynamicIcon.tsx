@@ -40,7 +40,7 @@ const KIND_ICONS: Record<string, string> = {
   EndpointSlice: "network", Kustomization: "workflow", GitRepository: "git-branch", OCIRepository: "container",
   HelmRepository: "package", HelmChart: "package", HelmRelease: "package", Provider: "send", Alert: "bell", Receiver: "webhook",
   Backup: "archive", ScheduledBackup: "clock", Database: "database", Pooler: "waypoints",
-  CertificateRequest: "file-key", Issuer: "shield",
+  CertificateRequest: "file-key", Issuer: "shield", Profile: "user",
   ExternalSecret: "key-square", ClusterExternalSecret: "key-square", SecretStore: "vault", ClusterSecretStore: "vault",
   PushSecret: "cloud-upload",
   ClusterPolicy: "scroll-text", PolicyException: "shield-off", PolicyReport: "file-check", ClusterPolicyReport: "file-check",

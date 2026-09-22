@@ -7,5 +7,6 @@ Decisions about how kubernetic-idp is built and sold. Each doc has a status:
 | Doc | Status | Covers |
 |---|---|---|
 | [Access model](access-model.md) | Accepted | How the hub reaches clusters without holding credentials that act for users |
+| [Navigation profiles](navigation-profiles.md) | Accepted | Per-role sidebar layouts (`Profile` CRD), who gets them, and why membership comes from IdP groups |
 | [Licensing](licensing.md) | Proposed | Open-core layout, offline signed licenses, how the `Cluster` controller enforces license limits |
 | [Product and packaging](product.md) | Proposed | Deployment target, relationship to Kubernetic desktop, commercial model |

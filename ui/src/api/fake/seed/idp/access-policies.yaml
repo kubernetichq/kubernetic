@@ -31,7 +31,7 @@ spec:
   rules:
     - clusters: [mgmt-eu-west]
       apiGroups: [idp.kubernetic.io]
-      resources: [clusters, pages, resourceviews, resourceforms, themes]
+      resources: [clusters, pages, resourceviews, resourceforms, themes, profiles]
       verbs: [get, list]
     - clusters: ["*"]
       apiGroups: [""]

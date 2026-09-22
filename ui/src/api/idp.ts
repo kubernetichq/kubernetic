@@ -6,6 +6,7 @@
 //   ResourceView   how a resource type is listed and which actions it offers
 //   ResourceForm   a creation form that renders one or more manifests
 //   AccessPolicy   who may do what, on which clusters, and which pages they see
+//   Profile        a sidebar layout (sections of pages) for the groups it names
 //   Theme          the IDP's color scheme: a built-in preset and/or custom colors
 //
 // Everything the UI shows is driven by these objects; nothing is hard-coded
@@ -377,9 +378,15 @@ export interface AccessRule {
   verbs: (Verb | "*")[]
 }
 
+/** Who an object applies to: a user, or every member of a group, as named in the IdP token. */
+export interface Subject {
+  kind: "Group" | "User"
+  name: string
+}
+
 export interface AccessPolicySpec {
   description?: string
-  subjects: { kind: "Group" | "User"; name: string }[]
+  subjects: Subject[]
   rules: AccessRule[]
   ui?: {
     /** Page names (globs) this policy makes visible. */
@@ -390,6 +397,44 @@ export interface AccessPolicySpec {
 }
 
 export type AccessPolicy = Typed<AccessPolicySpec>
+
+// ---------------------------------------------------------------- Profile
+
+export interface ProfileItem {
+  /** Name of a Page. Left out for users whose AccessPolicies don't make it visible. */
+  page: string
+  /** Overrides the Page's title in this sidebar. */
+  title?: string
+  /** Overrides the Page's icon in this sidebar. */
+  icon?: string
+}
+
+export interface ProfileSection {
+  title: string
+  items: ProfileItem[]
+}
+
+/**
+ * A sidebar layout for a role: which sections it shows and which Pages each
+ * lists, in order. It arranges the Pages a user can already see and grants
+ * nothing; a Page it leaves out is still reachable by URL and search. Users
+ * matching several Profiles switch between them at the top of the sidebar;
+ * users matching none get the sections from each Page's `navigation`.
+ */
+export interface ProfileSpec {
+  displayName: string
+  description?: string
+  icon?: string
+  /** Who gets this Profile. Omitted or empty: everyone. */
+  subjects?: Subject[]
+  /** Position in the switcher, ascending; the first is the default. Omitted: after those that set it. */
+  order?: number
+  sections: ProfileSection[]
+  /** Show the Explore section listing the fleet's clusters. Default `true`. */
+  explore?: boolean
+}
+
+export type Profile = Typed<ProfileSpec>
 
 // ---------------------------------------------------------------- Cluster
 

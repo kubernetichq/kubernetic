@@ -9,7 +9,7 @@ import { typeOfObject } from "@/lib/k8s"
 import { renderDeep } from "@/lib/template"
 import { api } from "./client"
 import { useAccess, useResource, useResourceList, useWhoami } from "./hooks"
-import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, type Cluster, type Page, type ResourceForm, type ResourceView, type Theme } from "./idp"
+import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, type Cluster, type Page, type Profile, type ResourceForm, type ResourceView, type Theme } from "./idp"
 import { queryKeys } from "./queryKeys"
 import type { ClusterObject, K8sObject, ObjectRef } from "./types"
 
@@ -22,6 +22,7 @@ export const IDP_TYPES = {
   resourceForms: idp("resourceforms"),
   accessPolicies: idp("accesspolicies"),
   themes: idp("themes"),
+  profiles: idp("profiles"),
 }
 
 export function useClusters() {
@@ -136,4 +137,9 @@ export function useFormEditValues(form: ClusterObject<ResourceForm> | ResourceFo
 export function useThemes() {
   const q = useResourceList(IDP_TYPES.themes, { watch: false })
   return { ...q, themes: (q.data?.items ?? []) as ClusterObject<Theme>[] }
+}
+
+export function useProfiles() {
+  const q = useResourceList(IDP_TYPES.profiles, { watch: false })
+  return { ...q, profiles: (q.data?.items ?? []) as ClusterObject<Profile>[] }
 }

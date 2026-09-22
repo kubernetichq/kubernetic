@@ -1,0 +1,65 @@
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react"
+import type { Profile } from "@/api/idp"
+import { useProfiles } from "@/api/idpHooks"
+import type { ClusterObject, User } from "@/api/types"
+import { profilesFor } from "@/lib/profile"
+
+const storageKey = (username: string) => `idp.profile.${username}`
+
+function stored(username: string): string | null {
+  try {
+    return localStorage.getItem(storageKey(username))
+  } catch {
+    return null
+  }
+}
+
+function store(username: string, name: string) {
+  try {
+    localStorage.setItem(storageKey(username), name)
+  } catch {
+    // Storage unavailable: the pick lasts for this session only.
+  }
+}
+
+export interface ProfileState {
+  /** The Profiles the user is a subject of, in switcher order. */
+  profiles: ClusterObject<Profile>[]
+  /** The Profile laying out the sidebar; undefined when none applies (each Page's `navigation` does). */
+  active?: ClusterObject<Profile>
+  isPending: boolean
+  select: (name: string) => void
+}
+
+const ProfileContext = createContext<ProfileState>({ profiles: [], isPending: false, select: () => {} })
+
+export function useProfileState() {
+  return useContext(ProfileContext)
+}
+
+/**
+ * Picks the Profile that lays out the sidebar: the one the user last chose in
+ * this browser, if they still have it, else the first. `name` pins one (stories).
+ */
+export function ProfileProvider({ user, name, children }: { user: User; name?: string; children: ReactNode }) {
+  const q = useProfiles()
+  const [picked, setPicked] = useState<string | null>(() => name ?? stored(user.username))
+  const profiles = useMemo(() => profilesFor(user, q.profiles), [user, q.profiles])
+  const active = profiles.find((p) => p.metadata.name === picked) ?? profiles[0]
+
+  const state = useMemo<ProfileState>(
+    () => ({
+      profiles,
+      active,
+      // A 403 on the list leaves the user without Profiles, not waiting for them.
+      isPending: q.isPending && !q.isError,
+      select: (n) => {
+        setPicked(n)
+        store(user.username, n)
+      },
+    }),
+    [profiles, active, q.isPending, q.isError, user.username],
+  )
+
+  return <ProfileContext.Provider value={state}>{children}</ProfileContext.Provider>
+}

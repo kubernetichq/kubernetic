@@ -4,6 +4,7 @@ import { setFakeUser } from "@/api/fake/server"
 import type { User } from "@/api/types"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { ProfileProvider } from "./profile"
 import { ThemeProvider } from "./theme"
 
 export function makeQueryClient() {
@@ -17,19 +18,22 @@ export function makeQueryClient() {
 /**
  * App-wide providers. The query cache is per user: remount with `key={user.username}`
  * when the signed-in user changes so nothing leaks between sessions. `theme` pins a
- * Theme CR by name (stories); otherwise the user's pick or the default applies.
+ * Theme CR by name (stories); otherwise the user's pick or the default applies. `profile`
+ * pins the sidebar's Profile the same way.
  */
-export function AppProviders({ user, theme, children }: { user: User; theme?: string; children: ReactNode }) {
+export function AppProviders({ user, theme, profile, children }: { user: User; theme?: string; profile?: string; children: ReactNode }) {
   // The fake backend authenticates by module state; a real one reads the session cookie.
   setFakeUser(user)
   const [client] = useState(makeQueryClient)
   return (
     <QueryClientProvider client={client}>
       <ThemeProvider name={theme}>
-        <TooltipProvider delayDuration={300}>
-          {children}
-          <Toaster position="bottom-right" richColors />
-        </TooltipProvider>
+        <ProfileProvider user={user} name={profile}>
+          <TooltipProvider delayDuration={300}>
+            {children}
+            <Toaster position="bottom-right" richColors />
+          </TooltipProvider>
+        </ProfileProvider>
       </ThemeProvider>
     </QueryClientProvider>
   )

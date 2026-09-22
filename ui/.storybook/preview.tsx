@@ -22,13 +22,15 @@ const withProviders: Decorator = (Story, ctx) => {
   const theme = ctx.globals.theme === "light" ? "light" : "dark"
   // A Theme CR to pin; unset follows the default Theme (or the user's pick).
   const idpTheme = (ctx.parameters.idpTheme as string | undefined) ?? ((ctx.globals.idpTheme as string) || undefined)
+  // A Profile CR to pin; unset follows the user's pick, else their first Profile.
+  const profile = ctx.parameters.profile as string | undefined
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark")
   }, [theme])
   // Full-app stories bring their own providers (and persona switcher).
   if (ctx.parameters.providers === false) return <Story />
   return (
-    <AppProviders key={`${user.username}-${ctx.id}-${idpTheme}`} user={user} theme={idpTheme}>
+    <AppProviders key={`${user.username}-${ctx.id}-${idpTheme}`} user={user} theme={idpTheme} profile={profile}>
       <Story />
     </AppProviders>
   )

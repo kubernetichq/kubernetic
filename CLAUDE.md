@@ -6,8 +6,10 @@ will live in a sibling folder and embed the built UI.
 
 - **Everything is a Kubernetes resource.** The IDP's own screens, list views,
   actions, forms and permissions are CRs in `idp.kubernetic.io/v1alpha1`
-  (`Page`, `ResourceView`, `ResourceForm`, `AccessPolicy`, `Cluster`, `Theme`) on the hub
+  (`Page`, `ResourceView`, `ResourceForm`, `AccessPolicy`, `Profile`, `Cluster`, `Theme`) on the hub
   cluster. Do not hard-code per-resource-type UI; extend the CRDs instead.
+- The sidebar is a `Profile` (sections of Pages) assigned by IdP group subjects;
+  it arranges, never grants. See `docs/design/navigation-profiles.md`.
 - The only coded screens are generic (page renderer, any-type list/detail, form
   runner, cluster explorer, Studio). New screens are Page CRs in
   `ui/src/api/fake/seed/idp/pages.yaml`.

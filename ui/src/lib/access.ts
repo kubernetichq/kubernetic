@@ -1,4 +1,4 @@
-import type { AccessPolicy, AccessRule, Verb } from "@/api/idp"
+import type { AccessPolicy, AccessRule, Subject, Verb } from "@/api/idp"
 import type { User } from "@/api/types"
 
 /** What the current user may do: the rules of every AccessPolicy they are a subject of. */
@@ -30,14 +30,14 @@ function anyGlob(patterns: string[] | undefined, value: string): boolean {
   return !!patterns?.some((p) => glob(p, value))
 }
 
-export function subjectsMatch(policy: AccessPolicy, user: User): boolean {
-  return policy.spec.subjects.some((s) =>
+export function subjectsMatch(subjects: Subject[], user: User): boolean {
+  return subjects.some((s) =>
     s.kind === "User" ? s.name === user.username : user.groups.includes(s.name),
   )
 }
 
 export function effectiveAccess(user: User, policies: AccessPolicy[]): EffectiveAccess {
-  const mine = policies.filter((p) => subjectsMatch(p, user))
+  const mine = policies.filter((p) => subjectsMatch(p.spec.subjects, user))
   return {
     user,
     policies: mine.map((p) => p.metadata.name),

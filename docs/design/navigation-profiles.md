@@ -1,0 +1,92 @@
+# Navigation profiles
+
+**Status:** Accepted (implemented as the `Profile` CRD).
+
+## Goal
+
+Different roles need different sidebars. On-call wants triage first, a product
+team wants its own services, platform admins want the whole fleet and the
+Studio. Until now the sidebar was one layout for everyone: each Page named its
+own `navigation.section`, trimmed by what the user's AccessPolicies make
+visible. A Page could sit in only one section, in one order, for everyone.
+
+## Decision
+
+A `Profile` CR on the hub is a complete sidebar: ordered sections, each an
+ordered list of Pages, with optional per-entry title and icon overrides.
+
+- **Who gets a Profile is decided by `subjects`**: groups and users, taken from
+  the user's IdP token. These are the same claims and the same matching rules
+  AccessPolicy uses. Omitting `subjects` gives the Profile to everyone.
+- **A user with several Profiles switches between them** in a menu at the top
+  of the sidebar. The pick is stored in the browser (`localStorage`, one key
+  per user). A pick that no longer applies falls back to the first Profile by
+  `order`.
+- **A Profile grants nothing.** It only arranges Pages. A Page appears only if
+  the user's AccessPolicies make it visible (`ui.pages`). Sections that end up
+  empty are hidden. Pages a Profile leaves out are still reachable by URL and
+  by ⌘K.
+- **With no Profile, nothing changes.** Users who match no Profile, or who
+  can't read Profiles, get the old layout from each Page's `navigation`.
+- `explore: false` hides the cluster explorer section for roles that don't
+  browse whole clusters.
+
+## Options considered
+
+| Option | How membership is decided | Verdict |
+|---|---|---|
+| Group/user subjects | Admin maps IdP groups to Profiles, like AccessPolicy | **Chosen** |
+| Derived from permissions | A Profile applies if the user can see its Pages, or passes some access check | Rejected |
+| User opt-in | Users choose which Profiles they belong to | Rejected as the membership model; kept as the switcher among assigned Profiles |
+| Attach to AccessPolicy (`ui.profiles`) | A policy lists the Profiles its subjects get | Rejected for now |
+
+### Why subjects
+
+- **It's how comparable products work.** In Salesforce, admins build Lightning
+  apps, each with its own navigation, and assign them to user profiles. Users
+  switch apps from the App Launcher, which remembers the last one. Model-driven
+  Power Apps work the same way: each app has its own site map, and security
+  roles decide which apps a user sees. Backstage defines its sidebar in code,
+  the same for everyone. That is the limitation this design removes.
+- **It uses identity we already trust.** Groups come from the IdP token the hub
+  already relays. Nothing new has to be verified or stored.
+- **It's declarative and GitOps-friendly.** Profiles live in Git next to the
+  AccessPolicies for the same groups and go through the same review.
+
+### Why not derive it from permissions
+
+- Every Profile would already "match" a user who can see at least one of its
+  Pages, because Pages are filtered by AccessPolicy anyway. So a derived rule
+  either adds nothing or needs a stricter test ("can see all Pages", "may
+  patch Deployments in prod"). A stricter test makes membership an accident of
+  RBAC: a new rule silently changes someone's sidebar.
+- A real permission test would need `SelfSubjectAccessReview`s per Profile,
+  fanned out to clusters as the user, on every load. The alternative is the hub
+  deciding from its own copy of the rules. The access model rules that out
+  ("the IDP never decides on its own").
+
+### Why not user opt-in
+
+- The backend is stateless apart from CRs on the hub. Per-user membership needs
+  a per-user store (a CR per user, or a database) that only the IDP writes. That
+  is a new trust surface for a cosmetic setting.
+- Onboarding gets worse. A new engineer sees a switcher full of Profiles
+  instead of the one their team set up.
+- The need behind it, "I'm on call this week, give me that view", is met by
+  the switcher among the Profiles you're assigned. The group that puts you on
+  call should be what grants the on-call Profile.
+
+### Why not attach to AccessPolicy
+
+It would avoid repeating subjects, but it ties presentation to authorization.
+A change to a sidebar would then mean editing, and reviewing, a policy that
+grants cluster access. If repeating subjects becomes painful, `ui.profiles` on
+AccessPolicy can be added later as a second way to assign Profiles.
+
+## Later
+
+- Studio editor for Profiles (drag Pages between sections). Today Profiles are
+  edited as YAML from the Studio page.
+- A server-side default per user, once there is somewhere to keep user
+  preferences.
+- Non-Page entries (external links, a pinned cluster).

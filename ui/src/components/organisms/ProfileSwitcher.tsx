@@ -1,0 +1,71 @@
+import { ChevronsUpDown } from "lucide-react"
+import type { ReactNode } from "react"
+import { NavLink } from "react-router"
+import { useProfileState } from "@/app/profile"
+import { DynamicIcon } from "@/components/atoms/DynamicIcon"
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { SidebarMenuButton, useSidebar } from "@/components/ui/sidebar"
+import { paths } from "@/lib/routing"
+
+function Brand({ subtitle, trailing }: { subtitle: ReactNode; trailing?: ReactNode }) {
+  return (
+    <>
+      <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
+          <path d="M12 2 20.5 7v10L12 22 3.5 17V7z" />
+          <path d="M9 8v8M9 12l5-4M10.5 11l4 5" />
+        </svg>
+      </div>
+      <div className="grid flex-1 text-left text-sm leading-tight">
+        <span className="truncate font-semibold">Kubernetic IDP</span>
+        <span className="truncate text-xs text-muted-foreground">{subtitle}</span>
+      </div>
+      {trailing}
+    </>
+  )
+}
+
+/**
+ * The top of the sidebar: the product and the active Profile. With more than
+ * one Profile it opens a menu to switch; otherwise it links home.
+ */
+export function ProfileSwitcher({ fallback }: { fallback: ReactNode }) {
+  const { profiles, active, select } = useProfileState()
+  const { isMobile } = useSidebar()
+  if (profiles.length < 2) {
+    return (
+      <SidebarMenuButton size="lg" asChild>
+        <NavLink to={paths.home()}>
+          <Brand subtitle={active?.spec.displayName ?? fallback} />
+        </NavLink>
+      </SidebarMenuButton>
+    )
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <SidebarMenuButton size="lg" tooltip={`Profile: ${active?.spec.displayName}`} className="data-[state=open]:bg-sidebar-accent">
+          <Brand subtitle={active?.spec.displayName} trailing={<ChevronsUpDown className="ml-auto size-4" />} />
+        </SidebarMenuButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side={isMobile ? "bottom" : "right"} align="start" sideOffset={4} className="min-w-64">
+        <DropdownMenuLabel className="text-xs text-muted-foreground">Profiles</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={active?.metadata.name} onValueChange={select}>
+          {profiles.map((p) => (
+            <DropdownMenuRadioItem key={p.metadata.name} value={p.metadata.name} className="items-start gap-2 py-1.5">
+              <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border">
+                <DynamicIcon name={p.spec.icon ?? "layout-dashboard"} className="size-3.5" />
+              </div>
+              <div className="grid min-w-0">
+                <span className="truncate">{p.spec.displayName}</span>
+                {p.spec.description && <span className="text-xs text-muted-foreground">{p.spec.description}</span>}
+              </div>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

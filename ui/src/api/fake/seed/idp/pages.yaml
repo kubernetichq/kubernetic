@@ -1422,6 +1422,18 @@ spec:
         - { header: Resource, template: "{{spec.target.resource}}.{{spec.target.group ?? ''}}", format: mono }
         - { header: Columns, path: spec.columns.length, align: right }
         - { header: Actions, template: "{{spec.actions.length ?? 0}}", align: right }
+    - id: profiles
+      type: table
+      title: Profiles
+      description: Sidebar layouts. Users get every Profile whose subjects match them and switch at the top of the sidebar.
+      colSpan: 12
+      query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: profiles }
+      columns:
+        - { header: Profile, path: metadata.name, format: link, link: $detail }
+        - { header: Display name, path: spec.displayName }
+        - { header: Subject, template: "{{spec.subjects[0].kind ?? 'Everyone'}} {{spec.subjects[0].name ?? ''}}", format: mono }
+        - { header: Sections, path: spec.sections.length, align: right }
+        - { header: Order, path: spec.order, align: right }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: Page

@@ -1,0 +1,139 @@
+# Profiles lay out the sidebar for a role: its sections and the Pages each
+# lists. Users get every Profile whose subjects match their IdP groups and
+# switch between them at the top of the sidebar; the pick is remembered per
+# browser. A Profile grants nothing: Pages the user's AccessPolicies don't make
+# visible are left out, and sections left empty are hidden.
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Profile
+metadata:
+  name: platform
+spec:
+  displayName: Platform
+  description: Running the fleet and the IDP itself.
+  icon: server
+  order: 10
+  subjects:
+    - kind: Group
+      name: platform-admins
+  sections:
+    - title: Overview
+      items:
+        - page: home
+        - page: events
+        - page: monitoring
+    - title: Delivery
+      items:
+        - page: argocd
+        - page: flux
+    - title: Infrastructure
+      items:
+        - page: nodes
+        - page: storage
+        - page: crossplane
+        - page: cnpg
+    - title: Security
+      items:
+        - page: certificates
+        - page: external-secrets
+        - page: kyverno
+    - title: IDP
+      items:
+        - page: studio
+        - page: access
+        - page: self-service
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Profile
+metadata:
+  name: on-call
+spec:
+  displayName: On-call
+  description: Triage first; everything needed during an incident.
+  icon: siren
+  order: 20
+  subjects:
+    - kind: Group
+      name: sre-oncall
+  sections:
+    - title: Triage
+      items:
+        - page: home
+        - page: events
+        - page: monitoring
+        - page: workloads
+    - title: Capacity
+      items:
+        - page: nodes
+        - page: storage
+    - title: Delivery
+      items:
+        - page: argocd
+        - page: flux
+    - title: Services
+      items:
+        - page: payments
+        - page: cnpg
+          title: Postgres clusters
+    - title: Guardrails
+      items:
+        - page: kyverno
+        - page: certificates
+        - page: crossplane
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Profile
+metadata:
+  name: payments
+spec:
+  displayName: Payments
+  description: The payments team's services, databases and cloud resources.
+  icon: credit-card
+  order: 30
+  subjects:
+    - kind: Group
+      name: team-payments
+  # The team works inside its namespaces; browsing whole clusters isn't useful to it.
+  explore: false
+  sections:
+    - title: Payments
+      items:
+        - page: payments
+          title: Overview
+        - page: workloads
+        - page: cnpg
+          title: Databases
+        - page: crossplane
+          title: Cloud resources
+    - title: Operate
+      items:
+        - page: events
+        - page: monitoring
+        - page: kyverno
+          title: Policy reports
+    - title: Ship
+      items:
+        - page: self-service
+        - page: argocd
+        - page: flux
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Profile
+metadata:
+  name: developer
+spec:
+  displayName: Developer
+  description: The baseline every engineer gets.
+  icon: box
+  order: 90
+  subjects:
+    - kind: Group
+      name: developers
+  sections:
+    - title: Start
+      items:
+        - page: home
+        - page: self-service
+    - title: Delivery
+      items:
+        - page: argocd
+        - page: flux
