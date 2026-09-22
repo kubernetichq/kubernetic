@@ -2,10 +2,11 @@ import { useState, type ReactNode } from "react"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/organisms/AppSidebar"
 import { CommandPalette } from "@/components/organisms/CommandPalette"
+import { TerminalDock } from "@/components/organisms/TerminalDock"
 import { HistoryButtons, TOP_BAR_TOOLTIP } from "@/components/molecules/HistoryButtons"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
-/** The frame every screen renders in: data-driven sidebar, back/forward, ⌘K palette, scrolling content. */
+/** The frame every screen renders in: data-driven sidebar, back/forward, ⌘K palette, scrolling content, terminal panel. */
 export function AppShell({ children, toolbar }: { children: ReactNode; toolbar?: ReactNode }) {
   const [search, setSearch] = useState(false)
   return (
@@ -25,6 +26,7 @@ export function AppShell({ children, toolbar }: { children: ReactNode; toolbar?:
           <div className="flex min-w-0 flex-1 items-center gap-2">{toolbar}</div>
         </div>
         <div className="min-w-0 flex-1 p-4 md:p-6">{children}</div>
+        <TerminalDock />
       </SidebarInset>
       <CommandPalette open={search} onOpenChange={setSearch} />
     </SidebarProvider>

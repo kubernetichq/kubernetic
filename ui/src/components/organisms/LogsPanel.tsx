@@ -1,14 +1,12 @@
 import { useState } from "react"
 import { useLogs, usePodsLogs } from "@/api/hooks"
-import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
+import type { K8sObject, ObjectRef } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { LogViewer, type LogLine } from "@/components/molecules/LogViewer"
 import { SelectField } from "@/components/molecules/SelectField"
-import type { PodSets } from "./usePodSets"
+import { containersOf, podRef, waitingOf, type PodSets } from "./usePodSets"
 
-const containersOf = (pod: K8sObject): string[] => pod.spec?.containers?.map((c: { name: string }) => c.name) ?? []
-const waitingOf = (pod: K8sObject, container: string | undefined) => pod.status?.containerStatuses?.find((c: { name: string }) => c.name === container)?.state?.waiting
 
 /** Logs of one container of a pod, refreshed while open. */
 export function LogsPanel({ objRef, pod }: { objRef: ObjectRef; pod: K8sObject }) {
@@ -52,8 +50,6 @@ export function mergeLogs(streams: { source: string; lines: string[] }[]): LogLi
   }
   return all.sort((a, b) => a.at - b.at || a.seq - b.seq).map((x) => x.line)
 }
-
-const podRef = (p: ClusterObject): ObjectRef => ({ cluster: p.$cluster, group: "", version: "v1", resource: "pods", namespace: p.metadata.namespace, name: p.metadata.name })
 
 /**
  * Logs of the pods a workload, Service or custom resource runs, merged. Pods of

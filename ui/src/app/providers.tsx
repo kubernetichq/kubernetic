@@ -5,6 +5,7 @@ import type { User } from "@/api/types"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ProfileProvider } from "./profile"
+import { TerminalsProvider } from "./terminals"
 import { ThemeProvider } from "./theme"
 
 export function makeQueryClient() {
@@ -29,10 +30,12 @@ export function AppProviders({ user, theme, profile, children }: { user: User; t
     <QueryClientProvider client={client}>
       <ThemeProvider name={theme}>
         <ProfileProvider user={user} name={profile}>
-          <TooltipProvider delayDuration={300}>
-            {children}
-            <Toaster position="bottom-right" />
-          </TooltipProvider>
+          <TerminalsProvider>
+            <TooltipProvider delayDuration={300}>
+              {children}
+              <Toaster position="bottom-right" />
+            </TooltipProvider>
+          </TerminalsProvider>
         </ProfileProvider>
       </ThemeProvider>
     </QueryClientProvider>

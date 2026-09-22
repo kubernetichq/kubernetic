@@ -1,7 +1,11 @@
 import { useResourceLists } from "@/api/hooks"
 import { IDP_GROUP } from "@/api/idp"
-import type { ClusterObject, K8sObject, ListQuery, OwnerReference } from "@/api/types"
+import type { ClusterObject, K8sObject, ListQuery, ObjectRef, OwnerReference } from "@/api/types"
 import { parseApiVersion, selectorToString } from "@/lib/k8s"
+
+export const containersOf = (pod: K8sObject): string[] => pod.spec?.containers?.map((c: { name: string }) => c.name) ?? []
+export const waitingOf = (pod: K8sObject, container: string | undefined) => pod.status?.containerStatuses?.find((c: { name: string }) => c.name === container)?.state?.waiting
+export const podRef = (p: ClusterObject): ObjectRef => ({ cluster: p.$cluster, group: "", version: "v1", resource: "pods", namespace: p.metadata.namespace, name: p.metadata.name })
 
 /** Pods run from one template: those of one workload, or those a resource runs itself. */
 export interface PodGroup {

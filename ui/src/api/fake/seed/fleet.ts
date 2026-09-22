@@ -148,9 +148,10 @@ const monitoring = (prometheusReplicas: number, storage = "200Gi", opts: { unsch
       component: "prometheus",
       cpu: "1",
       memory: "4Gi",
+      sidecars: [CONFIG_RELOADER],
       ...(opts.unschedulable ? { fault: "Unschedulable" as const } : {}),
     },
-    { name: "alertmanager-main", kind: "StatefulSet", image: "quay.io/prometheus/alertmanager:v0.28.1", replicas: 1, port: 9093, storage: "5Gi", component: "alert-router" },
+    { name: "alertmanager-main", kind: "StatefulSet", image: "quay.io/prometheus/alertmanager:v0.28.1", replicas: 1, port: 9093, storage: "5Gi", component: "alert-router", sidecars: [CONFIG_RELOADER] },
     { name: "kube-state-metrics", kind: "Deployment", image: "registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.16.0", replicas: 1, port: 8080, component: "exporter", cpu: "100m", memory: "256Mi" },
     { name: "node-exporter", kind: "DaemonSet", image: "quay.io/prometheus/node-exporter:v1.9.1", port: 9100, component: "exporter", cpu: "50m", memory: "64Mi" },
     { name: "grafana-operator", kind: "Deployment", image: "ghcr.io/grafana/grafana-operator:v5.19.4", replicas: 1, port: 8081, component: "controller", cpu: "100m", memory: "256Mi" },
@@ -191,6 +192,11 @@ const storefront = (scale: number, opts: { tag?: string; host: string; pendingWe
   ],
 })
 
+/** The mesh proxy payments runs beside each service: mTLS to the payment providers. */
+const ENVOY = { name: "envoy", image: "envoyproxy/envoy:v1.35.1" }
+/** prometheus-operator adds one to everything it runs, to reload config on change. */
+const CONFIG_RELOADER = { name: "config-reloader", image: "quay.io/prometheus-operator/prometheus-config-reloader:v0.85.0" }
+
 const payments = (scale: number, opts: { host?: string; crashWorker?: boolean; badImage?: boolean; tag?: string }): NamespaceSeed => ({
   name: "payments",
   team: "team-payments",
@@ -205,6 +211,7 @@ const payments = (scale: number, opts: { host?: string; crashWorker?: boolean; b
       host: opts.host,
       cpu: "500m",
       memory: "512Mi",
+      sidecars: [ENVOY],
       ...(opts.badImage ? { fault: "ImagePullBackOff" as const } : {}),
     },
     {
@@ -213,6 +220,7 @@ const payments = (scale: number, opts: { host?: string; crashWorker?: boolean; b
       image: img("payments-worker", opts.tag ?? "3.8.2"),
       replicas: scale,
       component: "worker",
+      sidecars: [ENVOY],
       ...(opts.crashWorker ? { fault: "CrashLoopBackOff" as const, faultCount: scale } : {}),
     },
   ],

@@ -54,6 +54,15 @@ export function fakeLogs(pod: K8sObject, container: string, tail = 200): string[
       lines.push(`${ts(i)} UTC [${r.int(100, 9999)}] LOG:  ${r.pick(["checkpoint starting: time", "checkpoint complete: wrote 412 buffers (2.5%)", "automatic vacuum of table \"payments.public.ledger_entries\"", "connection received: host=10.4.2.17 port=51544", "connection authorized: user=payments database=payments"])}`)
     } else if (image.includes("redis")) {
       lines.push(`1:M ${ts(i)} * ${r.pick(["Background saving started by pid 412", "DB saved on disk", "100 changes in 300 seconds. Saving...", "Background saving terminated with success"])}`)
+    } else if (image.includes("envoyproxy/envoy")) {
+      const status = r.next() < 0.02 ? 503 : 200
+      lines.push(`[${ts(i)}] "${r.pick(["GET", "GET", "POST"])} ${r.pick(PATHS)} HTTP/1.1" ${status} ${status === 503 ? "UF" : "-"} ${r.int(0, 900)} ${r.int(120, 48000)} ${r.int(2, 180)} ${r.int(1, 170)} "-" "Go-http-client/1.1" "${r.hash(8)}-${r.hash(4)}" "${pod.metadata.labels?.app ?? "app"}" "127.0.0.1:8080"`)
+    } else if (image.includes("prometheus-config-reloader")) {
+      lines.push(
+        r.next() < 0.2
+          ? `level=info ts=${ts(i)} caller=reloader.go:548 msg="Reload triggered" cfg_in=/etc/prometheus/config/prometheus.yaml.gz cfg_out=/etc/prometheus/config_out/prometheus.env.yaml watched_dirs=/etc/prometheus/rules/prometheus-k8s-rulefiles-0`
+          : `level=info ts=${ts(i)} caller=reloader.go:420 msg="config unchanged, skipping reload" cfg_in=/etc/prometheus/config/prometheus.yaml.gz`,
+      )
     } else if (image.includes("nginx") || container.includes("web")) {
       const status = r.next() < 0.03 ? 502 : r.next() < 0.1 ? 304 : 200
       lines.push(`10.${r.int(0, 60)}.${r.int(0, 255)}.${r.int(2, 254)} - - [${ts(i)}] "GET ${r.pick(PATHS)} HTTP/2.0" ${status} ${r.int(120, 48000)} "-" "Mozilla/5.0" ${(r.next() * 0.3).toFixed(3)}`)

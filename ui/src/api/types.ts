@@ -115,3 +115,18 @@ export interface User {
   email: string
   groups: string[]
 }
+
+/**
+ * An interactive process in a container, attached with a TTY. Over the wire it
+ * is a WebSocket speaking `v5.channel.k8s.io`: stdin, stdout, resize and the
+ * exit status each on their own channel. Output already carries the TTY's echo.
+ */
+export interface ExecSession {
+  write(data: string): void
+  resize(cols: number, rows: number): void
+  close(): void
+  /** Output sent before the first listener is kept for it. Returns a function that stops listening. */
+  onData(listener: (data: string) => void): () => void
+  /** The process ended, or the connection did; `code` is its exit status. */
+  onExit(listener: (code: number) => void): () => void
+}

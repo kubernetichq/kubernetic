@@ -3,7 +3,7 @@
 // served by an in-memory fake; swapping in `fetch` changes nothing above here.
 
 import { fakeServer } from "./fake/server"
-import type { K8sObject, ListQuery, ObjectRef } from "./types"
+import type { ExecSession, K8sObject, ListQuery, ObjectRef } from "./types"
 
 export const api = {
   /** GET /api/whoami — the caller and their effective AccessPolicies. */
@@ -30,4 +30,10 @@ export const api = {
   remove: (ref: ObjectRef) => fakeServer.remove(ref),
   /** GET …/pods/{namespace}/{name}/log?container= */
   logs: (ref: ObjectRef, container: string) => fakeServer.logs(ref, container),
+  /**
+   * GET …/pods/{namespace}/{name}/exec?container=&command=&stdin=true&tty=true,
+   * upgraded to a WebSocket the backend relays to the cluster with the user's
+   * token. Resolves once the process is attached; 403 without `create` on `pods/exec`.
+   */
+  exec: (ref: ObjectRef, container: string, command: string[]): Promise<ExecSession> => fakeServer.exec(ref, container, command),
 }

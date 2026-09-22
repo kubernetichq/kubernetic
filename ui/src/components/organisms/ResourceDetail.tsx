@@ -26,12 +26,13 @@ import { CellValue } from "./CellValue"
 import { objectYaml } from "./EditYamlDialog"
 import { EventsPanel } from "./EventsPanel"
 import { LogsPanel, PodSetLogsPanel } from "./LogsPanel"
+import { TerminalButton } from "./TerminalButton"
 import { RelatedPanel, relatedOf } from "./RelatedPanel"
 import { ResourceActions } from "./ResourceActions"
 import { ResourceFormRunner } from "./ResourceFormRunner"
 import { ResourceTable } from "./ResourceTable"
 import { useClusterEnvironments } from "./useClusterEnvironments"
-import { usePodSets } from "./usePodSets"
+import { usePodSets, type PodSets } from "./usePodSets"
 import { PageCanvas } from "./widgets/PageCanvas"
 
 function YamlTab({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: ClusterObject; namespaced: boolean }) {
@@ -223,6 +224,8 @@ export function ResourceDetail({
   const hasRelated = (obj.metadata.ownerReferences?.length ?? 0) > 0 || relatedOf(obj).length > 0
   // A pod's own logs, or those of the pods it stands for (a workload, a Service, a resource that runs pods).
   const hasLogs = obj.kind === "Pod" || podSets.applies
+  // The pods behind the Logs tab, also for a shell in one of them.
+  const podsOf: PodSets = obj.kind === "Pod" ? { applies: true, loading: false, error: undefined, groups: [{ key: obj.metadata.uid ?? obj.metadata.name, kind: "Pod", name: obj.metadata.name, pods: [obj] }] } : podSets
   // A tab kept from another object may not exist on this one (Logs, Preview, Related).
   const tabIds = [...extra.map((t) => t.id), "overview", "yaml", "events", ...(hasLogs ? ["logs"] : []), ...(hasRelated ? ["related"] : [])]
   const wanted = tab ?? ownTab
@@ -270,6 +273,7 @@ export function ResourceDetail({
               <Link to={paths.page(obj.metadata.name)}>View page</Link>
             </Button>
           )}
+          {hasLogs && <TerminalButton sets={podsOf} />}
           <ResourceActions
             variant="buttons"
             // Without a form, editing is the YAML tab; a button opening the same YAML would repeat it.

@@ -10,6 +10,7 @@ import { can, effectiveAccess, glob, type EffectiveAccess } from "@/lib/access"
 import { isBuiltIn, matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { validateProfile } from "@/lib/profile"
 import { validateTheme } from "@/lib/theme"
+import { fakeExec } from "./exec"
 import { fakeLogs } from "./logs"
 import {
   isPodReady,
@@ -1449,6 +1450,20 @@ export const fakeServer = {
       const { t, obj } = findObject(ref)
       authorize(access(), "get", ref.cluster, t, ref.namespace)
       return fakeLogs(obj, container)
+    }),
+
+  exec: (ref: ObjectRef, container: string, command: string[]) =>
+    respond(() => {
+      const { t, obj } = findObject(ref)
+      // Kubernetes checks exec as `create` on the subresource: reading a pod never grants a shell in it.
+      authorize(access(), "create", ref.cluster, { ...t, resource: "pods/exec" }, ref.namespace)
+      void command
+      const running = obj.status?.containerStatuses?.find((c: { name: string }) => c.name === container)?.state?.running
+      if (!obj.spec.containers.some((c: { name: string }) => c.name === container)) {
+        throw new ApiError(400, "BadRequest", `container ${container} is not valid for pod ${ref.name}`)
+      }
+      if (!running) throw new ApiError(400, "BadRequest", `unable to upgrade connection: container not found ("${container}")`)
+      return fakeExec(obj, container)
     }),
 }
 

@@ -58,6 +58,8 @@ export interface WorkloadSeed {
   track?: string
   /** More pod labels, e.g. those a controller stamps on what it runs. */
   labels?: Record<string, string>
+  /** Containers beside the app's, after it; the app stays the default for exec and logs. */
+  sidecars?: { name: string; image: string }[]
 }
 
 export function workloadLabels(ns: string, w: { name: string; component?: string; app?: string; track?: string; labels?: Record<string, string> }, team?: string): Record<string, string> {
@@ -73,12 +75,17 @@ export function workloadLabels(ns: string, w: { name: string; component?: string
 }
 
 export function podTemplate(ns: string, w: WorkloadSeed, team?: string) {
+  const app = w.app ?? w.name
   return {
-    metadata: { labels: workloadLabels(ns, w, team) },
+    metadata: {
+      labels: workloadLabels(ns, w, team),
+      // What `kubectl exec` and `kubectl logs` pick without `-c`.
+      ...(w.sidecars?.length ? { annotations: { "kubectl.kubernetes.io/default-container": app } } : {}),
+    },
     spec: {
       containers: [
         {
-          name: w.app ?? w.name,
+          name: app,
           image: w.image,
           ...(w.port ? { ports: [{ name: "http", containerPort: w.port, protocol: "TCP" }] } : {}),
           // Whatever listens on a port is probed on it; workers that don't have no probes.
@@ -93,6 +100,7 @@ export function podTemplate(ns: string, w: WorkloadSeed, team?: string) {
             limits: { memory: w.memory ?? "256Mi" },
           },
         },
+        ...(w.sidecars ?? []).map((c) => ({ ...c, resources: { requests: { cpu: "50m", memory: "64Mi" }, limits: { memory: "128Mi" } } })),
       ],
     },
   }
@@ -152,7 +160,7 @@ export function makeReplicaSet(ctx: BuildCtx, deploy: K8sObject, hash: string, r
 export function makePod(
   ctx: BuildCtx,
   owner: K8sObject,
-  template: { metadata: { labels: Record<string, string> }; spec: { containers: { name: string; image: string }[] } },
+  template: { metadata: { labels: Record<string, string>; annotations?: Record<string, string> }; spec: { containers: { name: string; image: string }[] } },
   name: string,
   state: PodState,
   ageMs: number,
@@ -162,6 +170,7 @@ export function makePod(
     kind: "Pod",
     metadata: meta(ctx, name, owner.metadata.namespace, ageMs, {
       labels: { ...template.metadata.labels },
+      ...(template.metadata.annotations ? { annotations: { ...template.metadata.annotations } } : {}),
       ownerReferences: [ownerRef(owner)],
     }),
     spec: {
@@ -224,14 +233,19 @@ export function setPodState(r: Rng, pod: K8sObject, state: PodState) {
         phase: "Running",
         podIP: ip,
         conditions: [cond("Initialized", "True"), cond("Ready", "False", { reason: "ContainersNotReady" }), cond("PodScheduled", "True")],
-        containerStatuses: containers.map((c) => ({
+        // The app crashes; its sidecars keep running.
+        containerStatuses: containers.map((c, i) =>
+          i > 0
+            ? { name: c.name, image: c.image, ready: true, started: true, restartCount: 0, state: { running: { startedAt: started } } }
+            : {
           name: c.name,
           image: c.image,
           ready: false,
           restartCount: r.int(12, 48),
           state: { waiting: { reason: "CrashLoopBackOff", message: `back-off 5m0s restarting failed container=${c.name} pod=${pod.metadata.name}` } },
           lastState: { terminated: { exitCode: 1, reason: "Error", finishedAt: ago(r.int(1, 4) * MIN) } },
-        })),
+              },
+        ),
       }
       return
     case "ImagePullBackOff":

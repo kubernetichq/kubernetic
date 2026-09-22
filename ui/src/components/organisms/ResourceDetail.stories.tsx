@@ -1,9 +1,22 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { ResourceDetail } from "./ResourceDetail"
+import { TerminalDock } from "./TerminalDock"
 
 const meta = { title: "Organisms/ResourceDetail", component: ResourceDetail } satisfies Meta<typeof ResourceDetail>
 export default meta
 type Story = StoryObj<typeof meta>
+
+/** Shells opened in (or moved to) the panel show under the story, as under every screen. */
+const withTerminalDock: NonNullable<Story["decorators"]> = [
+  (Story) => (
+    <div className="flex min-h-[calc(100svh-2rem)] flex-col">
+      <div className="flex-1">
+        <Story />
+      </div>
+      <TerminalDock />
+    </div>
+  ),
+]
 
 export const StatefulSetWithPendingVolume: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "apps", version: "v1", resource: "statefulsets", namespace: "search", name: "elasticsearch" } } }
 export const PodWithLogs: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "pods", namespace: "payments", name: "payments-db-1" } } }
@@ -90,3 +103,22 @@ export const ResourceViewCR: Story = { args: { objRef: { cluster: "mgmt-eu-west"
 export const NotFound: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "apps", version: "v1", resource: "deployments", namespace: "payments", name: "nope" } } }
 export const ReadOnlyForDeveloper: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "apps", version: "v1", resource: "deployments", namespace: "payments", name: "payments-api" } }, parameters: { persona: "sam" } }
 export const Loading: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "apps", version: "v1", resource: "deployments", namespace: "payments", name: "payments-api" } }, parameters: { fakeBackend: { latency: Infinity } } }
+/**
+ * Terminal opens a shell in the first running pod's default container, in the panel below;
+ * its menu picks another pod or container. Try `ls`, `env`, `cat /etc/resolv.conf`.
+ */
+export const DeploymentTerminal: Story = { decorators: withTerminalDock, args: { objRef: { cluster: "prod-eu-west-1", group: "apps", version: "v1", resource: "deployments", namespace: "payments", name: "payments-api" } } }
+/** Each pod runs the app and an envoy sidecar: the menu opens a submenu of containers per pod, the app marked default. */
+export const MultiContainerTerminal: Story = { decorators: withTerminalDock, args: { objRef: { cluster: "prod-eu-west-1", group: "apps", version: "v1", resource: "deployments", namespace: "payments", name: "payments-api" } } }
+/** One pod, two containers: the menu lists them directly. */
+export const PodMultiContainerTerminal: Story = { decorators: withTerminalDock, args: { objRef: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "pods", namespace: "payments", name: "payments-api-s975pndcd4-5c5gk" } } }
+/** The worker crash-loops but its envoy sidecar runs: the button attaches to envoy, the menu says why the worker can't be. */
+export const CrashingAppWithSidecarTerminal: Story = { decorators: withTerminalDock, args: { objRef: { cluster: "staging-eu-west-1", group: "apps", version: "v1", resource: "deployments", namespace: "payments", name: "payments-worker" } } }
+/** One container: a plain button, nothing to pick. */
+export const PodTerminal: Story = { decorators: withTerminalDock, args: { objRef: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "pods", namespace: "payments", name: "payments-db-1" } } }
+/** The Service's menu has a section per workload: the stable Deployment and its canary. */
+export const ServiceTerminal: Story = { decorators: withTerminalDock, args: { objRef: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "services", namespace: "storefront", name: "storefront-api" } } }
+/** A distroless controller: exec starts, finds no shell and exits 126, as it does on a real cluster. */
+export const TerminalWithoutShell: Story = { decorators: withTerminalDock, args: { objRef: { cluster: "prod-eu-west-1", group: "apps", version: "v1", resource: "deployments", namespace: "flux-system", name: "source-controller" } } }
+/** On-call reads pods but may not `create pods/exec`: Terminal is disabled and says why. */
+export const TerminalNotAllowed: Story = { parameters: { persona: "jordan" }, args: { objRef: { cluster: "prod-eu-west-1", group: "apps", version: "v1", resource: "deployments", namespace: "payments", name: "payments-api" } } }

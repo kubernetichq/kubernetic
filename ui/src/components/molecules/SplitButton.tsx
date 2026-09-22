@@ -9,13 +9,14 @@ import { cn } from "@/lib/utils"
  * One main action with its lesser siblings behind a chevron. `children` becomes
  * the main button (as its child, so a `<Link>` works), `tooltip` its tooltip (a
  * label, or `TooltipContent` props such as `{ children, shortcut }`), and `menu`
- * the `DropdownMenuItem`s.
+ * the `DropdownMenuItem`s; `menuClassName` styles their container, e.g. to scroll a long list.
  */
 export function SplitButton({
   children,
   tooltip,
   menu,
   menuLabel = "More actions",
+  menuClassName,
   variant = "outline",
   className,
 }: {
@@ -23,6 +24,7 @@ export function SplitButton({
   tooltip?: string | React.ComponentProps<typeof TooltipContent>
   menu: ReactNode
   menuLabel?: string
+  menuClassName?: string
   variant?: React.ComponentProps<typeof Button>["variant"]
   className?: string
 }) {
@@ -47,7 +49,7 @@ export function SplitButton({
             <ChevronDown />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuContent align="end" className={cn("min-w-48", menuClassName)}>
           {menu}
         </DropdownMenuContent>
       </DropdownMenu>
