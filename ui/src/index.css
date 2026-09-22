@@ -133,6 +133,12 @@
   html {
     @apply font-sans bg-background;
     }
+  /* A tooltip is a label, not a surface. The wrapper Radix positions it with is out
+     of our reach and would catch the pointer while the tooltip fades out, covering
+     the control next door (the sidebar toggle's over Back). */
+  [data-radix-popper-content-wrapper]:has(> [data-slot="tooltip-content"]) {
+    pointer-events: none;
+    }
 }
 /* Data-viz and status tokens (validated reference palette; dark steps selected, not flipped). */
 :root {
