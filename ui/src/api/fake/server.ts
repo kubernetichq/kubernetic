@@ -5,7 +5,7 @@
 
 import { parseAllDocuments } from "yaml"
 import { HUB_CLUSTER, IDP_GROUP, type AccessPolicy } from "../idp"
-import { ApiError, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type ObjectRef, type ResourceType, type User } from "../types"
+import { ApiError, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type ObjectRef, type ResourceType, type User, type WatchHandlers, type WatchTarget } from "../types"
 import { can, effectiveAccess, glob, type EffectiveAccess } from "@/lib/access"
 import { isBuiltIn, matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { validateProfile } from "@/lib/profile"
@@ -97,6 +97,9 @@ interface Db {
   unreachable: Set<string>
   scheduled: { at: number; run: () => void }[]
   r: Rng
+  /** What lists returned, by the resourceVersion that names it: where watches start. */
+  snapshots: Map<string, Map<string, string>>
+  snapshotSeq: number
 }
 
 let db: Db | undefined
@@ -105,7 +108,7 @@ const keyOf = (group: string, resource: string, ns: string | undefined, name: st
 
 function seed(): Db {
   const generated = generateFleet()
-  const d: Db = { stores: new Map(), unreachable: new Set(), scheduled: [], r: rng("server") }
+  const d: Db = { stores: new Map(), unreachable: new Set(), scheduled: [], r: rng("server"), snapshots: new Map(), snapshotSeq: 0 }
   db = d
   for (const c of FLEET) {
     d.stores.set(c.name, new Map())
@@ -1279,6 +1282,109 @@ function findObject(ref: ObjectRef): { t: ResourceType; obj: K8sObject } {
   return { t, obj }
 }
 
+/** What the user may `verb` of `q` in one cluster; throws as the API server would. */
+function listCluster(a: EffectiveAccess, verb: "list" | "watch", cluster: string, q: ListQuery & { name?: string }): ClusterObject[] {
+  const s = store(cluster)
+  const t = typeOf(cluster, q.group, q.resource)
+  authorize(a, verb, cluster, t, t.namespaced ? q.namespace || undefined : undefined)
+  const items: ClusterObject[] = []
+  for (const obj of s.values()) {
+    const { group } = parseApiVersion(obj.apiVersion)
+    if (group !== t.group || obj.kind !== t.kind) continue
+    if (q.namespace && t.namespaced && obj.metadata.namespace !== q.namespace) continue
+    if (q.name && obj.metadata.name !== q.name) continue
+    if (!matchesLabelSelector(obj.metadata.labels, q.labelSelector)) continue
+    if (!can(a, "get", { cluster, group: t.group, resource: t.resource, namespace: obj.metadata.namespace, namespaced: t.namespaced })) continue
+    items.push(tagged(cluster, obj))
+  }
+  return items
+}
+
+// ------------------------------------------------------------------ watch
+//
+// The fake keeps no history of changes. Instead a list's resourceVersion names
+// a snapshot of what it returned, and a watch diffs what it would list now
+// against it every WATCH_PERIOD_MS, sending the difference as events. Old
+// snapshots are forgotten, and a watch from one of them fails with 410, as a
+// real watch does from a version etcd has compacted away.
+
+const WATCH_PERIOD_MS = 1_000
+const MAX_SNAPSHOTS = 2_000
+
+type Snapshot = Map<string, string>
+
+const snapshotKey = (o: K8sObject) => `${o.metadata.namespace ?? ""}/${o.metadata.name}`
+
+/** Remembers `items` as they are now, returning the resourceVersion that names them. */
+function snapshot(items: ClusterObject[] | Snapshot): string {
+  const d = getDb()
+  const snap = items instanceof Map ? items : new Map(items.map((o) => [snapshotKey(o), JSON.stringify(o)]))
+  const rv = `fake-${++d.snapshotSeq}`
+  d.snapshots.set(rv, snap)
+  if (d.snapshots.size > MAX_SNAPSHOTS) d.snapshots.delete(d.snapshots.keys().next().value!)
+  return rv
+}
+
+function watchFake(target: WatchTarget, h: WatchHandlers): () => void {
+  const d = getDb()
+  const baselines = new Map<string, Snapshot>()
+  let expired: string | undefined
+  for (const [cluster, rv] of Object.entries(target.resourceVersions)) {
+    const snap = d.snapshots.get(rv)
+    if (snap) baselines.set(cluster, new Map(snap))
+    // An object's own resourceVersion: start from "unknown", so the first round sends its state as it is now.
+    else if (target.name) baselines.set(cluster, new Map([[`${target.namespace ?? ""}/${target.name}`, ""]]))
+    else expired = cluster
+  }
+
+  let stopped = false
+  const stop = () => {
+    stopped = true
+    clearInterval(timer)
+  }
+  const fail = (err: ApiError) => {
+    if (stopped) return
+    stop()
+    h.onError(err)
+  }
+  const round = () => {
+    if (stopped || config.latency === Infinity) return
+    if (expired || getDb() !== d) return fail(new ApiError(410, "Expired", `too old resource version${expired ? ` in cluster ${expired}` : ""}`))
+    if (config.fail) return fail(new ApiError(config.fail.status, "InternalError", config.fail.message))
+    tick()
+    const a = access()
+    for (const [cluster, base] of baselines) {
+      let items: ClusterObject[]
+      try {
+        items = listCluster(a, "watch", cluster, target)
+      } catch (err) {
+        return fail(err as ApiError)
+      }
+      const now: Snapshot = new Map(items.map((o) => [snapshotKey(o), JSON.stringify(o)]))
+      let changed = false
+      for (const [k, json] of now) {
+        if (base.get(k) === json) continue
+        changed = true
+        h.onEvent({ type: base.has(k) ? "MODIFIED" : "ADDED", cluster, object: JSON.parse(json) })
+      }
+      for (const [k, json] of base) {
+        if (now.has(k)) continue
+        changed = true
+        const [namespace, name] = k.split("/")
+        const t = typeOf(cluster, target.group, target.resource)
+        const last = json ? JSON.parse(json) : { apiVersion: t.group ? `${t.group}/${t.version}` : t.version, kind: t.kind, metadata: { name, namespace: namespace || undefined }, $cluster: cluster }
+        h.onEvent({ type: "DELETED", cluster, object: last })
+      }
+      baselines.set(cluster, now)
+      if (changed) h.onEvent({ type: "BOOKMARK", cluster, resourceVersion: snapshot(now) })
+      if (stopped) return
+    }
+  }
+  const timer = setInterval(round, WATCH_PERIOD_MS)
+  setTimeout(round, config.latency === Infinity ? 0 : config.latency)
+  return stop
+}
+
 // ------------------------------------------------------------------ API
 
 export const fakeServer = {
@@ -1300,19 +1406,12 @@ export const fakeServer = {
       const clusters = fanOut ? registeredClusters().filter((c) => glob(q.cluster, c)) : [q.cluster]
       const items: ClusterObject[] = []
       const errors: ClusterError[] = []
+      const resourceVersions: Record<string, string> = {}
       for (const cluster of clusters) {
         try {
-          const s = store(cluster)
-          const t = typeOf(cluster, q.group, q.resource)
-          authorize(a, "list", cluster, t, t.namespaced ? q.namespace || undefined : undefined)
-          for (const obj of s.values()) {
-            const { group } = parseApiVersion(obj.apiVersion)
-            if (group !== t.group || obj.kind !== t.kind) continue
-            if (q.namespace && t.namespaced && obj.metadata.namespace !== q.namespace) continue
-            if (!matchesLabelSelector(obj.metadata.labels, q.labelSelector)) continue
-            if (!can(a, "get", { cluster, group: t.group, resource: t.resource, namespace: obj.metadata.namespace, namespaced: t.namespaced })) continue
-            items.push(tagged(cluster, obj))
-          }
+          const got = listCluster(a, "list", cluster, q)
+          items.push(...got)
+          resourceVersions[cluster] = snapshot(got)
         } catch (err) {
           if (!fanOut) throw err
           const e = err as ApiError
@@ -1322,8 +1421,10 @@ export const fakeServer = {
         }
       }
       items.sort((x, y) => (x.metadata.namespace ?? "").localeCompare(y.metadata.namespace ?? "") || x.metadata.name.localeCompare(y.metadata.name))
-      return { items, errors }
+      return { items, errors, resourceVersions }
     }),
+
+  watch: (target: WatchTarget, h: WatchHandlers): (() => void) => watchFake(target, h),
 
   get: (ref: ObjectRef) =>
     respond(() => {

@@ -48,7 +48,7 @@ func (c *ClusterStatusController) Reconcile(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	objs, err := hub.List(ctx, idpList(c.clusters.Hub(), "clusters"))
+	list, err := hub.List(ctx, idpList(c.clusters.Hub(), "clusters"))
 	if domain.StatusOf(err) == 404 {
 		return nil
 	}
@@ -56,7 +56,7 @@ func (c *ClusterStatusController) Reconcile(ctx context.Context) error {
 		return err
 	}
 	var wg sync.WaitGroup
-	for _, obj := range objs {
+	for _, obj := range list.Items {
 		wg.Go(func() {
 			probe, probeErr := c.probe(ctx, obj.Name())
 			prev, _ := obj["status"].(map[string]any)

@@ -1,13 +1,40 @@
-import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { useMutation, useQueries, useQuery, useQueryClient, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query"
 import { can, type AccessTarget } from "@/lib/access"
 import { parseApiVersion } from "@/lib/k8s"
 import { api } from "./client"
 import { IDP_GROUP, type Verb } from "./idp"
 import { DEPENDENT_TYPES, queryKeys } from "./queryKeys"
-import type { K8sObject, ListQuery, ObjectRef } from "./types"
+import type { ClusterObject, K8sObject, ListQuery, ListResult, ObjectRef } from "./types"
+import { isWatched, watchFailed, type WatchSpec } from "./watch"
 
-/** Lists poll to stand in for watches until the backend streams changes. */
-export const WATCH_INTERVAL = 5_000
+/**
+ * How often what can't be watched is fetched again: logs, a list whose watch
+ * failed (say, the user may list but not watch), a fan-out missing clusters.
+ */
+export const POLL_INTERVAL = 5_000
+
+/**
+ * Lists and objects are watched while on screen (see `./watch`): their
+ * cached data is current, so it never goes stale and is never polled, and
+ * coming back to a page reuses it rather than listing again. They fall back
+ * to polling when their watch fails.
+ */
+function watched<T>(spec: WatchSpec | null) {
+  return {
+    meta: spec ? { watch: spec } : undefined,
+    staleTime: (q: Query<T, Error, T, QueryKey>) => (watchFailed(q) ? 0 : Infinity),
+    refetchInterval: (q: Query<T, Error, T, QueryKey>) => (watchFailed(q) || !!(q.state.data as Partial<ListResult> | undefined)?.errors?.length ? POLL_INTERVAL : false),
+  }
+}
+
+/** The object as a list already in the cache has it, to show without a GET of its own. */
+function fromCachedLists(qc: QueryClient, ref: ObjectRef): { data: ClusterObject; updatedAt: number } | undefined {
+  for (const q of qc.getQueryCache().findAll({ queryKey: queryKeys.type(ref.group, ref.resource) })) {
+    const items = (q.state.data as Partial<ListResult> | undefined)?.items
+    const obj = items?.find((o) => o.$cluster === ref.cluster && o.metadata.name === ref.name && (o.metadata.namespace ?? "") === (ref.namespace ?? ""))
+    if (obj) return { data: obj, updatedAt: q.state.dataUpdatedAt }
+  }
+}
 
 export function useWhoami() {
   return useQuery({ queryKey: queryKeys.whoami(), queryFn: api.whoami, staleTime: 60_000 })
@@ -23,38 +50,46 @@ export function useCan(verb: Verb, target: AccessTarget | undefined): boolean {
   return !!target && can(access, verb, target)
 }
 
+/** A cluster's types change only when a CRD comes or goes. */
+export const DISCOVERY_STALE_MS = 5 * 60_000
+
 export function useDiscovery(cluster: string | undefined) {
   return useQuery({
     queryKey: queryKeys.discovery(cluster ?? ""),
     queryFn: () => api.discovery(cluster!),
     enabled: !!cluster && !cluster.includes("*"),
-    staleTime: 5 * 60_000,
+    staleTime: DISCOVERY_STALE_MS,
   })
 }
 
-/** Lists objects; `cluster` may be a glob. Pass `null` to wait for inputs. */
-export function useResourceList(q: ListQuery | null, opts: { watch?: boolean } = {}) {
+/** Lists objects, and watches them while on screen; `cluster` may be a glob. Pass `null` to wait for inputs. */
+export function useResourceList(q: ListQuery | null) {
   return useQuery({
     queryKey: q ? queryKeys.list(q) : ["k8s", "disabled"],
     queryFn: () => api.list(q!),
     enabled: !!q,
-    refetchInterval: opts.watch === false ? false : WATCH_INTERVAL,
+    ...watched<ListResult>(q && { list: q }),
   })
 }
 
-/** Several lists at once, each cached as `useResourceList` would cache it. */
+/** Several lists at once, each cached and watched as `useResourceList` would. */
 export function useResourceLists(qs: ListQuery[]) {
   return useQueries({
-    queries: qs.map((q) => ({ queryKey: queryKeys.list(q), queryFn: () => api.list(q), refetchInterval: WATCH_INTERVAL })),
+    queries: qs.map((q) => ({ queryKey: queryKeys.list(q), queryFn: () => api.list(q), ...watched<ListResult>({ list: q }) })),
   })
 }
 
+/** One object, watched while on screen. Starts from a list in the cache that holds it, if any. */
 export function useResource(ref: ObjectRef | null) {
+  const qc = useQueryClient()
+  const cached = ref ? fromCachedLists(qc, ref) : undefined
   return useQuery({
     queryKey: ref ? queryKeys.object(ref) : ["k8s", "disabled"],
     queryFn: () => api.get(ref!),
     enabled: !!ref,
-    refetchInterval: WATCH_INTERVAL,
+    initialData: cached?.data,
+    initialDataUpdatedAt: cached?.updatedAt,
+    ...watched<ClusterObject>(ref && { object: ref }),
     retry: (count, err) => (err as { status?: number }).status !== 404 && (err as { status?: number }).status !== 403 && count < 2,
   })
 }
@@ -64,7 +99,7 @@ export function useLogs(ref: ObjectRef | null, container: string | undefined) {
     queryKey: ref && container ? queryKeys.logs(ref, container) : ["logs", "disabled"],
     queryFn: () => api.logs(ref!, container!),
     enabled: !!ref && !!container,
-    refetchInterval: WATCH_INTERVAL,
+    refetchInterval: POLL_INTERVAL,
   })
 }
 
@@ -75,7 +110,7 @@ export function usePodsLogs(refs: ObjectRef[], container: string | undefined) {
       queryKey: queryKeys.logs(ref, container ?? ""),
       queryFn: () => api.logs(ref, container!),
       enabled: !!container,
-      refetchInterval: WATCH_INTERVAL,
+      refetchInterval: POLL_INTERVAL,
     })),
   })
 }
@@ -83,10 +118,13 @@ export function usePodsLogs(refs: ObjectRef[], container: string | undefined) {
 /** Controllers settle a few seconds after a write; refresh again then, even if polling is paused. */
 const SETTLE_MS = 3_500
 
+/** Writes refresh what they affect, except what a watch already keeps current. */
+const unwatched = (q: Query) => !isWatched(q)
+
 function invalidateType(qc: QueryClient, group: string, resource: string) {
   const run = () => {
-    qc.invalidateQueries({ queryKey: queryKeys.type(group, resource) })
-    for (const [g, r] of DEPENDENT_TYPES[resource] ?? []) qc.invalidateQueries({ queryKey: queryKeys.type(g, r) })
+    qc.invalidateQueries({ queryKey: queryKeys.type(group, resource), predicate: unwatched })
+    for (const [g, r] of DEPENDENT_TYPES[resource] ?? []) qc.invalidateQueries({ queryKey: queryKeys.type(g, r), predicate: unwatched })
   }
   run()
   setTimeout(run, SETTLE_MS)
@@ -95,8 +133,8 @@ function invalidateType(qc: QueryClient, group: string, resource: string) {
 
 /** Creates and updates can touch any type (forms render several kinds), so they refresh everything. */
 function invalidateAll(qc: QueryClient, objs: K8sObject[]) {
-  qc.invalidateQueries({ queryKey: queryKeys.all })
-  setTimeout(() => qc.invalidateQueries({ queryKey: queryKeys.all }), SETTLE_MS)
+  qc.invalidateQueries({ queryKey: queryKeys.all, predicate: unwatched })
+  setTimeout(() => qc.invalidateQueries({ queryKey: queryKeys.all, predicate: unwatched }), SETTLE_MS)
   if (objs.some((o) => parseApiVersion(o.apiVersion).group === IDP_GROUP)) qc.invalidateQueries({ queryKey: queryKeys.whoami() })
 }
 

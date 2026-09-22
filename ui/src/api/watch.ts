@@ -1,0 +1,248 @@
+// Keeps the query cache in step with the clusters by watching, instead of
+// listing again on an interval.
+//
+// A list or object query carries what to watch in `meta.watch` (the hooks set
+// it). While some component observes it, a watch runs from the
+// resourceVersions its data came with, and each change is patched into the
+// cached data; when the last observer goes (the page is left), the watch
+// stops, and the data stays cached with how far it had come. Coming back
+// shows the cached data at once and resumes the watch from there, replaying
+// what changed meanwhile, without listing again. Only when the cluster no
+// longer has that history (410), or the watch fails, is the list fetched again.
+
+import type { Query, QueryClient } from "@tanstack/react-query"
+import { api } from "./client"
+import { queryKeys } from "./queryKeys"
+import type { ApiError, ClusterObject, ListQuery, ListResult, ObjectRef, WatchEvent, WatchTarget } from "./types"
+import { IDP_GROUP } from "./idp"
+
+/** What a query watches, as its `meta.watch`. */
+export type WatchSpec = { list: ListQuery } | { object: ObjectRef }
+
+/** A watch stops this long after its last observer goes, so a re-render or a quick back-and-forth keeps it. */
+const LINGER_MS = 2_000
+/** Events are patched into the cache in batches, so a burst renders once. */
+const FLUSH_MS = 100
+/** After a watch fails, the query polls; watching is tried again after this long. */
+const RETRY_MS = { unavailable: 10_000, forbidden: 5 * 60_000 }
+
+interface Entry {
+  stop?: () => void
+  /** The clusters being watched, to notice a fan-out list that gained or lost one. */
+  clusters: string
+  /** Set while the query polls because watching failed; watching is retried after `retryAt`. */
+  failed?: { retryAt: number }
+  linger?: ReturnType<typeof setTimeout>
+  pending: WatchEvent[]
+  flush?: ReturnType<typeof setTimeout>
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyQuery = Query<any, any, any, any>
+
+// Per Query object, so separate QueryClients (one per story) never share state.
+const entries = new WeakMap<AnyQuery, Entry>()
+
+const specOf = (q: Query) => q.meta?.watch as WatchSpec | undefined
+
+/**
+ * Whether a watchable query falls back to polling: its watch failed, or it
+ * can't run one. Its data is then only as fresh as its last fetch.
+ */
+export function watchFailed(q: AnyQuery): boolean {
+  return !!entries.get(q)?.failed
+}
+
+/** Whether a watch keeps this query's data current, so a mutation needn't refetch it. */
+export function isWatched(q: AnyQuery): boolean {
+  return !!entries.get(q)?.stop
+}
+
+function targetOf(spec: WatchSpec, data: unknown): WatchTarget | undefined {
+  if ("list" in spec) {
+    const rvs = (data as ListResult | undefined)?.resourceVersions
+    return rvs && Object.keys(rvs).length ? { ...spec.list, resourceVersions: rvs } : undefined
+  }
+  const rv = (data as ClusterObject | undefined)?.metadata?.resourceVersion
+  const { name, ...type } = spec.object
+  return rv ? { ...type, name, resourceVersions: { [spec.object.cluster]: rv } } : undefined
+}
+
+const sameObject = (a: ClusterObject, b: ClusterObject) =>
+  a.$cluster === b.$cluster && a.metadata.name === b.metadata.name && (a.metadata.namespace ?? "") === (b.metadata.namespace ?? "")
+
+// The order the backend lists in.
+const byLocation = (a: ClusterObject, b: ClusterObject) =>
+  (a.metadata.namespace ?? "").localeCompare(b.metadata.namespace ?? "") || a.metadata.name.localeCompare(b.metadata.name) || a.$cluster.localeCompare(b.$cluster)
+
+function applyToList(data: ListResult, events: WatchEvent[]): ListResult {
+  let items = data.items
+  const resourceVersions = { ...data.resourceVersions }
+  for (const e of events) {
+    if (e.resourceVersion) resourceVersions[e.cluster] = e.resourceVersion
+    if (e.type === "BOOKMARK" || !e.object) continue
+    const obj = e.object
+    items = items.filter((o) => !sameObject(o, obj))
+    if (e.type !== "DELETED") items.push(obj)
+  }
+  if (items !== data.items) items.sort(byLocation)
+  return { ...data, items, resourceVersions }
+}
+
+/**
+ * Starts keeping the cache of `qc` current with watches. Returns a function
+ * that stops every watch it started.
+ */
+export function connectWatches(qc: QueryClient): () => void {
+  const cache = qc.getQueryCache()
+  const live = new Set<Query>()
+
+  const stop = (q: Query) => {
+    const e = entries.get(q)
+    if (!e) return
+    clearTimeout(e.linger)
+    clearTimeout(e.flush)
+    e.linger = e.flush = undefined
+    e.stop?.()
+    e.stop = undefined
+    e.pending = []
+    live.delete(q)
+  }
+
+  const flush = (q: Query) => {
+    const e = entries.get(q)
+    const spec = specOf(q)
+    if (!e || !spec) return
+    e.flush = undefined
+    const events = e.pending.splice(0)
+    if (!events.length) return
+    if ("list" in spec) {
+      qc.setQueryData<ListResult>(q.queryKey, (d) => d && applyToList(d, events))
+      // Objects open elsewhere see the change too, without a GET of their own.
+      for (const ev of events) {
+        const o = ev.object
+        if (!o || ev.type === "BOOKMARK") continue
+        const key = queryKeys.object({ ...spec.list, cluster: o.$cluster, namespace: o.metadata.namespace, name: o.metadata.name })
+        if (ev.type === "DELETED") qc.invalidateQueries({ queryKey: key, exact: true })
+        else if (qc.getQueryData(key)) qc.setQueryData(key, o)
+      }
+      // A cluster joined or left the fleet: fan-out lists list again, to watch it too.
+      if (spec.list.group === IDP_GROUP && spec.list.resource === "clusters" && events.some((ev) => ev.type === "ADDED" || ev.type === "DELETED")) {
+        qc.invalidateQueries({ queryKey: queryKeys.all, predicate: (x) => x.queryKey[3] === "list" && String(x.queryKey[4]).includes("*") })
+      }
+      return
+    }
+    const last = events.filter((ev) => ev.type !== "BOOKMARK").pop()
+    if (last?.type === "DELETED") {
+      // Fetching it again answers 404, as it should.
+      stop(q)
+      qc.invalidateQueries({ queryKey: q.queryKey, exact: true })
+    } else if (last?.object) {
+      qc.setQueryData(q.queryKey, last.object)
+    }
+  }
+
+  const fail = (q: Query, err: ApiError) => {
+    const e = entries.get(q)
+    if (!e) return
+    flush(q)
+    stop(q)
+    if (err.status !== 410) {
+      // Poll until watching works again.
+      const wait = err.status === 403 || err.status === 405 ? RETRY_MS.forbidden : RETRY_MS.unavailable
+      e.failed = { retryAt: Date.now() + wait }
+    }
+    // 410: the history is gone, list again and watch from there. Otherwise list
+    // again now, and the poll it falls back to starts with that fetch.
+    qc.invalidateQueries({ queryKey: q.queryKey, exact: true })
+  }
+
+  const start = (q: Query) => {
+    const spec = specOf(q)
+    const target = spec && targetOf(spec, q.state.data)
+    let e = entries.get(q)
+    if (!e) entries.set(q, (e = { clusters: "", pending: [] }))
+    if (!target) {
+      // Nothing answered (every cluster of a fan-out failed): poll.
+      e.failed = { retryAt: Date.now() + RETRY_MS.unavailable }
+      return
+    }
+    const entry = e
+    entry.clusters = Object.keys(target.resourceVersions).sort().join(",")
+    live.add(q)
+    entry.stop = api.watch(target, {
+      onEvent: (ev) => {
+        // A watch that stopped may still have events in flight.
+        if (!entry.stop) return
+        entry.pending.push(ev)
+        entry.flush ??= setTimeout(() => flush(q), FLUSH_MS)
+      },
+      onError: (err) => {
+        if (!entry.stop) return
+        entry.stop = undefined
+        fail(q, err)
+      },
+    })
+    // Started again after failing: polling stops with the next result.
+    entry.failed = undefined
+  }
+
+  /** Watch while observed and there is data to start from; stop a little after the last observer goes. */
+  const sync = (q: Query) => {
+    if (!specOf(q)) return
+    const e = entries.get(q)
+    if (q.getObserversCount() === 0) {
+      if (e?.stop && !e.linger) {
+        e.linger = setTimeout(() => {
+          e.linger = undefined
+          if (q.getObserversCount() === 0) stop(q)
+        }, LINGER_MS)
+      }
+      return
+    }
+    if (e?.linger) {
+      clearTimeout(e.linger)
+      e.linger = undefined
+    }
+    if (e?.stop || !q.state.data) return
+    if (e?.failed && Date.now() < e.failed.retryAt) return
+    start(q)
+  }
+
+  /** Fresh data from a fetch: start watching from it, or again to take in clusters it gained or lost. */
+  const fetched = (q: Query) => {
+    const e = entries.get(q)
+    const spec = specOf(q)
+    if (e?.stop && spec) {
+      const target = targetOf(spec, q.state.data)
+      const clusters = target ? Object.keys(target.resourceVersions).sort().join(",") : ""
+      if (clusters === e.clusters) return
+      stop(q)
+    }
+    sync(q)
+  }
+
+  const unsubscribe = cache.subscribe((ev) => {
+    switch (ev.type) {
+      case "observerAdded":
+      case "observerRemoved":
+        sync(ev.query)
+        break
+      case "updated":
+        // `manual` is our own setQueryData: nothing to do.
+        if (ev.action.type === "success" && !ev.action.manual) fetched(ev.query)
+        break
+      case "removed":
+        stop(ev.query)
+        entries.delete(ev.query)
+        break
+    }
+  })
+  // Queries already observed when this connects.
+  for (const q of cache.getAll()) sync(q)
+
+  return () => {
+    unsubscribe()
+    for (const q of [...live]) stop(q)
+  }
+}

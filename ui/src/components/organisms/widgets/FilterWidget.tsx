@@ -15,7 +15,7 @@ export function FilterWidget({ widget }: { widget: FilterWidgetSpec }) {
   const set = (v: string) => setWidget(widget.id, { value: v })
   const { clusters, isPending: clustersLoading } = useClusters()
   const { value: nsCluster, missing } = useBound(widget.cluster ?? "*")
-  const namespaces = useResourceList(widget.control === "namespace" && !missing.length ? { cluster: String(nsCluster || "*"), group: "", version: "v1", resource: "namespaces" } : null, { watch: false })
+  const namespaces = useResourceList(widget.control === "namespace" && !missing.length ? { cluster: String(nsCluster || "*"), group: "", version: "v1", resource: "namespaces" } : null)
 
   const options = useMemo<SelectOption[]>(() => {
     switch (widget.control) {

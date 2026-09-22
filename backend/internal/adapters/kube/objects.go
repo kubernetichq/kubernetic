@@ -9,13 +9,16 @@ import (
 
 	authnv1 "k8s.io/api/authentication/v1"
 	authzv1 "k8s.io/api/authorization/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	utiljson "k8s.io/apimachinery/pkg/util/json"
 	"k8s.io/apimachinery/pkg/util/wait"
+	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
 
@@ -54,9 +57,37 @@ func (c *Cluster) CanI(ctx context.Context, verb string, ref domain.ObjectRef, s
 	return r.Status.Allowed, nil
 }
 
+// discoveryTTL is how long an answer to Discovery is reused. Discovery walks
+// every API group of the cluster, and every browser tab opening a cluster asks.
+const discoveryTTL = 30 * time.Second
+
 // Discovery lists the types the cluster serves at their preferred version,
-// with printer columns from their CRDs when the caller may read those.
+// with printer columns from their CRDs when the caller may read those. The
+// answer is reused for discoveryTTL, or until a type the cache doesn't know
+// is asked for.
 func (c *Cluster) Discovery(ctx context.Context) ([]domain.ResourceType, error) {
+	c.discoveredMu.Lock()
+	defer c.discoveredMu.Unlock()
+	if c.discovered != nil && time.Since(c.discoveredAt) < discoveryTTL {
+		return c.discovered, nil
+	}
+	types, err := c.discover(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c.discovered, c.discoveredAt = types, time.Now()
+	return types, nil
+}
+
+// forgetDiscovery drops what discovery knows, after a type turned up or went away.
+func (c *Cluster) forgetDiscovery() {
+	c.discoveredMu.Lock()
+	c.discovered = nil
+	c.discoveredMu.Unlock()
+	c.mapper.Reset()
+}
+
+func (c *Cluster) discover(ctx context.Context) ([]domain.ResourceType, error) {
 	c.discovery.Invalidate()
 	c.mapper.Reset()
 	lists, err := c.discovery.ServerPreferredResources()
@@ -132,7 +163,7 @@ func (c *Cluster) mapping(gvr schema.GroupVersionResource) (*meta.RESTMapping, e
 	}
 	m, err := resolve()
 	if err != nil && meta.IsNoMatchError(err) {
-		c.mapper.Reset()
+		c.forgetDiscovery()
 		m, err = resolve()
 	}
 	if err != nil {
@@ -156,7 +187,7 @@ func (c *Cluster) mappingForKind(apiVersion, kind string) (*meta.RESTMapping, er
 	gk := schema.GroupKind{Group: gv.Group, Kind: kind}
 	m, err := c.mapper.RESTMapping(gk, gv.Version)
 	if err != nil && meta.IsNoMatchError(err) {
-		c.mapper.Reset()
+		c.forgetDiscovery()
 		m, err = c.mapper.RESTMapping(gk, gv.Version)
 	}
 	if err != nil {
@@ -208,25 +239,67 @@ func (c *Cluster) forObject(obj domain.Object) (dynamic.ResourceInterface, *unst
 	return c.resource(m, u.GetNamespace()), u, nil
 }
 
-func (c *Cluster) List(ctx context.Context, q domain.ListQuery) ([]domain.Object, error) {
+func (c *Cluster) List(ctx context.Context, q domain.ListQuery) (domain.ObjectList, error) {
 	m, err := c.mapping(gvrOf(q.TypeRef))
 	if err != nil {
-		return nil, err
+		return domain.ObjectList{}, err
 	}
 	list, err := c.resource(m, q.Namespace).List(ctx, metav1.ListOptions{LabelSelector: q.LabelSelector})
 	if err != nil {
-		return nil, c.toDomain(err)
+		return domain.ObjectList{}, c.toDomain(err)
 	}
 	out := make([]domain.Object, 0, len(list.Items))
 	for i := range list.Items {
-		item := &list.Items[i]
-		if item.GetKind() == "" {
-			item.SetAPIVersion(m.GroupVersionKind.GroupVersion().String())
-			item.SetKind(m.GroupVersionKind.Kind)
-		}
-		out = append(out, toObject(item))
+		out = append(out, toObject(withKind(&list.Items[i], m)))
 	}
-	return out, nil
+	return domain.ObjectList{Items: out, ResourceVersion: list.GetResourceVersion()}, nil
+}
+
+func (c *Cluster) Watch(ctx context.Context, q domain.ListQuery, name, resourceVersion string, fn func(domain.WatchEvent)) error {
+	m, err := c.mapping(gvrOf(q.TypeRef))
+	if err != nil {
+		return err
+	}
+	opts := metav1.ListOptions{LabelSelector: q.LabelSelector, ResourceVersion: resourceVersion, AllowWatchBookmarks: true}
+	if name != "" {
+		opts.FieldSelector = fields.OneTermEqualSelector("metadata.name", name).String()
+	}
+	w, err := c.resource(m, q.Namespace).Watch(ctx, opts)
+	if err != nil {
+		return c.toDomain(err)
+	}
+	defer w.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case ev, ok := <-w.ResultChan():
+			if !ok {
+				return nil
+			}
+			if ev.Type == watch.Error {
+				return c.toDomain(apierrors.FromObject(ev.Object))
+			}
+			u, ok := ev.Object.(*unstructured.Unstructured)
+			if !ok {
+				continue
+			}
+			if ev.Type == watch.Bookmark {
+				fn(domain.WatchEvent{Type: domain.Bookmark, ResourceVersion: u.GetResourceVersion()})
+				continue
+			}
+			fn(domain.WatchEvent{Type: string(ev.Type), Object: toObject(withKind(u, m))})
+		}
+	}
+}
+
+// withKind fills in the kind the API server leaves out of list items.
+func withKind(u *unstructured.Unstructured, m *meta.RESTMapping) *unstructured.Unstructured {
+	if u.GetKind() == "" {
+		u.SetAPIVersion(m.GroupVersionKind.GroupVersion().String())
+		u.SetKind(m.GroupVersionKind.Kind)
+	}
+	return u
 }
 
 func (c *Cluster) Get(ctx context.Context, ref domain.ObjectRef) (domain.Object, error) {
@@ -302,7 +375,7 @@ func (c *Cluster) WaitEstablished(ctx context.Context, name string) error {
 		}
 		return err
 	}
-	c.mapper.Reset()
+	c.forgetDiscovery()
 	return nil
 }
 

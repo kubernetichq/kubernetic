@@ -96,6 +96,38 @@ export interface ListResult<T extends K8sObject = K8sObject> {
   items: ClusterObject<T>[]
   /** Clusters that failed during a fan-out list. The list is partial when non-empty. */
   errors: ClusterError[]
+  /**
+   * The list's resourceVersion in each cluster that answered: where a watch
+   * starts to see every change after it. Opaque; never compare two.
+   */
+  resourceVersions: Record<string, string>
+}
+
+/**
+ * Watches what a list returned, from the resourceVersions it returned; `name`
+ * narrows it to one object. Only the clusters in `resourceVersions` are watched.
+ */
+export interface WatchTarget extends ListQuery {
+  name?: string
+  resourceVersions: Record<string, string>
+}
+
+export interface WatchEvent {
+  type: "ADDED" | "MODIFIED" | "DELETED" | "BOOKMARK"
+  cluster: string
+  /** How far the watch has come in `cluster`: where to resume from. */
+  resourceVersion?: string
+  /** The object after the change; for DELETED, its last state. None for a BOOKMARK. */
+  object?: ClusterObject
+}
+
+export interface WatchHandlers {
+  onEvent(e: WatchEvent): void
+  /**
+   * The watch is over. 410: the versions are too old, list again. 403: the
+   * user may list but not watch. 503: the connection to the backend dropped.
+   */
+  onError(err: ApiError): void
 }
 
 export class ApiError extends Error {

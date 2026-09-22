@@ -28,7 +28,7 @@ import { uniqueId, WIDGET_TEMPLATES } from "./widgetTemplates"
 type Mode = "design" | "preview" | "yaml"
 
 function PageSettings({ spec, onChange, name }: { spec: PageSpec; onChange: (s: PageSpec) => void; name: string }) {
-  const policies = useResourceList(IDP_TYPES.accessPolicies, { watch: false })
+  const policies = useResourceList(IDP_TYPES.accessPolicies)
   const visibleTo = (policies.data?.items as AccessPolicy[] | undefined)?.filter((p) => p.spec.ui?.pages?.some((g) => glob(g, name))) ?? []
   // Profiles lay out the sidebar: every section, in every Profile, that lists this page.
   const { profiles } = useProfiles()

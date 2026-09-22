@@ -93,8 +93,9 @@ type ClusterErrorModel struct {
 }
 
 type ListModel struct {
-	Items  []KubeObject        `json:"items"`
-	Errors []ClusterErrorModel `json:"errors" doc:"Clusters that failed during a fan-out. The list is partial when non-empty."`
+	Items            []KubeObject        `json:"items"`
+	Errors           []ClusterErrorModel `json:"errors" doc:"Clusters that failed during a fan-out. The list is partial when non-empty."`
+	ResourceVersions map[string]string   `json:"resourceVersions" doc:"The list's resourceVersion in each cluster that answered: where a watch starts."`
 }
 
 func toAccessModel(a domain.Access) AccessModel {
@@ -130,5 +131,9 @@ func toListModel(l domain.ListResult) ListModel {
 	for i, e := range l.Errors {
 		errs[i] = ClusterErrorModel(e)
 	}
-	return ListModel{Items: items, Errors: errs}
+	rvs := l.ResourceVersions
+	if rvs == nil {
+		rvs = map[string]string{}
+	}
+	return ListModel{Items: items, Errors: errs, ResourceVersions: rvs}
 }

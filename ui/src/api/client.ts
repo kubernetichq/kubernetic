@@ -4,7 +4,7 @@
 // in-memory fake (`./fake/server`). Nothing above this file knows which.
 
 import type { EffectiveAccess } from "@/lib/access"
-import type { ClusterObject, ExecSession, K8sObject, ListQuery, ListResult, ObjectRef, ResourceType, User } from "./types"
+import type { ClusterObject, ExecSession, K8sObject, ListQuery, ListResult, ObjectRef, ResourceType, User, WatchHandlers, WatchTarget } from "./types"
 
 export interface Backend {
   /** GET /api/whoami — the caller and their effective AccessPolicies. */
@@ -37,6 +37,12 @@ export interface Backend {
    * Resolves once the process is attached; 403 without `create` on `pods/exec`.
    */
   exec(ref: ObjectRef, container: string, command: string[]): Promise<ExecSession>
+  /**
+   * Streams changes to what a list returned, from its resourceVersions, over
+   * the backend's `/api/watch` WebSocket, as the user. Returns a function that
+   * stops it; after `onError`, it has stopped on its own.
+   */
+  watch(target: WatchTarget, handlers: WatchHandlers): () => void
 }
 
 let backend: Backend | undefined
@@ -63,4 +69,5 @@ export const api: Backend = {
   remove: (ref) => current().remove(ref),
   logs: (ref, container) => current().logs(ref, container),
   exec: (ref, container, command) => current().exec(ref, container, command),
+  watch: (target, handlers) => current().watch(target, handlers),
 }

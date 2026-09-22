@@ -39,13 +39,13 @@ func (s *Service) WhoAmI(ctx context.Context) (domain.Access, error) {
 	if err != nil {
 		return domain.Access{}, err
 	}
-	objs, err := hub.List(ctx, idpList(s.Hub(), "accesspolicies"))
+	list, err := hub.List(ctx, idpList(s.Hub(), "accesspolicies"))
 	// Before the CRDs are installed, or without the right to read them, nothing applies.
 	if err != nil && !skippable(err) {
 		return domain.Access{}, err
 	}
-	policies := make([]domain.AccessPolicy, 0, len(objs))
-	for _, o := range objs {
+	policies := make([]domain.AccessPolicy, 0, len(list.Items))
+	for _, o := range list.Items {
 		p, err := domain.ParseAccessPolicy(o)
 		if err != nil {
 			continue
@@ -68,12 +68,12 @@ func (s *Service) Discovery(ctx context.Context, cluster string) ([]domain.Resou
 // ones that failed alongside a partial result.
 func (s *Service) List(ctx context.Context, q domain.ListQuery) (domain.ListResult, error) {
 	if !strings.Contains(q.Cluster, "*") {
-		items, err := s.listOne(ctx, q)
+		l, err := s.listOne(ctx, q)
 		if err != nil {
 			return domain.ListResult{}, err
 		}
-		sortObjects(items)
-		return domain.ListResult{Items: items, Errors: []domain.ClusterError{}}, nil
+		sortObjects(l.Items)
+		return domain.ListResult{Items: l.Items, Errors: []domain.ClusterError{}, ResourceVersions: map[string]string{q.Cluster: l.ResourceVersion}}, nil
 	}
 	clusters, err := s.registered(ctx)
 	if err != nil {
@@ -82,7 +82,7 @@ func (s *Service) List(ctx context.Context, q domain.ListQuery) (domain.ListResu
 	var (
 		mu     sync.Mutex
 		wg     sync.WaitGroup
-		result = domain.ListResult{Items: []domain.Object{}, Errors: []domain.ClusterError{}}
+		result = domain.ListResult{Items: []domain.Object{}, Errors: []domain.ClusterError{}, ResourceVersions: map[string]string{}}
 	)
 	for _, cluster := range clusters {
 		if !domain.Glob(q.Cluster, cluster) {
@@ -93,12 +93,13 @@ func (s *Service) List(ctx context.Context, q domain.ListQuery) (domain.ListResu
 			defer cancel()
 			one := q
 			one.Cluster = cluster
-			items, err := s.listOne(cctx, one)
+			l, err := s.listOne(cctx, one)
 			mu.Lock()
 			defer mu.Unlock()
 			switch {
 			case err == nil:
-				result.Items = append(result.Items, items...)
+				result.Items = append(result.Items, l.Items...)
+				result.ResourceVersions[cluster] = l.ResourceVersion
 			case skippable(err):
 			default:
 				e := domain.AsError(err)
@@ -115,19 +116,19 @@ func (s *Service) List(ctx context.Context, q domain.ListQuery) (domain.ListResu
 	return result, nil
 }
 
-func (s *Service) listOne(ctx context.Context, q domain.ListQuery) ([]domain.Object, error) {
+func (s *Service) listOne(ctx context.Context, q domain.ListQuery) (domain.ObjectList, error) {
 	c, err := s.clusters.Client(ctx, q.Cluster)
 	if err != nil {
-		return nil, err
+		return domain.ObjectList{}, err
 	}
-	items, err := c.List(ctx, q)
+	l, err := c.List(ctx, q)
 	if err != nil {
-		return nil, err
+		return domain.ObjectList{}, err
 	}
-	for _, o := range items {
+	for _, o := range l.Items {
 		o[domain.ClusterField] = q.Cluster
 	}
-	return items, nil
+	return l, nil
 }
 
 // registered is every cluster of the fleet: the hub, and each `Cluster` on it.
@@ -137,11 +138,11 @@ func (s *Service) registered(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	objs, err := hub.List(ctx, idpList(s.Hub(), "clusters"))
+	list, err := hub.List(ctx, idpList(s.Hub(), "clusters"))
 	if err != nil && !skippable(err) {
 		return nil, err
 	}
-	for _, o := range objs {
+	for _, o := range list.Items {
 		if !slices.Contains(names, o.Name()) {
 			names = append(names, o.Name())
 		}

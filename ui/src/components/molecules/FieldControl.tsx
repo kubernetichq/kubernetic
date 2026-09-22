@@ -26,7 +26,7 @@ type Item = Record<string, unknown>
 /** A select whose options are the objects a query lists. */
 function QuerySelect({ id, field, value, onChange, disabled }: { id: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean }) {
   const from = field.optionsFrom!
-  const list = useResourceList(from.query, { watch: false })
+  const list = useResourceList(from.query)
   const options = (list.data?.items ?? [])
     .map((o) => ({ value: String(getPath(o, from.value) ?? ""), label: String(getPath(o, from.label ?? from.value) ?? "") }))
     .filter((o) => o.value)

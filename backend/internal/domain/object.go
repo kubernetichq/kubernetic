@@ -113,8 +113,17 @@ type ClusterError struct {
 	Message string `json:"message"`
 }
 
-// ListResult is a list, partial when Errors is non-empty.
+// ObjectList is one cluster's answer to a list: its objects, and the
+// resourceVersion a watch starts from to see every change after them.
+type ObjectList struct {
+	Items           []Object
+	ResourceVersion string
+}
+
+// ListResult is a list, partial when Errors is non-empty. ResourceVersions
+// holds the list's resourceVersion in each cluster that answered.
 type ListResult struct {
-	Items  []Object       `json:"items"`
-	Errors []ClusterError `json:"errors"`
+	Items            []Object          `json:"items"`
+	Errors           []ClusterError    `json:"errors"`
+	ResourceVersions map[string]string `json:"resourceVersions"`
 }

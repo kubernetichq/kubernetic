@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"time"
 
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/discovery/cached/memory"
@@ -96,6 +97,10 @@ type Cluster struct {
 	typed     kubernetes.Interface
 	discovery discovery.CachedDiscoveryInterface
 	mapper    *restmapper.DeferredDiscoveryRESTMapper
+
+	discoveredMu sync.Mutex
+	discovered   []domain.ResourceType
+	discoveredAt time.Time
 }
 
 func NewCluster(name string, cfg *rest.Config) (*Cluster, error) {

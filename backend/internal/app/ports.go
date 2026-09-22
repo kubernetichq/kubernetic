@@ -26,7 +26,13 @@ type ClusterAPI interface {
 	CanI(ctx context.Context, verb string, ref domain.ObjectRef, subresource string) (bool, error)
 	Discovery(ctx context.Context) ([]domain.ResourceType, error)
 
-	List(ctx context.Context, q domain.ListQuery) ([]domain.Object, error)
+	List(ctx context.Context, q domain.ListQuery) (domain.ObjectList, error)
+	// Watch streams changes to what q (narrowed to name, if set) lists, from
+	// resourceVersion, to fn until ctx ends or the API server closes the stream.
+	// It returns nil when either happens, and the caller resumes from the last
+	// version it saw; an error means the watch can't go on, 410 when
+	// resourceVersion is too old to resume from.
+	Watch(ctx context.Context, q domain.ListQuery, name, resourceVersion string, fn func(domain.WatchEvent)) error
 	Get(ctx context.Context, ref domain.ObjectRef) (domain.Object, error)
 	Create(ctx context.Context, obj domain.Object) (domain.Object, error)
 	Update(ctx context.Context, obj domain.Object) (domain.Object, error)

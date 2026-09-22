@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import type { User } from "@/api/types"
+import { connectWatches } from "@/api/watch"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ProfileProvider } from "./profile"
@@ -23,6 +24,8 @@ export function makeQueryClient() {
  */
 export function AppProviders({ user, theme, profile, children }: { user: User; theme?: string; profile?: string; children: ReactNode }) {
   const [client] = useState(makeQueryClient)
+  // Lists and objects on screen are watched; their watches end with the cache.
+  useEffect(() => connectWatches(client), [client])
   return (
     <QueryClientProvider client={client}>
       <ThemeProvider name={theme}>

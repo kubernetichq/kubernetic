@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -39,19 +40,19 @@ type fakeCluster struct {
 	statuses   map[string]map[string]any
 }
 
-func (c *fakeCluster) List(_ context.Context, q domain.ListQuery) ([]domain.Object, error) {
+func (c *fakeCluster) List(_ context.Context, q domain.ListQuery) (domain.ObjectList, error) {
 	if c.err != nil {
-		return nil, c.err
+		return domain.ObjectList{}, c.err
 	}
 	objs, ok := c.objects[q.Resource]
 	if !ok {
-		return nil, domain.NotFound("no type %s", q.Resource)
+		return domain.ObjectList{}, domain.NotFound("no type %s", q.Resource)
 	}
 	out := make([]domain.Object, len(objs))
 	for i, o := range objs {
 		out[i] = domain.Object{"metadata": o.Metadata(), "kind": o.Kind()}
 	}
-	return out, nil
+	return domain.ObjectList{Items: out, ResourceVersion: "100"}, nil
 }
 
 func (c *fakeCluster) WhoAmI(context.Context) (domain.User, error)   { return c.user, nil }
@@ -118,6 +119,18 @@ func TestListFansOut(t *testing.T) {
 			}
 			if !slices.Equal(items, tt.wantItems) || !slices.Equal(errs, tt.wantErrors) {
 				t.Fatalf("items %v errors %v", items, errs)
+			}
+			// A watch resumes each cluster that answered from its own version.
+			for _, it := range tt.wantItems {
+				cluster, _, _ := strings.Cut(it, "/")
+				if res.ResourceVersions[cluster] != "100" {
+					t.Fatalf("no resourceVersion for %s: %v", cluster, res.ResourceVersions)
+				}
+			}
+			for _, cluster := range tt.wantErrors {
+				if _, ok := res.ResourceVersions[cluster]; ok {
+					t.Fatalf("resourceVersion for failed cluster %s", cluster)
+				}
 			}
 		})
 	}

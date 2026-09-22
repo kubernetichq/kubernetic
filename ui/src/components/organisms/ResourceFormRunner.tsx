@@ -90,7 +90,7 @@ export function ResourceFormRunner({
 
   const nsField = form.spec.fields.find((f) => f.type === "namespace")
   const nsCluster = nsField?.clusterField ? (values[nsField.clusterField] as string | undefined) : undefined
-  const namespaces = useResourceList(nsCluster ? { cluster: nsCluster, group: "", version: "v1", resource: "namespaces" } : null, { watch: false })
+  const namespaces = useResourceList(nsCluster ? { cluster: nsCluster, group: "", version: "v1", resource: "namespaces" } : null)
 
   const ctx = { values, user }
   const targetCluster = String(renderString(form.spec.cluster, ctx) ?? "")

@@ -1,7 +1,7 @@
 // Hooks for the IDP's own custom resources. They are plain Kubernetes lists
 // on the hub cluster — the same hooks any other resource uses.
 
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { can, canSeePage } from "@/lib/access"
 import { formOf, isPrimaryOf, valuesFromObjects } from "@/lib/formValues"
@@ -9,7 +9,7 @@ import { typeOfObject } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { renderDeep } from "@/lib/template"
 import { api } from "./client"
-import { useAccess, useResource, useResourceList, useWhoami } from "./hooks"
+import { DISCOVERY_STALE_MS, useAccess, useResource, useResourceList, useWhoami } from "./hooks"
 import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, type Cluster, type Page, type Profile, type ResourceForm, type ResourceView, type Theme } from "./idp"
 import { queryKeys } from "./queryKeys"
 import type { ClusterObject, K8sObject, ObjectRef } from "./types"
@@ -56,7 +56,7 @@ export function usePage(name: string | undefined) {
 }
 
 export function useResourceViews() {
-  const q = useResourceList(IDP_TYPES.resourceViews, { watch: false })
+  const q = useResourceList(IDP_TYPES.resourceViews)
   return { ...q, views: (q.data?.items ?? []) as ClusterObject<ResourceView>[] }
 }
 
@@ -66,7 +66,7 @@ export function useResourceView(group: string, resource: string): ResourceView |
 }
 
 export function useResourceForms() {
-  const q = useResourceList(IDP_TYPES.resourceForms, { watch: false })
+  const q = useResourceList(IDP_TYPES.resourceForms)
   return { ...q, forms: (q.data?.items ?? []) as ClusterObject<ResourceForm>[] }
 }
 
@@ -101,6 +101,7 @@ export function useFormOf(obj: ClusterObject | undefined): ResourceForm | undefi
  */
 export function useFormEditValues(form: ClusterObject<ResourceForm> | ResourceForm | undefined, obj: ClusterObject | undefined, ref: ObjectRef | undefined) {
   const user = useWhoami().data?.user
+  const qc = useQueryClient()
   return useQuery({
     queryKey: form && ref ? queryKeys.formEdit(form.metadata.name, ref) : ["form-edit", "disabled"],
     enabled: !!form && !!obj && !!ref && !!user,
@@ -114,7 +115,7 @@ export function useFormEditValues(form: ClusterObject<ResourceForm> | ResourceFo
       const known = valuesFromObjects(f, live, cluster).values
       const others = f.spec.resources.map((_, i) => i).slice(1)
       if (others.length) {
-        const types = await api.discovery(cluster)
+        const types = await qc.fetchQuery({ queryKey: queryKeys.discovery(cluster), queryFn: () => api.discovery(cluster), staleTime: DISCOVERY_STALE_MS })
         await Promise.all(
           others.map(async (i) => {
             const m = renderDeep(f.spec.resources[i], { values: known, user })
@@ -137,12 +138,12 @@ export function useFormEditValues(form: ClusterObject<ResourceForm> | ResourceFo
 }
 
 export function useThemes() {
-  const q = useResourceList(IDP_TYPES.themes, { watch: false })
+  const q = useResourceList(IDP_TYPES.themes)
   return { ...q, themes: (q.data?.items ?? []) as ClusterObject<Theme>[] }
 }
 
 export function useProfiles() {
-  const q = useResourceList(IDP_TYPES.profiles, { watch: false })
+  const q = useResourceList(IDP_TYPES.profiles)
   return { ...q, profiles: (q.data?.items ?? []) as ClusterObject<Profile>[] }
 }
 

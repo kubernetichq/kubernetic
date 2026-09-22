@@ -28,7 +28,7 @@ export function ResourceListPage() {
   const type = discovery.data?.find((t) => t.group === group && t.resource === resource)
   const view = useResourceView(group, resource)
   const { clusters } = useClusters()
-  const namespaces = useResourceList(type?.namespaced ? { cluster, group: "", version: "v1", resource: "namespaces" } : null, { watch: false })
+  const namespaces = useResourceList(type?.namespaced ? { cluster, group: "", version: "v1", resource: "namespaces" } : null)
 
   const kind = type?.kind ?? resource
   return (

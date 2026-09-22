@@ -39,6 +39,7 @@ func NewHandler(svc *app.Service, opts Options) http.Handler {
 	register(api, svc)
 
 	mux.Handle("GET /api/clusters/{cluster}/pods/{namespace}/{name}/exec", &execHandler{svc: svc})
+	mux.Handle("GET /api/watch", &watchHandler{svc: svc})
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, &APIError{Status: http.StatusNotFound, Reason: "NotFound", Message: "no such endpoint: " + r.Method + " " + r.URL.Path})
 	})
@@ -126,8 +127,9 @@ func register(api huma.API, svc *app.Service) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "list-objects", Method: http.MethodGet, Path: objects, Tags: tagObjects,
-		Summary:     "List objects",
-		Description: "Lists one cluster, or fans out when the cluster is a glob. A fan-out skips clusters the caller can't read or that don't serve the type, and reports the ones that failed in `errors`.",
+		Summary: "List objects",
+		Description: "Lists one cluster, or fans out when the cluster is a glob. A fan-out skips clusters the caller can't read or that don't serve the type, and reports the ones that failed in `errors`. " +
+			"`resourceVersions` is where a watch over the `/api/watch` WebSocket starts in each cluster to see every change after this list.",
 	}, func(ctx context.Context, in *struct {
 		TypePath
 		Namespace     string `query:"namespace" doc:"Only this namespace; empty for all."`

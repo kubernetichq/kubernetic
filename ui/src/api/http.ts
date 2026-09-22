@@ -3,6 +3,7 @@
 
 import type { Backend } from "./client"
 import { ApiError, type ExecSession, type ObjectRef, type TypeRef } from "./types"
+import { watchOverSocket } from "./watchSocket"
 
 /** The backend's configuration, needed before the app renders. */
 export interface BackendConfig {
@@ -71,6 +72,7 @@ export const httpBackend: Backend = {
   remove: (ref) => request("DELETE", objectPath(ref)),
   logs: (ref, container) => request("GET", objectPath(ref, "/log", { container })),
   exec: (ref, container, command) => openExec(ref, container, command),
+  watch: watchOverSocket,
 }
 
 type ExecMessage =
