@@ -206,8 +206,14 @@ export function ResourceDetailSheet({ objRef: current, nav, onClose }: { objRef:
                 // Wide enough to grab, but only a hairline of it ever shows.
                 className="group absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize touch-none focus-visible:outline-none"
               >
-                {/* At rest only the sheet's own border shows, the same gray as the sidebar's; a darker gray marks the handle on hover. */}
-                <div className="absolute inset-y-0 left-0 w-[2px] transition-colors group-hover:bg-muted-foreground/40 group-focus-visible:bg-muted-foreground/40" />
+                {/*
+                  Painted over the sheet's own border. The border is translucent in dark mode and
+                  would take its tone from whatever the panel covers; on the page background it
+                  reads as the same gray as the sidebar's. Hovering only changes its color.
+                */}
+                <div className="absolute inset-y-0 -left-px w-px bg-background">
+                  <div className="size-full bg-border transition-colors group-hover:bg-muted-foreground/25 group-focus-visible:bg-muted-foreground/25" />
+                </div>
               </div>
             )}
             <SheetHeader className="flex-row items-center gap-1 border-b py-2">
