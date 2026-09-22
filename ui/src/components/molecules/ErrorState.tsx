@@ -2,6 +2,7 @@ import { Lock, TriangleAlert, Unplug } from "lucide-react"
 import type { ReactNode } from "react"
 import type { ClusterError } from "@/api/types"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 
 function describe(status: number | undefined) {
@@ -40,9 +41,13 @@ export function PartialErrorBanner({ errors, className }: { errors: ClusterError
       </AlertTitle>
       <AlertDescription className="min-w-0 text-xs">
         {errors.map((e) => (
-          <span key={e.cluster} className="block overflow-x-auto pb-2.5 font-mono whitespace-nowrap [scrollbar-width:thin]">
-            {e.cluster}: {e.message}
-          </span>
+          // Radix scrollbar, not the native one: macOS widens its overlay bar on hover, over the text.
+          <ScrollArea key={e.cluster} className="min-w-0">
+            <span className="block pb-2 font-mono whitespace-nowrap">
+              {e.cluster}: {e.message}
+            </span>
+            <ScrollBar orientation="horizontal" className="data-horizontal:h-1.5 [&>[data-slot=scroll-area-thumb]]:bg-foreground/15" />
+          </ScrollArea>
         ))}
       </AlertDescription>
     </Alert>
