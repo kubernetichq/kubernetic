@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight } from "lucide-react"
+import { ChevronLeft, ChevronRight } from "lucide-react"
 import { useNavHistory } from "@/app/navHistory"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -13,7 +13,7 @@ export function HistoryButtons() {
           {/* A span keeps the tooltip working while the button is disabled. */}
           <span>
             <Button variant="ghost" size="icon-sm" aria-label="Back" disabled={!canGoBack} onClick={back}>
-              <ArrowLeft />
+              <ChevronLeft />
             </Button>
           </span>
         </TooltipTrigger>
@@ -23,7 +23,7 @@ export function HistoryButtons() {
         <TooltipTrigger asChild>
           <span>
             <Button variant="ghost" size="icon-sm" aria-label="Forward" disabled={!canGoForward} onClick={forward}>
-              <ArrowRight />
+              <ChevronRight />
             </Button>
           </span>
         </TooltipTrigger>
