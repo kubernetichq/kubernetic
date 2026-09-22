@@ -19,7 +19,7 @@ import { BUILT_IN_REASON, isBuiltIn } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { cn } from "@/lib/utils"
 import { PageCanvas } from "../widgets/PageCanvas"
-import { AreaField, Section, SwitchField, TextField } from "./fields"
+import { AreaField, Section, TextField } from "./fields"
 import { WidgetInspector } from "./WidgetInspector"
 import { uniqueId, WIDGET_TEMPLATES } from "./widgetTemplates"
 
@@ -28,7 +28,6 @@ type Mode = "design" | "preview" | "yaml"
 function PageSettings({ spec, onChange, name }: { spec: PageSpec; onChange: (s: PageSpec) => void; name: string }) {
   const policies = useResourceList(IDP_TYPES.accessPolicies, { watch: false })
   const visibleTo = (policies.data?.items as AccessPolicy[] | undefined)?.filter((p) => p.spec.ui?.pages?.some((g) => glob(g, name))) ?? []
-  const nav = spec.navigation ?? { section: "Teams", order: 100 }
   // Profiles lay out the sidebar: every section, in every Profile, that lists this page.
   const { profiles } = useProfiles()
   const inProfiles = profiles
@@ -49,6 +48,7 @@ function PageSettings({ spec, onChange, name }: { spec: PageSpec; onChange: (s: 
                 <Link className="flex min-w-0 items-center gap-1.5 text-primary hover:underline" to={paths.object({ ...IDP_TYPES.profiles, name: profile.metadata.name })}>
                   <DynamicIcon name={profile.spec.icon ?? "user"} className="size-3.5" />
                   <span className="truncate">{profile.spec.displayName}</span>
+                  {profile.spec.default && <span className="text-[10px] text-muted-foreground">default</span>}
                 </Link>
                 <span className="truncate text-muted-foreground">{section}</span>
               </li>
@@ -57,12 +57,6 @@ function PageSettings({ spec, onChange, name }: { spec: PageSpec; onChange: (s: 
         ) : (
           <p className="text-xs text-muted-foreground">No profile lists this page yet. Add it to a section from a profile's Edit form.</p>
         )}
-      </Section>
-      <Section title="Without a profile">
-        <p className="-mt-1 text-[11px] text-muted-foreground">Where the page goes for people no profile applies to.</p>
-        <TextField label="Section" value={nav.section} onChange={(section) => onChange({ ...spec, navigation: { ...nav, section } })} />
-        <TextField label="Order" value={String(nav.order)} onChange={(v) => onChange({ ...spec, navigation: { ...nav, order: Number(v) || 0 } })} />
-        <SwitchField label="Hidden from the sidebar" checked={nav.hidden} onChange={(hidden) => onChange({ ...spec, navigation: { ...nav, hidden } })} />
       </Section>
       <Section title="Who sees this page">
         {visibleTo.length ? (

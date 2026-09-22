@@ -25,7 +25,7 @@ function store(username: string, name: string) {
 export interface ProfileState {
   /** The Profiles the user is a subject of, in switcher order. */
   profiles: ClusterObject<Profile>[]
-  /** The Profile laying out the sidebar; undefined when none applies (each Page's `navigation` does). */
+  /** The Profile laying out the sidebar; undefined when none applies and there is no default. */
   active?: ClusterObject<Profile>
   isPending: boolean
   select: (name: string) => void

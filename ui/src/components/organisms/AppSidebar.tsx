@@ -27,9 +27,9 @@ function NavItem({ to, tooltip, children }: { to: string; tooltip: string; child
 }
 
 /**
- * Navigation is data: the user's active Profile lays out sections of the Page
- * CRs their AccessPolicies make visible. Without a Profile, Pages are grouped
- * by their own `spec.navigation.section`.
+ * Navigation is data: the user's active Profile (the default one when no
+ * other is for them) lays out sections of the Page CRs their AccessPolicies
+ * make visible.
  */
 export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
   const { pages, isPending, loadingAccess } = useVisiblePages()

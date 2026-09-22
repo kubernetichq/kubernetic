@@ -9,7 +9,6 @@ spec:
   title: Fleet overview
   description: Every cluster, node and workload the IDP manages, at a glance.
   icon: layout-dashboard
-  navigation: { section: Overview, order: 0 }
   widgets:
     - id: clusters-ready
       type: stat
@@ -116,7 +115,6 @@ spec:
   title: Self-service
   description: Golden paths for creating things. Every form here is a ResourceForm.
   icon: sparkles
-  navigation: { section: Overview, order: 5 }
   widgets:
     - id: intro
       type: markdown
@@ -143,7 +141,6 @@ spec:
   title: Workloads
   description: Deployments and StatefulSets across the fleet.
   icon: boxes
-  navigation: { section: Operations, order: 10 }
   widgets:
     - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - { id: namespace, type: filter, control: namespace, label: Namespace, cluster: "{{widgets.cluster.value}}", allowAll: true, default: "", colSpan: 3 }
@@ -240,7 +237,6 @@ metadata:
 spec:
   title: Events
   icon: activity
-  navigation: { section: Operations, order: 15 }
   widgets:
     - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - { id: namespace, type: filter, control: namespace, label: Namespace, cluster: "{{widgets.cluster.value}}", allowAll: true, default: "", colSpan: 3 }
@@ -290,7 +286,6 @@ spec:
   title: Argo CD
   description: Applications delivered by Argo CD from the GitOps repository.
   icon: git-branch
-  navigation: { section: Delivery, order: 20 }
   widgets:
     - id: total
       type: stat
@@ -406,7 +401,6 @@ spec:
   title: Payments
   description: Everything the payments team runs, in every environment.
   icon: credit-card
-  navigation: { section: Teams, order: 30 }
   widgets:
     - id: about
       type: markdown
@@ -506,7 +500,6 @@ metadata:
 spec:
   title: Nodes & capacity
   icon: server
-  navigation: { section: Infrastructure, order: 40 }
   widgets:
     - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: ready
@@ -579,7 +572,6 @@ metadata:
 spec:
   title: Storage
   icon: hard-drive
-  navigation: { section: Infrastructure, order: 50 }
   widgets:
     - id: bound
       type: stat
@@ -631,7 +623,6 @@ spec:
   title: Certificates
   description: TLS certificates cert-manager issues across the fleet, the issuers that sign them, and the requests, ACME orders and challenges behind each one.
   icon: shield-check
-  navigation: { section: Infrastructure, order: 60 }
   widgets:
     - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: ready
@@ -807,7 +798,6 @@ spec:
   title: External Secrets
   description: Secrets the External Secrets Operator syncs into the fleet from Google Secret Manager, AWS Secrets Manager and Vault, the stores it reads them through, and what it pushes back.
   icon: key-square
-  navigation: { section: Infrastructure, order: 65 }
   widgets:
     - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: synced
@@ -992,7 +982,6 @@ spec:
   title: Kyverno
   description: The policies Kyverno enforces across the fleet, what its background scans find in what's already running, and the requests it turned away.
   icon: shield-check
-  navigation: { section: Infrastructure, order: 70 }
   widgets:
     - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: compliant
@@ -1185,7 +1174,6 @@ spec:
   title: Crossplane
   description: The cloud infrastructure the platform's own APIs compose with Crossplane, from the fleet's clusters to each team's buckets, and the providers and compositions behind them.
   icon: blocks
-  navigation: { section: Infrastructure, order: 75 }
   widgets:
     # Crossplane runs on the hub; the filter is for when another cluster runs it too.
     - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: mgmt-eu-west, colSpan: 3 }
@@ -1383,7 +1371,6 @@ spec:
   title: Studio
   description: The IDP is built from these custom resources. Edit them here or with kubectl.
   icon: palette
-  navigation: { section: Studio, order: 90 }
   widgets:
     - id: intro
       type: markdown
@@ -1401,7 +1388,6 @@ spec:
       columns:
         - { header: Page, path: metadata.name, format: link, link: "/studio/{{metadata.name}}" }
         - { header: Title, path: spec.title }
-        - { header: Default section, path: spec.navigation.section }
         - { header: Widgets, path: spec.widgets.length, align: right }
         - { header: Built-in, template: "{{metadata.labels[\"idp.kubernetic.io/built-in\"] ?? 'false'}}", format: status, intents: { "true": info, "false": neutral } }
         - { header: YAML, template: "open", format: link, link: $detail }
@@ -1435,13 +1421,12 @@ spec:
   title: Profiles
   description: The sidebar each role gets. Changes apply to everyone a profile is for.
   icon: user
-  navigation: { section: Studio, order: 97 }
   widgets:
     - id: intro
       type: markdown
       colSpan: 12
       content: |
-        A **Profile** is a sidebar for a role: its sections, and the pages in each, in order. People get every profile whose subjects match their groups, and switch between them at the top of the sidebar.
+        A **Profile** is a sidebar for a role: its sections, and the pages in each, in order. People get every profile whose subjects match their groups, and switch between them at the top of the sidebar. The **default** profile is for everyone no other profile is for.
         A profile only arranges pages. Whether someone sees a page is still up to their **AccessPolicies**, and sections left empty are hidden.
     - id: profiles
       type: table
@@ -1457,6 +1442,7 @@ spec:
         - { header: For, template: "{{spec.subjects[0].name ?? 'Everyone'}}", format: mono }
         - { header: Sections, path: spec.sections.length, align: right }
         - { header: Order, path: spec.order, align: right }
+        - { header: Default, template: "{{spec.default ?? false}}", format: status, intents: { "true": info, "false": neutral } }
         - { header: Explore, template: "{{spec.explore ?? true}}", format: status, intents: { "true": good, "false": neutral } }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
@@ -1468,7 +1454,6 @@ spec:
   title: Access
   description: Who can do what, where. AccessPolicies are enforced by the API and reflected in the UI.
   icon: shield
-  navigation: { section: Studio, order: 95 }
   widgets:
     - id: policies
       type: table
@@ -1502,7 +1487,6 @@ spec:
   title: Flux
   description: The platform layer Flux reconciles on every cluster from the fleet repository, and every Flux object behind it.
   icon: workflow
-  navigation: { section: Delivery, order: 25 }
   widgets:
     - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: ks-ready
@@ -1709,7 +1693,6 @@ spec:
   title: Postgres
   description: Every Postgres cluster CloudNativePG runs across the fleet, with its instances, roles, databases, backups and poolers.
   icon: database
-  navigation: { section: Infrastructure, order: 45 }
   widgets:
     - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: healthy
@@ -1924,7 +1907,6 @@ spec:
   title: Monitoring
   description: Prometheus, Alertmanager and Grafana on every cluster, run by their operators. What each Prometheus scrapes, the alert rules it loads, where Alertmanager sends alerts, and the dashboards and Grafana alert rules teams keep next to their workloads.
   icon: activity
-  navigation: { section: Operations, order: 18 }
   widgets:
     - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: not-scraped

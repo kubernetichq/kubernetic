@@ -157,3 +157,24 @@ spec:
       verbs: [patch]
   ui:
     pages: [home, workloads, events, monitoring, nodes, storage, certificates, argocd, flux, cnpg, kyverno, crossplane, payments, access]
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: AccessPolicy
+metadata:
+  name: qa
+spec:
+  description: QA reads what runs in staging to verify releases.
+  subjects:
+    - kind: Group
+      name: qa
+  rules:
+    - clusters: [mgmt-eu-west]
+      apiGroups: [idp.kubernetic.io]
+      resources: [clusters, pages, resourceviews, resourceforms, themes, profiles]
+      verbs: [get, list]
+    - clusters: ["staging-*"]
+      apiGroups: ["", apps, batch]
+      resources: ["*"]
+      verbs: [get, list, watch]
+  ui:
+    pages: [home, workloads, events]

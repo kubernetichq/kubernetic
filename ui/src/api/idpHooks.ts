@@ -36,7 +36,7 @@ export function usePages() {
   return { ...q, pages: (q.data?.items ?? []) as ClusterObject<Page>[] }
 }
 
-/** Pages the current user's AccessPolicies make visible, in navigation order. */
+/** Pages the current user's AccessPolicies make visible, by title. */
 export function useVisiblePages() {
   const access = useAccess()
   const q = usePages()
@@ -44,7 +44,7 @@ export function useVisiblePages() {
     () =>
       q.pages
         .filter((p) => canSeePage(access, p.metadata.name))
-        .sort((a, b) => (a.spec.navigation?.order ?? 999) - (b.spec.navigation?.order ?? 999)),
+        .sort((a, b) => a.spec.title.localeCompare(b.spec.title)),
     [q.pages, access],
   )
   return { ...q, pages, loadingAccess: !access }

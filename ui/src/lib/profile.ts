@@ -14,6 +14,10 @@ export function validateProfile(spec: Partial<ProfileSpec> | undefined): string[
   if (!isText(spec.displayName)) errs.push("spec.displayName: Required value")
   if (spec.order !== undefined && !Number.isFinite(spec.order)) errs.push(`spec.order: Invalid value: ${JSON.stringify(spec.order)}: must be a number`)
   if (spec.explore !== undefined && typeof spec.explore !== "boolean") errs.push("spec.explore: Invalid value: must be a boolean")
+  if (spec.default !== undefined && typeof spec.default !== "boolean") errs.push("spec.default: Invalid value: must be a boolean")
+  if (spec.default === true && Array.isArray(spec.subjects) && spec.subjects.length) {
+    errs.push("spec.subjects: Forbidden: the default Profile is for everyone no other Profile is for, so it can't name subjects")
+  }
   if (spec.subjects !== undefined) {
     if (!Array.isArray(spec.subjects)) errs.push("spec.subjects: Invalid value: must be a list")
     else
@@ -35,16 +39,25 @@ export function validateProfile(spec: Partial<ProfileSpec> | undefined): string[
   return errs
 }
 
-/** The valid Profiles `user` is a subject of, in switcher order. */
+const byOrder = (a: Profile, b: Profile) => (a.spec.order ?? Infinity) - (b.spec.order ?? Infinity) || a.spec.displayName.localeCompare(b.spec.displayName)
+
+/**
+ * The valid Profiles `user` is a subject of, in switcher order. A user no
+ * Profile is for gets the default one alone (the first by `order`, if
+ * several claim it).
+ */
 export function profilesFor<P extends Profile>(user: User | undefined, profiles: P[]): P[] {
   if (!user) return []
-  return profiles
-    .filter((p) => {
-      const errs = validateProfile(p.spec)
-      if (errs.length) console.warn(`[profile] ignoring Profile "${p.metadata.name}": ${errs.join(", ")}`)
-      return !errs.length && (!p.spec.subjects?.length || subjectsMatch(p.spec.subjects, user))
-    })
-    .sort((a, b) => (a.spec.order ?? Infinity) - (b.spec.order ?? Infinity) || a.spec.displayName.localeCompare(b.spec.displayName))
+  const valid = profiles.filter((p) => {
+    const errs = validateProfile(p.spec)
+    if (errs.length) console.warn(`[profile] ignoring Profile "${p.metadata.name}": ${errs.join(", ")}`)
+    return !errs.length
+  })
+  const mine = valid.filter((p) => !p.spec.default && (!p.spec.subjects?.length || subjectsMatch(p.spec.subjects, user))).sort(byOrder)
+  if (mine.length) return mine
+  const defaults = valid.filter((p) => p.spec.default).sort(byOrder)
+  if (defaults.length > 1) console.warn(`[profile] several default Profiles (${defaults.map((p) => p.metadata.name).join(", ")}); using "${defaults[0].metadata.name}"`)
+  return defaults.slice(0, 1)
 }
 
 export interface NavEntry {
@@ -60,8 +73,9 @@ export interface NavSection {
 
 /**
  * The sidebar's sections. With a Profile: its sections, keeping only the
- * Pages in `visible` and dropping sections left empty. Without: every visible
- * Page with a `navigation` entry, grouped by section in `visible`'s order.
+ * Pages in `visible` and dropping sections left empty. Without one (no
+ * Profile applies and there is no default): every visible Page, so none
+ * becomes unreachable.
  */
 export function navSections(profile: Profile | undefined, visible: Page[]): NavSection[] {
   const byName = new Map(visible.map((p) => [p.metadata.name, p]))
@@ -76,11 +90,6 @@ export function navSections(profile: Profile | undefined, visible: Page[]): NavS
       }))
       .filter((s) => s.items.length)
   }
-  const sections = new Map<string, NavEntry[]>()
-  for (const p of visible) {
-    const nav = p.spec.navigation
-    if (!nav || nav.hidden) continue
-    sections.set(nav.section, [...(sections.get(nav.section) ?? []), { page: p.metadata.name, title: p.spec.title, icon: p.spec.icon }])
-  }
-  return [...sections].map(([title, items]) => ({ title, items }))
+  const items = visible.map((p) => ({ page: p.metadata.name, title: p.spec.title, icon: p.spec.icon }))
+  return items.length ? [{ title: "Pages", items }] : []
 }

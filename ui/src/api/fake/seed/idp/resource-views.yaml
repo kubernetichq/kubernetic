@@ -577,7 +577,6 @@ spec:
   columns:
     - { header: Page, path: metadata.name, format: link, link: $detail }
     - { header: Title, path: spec.title }
-    - { header: Default section, path: spec.navigation.section }
     - { header: Widgets, path: spec.widgets.length, align: right }
     - { header: Age, path: metadata.creationTimestamp, format: age }
 ---

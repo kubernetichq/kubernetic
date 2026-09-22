@@ -2,7 +2,7 @@
 // `idp.kubernetic.io` group, stored on the hub cluster:
 //
 //   Cluster        a connected cluster (the fleet)
-//   Page           a screen: navigation entry + a grid of widgets bound to queries
+//   Page           a screen: a grid of widgets bound to queries
 //   ResourceView   how a resource type is listed and which actions it offers
 //   ResourceForm   a creation form that renders one or more manifests
 //   AccessPolicy   who may do what, on which clusters, and which pages they see
@@ -270,7 +270,6 @@ export interface PageSpec {
   title: string
   description?: string
   icon?: string
-  navigation?: { section: string; order: number; hidden?: boolean }
   widgets: Widget[]
 }
 
@@ -440,14 +439,19 @@ export interface ProfileSection {
  * lists, in order. It arranges the Pages a user can already see and grants
  * nothing; a Page it leaves out is still reachable by URL and search. Users
  * matching several Profiles switch between them at the top of the sidebar;
- * users matching none get the sections from each Page's `navigation`.
+ * users matching none get the `default` Profile.
  */
 export interface ProfileSpec {
   displayName: string
   description?: string
   icon?: string
-  /** Who gets this Profile. Omitted or empty: everyone. */
+  /** Who gets this Profile. Omitted or empty: everyone. Not allowed with `default`. */
   subjects?: Subject[]
+  /**
+   * The Profile for everyone no other Profile is for. At most one Profile
+   * should set it; if several do, the first by `order` wins.
+   */
+  default?: boolean
   /** Position in the switcher, ascending; the first is the default. Omitted: after those that set it. */
   order?: number
   sections: ProfileSection[]

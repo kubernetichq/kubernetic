@@ -202,7 +202,7 @@ metadata:
   labels: { idp.kubernetic.io/built-in: "true" }
 spec:
   title: Page
-  description: A new, empty page in the IDP. Build it in the Studio afterwards.
+  description: A new, empty page in the IDP. Build it in the Studio, then add it to a profile to put it in the sidebar.
   icon: layout-dashboard
   category: IDP
   target: { group: idp.kubernetic.io, resource: pages }
@@ -210,7 +210,6 @@ spec:
   fields:
     - { name: name, label: Name, type: text, required: true, pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$", help: Used in the URL, e.g. /p/checkout }
     - { name: title, label: Title, type: text, required: true }
-    - { name: section, label: Navigation section, type: select, options: [Overview, Operations, Delivery, Infrastructure, Teams, Studio], default: Teams }
     - { name: icon, label: Icon, type: select, options: [layout-dashboard, boxes, credit-card, shopping-cart, search, server, git-branch, activity, sparkles], default: layout-dashboard }
   resources:
     - apiVersion: idp.kubernetic.io/v1alpha1
@@ -220,12 +219,11 @@ spec:
       spec:
         title: "{{values.title}}"
         icon: "{{values.icon}}"
-        navigation: { section: "{{values.section}}", order: 100 }
         widgets:
           - id: intro
             type: markdown
             colSpan: 12
-            content: "## {{values.title}}\n\nThis page is empty. Open it in the **Studio** to add widgets."
+            content: "## {{values.title}}\n\nThis page is empty. Open it in the **Studio** to add widgets, and add it to a **profile** to put it in the sidebar."
 ---
 # A sidebar layout for a role. Sections and the Pages in each are lists: add,
 # remove and drag them into order. Saving applies to everyone the Profile's
@@ -256,6 +254,7 @@ spec:
     - { name: icon, label: Icon, type: icon, section: Profile }
     - { name: order, label: Order, type: number, default: 50, help: Position in the switcher; the lowest is the default., section: Profile }
     - { name: explore, label: Show the cluster explorer, type: boolean, default: true, section: Profile }
+    - { name: default, label: Default profile, type: boolean, default: false, help: For everyone no other profile is for. Leave "Who gets it" empty., section: Audience }
     - name: subjects
       label: Who gets it
       type: list
@@ -305,6 +304,7 @@ spec:
         icon: "{{values.icon}}"
         order: "{{values.order}}"
         explore: "{{values.explore}}"
+        default: "{{values.default}}"
         subjects: "{{values.subjects}}"
         sections: "{{values.sections}}"
 ---

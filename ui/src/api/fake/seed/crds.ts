@@ -364,7 +364,6 @@ export const IDP_CRDS = [
     categories: ["idp"],
     columns: [
       { name: "Title", type: "string", jsonPath: ".spec.title" },
-      { name: "Section", type: "string", jsonPath: ".spec.navigation.section" },
       age,
     ],
   }),

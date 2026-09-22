@@ -26,8 +26,14 @@ ordered list of Pages, with optional per-entry title and icon overrides.
   the user's AccessPolicies make it visible (`ui.pages`). Sections that end up
   empty are hidden. Pages a Profile leaves out are still reachable by URL and
   by ⌘K.
-- **With no Profile, nothing changes.** Users who match no Profile, or who
-  can't read Profiles, get the old layout from each Page's `navigation`.
+- **The default Profile is for everyone else.** A Profile with
+  `default: true` applies to users no other Profile is for. It can't name
+  subjects. If several claim it, the first by `order` wins. Pages carry no
+  navigation of their own: where a Page sits is only ever set in Profiles. The
+  Studio shows, for each Page, the Profiles and sections that list it.
+- **No page becomes unreachable.** A user with no Profile and no default (or
+  who can't read Profiles) gets every visible Page in one alphabetical
+  section.
 - `explore: false` hides the cluster explorer section for roles that don't
   browse whole clusters.
 
@@ -132,8 +138,8 @@ Considered and left editable:
 - **Other Pages, views and forms**: breaking them loses a screen, not access to
   the tools that fix it.
 - **Profiles**: they can't lock anyone out. They never grant access,
-  "Manage profiles" in the switcher doesn't depend on any Profile, and users
-  with no Profile get each Page's own navigation.
+  "Manage profiles" in the switcher doesn't depend on any Profile, and a user
+  with no Profile (the default one deleted too) still gets every visible Page.
 - **AccessPolicies**: removing your own `ui.studio` or rules is a real
   lockout, but policies must stay editable. The mitigation is delivery:
   AccessPolicies come from Git through Flux, so a bad change is reverted

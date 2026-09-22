@@ -8,7 +8,8 @@ will live in a sibling folder and embed the built UI.
   actions, forms and permissions are CRs in `idp.kubernetic.io/v1alpha1`
   (`Page`, `ResourceView`, `ResourceForm`, `AccessPolicy`, `Profile`, `Cluster`, `Theme`) on the hub
   cluster. Do not hard-code per-resource-type UI; extend the CRDs instead.
-- The sidebar is a `Profile` (sections of Pages) assigned by IdP group subjects;
+- The sidebar is a `Profile` (sections of Pages) assigned by IdP group subjects,
+  or the `default: true` one for everyone else; Pages carry no navigation;
   it arranges, never grants. See `docs/design/navigation-profiles.md`.
 - IDP objects the IDP's own management depends on (the Studio, Access and
   Profiles pages, the page and profile forms) carry
