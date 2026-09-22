@@ -1,21 +1,35 @@
 import { FileCode, LayoutTemplate } from "lucide-react"
-import { Link, useParams } from "react-router"
+import { Link, useNavigate, useParams } from "react-router"
 import { useAccess } from "@/api/hooks"
 import { IDP_TYPES, usePage } from "@/api/idpHooks"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { PageHeader } from "@/components/molecules/PageHeader"
+import { ShortcutHint } from "@/components/molecules/ShortcutHint"
+import { SplitButton } from "@/components/molecules/SplitButton"
 import { PageCanvas } from "@/components/organisms/widgets/PageCanvas"
 import { Button } from "@/components/ui/button"
+import { DropdownMenuItem, DropdownMenuShortcut } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip"
 import { canSeePage } from "@/lib/access"
 import { paths } from "@/lib/routing"
+import { useKeyShortcut } from "@/lib/useKeyShortcut"
+
+const STUDIO_KEY = "e"
+const RESOURCE_KEY = "r"
 
 /** Renders a Page CR. Everything on screen comes from its spec. */
 export function PageViewPage() {
   const { page: name = "home" } = useParams()
   const access = useAccess()
   const page = usePage(name)
+  const navigate = useNavigate()
+  const ready = page.isSuccess && !!access && canSeePage(access, name)
+  const studioPath = paths.studio(name)
+  const resourcePath = paths.object({ ...IDP_TYPES.pages, name })
+  useKeyShortcut(STUDIO_KEY, () => navigate(studioPath), ready && !!access?.studio)
+  useKeyShortcut(RESOURCE_KEY, () => navigate(resourcePath), ready)
 
   if (page.isPending || !access) {
     return (
@@ -40,20 +54,35 @@ export function PageViewPage() {
         description={spec.description}
         icon={spec.icon}
         actions={
-          <>
-            <Button size="sm" variant="ghost" asChild>
-              <Link to={paths.object({ ...IDP_TYPES.pages, name })}>
-                <FileCode /> YAML
+          access.studio ? (
+            <SplitButton
+              menuLabel="More page actions"
+              hint={<ShortcutHint label="Edit this page's widgets and layout" keyCap={STUDIO_KEY.toUpperCase()} />}
+              menu={
+                <DropdownMenuItem asChild>
+                  <Link to={resourcePath}>
+                    <FileCode /> View resource
+                    <DropdownMenuShortcut>{RESOURCE_KEY.toUpperCase()}</DropdownMenuShortcut>
+                  </Link>
+                </DropdownMenuItem>
+              }
+            >
+              <Link to={studioPath}>
+                <LayoutTemplate /> Edit in Studio
               </Link>
-            </Button>
-            {access.studio && (
-              <Button size="sm" variant="outline" asChild>
-                <Link to={paths.studio(name)}>
-                  <LayoutTemplate /> Edit in Studio
-                </Link>
-              </Button>
-            )}
-          </>
+            </SplitButton>
+          ) : (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button size="sm" variant="ghost" asChild>
+                  <Link to={resourcePath}>
+                    <FileCode /> View resource
+                  </Link>
+                </Button>
+              </TooltipTrigger>
+              <ShortcutHint label="The Page resource behind this screen" keyCap={RESOURCE_KEY.toUpperCase()} />
+            </Tooltip>
+          )
         }
       />
       <PageCanvas key={name} widgets={spec.widgets ?? []} />

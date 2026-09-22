@@ -1,10 +1,10 @@
 import { ChevronDown, ChevronUp, Maximize2, Minimize2, X } from "lucide-react"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import type { ObjectRef } from "@/api/types"
-import { Kbd } from "@/components/atoms/Kbd"
+import { ShortcutHint } from "@/components/molecules/ShortcutHint"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip"
 import { paths } from "@/lib/routing"
 import { ResourceDetail } from "./ResourceDetail"
 
@@ -49,18 +49,6 @@ function storeWidth(w: number) {
 /** A key typed into a field or an editor belongs to it, not to the panel. */
 const editing = (el: Element | null) => !!el?.closest("input,textarea,select,[contenteditable='true']")
 
-/**
- * A hint in the page's own colors rather than the inverted tooltip, so the key
- * cap inside it reads as a key cap in light and dark alike.
- */
-function Hint({ label, keyCap }: { label: string; keyCap: string }) {
-  return (
-    <TooltipContent className="border bg-popover text-popover-foreground [&_svg]:bg-popover [&_svg]:fill-popover">
-      {label} <Kbd className="bg-muted">{keyCap}</Kbd>
-    </TooltipContent>
-  )
-}
-
 /** A header button whose tooltip names the key that does the same thing. */
 function HeaderButton({ label, keyCap, icon, ...props }: { label: string; keyCap: string; icon: ReactNode } & React.ComponentProps<typeof Button>) {
   return (
@@ -70,7 +58,7 @@ function HeaderButton({ label, keyCap, icon, ...props }: { label: string; keyCap
           {icon}
         </Button>
       </TooltipTrigger>
-      <Hint label={label} keyCap={keyCap} />
+      <ShortcutHint label={label} keyCap={keyCap} />
     </Tooltip>
   )
 }
@@ -237,7 +225,7 @@ export function ResourceDetailSheet({ objRef: current, nav, onClose }: { objRef:
                       {fullScreen ? <Minimize2 /> : <Maximize2 />} Full Screen
                     </Button>
                   </TooltipTrigger>
-                  <Hint label={fullScreen ? "Shrink back to the panel" : "Fill the window"} keyCap="F" />
+                  <ShortcutHint label={fullScreen ? "Shrink back to the panel" : "Fill the window"} keyCap="F" />
                 </Tooltip>
                 <HeaderButton label="Close" keyCap="Esc" icon={<X />} onClick={onClose} />
               </div>
