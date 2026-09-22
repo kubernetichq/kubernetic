@@ -31,7 +31,7 @@ export function AppProviders({ user, theme, profile, children }: { user: User; t
         <ProfileProvider user={user} name={profile}>
           <TooltipProvider delayDuration={300}>
             {children}
-            <Toaster position="bottom-right" richColors />
+            <Toaster position="bottom-right" />
           </TooltipProvider>
         </ProfileProvider>
       </ThemeProvider>
