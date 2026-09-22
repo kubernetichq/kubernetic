@@ -82,12 +82,44 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
       // cert-manager's ACME objects: pending, processing, valid, invalid, errored…
       if (parseApiVersion(obj.apiVersion).group === "acme.cert-manager.io") return obj.status?.state
       break
+    case "Prometheus":
+    case "Alertmanager": {
+      if (parseApiVersion(obj.apiVersion).group !== "monitoring.coreos.com") break
+      if (obj.spec?.paused) return "Paused"
+      const reconciled = condition(obj, "Reconciled")
+      if (reconciled?.status === "False") return reconciled.reason || "NotReconciled"
+      // Available is True, Degraded (some replicas aren't ready) or False.
+      const available = condition(obj, "Available")
+      if (available) return available.status === "True" ? "Available" : available.reason || (available.status === "Degraded" ? "Degraded" : "Unavailable")
+      break
+    }
+    case "ServiceMonitor":
+    case "PodMonitor":
+    case "PrometheusRule":
+    case "AlertmanagerConfig": {
+      // Prometheus Operator reports which servers selected it and whether each accepted it.
+      if (parseApiVersion(obj.apiVersion).group !== "monitoring.coreos.com") break
+      const bindings: { conditions?: { type: string; status: string; reason?: string }[] }[] = obj.status?.bindings ?? []
+      if (!bindings.length) return "NotSelected"
+      const rejected = bindings.flatMap((b) => b.conditions ?? []).find((c) => c.type === "Accepted" && c.status !== "True")
+      return rejected ? rejected.reason || "Rejected" : "Accepted"
+    }
+    case "Grafana":
+      if (parseApiVersion(obj.apiVersion).group !== "grafana.integreatly.org") break
+      if (obj.status?.stageStatus === "failed") return "Failed"
+      return obj.status?.stage === "complete" && obj.status?.stageStatus === "success" ? "Ready" : obj.status?.stage ? "Progressing" : undefined
     case "PolicyReport":
     case "ClusterPolicyReport": {
       // The worst result across the resource's rules.
       const s = obj.summary ?? {}
       return s.fail ? "Fail" : s.error ? "Error" : s.warn ? "Warn" : "Pass"
     }
+  }
+  // grafana-operator: whether it could apply the object to every Grafana instance it selects.
+  if (parseApiVersion(obj.apiVersion).group === "grafana.integreatly.org") {
+    if (condition(obj, "NoMatchingInstance")?.status === "True") return "NoMatchingInstance"
+    const synced = obj.status?.conditions?.find((c: { type: string }) => c.type.endsWith("Synchronized"))
+    if (synced) return synced.status === "True" ? "Synchronized" : (synced.reason ?? "NotSynchronized")
   }
   if (typeof obj.status?.phase === "string") return obj.status.phase
   if (typeof obj.status?.health?.status === "string") return obj.status.health.status

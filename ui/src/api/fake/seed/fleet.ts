@@ -118,14 +118,32 @@ const crossplaneSystem: NamespaceSeed = {
 /** Where each team keeps its Crossplane composite resources on the hub. */
 const infra = (team: string): NamespaceSeed => ({ name: `infra-${team}`, team: team === "platform" ? "platform" : `team-${team}`, workloads: [] })
 
-const monitoring = (prometheusReplicas: number, retention = "200Gi"): NamespaceSeed => ({
+/**
+ * Prometheus Operator and grafana-operator, and what they run: the StatefulSets
+ * and the Grafana Deployment are owned by their resources (see `monitoring.ts`).
+ */
+const monitoring = (prometheusReplicas: number, storage = "200Gi", opts: { unschedulable?: boolean } = {}): NamespaceSeed => ({
   name: "monitoring",
   team: "platform",
   workloads: [
-    { name: "prometheus", kind: "StatefulSet", image: "quay.io/prometheus/prometheus:v3.5.0", replicas: prometheusReplicas, port: 9090, storage: retention, cpu: "1", memory: "4Gi" },
-    { name: "alertmanager", kind: "StatefulSet", image: "quay.io/prometheus/alertmanager:v0.28.1", replicas: 1, port: 9093, storage: "5Gi" },
-    { name: "grafana", kind: "Deployment", image: "grafana/grafana:12.1.1", replicas: 1, port: 3000 },
-    { name: "node-exporter", kind: "DaemonSet", image: "quay.io/prometheus/node-exporter:v1.9.1", cpu: "50m", memory: "64Mi" },
+    { name: "prometheus-operator", kind: "Deployment", image: "quay.io/prometheus-operator/prometheus-operator:v0.85.0", replicas: 1, port: 8080, component: "controller", cpu: "100m", memory: "128Mi" },
+    {
+      name: "prometheus-k8s",
+      kind: "StatefulSet",
+      image: "quay.io/prometheus/prometheus:v3.5.0",
+      replicas: prometheusReplicas,
+      port: 9090,
+      storage,
+      component: "prometheus",
+      cpu: "1",
+      memory: "4Gi",
+      ...(opts.unschedulable ? { fault: "Unschedulable" as const } : {}),
+    },
+    { name: "alertmanager-main", kind: "StatefulSet", image: "quay.io/prometheus/alertmanager:v0.28.1", replicas: 1, port: 9093, storage: "5Gi", component: "alert-router" },
+    { name: "kube-state-metrics", kind: "Deployment", image: "registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.16.0", replicas: 1, port: 8080, component: "exporter", cpu: "100m", memory: "256Mi" },
+    { name: "node-exporter", kind: "DaemonSet", image: "quay.io/prometheus/node-exporter:v1.9.1", port: 9100, component: "exporter", cpu: "50m", memory: "64Mi" },
+    { name: "grafana-operator", kind: "Deployment", image: "ghcr.io/grafana/grafana-operator:v5.19.4", replicas: 1, port: 8081, component: "controller", cpu: "100m", memory: "256Mi" },
+    { name: "grafana-deployment", kind: "Deployment", image: "grafana/grafana:12.1.1", replicas: 1, port: 3000, component: "grafana" },
   ],
 })
 
@@ -252,7 +270,8 @@ export const FLEET: ClusterSeed[] = [
       kubeSystem("602401143452.dkr.ecr.us-east-1.amazonaws.com/eks/kube-proxy:v1.32.7-eksbuild.2"), fluxSystem, cnpgSystem,
       storefront(3, { host: "us.shop.acme.io", pendingWeb: true }),
       payments(2, { host: "us.pay.acme.io" }),
-      monitoring(2),
+      // One Prometheus replica can't be scheduled while a node is NotReady.
+      monitoring(2, "200Gi", { unschedulable: true }),
       ingressNginx,
       certManager,
       externalSecrets,

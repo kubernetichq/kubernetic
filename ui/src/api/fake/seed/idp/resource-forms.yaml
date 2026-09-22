@@ -532,3 +532,99 @@ spec:
           compositionSelector:
             matchLabels:
               provider: "{{values.cloud}}"
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceForm
+metadata:
+  name: alert-rule
+spec:
+  title: Alert rule
+  description: A Prometheus alert on your namespace's metrics. It's labeled so the cluster's Prometheus loads it, and Alertmanager sends it to your team's receiver. If the expression doesn't parse, the rule group shows why on the Monitoring page.
+  icon: bell-ring
+  category: Monitoring
+  target: { group: monitoring.coreos.com, resource: prometheusrules }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1 }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
+    - { name: name, label: Rule group, type: text, required: true, placeholder: payments-queue, pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", help: "The PrometheusRule and its group share this name." }
+    - { name: alert, label: Alert name, type: text, required: true, placeholder: PaymentsQueueStuck, pattern: "^[A-Z][A-Za-z0-9]*$", patternMessage: "UpperCamelCase, letters and digits only", path: "spec.groups[0].rules[0].alert" }
+    - { name: expr, label: Expression, type: textarea, required: true, placeholder: 'sum(payments_queue_depth{namespace="payments"}) > 1000', help: "PromQL. The alert is active while it returns any series.", path: "spec.groups[0].rules[0].expr" }
+    - name: for
+      label: Fire after
+      type: select
+      options: [0s, 1m, 5m, 10m, 15m, 30m, 1h]
+      default: 5m
+      help: How long the expression must hold before the alert fires. Short blips don't page anyone.
+      path: "spec.groups[0].rules[0].for"
+    - name: severity
+      label: Severity
+      type: select
+      options: [critical, warning, info]
+      default: warning
+      help: "critical pages on-call in production; warning and info go to Slack."
+      path: "spec.groups[0].rules[0].labels.severity"
+    - { name: summary, label: Summary, type: text, required: true, placeholder: "Payments have been waiting for a worker for 10 minutes.", help: "What's wrong, in one sentence. Alertmanager sends it as the message.", path: "spec.groups[0].rules[0].annotations.summary" }
+    - { name: runbook, label: Runbook, type: text, placeholder: "https://runbooks.acme.io/payments/queue-stuck", path: "spec.groups[0].rules[0].annotations.runbook_url" }
+  resources:
+    - apiVersion: monitoring.coreos.com/v1
+      kind: PrometheusRule
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+        labels:
+          release: prometheus
+      spec:
+        groups:
+          - name: "{{values.name}}"
+            rules:
+              - alert: "{{values.alert}}"
+                expr: "{{values.expr}}"
+                for: "{{values.for}}"
+                labels:
+                  severity: "{{values.severity}}"
+                annotations:
+                  summary: "{{values.summary}}"
+                  runbook_url: "{{values.runbook}}"
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceForm
+metadata:
+  name: service-monitor
+spec:
+  title: Service monitor
+  description: Has the cluster's Prometheus scrape your Services' metrics. It's labeled so Prometheus picks it up, and scrapes every Service in the namespace with the app label you give, on the named port.
+  icon: radar
+  category: Monitoring
+  target: { group: monitoring.coreos.com, resource: servicemonitors }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1 }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
+    - { name: name, label: Name, type: text, required: true, placeholder: payments-worker, pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }
+    - { name: app, label: Services labeled app, type: text, required: true, placeholder: payments-worker, path: "spec.selector.matchLabels.app" }
+    - { name: port, label: Port name, type: text, required: true, default: http, help: "The name of the Service's port, not its number.", path: "spec.endpoints[0].port" }
+    - { name: path, label: Path, type: text, required: true, default: /metrics, path: "spec.endpoints[0].path" }
+    - name: interval
+      label: Scrape every
+      type: select
+      options: [15s, 30s, 1m, 5m]
+      default: 30s
+      help: More often means more samples to store. Prometheus keeps 15 days in production.
+      path: "spec.endpoints[0].interval"
+  resources:
+    - apiVersion: monitoring.coreos.com/v1
+      kind: ServiceMonitor
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+        labels:
+          release: prometheus
+      spec:
+        selector:
+          matchLabels:
+            app: "{{values.app}}"
+        endpoints:
+          - port: "{{values.port}}"
+            path: "{{values.path}}"
+            interval: "{{values.interval}}"

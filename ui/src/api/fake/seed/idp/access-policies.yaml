@@ -67,12 +67,12 @@ spec:
   rules:
     - clusters: ["dev-*", "staging-*"]
       namespaces: [payments, "payments-pr-*"]
-      apiGroups: ["", apps, batch, autoscaling, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, postgresql.cnpg.io, external-secrets.io, kyverno.io, wgpolicyk8s.io]
+      apiGroups: ["", apps, batch, autoscaling, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, postgresql.cnpg.io, external-secrets.io, kyverno.io, wgpolicyk8s.io]
       resources: ["*"]
       verbs: ["*"]
     - clusters: ["prod-*"]
       namespaces: [payments]
-      apiGroups: ["", apps, batch, autoscaling, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, postgresql.cnpg.io, external-secrets.io, kyverno.io, wgpolicyk8s.io]
+      apiGroups: ["", apps, batch, autoscaling, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, postgresql.cnpg.io, external-secrets.io, kyverno.io, wgpolicyk8s.io]
       resources: ["*"]
       verbs: [get, list, watch]
     # Production databases are read-only too, but the team can take a backup before a migration.
@@ -98,14 +98,14 @@ spec:
       resources: ["*"]
       verbs: [get, list, watch]
   ui:
-    pages: [payments, workloads, events, cnpg, kyverno, crossplane]
+    pages: [payments, workloads, events, monitoring, cnpg, kyverno, crossplane]
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: AccessPolicy
 metadata:
   name: sre-oncall
 spec:
-  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, Flux reconcile and suspend, Postgres scale, restart, roles and backups, pausing Crossplane).
+  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, Flux reconcile and suspend, Postgres scale, restart, roles and backups, scaling and pausing Prometheus and Alertmanager, pausing Crossplane).
   subjects:
     - kind: Group
       name: sre-oncall
@@ -144,10 +144,16 @@ spec:
       apiGroups: [postgresql.cnpg.io]
       resources: [backups]
       verbs: [create]
+    # A second Prometheus replica while one can't be scheduled; pausing the operator during a manual fix.
+    - clusters: ["*"]
+      namespaces: [monitoring]
+      apiGroups: [monitoring.coreos.com]
+      resources: [prometheuses, alertmanagers]
+      verbs: [patch]
     # Pausing Crossplane stops it fighting a manual fix in the cloud.
     - clusters: [mgmt-eu-west]
       apiGroups: [platform.acme.io]
       resources: ["*"]
       verbs: [patch]
   ui:
-    pages: [home, workloads, events, nodes, storage, certificates, argocd, flux, cnpg, kyverno, crossplane, payments, access]
+    pages: [home, workloads, events, monitoring, nodes, storage, certificates, argocd, flux, cnpg, kyverno, crossplane, payments, access]

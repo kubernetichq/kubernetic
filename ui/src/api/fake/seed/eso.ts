@@ -158,6 +158,9 @@ export function esoObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K8
       ],
     })
     if (c.spec.environment === "production") seeds.push({ name: "alertmanager-pagerduty", namespace: "monitoring", store: platform, labels: { app: "alertmanager" }, data: [{ secretKey: "routing-key", key: "pagerduty-platform-routing-key" }] })
+    seeds.push({ name: "alertmanager-slack", namespace: "monitoring", store: platform, labels: { app: "alertmanager" }, data: [{ secretKey: "webhook-url", key: `slack-webhook-alerts-${short}` }] })
+    // Teams' receivers read these (see `monitoring.ts`). The search team's was never added.
+    if (has("storefront")) seeds.push({ name: "storefront-alerting", namespace: "storefront", store: platform, labels: { team: "team-storefront" }, data: [{ secretKey: "webhook-url", key: "slack-webhook-storefront-alerts" }] })
   }
   if (has("storefront")) {
     const missing = c.name === "prod-us-east-1"
@@ -197,6 +200,19 @@ export function esoObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K8
       ],
       failure: vaultFailure,
     })
+    if (has("monitoring")) {
+      seeds.push({
+        name: "payments-alerting",
+        namespace: "payments",
+        store: vault,
+        labels: { team: "team-payments" },
+        data: [
+          { secretKey: "pagerduty-routing-key", key: "alerting", property: "pagerduty_routing_key" },
+          { secretKey: "slack-webhook-url", key: "alerting", property: "slack_webhook_url" },
+        ],
+        failure: vaultFailure,
+      })
+    }
   }
   // CloudNativePG reads each managed role's password from a Secret: those come from the team's store.
   for (const s of objs.filter((o) => o.kind === "Secret" && o.metadata.labels?.["cnpg.io/reload"] === "true" && !o.metadata.ownerReferences?.length)) {

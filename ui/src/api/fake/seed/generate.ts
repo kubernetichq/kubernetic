@@ -25,6 +25,7 @@ import { esoObjects } from "./eso"
 import { appliedIn, fluxObjects } from "./flux"
 import { FLEET, shortName, type ClusterSeed } from "./fleet"
 import { kyvernoObjects } from "./kyverno"
+import { monitoringObjects } from "./monitoring"
 
 const STORAGE_CLASS: Record<string, string> = { gke: "standard-rwo", eks: "gp3", kind: "standard", k3s: "local-path", aks: "managed-csi" }
 const ZONES: Record<string, string[]> = {
@@ -278,30 +279,14 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
         status: { lastScheduleTime: ago(r.int(6, 20) * HOUR), lastSuccessfulTime: ago(r.int(6, 20) * HOUR) },
       })
     }
-    if (ns.name === "monitoring") {
-      out.push({
-        apiVersion: "monitoring.coreos.com/v1",
-        kind: "PrometheusRule",
-        metadata: meta(ctx, "kubernetes-apps", ns.name, nsAge, { labels: { release: "prometheus" } }),
-        spec: {
-          groups: [
-            {
-              name: "kubernetes-apps",
-              rules: [
-                { alert: "KubePodCrashLooping", expr: 'max_over_time(kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"}[5m]) >= 1', for: "15m", labels: { severity: "warning" } },
-                { alert: "KubeDeploymentReplicasMismatch", expr: "kube_deployment_spec_replicas != kube_deployment_status_replicas_available", for: "15m", labels: { severity: "warning" } },
-              ],
-            },
-          ],
-        },
-      })
-    }
   }
 
   out.push(...certManagerObjects(c, ctx, out))
   out.push(...cnpgObjects(c, ctx))
   out.push(...esoObjects(c, ctx, out))
   out.push(...crossplaneObjects(c, ctx, FLEET))
+  // After ESO and CloudNativePG: it resolves their Secrets and monitors their clusters.
+  out.push(...monitoringObjects(c, ctx, out))
   // After everything that makes workloads, so each one is evaluated and reported.
   out.push(...kyvernoObjects(c, ctx, out))
   out.push(...fluxObjects(c, ctx, out))
@@ -365,6 +350,13 @@ function resourceHealth(o: K8sObject): string | undefined {
       // Argo CD's built-in health check for CloudNativePG clusters.
       if (!isCnpg(o)) return undefined
       return o.status?.phase === "Cluster in healthy state" ? "Healthy" : "Progressing"
+    case "Prometheus":
+    case "Alertmanager": {
+      // Argo CD's built-in checks for Prometheus Operator's servers.
+      if (parseApiVersion(o.apiVersion).group !== "monitoring.coreos.com") return undefined
+      const available = o.status?.conditions?.find((c: { type: string }) => c.type === "Available")?.status
+      return available === "True" ? "Healthy" : available ? "Degraded" : "Progressing"
+    }
     case "Certificate":
       return o.status?.conditions?.some((c: { type: string; status: string }) => c.type === "Ready" && c.status === "True") ? "Healthy" : "Degraded"
     case "ExternalSecret":

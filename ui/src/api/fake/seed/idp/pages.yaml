@@ -1878,3 +1878,224 @@ spec:
         subtitle: spec.description
         icon: spec.icon
         link: "/create/{{metadata.name}}"
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: monitoring
+spec:
+  title: Monitoring
+  description: Prometheus, Alertmanager and Grafana on every cluster, run by their operators. What each Prometheus scrapes, the alert rules it loads, where Alertmanager sends alerts, and the dashboards and Grafana alert rules teams keep next to their workloads.
+  icon: activity
+  navigation: { section: Operations, order: 18 }
+  widgets:
+    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
+    - id: not-scraped
+      type: stat
+      selectable: true
+      title: ServiceMonitors not scraped
+      description: No Prometheus selects them, or one selects them and can't load them. Their targets aren't scraped, so alerts on their metrics never fire.
+      colSpan: 3
+      icon: radar
+      intentWhenNonZero: warning
+      query: { cluster: "{{widgets.cluster.value}}", group: monitoring.coreos.com, version: v1, resource: servicemonitors }
+      where: [{ path: $status, op: neq, value: Accepted }]
+    - id: rules-rejected
+      type: stat
+      selectable: true
+      title: Rule groups not loaded
+      description: A Prometheus rejected them, usually for a PromQL error, or none selects them. None of their alerts are evaluated.
+      colSpan: 3
+      icon: bell-ring
+      intentWhenNonZero: critical
+      query: { cluster: "{{widgets.cluster.value}}", group: monitoring.coreos.com, version: v1, resource: prometheusrules }
+      where: [{ path: $status, op: neq, value: Accepted }]
+    - id: dashboards-failing
+      type: stat
+      selectable: true
+      title: Dashboards not in Grafana
+      description: grafana-operator couldn't apply them to a Grafana instance, or no instance selects them.
+      colSpan: 3
+      icon: chart-line
+      intentWhenNonZero: warning
+      query: { cluster: "{{widgets.cluster.value}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadashboards }
+      where: [{ path: $status, op: neq, value: Synchronized }]
+    - id: prometheuses
+      type: cards
+      title: Prometheus
+      description: One per cluster, run by Prometheus Operator as a StatefulSet. Open one for what it scrapes and the rules it loads.
+      colSpan: 12
+      query: { cluster: "{{widgets.cluster.value}}", group: monitoring.coreos.com, version: v1, resource: prometheuses }
+      card:
+        title: $cluster
+        subtitle: metadata.name
+        status: $status
+        link: $detail
+        fields:
+          - { header: Replicas, template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}" }
+          - { header: Version, path: spec.version, format: mono }
+          - { header: Retention, template: "{{spec.retention}} or {{spec.retentionSize}}" }
+          - { header: Scrape every, path: spec.scrapeInterval }
+    - id: alertmanagers
+      type: table
+      title: Alertmanagers
+      description: Receive the alerts every Prometheus on the cluster fires, and route them with the AlertmanagerConfigs below.
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{widgets.cluster.value}}", group: monitoring.coreos.com, version: v1, resource: alertmanagers }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Ready, template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}", align: right }
+        - { header: Version, path: spec.version, format: mono }
+    - id: grafanas
+      type: table
+      title: Grafana
+      description: Run by grafana-operator. Dashboards, datasources, folders and alert rules select instances by label.
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{widgets.cluster.value}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanas }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Version, path: status.version, format: mono }
+        - { header: URL, path: spec.config.server.root_url, format: mono }
+    - { id: targets-heading, type: markdown, colSpan: 12, content: "### Scrape targets\nA Prometheus scrapes the ServiceMonitors and PodMonitors its selectors match. On this platform ServiceMonitors need the label `release: prometheus`; PodMonitors, like the ones CloudNativePG creates, are all picked up. A monitor no Prometheus matches is simply ignored: nothing fails, its metrics just never arrive." }
+    - id: monitors-by-status
+      type: chart
+      title: ServiceMonitors by status
+      description: Click one to filter the table.
+      colSpan: 4
+      chart: bar
+      selectable: true
+      groupBy: $status
+      query: { cluster: "{{widgets.cluster.value}}", group: monitoring.coreos.com, version: v1, resource: servicemonitors }
+    - id: servicemonitors
+      type: table
+      title: ServiceMonitors
+      description: Scrape the Services whose labels match, on the named port.
+      colSpan: 8
+      rowClick: details
+      search: true
+      pageSize: 8
+      create: true
+      filterBy: [not-scraped, monitors-by-status]
+      query: { cluster: "{{widgets.cluster.value}}", group: monitoring.coreos.com, version: v1, resource: servicemonitors }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Scraped by, template: "{{status.bindings[0].name ?? '—'}}", format: mono }
+        - { header: Labels, path: metadata.labels, format: labels }
+    - id: podmonitors
+      type: table
+      title: PodMonitors
+      description: Scrape pods directly, for workloads without a Service for their metrics. CloudNativePG creates one per Postgres cluster.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{widgets.cluster.value}}", group: monitoring.coreos.com, version: v1, resource: podmonitors }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Port, path: "spec.podMetricsEndpoints[0].port", format: mono }
+        - { header: Selector, path: spec.selector.matchLabels, format: labels }
+    - { id: rules-heading, type: markdown, colSpan: 12, content: "### Alert rules\nPrometheusRules with the label `release: prometheus` are loaded by the cluster's Prometheus, from any namespace. There's no admission webhook: a rule that doesn't parse is accepted by the API server, and Prometheus Operator reports on its status that Prometheus rejected the whole group. Select a rule group to see its rules." }
+    - id: rules
+      type: table
+      title: Rule groups
+      colSpan: 12
+      rowClick: select
+      search: true
+      pageSize: 8
+      create: true
+      filterBy: [rules-rejected]
+      query: { cluster: "{{widgets.cluster.value}}", group: monitoring.coreos.com, version: v1, resource: prometheusrules }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Rules, path: "spec.groups[0].rules.length", align: right }
+        - { header: Problem, template: "{{status.bindings[0].conditions[status=False].message ?? ''}}" }
+    - id: rule-list
+      type: detail
+      title: Rules
+      description: An alert fires once its expression has been true for all of For. A recording rule precomputes a series other rules use.
+      colSpan: 12
+      source: "{{widgets.rules.selectedRow}}"
+      rows: "spec.groups[0].rules"
+      emptyText: Select a rule group to see its rules.
+      fields:
+        - { header: Alert, template: "{{alert ?? record}}", format: mono }
+        - { header: Severity, path: labels.severity, format: status, intents: { critical: critical, warning: warning, info: info, none: neutral } }
+        - { header: For, path: for }
+        - { header: Summary, path: annotations.summary }
+        - { header: Expression, path: expr, format: mono }
+    - id: configs
+      type: table
+      title: Alert routing
+      description: AlertmanagerConfigs. The platform's is Alertmanager's global configuration; a team's only gets the alerts from its own namespace.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{widgets.cluster.value}}", group: monitoring.coreos.com, version: v1alpha1, resource: alertmanagerconfigs }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Sends to, path: spec.route.receiver, format: mono }
+        - { header: Problem, template: "{{status.bindings[0].conditions[status=False].message ?? ''}}" }
+    - { id: grafana-heading, type: markdown, colSpan: 12, content: "### Grafana\ngrafana-operator applies a dashboard to the Grafana instances its `instanceSelector` matches, in its own namespace, or in any namespace with `allowCrossNamespaceImport: true`, as every team's dashboards need. Dashboards come from grafana.com, a URL or inline JSON, and go in a folder." }
+    - id: dashboards
+      type: table
+      title: Dashboards
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      filterBy: [dashboards-failing]
+      query: { cluster: "{{widgets.cluster.value}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadashboards }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Folder, path: spec.folderRef }
+        - { header: Source, template: "{{spec.grafanaCom.id ?? spec.url ?? 'inline JSON'}}", format: mono }
+        - { header: Problem, template: "{{status.conditions[reason=ApplyFailed].message ?? status.conditions[type=NoMatchingInstance].message ?? ''}}" }
+    - id: datasources
+      type: table
+      title: Datasources
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{widgets.cluster.value}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadatasources }
+      columns:
+        - { header: Name, path: spec.datasource.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Type, path: spec.datasource.type, format: mono }
+        - { header: Status, path: $status, format: status }
+    - id: grafana-alerts
+      type: table
+      title: Grafana alert rules
+      description: For what Prometheus doesn't have, like a database query. They're sent to the same Alertmanager.
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{widgets.cluster.value}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanaalertrulegroups }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Rules, path: spec.rules.length, align: right }
+        - { header: Status, path: $status, format: status }
