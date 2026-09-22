@@ -27,6 +27,15 @@ function entry(o: K8sObject) {
   return { id: `${o.metadata.namespace ?? ""}_${o.metadata.name}_${group}_${o.kind}`, v: version }
 }
 
+/**
+ * Flux labels what it applies with the Kustomization or HelmRelease that
+ * applied it (`<group>/name`, `<group>/namespace`); the first to apply an object keeps it.
+ */
+function labelOrigin(o: K8sObject, group: string, name: string) {
+  if (Object.keys(o.metadata.labels ?? {}).some((k) => k.endsWith(".toolkit.fluxcd.io/name"))) return
+  o.metadata.labels = { ...o.metadata.labels, [`${group}/name`]: name, [`${group}/namespace`]: NS }
+}
+
 const ready = (ok: boolean, reason: string, message: string, at: string) => ({ type: "Ready", status: ok ? "True" : "False", reason, message, lastTransitionTime: at, observedGeneration: 1 })
 
 export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K8sObject[] {
@@ -70,6 +79,9 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
 
   // Helm: metrics-server, upgraded by Flux; the prod-us upgrade timed out.
   const helmFailed = c.name === "prod-us-east-1"
+  for (const o of objs.filter((x) => x.metadata.namespace === "kube-system" && x.metadata.name === "metrics-server" && x.kind === "Deployment")) {
+    labelOrigin(o, "helm.toolkit.fluxcd.io", "metrics-server")
+  }
   obj(
     "helm.toolkit.fluxcd.io/v2",
     "HelmRelease",
@@ -127,6 +139,7 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
   // Kustomizations: the cluster's platform layer.
   const kustomization = (name: string, spec: Record<string, unknown>, applied: K8sObject[], failure?: { reason: string; message: string; attempted: string }) => {
     const applyAt = ago(r.int(2, 50) * MIN)
+    for (const o of applied) labelOrigin(o, "kustomize.toolkit.fluxcd.io", name)
     return obj("kustomize.toolkit.fluxcd.io/v1", "Kustomization", name, { interval: "10m0s", prune: true, timeout: "5m0s", ...spec }, {
       // Flux keeps the last applied inventory when a later build fails.
       inventory: { entries: applied.map(entry) },

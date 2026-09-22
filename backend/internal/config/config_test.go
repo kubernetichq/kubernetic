@@ -13,6 +13,9 @@ auth:
   mode: kubeconfig
 hub:
   name: hub
+kubeAPI:
+  qps: 50
+  burst: 100
 fanOut:
   timeout: 10s
 controllers:
@@ -25,7 +28,7 @@ func TestParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.FanOut.Timeout != 10*time.Second || c.Hub.Name != "hub" {
+	if c.FanOut.Timeout != 10*time.Second || c.Hub.Name != "hub" || c.KubeAPI.QPS != 50 || c.KubeAPI.Burst != 100 {
 		t.Fatalf("got %+v", c)
 	}
 }
@@ -39,6 +42,8 @@ func TestParseRejects(t *testing.T) {
 		{"unknown auth mode", "mode: kubeconfig", "mode: oidc", `auth.mode: "oidc" is not supported`},
 		{"hub name not a DNS label", "name: hub", "name: Hub_1", "hub.name"},
 		{"no fan-out timeout", "timeout: 10s", "timeout: 0s", "fanOut.timeout"},
+		{"no kube API rate", "qps: 50", "qps: 0", "kubeAPI.qps"},
+		{"no kube API burst", "burst: 100", "burst: 0", "kubeAPI.burst"},
 		{"no cluster status interval", "interval: 30s", "interval: 0s", "controllers.clusterStatus.interval"},
 		{"unknown field", "fanOut:", "fanout:", "field fanout not found"},
 	}

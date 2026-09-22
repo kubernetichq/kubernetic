@@ -14,6 +14,7 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/restmapper"
 	"k8s.io/client-go/tools/clientcmd"
+	"k8s.io/client-go/util/flowcontrol"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 
 	"github.com/dkapanidis/kubernetic-idp/backend/internal/app"
@@ -32,14 +33,16 @@ type KubeconfigClusters struct {
 	hubContext string
 	raw        clientcmdapi.Config
 	loading    *clientcmd.ClientConfigLoadingRules
+	limits     Limits
 
 	mu      sync.Mutex
 	clients map[string]*Cluster
 }
 
 // NewKubeconfigClusters loads the kubeconfig at path (empty: $KUBECONFIG, else
-// ~/.kube/config). The hub is reached through hubContext (empty: the current one).
-func NewKubeconfigClusters(hub, path, hubContext string) (*KubeconfigClusters, error) {
+// ~/.kube/config). The hub is reached through hubContext (empty: the current
+// one). Each cluster gets its own requests budget of limits.
+func NewKubeconfigClusters(hub, path, hubContext string, limits Limits) (*KubeconfigClusters, error) {
 	loading := clientcmd.NewDefaultClientConfigLoadingRules()
 	if path != "" {
 		loading.ExplicitPath = path
@@ -54,7 +57,7 @@ func NewKubeconfigClusters(hub, path, hubContext string) (*KubeconfigClusters, e
 	if _, ok := raw.Contexts[hubContext]; !ok {
 		return nil, fmt.Errorf("kubeconfig has no context %q for the hub (set kubeconfig.context, or pick one with kubectl config use-context)", hubContext)
 	}
-	return &KubeconfigClusters{hub: hub, hubContext: hubContext, raw: *raw, loading: loading, clients: map[string]*Cluster{}}, nil
+	return &KubeconfigClusters{hub: hub, hubContext: hubContext, raw: *raw, loading: loading, limits: limits, clients: map[string]*Cluster{}}, nil
 }
 
 var _ app.Clusters = (*KubeconfigClusters)(nil)
@@ -81,7 +84,7 @@ func (k *KubeconfigClusters) Client(_ context.Context, cluster string) (app.Clus
 	if err != nil {
 		return nil, domain.Unavailable("cluster %s is unreachable: kubeconfig context %q: %v", cluster, ctxName, err)
 	}
-	c, err := NewCluster(cluster, cfg)
+	c, err := NewCluster(cluster, cfg, k.limits)
 	if err != nil {
 		return nil, domain.Unavailable("cluster %s is unreachable: %v", cluster, err)
 	}
@@ -103,9 +106,19 @@ type Cluster struct {
 	discoveredAt time.Time
 }
 
-func NewCluster(name string, cfg *rest.Config) (*Cluster, error) {
+// Limits bounds the requests to one cluster's API server.
+type Limits struct {
+	QPS   float32
+	Burst int
+}
+
+func NewCluster(name string, cfg *rest.Config, limits Limits) (*Cluster, error) {
 	cfg = rest.CopyConfig(cfg)
 	cfg.UserAgent = FieldManager
+	// One bucket for the dynamic, typed and discovery clients alike, rather than
+	// a hidden 5/s bucket each.
+	cfg.QPS, cfg.Burst = limits.QPS, limits.Burst
+	cfg.RateLimiter = flowcontrol.NewTokenBucketRateLimiter(limits.QPS, limits.Burst)
 	dyn, err := dynamic.NewForConfig(cfg)
 	if err != nil {
 		return nil, err

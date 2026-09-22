@@ -123,8 +123,10 @@ func (c *Cluster) discover(ctx context.Context) ([]domain.ResourceType, error) {
 
 // crdColumns maps "<plural>.<group>" of every CRD to its printer columns. Nil
 // when CRDs can't be read, and the caller has to guess which types are built in.
+// CRDs with their schemas run to megabytes on a busy cluster, so they come from
+// the API server's watch cache (resourceVersion 0) rather than etcd.
 func (c *Cluster) crdColumns(ctx context.Context) map[string][]domain.PrinterColumn {
-	list, err := c.dynamic.Resource(crdGVR).List(ctx, metav1.ListOptions{})
+	list, err := c.dynamic.Resource(crdGVR).List(ctx, metav1.ListOptions{ResourceVersion: "0"})
 	if err != nil {
 		return nil
 	}

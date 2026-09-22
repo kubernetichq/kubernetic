@@ -77,7 +77,7 @@ func connect() (config.Config, *kube.KubeconfigClusters, error) {
 	if err != nil {
 		return cfg, nil, err
 	}
-	clusters, err := kube.NewKubeconfigClusters(cfg.Hub.Name, cfg.Kubeconfig.Path, cfg.Kubeconfig.Context)
+	clusters, err := kube.NewKubeconfigClusters(cfg.Hub.Name, cfg.Kubeconfig.Path, cfg.Kubeconfig.Context, kube.Limits{QPS: cfg.KubeAPI.QPS, Burst: cfg.KubeAPI.Burst})
 	return cfg, clusters, err
 }
 

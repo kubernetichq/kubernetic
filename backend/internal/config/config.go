@@ -28,6 +28,7 @@ type Config struct {
 	Auth        Auth        `yaml:"auth"`
 	Hub         Hub         `yaml:"hub"`
 	Kubeconfig  Kubeconfig  `yaml:"kubeconfig"`
+	KubeAPI     KubeAPI     `yaml:"kubeAPI"`
 	FanOut      FanOut      `yaml:"fanOut"`
 	Controllers Controllers `yaml:"controllers"`
 }
@@ -54,6 +55,18 @@ type Kubeconfig struct {
 	Path string `yaml:"path"`
 	// Context for the hub. Empty: the kubeconfig's current context.
 	Context string `yaml:"context"`
+}
+
+// KubeAPI bounds the requests the IDP sends each cluster's API server, for
+// every page, watch and controller together: one token bucket per cluster.
+// The API server's priority and fairness protects it; this only keeps the IDP
+// from flooding it. client-go's own default (5/s, bursts of 10) makes a page
+// with a dozen lists wait.
+type KubeAPI struct {
+	// QPS is the sustained rate, in requests per second.
+	QPS float32 `yaml:"qps"`
+	// Burst is how many requests may go at once above that rate.
+	Burst int `yaml:"burst"`
 }
 
 type FanOut struct {
@@ -122,6 +135,12 @@ func (c Config) Validate() error {
 	}
 	if !dns1123.MatchString(c.Hub.Name) || len(c.Hub.Name) > 63 {
 		errs = append(errs, fmt.Errorf("hub.name: %q must be a DNS-1123 label (lowercase alphanumerics and '-')", c.Hub.Name))
+	}
+	if c.KubeAPI.QPS <= 0 {
+		errs = append(errs, fmt.Errorf("kubeAPI.qps: must be a positive number of requests per second such as 50, got %v", c.KubeAPI.QPS))
+	}
+	if c.KubeAPI.Burst < 1 {
+		errs = append(errs, fmt.Errorf("kubeAPI.burst: must be at least 1, such as 100, got %d", c.KubeAPI.Burst))
 	}
 	if c.FanOut.Timeout <= 0 {
 		errs = append(errs, fmt.Errorf("fanOut.timeout: must be a positive duration such as 10s, got %q", c.FanOut.Timeout))

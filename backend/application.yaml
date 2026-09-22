@@ -9,6 +9,9 @@ hub:
 kubeconfig:
   path: ""      # $KUBECONFIG, else ~/.kube/config
   context: ""   # the current context
+kubeAPI:
+  qps: 50     # requests per second to each cluster, for all pages, watches and controllers together
+  burst: 100  # how many may go at once above that: opening a page sends a dozen or more
 fanOut:
   timeout: 10s
 controllers:
