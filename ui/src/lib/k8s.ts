@@ -9,6 +9,20 @@ export function parseApiVersion(apiVersion: string): { group: string; version: s
   return i < 0 ? { group: "", version: apiVersion } : { group: apiVersion.slice(0, i), version: apiVersion.slice(i + 1) }
 }
 
+/**
+ * Marks IDP objects the IDP's own management depends on (the Studio, Access
+ * and Profiles pages, the forms that create Pages and Profiles). On the hub,
+ * an admission policy denies changing or deleting them, so no edit can lock
+ * admins out of the screens they would fix it from.
+ */
+export const BUILT_IN_LABEL = "idp.kubernetic.io/built-in"
+
+export const BUILT_IN_REASON = "Ships with Kubernetic IDP and can't be changed or deleted, so it stays available to fix everything else."
+
+export function isBuiltIn(obj: K8sObject | undefined): boolean {
+  return obj?.metadata?.labels?.[BUILT_IN_LABEL] === "true"
+}
+
 export function typeKey(t: { group: string; resource: string }): string {
   return t.group ? `${t.resource}.${t.group}` : t.resource
 }

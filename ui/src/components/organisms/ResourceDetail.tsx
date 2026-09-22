@@ -20,7 +20,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { displayStatus, parseApiVersion } from "@/lib/k8s"
+import { BUILT_IN_REASON, displayStatus, isBuiltIn, parseApiVersion } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { CellValue } from "./CellValue"
 import { objectYaml } from "./EditYamlDialog"
@@ -35,7 +35,8 @@ import { usePodSets } from "./usePodSets"
 import { PageCanvas } from "./widgets/PageCanvas"
 
 function YamlTab({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: ClusterObject; namespaced: boolean }) {
-  const canUpdate = useCan("update", { cluster: objRef.cluster, group: objRef.group, resource: objRef.resource, namespace: objRef.namespace, namespaced })
+  const builtIn = isBuiltIn(obj)
+  const canUpdate = useCan("update", { cluster: objRef.cluster, group: objRef.group, resource: objRef.resource, namespace: objRef.namespace, namespaced }) && !builtIn
   const update = useUpdateResource()
   const original = useMemo(() => objectYaml(obj), [obj])
   const [draft, setDraft] = useState(original)
@@ -80,7 +81,7 @@ function YamlTab({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: ClusterO
             <span className="text-xs text-muted-foreground">{dirty ? "Unsaved changes — the live object is no longer followed." : "Following the live object."}</span>
           </>
         ) : (
-          <span className="text-xs text-muted-foreground">Read-only: your access policies don't allow updating this object.</span>
+          <span className="text-xs text-muted-foreground">{builtIn ? `Read-only. ${BUILT_IN_REASON}` : "Read-only: your access policies don't allow updating this object."}</span>
         )}
       </div>
       {parseError && (
@@ -257,7 +258,7 @@ export function ResourceDetail({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          {isIdp && obj.kind === "Page" && (
+          {isIdp && obj.kind === "Page" && !isBuiltIn(obj) && (
             <Button size="sm" asChild>
               <Link to={paths.studio(obj.metadata.name)}>
                 <LayoutTemplate /> Open in Studio

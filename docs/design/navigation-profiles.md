@@ -100,6 +100,45 @@ by any form:
 - `optionsFrom`: select options listed from a query.
 - `type: icon`: an icon picker.
 
+## Built-in objects
+
+Admins edit IDP screens from IDP screens, so a bad edit to the wrong one can
+lock them out. If the `profiles` Page loses its table, nobody can manage
+Profiles from the UI any more. If the `studio` Page breaks, the way into the
+page editor goes with it. Objects the IDP's own management depends on are
+therefore labelled `idp.kubernetic.io/built-in: "true"`:
+
+| Object | Why it is built in |
+|---|---|
+| Page `profiles` | Only screen for managing Profiles |
+| Page `studio` | Entry point to editing every Page, form and view |
+| Page `access` | Where admins check who can do what, the first stop when access is wrong |
+| ResourceForm `profile` | Creates and edits Profiles for the `profiles` Page |
+| ResourceForm `page` | Creates Pages |
+
+On the hub, a ValidatingAdmissionPolicy denies creating, changing or deleting
+objects with that label. The only exemption is the IDP controller's
+ServiceAccount, which installs them. So the guarantee comes from Kubernetes,
+not the UI, and it holds for kubectl too. The fake backend enforces it the
+same way, with a 403. The UI reflects it: Edit and Delete are disabled with the
+reason, YAML is read-only, the Studio isn't offered, and built-in pages carry a
+badge.
+
+Considered and left editable:
+
+- **`home`**: it's the organization's own dashboard, and customizing it is the
+  point. Deleting it only breaks the default landing route, which is
+  recoverable from any other screen.
+- **Other Pages, views and forms**: breaking them loses a screen, not access to
+  the tools that fix it.
+- **Profiles**: they can't lock anyone out. They never grant access,
+  "Manage profiles" in the switcher doesn't depend on any Profile, and users
+  with no Profile get each Page's own navigation.
+- **AccessPolicies**: removing your own `ui.studio` or rules is a real
+  lockout, but policies must stay editable. The mitigation is delivery:
+  AccessPolicies come from Git through Flux, so a bad change is reverted
+  there, not in the UI.
+
 ## Later
 
 - Moving a Page from one section to another by dragging. Today that means

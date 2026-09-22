@@ -10,6 +10,10 @@ will live in a sibling folder and embed the built UI.
   cluster. Do not hard-code per-resource-type UI; extend the CRDs instead.
 - The sidebar is a `Profile` (sections of Pages) assigned by IdP group subjects;
   it arranges, never grants. See `docs/design/navigation-profiles.md`.
+- IDP objects the IDP's own management depends on (the Studio, Access and
+  Profiles pages, the page and profile forms) carry
+  `idp.kubernetic.io/built-in: "true"`. An admission policy makes them
+  immutable so no edit can lock admins out. Label new ones only for that reason.
 - The only coded screens are generic (page renderer, any-type list/detail, form
   runner, cluster explorer, Studio). New screens are Page CRs in
   `ui/src/api/fake/seed/idp/pages.yaml`.

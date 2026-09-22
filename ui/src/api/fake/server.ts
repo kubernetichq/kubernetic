@@ -7,7 +7,7 @@ import { parseAllDocuments } from "yaml"
 import { HUB_CLUSTER, IDP_GROUP, type AccessPolicy } from "../idp"
 import { ApiError, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type ObjectRef, type ResourceType, type User } from "../types"
 import { can, effectiveAccess, glob, type EffectiveAccess } from "@/lib/access"
-import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
+import { isBuiltIn, matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { validateProfile } from "@/lib/profile"
 import { validateTheme } from "@/lib/theme"
 import { fakeLogs } from "./logs"
@@ -1163,6 +1163,20 @@ function validate(t: ResourceType, obj: K8sObject) {
   }
 }
 
+/**
+ * The hub's ValidatingAdmissionPolicy for built-in IDP objects: nobody changes
+ * or deletes them, and nobody labels new objects built-in. Only the IDP's
+ * controller, which installs them, is exempt; the fake seeds them directly.
+ */
+function admitBuiltIn(t: ResourceType, name: string, ...objs: (K8sObject | undefined)[]) {
+  if (t.group !== IDP_GROUP || !objs.some(isBuiltIn)) return
+  throw new ApiError(
+    403,
+    "Forbidden",
+    `${t.resource}.${t.group} "${name}" is forbidden: ValidatingAdmissionPolicy 'kubernetic-idp-built-ins' denied request: built-in IDP objects can't be created, changed or deleted`,
+  )
+}
+
 /** What CloudNativePG's admission webhook and CRD schema reject. */
 function validateCnpg(obj: K8sObject) {
   const name = obj.metadata.name
@@ -1325,6 +1339,7 @@ export const fakeServer = {
       if (t.namespaced) obj.metadata.namespace ||= "default"
       else delete obj.metadata.namespace
       authorize(access(), "create", cluster, t, obj.metadata.namespace)
+      admitBuiltIn(t, obj.metadata.name, obj)
       validate(t, obj)
       if (t.namespaced && obj.kind !== "Namespace" && !all(cluster, "Namespace").some((n) => n.metadata.name === obj.metadata.namespace)) {
         throw new ApiError(404, "NotFound", `namespaces "${obj.metadata.namespace}" not found in cluster ${cluster}`)
@@ -1349,6 +1364,7 @@ export const fakeServer = {
       const t = typeOfKind(cluster, obj.apiVersion, obj.kind)
       const { obj: current } = findObject({ cluster, group: t.group, version: t.version, resource: t.resource, namespace: obj.metadata.namespace, name: obj.metadata.name })
       authorize(access(), "update", cluster, t, obj.metadata.namespace)
+      admitBuiltIn(t, obj.metadata.name, current, obj)
       validate(t, obj)
       if (obj.metadata.resourceVersion && obj.metadata.resourceVersion !== current.metadata.resourceVersion) {
         throw new ApiError(409, "Conflict", `Operation cannot be fulfilled on ${t.resource} "${obj.metadata.name}": the object has been modified; please apply your changes to the latest version and try again`)
@@ -1378,6 +1394,7 @@ export const fakeServer = {
     return respond(() => {
       const { obj: current } = findObject({ cluster, group: t.group, version: t.version, resource: t.resource, namespace, name: obj.metadata.name })
       authorize(access(), "patch", cluster, t, namespace)
+      admitBuiltIn(t, obj.metadata.name, current, obj)
       const { status: _s, ...applied } = obj
       void _s
       const next = applyMerge(structuredClone(current), applied) as K8sObject
@@ -1401,6 +1418,7 @@ export const fakeServer = {
       const { t, obj } = findObject(ref)
       authorize(access(), "patch", ref.cluster, t, ref.namespace)
       const next = mergePatch(structuredClone(obj), patch) as K8sObject
+      admitBuiltIn(t, ref.name, obj, next)
       next.metadata.uid = obj.metadata.uid
       next.metadata.name = obj.metadata.name
       validate(t, next)
@@ -1419,6 +1437,7 @@ export const fakeServer = {
     respond(() => {
       const { t, obj } = findObject(ref)
       authorize(access(), "delete", ref.cluster, t, ref.namespace)
+      admitBuiltIn(t, ref.name, obj)
       cascadeDelete(ref.cluster, obj)
       if (t.namespaced && obj.kind !== "Event") {
         put(ref.cluster, makeEvent(ctxFor(ref.cluster), obj, "Normal", "Deleted", `Deleted by ${currentUser.email} via Kubernetic IDP`, { ageMs: 0, source: "kubernetic-idp" }))

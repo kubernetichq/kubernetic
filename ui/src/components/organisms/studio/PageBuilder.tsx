@@ -4,7 +4,7 @@ import { Link } from "react-router"
 import { toast } from "sonner"
 import { parse, stringify } from "yaml"
 import { useCan, useResourceList, useUpdateResource } from "@/api/hooks"
-import { IDP_TYPES } from "@/api/idpHooks"
+import { IDP_TYPES, useProfiles } from "@/api/idpHooks"
 import { HUB_CLUSTER, type AccessPolicy, type Page, type PageSpec, type Widget } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import { DynamicIcon, ICON_NAMES } from "@/components/atoms/DynamicIcon"
@@ -15,6 +15,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { glob } from "@/lib/access"
+import { BUILT_IN_REASON, isBuiltIn } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { cn } from "@/lib/utils"
 import { PageCanvas } from "../widgets/PageCanvas"
@@ -28,6 +29,11 @@ function PageSettings({ spec, onChange, name }: { spec: PageSpec; onChange: (s: 
   const policies = useResourceList(IDP_TYPES.accessPolicies, { watch: false })
   const visibleTo = (policies.data?.items as AccessPolicy[] | undefined)?.filter((p) => p.spec.ui?.pages?.some((g) => glob(g, name))) ?? []
   const nav = spec.navigation ?? { section: "Teams", order: 100 }
+  // Profiles lay out the sidebar: every section, in every Profile, that lists this page.
+  const { profiles } = useProfiles()
+  const inProfiles = profiles
+    .flatMap((profile) => (profile.spec.sections ?? []).filter((sec) => sec.items?.some((it) => it.page === name)).map((sec) => ({ profile, section: sec.title })))
+    .sort((a, b) => (a.profile.spec.order ?? Infinity) - (b.profile.spec.order ?? Infinity))
   return (
     <div className="flex flex-col">
       <Section title="Page">
@@ -35,7 +41,25 @@ function PageSettings({ spec, onChange, name }: { spec: PageSpec; onChange: (s: 
         <AreaField label="Description" value={spec.description} onChange={(description) => onChange({ ...spec, description: description || undefined })} rows={2} />
         <SelectField label="Icon" value={spec.icon ?? ""} options={ICON_NAMES.map((n) => ({ value: n, label: <span className="flex items-center gap-2"><DynamicIcon name={n} />{n}</span> }))} onChange={(icon) => onChange({ ...spec, icon })} />
       </Section>
-      <Section title="Navigation">
+      <Section title="In profiles">
+        {inProfiles.length ? (
+          <ul className="flex flex-col gap-1 text-xs">
+            {inProfiles.map(({ profile, section }) => (
+              <li key={`${profile.metadata.name}/${section}`} className="flex items-center justify-between gap-2">
+                <Link className="flex min-w-0 items-center gap-1.5 text-primary hover:underline" to={paths.object({ ...IDP_TYPES.profiles, name: profile.metadata.name })}>
+                  <DynamicIcon name={profile.spec.icon ?? "user"} className="size-3.5" />
+                  <span className="truncate">{profile.spec.displayName}</span>
+                </Link>
+                <span className="truncate text-muted-foreground">{section}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs text-muted-foreground">No profile lists this page yet. Add it to a section from a profile's Edit form.</p>
+        )}
+      </Section>
+      <Section title="Without a profile">
+        <p className="-mt-1 text-[11px] text-muted-foreground">Where the page goes for people no profile applies to.</p>
         <TextField label="Section" value={nav.section} onChange={(section) => onChange({ ...spec, navigation: { ...nav, section } })} />
         <TextField label="Order" value={String(nav.order)} onChange={(v) => onChange({ ...spec, navigation: { ...nav, order: Number(v) || 0 } })} />
         <SwitchField label="Hidden from the sidebar" checked={nav.hidden} onChange={(hidden) => onChange({ ...spec, navigation: { ...nav, hidden } })} />
@@ -66,7 +90,8 @@ function PageSettings({ spec, onChange, name }: { spec: PageSpec; onChange: (s: 
  * what everyone sees.
  */
 export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
-  const canUpdate = useCan("update", { cluster: HUB_CLUSTER, group: IDP_TYPES.pages.group, resource: "pages", namespaced: false })
+  const builtIn = isBuiltIn(page)
+  const canUpdate = useCan("update", { cluster: HUB_CLUSTER, group: IDP_TYPES.pages.group, resource: "pages", namespaced: false }) && !builtIn
   const update = useUpdateResource()
   const [base, setBase] = useState(page)
   const [draft, setDraft] = useState<PageSpec>(page.spec)
@@ -167,7 +192,7 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
         <Button size="sm" variant="outline" disabled={!dirty} onClick={() => (setDraft(base.spec), setSelected(undefined))}>
           <Undo2 /> Discard
         </Button>
-        <Button size="sm" disabled={!dirty || !canUpdate || update.isPending || !!yamlError} onClick={save} title={canUpdate ? undefined : "Your access policies don't allow updating Pages."}>
+        <Button size="sm" disabled={!dirty || !canUpdate || update.isPending || !!yamlError} onClick={save} title={canUpdate ? undefined : builtIn ? BUILT_IN_REASON : "Your access policies don't allow updating Pages."}>
           <Save /> {update.isPending ? "Saving…" : "Save"}
         </Button>
       </div>
@@ -237,7 +262,9 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
       notice={
         !canUpdate ? (
           <Alert variant="warning" className="py-2">
-            <AlertDescription className="text-xs">You can experiment here, but your access policies don't allow saving Pages.</AlertDescription>
+            <AlertDescription className="text-xs">
+              {builtIn ? `This page is built in: you can experiment here, but not save. ${BUILT_IN_REASON}` : "You can experiment here, but your access policies don't allow saving Pages."}
+            </AlertDescription>
           </Alert>
         ) : undefined
       }

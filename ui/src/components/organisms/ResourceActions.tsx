@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { can } from "@/lib/access"
-import { refOf } from "@/lib/k8s"
+import { BUILT_IN_REASON, isBuiltIn, refOf } from "@/lib/k8s"
 import { renderDeep, renderString } from "@/lib/template"
 import { matchesWhere } from "@/lib/where"
 import { EditYamlDialog } from "./EditYamlDialog"
@@ -103,14 +103,19 @@ export function ResourceActions({
       onError: (err) => toast.error("Delete failed", { description: describeError(err) }),
     })
 
-  const canPatch = allowed("patch")
-  const canDelete = allowed("delete")
+  // Built-in IDP objects are refused by the hub's admission policy whatever RBAC allows.
+  const builtIn = isBuiltIn(obj)
+  const canPatch = !builtIn && allowed("patch")
+  const canDelete = !builtIn && allowed("delete")
   // One "Edit", two ways in: the form that created the object applies only the fields it
   // manages (a patch); anything else opens as YAML, and saving that replaces the object (an update).
-  const canEdit = allowed(form ? "patch" : "update")
-  const editReason = form
-    ? `Editing through the “${form.spec.title}” form needs patch on ${target.resource}, which your access policies don't allow.`
-    : `Not created through a form, so it is edited as YAML, which replaces it: that needs update on ${target.resource}, which your access policies don't allow.`
+  const canEdit = !builtIn && allowed(form ? "patch" : "update")
+  const editReason = builtIn
+    ? BUILT_IN_REASON
+    : form
+      ? `Editing through the “${form.spec.title}” form needs patch on ${target.resource}, which your access policies don't allow.`
+      : `Not created through a form, so it is edited as YAML, which replaces it: that needs update on ${target.resource}, which your access policies don't allow.`
+  const deniedReason = builtIn ? BUILT_IN_REASON : undefined
 
   const dialogs = (
     <>
@@ -194,7 +199,7 @@ export function ResourceActions({
     return (
       <div className="flex flex-wrap items-center gap-1.5">
         {visible.map((a) => (
-          <PermissionGate key={a.name} allowed={canPatch}>
+          <PermissionGate key={a.name} allowed={canPatch} reason={deniedReason}>
             <Button size="sm" variant="outline" disabled={!canPatch || patch.isPending} onClick={() => start(a)}>
               <DynamicIcon name={a.icon} /> {a.label}
             </Button>
@@ -208,7 +213,7 @@ export function ResourceActions({
           </PermissionGate>
         )}
         {allowDelete && (
-          <PermissionGate allowed={canDelete}>
+          <PermissionGate allowed={canDelete} reason={deniedReason}>
             <Button size="sm" variant="outline" className="text-destructive" disabled={!canDelete || del.isPending} onClick={() => setPending({ kind: "delete" })}>
               <Trash2 /> Delete
             </Button>
@@ -259,8 +264,14 @@ export function ResourceActions({
               </DropdownMenuItem>
             </>
           )}
-          {allowEdit && !canEdit && <p className="max-w-64 px-2 py-1.5 text-[11px] text-muted-foreground">{editReason}</p>}
-          {((visible.length > 0 && !canPatch) || (allowDelete && !canDelete)) && <p className="px-2 py-1.5 text-[11px] text-muted-foreground">Some actions are disabled by your access policies.</p>}
+          {builtIn ? (
+            <p className="max-w-64 px-2 py-1.5 text-[11px] text-muted-foreground">{BUILT_IN_REASON}</p>
+          ) : (
+            <>
+              {allowEdit && !canEdit && <p className="max-w-64 px-2 py-1.5 text-[11px] text-muted-foreground">{editReason}</p>}
+              {((visible.length > 0 && !canPatch) || (allowDelete && !canDelete)) && <p className="px-2 py-1.5 text-[11px] text-muted-foreground">Some actions are disabled by your access policies.</p>}
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       {dialogs}

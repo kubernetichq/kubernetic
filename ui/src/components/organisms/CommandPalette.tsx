@@ -1,18 +1,23 @@
 import { Compass, Plus } from "lucide-react"
-import { useEffect } from "react"
+import { useEffect, useMemo } from "react"
 import { useNavigate } from "react-router"
 import { useDiscovery } from "@/api/hooks"
 import { useClusters, useResourceForms, useVisiblePages } from "@/api/idpHooks"
 import { HUB_CLUSTER } from "@/api/idp"
+import { useProfileState } from "@/app/profile"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
 import { typeKey } from "@/lib/k8s"
+import { navSections } from "@/lib/profile"
 import { paths } from "@/lib/routing"
 
 /** ⌘K: jump to any page, form, cluster, or resource type across the fleet. */
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const navigate = useNavigate()
   const { pages } = useVisiblePages()
+  const { active } = useProfileState()
+  // Each page's section in the sidebar the user sees; pages it leaves out show none.
+  const sectionOf = useMemo(() => new Map(navSections(active, pages).flatMap((s) => s.items.map((it) => [it.page, s.title] as const))), [active, pages])
   const { forms } = useResourceForms()
   const { clusters } = useClusters()
   const discovery = useDiscovery(HUB_CLUSTER)
@@ -42,7 +47,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           {pages.map((p) => (
             <CommandItem key={p.metadata.name} value={`page ${p.spec.title} ${p.metadata.name}`} onSelect={() => go(paths.page(p.metadata.name))}>
               <DynamicIcon name={p.spec.icon} /> {p.spec.title}
-              <CommandShortcut>{p.spec.navigation?.section}</CommandShortcut>
+              <CommandShortcut>{sectionOf.get(p.metadata.name)}</CommandShortcut>
             </CommandItem>
           ))}
         </CommandGroup>
