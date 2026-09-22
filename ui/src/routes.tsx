@@ -1,4 +1,5 @@
 import { Navigate, Outlet, type RouteObject } from "react-router"
+import { NavHistoryRoot } from "@/app/navHistory"
 import { AppShell } from "@/components/templates/AppShell"
 import { CreatePage } from "@/pages/CreatePage"
 import { ExplorePage } from "@/pages/ExplorePage"
@@ -14,21 +15,27 @@ import { StudioPage } from "@/pages/StudioPage"
  * Everything else is a Page CR.
  */
 export const routes: RouteObject[] = [
-  { path: "studio/:page", element: <StudioPage /> },
   {
-    element: (
-      <AppShell>
-        <Outlet />
-      </AppShell>
-    ),
+    // Every screen has a URL; the root tracks history for the back/forward buttons.
+    element: <NavHistoryRoot />,
     children: [
-      { index: true, element: <Navigate to="/p/home" replace /> },
-      { path: "p/:page", element: <PageViewPage /> },
-      { path: "r/:cluster/:group/:version/:resource", element: <ResourceListPage /> },
-      { path: "r/:cluster/:group/:version/:resource/:namespace/:name", element: <ResourceDetailPage /> },
-      { path: "create/:form", element: <CreatePage /> },
-      { path: "explore/:cluster", element: <ExplorePage /> },
-      { path: "*", element: <NotFoundPage /> },
+      { path: "studio/:page", element: <StudioPage /> },
+      {
+        element: (
+          <AppShell>
+            <Outlet />
+          </AppShell>
+        ),
+        children: [
+          { index: true, element: <Navigate to="/p/home" replace /> },
+          { path: "p/:page", element: <PageViewPage /> },
+          { path: "r/:cluster/:group/:version/:resource", element: <ResourceListPage /> },
+          { path: "r/:cluster/:group/:version/:resource/:namespace/:name", element: <ResourceDetailPage /> },
+          { path: "create/:form", element: <CreatePage /> },
+          { path: "explore/:cluster", element: <ExplorePage /> },
+          { path: "*", element: <NotFoundPage /> },
+        ],
+      },
     ],
   },
 ]

@@ -8,6 +8,7 @@ import { parseAllDocuments } from "yaml"
 import themesYaml from "../src/api/fake/seed/idp/themes.yaml?raw"
 import { PERSONAS } from "../src/api/fake/seed/users"
 import type { Theme } from "../src/api/idp"
+import { NavHistoryRoot } from "../src/app/navHistory"
 import { AppProviders } from "../src/app/providers"
 
 const SEED_THEMES = parseAllDocuments(themesYaml).map((d) => d.toJS() as Theme)
@@ -42,7 +43,10 @@ const withRouter: Decorator = (Story, ctx) => {
   if (ctx.parameters.router === false) return <Story />
   const route = (ctx.parameters.route as string | undefined) ?? "/"
   const path = (ctx.parameters.routePath as string | undefined) ?? "*"
-  const router = createMemoryRouter([{ path, element: <Story /> }, { path: "*", element: <Story /> }], { initialEntries: [route] })
+  const router = createMemoryRouter(
+    [{ element: <NavHistoryRoot />, children: [{ path, element: <Story /> }, { path: "*", element: <Story /> }] }],
+    { initialEntries: [route] },
+  )
   return <RouterProvider router={router} />
 }
 

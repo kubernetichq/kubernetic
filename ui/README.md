@@ -11,6 +11,7 @@ It ships as Storybook for now.
 ```sh
 pnpm install
 pnpm storybook        # http://localhost:6006
+pnpm dev              # the app with real URLs (browser router), http://localhost:5173
 pnpm typecheck
 ```
 
