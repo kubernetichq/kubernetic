@@ -273,6 +273,8 @@ export function DataTable<T>({
     <div
       ref={rootRef}
       data-keyboard-table={interactive ? "" : undefined}
+      // Marks the table whose row the panel is showing, so closing it returns here.
+      data-details-open={detailsOpen ? "" : undefined}
       className={cn("flex min-w-0 flex-col gap-2", className)}
       onFocus={(e) => setShowHints(!!bodyRef.current?.contains(e.target as Node))}
       onBlur={(e) => {

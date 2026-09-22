@@ -26,10 +26,13 @@ export function focusOwningRow(el: Element | null | undefined) {
 /**
  * Hands the keyboard back to the selected row — for a panel closing from a
  * control of its own. Call it before clearing the selection, while the row is
- * still marked.
+ * still marked. Other tables on the page may hold a selection of their own
+ * (`rowClick: select`), so the table showing its row in the panel goes first.
  */
 export function focusSelectedRow() {
-  const row = document.querySelector<HTMLElement>('[data-row-index][data-state="selected"]')
+  const selected = '[data-row-index][data-state="selected"]'
+  const row =
+    document.querySelector<HTMLElement>(`[data-details-open] ${selected}`) ?? document.querySelector<HTMLElement>(selected)
   row?.focus()
   return !!row
 }
