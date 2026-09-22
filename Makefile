@@ -1,11 +1,9 @@
-# Builds the UI, embeds it and the seed in the Go binary, and runs it.
+# Well documented Makefile following: https://www.thapaliya.com/en/writings/well-documented-makefiles/
 #
-#   make              build bin/kubernetic-idp (UI + seed + backend)
-#   make run          build, then serve on http://127.0.0.1:8080 with ~/.kube/config
-#   make install-hub  install the CRDs, admission policy and seed on the hub
-#   make dev          backend from source, plus the UI with hot reload on :5173
-#   make demo         the UI alone, on the in-memory fake, on :5173
-#   make test         go vet, go test, UI typecheck
+# Builds the UI, embeds it and the seed in the Go binary, and runs it.
+# Run `make` (or `make help`) for the targets.
+
+.DEFAULT_GOAL := help
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 BIN     := bin/kubernetic-idp
@@ -17,57 +15,76 @@ SEED_SRC  := ui/src/api/fake/seed/idp
 SEED_DST  := backend/manifests/seed
 LDFLAGS   := -s -w -X main.version=$(VERSION)
 
-.PHONY: all build ui ui-deps seed backend run install-hub dev dev-backend demo storybook test clean docker
+##@ General
 
-all: build
+.PHONY: help
+help: ## Display this help
+	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_0-9-]+:.*?##/ { printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
 
-build: ui seed backend
+##@ Build
 
-ui-deps:
+.PHONY: build
+build: ui seed backend ## Build bin/kubernetic-idp: the UI and seed embedded in the Go binary
+
+.PHONY: ui-deps
+ui-deps: ## Install the UI's dependencies
 	pnpm -C ui install --frozen-lockfile
 
-## ui: build the standalone UI and copy it where the backend embeds it
-ui: ui-deps
+.PHONY: ui
+ui: ui-deps ## Build the standalone UI and copy it where the backend embeds it
 	pnpm -C ui build
 	find $(UI_DIST) -mindepth 1 ! -name .gitkeep -delete
 	cp -R ui/dist/. $(UI_DIST)/
 
-## seed: copy the seed resources the fake backend runs on, for install to create
-seed:
+.PHONY: seed
+seed: ## Copy the seed resources the fake backend runs on, for install to create
 	find $(SEED_DST) -mindepth 1 ! -name .gitkeep -delete
 	cp $(SEED_SRC)/*.yaml $(SEED_DST)/
 
-backend:
+.PHONY: backend
+backend: ## Build the Go binary with whatever UI and seed are in place
 	cd backend && CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o ../$(BIN) ./cmd/kubernetic-idp
 
-run: build
+.PHONY: docker
+docker: ## Build the container image
+	docker build --build-arg VERSION=$(VERSION) -t $(IMAGE) .
+
+.PHONY: clean
+clean: ## Remove build outputs
+	rm -rf bin ui/dist ui/dist-demo
+	find $(UI_DIST) $(SEED_DST) -mindepth 1 ! -name .gitkeep -delete
+
+##@ Run
+
+.PHONY: run
+run: build ## Build, then serve on http://127.0.0.1:8080 with ~/.kube/config
 	CONFIG_FILE=$(CONFIG) $(BIN) serve
 
-install-hub: seed backend
+.PHONY: install-hub
+install-hub: seed backend ## Install the CRDs, admission policy and seed on the hub
 	CONFIG_FILE=$(CONFIG) $(BIN) install
 
-## dev: the backend from source (API only) and Vite proxying /api to it
-dev:
+##@ Development
+
+.PHONY: dev
+dev: ## Backend from source, plus the UI with hot reload on :5173
 	@trap 'kill 0' INT TERM EXIT; \
 	(cd backend && CONFIG_FILE=application.yaml go run ./cmd/kubernetic-idp serve) & \
 	pnpm -C ui dev
 
-dev-backend:
+.PHONY: dev-backend
+dev-backend: ## Backend from source only (API on :8080)
 	cd backend && CONFIG_FILE=application.yaml go run ./cmd/kubernetic-idp serve
 
-demo: ui-deps
+.PHONY: demo
+demo: ui-deps ## The UI alone, on the in-memory fake, on :5173
 	pnpm -C ui dev:demo
 
-storybook: ui-deps
+.PHONY: storybook
+storybook: ui-deps ## Storybook on :6006
 	pnpm -C ui storybook
 
-test: seed
+.PHONY: test
+test: seed ## go vet, go test, UI typecheck
 	cd backend && go vet ./... && go test ./...
 	pnpm -C ui typecheck
-
-docker:
-	docker build --build-arg VERSION=$(VERSION) -t $(IMAGE) .
-
-clean:
-	rm -rf bin ui/dist ui/dist-demo
-	find $(UI_DIST) $(SEED_DST) -mindepth 1 ! -name .gitkeep -delete

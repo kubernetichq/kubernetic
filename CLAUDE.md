@@ -2,8 +2,9 @@
 
 Kubernetes-native IDP ("Retool for infrastructure"). `ui/` is the React app;
 `backend/` is the Go server (Huma, client-go, hexagonal) that embeds the built
-UI and seed. `make` builds `bin/kubernetic-idp`; see the Makefile header for
-`run`, `dev`, `demo`, `install-hub`, `test`.
+UI and seed. `make build` builds `bin/kubernetic-idp`; `make` lists the rest
+(`run`, `dev`, `demo`, `install-hub`, `test`). Every Makefile target carries a
+`## description` under a `##@ Section`, which `make help` prints.
 
 - The backend proxies the Kubernetes API of each cluster, acting as the caller.
   Its only auth mode so far is `kubeconfig` (local: your own credentials, the
