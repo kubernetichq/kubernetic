@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { useLogs, usePodsLogs } from "@/api/hooks"
+import { MAX_LOG_LINES } from "@/api/watch"
 import type { K8sObject, ObjectRef } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { ErrorState } from "@/components/molecules/ErrorState"
@@ -7,25 +8,23 @@ import { LogViewer, type LogLine } from "@/components/molecules/LogViewer"
 import { SelectField } from "@/components/molecules/SelectField"
 import { containersOf, podRef, waitingOf, type PodSets } from "./usePodSets"
 
-
-/** Logs of one container of a pod, refreshed while open. */
+/** Logs of one container of a pod, followed while open, filling the screen below. */
 export function LogsPanel({ objRef, pod }: { objRef: ObjectRef; pod: K8sObject }) {
   const containers = containersOf(pod)
   const [container, setContainer] = useState(containers[0])
   const logs = useLogs(objRef, container)
   const waiting = waitingOf(pod, container)
+  if (logs.isError) return <ErrorState error={logs.error} />
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-end gap-3">
-        <SelectField label="Container" value={container} options={containers.map((c) => ({ value: c, label: c }))} onChange={setContainer} className="w-64" />
-        <span className="pb-2 text-xs text-muted-foreground">Following — live</span>
-      </div>
-      {logs.isError ? (
-        <ErrorState error={logs.error} />
-      ) : (
-        <LogViewer lines={logs.data} loading={logs.isPending} emptyText={waiting ? `Container is ${waiting.reason}: no logs yet.` : "No logs yet."} />
-      )}
-    </div>
+    <LogViewer
+      fill
+      title={`${pod.metadata.name} › ${container}`}
+      source={container}
+      toolbar={<SelectField label="Container" value={container} options={containers.map((c) => ({ value: c, label: c }))} onChange={setContainer} className="w-64" />}
+      lines={logs.data}
+      loading={logs.isPending}
+      emptyText={waiting ? `Container is ${waiting.reason}: no logs yet.` : "No logs yet."}
+    />
   )
 }
 
@@ -75,31 +74,38 @@ export function PodSetLogsPanel({ sets, kind }: { sets: PodSets; kind: string })
   const lines =
     targets.length === 1
       ? logs[0]?.data
-      : mergeLogs(targets.map((p, i) => ({ source: p.metadata.name, lines: logs[i]?.data ?? [] })))
+      : // As many lines as one log keeps: the newest of all of them.
+        mergeLogs(targets.map((p, i) => ({ source: p.metadata.name, lines: logs[i]?.data ?? [] }))).slice(-MAX_LOG_LINES)
   const waiting = targets.map((p) => waitingOf(p, container)).find(Boolean)
+  if (failed && logs.every((l) => l.isError || !l.data)) return <ErrorState error={failed.error} />
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end gap-3">
-        {sets.groups.length > 1 && (
-          <SelectField
-            label="Workload"
-            value={group?.key}
-            options={sets.groups.map((g) => ({ value: g.key, label: `${g.kind} ${g.name} (${g.pods.length})` }))}
-            onChange={(k) => (setGroupKey(k), setPodName(ALL))}
-            className="w-72"
-          />
-        )}
-        <SelectField label="Pod" value={pod ? podName : ALL} options={[{ value: ALL, label: `All pods (${pods.length})` }, ...pods.map((p) => ({ value: p.metadata.name, label: p.metadata.name }))]} onChange={setPodName} className="w-72" />
-        <SelectField label="Container" value={container} options={containers.map((c) => ({ value: c, label: c }))} onChange={setContainer} className="w-56" />
-        <span className="pb-2 text-xs text-muted-foreground">
-          {pods.length > targets.length ? `Following the first ${targets.length} of ${pods.length} pods; pick one for the rest` : "Following"} — live
-        </span>
-      </div>
-      {failed && logs.every((l) => l.isError || !l.data) ? (
-        <ErrorState error={failed.error} />
-      ) : (
-        <LogViewer lines={lines} loading={loading} emptyText={waiting ? `Container is ${waiting.reason}: no logs yet.` : "No logs yet."} />
-      )}
-    </div>
+    <LogViewer
+      fill
+      title={`${pod ? pod.metadata.name : `${group?.kind} ${group?.name}`} › ${container}`}
+      source={`${group?.key}/${pod ? podName : ALL}/${container}`}
+      lines={lines}
+      loading={loading}
+      emptyText={waiting ? `Container is ${waiting.reason}: no logs yet.` : "No logs yet."}
+      toolbar={
+        <>
+          {sets.groups.length > 1 && (
+            <SelectField
+              label="Workload"
+              value={group?.key}
+              options={sets.groups.map((g) => ({ value: g.key, label: `${g.kind} ${g.name} (${g.pods.length})` }))}
+              onChange={(k) => (setGroupKey(k), setPodName(ALL))}
+              className="w-72"
+            />
+          )}
+          <SelectField label="Pod" value={pod ? podName : ALL} options={[{ value: ALL, label: `All pods (${pods.length})` }, ...pods.map((p) => ({ value: p.metadata.name, label: p.metadata.name }))]} onChange={setPodName} className="w-72" />
+          <SelectField label="Container" value={container} options={containers.map((c) => ({ value: c, label: c }))} onChange={setContainer} className="w-56" />
+          {pods.length > targets.length && (
+            <span className="pb-2 text-xs text-muted-foreground">
+              The first {targets.length} of {pods.length} pods; pick one for the rest
+            </span>
+          )}
+        </>
+      }
+    />
   )
 }

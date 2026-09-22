@@ -97,6 +97,22 @@ export const Logs: Story = {
 }
 export const LogsLoading: Story = { render: () => <LogViewer lines={undefined} loading /> }
 
+/** A long log opens at its newest line and follows; scroll up to pause it, and "Jump to latest" to follow again. */
+export const LogsFollowing: Story = {
+  render: () => (
+    <LogViewer
+      title="payments-api-5d9f › api"
+      toolbar={<span className="pb-2 text-xs text-muted-foreground">Container: api</span>}
+      lines={Array.from({ length: 300 }, (_, i) => {
+        const at = new Date(Date.UTC(2026, 8, 19, 9, 0, i)).toISOString()
+        return i % 40 === 39
+          ? `${at} {"level":"warn","msg":"slow request","path":"/api/checkout","duration_ms":${1200 + i}}`
+          : `${at} {"level":"info","msg":"request completed","path":"/api/cart","status":200,"n":${i}}`
+      })}
+    />
+  ),
+}
+
 export const Yaml: Story = {
   render: () => {
     const [v, setV] = useState("apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: payments-api\n  namespace: payments\nspec:\n  replicas: 3\n")

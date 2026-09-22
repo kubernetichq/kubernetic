@@ -33,8 +33,28 @@ const FLUSH_MS = 100
 /** After a watch fails, the query polls; watching is tried again after this long. */
 const RETRY_MS = { unavailable: 10_000, forbidden: 5 * 60_000 }
 
-/** A followed log keeps at most this many lines, dropping the oldest. */
+/**
+ * What a container's cached log may hold: the newest lines up to both
+ * bounds, dropping the oldest. With the backend cutting any line at 64KiB,
+ * one log is at most about 1MiB in memory (JS strings are UTF-16), however
+ * chatty the container.
+ */
 export const MAX_LOG_LINES = 1_000
+export const MAX_LOG_CHARS = 512 * 1024
+
+/** The newest lines of `lines` within MAX_LOG_LINES and MAX_LOG_CHARS. */
+export function capLogs(lines: string[]): string[] {
+  let start = Math.max(0, lines.length - MAX_LOG_LINES)
+  let chars = 0
+  for (let i = lines.length - 1; i >= start; i--) {
+    chars += lines[i].length
+    if (chars > MAX_LOG_CHARS) {
+      start = i + 1
+      break
+    }
+  }
+  return start ? lines.slice(start) : lines
+}
 
 interface Entry {
   stop?: () => void
@@ -115,7 +135,7 @@ function appendLogs(old: string[], incoming: string[]): string[] {
     if (at === undefined || last === undefined || at > last) return true
     return at === last && !boundary.has(line)
   })
-  return fresh.length ? [...old, ...fresh].slice(-MAX_LOG_LINES) : old
+  return fresh.length ? capLogs([...old, ...fresh]) : old
 }
 
 /** Where a stream over `data` would start; a fetch that moves it restarts the stream. */

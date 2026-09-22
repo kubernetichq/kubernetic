@@ -2,8 +2,10 @@ package kube
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -26,11 +28,9 @@ func (c *Cluster) Logs(ctx context.Context, ref domain.ObjectRef, container stri
 	if err != nil {
 		return nil, c.toDomain(err)
 	}
-	text := strings.TrimRight(string(raw), "\n")
-	if text == "" {
-		return []string{}, nil
-	}
-	return strings.Split(text, "\n"), nil
+	out := []string{}
+	_ = eachLine(bytes.NewReader(raw), func(line string) { out = append(out, line) })
+	return out, nil
 }
 
 func (c *Cluster) FollowLogs(ctx context.Context, ref domain.ObjectRef, container string, since time.Time, tail int, fn func(string)) error {
@@ -45,19 +45,43 @@ func (c *Cluster) FollowLogs(ctx context.Context, ref domain.ObjectRef, containe
 		return c.toDomain(err)
 	}
 	defer stream.Close()
-	sc := bufio.NewScanner(stream)
-	sc.Buffer(make([]byte, 64*1024), maxLogLine)
-	for sc.Scan() {
-		fn(sc.Text())
-	}
-	if err := sc.Err(); err != nil && ctx.Err() == nil {
+	if err := eachLine(stream, fn); err != nil && ctx.Err() == nil {
 		return c.toDomain(err)
 	}
 	return nil
 }
 
-// maxLogLine is the longest log line FollowLogs passes on; a longer one ends the stream.
-const maxLogLine = 1 << 20
+// A log line longer than maxLogLine bytes is cut there and marked, so one
+// runaway line (a base64 blob, a minified dump) can't swamp the browser.
+const (
+	maxLogLine    = 64 * 1024
+	truncatedMark = " …[line truncated]"
+)
+
+// eachLine calls fn with each line of r, without its line ending, cutting
+// lines longer than maxLogLine. It returns at the end of r, or on a read error.
+func eachLine(r io.Reader, fn func(string)) error {
+	br := bufio.NewReaderSize(r, maxLogLine)
+	for {
+		line, err := br.ReadSlice('\n')
+		if errors.Is(err, bufio.ErrBufferFull) {
+			cut := string(line) + truncatedMark
+			// Skip the rest of it.
+			for errors.Is(err, bufio.ErrBufferFull) {
+				_, err = br.ReadSlice('\n')
+			}
+			fn(cut)
+		} else if len(line) > 0 {
+			fn(strings.TrimRight(string(line), "\r\n"))
+		}
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
 
 func (c *Cluster) Exec(ctx context.Context, ref domain.ObjectRef, container string, command []string, streams domain.ExecStreams) (int, error) {
 	req := c.typed.CoreV1().RESTClient().Post().

@@ -5,7 +5,7 @@ import { api } from "./client"
 import { IDP_GROUP, type Verb } from "./idp"
 import { DEPENDENT_TYPES, queryKeys } from "./queryKeys"
 import type { ClusterObject, K8sObject, ListQuery, ListResult, ObjectRef } from "./types"
-import { isWatched, watchFailed, type WatchSpec } from "./watch"
+import { capLogs, isWatched, watchFailed, type WatchSpec } from "./watch"
 
 /**
  * How often what can't be watched is fetched again: a list whose watch failed
@@ -95,12 +95,19 @@ export function useResource(ref: ObjectRef | null) {
   })
 }
 
+/**
+ * Logs are the heaviest thing cached (up to MAX_LOG_CHARS each): kept a
+ * minute after the page is left, long enough to come back and resume.
+ */
+const LOGS_GC_MS = 60_000
+
 /** A container's last lines, then followed as it writes them while on screen. */
 export function useLogs(ref: ObjectRef | null, container: string | undefined) {
   return useQuery({
     queryKey: ref && container ? queryKeys.logs(ref, container) : ["logs", "disabled"],
-    queryFn: () => api.logs(ref!, container!),
+    queryFn: () => api.logs(ref!, container!).then(capLogs),
     enabled: !!ref && !!container,
+    gcTime: LOGS_GC_MS,
     ...watched<string[]>(ref && container ? { logs: { ref, container } } : null),
   })
 }
@@ -110,8 +117,9 @@ export function usePodsLogs(refs: ObjectRef[], container: string | undefined) {
   return useQueries({
     queries: refs.map((ref) => ({
       queryKey: queryKeys.logs(ref, container ?? ""),
-      queryFn: () => api.logs(ref, container!),
+      queryFn: () => api.logs(ref, container!).then(capLogs),
       enabled: !!container,
+      gcTime: LOGS_GC_MS,
       ...watched<string[]>(container ? { logs: { ref, container } } : null),
     })),
   })

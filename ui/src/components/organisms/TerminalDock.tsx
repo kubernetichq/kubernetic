@@ -1,9 +1,10 @@
 import { ChevronDown, ChevronUp, Maximize2, Minimize2, SquareTerminal, X } from "lucide-react"
-import type { ReactNode } from "react"
+import { useLayoutEffect, useRef, type ReactNode } from "react"
 import { useExecStatus, type ExecStatus } from "@/api/execConnection"
 import { useTerminals, type TerminalTab } from "@/app/terminals"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { DOCK_HEIGHT_VAR } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import { ExecTerminal, execTitle } from "./ExecTerminal"
 
@@ -61,11 +62,25 @@ function DockButton({ label, onClick, children }: { label: string; onClick: () =
  */
 export function TerminalDock() {
   const t = useTerminals()
+  const ref = useRef<HTMLElement>(null)
+  const docked = t.tabs.length > 0 && !t.fullscreen
+  // Docked, the panel takes the bottom of the screen: what fills the viewport (a log) leaves it room.
+  useLayoutEffect(() => {
+    const el = ref.current
+    const root = document.documentElement
+    if (!docked || !el) return
+    const ro = new ResizeObserver(() => root.style.setProperty(DOCK_HEIGHT_VAR, `${el.offsetHeight}px`))
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      root.style.removeProperty(DOCK_HEIGHT_VAR)
+    }
+  }, [docked])
   if (!t.tabs.length) return null
   const active = t.tabs.find((x) => x.id === t.activeId) ?? t.tabs[0]
   const shown = t.expanded || t.fullscreen
   return (
-    <section aria-label="Terminals" className={cn("flex flex-col border-t bg-background", t.fullscreen ? "fixed inset-0 z-50" : "sticky bottom-0 z-30 shadow-[0_-4px_12px_-8px_rgb(0_0_0/0.25)]")}>
+    <section ref={ref} aria-label="Terminals" className={cn("flex flex-col border-t bg-background", t.fullscreen ? "fixed inset-0 z-50" : "sticky bottom-0 z-30 shadow-[0_-4px_12px_-8px_rgb(0_0_0/0.25)]")}>
       <div className="flex h-10 shrink-0 items-center gap-1 px-2">
         <SquareTerminal className="mx-1 size-4 shrink-0 text-muted-foreground" />
         <div role="tablist" aria-label="Open terminals" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
