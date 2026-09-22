@@ -46,7 +46,7 @@ export function WidgetFrame({
     )
   }
   return (
-    <section className={cn("flex h-full min-w-0 flex-col rounded-xl border bg-card", className)}>
+    <section data-slot="widget" className={cn("flex h-full min-w-0 flex-col rounded-xl border bg-card", className)}>
       {(title || actions) && (
         <header className="flex items-start gap-3 px-4 pt-3.5 pb-2">
           <div className="min-w-0">
