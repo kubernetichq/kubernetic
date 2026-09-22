@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/organisms/AppSidebar"
 import { CommandPalette } from "@/components/organisms/CommandPalette"
-import { Separator } from "@/components/ui/separator"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 /** The frame every screen renders in: data-driven sidebar, ⌘K palette, scrolling content. */
 export function AppShell({ children, toolbar }: { children: ReactNode; toolbar?: ReactNode }) {
@@ -12,8 +12,12 @@ export function AppShell({ children, toolbar }: { children: ReactNode; toolbar?:
       <AppSidebar onSearch={() => setSearch(true)} />
       <SidebarInset className="min-w-0 bg-muted/30">
         <div className="sticky top-0 z-20 flex h-11 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur">
-          <SidebarTrigger />
-          <Separator orientation="vertical" className="h-4" />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <SidebarTrigger />
+            </TooltipTrigger>
+            <TooltipContent side="bottom">Toggle sidebar (⌘B)</TooltipContent>
+          </Tooltip>
           <div className="flex min-w-0 flex-1 items-center gap-2">{toolbar}</div>
         </div>
         <div className="min-w-0 flex-1 p-4 md:p-6">{children}</div>

@@ -67,7 +67,8 @@ export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
           )}
         </SidebarMenu>
       </SidebarHeader>
-      <SidebarContent>
+      {/* Collapsed to icons, the nav still scrolls when it outgrows the viewport. */}
+      <SidebarContent className="group-data-[collapsible=icon]:overflow-auto">
         {isPending || loadingAccess ? (
           <SidebarGroup>
             {Array.from({ length: 6 }).map((_, i) => (
