@@ -40,7 +40,7 @@ export function PartialErrorBanner({ errors, className }: { errors: ClusterError
       </AlertTitle>
       <AlertDescription className="min-w-0 text-xs">
         {errors.map((e) => (
-          <span key={e.cluster} className="block overflow-x-auto font-mono whitespace-nowrap [scrollbar-width:thin]">
+          <span key={e.cluster} className="block overflow-x-auto pb-2.5 font-mono whitespace-nowrap [scrollbar-width:thin]">
             {e.cluster}: {e.message}
           </span>
         ))}
