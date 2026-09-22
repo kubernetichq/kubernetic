@@ -202,7 +202,7 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
         </Alert>
       )}
       {lists.some((l) => l.isPending) && <p className="text-xs text-muted-foreground">Looking up the resources in {cluster}…</p>}
-      <ResourceGraph root={root} selectedId={selectedId} onOpen={onOpen} className="max-h-[640px]" />
+      <ResourceGraph root={root} selectedId={selectedId} onOpen={onOpen} className="max-h-[min(420px,50vh)]" />
       {!entries.length && <p className="text-xs text-muted-foreground">{widget.emptyText ?? `${source.kind} ${source.metadata.name} lists no resources.`}</p>}
     </div>
   )
