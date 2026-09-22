@@ -10,6 +10,12 @@ const LONG_PRESS_MS = 400
 const MAX_ENTRIES = 15
 
 /**
+ * Tooltips in the top bar sit beside their button, clear of the menus that open
+ * below. They let the pointer through, since they overlap the next button.
+ */
+export const TOP_BAR_TOOLTIP = { side: "right", sideOffset: 4, className: "pointer-events-none" } as const
+
+/**
  * Back / forward through the session history, for when the browser chrome isn't
  * there (Storybook, embedded). Hold (or right-click) either one to jump further.
  */
@@ -41,17 +47,26 @@ function HistoryButton({
   onJump: (delta: number) => void
 }) {
   const [open, setOpen] = useState(false)
+  const [tip, setTip] = useState(false)
+  // Once the menu opens, the tooltip stays away until the pointer or focus leaves the
+  // button, so it doesn't cover the menu or pop up again when the menu closes onto it.
+  const quiet = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   // Set when a hold opened the menu, so the release doesn't also step.
   const held = useRef(false)
   const cancel = () => clearTimeout(timer.current)
+  const openMenu = () => {
+    quiet.current = true
+    setTip(false)
+    setOpen(true)
+  }
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <Tooltip>
+    <DropdownMenu open={open} onOpenChange={(o) => (o ? openMenu() : setOpen(false))}>
+      <Tooltip open={tip} onOpenChange={(o) => setTip(o && !quiet.current)}>
         <TooltipTrigger asChild>
           {/* A span keeps the tooltip working while the button is disabled. */}
-          <span>
+          <span onPointerLeave={() => (quiet.current = open)} onBlur={() => (quiet.current = open)}>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
@@ -66,7 +81,7 @@ function HistoryButton({
                   cancel()
                   timer.current = setTimeout(() => {
                     held.current = true
-                    setOpen(true)
+                    openMenu()
                   }, LONG_PRESS_MS)
                 }}
                 onPointerUp={cancel}
@@ -74,7 +89,7 @@ function HistoryButton({
                 onContextMenu={(e) => {
                   e.preventDefault()
                   cancel()
-                  setOpen(true)
+                  openMenu()
                 }}
                 onClick={() => {
                   if (held.current) held.current = false
@@ -93,8 +108,8 @@ function HistoryButton({
             </DropdownMenuTrigger>
           </span>
         </TooltipTrigger>
-        <TooltipContent side="bottom">
-          {label} ({shortcut}) · hold for history
+        <TooltipContent {...TOP_BAR_TOOLTIP}>
+          {label} ({shortcut})
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="start" className="w-64">

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/organisms/AppSidebar"
 import { CommandPalette } from "@/components/organisms/CommandPalette"
-import { HistoryButtons } from "@/components/molecules/HistoryButtons"
+import { HistoryButtons, TOP_BAR_TOOLTIP } from "@/components/molecules/HistoryButtons"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 /** The frame every screen renders in: data-driven sidebar, back/forward, ⌘K palette, scrolling content. */
@@ -17,7 +17,7 @@ export function AppShell({ children, toolbar }: { children: ReactNode; toolbar?:
             <TooltipTrigger asChild>
               <SidebarTrigger />
             </TooltipTrigger>
-            <TooltipContent side="bottom">Toggle sidebar (⌘B)</TooltipContent>
+            <TooltipContent {...TOP_BAR_TOOLTIP}>Toggle sidebar (⌘B)</TooltipContent>
           </Tooltip>
           <HistoryButtons />
           <div className="flex min-w-0 flex-1 items-center gap-2">{toolbar}</div>
