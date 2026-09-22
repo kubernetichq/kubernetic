@@ -9,11 +9,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 const LONG_PRESS_MS = 400
 const MAX_ENTRIES = 15
 
-/**
- * Tooltips in the top bar sit beside their button, clear of the menus that open
- * below. They let the pointer through, since they overlap the next button.
- */
-export const TOP_BAR_TOOLTIP = { side: "right", sideOffset: 4, className: "pointer-events-none" } as const
+/** Tooltips in the top bar sit beside their button, clear of the menus that open below. */
+export const TOP_BAR_TOOLTIP = { side: "right", sideOffset: 4 } as const
 
 /**
  * Back / forward through the session history, for when the browser chrome isn't
