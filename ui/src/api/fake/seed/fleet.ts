@@ -111,7 +111,18 @@ const crossplaneSystem: NamespaceSeed = {
   workloads: [
     { name: "crossplane", kind: "Deployment", image: "xpkg.crossplane.io/crossplane/crossplane:v2.2.1", replicas: 1, port: 9443, component: "cloud-infrastructure-controller", cpu: "100m", memory: "512Mi" },
     { name: "crossplane-rbac-manager", kind: "Deployment", image: "xpkg.crossplane.io/crossplane/crossplane:v2.2.1", replicas: 1, component: "rbac-manager", cpu: "50m", memory: "128Mi" },
-    ...PACKAGES.map<WorkloadSeed>((p) => ({ name: revisionOf(p), kind: "Deployment", image: p.pkg, replicas: 1, port: p.kind === "Function" ? 9443 : 8080, component: p.kind.toLowerCase(), cpu: "50m", memory: "256Mi" })),
+    ...PACKAGES.map<WorkloadSeed>((p) => ({
+      name: revisionOf(p),
+      kind: "Deployment",
+      image: p.pkg,
+      replicas: 1,
+      port: p.kind === "Function" ? 9443 : 8080,
+      component: p.kind.toLowerCase(),
+      cpu: "50m",
+      memory: "256Mi",
+      // What Crossplane labels a package's pods with; how its Logs tab finds them.
+      labels: { "pkg.crossplane.io/revision": revisionOf(p), [`pkg.crossplane.io/${p.kind.toLowerCase()}`]: p.name },
+    })),
   ],
 }
 
@@ -147,7 +158,7 @@ const monitoring = (prometheusReplicas: number, storage = "200Gi", opts: { unsch
   ],
 })
 
-const storefront = (scale: number, opts: { tag?: string; host: string; pendingWeb?: boolean }): NamespaceSeed => ({
+const storefront = (scale: number, opts: { tag?: string; host: string; pendingWeb?: boolean; canary?: string }): NamespaceSeed => ({
   name: "storefront",
   team: "team-storefront",
   workloads: [
@@ -161,7 +172,21 @@ const storefront = (scale: number, opts: { tag?: string; host: string; pendingWe
       component: "frontend",
       ...(opts.pendingWeb ? { fault: "Unschedulable" as const } : {}),
     },
-    { name: "storefront-api", kind: "Deployment", image: img("storefront-api", opts.tag ?? "2.14.1"), replicas: 1 + scale, port: 8080, component: "api", cpu: "500m", memory: "512Mi" },
+    {
+      name: "storefront-api",
+      kind: "Deployment",
+      image: img("storefront-api", opts.tag ?? "2.14.1"),
+      replicas: 1 + scale,
+      port: 8080,
+      component: "api",
+      cpu: "500m",
+      memory: "512Mi",
+      ...(opts.canary ? { track: "stable" } : {}),
+    },
+    // The next release on one replica, behind the same Service.
+    ...(opts.canary
+      ? [{ name: "storefront-api-canary", app: "storefront-api", track: "canary", kind: "Deployment" as const, image: img("storefront-api", opts.canary), replicas: 1, port: 8080, component: "api", cpu: "500m", memory: "512Mi" }]
+      : []),
     { name: "storefront-cache", kind: "StatefulSet", image: "redis:7.4.5-alpine", replicas: scale > 1 ? 3 : 1, port: 6379, storage: "10Gi", component: "cache" },
   ],
 })
@@ -257,7 +282,7 @@ export const FLEET: ClusterSeed[] = [
       { name: "default-pool", count: 4, instanceType: "n2-standard-8", cpu: 8, memoryGi: 32 },
       { name: "highmem-pool", count: 2, instanceType: "n2-highmem-8", cpu: 8, memoryGi: 64 },
     ],
-    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, storefront(3, { host: "shop.acme.io" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, certManager, externalSecrets, kyverno(3)],
+    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, storefront(3, { host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, certManager, externalSecrets, kyverno(3)],
   },
   {
     name: "prod-us-east-1",

@@ -228,7 +228,8 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
         }
       }
 
-      if (w.port) {
+      // A canary is served by its stable Deployment's Service.
+      if (w.port && (w.app ?? w.name) === w.name) {
         const isIngress = w.name === "ingress-nginx-controller"
         const svc = makeService(ctx, ns.name, w.name, w.port, workloadLabels(ns.name, w.name, ns.team), wAge, isIngress ? "LoadBalancer" : "ClusterIP")
         out.push(svc, makeEndpointSlice(ctx, svc, pods))

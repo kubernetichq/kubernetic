@@ -7,6 +7,11 @@ type Story = StoryObj<typeof meta>
 
 export const StatefulSetWithPendingVolume: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "apps", version: "v1", resource: "statefulsets", namespace: "search", name: "elasticsearch" } } }
 export const PodWithLogs: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "pods", namespace: "payments", name: "payments-db-1" } } }
+/** Its Logs tab merges its pods' lines by time, each tagged with its pod. */
+export const DeploymentLogs: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "apps", version: "v1", resource: "deployments", namespace: "payments", name: "payments-api" } } }
+export const DaemonSetLogs: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "apps", version: "v1", resource: "daemonsets", namespace: "monitoring", name: "node-exporter" } } }
+/** The Service selects the stable Deployment and its canary: Logs shows one workload at a time. */
+export const ServiceWithCanaryLogs: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "services", namespace: "storefront", name: "storefront-api" } } }
 export const ArgoApplication: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "storefront-prod-us" } } }
 /** Its ResourceView adds a Resources tab: the tree of what it deployed into its destination. */
 export const ArgoApplicationDegraded: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "payments-staging" } } }

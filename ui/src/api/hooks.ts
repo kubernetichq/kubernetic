@@ -68,6 +68,18 @@ export function useLogs(ref: ObjectRef | null, container: string | undefined) {
   })
 }
 
+/** One container's logs from each of several pods, each cached as `useLogs` would cache it. */
+export function usePodsLogs(refs: ObjectRef[], container: string | undefined) {
+  return useQueries({
+    queries: refs.map((ref) => ({
+      queryKey: queryKeys.logs(ref, container ?? ""),
+      queryFn: () => api.logs(ref, container!),
+      enabled: !!container,
+      refetchInterval: WATCH_INTERVAL,
+    })),
+  })
+}
+
 /** Controllers settle a few seconds after a write; refresh again then, even if polling is paused. */
 const SETTLE_MS = 3_500
 

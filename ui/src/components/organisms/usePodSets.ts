@@ -1,0 +1,123 @@
+import { useResourceLists } from "@/api/hooks"
+import { IDP_GROUP } from "@/api/idp"
+import type { ClusterObject, K8sObject, ListQuery, OwnerReference } from "@/api/types"
+import { parseApiVersion, selectorToString } from "@/lib/k8s"
+
+/** Pods run from one template: those of one workload, or those a resource runs itself. */
+export interface PodGroup {
+  key: string
+  kind: string
+  name: string
+  pods: ClusterObject[]
+}
+
+export interface PodSets {
+  /** Whether the object runs pods at all; without, it has no Logs tab. */
+  applies: boolean
+  loading: boolean
+  error: unknown
+  /** Never mixes templates: a Service over a Deployment and its canary gives two groups. */
+  groups: PodGroup[]
+}
+
+/** Where an object's pods are, and what else to list to group them (or, `byOwner`, to find them). */
+interface Source {
+  pods: ListQuery
+  owners: ListQuery[]
+  /** Pods are those whose owner chain reaches the object. */
+  byOwner: boolean
+  /** Has a Logs tab even with no pods running, e.g. a Deployment scaled to zero. */
+  always: boolean
+}
+
+/** Kinds whose selector picks exactly the pods they run. */
+const WORKLOADS = new Set(["apps/Deployment", "apps/ReplicaSet", "apps/StatefulSet", "apps/DaemonSet", "batch/Job"])
+
+const list = (cluster: string, group: string, resource: string, extra: Partial<ListQuery> = {}): ListQuery => ({ cluster, group, version: "v1", resource, ...extra })
+
+function sourceOf(obj: ClusterObject): Source | null {
+  const c = obj.$cluster
+  const ns = obj.metadata.namespace
+  const { group } = parseApiVersion(obj.apiVersion)
+  if (WORKLOADS.has(`${group}/${obj.kind}`)) {
+    const labelSelector = selectorToString(obj.spec?.selector?.matchLabels)
+    return labelSelector ? { pods: list(c, "", "pods", { namespace: ns, labelSelector }), owners: [], byOwner: false, always: true } : null
+  }
+  // A selector can span workloads; their ReplicaSets tell which Deployment each pod belongs to.
+  if (group === "" && obj.kind === "Service") {
+    const labelSelector = selectorToString(obj.spec?.selector)
+    if (!labelSelector) return null
+    return { pods: list(c, "", "pods", { namespace: ns, labelSelector }), owners: [list(c, "apps", "replicasets", { namespace: ns, labelSelector })], byOwner: false, always: true }
+  }
+  // Crossplane runs each package revision as a Deployment it labels with the package's name.
+  if (group === "pkg.crossplane.io" && (obj.kind === "Provider" || obj.kind === "Function")) {
+    const labelSelector = `pkg.crossplane.io/${obj.kind.toLowerCase()}=${obj.metadata.name}`
+    return { pods: list(c, "", "pods", { labelSelector }), owners: [list(c, "apps", "replicasets", { labelSelector })], byOwner: false, always: true }
+  }
+  // Any other resource (an operator's CR, a Crossplane XR, a CronJob) runs the pods its owner references lead back from.
+  if (ns && group !== "" && group !== IDP_GROUP) {
+    return {
+      pods: list(c, "", "pods", { namespace: ns }),
+      owners: [
+        list(c, "apps", "replicasets", { namespace: ns }),
+        list(c, "apps", "deployments", { namespace: ns }),
+        list(c, "apps", "statefulsets", { namespace: ns }),
+        list(c, "apps", "daemonsets", { namespace: ns }),
+        list(c, "batch", "jobs", { namespace: ns }),
+      ],
+      byOwner: true,
+      always: false,
+    }
+  }
+  return null
+}
+
+function controllerOf(o: K8sObject): OwnerReference | undefined {
+  const refs = o.metadata.ownerReferences ?? []
+  return refs.find((r) => r.controller) ?? refs[0]
+}
+
+function descendsFrom(o: K8sObject, uid: string, byUid: Map<string, K8sObject>, depth = 0): boolean {
+  return (o.metadata.ownerReferences ?? []).some((r) => {
+    if (r.uid === uid) return true
+    const parent = byUid.get(r.uid)
+    return !!parent && depth < 4 && descendsFrom(parent, uid, byUid, depth + 1)
+  })
+}
+
+/** The workload a pod belongs to: its controller, seen through a ReplicaSet to its Deployment and a Job to its CronJob. */
+function workloadOf(pod: K8sObject, byUid: Map<string, K8sObject>): Pick<PodGroup, "key" | "kind" | "name"> {
+  const ref = controllerOf(pod)
+  if (!ref) return { key: pod.metadata.uid ?? pod.metadata.name, kind: "Pod", name: pod.metadata.name }
+  const parent = byUid.get(ref.uid)
+  const up = parent && controllerOf(parent)
+  if (up && ((ref.kind === "ReplicaSet" && up.kind === "Deployment") || (ref.kind === "Job" && up.kind === "CronJob"))) return { key: up.uid, kind: up.kind, name: up.name }
+  return { key: ref.uid, kind: ref.kind, name: ref.name }
+}
+
+/** The pods an object runs, one group per template, for its Logs tab. */
+export function usePodSets(obj: ClusterObject | undefined): PodSets {
+  const source = obj ? sourceOf(obj) : null
+  const results = useResourceLists(source ? [source.pods, ...source.owners] : [])
+  if (!obj || !source) return { applies: false, loading: false, error: undefined, groups: [] }
+  const [pods, ...owners] = results
+  const byUid = new Map<string, K8sObject>()
+  for (const r of owners) for (const o of r.data?.items ?? []) if (o.metadata.uid) byUid.set(o.metadata.uid, o)
+
+  let items = pods.data?.items ?? []
+  if (source.byOwner) items = items.filter((p) => descendsFrom(p, obj.metadata.uid!, byUid))
+  // A workload is its own single group, whatever owns its pods.
+  const single = !source.byOwner && !source.owners.length
+  const groups = new Map<string, PodGroup>()
+  for (const pod of items) {
+    const w = single ? { key: obj.metadata.uid ?? obj.metadata.name, kind: obj.kind, name: obj.metadata.name } : workloadOf(pod, byUid)
+    const g = groups.get(w.key) ?? { ...w, pods: [] }
+    g.pods.push(pod)
+    groups.set(w.key, g)
+  }
+  const sorted = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name))
+  for (const g of sorted) g.pods.sort((a, b) => a.metadata.name.localeCompare(b.metadata.name))
+
+  const loading = results.some((r) => r.isPending)
+  return { applies: source.always || sorted.length > 0, loading, error: pods.error ?? undefined, groups: sorted }
+}

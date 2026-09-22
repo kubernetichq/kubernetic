@@ -13,7 +13,10 @@ export function fakeLogs(pod: K8sObject, container: string, tail = 200): string[
   const lines: string[] = []
   const now = Date.now()
   const n = Math.min(tail, 160)
-  const ts = (i: number) => new Date(now - (n - i) * r.int(800, 9000)).toISOString()
+  // Increasing, as a container writes them, so several pods' lines interleave.
+  const step = r.int(800, 9000)
+  const times = Array.from({ length: n }, (_, i) => new Date(now - (n - i) * step - r.int(0, step - 1)).toISOString())
+  const ts = (i: number) => times[i]
 
   if (waiting === "ImagePullBackOff" || waiting === "ContainerCreating") return []
   if (waiting === "CrashLoopBackOff") {

@@ -52,15 +52,23 @@ export interface WorkloadSeed {
   cpu?: string
   memory?: string
   component?: string
+  /** The `app` label, when a canary shares it (and its Service) with the stable Deployment. Default: the name. */
+  app?: string
+  /** The `track` label (stable, canary); part of the selector when set. */
+  track?: string
+  /** More pod labels, e.g. those a controller stamps on what it runs. */
+  labels?: Record<string, string>
 }
 
-export function workloadLabels(ns: string, w: { name: string; component?: string }, team?: string): Record<string, string> {
+export function workloadLabels(ns: string, w: { name: string; component?: string; app?: string; track?: string; labels?: Record<string, string> }, team?: string): Record<string, string> {
   return {
-    app: w.name,
-    "app.kubernetes.io/name": w.name,
+    app: w.app ?? w.name,
+    "app.kubernetes.io/name": w.app ?? w.name,
     "app.kubernetes.io/part-of": ns,
     ...(w.component ? { "app.kubernetes.io/component": w.component } : {}),
+    ...(w.track ? { track: w.track } : {}),
     ...(team ? { team } : {}),
+    ...w.labels,
   }
 }
 
@@ -70,7 +78,7 @@ export function podTemplate(ns: string, w: WorkloadSeed, team?: string) {
     spec: {
       containers: [
         {
-          name: w.name,
+          name: w.app ?? w.name,
           image: w.image,
           ...(w.port ? { ports: [{ name: "http", containerPort: w.port, protocol: "TCP" }] } : {}),
           // Whatever listens on a port is probed on it; workers that don't have no probes.
@@ -95,7 +103,7 @@ export function makeWorkload(ctx: BuildCtx, ns: string, w: WorkloadSeed, team: s
   const annotations: Record<string, string> = {}
   if (w.fault) annotations["fake.kubernetic.io/fault"] = `${w.fault}:${w.faultCount ?? 1}`
   const spec: Record<string, unknown> = {
-    selector: { matchLabels: { app: w.name } },
+    selector: { matchLabels: { app: w.app ?? w.name, ...(w.track ? { track: w.track } : {}) } },
     template: podTemplate(ns, w, team),
   }
   if (w.kind !== "DaemonSet") spec.replicas = w.replicas ?? 1

@@ -25,12 +25,13 @@ import { paths } from "@/lib/routing"
 import { CellValue } from "./CellValue"
 import { objectYaml } from "./EditYamlDialog"
 import { EventsPanel } from "./EventsPanel"
-import { LogsPanel } from "./LogsPanel"
+import { LogsPanel, PodSetLogsPanel } from "./LogsPanel"
 import { RelatedPanel, relatedOf } from "./RelatedPanel"
 import { ResourceActions } from "./ResourceActions"
 import { ResourceFormRunner } from "./ResourceFormRunner"
 import { ResourceTable } from "./ResourceTable"
 import { useClusterEnvironments } from "./useClusterEnvironments"
+import { usePodSets } from "./usePodSets"
 import { PageCanvas } from "./widgets/PageCanvas"
 
 function YamlTab({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: ClusterObject; namespaced: boolean }) {
@@ -202,6 +203,7 @@ export function ResourceDetail({
   const view = useResourceView(objRef.group, objRef.resource)
   const form = useFormOf(q.data)
   const envs = useClusterEnvironments()
+  const podSets = usePodSets(q.data)
 
   if (q.isPending) {
     return (
@@ -218,8 +220,10 @@ export function ResourceDetail({
   const isIdp = objRef.group === IDP_GROUP
   const extra = extensionTabs(obj, isIdp, view)
   const hasRelated = (obj.metadata.ownerReferences?.length ?? 0) > 0 || relatedOf(obj).length > 0
+  // A pod's own logs, or those of the pods it stands for (a workload, a Service, a resource that runs pods).
+  const hasLogs = obj.kind === "Pod" || podSets.applies
   // A tab kept from another object may not exist on this one (Logs, Preview, Related).
-  const tabIds = [...extra.map((t) => t.id), "overview", "yaml", "events", ...(obj.kind === "Pod" ? ["logs"] : []), ...(hasRelated ? ["related"] : [])]
+  const tabIds = [...extra.map((t) => t.id), "overview", "yaml", "events", ...(hasLogs ? ["logs"] : []), ...(hasRelated ? ["related"] : [])]
   const wanted = tab ?? ownTab
   const selectedTab = wanted && tabIds.includes(wanted) ? wanted : (extra[0]?.id ?? "overview")
 
@@ -286,7 +290,7 @@ export function ResourceDetail({
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="yaml">YAML</TabsTrigger>
           <TabsTrigger value="events">Events</TabsTrigger>
-          {obj.kind === "Pod" && <TabsTrigger value="logs">Logs</TabsTrigger>}
+          {hasLogs && <TabsTrigger value="logs">Logs</TabsTrigger>}
           {hasRelated && <TabsTrigger value="related">Related</TabsTrigger>}
         </TabsList>
         {extra.map((t) => (
@@ -303,10 +307,8 @@ export function ResourceDetail({
         <TabsContent value="events">
           <EventsPanel objRef={objRef} obj={obj} />
         </TabsContent>
-        {obj.kind === "Pod" && (
-          <TabsContent value="logs">
-            <LogsPanel objRef={objRef} pod={obj} />
-          </TabsContent>
+        {hasLogs && (
+          <TabsContent value="logs">{obj.kind === "Pod" ? <LogsPanel objRef={objRef} pod={obj} /> : <PodSetLogsPanel sets={podSets} kind={obj.kind} />}</TabsContent>
         )}
         {hasRelated && (
           <TabsContent value="related">
