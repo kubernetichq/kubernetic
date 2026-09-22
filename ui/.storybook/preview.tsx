@@ -3,6 +3,7 @@ import { useEffect } from "react"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import "../src/index.css"
 import { configureFakeBackend, type FakeBackendConfig } from "../src/api/fake/server"
+import { themes } from "storybook/theming"
 import { parseAllDocuments } from "yaml"
 import themesYaml from "../src/api/fake/seed/idp/themes.yaml?raw"
 import { PERSONAS } from "../src/api/fake/seed/users"
@@ -17,7 +18,7 @@ const withProviders: Decorator = (Story, ctx) => {
   configureFakeBackend(backend)
   const username = (ctx.parameters.persona as string | undefined) ?? (ctx.globals.persona as string) ?? "alex"
   const user = PERSONAS.find((p) => p.username === username) ?? PERSONAS[0]
-  const theme = ctx.globals.theme === "dark" ? "dark" : "light"
+  const theme = ctx.globals.theme === "light" ? "light" : "dark"
   // A Theme CR to pin; unset follows the default Theme (or the user's pick).
   const idpTheme = (ctx.parameters.idpTheme as string | undefined) ?? ((ctx.globals.idpTheme as string) || undefined)
   useEffect(() => {
@@ -49,6 +50,7 @@ const preview: Preview = {
   decorators: [withRouter, withProviders],
   parameters: {
     layout: "padded",
+    docs: { theme: themes.dark },
     controls: { matchers: { color: /(background|color)$/i, date: /Date$/i } },
     options: {
       storySort: { order: ["Introduction", "App", "Pages", "Organisms", "Molecules", "Atoms"] },
@@ -86,7 +88,7 @@ const preview: Preview = {
       },
     },
   },
-  initialGlobals: { persona: "alex", theme: "light", idpTheme: "" },
+  initialGlobals: { persona: "alex", theme: "dark", idpTheme: "" },
 }
 
 export default preview

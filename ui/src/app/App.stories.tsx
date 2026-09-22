@@ -40,8 +40,8 @@ export const AsOnCall: Story = { name: "Persona › Jordan (sre-oncall)", args: 
 export const OnCallInStudio: Story = { name: "Persona › Jordan in the Studio (denied)", args: { initialUser: "jordan", initialPath: "/studio/home" } }
 export const NotFound: Story = { args: { initialPath: "/nowhere" } }
 
-export const ThemeDefaultDark: Story = { name: "Theme › Default, dark mode", args: { initialPath: "/create/web-service" }, globals: { theme: "dark" } }
+export const ThemeDefaultLight: Story = { name: "Theme › Default, light mode", args: { initialPath: "/create/web-service" }, globals: { theme: "light" } }
 export const ThemeCustom: Story = { name: "Theme › Custom brand colors (acme)", args: { initialPath: "/create/web-service", theme: "acme" } }
-export const ThemeCustomDark: Story = { name: "Theme › Custom brand colors, dark", args: { initialPath: "/create/web-service", theme: "acme" }, globals: { theme: "dark" } }
+export const ThemeCustomLight: Story = { name: "Theme › Custom brand colors, light", args: { initialPath: "/create/web-service", theme: "acme" }, globals: { theme: "light" } }
 export const ThemeMonochrome: Story = { name: "Theme › Monochrome preset", args: { initialPath: "/create/web-service", theme: "monochrome" } }
 export const ThemeCR: Story = { name: "Detail › A Theme is a CR too", args: { initialPath: "/r/mgmt-eu-west/idp.kubernetic.io/v1alpha1/themes/_/acme" } }
