@@ -5,13 +5,12 @@ import { IDP_TYPES, usePage } from "@/api/idpHooks"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { PageHeader } from "@/components/molecules/PageHeader"
-import { ShortcutHint } from "@/components/molecules/ShortcutHint"
 import { SplitButton } from "@/components/molecules/SplitButton"
 import { PageCanvas } from "@/components/organisms/widgets/PageCanvas"
 import { Button } from "@/components/ui/button"
 import { DropdownMenuItem, DropdownMenuShortcut } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { canSeePage } from "@/lib/access"
 import { paths } from "@/lib/routing"
 import { useKeyShortcut } from "@/lib/useKeyShortcut"
@@ -57,7 +56,7 @@ export function PageViewPage() {
           access.studio ? (
             <SplitButton
               menuLabel="More page actions"
-              hint={<ShortcutHint label="Edit this page's widgets and layout" keyCap={STUDIO_KEY.toUpperCase()} />}
+              tooltip={{ children: "Edit this page's widgets and layout", shortcut: STUDIO_KEY.toUpperCase() }}
               menu={
                 <DropdownMenuItem asChild>
                   <Link to={resourcePath}>
@@ -80,7 +79,7 @@ export function PageViewPage() {
                   </Link>
                 </Button>
               </TooltipTrigger>
-              <ShortcutHint label="The Page resource behind this screen" keyCap={RESOURCE_KEY.toUpperCase()} />
+              <TooltipContent shortcut={RESOURCE_KEY.toUpperCase()}>The Page resource behind this screen</TooltipContent>
             </Tooltip>
           )
         }

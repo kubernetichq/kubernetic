@@ -2,24 +2,25 @@ import { ChevronDown } from "lucide-react"
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
 /**
  * One main action with its lesser siblings behind a chevron. `children` becomes
- * the main button (as its child, so a `<Link>` works), `hint` its tooltip content,
- * and `menu` the `DropdownMenuItem`s.
+ * the main button (as its child, so a `<Link>` works), `tooltip` its tooltip (a
+ * label, or `TooltipContent` props such as `{ children, shortcut }`), and `menu`
+ * the `DropdownMenuItem`s.
  */
 export function SplitButton({
   children,
-  hint,
+  tooltip,
   menu,
   menuLabel = "More actions",
   variant = "outline",
   className,
 }: {
   children: ReactNode
-  hint?: ReactNode
+  tooltip?: string | React.ComponentProps<typeof TooltipContent>
   menu: ReactNode
   menuLabel?: string
   variant?: React.ComponentProps<typeof Button>["variant"]
@@ -32,10 +33,10 @@ export function SplitButton({
   )
   return (
     <div data-slot="split-button" className={cn("flex items-center", className)}>
-      {hint ? (
+      {tooltip ? (
         <Tooltip>
           <TooltipTrigger asChild>{main}</TooltipTrigger>
-          {hint}
+          <TooltipContent {...(typeof tooltip === "string" ? { children: tooltip } : tooltip)} />
         </Tooltip>
       ) : (
         main

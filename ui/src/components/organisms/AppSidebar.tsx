@@ -58,7 +58,7 @@ export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
           </SidebarMenuItem>
           {onSearch && (
             <SidebarMenuItem>
-              <SidebarMenuButton onClick={onSearch} tooltip="Search (⌘K)" className="text-muted-foreground">
+              <SidebarMenuButton onClick={onSearch} tooltip={{ children: "Search", shortcut: "⌘K" }} className="text-muted-foreground">
                 <Search />
                 <span>Search</span>
                 <Kbd className="ml-auto px-1.5">⌘K</Kbd>

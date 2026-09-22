@@ -1,10 +1,9 @@
 import { ChevronDown, ChevronUp, Maximize2, Minimize2, X } from "lucide-react"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import type { ObjectRef } from "@/api/types"
-import { ShortcutHint } from "@/components/molecules/ShortcutHint"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
-import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { paths } from "@/lib/routing"
 import { ResourceDetail } from "./ResourceDetail"
 
@@ -50,7 +49,7 @@ function storeWidth(w: number) {
 const editing = (el: Element | null) => !!el?.closest("input,textarea,select,[contenteditable='true']")
 
 /** A header button whose tooltip names the key that does the same thing. */
-function HeaderButton({ label, keyCap, icon, ...props }: { label: string; keyCap: string; icon: ReactNode } & React.ComponentProps<typeof Button>) {
+function HeaderButton({ label, shortcut, icon, ...props }: { label: string; shortcut: string; icon: ReactNode } & React.ComponentProps<typeof Button>) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -58,7 +57,7 @@ function HeaderButton({ label, keyCap, icon, ...props }: { label: string; keyCap
           {icon}
         </Button>
       </TooltipTrigger>
-      <ShortcutHint label={label} keyCap={keyCap} />
+      <TooltipContent shortcut={shortcut}>{label}</TooltipContent>
     </Tooltip>
   )
 }
@@ -211,8 +210,8 @@ export function ResourceDetailSheet({ objRef: current, nav, onClose }: { objRef:
               </SheetDescription>
               {nav && (
                 <>
-                  <HeaderButton label="Previous item" keyCap="↑" icon={<ChevronUp />} disabled={!nav.onPrev} onClick={nav.onPrev} />
-                  <HeaderButton label="Next item" keyCap="↓" icon={<ChevronDown />} disabled={!nav.onNext} onClick={nav.onNext} />
+                  <HeaderButton label="Previous item" shortcut="↑" icon={<ChevronUp />} disabled={!nav.onPrev} onClick={nav.onPrev} />
+                  <HeaderButton label="Next item" shortcut="↓" icon={<ChevronDown />} disabled={!nav.onNext} onClick={nav.onNext} />
                   <span className="px-1 text-xs text-muted-foreground tabular-nums">
                     {nav.index + 1} of {nav.count}
                   </span>
@@ -225,9 +224,9 @@ export function ResourceDetailSheet({ objRef: current, nav, onClose }: { objRef:
                       {fullScreen ? <Minimize2 /> : <Maximize2 />} Full Screen
                     </Button>
                   </TooltipTrigger>
-                  <ShortcutHint label={fullScreen ? "Shrink back to the panel" : "Fill the window"} keyCap="F" />
+                  <TooltipContent shortcut="F">{fullScreen ? "Shrink back to the panel" : "Fill the window"}</TooltipContent>
                 </Tooltip>
-                <HeaderButton label="Close" keyCap="Esc" icon={<X />} onClick={onClose} />
+                <HeaderButton label="Close" shortcut="Esc" icon={<X />} onClick={onClose} />
               </div>
             </SheetHeader>
             <div key={paths.object(objRef)} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">

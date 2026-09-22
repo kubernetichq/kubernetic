@@ -109,8 +109,8 @@ function HistoryButton({
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent {...TOP_BAR_TOOLTIP}>
-          {label} ({shortcut})
+        <TooltipContent {...TOP_BAR_TOOLTIP} shortcut={shortcut}>
+          {label}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="start" className="w-64">

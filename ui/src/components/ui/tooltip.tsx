@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { Kbd } from "@/components/atoms/Kbd"
 import { cn } from "@/lib/utils"
 import { Tooltip as TooltipPrimitive } from "radix-ui"
 
@@ -29,12 +30,17 @@ function TooltipTrigger({
   return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
 }
 
+/**
+ * `shortcut` names the key that does the same thing as the control, shown as a
+ * key cap after the label: "Edit in Studio [E]", never "Edit in Studio (E)".
+ */
 function TooltipContent({
   className,
   sideOffset = 0,
   children,
+  shortcut,
   ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Content>) {
+}: React.ComponentProps<typeof TooltipPrimitive.Content> & { shortcut?: string }) {
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
@@ -47,6 +53,7 @@ function TooltipContent({
         {...props}
       >
         {children}
+        {shortcut && <Kbd className="bg-muted">{shortcut}</Kbd>}
         <TooltipPrimitive.Arrow className="z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] border-r border-b bg-popover fill-popover" />
       </TooltipPrimitive.Content>
     </TooltipPrimitive.Portal>

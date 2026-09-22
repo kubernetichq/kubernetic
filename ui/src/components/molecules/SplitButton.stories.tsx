@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { FileCode, LayoutTemplate } from "lucide-react"
 import { DropdownMenuItem, DropdownMenuShortcut } from "@/components/ui/dropdown-menu"
-import { ShortcutHint } from "./ShortcutHint"
 import { SplitButton } from "./SplitButton"
 
 const meta = {
@@ -9,7 +8,7 @@ const meta = {
   component: SplitButton,
   args: {
     menuLabel: "More page actions",
-    hint: <ShortcutHint label="Edit this page's widgets and layout" keyCap="E" />,
+    tooltip: { children: "Edit this page's widgets and layout", shortcut: "E" },
     children: (
       <button type="button">
         <LayoutTemplate /> Edit in Studio
@@ -28,4 +27,4 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
 export const Ghost: Story = { args: { variant: "ghost" } }
-export const WithoutHint: Story = { args: { hint: undefined } }
+export const WithoutTooltip: Story = { args: { tooltip: undefined } }

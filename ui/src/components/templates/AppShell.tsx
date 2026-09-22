@@ -17,7 +17,9 @@ export function AppShell({ children, toolbar }: { children: ReactNode; toolbar?:
             <TooltipTrigger asChild>
               <SidebarTrigger />
             </TooltipTrigger>
-            <TooltipContent {...TOP_BAR_TOOLTIP}>Toggle sidebar (⌘B)</TooltipContent>
+            <TooltipContent {...TOP_BAR_TOOLTIP} shortcut="⌘B">
+              Toggle sidebar
+            </TooltipContent>
           </Tooltip>
           <HistoryButtons />
           <div className="flex min-w-0 flex-1 items-center gap-2">{toolbar}</div>
