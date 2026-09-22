@@ -65,48 +65,49 @@ function HistoryButton({
     <DropdownMenu open={open} onOpenChange={(o) => (o ? openMenu() : setOpen(false))}>
       <Tooltip open={tip} onOpenChange={(o) => setTip(o && !quiet.current)}>
         <TooltipTrigger asChild>
-          {/* A span keeps the tooltip working while the button is disabled. */}
-          <span onPointerLeave={() => (quiet.current = open)} onBlur={() => (quiet.current = open)}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={label}
-                disabled={!enabled}
-                // The menu opens on a hold, not on press: stop the trigger's own pointer and key handling.
-                onPointerDown={(e) => {
-                  e.preventDefault()
-                  if (e.button !== 0) return
-                  held.current = false
-                  cancel()
-                  timer.current = setTimeout(() => {
-                    held.current = true
-                    openMenu()
-                  }, LONG_PRESS_MS)
-                }}
-                onPointerUp={cancel}
-                onPointerLeave={cancel}
-                onContextMenu={(e) => {
-                  e.preventDefault()
-                  cancel()
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={label}
+              disabled={!enabled}
+              // The menu opens on a hold, not on press: stop the trigger's own pointer and key handling.
+              onPointerDown={(e) => {
+                e.preventDefault()
+                if (e.button !== 0 || !enabled) return
+                held.current = false
+                cancel()
+                timer.current = setTimeout(() => {
+                  held.current = true
                   openMenu()
-                }}
-                onClick={() => {
-                  if (held.current) held.current = false
-                  else onStep()
-                }}
-                onKeyDown={(e) => {
-                  // Enter/Space step; ArrowDown still opens the menu.
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault()
-                    onStep()
-                  }
-                }}
-              >
-                <Icon />
-              </Button>
-            </DropdownMenuTrigger>
-          </span>
+                }, LONG_PRESS_MS)
+              }}
+              onPointerUp={cancel}
+              onPointerLeave={() => {
+                cancel()
+                quiet.current = open
+              }}
+              onBlur={() => (quiet.current = open)}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                cancel()
+                if (enabled) openMenu()
+              }}
+              onClick={() => {
+                if (held.current) held.current = false
+                else onStep()
+              }}
+              onKeyDown={(e) => {
+                // Enter/Space step; ArrowDown still opens the menu.
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault()
+                  onStep()
+                }
+              }}
+            >
+              <Icon />
+            </Button>
+          </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent {...TOP_BAR_TOOLTIP}>
           {label} ({shortcut})
