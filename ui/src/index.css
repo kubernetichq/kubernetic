@@ -127,8 +127,11 @@
   button:not(:disabled), [role="button"]:not(:disabled) {
     cursor: pointer;
     }
+  html, body {
+    overscroll-behavior: none;
+    }
   html {
-    @apply font-sans;
+    @apply font-sans bg-background;
     }
 }
 /* Data-viz and status tokens (validated reference palette; dark steps selected, not flipped). */
