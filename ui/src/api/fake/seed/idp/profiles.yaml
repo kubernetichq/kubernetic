@@ -78,7 +78,6 @@ spec:
       items:
         - page: payments
         - page: cnpg
-          title: Postgres clusters
     - title: Guardrails
       items:
         - page: kyverno
@@ -104,18 +103,14 @@ spec:
     - title: Payments
       items:
         - page: payments
-          title: Overview
         - page: workloads
         - page: cnpg
-          title: Databases
         - page: crossplane
-          title: Cloud resources
     - title: Operate
       items:
         - page: events
         - page: monitoring
         - page: kyverno
-          title: Policy reports
     - title: Ship
       items:
         - page: self-service

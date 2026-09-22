@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, GripVertical, Plus, X } from "lucide-react"
-import { useState } from "react"
+import { useState, type DragEvent } from "react"
 import { useResourceList } from "@/api/hooks"
 import type { ClusterEnvironment, FieldSpec } from "@/api/idp"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
@@ -66,38 +66,57 @@ function ListControl({ id, field, value, onChange, disabled, showErrors }: { id:
   }
   // Nested lists start empty rather than absent, so the item has the shape its object expects.
   const blank = () => Object.fromEntries(sub.flatMap((f) => (f.default !== undefined ? [[f.name, structuredClone(f.default)]] : f.type === "list" ? [[f.name, []]] : [])))
+  // Items of a single plain field are rows of just that control, without a card or repeated label.
+  const compact = sub.length === 1 && sub[0].type !== "list"
+  const dropTarget = (i: number) => ({
+    onDragOver: (e: DragEvent) => dragFrom !== undefined && e.preventDefault(),
+    onDrop: (e: DragEvent) => {
+      e.stopPropagation()
+      if (dragFrom !== undefined) move(dragFrom, i)
+      setDragFrom(undefined)
+    },
+  })
+  const dragHandle = (i: number) => ({
+    draggable: !disabled,
+    onDragStart: (e: DragEvent) => {
+      e.stopPropagation()
+      e.dataTransfer.effectAllowed = "move"
+      setDragFrom(i)
+    },
+    onDragEnd: () => setDragFrom(undefined),
+  })
+  const grip = <GripVertical className="size-3.5 shrink-0 cursor-grab text-muted-foreground" aria-hidden />
+  const rowButtons = (i: number) => (
+    <>
+      <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move ${noun} up`} disabled={disabled || i === 0} onClick={() => move(i, i - 1)}><ArrowUp /></Button>
+      <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move ${noun} down`} disabled={disabled || i === items.length - 1} onClick={() => move(i, i + 1)}><ArrowDown /></Button>
+      <Button type="button" variant="ghost" size="icon-xs" aria-label={`Remove ${noun}`} disabled={disabled} onClick={() => onChange(items.filter((_, j) => j !== i))}><X /></Button>
+    </>
+  )
   return (
     <div className="flex flex-col gap-2">
       {items.map((item, i) => {
+        if (compact) {
+          const f = sub[0]
+          return (
+            <div key={i} {...dropTarget(i)} className={cn("flex items-start gap-1", dragFrom === i && "opacity-50")}>
+              <span {...dragHandle(i)} className="flex h-8 items-center px-0.5">{grip}</span>
+              <div className="min-w-0 flex-1">
+                <FieldControl field={f} idPrefix={`${id}-${i}`} hideLabel value={item[f.name]} onChange={(v) => setItem(i, f.name, v)} error={showErrors ? validateField(f, item[f.name]) : undefined} disabled={disabled} />
+              </div>
+              <div className="flex h-8 items-center">{rowButtons(i)}</div>
+            </div>
+          )
+        }
         const title = field.itemTitle ? item[field.itemTitle] : undefined
         return (
-          <div
-            key={i}
-            onDragOver={(e) => dragFrom !== undefined && e.preventDefault()}
-            onDrop={(e) => {
-              e.stopPropagation()
-              if (dragFrom !== undefined) move(dragFrom, i)
-              setDragFrom(undefined)
-            }}
-            className={cn("rounded-lg border bg-muted/20", dragFrom === i && "opacity-50")}
-          >
-            <div
-              draggable={!disabled}
-              onDragStart={(e) => {
-                e.stopPropagation()
-                e.dataTransfer.effectAllowed = "move"
-                setDragFrom(i)
-              }}
-              onDragEnd={() => setDragFrom(undefined)}
-              className="flex items-center gap-1 border-b py-1 pr-1 pl-1.5"
-            >
-              <GripVertical className="size-3.5 shrink-0 cursor-grab text-muted-foreground" aria-hidden />
+          <div key={i} {...dropTarget(i)} className={cn("rounded-lg border bg-muted/20", dragFrom === i && "opacity-50")}>
+            <div {...dragHandle(i)} className="flex items-center gap-1 border-b py-1 pr-1 pl-1.5">
+              {grip}
               <span className="min-w-0 flex-1 truncate text-xs font-medium">
                 {title ? String(title) : <span className="text-muted-foreground capitalize">{noun} {i + 1}</span>}
               </span>
-              <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move ${noun} up`} disabled={disabled || i === 0} onClick={() => move(i, i - 1)}><ArrowUp /></Button>
-              <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move ${noun} down`} disabled={disabled || i === items.length - 1} onClick={() => move(i, i + 1)}><ArrowDown /></Button>
-              <Button type="button" variant="ghost" size="icon-xs" aria-label={`Remove ${noun}`} disabled={disabled} onClick={() => onChange(items.filter((_, j) => j !== i))}><X /></Button>
+              {rowButtons(i)}
             </div>
             <div className="grid gap-3 p-2.5 sm:grid-cols-2">
               {sub.map((f) => (
@@ -136,6 +155,7 @@ export function FieldControl({
   options,
   disabled,
   idPrefix = "field",
+  hideLabel,
 }: {
   field: FieldSpec
   value: unknown
@@ -145,6 +165,8 @@ export function FieldControl({
   disabled?: boolean
   /** Keeps ids unique when the same field renders more than once (list items). */
   idPrefix?: string
+  /** Leaves the label to assistive tech, for rows where it would repeat (one-field list items). */
+  hideLabel?: boolean
 }) {
   const id = `${idPrefix}-${field.name}`
   const describedBy = error ? `${id}-error` : field.help ? `${id}-help` : undefined
@@ -254,7 +276,7 @@ export function FieldControl({
   }
   return (
     <div className={cn("flex min-w-0 flex-col gap-1.5")}>
-      <Label htmlFor={id} className="text-xs font-medium">
+      <Label htmlFor={id} className={cn("text-xs font-medium", hideLabel && "sr-only")}>
         {field.label}
         {field.required && <span className="text-status-critical" aria-hidden>*</span>}
       </Label>

@@ -82,7 +82,7 @@ export function navSections(profile: Profile | undefined, visible: Page[]): NavS
         title: s.title,
         items: s.items.flatMap((it) => {
           const p = byName.get(it.page)
-          return p ? [{ page: it.page, title: it.title || p.spec.title, icon: it.icon || p.spec.icon }] : []
+          return p ? [{ page: it.page, title: p.spec.title, icon: p.spec.icon }] : []
         }),
       }))
       .filter((s) => s.items.length)

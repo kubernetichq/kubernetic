@@ -291,8 +291,6 @@ spec:
                 query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: pages }
                 value: metadata.name
                 label: spec.title
-            - { name: title, label: Title, type: text, placeholder: "The page's own", help: Overrides the page's title here. }
-            - { name: icon, label: Icon, type: icon }
   resources:
     - apiVersion: idp.kubernetic.io/v1alpha1
       kind: Profile

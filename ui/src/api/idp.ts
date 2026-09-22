@@ -421,12 +421,8 @@ export type AccessPolicy = Typed<AccessPolicySpec>
 // ---------------------------------------------------------------- Profile
 
 export interface ProfileItem {
-  /** Name of a Page. Left out for users whose AccessPolicies don't make it visible. */
+  /** Name of a Page, shown with its own title and icon. Left out for users whose AccessPolicies don't make it visible. */
   page: string
-  /** Overrides the Page's title in this sidebar. */
-  title?: string
-  /** Overrides the Page's icon in this sidebar. */
-  icon?: string
 }
 
 export interface ProfileSection {
@@ -436,7 +432,7 @@ export interface ProfileSection {
 
 /**
  * A sidebar layout for a role: which sections it shows and which Pages each
- * lists, in order. It arranges the Pages a user can already see and grants
+ * lists, in order, each with its own title and icon. It arranges the Pages a user can already see and grants
  * nothing; a Page it leaves out is still reachable by URL and search. Users
  * matching several Profiles switch between them at the top of the sidebar;
  * users matching none fall back to the `default` one.

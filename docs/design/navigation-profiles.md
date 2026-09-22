@@ -13,7 +13,7 @@ visible. A Page could sit in only one section, in one order, for everyone.
 ## Decision
 
 A `Profile` CR on the hub is a complete sidebar: ordered sections, each an
-ordered list of Pages, with optional per-entry title and icon overrides.
+ordered list of Pages. Each Page shows with its own title and icon.
 
 - **Who gets a Profile is decided by `subjects`**: groups and users, taken from
   the user's IdP token. These are the same claims and the same matching rules
@@ -153,9 +153,8 @@ Considered and left editable:
 - Moving a Page from one section to another by dragging. Today that means
   removing it from one section and adding it to the other.
 - Clearing the description or icon on edit. Saving is a server-side apply,
-  which keeps top-level keys the form leaves out. Sections are replaced whole,
-  so clearing a page's title override works. This affects every ResourceForm,
-  not just this one.
+  which keeps top-level keys the form leaves out. This affects every
+  ResourceForm, not just this one.
 - A server-side default per user, once there is somewhere to keep user
   preferences.
 - Non-Page entries (external links, a pinned cluster).

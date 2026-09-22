@@ -64,15 +64,13 @@ export const List: Story = {
           type: "list",
           itemLabel: "page",
           itemTitle: "page",
-          fields: [
-            { name: "page", label: "Page", type: "text", required: true },
-            { name: "title", label: "Title", type: "text" },
-          ],
+          // One field per item: rows of just that control.
+          fields: [{ name: "page", label: "Page", type: "text", required: true }],
         },
       ],
     },
     initial: [
-      { title: "Delivery", items: [{ page: "argocd" }, { page: "flux", title: "GitOps" }] },
+      { title: "Delivery", items: [{ page: "argocd" }, { page: "flux" }] },
       { title: "Operations", items: [{ page: "events" }] },
     ],
   },
