@@ -177,7 +177,7 @@ export interface FilterWidget extends WidgetBase {
   cluster?: string
   options?: string[]
   default?: string
-  /** Adds an "All" option whose value is `*` (cluster) or empty (namespace). */
+  /** Adds an "All" option whose value is `*` (cluster) or empty (namespace, select). */
   allowAll?: boolean
 }
 

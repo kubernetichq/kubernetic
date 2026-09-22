@@ -258,7 +258,7 @@ spec:
         group: ""
         version: v1
         resource: events
-        where: [{ path: type, op: eq, value: "{{widgets.type.value}}" }]
+        where: [{ path: type, op: eq, value: "{{widgets.type.value}}", optional: true }]
     - id: events
       type: table
       colSpan: 12
@@ -271,7 +271,7 @@ spec:
         group: ""
         version: v1
         resource: events
-        where: [{ path: type, op: eq, value: "{{widgets.type.value}}" }]
+        where: [{ path: type, op: eq, value: "{{widgets.type.value}}", optional: true }]
       filterBy: [by-reason]
       columns:
         - { header: Last seen, path: lastTimestamp, format: age }

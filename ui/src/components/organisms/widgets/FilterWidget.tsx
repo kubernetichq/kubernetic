@@ -29,7 +29,7 @@ export function FilterWidget({ widget }: { widget: FilterWidgetSpec }) {
         return [...(widget.allowAll ? [{ value: "", label: "All namespaces" }] : []), ...names.map((n) => ({ value: n, label: n }))]
       }
       default:
-        return (widget.options ?? []).map((o) => ({ value: o, label: o }))
+        return [...(widget.allowAll ? [{ value: "", label: "All" }] : []), ...(widget.options ?? []).map((o) => ({ value: o, label: o }))]
     }
   }, [widget, clusters, namespaces.data])
 
