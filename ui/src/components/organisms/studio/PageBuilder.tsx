@@ -1,3 +1,4 @@
+import { arrayMove } from "@dnd-kit/sortable"
 import { Code2, Eye, PencilRuler, Save, Undo2 } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Link } from "react-router"
@@ -9,6 +10,7 @@ import { HUB_CLUSTER, type AccessPolicy, type Page, type PageSpec, type Widget }
 import type { ClusterObject } from "@/api/types"
 import { DynamicIcon, ICON_NAMES } from "@/components/atoms/DynamicIcon"
 import { SelectField } from "@/components/molecules/SelectField"
+import { SortableItem, SortableList } from "@/components/molecules/SortableList"
 import { YamlEditor } from "@/components/molecules/YamlEditor"
 import { StudioLayout } from "@/components/templates/StudioLayout"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -117,11 +119,8 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
     setSelected(w.id)
   }
   const move = (from: number, to: number) => {
-    if (to < 0 || to >= draft.widgets.length) return
-    const next = [...draft.widgets]
-    const [w] = next.splice(from, 1)
-    next.splice(to, 0, w)
-    setWidgets(next)
+    if (from === to || from < 0 || to < 0 || to >= draft.widgets.length) return
+    setWidgets(arrayMove(draft.widgets, from, to))
   }
   const duplicate = (id: string) => {
     const i = draft.widgets.findIndex((w) => w.id === id)
@@ -212,25 +211,24 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
         </div>
       </Section>
       <Section title={`Outline · ${draft.widgets.length}`}>
-        <ul className="flex flex-col gap-0.5">
-          {draft.widgets.map((w, i) => (
-            <li key={w.id}>
-              <button
-                type="button"
-                onClick={() => setSelected(w.id)}
-                draggable
-                onDragStart={(e) => e.dataTransfer.setData("text/plain", String(i))}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => move(Number(e.dataTransfer.getData("text/plain")), i)}
-                className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-accent", selected === w.id && "bg-accent font-medium")}
-              >
-                <DynamicIcon name={WIDGET_TEMPLATES.find((t) => t.type === w.type)?.icon} className="size-3.5 text-muted-foreground" />
-                <span className="truncate font-mono">{w.id}</span>
-                <span className="ml-auto text-[10px] text-muted-foreground">{w.colSpan}/12</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <SortableList ids={draft.widgets.map((w) => w.id)} onMove={move}>
+          <div className="flex flex-col gap-0.5">
+            {draft.widgets.map((w) => (
+              <SortableItem key={w.id} id={w.id} label={`Reorder ${w.id}`}>
+                {({ handle, dragging }) => (
+                  <div className={cn("flex items-center rounded-md pl-0.5 hover:bg-accent", selected === w.id && "bg-accent font-medium", dragging && "bg-background shadow-lg ring-1 ring-border")}>
+                    {handle}
+                    <button type="button" onClick={() => setSelected(w.id)} className="flex min-w-0 flex-1 items-center gap-2 py-1 pr-2 pl-1 text-left text-xs">
+                      <DynamicIcon name={WIDGET_TEMPLATES.find((t) => t.type === w.type)?.icon} className="size-3.5 shrink-0 text-muted-foreground" />
+                      <span className="truncate font-mono">{w.id}</span>
+                      <span className="ml-auto text-[10px] text-muted-foreground">{w.colSpan}/12</span>
+                    </button>
+                  </div>
+                )}
+              </SortableItem>
+            ))}
+          </div>
+        </SortableList>
       </Section>
       <Section title="Bindings">
         <ul className="flex flex-col gap-1 font-mono text-[10.5px] text-muted-foreground">
