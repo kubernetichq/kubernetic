@@ -51,6 +51,17 @@ export const ClusterPolicyNamespaces: Story = { args: { objRef: { cluster: "stag
 /** The payments team's signature check: staging's release candidates were signed by the release branch, not main. */
 export const KyvernoPolicySignatures: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "kyverno.io", version: "v1", resource: "policies", namespace: "payments", name: "verify-image-signatures" } } }
 export const PolicyException: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "kyverno.io", version: "v2", resource: "policyexceptions", namespace: "kyverno", name: "node-exporter-host-namespaces" } } }
+/** EKS won't resize the node group while a node is NotReady: the XR exists and is Ready, but its composition's status-transformer step reports the failed update (ComposedResourceError). */
+export const CompositeClusterNodeGroupFailing: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "platform.acme.io", version: "v1alpha1", resource: "kubernetesclusters", namespace: "infra-platform", name: "prod-us-east-1" } } }
+/** Still being created: the node pool waits for the cluster's ID. */
+export const CompositeClusterCreating: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "platform.acme.io", version: "v1alpha1", resource: "kubernetesclusters", namespace: "infra-platform", name: "sandbox-eu-west-1" } } }
+/** Another AWS account owns the name, so the bucket and its three settings all fail. */
+export const CompositeBucketNameTaken: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "platform.acme.io", version: "v1alpha1", resource: "buckets", namespace: "infra-storefront", name: "storefront-media-us" } } }
+export const CompositeBucket: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "platform.acme.io", version: "v1alpha1", resource: "buckets", namespace: "infra-payments", name: "payments-statements" } } }
+/** An XRD: its composite resources across namespaces, and the Compositions that build them. */
+export const CompositeResourceDefinition: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "apiextensions.crossplane.io", version: "v2", resource: "compositeresourcedefinitions", name: "buckets.platform.acme.io" } } }
+export const Composition: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "apiextensions.crossplane.io", version: "v1", resource: "compositions", name: "kubernetescluster-eks" } } }
+export const CrossplaneProvider: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "pkg.crossplane.io", version: "v1", resource: "providers", name: "upbound-provider-aws-s3" } } }
 export const ClusterCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "clusters", name: "prod-us-east-1" } } }
 export const ResourceFormCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "resourceforms", name: "web-service" } } }
 export const ResourceViewCR: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "resourceviews", name: "argocd-applications" } } }

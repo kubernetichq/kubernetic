@@ -27,6 +27,33 @@ import {
 import { ago, rng, uid, type Rng } from "./rand"
 import { BUILTIN_TYPES } from "./registry"
 import { clusterServices, clusterStatus, instanceTemplate, instanceVolumes, isCnpg } from "./seed/cnpg"
+import {
+  asyncDone,
+  asyncFailed,
+  asyncOngoing,
+  available,
+  compose,
+  compositeStatus,
+  COMPOSITE_LABEL,
+  createFailure,
+  createMs,
+  creating,
+  eventSource,
+  isComposite,
+  isManaged,
+  isPackage,
+  observe,
+  PAUSED,
+  paused,
+  resolveReferences,
+  resourceRef,
+  selectComposition,
+  since,
+  synced,
+  syncError,
+  xrdCrd,
+  xrdStatus,
+} from "./seed/crossplane"
 import { FLEET } from "./seed/fleet"
 import { blockedEvent, evaluate, EVALUATED_KINDS, isKyvernoPolicy, KYVERNO_NS, policyReport, policyStatus, violationEvent } from "./seed/kyverno"
 import { generateFleet } from "./seed/generate"
@@ -769,8 +796,193 @@ function reconcileKyverno(cluster: string, obj: K8sObject) {
   })
 }
 
+// ------------------------------------------------------------------ Crossplane
+
+const xrdsOf = (cluster: string) => all(cluster, "CompositeResourceDefinition")
+const isPausedObj = (o: K8sObject) => o.metadata.annotations?.[PAUSED] === "true"
+const controllerOf = (cluster: string, o: K8sObject) => {
+  const ref = o.metadata.ownerReferences?.find((x) => x.controller)
+  return ref && all(cluster, ref.kind, o.metadata.namespace).find((x) => x.metadata.uid === ref.uid)
+}
+/** What an XR composed: resources it controls, in its namespace. */
+const composedOf = (cluster: string, xr: K8sObject) =>
+  all(cluster, undefined, xr.metadata.namespace).filter((o) => isManaged(o) && o.metadata.labels?.[COMPOSITE_LABEL] === xr.metadata.name && o.metadata.ownerReferences?.some((x) => x.uid === xr.metadata.uid))
+
+function crossplaneEvent(cluster: string, obj: K8sObject, type: "Normal" | "Warning", reason: string, message: string) {
+  put(cluster, makeEvent(ctxFor(cluster), obj, type, reason, message, { ageMs: 0, source: eventSource(obj) }))
+}
+
+/**
+ * The XR controller: pick a Composition, run its pipeline, apply what it
+ * renders (keeping each resource's name and the references it resolved),
+ * delete what it no longer renders, and report readiness once they report it.
+ */
+function reconcileComposite(cluster: string, xr: K8sObject) {
+  const now = new Date().toISOString()
+  const prev = xr.status?.conditions
+  if (isPausedObj(xr)) {
+    xr.status = { ...xr.status, conditions: [since(prev, paused(now)), ...(prev ?? []).filter((c: { type: string }) => c.type !== "Synced")] }
+    return
+  }
+  const xrd = xrdsOf(cluster).find((x) => x.spec.names.kind === xr.kind && x.spec.group === parseApiVersion(xr.apiVersion).group)
+  const comp = selectComposition(xr, all(cluster, "Composition"), xrd)
+  const fail = (message: string, reason: string) => {
+    xr.status = { ...xr.status, conditions: [since(prev, syncError(message, now)), ...(prev ?? []).filter((c: { type: string }) => c.type !== "Synced")] }
+    crossplaneEvent(cluster, xr, "Warning", reason, message)
+  }
+  if (!comp) return fail(`cannot select Composition: no Composition for ${xr.kind} matches ${JSON.stringify(xr.spec?.crossplane?.compositionSelector?.matchLabels ?? xr.spec?.crossplane?.compositionRef ?? {})}`, "SelectComposition")
+  xr.spec = { ...xr.spec, crossplane: { ...xr.spec?.crossplane, compositionRef: { name: comp.metadata.name } } }
+  const existing = composedOf(cluster, xr)
+  let desired: K8sObject[]
+  try {
+    desired = compose(xr, comp, existing, getDb().r)
+  } catch (e) {
+    return fail((e as Error).message, "ComposeResources")
+  }
+  const applied: K8sObject[] = []
+  const changed: K8sObject[] = []
+  for (const d of desired) {
+    const cur = existing.find((o) => o.metadata.name === d.metadata.name && o.kind === d.kind)
+    if (!cur) {
+      const r = getDb().r
+      d.metadata = { ...d.metadata, uid: uid(r), resourceVersion: "1", generation: 1, creationTimestamp: now }
+      put(cluster, d)
+      applied.push(d)
+      changed.push(d)
+      continue
+    }
+    // References resolved before stay resolved, as they do in the live object.
+    const refs = Object.fromEntries(Object.entries(cur.spec?.forProvider ?? {}).filter(([k]) => /(Ref)$/.test(k) || Object.keys(cur.spec.forProvider).includes(`${k}Selector`)))
+    const spec = { ...d.spec, forProvider: { ...d.spec.forProvider, ...refs } }
+    if (JSON.stringify(spec) !== JSON.stringify(cur.spec)) {
+      cur.spec = spec
+      cur.metadata.generation = (cur.metadata.generation ?? 1) + 1
+      changed.push(cur)
+    }
+    cur.metadata.labels = d.metadata.labels
+    cur.metadata.annotations = { ...cur.metadata.annotations, ...d.metadata.annotations }
+    bump(cur)
+    applied.push(cur)
+  }
+  for (const o of existing) if (!applied.includes(o)) cascadeDelete(cluster, o)
+  xr.spec.crossplane.resourceRefs = applied.map(resourceRef)
+  xr.status = compositeStatus(xr, comp, applied, now)
+  if (changed.length) crossplaneEvent(cluster, xr, "Normal", "ComposeResources", "Successfully composed resources")
+  for (const mr of changed) reconcileManaged(cluster, mr)
+}
+
+/** Recomputes an XR's status from what its resources report. */
+function refreshComposite(cluster: string, xr: K8sObject) {
+  const comp = all(cluster, "Composition").find((c) => c.metadata.name === xr.spec?.crossplane?.compositionRef?.name)
+  if (!comp || isPausedObj(xr)) return
+  xr.status = compositeStatus(xr, comp, composedOf(cluster, xr), new Date().toISOString())
+  bump(xr)
+}
+
+/**
+ * A provider, for one managed resource: resolve its references, then create it
+ * in the cloud (or update it) asynchronously, as upjet does. A resource waiting
+ * for a sibling is retried when that sibling becomes ready.
+ */
+function reconcileManaged(cluster: string, mr: K8sObject) {
+  const now = new Date().toISOString()
+  const prev = mr.status?.conditions
+  const keep = (types: string[]) => (prev ?? []).filter((c: { type: string }) => types.includes(c.type))
+  if (isPausedObj(mr)) {
+    mr.status = { ...mr.status, conditions: [since(prev, paused(now)), ...keep(["Ready", "LastAsyncOperation", "AsyncOperation"])] }
+    return
+  }
+  const xr = controllerOf(cluster, mr)
+  const siblings = xr ? composedOf(cluster, xr) : []
+  const unresolved = resolveReferences(mr, siblings)
+  if (unresolved) {
+    const message = `cannot resolve references: ${unresolved}`
+    mr.status = { ...mr.status, conditions: [since(prev, syncError(message, now)), ...keep(["Ready"])] }
+    crossplaneEvent(cluster, mr, "Warning", "CannotResolveResourceReferences", message)
+    return
+  }
+  const exists = !!mr.status?.atProvider
+  const failure = exists ? undefined : createFailure(mr, getDb().r)
+  if (failure) {
+    mr.status = { conditions: [since(prev, syncError(failure, now)), since(prev, creating(now)), ...asyncFailed(failure, now)] }
+    crossplaneEvent(cluster, mr, "Warning", "CannotCreateExternalResource", failure)
+    if (xr) refreshComposite(cluster, xr)
+    return
+  }
+  mr.status = { ...mr.status, conditions: [since(prev, synced(now)), exists ? since(prev, available(now)) : since(prev, creating(now)), ...asyncOngoing(now)] }
+  const generation = mr.metadata.generation
+  schedule(exists ? 1500 : createMs(mr), () => {
+    const live = liveOf(cluster, mr)
+    // A newer change started its own call.
+    if (!live || live.metadata.generation !== generation || isPausedObj(live)) return
+    const at = new Date().toISOString()
+    live.status = { atProvider: observe(live, getDb().r, live.status?.atProvider), conditions: [since(live.status?.conditions, synced(at)), since(live.status?.conditions, available(at)), ...asyncDone(at)] }
+    bump(live)
+    if (!exists) crossplaneEvent(cluster, live, "Normal", "CreatedExternalResource", "Successfully requested creation of external resource")
+    const owner = controllerOf(cluster, live)
+    if (!owner) return
+    // Siblings that were waiting on this one's ID or ARN.
+    for (const s of composedOf(cluster, owner)) {
+      const waiting = s.status?.conditions?.some((c: { type: string; message?: string }) => c.type === "Synced" && c.message?.startsWith("cannot resolve references"))
+      if (s !== live && waiting) reconcileManaged(cluster, s)
+    }
+    refreshComposite(cluster, owner)
+  })
+}
+
+function reconcileCrossplane(cluster: string, obj: K8sObject): boolean {
+  const now = new Date().toISOString()
+  if (isComposite(obj, xrdsOf(cluster))) {
+    reconcileComposite(cluster, obj)
+    return true
+  }
+  if (isManaged(obj)) {
+    reconcileManaged(cluster, obj)
+    const xr = controllerOf(cluster, obj)
+    if (xr) refreshComposite(cluster, xr)
+    return true
+  }
+  switch (obj.kind) {
+    case "CompositeResourceDefinition": {
+      // Crossplane serves the XRD's composite resources with a CRD it owns.
+      const existing = all(cluster, "CustomResourceDefinition").find((c) => c.metadata.name === obj.metadata.name)
+      const next = xrdCrd(obj)
+      next.metadata = { ...next.metadata, uid: existing?.metadata.uid ?? uid(getDb().r), resourceVersion: "1", creationTimestamp: existing?.metadata.creationTimestamp ?? now }
+      put(cluster, next)
+      obj.status = xrdStatus(obj, now)
+      return true
+    }
+    case "Composition":
+      // XRs on the Automatic update policy pick up a changed Composition.
+      for (const xr of all(cluster).filter((o) => o.spec?.crossplane?.compositionRef?.name === obj.metadata.name && o.spec.crossplane.compositionUpdatePolicy !== "Manual" && isComposite(o, xrdsOf(cluster)))) {
+        reconcileComposite(cluster, xr)
+        bump(xr)
+      }
+      return true
+  }
+  if (isPackage(obj)) {
+    obj.status = {
+      currentIdentifier: obj.spec?.package,
+      resolvedPackage: obj.spec?.package,
+      conditions: [
+        { type: "Installed", status: "True", reason: "ActivePackageRevision", lastTransitionTime: now },
+        { type: "Healthy", status: "Unknown", reason: "UnknownPackageRevisionHealth", lastTransitionTime: now },
+      ],
+    }
+    schedule(2500, () => {
+      const live = liveOf(cluster, obj)
+      if (!live) return
+      live.status = { ...live.status, conditions: [live.status.conditions[0], { type: "Healthy", status: "True", reason: "HealthyPackageRevision", lastTransitionTime: new Date().toISOString() }] }
+      bump(live)
+    })
+    return true
+  }
+  return false
+}
+
 function reconcile(cluster: string, obj: K8sObject) {
   if (isEso(obj)) return reconcileEso(cluster, obj)
+  if (reconcileCrossplane(cluster, obj)) return
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) return reconcileKyverno(cluster, obj)
   scanKyvernoLater(cluster, obj)
   if (obj.kind === "Cluster" && isCnpg(obj)) return reconcileCnpgCluster(cluster, obj)
@@ -820,7 +1032,10 @@ function onCreate(cluster: string, obj: K8sObject) {
 }
 
 function cascadeDelete(cluster: string, obj: K8sObject) {
+  const composite = isManaged(obj) ? controllerOf(cluster, obj) : undefined
   drop(cluster, obj)
+  // A composed resource deleted on its own is composed again (under a new name).
+  if (composite) schedule(1000, () => liveOf(cluster, composite) && (reconcileComposite(cluster, composite), bump(composite)))
   // Reports go with their resources (they're owned); a policy or exception that goes changes everyone's.
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) rescanKyverno(cluster)
   const dependents = all(cluster).filter((o) => o.metadata.ownerReferences?.some((r) => r.uid === obj.metadata.uid))

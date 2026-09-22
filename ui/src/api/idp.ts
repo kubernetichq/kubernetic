@@ -227,7 +227,9 @@ export interface TreeWidget extends WidgetBase {
   /**
    * How each entry names its object. `reference` (default): fields
    * `{group, version, kind, namespace, name}`, as in Argo CD's
-   * `status.resources`. `flux`: Flux's inventory, `{id: "<namespace>_<name>_<group>_<Kind>", v: "<version>"}`.
+   * `status.resources`, or `{apiVersion, kind, name}`, as in Crossplane's
+   * `spec.crossplane.resourceRefs`; without a namespace, a namespaced object
+   * is in the source's. `flux`: Flux's inventory, `{id: "<namespace>_<name>_<group>_<Kind>", v: "<version>"}`.
    */
   entries?: "reference" | "flux"
   /**

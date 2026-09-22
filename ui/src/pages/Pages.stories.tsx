@@ -21,6 +21,10 @@ export const PageViewCertificates: Story = { render: () => <PageViewPage />, par
 export const PageViewExternalSecrets: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/external-secrets" } }
 /** Kyverno across the fleet: select a resource's report to see every rule's result and its violations; policies and exceptions below. */
 export const PageViewKyverno: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/kyverno" } }
+/** Crossplane on the hub: pick an API, then a composite resource to see what it composed and what the cloud said; compositions, packages and credentials below. */
+export const PageViewCrossplane: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/crossplane" } }
+/** As a payments engineer: only the team's own buckets (one fails on a KMS key it can't use), and the platform's APIs to build more. */
+export const PageViewCrossplaneAsPayments: Story = { render: () => <PageViewPage />, parameters: { persona: "sam", routePath: "/p/:page", route: "/p/crossplane" } }
 export const PageViewLoading: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/home", fakeBackend: { latency: Infinity } } }
 export const PageViewMissing: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/does-not-exist" } }
 export const ResourceList: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource", route: "/r/*/apps/v1/deployments" } }

@@ -1,6 +1,6 @@
 import type { K8sObject, PrinterColumn } from "../../types"
 
-function crd(
+export function crd(
   group: string,
   version: string,
   kind: string,
@@ -270,6 +270,56 @@ export const KYVERNO_CRDS = [
   crd("kyverno.io", "v2", "PolicyException", "policyexceptions", "Namespaced", { shortNames: ["polex"], categories: ["kyverno"], columns: [age] }),
   crd("wgpolicyk8s.io", "v1alpha2", "PolicyReport", "policyreports", "Namespaced", { shortNames: ["polr"], columns: reportColumns }),
   crd("wgpolicyk8s.io", "v1alpha2", "ClusterPolicyReport", "clusterpolicyreports", "Cluster", { shortNames: ["cpolr"], columns: reportColumns }),
+]
+
+const xpConditions: PrinterColumn[] = [
+  { name: "Synced", type: "string", jsonPath: '.status.conditions[?(@.type=="Synced")].status' },
+  { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
+]
+const pkgColumns: PrinterColumn[] = [
+  { name: "Installed", type: "string", jsonPath: '.status.conditions[?(@.type=="Installed")].status' },
+  { name: "Healthy", type: "string", jsonPath: '.status.conditions[?(@.type=="Healthy")].status' },
+  { name: "Package", type: "string", jsonPath: ".spec.package" },
+  age,
+]
+/** A managed resource type served by one of the Upbound providers (Crossplane v2's namespaced `.m.` groups). */
+const managed = (group: string, kind: string, plural: string, cloud: "gcp" | "aws") =>
+  crd(group, "v1beta1", kind, plural, "Namespaced", {
+    categories: ["crossplane", "managed", cloud],
+    columns: [...xpConditions, { name: "External-Name", type: "string", jsonPath: ".metadata.annotations.crossplane\\.io/external-name" }, age],
+  })
+
+/** Crossplane itself, and the CRDs its providers install. XR types come from XRDs (see `crossplane.ts`). */
+export const CROSSPLANE_CRDS = [
+  crd("apiextensions.crossplane.io", "v2", "CompositeResourceDefinition", "compositeresourcedefinitions", "Cluster", {
+    shortNames: ["xrd", "xrds"],
+    categories: ["crossplane"],
+    columns: [{ name: "Established", type: "string", jsonPath: '.status.conditions[?(@.type=="Established")].status' }, age],
+  }),
+  crd("apiextensions.crossplane.io", "v1", "Composition", "compositions", "Cluster", {
+    shortNames: ["comp"],
+    categories: ["crossplane"],
+    columns: [
+      { name: "XR-Kind", type: "string", jsonPath: ".spec.compositeTypeRef.kind" },
+      { name: "XR-APIVersion", type: "string", jsonPath: ".spec.compositeTypeRef.apiVersion" },
+      age,
+    ],
+  }),
+  crd("pkg.crossplane.io", "v1", "Provider", "providers", "Cluster", { categories: ["crossplane", "pkg"], columns: pkgColumns }),
+  crd("pkg.crossplane.io", "v1", "Function", "functions", "Cluster", { categories: ["crossplane", "pkg"], columns: pkgColumns }),
+  crd("gcp.m.upbound.io", "v1beta1", "ClusterProviderConfig", "clusterproviderconfigs", "Cluster", { categories: ["crossplane", "providerconfig", "gcp"], columns: [age] }),
+  crd("aws.m.upbound.io", "v1beta1", "ClusterProviderConfig", "clusterproviderconfigs", "Cluster", { categories: ["crossplane", "providerconfig", "aws"], columns: [age] }),
+  managed("container.gcp.m.upbound.io", "Cluster", "clusters", "gcp"),
+  managed("container.gcp.m.upbound.io", "NodePool", "nodepools", "gcp"),
+  managed("storage.gcp.m.upbound.io", "Bucket", "buckets", "gcp"),
+  managed("eks.aws.m.upbound.io", "Cluster", "clusters", "aws"),
+  managed("eks.aws.m.upbound.io", "NodeGroup", "nodegroups", "aws"),
+  managed("iam.aws.m.upbound.io", "Role", "roles", "aws"),
+  managed("iam.aws.m.upbound.io", "RolePolicyAttachment", "rolepolicyattachments", "aws"),
+  managed("s3.aws.m.upbound.io", "Bucket", "buckets", "aws"),
+  managed("s3.aws.m.upbound.io", "BucketVersioning", "bucketversionings", "aws"),
+  managed("s3.aws.m.upbound.io", "BucketPublicAccessBlock", "bucketpublicaccessblocks", "aws"),
+  managed("s3.aws.m.upbound.io", "BucketServerSideEncryptionConfiguration", "bucketserversideencryptionconfigurations", "aws"),
 ]
 
 export const IDP_CRDS = [

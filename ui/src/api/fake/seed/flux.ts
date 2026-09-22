@@ -145,6 +145,7 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
   const cnpg = namespace("cnpg-system")
   const eso = namespace("external-secrets")
   const kyverno = namespace("kyverno")
+  const crossplane = namespace("crossplane-system")
   if (ingress) {
     const attempted = `main@sha1:${hex(40)}`
     children.push(
@@ -158,6 +159,20 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
           ...(eso ? [eso, ...appliedIn(objs, "external-secrets"), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && o.spec.group === "external-secrets.io") || ["ClusterSecretStore", "ClusterExternalSecret"].includes(o.kind))] : []),
           // Kyverno, the platform's policies and their exceptions (in its namespace).
           ...(kyverno ? [kyverno, ...appliedIn(objs, "kyverno"), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && ["kyverno.io", "wgpolicyk8s.io"].includes(o.spec.group)) || o.kind === "ClusterPolicy")] : []),
+          // Crossplane, its packages and provider configs, and the platform's APIs. XR and managed resource CRDs are Crossplane's own.
+          ...(crossplane
+            ? [
+                crossplane,
+                // Package revisions run their own Deployments; only Crossplane's are applied.
+                ...appliedIn(objs, "crossplane-system").filter((o) => !/^(upbound|crossplane-contrib)-/.test(o.metadata.name)),
+                ...objs.filter(
+                  (o) =>
+                    (o.kind === "CustomResourceDefinition" && ["apiextensions.crossplane.io", "pkg.crossplane.io"].includes(o.spec.group)) ||
+                    ["CompositeResourceDefinition", "Composition", "ClusterProviderConfig"].includes(o.kind) ||
+                    (["Provider", "Function"].includes(o.kind) && o.apiVersion.startsWith("pkg.crossplane.io/") && !o.metadata.name.includes("-family-")),
+                ),
+              ]
+            : []),
         ],
         c.name === "staging-eu-west-1"
           ? {

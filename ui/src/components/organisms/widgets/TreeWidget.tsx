@@ -38,7 +38,12 @@ const ownerKey = (kind: string, namespace: string | undefined, name: string) => 
 /** Reads the root's resource list in either format (see `TreeWidget.entries`). */
 function parseEntries(listed: unknown, format: TreeWidgetSpec["entries"]): ResourceEntry[] {
   if (!Array.isArray(listed)) return []
-  if (format !== "flux") return (listed as ResourceEntry[]).filter((e) => e?.kind && e.name)
+  if (format !== "flux") {
+    // Object references (`{apiVersion, kind, name}`, as in Crossplane's `resourceRefs`) name the group and version together.
+    return (listed as (ResourceEntry & { apiVersion?: string })[])
+      .filter((e) => e?.kind && e.name)
+      .map((e) => (e.group === undefined && typeof e.apiVersion === "string" ? { ...e, ...parseApiVersion(e.apiVersion) } : e))
+  }
   // Flux: `<namespace>_<name>_<group>_<Kind>`; none of those may contain `_`, and cluster-scoped objects have no namespace.
   return (listed as { id?: unknown; v?: string }[]).flatMap((e) => {
     const parts = typeof e?.id === "string" ? e.id.split("_") : []
@@ -86,8 +91,15 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
   const cluster = widget.cluster ? String(getPath(source, widget.cluster) ?? "") : source.$cluster
   const hidden = useMemo(() => new Set(widget.hideKinds ?? []), [widget.hideKinds])
   const listed = getPath(source, widget.resources)
-  const entries = useMemo(() => parseEntries(listed, widget.entries).filter((e) => !hidden.has(e.kind)), [listed, widget.entries, hidden])
   const discovery = useDiscovery(cluster || undefined)
+  // A reference without a namespace to a namespaced type means the source's own namespace.
+  const entries = useMemo(
+    () =>
+      parseEntries(listed, widget.entries)
+        .filter((e) => !hidden.has(e.kind))
+        .map((e) => (e.namespace || !discovery.data?.find((t) => t.group === (e.group ?? "") && t.kind === e.kind)?.namespaced ? e : { ...e, namespace: source.metadata.namespace })),
+    [listed, widget.entries, hidden, discovery.data, source.metadata.namespace],
+  )
   const rootDiscovery = useDiscovery(source.$cluster)
 
   // Everything is found by listing, as the user: the child types in each namespace the resources

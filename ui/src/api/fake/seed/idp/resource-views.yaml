@@ -1667,3 +1667,286 @@ spec:
             - { header: Kinds, path: resources.kinds }
             - { header: Namespaces, path: resources.namespaces }
             - { header: Names, path: resources.names }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: crossplane-xrds
+spec:
+  target: { group: apiextensions.crossplane.io, resource: compositeresourcedefinitions }
+  icon: blocks
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Kind, path: spec.names.kind }
+    - { header: Scope, path: spec.scope }
+    - { header: Status, path: $status, format: status }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: API, template: "{{spec.group}}/{{spec.versions[0].name}}", format: mono }
+    - { header: Kind, path: spec.names.kind }
+    - { header: Scope, path: spec.scope }
+    - { header: Default composition, path: spec.defaultCompositionRef.name, format: mono }
+    - { header: Required fields, path: "spec.versions[0].schema.openAPIV3Schema.properties.spec.required" }
+  tabs:
+    - id: composites
+      label: Composite resources
+      widgets:
+        - id: composites
+          type: table
+          colSpan: 12
+          description: Every composite resource of this API, in any namespace.
+          search: true
+          create: true
+          actions: [pause, resume, edit, delete]
+          query:
+            cluster: "{{object.$cluster}}"
+            group: "{{object.spec.group}}"
+            version: "{{object.spec.versions[0].name}}"
+            resource: "{{object.spec.names.plural}}"
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace }
+            - { header: Status, path: $status, format: status }
+            - { header: Composition, path: spec.crossplane.compositionRef.name, format: mono }
+            - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: compositions
+      label: Compositions
+      widgets:
+        - id: compositions
+          type: table
+          colSpan: 12
+          description: The ways this API can be built.
+          rowClick: details
+          query:
+            cluster: "{{object.$cluster}}"
+            group: apiextensions.crossplane.io
+            version: v1
+            resource: compositions
+            where: [{ path: spec.compositeTypeRef.kind, op: eq, value: "{{object.spec.names.kind}}" }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Cloud, path: metadata.labels.provider }
+            - { header: What it builds, path: 'metadata.annotations["platform.acme.io/description"]' }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: crossplane-compositions
+spec:
+  target: { group: apiextensions.crossplane.io, resource: compositions }
+  icon: workflow
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: API, path: spec.compositeTypeRef.kind }
+    - { header: Cloud, path: metadata.labels.provider }
+    - { header: Mode, path: spec.mode }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Composes, template: "{{spec.compositeTypeRef.kind}} ({{spec.compositeTypeRef.apiVersion}})", format: mono }
+    - { header: What it builds, path: 'metadata.annotations["platform.acme.io/description"]' }
+    - { header: Selected by, path: metadata.labels, format: labels }
+    - { header: Mode, path: spec.mode }
+  tabs:
+    - id: resources
+      label: Resources
+      widgets:
+        - id: resources
+          type: detail
+          colSpan: 12
+          title: Composed resources
+          description: What the patch-and-transform step renders for each composite resource. The YAML tab has the patches.
+          source: "{{object}}"
+          rows: "spec.pipeline[0].input.resources"
+          emptyText: This Composition has no patch-and-transform step.
+          fields:
+            - { header: Name, path: name, format: mono }
+            - { header: Kind, path: base.kind }
+            - { header: API version, path: base.apiVersion, format: mono }
+            - { header: Provider config, path: base.spec.providerConfigRef.name, format: mono }
+        - id: pipeline
+          type: detail
+          colSpan: 12
+          title: Pipeline
+          description: The functions Crossplane runs, in order.
+          source: "{{object}}"
+          rows: spec.pipeline
+          fields:
+            - { header: Step, path: step, format: mono }
+            - { header: Function, path: functionRef.name, format: mono }
+            - { header: Input, path: input.kind }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: crossplane-providers
+spec:
+  target: { group: pkg.crossplane.io, resource: providers }
+  icon: package
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Status, path: $status, format: status }
+    - { header: Package, path: spec.package, format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Package, path: spec.package, format: mono }
+    - { header: Active revision, path: status.currentRevision, format: mono }
+    - { header: Installed, path: "status.conditions[type=Installed].reason" }
+    - { header: Healthy since, path: "status.conditions[type=Healthy].lastTransitionTime", format: age }
+    - { header: Revision activation, path: spec.revisionActivationPolicy }
+  tabs:
+    - id: runtime
+      label: Runtime
+      widgets:
+        - id: deployment
+          type: table
+          colSpan: 12
+          description: The Deployment that runs the active revision.
+          rowClick: details
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: crossplane-system
+            group: apps
+            version: v1
+            resource: deployments
+            where: [{ path: metadata.name, op: eq, value: "{{object.status.currentRevision}}" }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Status, path: $status, format: status }
+            - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}" }
+            - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: crossplane-functions
+spec:
+  target: { group: pkg.crossplane.io, resource: functions }
+  icon: square-function
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Status, path: $status, format: status }
+    - { header: Package, path: spec.package, format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Package, path: spec.package, format: mono }
+    - { header: Active revision, path: status.currentRevision, format: mono }
+    - { header: Installed, path: "status.conditions[type=Installed].reason" }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: platform-kubernetesclusters
+spec:
+  target: { group: platform.acme.io, resource: kubernetesclusters }
+  icon: globe
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Cloud, path: spec.crossplane.compositionSelector.matchLabels.provider }
+    - { header: Region, path: spec.region }
+    - { header: Version, path: status.version, format: mono }
+    - { header: Nodes, template: "{{status.nodes ?? '—'}}/{{spec.nodes.count}}", align: right }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Ready, path: "status.conditions[type=Ready].message" }
+    - { header: Synced, path: "status.conditions[type=Synced].message" }
+    - { header: Resources, path: "status.conditions[type=ResourcesSynced].message" }
+    - { header: Environment, path: spec.environment }
+    - { header: Region, path: spec.region }
+    - { header: Version, template: "{{status.version ?? '—'}} (asked for {{spec.version}})", format: mono }
+    - { header: Endpoint, path: status.endpoint, format: mono }
+    - { header: Nodes, template: "{{status.nodes ?? '—'}} of {{spec.nodes.count}} × {{spec.nodes.instanceType}} in {{spec.nodes.pool}}" }
+    - { header: Composition, path: spec.crossplane.compositionRef.name, format: mono }
+    - header: In the IDP
+      template: "{{metadata.name}}"
+      format: link
+      link: "/r/mgmt-eu-west/idp.kubernetic.io/v1alpha1/clusters/{{metadata.name}}"
+  tabs:
+    - id: resources
+      label: Resources
+      widgets:
+        - id: tree
+          type: tree
+          colSpan: 12
+          description: What Crossplane composed for this cluster, with each resource's live status. Open one for the cloud's error.
+          source: "{{object}}"
+          resources: spec.crossplane.resourceRefs
+          liveStatus: true
+          children: []
+          rootBadges:
+            - { header: Status, path: $status, format: status }
+  actions:
+    - name: pause
+      label: Pause reconciliation
+      icon: pause
+      confirm: "Crossplane stops reconciling {{metadata.name}} until it's resumed: changes to it, and drift in the cloud, are ignored."
+      when: [{ path: 'metadata.annotations["crossplane.io/paused"]', op: neq, value: "true" }]
+      patch: { metadata: { annotations: { crossplane.io/paused: "true" } } }
+    - name: resume
+      label: Resume reconciliation
+      icon: play
+      when: [{ path: 'metadata.annotations["crossplane.io/paused"]', op: eq, value: "true" }]
+      patch: { metadata: { annotations: { crossplane.io/paused: null } } }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: platform-buckets
+spec:
+  target: { group: platform.acme.io, resource: buckets }
+  icon: cylinder
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Cloud, path: spec.crossplane.compositionSelector.matchLabels.provider }
+    - { header: Location, path: spec.location }
+    - { header: URL, path: status.url, format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Ready, path: "status.conditions[type=Ready].message" }
+    - { header: Synced, path: "status.conditions[type=Synced].message" }
+    - { header: Resources, path: "status.conditions[type=ResourcesSynced].message" }
+    - { header: URL, path: status.url, format: mono }
+    - { header: ARN, path: status.arn, format: mono }
+    - { header: Environment, path: spec.environment }
+    - { header: Location, path: spec.location }
+    - { header: Versioning, path: spec.versioning }
+    - { header: Encryption key, template: "{{spec.encryptionKey ?? 'managed by the cloud'}}", format: mono }
+    - { header: Composition, path: spec.crossplane.compositionRef.name, format: mono }
+  tabs:
+    - id: resources
+      label: Resources
+      widgets:
+        - id: tree
+          type: tree
+          colSpan: 12
+          description: What Crossplane composed for this bucket, with each resource's live status. Open one for the cloud's error.
+          source: "{{object}}"
+          resources: spec.crossplane.resourceRefs
+          liveStatus: true
+          children: []
+          rootBadges:
+            - { header: Status, path: $status, format: status }
+  actions:
+    - name: pause
+      label: Pause reconciliation
+      icon: pause
+      confirm: "Crossplane stops reconciling {{metadata.name}} until it's resumed: changes to it, and drift in the cloud, are ignored."
+      when: [{ path: 'metadata.annotations["crossplane.io/paused"]', op: neq, value: "true" }]
+      patch: { metadata: { annotations: { crossplane.io/paused: "true" } } }
+    - name: resume
+      label: Resume reconciliation
+      icon: play
+      when: [{ path: 'metadata.annotations["crossplane.io/paused"]', op: eq, value: "true" }]
+      patch: { metadata: { annotations: { crossplane.io/paused: null } } }

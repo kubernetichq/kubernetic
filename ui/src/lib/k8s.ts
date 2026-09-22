@@ -74,7 +74,9 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
     case "Application":
       return obj.status?.health?.status
     case "Cluster":
-      return obj.status?.phase
+      // The IDP's and CloudNativePG's clusters have a phase; others (GKE and EKS clusters under Crossplane) fall through.
+      if (obj.status?.phase) return obj.status.phase
+      break
     case "Order":
     case "Challenge":
       // cert-manager's ACME objects: pending, processing, valid, invalid, errored…
@@ -91,8 +93,25 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
   if (typeof obj.status?.health?.status === "string") return obj.status.health.status
   // `spec.suspend` is the convention for "stop reconciling" (CronJobs, Flux objects).
   if (obj.spec?.suspend === true) return "Suspended"
+  // Crossplane: a resource that can't be reconciled says why before whether it's ready.
+  const synced = condition(obj, "Synced")
+  if (synced?.status === "False") return synced.reason ?? "NotSynced"
+  // A composite resource's own conditions (set by its composition's functions) can say a resource
+  // it composed is failing, which its Ready, meaning only that they all exist, doesn't.
+  if (obj.spec?.crossplane) {
+    const failing = obj.status?.conditions?.find((c: { type: string; status: string }) => c.type !== "Ready" && c.status === "False")
+    if (failing) return failing.reason ?? failing.type
+  }
   const ready = condition(obj, "Ready")
   if (ready) return ready.status === "True" ? "Ready" : (ready.reason ?? "NotReady")
+  // Crossplane packages report Installed and Healthy; XRDs and CRDs, Established.
+  const healthy = condition(obj, "Healthy")
+  if (healthy && condition(obj, "Installed")) {
+    if (condition(obj, "Installed")?.status !== "True") return condition(obj, "Installed")?.reason ?? "NotInstalled"
+    return healthy.status === "True" ? "Healthy" : (healthy.reason ?? "Unhealthy")
+  }
+  const established = condition(obj, "Established")
+  if (established) return established.status === "True" ? "Established" : (established.reason ?? "NotEstablished")
   return undefined
 }
 

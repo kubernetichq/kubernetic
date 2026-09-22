@@ -1180,6 +1180,203 @@ spec:
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: Page
 metadata:
+  name: crossplane
+spec:
+  title: Crossplane
+  description: The cloud infrastructure the platform's own APIs compose with Crossplane, from the fleet's clusters to each team's buckets, and the providers and compositions behind them.
+  icon: blocks
+  navigation: { section: Infrastructure, order: 75 }
+  widgets:
+    # Crossplane runs on the hub; the filter is for when another cluster runs it too.
+    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: mgmt-eu-west, colSpan: 3 }
+    - id: clusters-ready
+      type: stat
+      title: Clusters ready
+      colSpan: 3
+      icon: globe
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 75, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{widgets.cluster.value}}", group: platform.acme.io, version: v1alpha1, resource: kubernetesclusters }
+      where: [{ path: "status.conditions[type=Ready].status", op: eq, value: "True" }]
+    - id: buckets-ready
+      type: stat
+      title: Buckets ready
+      colSpan: 3
+      icon: cylinder
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 75, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{widgets.cluster.value}}", group: platform.acme.io, version: v1alpha1, resource: buckets }
+      where: [{ path: "status.conditions[type=Ready].status", op: eq, value: "True" }]
+    - id: cloud-errors
+      type: stat
+      title: Cloud API errors
+      description: Warnings from the providers and from composition, one per failing resource.
+      colSpan: 3
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      query:
+        cluster: "{{widgets.cluster.value}}"
+        group: ""
+        version: v1
+        resource: events
+        where:
+          - { path: type, op: eq, value: Warning }
+          - { path: reason, op: in, value: [CannotCreateExternalResource, CannotUpdateExternalResource, CannotObserveExternalResource, CannotDeleteExternalResource, CannotResolveResourceReferences, CannotConnectToProvider, ComposeResources, SelectComposition] }
+    - id: xrds
+      type: table
+      title: Platform APIs
+      description: The composite resource definitions the platform offers. Select one to list its composite resources below.
+      colSpan: 12
+      rowClick: select
+      pageSize: 6
+      query: { cluster: "{{widgets.cluster.value}}", group: apiextensions.crossplane.io, version: v2, resource: compositeresourcedefinitions }
+      columns:
+        - { header: Kind, path: spec.names.kind, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: API, template: "{{spec.group}}/{{spec.versions[0].name}}", format: mono }
+        - { header: Scope, path: spec.scope }
+        - { header: Status, path: $status, format: status }
+        - { header: Default composition, path: spec.defaultCompositionRef.name, format: mono }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: composites
+      type: table
+      title: Composite resources
+      description: Of the API selected above, Buckets until you pick one. Select one to see what it composed and why anything is failing.
+      colSpan: 12
+      rowClick: select
+      search: true
+      create: true
+      pageSize: 8
+      actions: [pause, resume, edit, delete]
+      query:
+        cluster: "{{widgets.xrds.selectedRow.$cluster ?? widgets.cluster.value}}"
+        group: "{{widgets.xrds.selectedRow.spec.group ?? 'platform.acme.io'}}"
+        version: "{{widgets.xrds.selectedRow.spec.versions[0].name ?? 'v1alpha1'}}"
+        resource: "{{widgets.xrds.selectedRow.spec.names.plural ?? 'buckets'}}"
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Composition, path: spec.crossplane.compositionRef.name, format: mono }
+        - { header: Synced, path: "status.conditions[type=Synced].status", format: status }
+        - { header: Ready, path: "status.conditions[type=Ready].status", format: status }
+        - { header: Resources synced, path: "status.conditions[type=ResourcesSynced].status", format: status }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: xr-detail
+      type: detail
+      title: Composite resource
+      colSpan: 4
+      source: "{{widgets.composites.selectedRow}}"
+      emptyText: Select a composite resource.
+      fields:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Status, path: $status, format: status }
+        - { header: Ready, path: "status.conditions[type=Ready].message" }
+        - { header: Since, path: "status.conditions[type=Ready].lastTransitionTime", format: age }
+        - { header: Synced, path: "status.conditions[type=Synced].message" }
+        - { header: Resources, path: "status.conditions[type=ResourcesSynced].message" }
+        - { header: Composition, path: spec.crossplane.compositionRef.name, format: mono }
+        - { header: Endpoint, template: "{{status.endpoint ?? status.url ?? ''}}", format: mono }
+        - { header: Owner, path: metadata.labels.team }
+    - id: composed
+      type: tree
+      title: Composed resources
+      description: What the selected composite resource composed, with each managed resource's live status. Open one for the cloud's error.
+      colSpan: 8
+      source: "{{widgets.composites.selectedRow}}"
+      resources: spec.crossplane.resourceRefs
+      liveStatus: true
+      children: []
+      emptyText: Nothing composed yet.
+      rootBadges:
+        - { header: Status, path: $status, format: status }
+    - id: errors
+      type: table
+      title: Cloud API errors
+      description: What the providers and composition report. Scoped to the selected composite resource's namespace when there is one.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      query:
+        cluster: "{{widgets.composites.selectedRow.$cluster ?? widgets.cluster.value}}"
+        group: ""
+        version: v1
+        resource: events
+        where:
+          - { path: type, op: eq, value: Warning }
+          - { path: reason, op: in, value: [CannotCreateExternalResource, CannotUpdateExternalResource, CannotObserveExternalResource, CannotDeleteExternalResource, CannotResolveResourceReferences, CannotConnectToProvider, ComposeResources, SelectComposition] }
+          - { path: involvedObject.namespace, op: eq, value: "{{widgets.composites.selectedRow.metadata.namespace ?? ''}}", optional: true }
+      columns:
+        - { header: Last seen, path: lastTimestamp, format: age }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Object, template: "{{involvedObject.kind}}/{{involvedObject.namespace}}/{{involvedObject.name}}", format: mono }
+        - { header: Reason, path: reason }
+        - { header: Message, path: message }
+        - { header: Count, path: count, align: right }
+    - { id: compositions-heading, type: markdown, colSpan: 12, content: "### Compositions\nHow each API is built on each cloud. A composite resource picks one by its `provider` label and keeps it; editing a Composition updates every composite resource that uses it." }
+    - id: compositions
+      type: table
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{widgets.cluster.value}}", group: apiextensions.crossplane.io, version: v1, resource: compositions }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: API, path: spec.compositeTypeRef.kind }
+        - { header: Cloud, path: metadata.labels.provider }
+        - { header: What it builds, path: 'metadata.annotations["platform.acme.io/description"]' }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - { id: packages-heading, type: markdown, colSpan: 12, content: "### Packages and credentials\nProviders reconcile managed resources against a cloud API; functions run the composition pipelines. Each environment has its own GCP project and AWS account, and Crossplane reaches them through Workload Identity." }
+    - id: providers
+      type: table
+      title: Providers
+      colSpan: 7
+      rowClick: details
+      pageSize: 8
+      query: { cluster: "{{widgets.cluster.value}}", group: pkg.crossplane.io, version: v1, resource: providers }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Package, path: spec.package, format: mono }
+    - id: functions
+      type: table
+      title: Functions
+      colSpan: 5
+      rowClick: details
+      pageSize: 8
+      query: { cluster: "{{widgets.cluster.value}}", group: pkg.crossplane.io, version: v1, resource: functions }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Status, path: $status, format: status }
+        - { header: Package, path: spec.package, format: mono }
+    - id: gcp-configs
+      type: table
+      title: GCP projects
+      colSpan: 6
+      rowClick: details
+      query: { cluster: "{{widgets.cluster.value}}", group: gcp.m.upbound.io, version: v1beta1, resource: clusterproviderconfigs }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Project, path: spec.projectID, format: mono }
+        - { header: Credentials, path: spec.credentials.source }
+        - { header: Resources, path: status.users, align: right }
+    - id: aws-configs
+      type: table
+      title: AWS accounts
+      colSpan: 6
+      rowClick: details
+      query: { cluster: "{{widgets.cluster.value}}", group: aws.m.upbound.io, version: v1beta1, resource: clusterproviderconfigs }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Role, path: spec.credentials.webIdentity.roleARN, format: mono }
+        - { header: Resources, path: status.users, align: right }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
   name: studio
 spec:
   title: Studio

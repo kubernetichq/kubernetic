@@ -19,7 +19,8 @@ import {
 import { ago, DAY, HOUR, MIN, rng } from "../rand"
 import { certManagerObjects } from "./certmanager"
 import { cnpgObjects, isCnpg } from "./cnpg"
-import { ARGO_CRDS, CERT_MANAGER_CRDS, CNPG_CRDS, ESO_CRDS, FLUX_CRDS, IDP_CRDS, KYVERNO_CRDS, MONITORING_CRDS } from "./crds"
+import { crossplaneObjects, isManaged } from "./crossplane"
+import { ARGO_CRDS, CERT_MANAGER_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, IDP_CRDS, KYVERNO_CRDS, MONITORING_CRDS } from "./crds"
 import { esoObjects } from "./eso"
 import { appliedIn, fluxObjects } from "./flux"
 import { FLEET, shortName, type ClusterSeed } from "./fleet"
@@ -98,6 +99,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (nsNames.has("cnpg-system")) out.push(...structuredClone(CNPG_CRDS))
   if (nsNames.has("external-secrets")) out.push(...structuredClone(ESO_CRDS))
   if (nsNames.has("kyverno")) out.push(...structuredClone(KYVERNO_CRDS))
+  if (nsNames.has("crossplane-system")) out.push(...structuredClone(CROSSPLANE_CRDS))
   if (c.name === HUB_CLUSTER) out.push(...structuredClone(ARGO_CRDS), ...structuredClone(IDP_CRDS))
   out.push({
     apiVersion: "storage.k8s.io/v1",
@@ -299,6 +301,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   out.push(...certManagerObjects(c, ctx, out))
   out.push(...cnpgObjects(c, ctx))
   out.push(...esoObjects(c, ctx, out))
+  out.push(...crossplaneObjects(c, ctx, FLEET))
   // After everything that makes workloads, so each one is evaluated and reported.
   out.push(...kyvernoObjects(c, ctx, out))
   out.push(...fluxObjects(c, ctx, out))
@@ -369,6 +372,12 @@ function resourceHealth(o: K8sObject): string | undefined {
       // Argo CD's built-in checks for External Secrets.
       return o.status?.conditions?.some((c: { type: string; status: string }) => c.type === "Ready" && c.status === "True") ? "Healthy" : "Degraded"
     default:
+      // Argo CD's built-in check for Crossplane's composite and managed resources.
+      if (isManaged(o) || o.spec?.crossplane) {
+        const c = (type: string) => o.status?.conditions?.find((x: { type: string }) => x.type === type)
+        if (c("Synced")?.status === "False" || c("ResourcesSynced")?.status === "False") return "Degraded"
+        return c("Ready")?.status === "True" ? "Healthy" : "Progressing"
+      }
       return undefined
   }
 }
@@ -388,7 +397,10 @@ function appResources(objs: K8sObject[], ns: string, outOfSync: boolean) {
 function argoApplications(generated: Map<string, K8sObject[]>): K8sObject[] {
   const r = rng("argocd")
   const apps: K8sObject[] = []
-  const project = (ns: string) => (["storefront", "payments", "search"].includes(ns) ? ns : "platform")
+  const project = (ns: string) => {
+    const team = ns.replace(/^infra-/, "")
+    return ["storefront", "payments", "search"].includes(team) ? team : "platform"
+  }
   const outOfSync = new Set(["storefront-prod-us", "monitoring-staging"])
 
   const add = (name: string, cluster: string, ns: string, path: string) => {
@@ -397,8 +409,11 @@ function argoApplications(generated: Map<string, K8sObject[]>): K8sObject[] {
     const pods = objs.filter((o) => o.kind === "Pod" && o.metadata.namespace === ns)
     const broken = pods.filter((p) => !p.status.conditions?.some((c: { type: string; status: string }) => c.type === "Ready" && c.status === "True"))
     const crashing = broken.some((p) => ["CrashLoopBackOff", "ImagePullBackOff"].includes(p.status.containerStatuses?.[0]?.state?.waiting?.reason))
-    const health = seed.unreachable ? "Unknown" : crashing ? "Degraded" : broken.length ? "Progressing" : "Healthy"
     const sync = seed.unreachable ? "Unknown" : outOfSync.has(name) ? "OutOfSync" : "Synced"
+    const resources = appResources(objs, ns, sync === "OutOfSync")
+    // Infrastructure apps have no pods: they are as healthy as their least healthy composite resource.
+    const worst = (h: string) => ns.startsWith("infra-") && resources.some((x) => x.health?.status === h)
+    const health = seed.unreachable ? "Unknown" : crashing || worst("Degraded") ? "Degraded" : broken.length || worst("Progressing") ? "Progressing" : "Healthy"
     const revision = r.hash(40).replace(/[^a-f0-9]/g, (c) => "abcdef0123456789"[c.charCodeAt(0) % 16])
     const finished = ago(r.int(5, 600) * MIN)
     apps.push({
@@ -428,7 +443,7 @@ function argoApplications(generated: Map<string, K8sObject[]>): K8sObject[] {
           ? { phase: "Error", message: `failed to connect to cluster ${cluster}: i/o timeout`, startedAt: ago(3 * HOUR), finishedAt: ago(3 * HOUR) }
           : { phase: "Succeeded", message: "successfully synced (all tasks run)", startedAt: finished, finishedAt: finished, syncResult: { revision } },
         summary: { images: [...new Set(pods.map((p) => p.spec.containers[0].image))] },
-        resources: appResources(objs, ns, sync === "OutOfSync"),
+        resources,
         reconciledAt: ago(r.int(1, 3) * MIN),
         ...(seed.unreachable ? { conditions: [{ type: "ComparisonError", message: `Failed to load live state: failed to get cluster info for "${seed.spec.server}": i/o timeout` }] } : {}),
       },
@@ -438,8 +453,10 @@ function argoApplications(generated: Map<string, K8sObject[]>): K8sObject[] {
   for (const c of FLEET) {
     const short = shortName(c.name)
     for (const ns of c.namespaces) {
-      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "external-secrets", "kyverno"].includes(ns.name)) continue
+      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "external-secrets", "kyverno", "crossplane-system"].includes(ns.name)) continue
       if (ns.name === "kubernetic-system") add("kubernetic-idp", c.name, ns.name, "platform/kubernetic-idp")
+      // Each team's composite resources, from its folder in the deploy repo.
+      else if (ns.name.startsWith("infra-")) add(ns.name, c.name, ns.name, `infra/${ns.name.slice("infra-".length)}`)
       else add(`${ns.name}-${short}`, c.name, ns.name, `apps/${ns.name}/overlays/${short}`)
     }
     if (!c.namespaces.length) add(`storefront-${short}`, c.name, "storefront", `apps/storefront/overlays/${short}`)
@@ -452,7 +469,7 @@ function argoApplications(generated: Map<string, K8sObject[]>): K8sObject[] {
     spec: {
       description: p === "platform" ? "Cluster add-ons owned by the platform team" : `Applications owned by team-${p}`,
       sourceRepos: ["https://github.com/acme/deploy.git"],
-      destinations: [{ name: "*", namespace: p === "platform" ? "*" : p }],
+      destinations: p === "platform" ? [{ name: "*", namespace: "*" }] : [{ name: "*", namespace: p }, { name: HUB_CLUSTER, namespace: `infra-${p}` }],
       clusterResourceWhitelist: p === "platform" ? [{ group: "*", kind: "*" }] : [],
     },
   }))

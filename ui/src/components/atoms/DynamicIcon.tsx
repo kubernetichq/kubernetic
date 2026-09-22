@@ -3,7 +3,7 @@ import {
   Folder, GitBranch, GitCompare, GitPullRequest, Globe, HardDrive, HeartCrack, Hourglass, KeyRound, Layers,
   LayoutDashboard, Network, Palette, Pause, Play, Puzzle, RefreshCw, RotateCcw, Scaling, Search, Server, ServerCrash,
   Settings, Shield, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, TriangleAlert, Waypoints, Bell, Package, Send, Webhook, Workflow,
-  Archive, UserRound, FileKey, ClipboardList, ShieldEllipsis, Vault, KeySquare, CloudUpload, ScrollText, FileCheck, ShieldOff, type LucideIcon,
+  Archive, UserRound, FileKey, ClipboardList, ShieldEllipsis, Vault, KeySquare, CloudUpload, ScrollText, FileCheck, ShieldOff, Blocks, SquareFunction, Cylinder, type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -20,7 +20,8 @@ export const ICONS: Record<string, LucideIcon> = {
   "triangle-alert": TriangleAlert, waypoints: Waypoints, bell: Bell, package: Package, send: Send, webhook: Webhook,
   workflow: Workflow, archive: Archive, user: UserRound, "file-key": FileKey, "clipboard-list": ClipboardList,
   "shield-ellipsis": ShieldEllipsis, vault: Vault, "key-square": KeySquare, "cloud-upload": CloudUpload,
-  "scroll-text": ScrollText, "file-check": FileCheck, "shield-off": ShieldOff,
+  "scroll-text": ScrollText, "file-check": FileCheck, "shield-off": ShieldOff, blocks: Blocks,
+  "square-function": SquareFunction, cylinder: Cylinder,
   // Cluster providers
   gke: Cloud, eks: Cloud, aks: Cloud, kind: Container, k3s: Cpu,
 }
@@ -41,6 +42,9 @@ const KIND_ICONS: Record<string, string> = {
   ExternalSecret: "key-square", ClusterExternalSecret: "key-square", SecretStore: "vault", ClusterSecretStore: "vault",
   PushSecret: "cloud-upload",
   ClusterPolicy: "scroll-text", PolicyException: "shield-off", PolicyReport: "file-check", ClusterPolicyReport: "file-check",
+  CompositeResourceDefinition: "blocks", Composition: "workflow", Function: "square-function", ClusterProviderConfig: "settings",
+  KubernetesCluster: "globe", NodePool: "boxes", NodeGroup: "boxes", RolePolicyAttachment: "shield",
+  BucketVersioning: "settings", BucketPublicAccessBlock: "shield", BucketServerSideEncryptionConfiguration: "key",
 }
 
 /** Kinds whose name another group also uses, keyed `<group>/<Kind>`. */
@@ -49,6 +53,13 @@ const GROUP_KIND_ICONS: Record<string, string> = {
   "acme.cert-manager.io/Order": "clipboard-list",
   "acme.cert-manager.io/Challenge": "shield-ellipsis",
   "kyverno.io/Policy": "scroll-text",
+  "pkg.crossplane.io/Provider": "package",
+  "container.gcp.m.upbound.io/Cluster": "server",
+  "eks.aws.m.upbound.io/Cluster": "server",
+  "iam.aws.m.upbound.io/Role": "user",
+  "storage.gcp.m.upbound.io/Bucket": "cylinder",
+  "s3.aws.m.upbound.io/Bucket": "cylinder",
+  "platform.acme.io/Bucket": "cylinder",
 }
 
 export function iconForKind(kind: string | undefined, group?: string): string {

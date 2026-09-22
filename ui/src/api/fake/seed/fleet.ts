@@ -6,6 +6,7 @@
 
 import type { ClusterSpec } from "../../idp"
 import type { WorkloadSeed } from "../objects"
+import { PACKAGES, revisionOf } from "./crossplane"
 
 export interface NamespaceSeed {
   name: string
@@ -102,6 +103,20 @@ const kyverno = (admissionReplicas: number): NamespaceSeed => ({
     { name: "kyverno-reports-controller", kind: "Deployment", image: "ghcr.io/kyverno/reports-controller:v1.15.2", replicas: 1, port: 9443, component: "reports-controller", cpu: "100m", memory: "256Mi" },
   ],
 })
+
+/** Crossplane on the hub, with a Deployment per package revision (see `crossplane.ts`). */
+const crossplaneSystem: NamespaceSeed = {
+  name: "crossplane-system",
+  team: "platform",
+  workloads: [
+    { name: "crossplane", kind: "Deployment", image: "xpkg.crossplane.io/crossplane/crossplane:v2.2.1", replicas: 1, port: 9443, component: "cloud-infrastructure-controller", cpu: "100m", memory: "512Mi" },
+    { name: "crossplane-rbac-manager", kind: "Deployment", image: "xpkg.crossplane.io/crossplane/crossplane:v2.2.1", replicas: 1, component: "rbac-manager", cpu: "50m", memory: "128Mi" },
+    ...PACKAGES.map<WorkloadSeed>((p) => ({ name: revisionOf(p), kind: "Deployment", image: p.pkg, replicas: 1, port: p.kind === "Function" ? 9443 : 8080, component: p.kind.toLowerCase(), cpu: "50m", memory: "256Mi" })),
+  ],
+}
+
+/** Where each team keeps its Crossplane composite resources on the hub. */
+const infra = (team: string): NamespaceSeed => ({ name: `infra-${team}`, team: team === "platform" ? "platform" : `team-${team}`, workloads: [] })
 
 const monitoring = (prometheusReplicas: number, retention = "200Gi"): NamespaceSeed => ({
   name: "monitoring",
@@ -209,6 +224,8 @@ export const FLEET: ClusterSeed[] = [
       certManager,
       externalSecrets,
       kyverno(1),
+      crossplaneSystem,
+      infra("platform"), infra("storefront"), infra("payments"), infra("search"),
       ingressNginx,
       monitoring(1, "50Gi"),
     ],

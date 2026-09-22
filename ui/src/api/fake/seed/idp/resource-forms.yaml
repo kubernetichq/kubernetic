@@ -491,3 +491,44 @@ spec:
             remoteRef:
               key: "{{values.remoteKey}}"
               property: "{{values.property}}"
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceForm
+metadata:
+  name: bucket
+spec:
+  title: Bucket
+  description: An object storage bucket in GCP or AWS, built by the platform's Crossplane compositions. It is private, named acme-<name>, and deleted with this object.
+  icon: cylinder
+  category: Infrastructure
+  target: { group: platform.acme.io, resource: buckets }
+  cluster: mgmt-eu-west
+  fields:
+    - { name: namespace, label: Team, type: select, required: true, options: [infra-storefront, infra-payments, infra-search, infra-platform], default: infra-payments, help: Your team's infrastructure namespace on the hub. }
+    - { name: name, label: Name, type: text, required: true, placeholder: payments-invoices, pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", help: "Start it with your team's name: the bucket is acme-<name>, and bucket names are global." }
+    - name: cloud
+      label: Cloud
+      type: select
+      options: [gcp, aws]
+      default: gcp
+      help: Picks the Composition. It can't be changed once the bucket exists.
+      path: spec.crossplane.compositionSelector.matchLabels.provider
+    - { name: environment, label: Environment, type: select, options: [production, staging, development], default: production, help: Which GCP project or AWS account it goes in. }
+    - { name: location, label: Location, type: select, options: [eu, us], default: eu }
+    - { name: versioning, label: Keep old versions of objects, type: boolean, default: true }
+    - { name: encryptionKey, label: Encryption key, type: text, placeholder: "projects/acme-prod/locations/europe/keyRings/payments/cryptoKeys/invoices", help: "A customer-managed KMS key (a key name in GCP, an ARN or alias in AWS). Leave empty for the cloud's own keys. In GCP the key must be in the bucket's project." }
+  resources:
+    - apiVersion: platform.acme.io/v1alpha1
+      kind: Bucket
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        environment: "{{values.environment}}"
+        location: "{{values.location}}"
+        versioning: "{{values.versioning}}"
+        encryptionKey: "{{values.encryptionKey}}"
+        crossplane:
+          compositionSelector:
+            matchLabels:
+              provider: "{{values.cloud}}"

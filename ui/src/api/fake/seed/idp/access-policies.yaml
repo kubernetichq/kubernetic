@@ -47,6 +47,11 @@ spec:
       apiGroups: [source.toolkit.fluxcd.io, kustomize.toolkit.fluxcd.io, helm.toolkit.fluxcd.io, notification.toolkit.fluxcd.io]
       resources: ["*"]
       verbs: [get, list]
+    # The platform's infrastructure APIs, and what builds them.
+    - clusters: [mgmt-eu-west]
+      apiGroups: [apiextensions.crossplane.io, pkg.crossplane.io]
+      resources: [compositeresourcedefinitions, compositions, providers, functions]
+      verbs: [get, list]
   ui:
     pages: [home, self-service, argocd, flux]
 ---
@@ -81,15 +86,26 @@ spec:
       apiGroups: [argoproj.io]
       resources: [applications]
       verbs: [get, list, create, patch]
+    # Its cloud infrastructure: composite resources it owns, and what they composed (read-only).
+    - clusters: [mgmt-eu-west]
+      namespaces: [infra-payments]
+      apiGroups: [platform.acme.io]
+      resources: ["*"]
+      verbs: ["*"]
+    - clusters: [mgmt-eu-west]
+      namespaces: [infra-payments]
+      apiGroups: ["", storage.gcp.m.upbound.io, s3.aws.m.upbound.io]
+      resources: ["*"]
+      verbs: [get, list, watch]
   ui:
-    pages: [payments, workloads, events, cnpg, kyverno]
+    pages: [payments, workloads, events, cnpg, kyverno, crossplane]
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: AccessPolicy
 metadata:
   name: sre-oncall
 spec:
-  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, Flux reconcile and suspend, Postgres scale, restart, roles and backups).
+  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, Flux reconcile and suspend, Postgres scale, restart, roles and backups, pausing Crossplane).
   subjects:
     - kind: Group
       name: sre-oncall
@@ -128,5 +144,10 @@ spec:
       apiGroups: [postgresql.cnpg.io]
       resources: [backups]
       verbs: [create]
+    # Pausing Crossplane stops it fighting a manual fix in the cloud.
+    - clusters: [mgmt-eu-west]
+      apiGroups: [platform.acme.io]
+      resources: ["*"]
+      verbs: [patch]
   ui:
-    pages: [home, workloads, events, nodes, storage, certificates, argocd, flux, cnpg, kyverno, payments, access]
+    pages: [home, workloads, events, nodes, storage, certificates, argocd, flux, cnpg, kyverno, crossplane, payments, access]
