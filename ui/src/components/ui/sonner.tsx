@@ -1,12 +1,13 @@
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
+import { useDarkMode } from "@/hooks/use-dark-mode"
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const theme = document.documentElement.classList.contains("dark") ? "dark" : "light"
+  const theme = useDarkMode() ? "dark" : "light"
 
   return (
     <Sonner
-      theme={theme as ToasterProps["theme"]}
+      theme={theme}
       className="toaster group"
       icons={{
         success: (
