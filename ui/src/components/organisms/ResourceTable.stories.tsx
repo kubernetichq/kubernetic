@@ -17,7 +17,7 @@ export const PodsInOneNamespace: Story = { args: { query: { cluster: "prod-eu-we
 /** A CRD with a ResourceView (Argo CD). */
 export const ArgoApplications: Story = { args: { query: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications" } } }
 /** A CRD without a ResourceView falls back to its printer columns. */
-export const CrdWithoutView: Story = { args: { query: { cluster: "*", group: "monitoring.coreos.com", version: "v1", resource: "servicemonitors" } } }
+export const CrdWithoutView: Story = { args: { query: { cluster: "*", group: "grafana.integreatly.org", version: "v1beta1", resource: "grafanafolders" } } }
 export const WithWhereFilter: Story = { args: { query: { cluster: "*", group: "", version: "v1", resource: "pods" }, where: [{ path: "$status", op: "notin", value: ["Running"] }] } }
 export const Empty: Story = { args: { query: { cluster: "dev-kind", group: "apps", version: "v1", resource: "statefulsets", namespace: "default" } } }
 export const Loading: Story = { parameters: { fakeBackend: { latency: Infinity } } }

@@ -1950,3 +1950,510 @@ spec:
       icon: play
       when: [{ path: 'metadata.annotations["crossplane.io/paused"]', op: eq, value: "true" }]
       patch: { metadata: { annotations: { crossplane.io/paused: null } } }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: prometheuses
+spec:
+  target: { group: monitoring.coreos.com, resource: prometheuses }
+  icon: flame
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Ready, template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}", align: right }
+    - { header: Version, path: spec.version, format: mono }
+    - { header: Retention, path: spec.retention }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Not ready, path: "status.conditions[type=Available].message" }
+    - { header: Replicas, template: "{{status.availableReplicas ?? 0}} ready / {{spec.replicas}} desired, in {{spec.shards ?? 1}} shard" }
+    - { header: Version, path: spec.version, format: mono }
+    - { header: Retention, template: "{{spec.retention}}, or {{spec.retentionSize}} of the {{spec.storage.volumeClaimTemplate.spec.resources.requests.storage}} volume" }
+    - { header: Intervals, template: "Scrapes every {{spec.scrapeInterval}}, evaluates rules every {{spec.evaluationInterval}}" }
+    - { header: External labels, path: spec.externalLabels, format: labels }
+    - { header: ServiceMonitors with, path: spec.serviceMonitorSelector.matchLabels, format: labels }
+    - { header: Rules with, path: spec.ruleSelector.matchLabels, format: labels }
+    - { header: Sends alerts to, template: "{{spec.alerting.alertmanagers[0].namespace}}/{{spec.alerting.alertmanagers[0].name}}", format: mono }
+    - { header: Paused, template: "{{spec.paused ?? false}}" }
+  tabs:
+    - id: targets
+      label: Targets
+      widgets:
+        - id: servicemonitors
+          type: table
+          colSpan: 12
+          title: ServiceMonitors
+          description: The ServiceMonitors this Prometheus selects, and whether it could load each one.
+          search: true
+          rowClick: details
+          pageSize: 8
+          query:
+            cluster: "{{object.$cluster}}"
+            group: monitoring.coreos.com
+            version: v1
+            resource: servicemonitors
+            where: [{ path: "status.bindings[name={{object.metadata.name}}].name", op: exists }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace }
+            - { header: Status, path: $status, format: status }
+            - { header: Port, path: "spec.endpoints[0].port", format: mono }
+            - { header: Problem, template: "{{status.bindings[0].conditions[status=False].message ?? ''}}" }
+        - id: podmonitors
+          type: table
+          colSpan: 12
+          title: PodMonitors
+          rowClick: details
+          pageSize: 6
+          query:
+            cluster: "{{object.$cluster}}"
+            group: monitoring.coreos.com
+            version: v1
+            resource: podmonitors
+            where: [{ path: "status.bindings[name={{object.metadata.name}}].name", op: exists }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace }
+            - { header: Status, path: $status, format: status }
+            - { header: Port, path: "spec.podMetricsEndpoints[0].port", format: mono }
+        - id: unselected
+          type: table
+          colSpan: 12
+          title: Not picked up
+          description: ServiceMonitors on this cluster no Prometheus selects. Compare their labels with the selector on the Overview tab.
+          rowClick: details
+          pageSize: 5
+          query:
+            cluster: "{{object.$cluster}}"
+            group: monitoring.coreos.com
+            version: v1
+            resource: servicemonitors
+            where: [{ path: $status, op: eq, value: NotSelected }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace }
+            - { header: Labels, path: metadata.labels, format: labels }
+    - id: rules
+      label: Rules
+      widgets:
+        - id: rules
+          type: table
+          colSpan: 12
+          title: Rule groups
+          description: The PrometheusRules this Prometheus selects. It evaluates none of a group's rules when one doesn't parse.
+          search: true
+          rowClick: details
+          query:
+            cluster: "{{object.$cluster}}"
+            group: monitoring.coreos.com
+            version: v1
+            resource: prometheusrules
+            where: [{ path: "status.bindings[name={{object.metadata.name}}].name", op: exists }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace }
+            - { header: Status, path: $status, format: status }
+            - { header: Rules, path: "spec.groups[0].rules.length", align: right }
+            - { header: Problem, template: "{{status.bindings[0].conditions[status=False].message ?? ''}}" }
+  actions:
+    - name: scale
+      label: Scale
+      icon: scaling
+      inputs:
+        - { name: replicas, label: Replicas, type: number, min: 1, max: 10, required: true, default: "{{spec.replicas}}", help: Every replica scrapes every target. Two keep metrics and alerts going while one restarts. }
+      patch:
+        spec:
+          replicas: "{{inputs.replicas}}"
+    - name: pause
+      label: Pause reconciliation
+      icon: pause
+      confirm: "Prometheus Operator stops managing {{metadata.name}}'s StatefulSet until it's resumed: changes to it and to what it selects aren't applied."
+      when: [{ path: spec.paused, op: neq, value: "true" }]
+      patch: { spec: { paused: true } }
+    - name: resume
+      label: Resume reconciliation
+      icon: play
+      when: [{ path: spec.paused, op: eq, value: "true" }]
+      patch: { spec: { paused: null } }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: alertmanagers
+spec:
+  target: { group: monitoring.coreos.com, resource: alertmanagers }
+  icon: siren
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Ready, template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}", align: right }
+    - { header: Version, path: spec.version, format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Not ready, path: "status.conditions[type=Available].message" }
+    - { header: Replicas, template: "{{status.availableReplicas ?? 0}} ready / {{spec.replicas}} desired" }
+    - { header: Version, path: spec.version, format: mono }
+    - { header: Global configuration, path: spec.alertmanagerConfiguration.name, format: mono }
+    - { header: Team configurations, template: "Only for alerts from their own namespace ({{spec.alertmanagerConfigMatcherStrategy.type ?? 'OnNamespace'}})" }
+    - { header: URL, path: spec.externalUrl, format: link, link: "{{spec.externalUrl}}" }
+    - { header: Keeps silences for, path: spec.retention }
+  tabs:
+    - id: routing
+      label: Routing
+      widgets:
+        - id: configs
+          type: table
+          colSpan: 12
+          title: AlertmanagerConfigs
+          description: The configurations this Alertmanager loads. One it can't load is left out, and its alerts go to the global receiver.
+          rowClick: details
+          query:
+            cluster: "{{object.$cluster}}"
+            group: monitoring.coreos.com
+            version: v1alpha1
+            resource: alertmanagerconfigs
+            where: [{ path: "status.bindings[name={{object.metadata.name}}].name", op: exists }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace }
+            - { header: Status, path: $status, format: status }
+            - { header: Sends to, path: spec.route.receiver, format: mono }
+            - { header: Problem, template: "{{status.bindings[0].conditions[status=False].message ?? ''}}" }
+  actions:
+    - name: scale
+      label: Scale
+      icon: scaling
+      inputs:
+        - { name: replicas, label: Replicas, type: number, min: 1, max: 5, required: true, default: "{{spec.replicas}}", help: Replicas gossip so that each alert is sent once. }
+      patch:
+        spec:
+          replicas: "{{inputs.replicas}}"
+    - name: pause
+      label: Pause reconciliation
+      icon: pause
+      confirm: "Prometheus Operator stops managing {{metadata.name}} until it's resumed: configuration changes aren't applied."
+      when: [{ path: spec.paused, op: neq, value: "true" }]
+      patch: { spec: { paused: true } }
+    - name: resume
+      label: Resume reconciliation
+      icon: play
+      when: [{ path: spec.paused, op: eq, value: "true" }]
+      patch: { spec: { paused: null } }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: servicemonitors
+spec:
+  target: { group: monitoring.coreos.com, resource: servicemonitors }
+  icon: radar
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Scraped by, template: "{{status.bindings[0].name ?? '—'}}", format: mono }
+    - { header: Port, path: "spec.endpoints[0].port", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Problem, path: "status.bindings[0].conditions[type=Accepted].message" }
+    - { header: Scraped by, template: "{{status.bindings[0].namespace ?? ''}}/{{status.bindings[0].name ?? 'no Prometheus selects it'}}", format: mono }
+    - { header: Labels, path: metadata.labels, format: labels }
+    - { header: Services with, path: spec.selector.matchLabels, format: labels }
+    - { header: In namespace, template: "{{spec.namespaceSelector.matchNames[0] ?? metadata.namespace}}" }
+    - { header: Job label from, path: spec.jobLabel, format: mono }
+  tabs:
+    - id: endpoints
+      label: Endpoints
+      widgets:
+        - id: endpoints
+          type: detail
+          colSpan: 12
+          description: Each endpoint is scraped on every Service the selector matches. Without an interval, the Prometheus's own applies.
+          source: "{{object}}"
+          rows: spec.endpoints
+          fields:
+            - { header: Port, path: port, format: mono }
+            - { header: Path, template: "{{path ?? '/metrics'}}", format: mono }
+            - { header: Scheme, template: "{{scheme ?? 'http'}}" }
+            - { header: Interval, template: "{{interval ?? 'default'}}" }
+            - { header: Keeps target labels, template: "{{honorLabels ?? false}}" }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: podmonitors
+spec:
+  target: { group: monitoring.coreos.com, resource: podmonitors }
+  icon: radar
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Scraped by, template: "{{status.bindings[0].name ?? '—'}}", format: mono }
+    - { header: Port, path: "spec.podMetricsEndpoints[0].port", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Problem, path: "status.bindings[0].conditions[type=Accepted].message" }
+    - { header: Scraped by, template: "{{status.bindings[0].namespace ?? ''}}/{{status.bindings[0].name ?? 'no Prometheus selects it'}}", format: mono }
+    - { header: Labels, path: metadata.labels, format: labels }
+    - { header: Pods with, path: spec.selector.matchLabels, format: labels }
+    - { header: In namespace, template: "{{spec.namespaceSelector.matchNames[0] ?? metadata.namespace}}" }
+  tabs:
+    - id: endpoints
+      label: Endpoints
+      widgets:
+        - id: endpoints
+          type: detail
+          colSpan: 12
+          source: "{{object}}"
+          rows: spec.podMetricsEndpoints
+          fields:
+            - { header: Port, path: port, format: mono }
+            - { header: Path, template: "{{path ?? '/metrics'}}", format: mono }
+            - { header: Interval, template: "{{interval ?? 'default'}}" }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: prometheusrules
+spec:
+  target: { group: monitoring.coreos.com, resource: prometheusrules }
+  icon: bell-ring
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Rules, path: "spec.groups[0].rules.length", align: right }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Problem, path: "status.bindings[0].conditions[type=Accepted].message" }
+    - { header: Loaded by, template: "{{status.bindings[0].namespace ?? ''}}/{{status.bindings[0].name ?? 'no Prometheus selects it'}}", format: mono }
+    - { header: Since, path: "status.bindings[0].conditions[type=Accepted].lastTransitionTime", format: age }
+    - { header: Group, path: "spec.groups[0].name", format: mono }
+    - { header: Labels, path: metadata.labels, format: labels }
+  tabs:
+    - id: rules
+      label: Rules
+      widgets:
+        - id: rules
+          type: detail
+          colSpan: 12
+          description: When one rule doesn't parse, Prometheus loads none of the group's.
+          source: "{{object}}"
+          rows: "spec.groups[0].rules"
+          fields:
+            - { header: Alert, template: "{{alert ?? record}}", format: mono }
+            - { header: Severity, path: labels.severity, format: status, intents: { critical: critical, warning: warning, info: info, none: neutral } }
+            - { header: For, path: for }
+            - { header: Summary, path: annotations.summary }
+            - { header: Expression, path: expr, format: mono }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: alertmanagerconfigs
+spec:
+  target: { group: monitoring.coreos.com, resource: alertmanagerconfigs }
+  icon: route
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Sends to, path: spec.route.receiver, format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Problem, path: "status.bindings[0].conditions[type=Accepted].message" }
+    - { header: Loaded by, template: "{{status.bindings[0].namespace ?? ''}}/{{status.bindings[0].name ?? 'no Alertmanager selects it'}}", format: mono }
+    - { header: Sends to, path: spec.route.receiver, format: mono }
+    - { header: Groups by, path: spec.route.groupBy }
+    - { header: Repeats every, template: "{{spec.route.repeatInterval ?? '4h'}}" }
+  tabs:
+    - id: routing
+      label: Routing
+      widgets:
+        - id: routes
+          type: detail
+          colSpan: 12
+          title: Routes
+          description: Checked in order before the default receiver. The first that matches an alert gets it.
+          source: "{{object}}"
+          rows: spec.route.routes
+          emptyText: Every alert goes to the default receiver.
+          fields:
+            - { header: Matches, template: "{{matchers[0].name}} {{matchers[0].matchType ?? '='}} {{matchers[0].value}}", format: mono }
+            - { header: Sends to, path: receiver, format: mono }
+        - id: receivers
+          type: detail
+          colSpan: 12
+          title: Receivers
+          description: Credentials come from Secrets in this namespace.
+          source: "{{object}}"
+          rows: spec.receivers
+          fields:
+            - { header: Name, path: name, format: mono }
+            - { header: Slack channel, path: "slackConfigs[0].channel" }
+            - { header: Slack webhook from, path: "slackConfigs[0].apiURL.name", format: mono }
+            - { header: PagerDuty key from, path: "pagerdutyConfigs[0].routingKey.name", format: mono }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: grafanas
+spec:
+  target: { group: grafana.integreatly.org, resource: grafanas }
+  icon: gauge
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Version, path: status.version, format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Version, path: status.version, format: mono }
+    - { header: URL, path: spec.config.server.root_url, format: link, link: "{{spec.config.server.root_url}}" }
+    - { header: Selected with, path: metadata.labels, format: labels }
+    - { header: Sign-in, path: 'spec.config["auth.generic_oauth"].name' }
+    - { header: Admin credentials from, path: "spec.deployment.spec.template.spec.containers[0].env[0].valueFrom.secretKeyRef.name", format: mono }
+    - { header: Has, template: "{{status.dashboards.length ?? 0}} dashboards, {{status.datasources.length ?? 0}} datasources, {{status.folders.length ?? 0}} folders" }
+  tabs:
+    - id: dashboards
+      label: Dashboards
+      widgets:
+        - id: dashboards
+          type: table
+          colSpan: 12
+          description: Every dashboard on this cluster, and whether it made it into a Grafana instance.
+          search: true
+          rowClick: details
+          query: { cluster: "{{object.$cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadashboards }
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace }
+            - { header: Status, path: $status, format: status }
+            - { header: Folder, path: spec.folderRef }
+        - id: datasources
+          type: table
+          colSpan: 12
+          title: Datasources
+          rowClick: details
+          query: { cluster: "{{object.$cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadatasources }
+          columns:
+            - { header: Name, path: spec.datasource.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace }
+            - { header: Type, path: spec.datasource.type, format: mono }
+            - { header: URL, path: spec.datasource.url, format: mono }
+            - { header: Status, path: $status, format: status }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: grafanadashboards
+spec:
+  target: { group: grafana.integreatly.org, resource: grafanadashboards }
+  icon: chart-line
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Folder, path: spec.folderRef }
+    - { header: Source, template: "{{spec.grafanaCom.id ?? spec.url ?? 'inline JSON'}}", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[0].message" }
+    - { header: Folder, path: spec.folderRef }
+    - { header: From grafana.com, template: "{{spec.grafanaCom.id ?? ''}}", format: link, link: "https://grafana.com/grafana/dashboards/{{spec.grafanaCom.id}}" }
+    - { header: From URL, path: spec.url, format: mono }
+    - { header: Instances with, path: spec.instanceSelector.matchLabels, format: labels }
+    - { header: Other namespaces' instances, template: "{{spec.allowCrossNamespaceImport ?? false}}" }
+    - { header: UID, path: status.uid, format: mono }
+    - { header: Last applied, path: status.lastResync, format: age }
+  actions:
+    - name: allow-cross-namespace
+      label: Allow import into other namespaces
+      icon: globe
+      confirm: "{{metadata.name}} can then be applied to Grafana instances in other namespaces, such as the platform's in monitoring."
+      when:
+        - { path: spec.allowCrossNamespaceImport, op: neq, value: "true" }
+        - { path: metadata.namespace, op: neq, value: monitoring }
+      patch: { spec: { allowCrossNamespaceImport: true } }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: grafanadatasources
+spec:
+  target: { group: grafana.integreatly.org, resource: grafanadatasources }
+  icon: database
+  columns:
+    - { header: Name, path: spec.datasource.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Type, path: spec.datasource.type, format: mono }
+    - { header: Status, path: $status, format: status }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[0].message" }
+    - { header: Type, path: spec.datasource.type, format: mono }
+    - { header: URL, path: spec.datasource.url, format: mono }
+    - { header: UID, path: spec.uid, format: mono }
+    - { header: Default, template: "{{spec.datasource.isDefault ?? false}}" }
+    - { header: Credentials from, path: "spec.valuesFrom[0].valueFrom.secretKeyRef.name", format: mono }
+    - { header: Instances with, path: spec.instanceSelector.matchLabels, format: labels }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: grafanaalertrulegroups
+spec:
+  target: { group: grafana.integreatly.org, resource: grafanaalertrulegroups }
+  icon: bell-ring
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Rules, path: spec.rules.length, align: right }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[0].message" }
+    - { header: Folder, path: spec.folderRef }
+    - { header: Evaluated every, path: spec.interval }
+    - { header: Instances with, path: spec.instanceSelector.matchLabels, format: labels }
+  tabs:
+    - id: rules
+      label: Rules
+      widgets:
+        - id: rules
+          type: detail
+          colSpan: 12
+          description: Grafana evaluates each query, then the condition on its result. Alerts go to the Alertmanager datasource.
+          source: "{{object}}"
+          rows: spec.rules
+          fields:
+            - { header: Title, path: title }
+            - { header: Severity, path: labels.severity, format: status, intents: { critical: critical, warning: warning, info: info } }
+            - { header: For, path: for }
+            - { header: Datasource, path: "data[0].datasourceUid", format: mono }
+            - { header: Query, template: "{{data[0].model.expr ?? data[0].model.rawSql}}", format: mono }
+            - { header: Without data, path: noDataState }

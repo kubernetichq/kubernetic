@@ -50,6 +50,23 @@ export const ClusterPolicyBlocked: Story = { args: { objRef: { cluster: "prod-us
 export const ClusterPolicyNamespaces: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "kyverno.io", version: "v1", resource: "clusterpolicies", name: "require-namespace-owner" } } }
 /** The payments team's signature check: staging's release candidates were signed by the release branch, not main. */
 export const KyvernoPolicySignatures: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "kyverno.io", version: "v1", resource: "policies", namespace: "payments", name: "verify-image-signatures" } } }
+/** One replica can't be scheduled while a node is NotReady; Targets and Rules list what it selects. */
+export const PrometheusDegraded: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "monitoring.coreos.com", version: "v1", resource: "prometheuses", namespace: "monitoring", name: "k8s" } } }
+export const Alertmanager: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "monitoring.coreos.com", version: "v1", resource: "alertmanagers", namespace: "monitoring", name: "main" } } }
+/** Copied from the chart's README with `release: kube-prometheus-stack`: no Prometheus selects it. */
+export const ServiceMonitorNotSelected: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "monitoring.coreos.com", version: "v1", resource: "servicemonitors", namespace: "search", name: "elasticsearch" } } }
+/** A `[5min]` range in the 3.9 branch's new alert: Prometheus loads none of the group. */
+export const PrometheusRuleRejected: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "monitoring.coreos.com", version: "v1", resource: "prometheusrules", namespace: "payments", name: "payments-slo" } } }
+/** Its Slack webhook Secret was never created. */
+export const AlertmanagerConfigRejected: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "monitoring.coreos.com", version: "v1alpha1", resource: "alertmanagerconfigs", namespace: "search", name: "search" } } }
+export const AlertmanagerConfigPlatform: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "monitoring.coreos.com", version: "v1alpha1", resource: "alertmanagerconfigs", namespace: "monitoring", name: "platform" } } }
+export const Grafana: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "grafana.integreatly.org", version: "v1beta1", resource: "grafanas", namespace: "monitoring", name: "grafana" } } }
+/** Without allowCrossNamespaceImport no Grafana instance takes it; the action sets it. */
+export const GrafanaDashboardNoInstance: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "grafana.integreatly.org", version: "v1beta1", resource: "grafanadashboards", namespace: "storefront", name: "storefront-checkout" } } }
+/** Same title as the dashboard it replaces, in the same folder. */
+export const GrafanaDashboardNameExists: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "grafana.integreatly.org", version: "v1beta1", resource: "grafanadashboards", namespace: "search", name: "search-latency" } } }
+/** Grafana-managed alerts, one of them on the ledger database. */
+export const GrafanaAlertRuleGroup: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "grafana.integreatly.org", version: "v1beta1", resource: "grafanaalertrulegroups", namespace: "payments", name: "payments-business" } } }
 export const PolicyException: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "kyverno.io", version: "v2", resource: "policyexceptions", namespace: "kyverno", name: "node-exporter-host-namespaces" } } }
 /** EKS won't resize the node group while a node is NotReady: the XR exists and is Ready, but its composition's status-transformer step reports the failed update (ComposedResourceError). */
 export const CompositeClusterNodeGroupFailing: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "platform.acme.io", version: "v1alpha1", resource: "kubernetesclusters", namespace: "infra-platform", name: "prod-us-east-1" } } }

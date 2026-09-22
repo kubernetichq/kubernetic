@@ -6,7 +6,7 @@ export function jsonPathToPath(jsonPath: string): string {
   return jsonPath
     .replace(/^\{?\.?/, "")
     .replace(/\}$/, "")
-    .replace(/\[\?\(@\.([\w-]+)==["']([^"']+)["']\)\]/g, "[$1=$2]")
+    .replace(/\[\?\(@\.([\w-]+)\s*==\s*["']([^"']+)["']\)\]/g, "[$1=$2]")
 }
 
 function printerColumn(c: PrinterColumn): Column {

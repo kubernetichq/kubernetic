@@ -17,6 +17,8 @@ import {
   makePod,
   makePvc,
   makeReplicaSet,
+  makeWorkload,
+  ownerRef,
   podStateForReplica,
   setPodState,
   templateHash,
@@ -57,6 +59,7 @@ import {
 import { FLEET } from "./seed/fleet"
 import { blockedEvent, evaluate, EVALUATED_KINDS, isKyvernoPolicy, KYVERNO_NS, policyReport, policyStatus, violationEvent } from "./seed/kyverno"
 import { generateFleet } from "./seed/generate"
+import { bindMonitoring, isGrafanaOperator, isMonitoringConfig, isMonitoringServer, serverStatus, syncGrafana } from "./seed/monitoring"
 import { PERSONAS } from "./seed/users"
 
 const idpManifests = import.meta.glob("./seed/idp/*.yaml", { query: "?raw", import: "default", eager: true }) as Record<string, string>
@@ -254,6 +257,14 @@ function refreshStatuses(cluster: string) {
     c.status = clusterStatus(c, ownedBy(cluster, "Pod", c))
     if (JSON.stringify(c.status) !== before) bump(c)
   }
+  for (const s of all(cluster).filter(isMonitoringServer)) {
+    const sts = ownedBy(cluster, "StatefulSet", s)[0]
+    const before = JSON.stringify(s.status)
+    s.status = serverStatus(s, sts ? ownedBy(cluster, "Pod", sts) : [], new Date().toISOString())
+    if (JSON.stringify(s.status) !== before) bump(s)
+  }
+  // Prometheus Operator watches Secrets too, including those External Secrets writes.
+  rebindMonitoring(cluster)
 }
 
 function startPod(cluster: string, owner: K8sObject, template: K8sObject["spec"], name: string, finalState: PodState) {
@@ -980,10 +991,68 @@ function reconcileCrossplane(cluster: string, obj: K8sObject): boolean {
   return false
 }
 
+// ------------------------------------------------------------------ Prometheus Operator and grafana-operator
+
+/** Prometheus Operator: which servers select each configuration resource, and whether they accept it. */
+function rebindMonitoring(cluster: string) {
+  const now = new Date().toISOString()
+  for (const o of bindMonitoring(all(cluster), () => now)) bump(o)
+}
+
+/** grafana-operator: applies folders, datasources, dashboards and alert rule groups to the instances they select. */
+function resyncGrafana(cluster: string) {
+  const now = new Date().toISOString()
+  for (const o of syncGrafana(all(cluster), () => now)) bump(o)
+}
+
+/**
+ * Prometheus Operator runs a Prometheus's or Alertmanager's StatefulSet:
+ * creates it with the resource and scales it with `spec.replicas`, but leaves
+ * it alone while the resource is paused.
+ */
+function reconcileMonitoringServer(cluster: string, cr: K8sObject) {
+  if (cr.spec?.paused) return
+  const want = Number(cr.spec?.replicas ?? 1)
+  let sts = ownedBy(cluster, "StatefulSet", cr)[0]
+  if (!sts) {
+    const prometheus = cr.kind === "Prometheus"
+    sts = makeWorkload(
+      ctxFor(cluster),
+      cr.metadata.namespace!,
+      {
+        name: `${cr.kind.toLowerCase()}-${cr.metadata.name}`,
+        kind: "StatefulSet",
+        image: cr.spec?.image ?? (prometheus ? "quay.io/prometheus/prometheus:v3.5.0" : "quay.io/prometheus/alertmanager:v0.28.1"),
+        replicas: want,
+        port: prometheus ? 9090 : 9093,
+        storage: cr.spec?.storage?.volumeClaimTemplate?.spec?.resources?.requests?.storage,
+        component: prometheus ? "prometheus" : "alert-router",
+      },
+      "platform",
+      0,
+    )
+    sts.metadata.ownerReferences = [ownerRef(cr)]
+    sts.metadata.labels = { ...sts.metadata.labels, "app.kubernetes.io/managed-by": "prometheus-operator" }
+    put(cluster, sts)
+  } else if (Number(sts.spec.replicas) !== want) {
+    sts.spec.replicas = want
+    sts.metadata.generation = (sts.metadata.generation ?? 1) + 1
+    bump(sts)
+  }
+  reconcileStatefulSet(cluster, sts)
+}
+
+/** The two operators watch what they select and what it refers to, whatever changed in it. */
+function notifyMonitoring(cluster: string, obj: K8sObject) {
+  if (isMonitoringConfig(obj) || isMonitoringServer(obj) || obj.kind === "Secret" || obj.kind === "Namespace") rebindMonitoring(cluster)
+  if (isGrafanaOperator(obj)) resyncGrafana(cluster)
+}
+
 function reconcile(cluster: string, obj: K8sObject) {
   if (isEso(obj)) return reconcileEso(cluster, obj)
   if (reconcileCrossplane(cluster, obj)) return
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) return reconcileKyverno(cluster, obj)
+  if (isMonitoringServer(obj)) return reconcileMonitoringServer(cluster, obj)
   scanKyvernoLater(cluster, obj)
   if (obj.kind === "Cluster" && isCnpg(obj)) return reconcileCnpgCluster(cluster, obj)
   switch (obj.kind) {
@@ -1038,6 +1107,7 @@ function cascadeDelete(cluster: string, obj: K8sObject) {
   if (composite) schedule(1000, () => liveOf(cluster, composite) && (reconcileComposite(cluster, composite), bump(composite)))
   // Reports go with their resources (they're owned); a policy or exception that goes changes everyone's.
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) rescanKyverno(cluster)
+  notifyMonitoring(cluster, obj)
   const dependents = all(cluster).filter((o) => o.metadata.ownerReferences?.some((r) => r.uid === obj.metadata.uid))
   for (const d of dependents) cascadeDelete(cluster, d)
   if (obj.kind === "Namespace") for (const o of all(cluster, undefined, obj.metadata.name)) drop(cluster, o)
@@ -1264,6 +1334,7 @@ export const fakeServer = {
       obj.metadata.annotations = { ...obj.metadata.annotations, "idp.kubernetic.io/created-by": currentUser.email }
       put(cluster, obj)
       onCreate(cluster, obj)
+      notifyMonitoring(cluster, obj)
       return tagged(cluster, obj)
     }),
 
@@ -1290,6 +1361,7 @@ export const fakeServer = {
       bump(next)
       put(cluster, next)
       if (specChanged || obj.operation) reconcile(cluster, next)
+      notifyMonitoring(cluster, next)
       return tagged(cluster, next)
     }),
 
@@ -1314,6 +1386,7 @@ export const fakeServer = {
       bump(next)
       put(cluster, next)
       if (specChanged) reconcile(cluster, next)
+      notifyMonitoring(cluster, next)
       return tagged(cluster, next)
     })
   },
@@ -1333,6 +1406,7 @@ export const fakeServer = {
       bump(next)
       put(ref.cluster, next)
       reconcile(ref.cluster, next)
+      notifyMonitoring(ref.cluster, next)
       return tagged(ref.cluster, next)
     }),
 

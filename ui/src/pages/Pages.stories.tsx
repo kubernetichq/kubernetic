@@ -21,6 +21,10 @@ export const PageViewCertificates: Story = { render: () => <PageViewPage />, par
 export const PageViewExternalSecrets: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/external-secrets" } }
 /** Kyverno across the fleet: select a resource's report to see every rule's result and its violations; policies and exceptions below. */
 export const PageViewKyverno: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/kyverno" } }
+/** Monitoring across the fleet: what each Prometheus scrapes and loads, a rule group's rules, alert routing and Grafana; click a stat to filter. */
+export const PageViewMonitoring: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/monitoring" } }
+/** As the payments team: its rule group on staging doesn't parse. */
+export const PageViewMonitoringAsPayments: Story = { render: () => <PageViewPage />, parameters: { persona: "sam", routePath: "/p/:page", route: "/p/monitoring" } }
 /** Crossplane on the hub: pick an API, then a composite resource to see what it composed and what the cloud said; compositions, packages and credentials below. */
 export const PageViewCrossplane: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/crossplane" } }
 /** As a payments engineer: only the team's own buckets (one fails on a KMS key it can't use), and the platform's APIs to build more. */

@@ -100,9 +100,37 @@ export const CERT_MANAGER_CRDS = [
   }),
 ]
 
+const promServer: PrinterColumn[] = [
+  { name: "Version", type: "string", jsonPath: ".spec.version" },
+  { name: "Desired", type: "integer", jsonPath: ".spec.replicas" },
+  { name: "Ready", type: "integer", jsonPath: ".status.availableReplicas" },
+  { name: "Reconciled", type: "string", jsonPath: ".status.conditions[?(@.type == 'Reconciled')].status" },
+  { name: "Available", type: "string", jsonPath: ".status.conditions[?(@.type == 'Available')].status" },
+  age,
+  { name: "Paused", type: "boolean", jsonPath: ".status.paused", priority: 1 },
+]
+const grafanaSynced: PrinterColumn[] = [{ name: "Last resync", type: "date", jsonPath: ".status.lastResync" }, age]
+
+/** Prometheus Operator and grafana-operator, which run together in `monitoring`. */
 export const MONITORING_CRDS = [
+  crd("monitoring.coreos.com", "v1", "Prometheus", "prometheuses", "Namespaced", { shortNames: ["prom"], categories: ["prometheus-operator"], columns: promServer }),
+  crd("monitoring.coreos.com", "v1", "Alertmanager", "alertmanagers", "Namespaced", { shortNames: ["am"], categories: ["prometheus-operator"], columns: promServer }),
   crd("monitoring.coreos.com", "v1", "ServiceMonitor", "servicemonitors", "Namespaced", { shortNames: ["smon"], categories: ["prometheus-operator"] }),
+  crd("monitoring.coreos.com", "v1", "PodMonitor", "podmonitors", "Namespaced", { shortNames: ["pmon"], categories: ["prometheus-operator"] }),
   crd("monitoring.coreos.com", "v1", "PrometheusRule", "prometheusrules", "Namespaced", { shortNames: ["promrule"], categories: ["prometheus-operator"] }),
+  crd("monitoring.coreos.com", "v1alpha1", "AlertmanagerConfig", "alertmanagerconfigs", "Namespaced", { shortNames: ["amcfg"], categories: ["prometheus-operator"] }),
+  crd("grafana.integreatly.org", "v1beta1", "Grafana", "grafanas", "Namespaced", {
+    columns: [
+      { name: "Version", type: "string", jsonPath: ".status.version" },
+      { name: "Stage", type: "string", jsonPath: ".status.stage" },
+      { name: "Stage status", type: "string", jsonPath: ".status.stageStatus" },
+      age,
+    ],
+  }),
+  crd("grafana.integreatly.org", "v1beta1", "GrafanaDashboard", "grafanadashboards", "Namespaced", { columns: grafanaSynced }),
+  crd("grafana.integreatly.org", "v1beta1", "GrafanaDatasource", "grafanadatasources", "Namespaced", { columns: grafanaSynced }),
+  crd("grafana.integreatly.org", "v1beta1", "GrafanaFolder", "grafanafolders", "Namespaced", { columns: grafanaSynced }),
+  crd("grafana.integreatly.org", "v1beta1", "GrafanaAlertRuleGroup", "grafanaalertrulegroups", "Namespaced", { columns: grafanaSynced }),
 ]
 
 export const ARGO_CRDS = [

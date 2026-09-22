@@ -13,6 +13,8 @@ const GOOD = new Set([
   "pass",
   // Crossplane
   "healthypackagerevision",
+  // Prometheus Operator and grafana-operator
+  "accepted", "synchronized",
 ])
 const WARNING = new Set([
   "pending", "progressing", "containercreating", "outofsync", "unknown", "terminating", "suspended",
@@ -26,6 +28,8 @@ const WARNING = new Set([
   "warn",
   // Crossplane, while the cloud creates or deletes a resource, or when reconciling is paused
   "creating", "deleting", "reconcilepaused", "unknownpackagerevisionhealth", "inactivepackagerevision",
+  // Prometheus Operator: a replica down, a resource no server selects, reconciling paused; grafana-operator: no instance takes it
+  "somepodsnotready", "notselected", "paused", "nomatchinginstance",
 ])
 const CRITICAL = new Set([
   "failed", "crashloopbackoff", "error", "degraded", "notready", "false", "unreachable", "imagepullbackoff",
@@ -43,6 +47,8 @@ const CRITICAL = new Set([
   "fail",
   // Crossplane
   "reconcileerror", "unhealthypackagerevision", "composedresourceerror",
+  // Prometheus Operator and grafana-operator
+  "nopodready", "invalidconfiguration", "rejected", "applyfailed",
 ])
 
 /** Maps a status word to an intent. Unknown words are neutral. */

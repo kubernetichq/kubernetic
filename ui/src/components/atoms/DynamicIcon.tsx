@@ -3,7 +3,8 @@ import {
   Folder, GitBranch, GitCompare, GitPullRequest, Globe, HardDrive, HeartCrack, Hourglass, KeyRound, Layers,
   LayoutDashboard, Network, Palette, Pause, Play, Puzzle, RefreshCw, RotateCcw, Scaling, Search, Server, ServerCrash,
   Settings, Shield, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, TriangleAlert, Waypoints, Bell, Package, Send, Webhook, Workflow,
-  Archive, UserRound, FileKey, ClipboardList, ShieldEllipsis, Vault, KeySquare, CloudUpload, ScrollText, FileCheck, ShieldOff, Blocks, SquareFunction, Cylinder, type LucideIcon,
+  Archive, UserRound, FileKey, ClipboardList, ShieldEllipsis, Vault, KeySquare, CloudUpload, ScrollText, FileCheck, ShieldOff, Blocks, SquareFunction, Cylinder,
+  Flame, Siren, Radar, BellRing, Route, Gauge, ChartLine, type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -21,7 +22,8 @@ export const ICONS: Record<string, LucideIcon> = {
   workflow: Workflow, archive: Archive, user: UserRound, "file-key": FileKey, "clipboard-list": ClipboardList,
   "shield-ellipsis": ShieldEllipsis, vault: Vault, "key-square": KeySquare, "cloud-upload": CloudUpload,
   "scroll-text": ScrollText, "file-check": FileCheck, "shield-off": ShieldOff, blocks: Blocks,
-  "square-function": SquareFunction, cylinder: Cylinder,
+  "square-function": SquareFunction, cylinder: Cylinder, flame: Flame, siren: Siren, radar: Radar,
+  "bell-ring": BellRing, route: Route, gauge: Gauge, "chart-line": ChartLine,
   // Cluster providers
   gke: Cloud, eks: Cloud, aks: Cloud, kind: Container, k3s: Cpu,
 }
@@ -45,6 +47,9 @@ const KIND_ICONS: Record<string, string> = {
   CompositeResourceDefinition: "blocks", Composition: "workflow", Function: "square-function", ClusterProviderConfig: "settings",
   KubernetesCluster: "globe", NodePool: "boxes", NodeGroup: "boxes", RolePolicyAttachment: "shield",
   BucketVersioning: "settings", BucketPublicAccessBlock: "shield", BucketServerSideEncryptionConfiguration: "key",
+  Prometheus: "flame", Alertmanager: "siren", ServiceMonitor: "radar", PodMonitor: "radar", PrometheusRule: "bell-ring",
+  AlertmanagerConfig: "route", Grafana: "gauge", GrafanaDashboard: "chart-line", GrafanaDatasource: "database",
+  GrafanaFolder: "folder", GrafanaAlertRuleGroup: "bell-ring",
 }
 
 /** Kinds whose name another group also uses, keyed `<group>/<Kind>`. */
