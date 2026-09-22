@@ -1,8 +1,29 @@
 # kubernetic-idp
 
-Kubernetes-native IDP ("Retool for infrastructure"). Currently UI-only: `ui/`
-runs against an in-memory fake backend and ships as Storybook. The Go backend
-will live in a sibling folder and embed the built UI.
+Kubernetes-native IDP ("Retool for infrastructure"). `ui/` is the React app;
+`backend/` is the Go server (Huma, client-go, hexagonal) that embeds the built
+UI and seed. `make` builds `bin/kubernetic-idp`; see the Makefile header for
+`run`, `dev`, `demo`, `install-hub`, `test`.
+
+- The backend proxies the Kubernetes API of each cluster, acting as the caller.
+  Its only auth mode so far is `kubeconfig` (local: your own credentials, the
+  hub is the current context, other `Cluster`s are the contexts of the same
+  name), which config validation pins to a loopback address and the server
+  guards against DNS rebinding and cross-origin requests. A shared deployment
+  needs the `oidc` mode of the access model below; it does not exist yet.
+- `kubernetic-idp install` applies the CRDs (`backend/manifests/crds/`) and
+  the built-ins admission policy, and creates each seed CR and the hub's
+  `Cluster` if missing, making the installer a `platform-admins` subject. The
+  seed is copied from `ui/src/api/fake/seed/idp/` at build time, renaming the
+  fake's hub `mgmt-eu-west` to `hub.name`. Keep the CRD YAML in step with
+  `IDP_CRDS` in `ui/src/api/fake/seed/crds.ts`.
+- The UI picks its backend at startup (`setBackend` in `ui/src/api/client.ts`):
+  HTTP (`ui/src/api/http.ts`) by default, the fake in Storybook and in
+  `--mode demo`. Keep the fake out of the standalone bundle: only `App.tsx`,
+  Storybook and the demo branch of `main.tsx` may import `api/fake`.
+- `HUB_CLUSTER` comes from `GET /api/config` after modules load: read it at
+  call time, never in module-level constants (hence the getters on
+  `IDP_TYPES`), and never use the literal `mgmt-eu-west` outside the fake.
 
 - **Everything is a Kubernetes resource.** The IDP's own screens, list views,
   actions, forms and permissions are CRs in `idp.kubernetic.io/v1alpha1`
@@ -23,7 +44,8 @@ will live in a sibling folder and embed the built UI.
   must keep behaving like the real API (fan-out, 403/404/409/422/503, controllers).
 - Stories run against the fake backend. Use `parameters.persona`,
   `parameters.fakeBackend`, `parameters.route`/`routePath`.
-- `pnpm typecheck` and `pnpm build-storybook` must pass.
+- `pnpm typecheck` and `pnpm build-storybook` must pass, and so must `make test`
+  (go vet, go test, typecheck).
 
 Design decisions (access, licensing, product) live in `docs/design/`. Read the
 relevant doc before changing auth, `Cluster`/`AccessPolicy` semantics, or `ee/`.

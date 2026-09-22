@@ -1,0 +1,48 @@
+// Package app holds the IDP's use cases and the ports they need. Adapters
+// implement the ports; nothing here knows about HTTP or client-go.
+package app
+
+import (
+	"context"
+
+	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+)
+
+// Clusters connects to the clusters of the fleet.
+type Clusters interface {
+	// Hub is the name of the cluster holding the IDP's own resources.
+	Hub() string
+	// Client is the Kubernetes API of cluster, acting as the caller in ctx. Fails
+	// with a 503 domain error when the IDP has no route to the cluster.
+	Client(ctx context.Context, cluster string) (ClusterAPI, error)
+}
+
+// ClusterAPI is one cluster's Kubernetes API, acting as one caller. Every error
+// is a *domain.Error carrying the status the cluster answered with.
+type ClusterAPI interface {
+	// WhoAmI asks the cluster who the caller is (SelfSubjectReview).
+	WhoAmI(ctx context.Context) (domain.User, error)
+	// CanI asks whether the caller may perform verb (SelfSubjectAccessReview).
+	CanI(ctx context.Context, verb string, ref domain.ObjectRef, subresource string) (bool, error)
+	Discovery(ctx context.Context) ([]domain.ResourceType, error)
+
+	List(ctx context.Context, q domain.ListQuery) ([]domain.Object, error)
+	Get(ctx context.Context, ref domain.ObjectRef) (domain.Object, error)
+	Create(ctx context.Context, obj domain.Object) (domain.Object, error)
+	Update(ctx context.Context, obj domain.Object) (domain.Object, error)
+	// Apply is a forced server-side apply as the IDP's field manager.
+	Apply(ctx context.Context, obj domain.Object) (domain.Object, error)
+	// Patch is a JSON merge patch.
+	Patch(ctx context.Context, ref domain.ObjectRef, patch map[string]any) (domain.Object, error)
+	Delete(ctx context.Context, ref domain.ObjectRef) error
+
+	// Logs returns the last tail lines of a container, each prefixed with its RFC 3339 timestamp.
+	Logs(ctx context.Context, ref domain.ObjectRef, container string, tail int) ([]string, error)
+	// Exec runs command in a container with a TTY until it exits, returning its exit status.
+	Exec(ctx context.Context, ref domain.ObjectRef, container string, command []string, streams domain.ExecStreams) (int, error)
+
+	// WaitEstablished waits until the named CustomResourceDefinition serves its types.
+	WaitEstablished(ctx context.Context, crd string) error
+	// Server is the cluster's API server URL.
+	Server() string
+}

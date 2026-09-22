@@ -1,6 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useState, type ReactNode } from "react"
-import { setFakeUser } from "@/api/fake/server"
 import type { User } from "@/api/types"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -23,8 +22,6 @@ export function makeQueryClient() {
  * pins the sidebar's Profile the same way.
  */
 export function AppProviders({ user, theme, profile, children }: { user: User; theme?: string; profile?: string; children: ReactNode }) {
-  // The fake backend authenticates by module state; a real one reads the session cookie.
-  setFakeUser(user)
   const [client] = useState(makeQueryClient)
   return (
     <QueryClientProvider client={client}>

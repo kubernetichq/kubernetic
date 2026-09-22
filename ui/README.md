@@ -5,15 +5,21 @@ infrastructure. **Everything is a Kubernetes resource**: the fleet, the workload
 third-party CRs like Argo CD Applications — and the IDP's own screens, lists,
 actions, forms and permissions.
 
-This package is the frontend only, running against an in-memory fake backend.
-It ships as Storybook for now.
+This package is the frontend. The Go backend in [`../backend`](../backend)
+embeds its build; Storybook and the demo mode run it on an in-memory fake.
 
 ```sh
 pnpm install
-pnpm storybook        # http://localhost:6006
-pnpm dev              # the app with real URLs (browser router), http://localhost:5173
+pnpm storybook        # http://localhost:6006, on the fake
+pnpm dev:demo         # the app on the fake, http://localhost:5173
+pnpm dev              # the app on the real backend (make dev-backend), proxied from :5173
+pnpm build            # the standalone app, without the fake, into dist/
 pnpm typecheck
 ```
+
+From the repository root, `make run` builds everything and serves the app with
+your `~/.kube/config` on http://127.0.0.1:8080 (API docs at `/docs`); run
+`make install-hub` once first to put the IDP's CRDs and seed on the cluster.
 
 Start with **App › Fleet overview**. Switch persona from the user menu (bottom of
 the sidebar) or the Storybook toolbar; navigation, data and actions all follow
@@ -99,7 +105,8 @@ states, `fakeBackend: { fail: {...} }` for errors, `persona: "sam"` for
 permissions.
 
 [`src/api/client.ts`](src/api/client.ts) is the seam: each function documents the
-endpoint it stands for. Replacing the fake with `fetch` changes nothing above it.
+endpoint it stands for, and `setBackend` plugs in the fake or the HTTP client
+([`src/api/http.ts`](src/api/http.ts)). Nothing above it knows which.
 
 ## Layout
 

@@ -1,0 +1,347 @@
+package kube
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	authnv1 "k8s.io/api/authentication/v1"
+	authzv1 "k8s.io/api/authorization/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+	utiljson "k8s.io/apimachinery/pkg/util/json"
+	"k8s.io/apimachinery/pkg/util/wait"
+	"k8s.io/client-go/discovery"
+	"k8s.io/client-go/dynamic"
+
+	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+)
+
+var crdGVR = schema.GroupVersionResource{Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions"}
+
+func (c *Cluster) WhoAmI(ctx context.Context) (domain.User, error) {
+	r, err := c.typed.AuthenticationV1().SelfSubjectReviews().Create(ctx, &authnv1.SelfSubjectReview{}, metav1.CreateOptions{})
+	if err != nil {
+		return domain.User{}, c.toDomain(err)
+	}
+	u := r.Status.UserInfo
+	user := domain.User{Username: u.Username, DisplayName: u.Username, Groups: u.Groups}
+	if user.Groups == nil {
+		user.Groups = []string{}
+	}
+	if strings.Contains(u.Username, "@") {
+		user.Email = u.Username
+		user.DisplayName = u.Username[:strings.IndexByte(u.Username, '@')]
+	}
+	return user, nil
+}
+
+func (c *Cluster) CanI(ctx context.Context, verb string, ref domain.ObjectRef, subresource string) (bool, error) {
+	r, err := c.typed.AuthorizationV1().SelfSubjectAccessReviews().Create(ctx, &authzv1.SelfSubjectAccessReview{
+		Spec: authzv1.SelfSubjectAccessReviewSpec{ResourceAttributes: &authzv1.ResourceAttributes{
+			Namespace: ref.Namespace, Verb: verb, Group: ref.Group, Version: ref.Version,
+			Resource: ref.Resource, Subresource: subresource, Name: ref.Name,
+		}},
+	}, metav1.CreateOptions{})
+	if err != nil {
+		return false, c.toDomain(err)
+	}
+	return r.Status.Allowed, nil
+}
+
+// Discovery lists the types the cluster serves at their preferred version,
+// with printer columns from their CRDs when the caller may read those.
+func (c *Cluster) Discovery(ctx context.Context) ([]domain.ResourceType, error) {
+	c.discovery.Invalidate()
+	c.mapper.Reset()
+	lists, err := c.discovery.ServerPreferredResources()
+	// An aggregated API that is down fails its own group only.
+	if err != nil && !discovery.IsGroupDiscoveryFailedError(err) {
+		return nil, c.toDomain(err)
+	}
+	crds := c.crdColumns(ctx)
+	out := []domain.ResourceType{}
+	for _, l := range lists {
+		gv, err := schema.ParseGroupVersion(l.GroupVersion)
+		if err != nil {
+			continue
+		}
+		for _, r := range l.APIResources {
+			if strings.Contains(r.Name, "/") || !contains(r.Verbs, "list") {
+				continue
+			}
+			key := r.Name + "." + gv.Group
+			cols, isCRD := crds[key]
+			if crds == nil {
+				isCRD = strings.Contains(gv.Group, ".") && !strings.HasSuffix(gv.Group, ".k8s.io")
+			}
+			out = append(out, domain.ResourceType{
+				Group: gv.Group, Version: gv.Version, Resource: r.Name, Kind: r.Kind,
+				Namespaced: r.Namespaced, ShortNames: r.ShortNames, Categories: r.Categories,
+				PrinterColumns: cols, Builtin: !isCRD,
+			})
+		}
+	}
+	return out, nil
+}
+
+// crdColumns maps "<plural>.<group>" of every CRD to its printer columns. Nil
+// when CRDs can't be read, and the caller has to guess which types are built in.
+func (c *Cluster) crdColumns(ctx context.Context) map[string][]domain.PrinterColumn {
+	list, err := c.dynamic.Resource(crdGVR).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil
+	}
+	out := map[string][]domain.PrinterColumn{}
+	for _, crd := range list.Items {
+		var spec struct {
+			Versions []struct {
+				Name    string                 `json:"name"`
+				Storage bool                   `json:"storage"`
+				Columns []domain.PrinterColumn `json:"additionalPrinterColumns"`
+			} `json:"versions"`
+		}
+		raw, _ := json.Marshal(crd.Object["spec"])
+		if json.Unmarshal(raw, &spec) != nil {
+			continue
+		}
+		var cols []domain.PrinterColumn
+		for _, v := range spec.Versions {
+			if v.Storage || cols == nil {
+				cols = v.Columns
+			}
+		}
+		out[crd.GetName()] = cols
+	}
+	return out
+}
+
+// mapping resolves a type, refreshing discovery once in case it was just installed.
+func (c *Cluster) mapping(gvr schema.GroupVersionResource) (*meta.RESTMapping, error) {
+	resolve := func() (*meta.RESTMapping, error) {
+		gvk, err := c.mapper.KindFor(gvr)
+		if err != nil {
+			return nil, err
+		}
+		return c.mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
+	}
+	m, err := resolve()
+	if err != nil && meta.IsNoMatchError(err) {
+		c.mapper.Reset()
+		m, err = resolve()
+	}
+	if err != nil {
+		if meta.IsNoMatchError(err) {
+			what := gvr.Resource
+			if gvr.Group != "" {
+				what += "." + gvr.Group
+			}
+			return nil, domain.NotFound(`the server doesn't have a resource type "%s" in cluster %s`, what, c.name)
+		}
+		return nil, c.toDomain(err)
+	}
+	return m, nil
+}
+
+func (c *Cluster) mappingForKind(apiVersion, kind string) (*meta.RESTMapping, error) {
+	gv, err := schema.ParseGroupVersion(apiVersion)
+	if err != nil || kind == "" {
+		return nil, domain.Invalid("object is invalid: apiVersion and kind are required")
+	}
+	gk := schema.GroupKind{Group: gv.Group, Kind: kind}
+	m, err := c.mapper.RESTMapping(gk, gv.Version)
+	if err != nil && meta.IsNoMatchError(err) {
+		c.mapper.Reset()
+		m, err = c.mapper.RESTMapping(gk, gv.Version)
+	}
+	if err != nil {
+		if meta.IsNoMatchError(err) {
+			return nil, domain.BadRequest(`no matches for kind "%s" in version "%s" in cluster %s`, kind, apiVersion, c.name)
+		}
+		return nil, c.toDomain(err)
+	}
+	return m, nil
+}
+
+func (c *Cluster) resource(m *meta.RESTMapping, namespace string) dynamic.ResourceInterface {
+	r := c.dynamic.Resource(m.Resource)
+	if m.Scope.Name() == meta.RESTScopeNameNamespace && namespace != "" {
+		return r.Namespace(namespace)
+	}
+	return r
+}
+
+func (c *Cluster) forRef(ref domain.ObjectRef) (dynamic.ResourceInterface, error) {
+	m, err := c.mapping(gvrOf(ref.TypeRef))
+	if err != nil {
+		return nil, err
+	}
+	return c.resource(m, ref.Namespace), nil
+}
+
+// forObject resolves where obj goes, defaulting a namespaced object's namespace to "default".
+func (c *Cluster) forObject(obj domain.Object) (dynamic.ResourceInterface, *unstructured.Unstructured, error) {
+	m, err := c.mappingForKind(obj.APIVersion(), obj.Kind())
+	if err != nil {
+		return nil, nil, err
+	}
+	normal, err := normalize(obj)
+	if err != nil {
+		return nil, nil, err
+	}
+	u := &unstructured.Unstructured{Object: normal}
+	if u.GetName() == "" {
+		return nil, nil, domain.Invalid("%s is invalid: metadata.name: Required value: name is required", obj.Kind())
+	}
+	if m.Scope.Name() == meta.RESTScopeNameNamespace {
+		if u.GetNamespace() == "" {
+			u.SetNamespace("default")
+		}
+	} else {
+		u.SetNamespace("")
+	}
+	return c.resource(m, u.GetNamespace()), u, nil
+}
+
+func (c *Cluster) List(ctx context.Context, q domain.ListQuery) ([]domain.Object, error) {
+	m, err := c.mapping(gvrOf(q.TypeRef))
+	if err != nil {
+		return nil, err
+	}
+	list, err := c.resource(m, q.Namespace).List(ctx, metav1.ListOptions{LabelSelector: q.LabelSelector})
+	if err != nil {
+		return nil, c.toDomain(err)
+	}
+	out := make([]domain.Object, 0, len(list.Items))
+	for i := range list.Items {
+		item := &list.Items[i]
+		if item.GetKind() == "" {
+			item.SetAPIVersion(m.GroupVersionKind.GroupVersion().String())
+			item.SetKind(m.GroupVersionKind.Kind)
+		}
+		out = append(out, toObject(item))
+	}
+	return out, nil
+}
+
+func (c *Cluster) Get(ctx context.Context, ref domain.ObjectRef) (domain.Object, error) {
+	r, err := c.forRef(ref)
+	if err != nil {
+		return nil, err
+	}
+	return c.result(r.Get(ctx, ref.Name, metav1.GetOptions{}))
+}
+
+func (c *Cluster) Create(ctx context.Context, obj domain.Object) (domain.Object, error) {
+	r, u, err := c.forObject(obj)
+	if err != nil {
+		return nil, err
+	}
+	return c.result(r.Create(ctx, u, metav1.CreateOptions{FieldManager: FieldManager}))
+}
+
+func (c *Cluster) Update(ctx context.Context, obj domain.Object) (domain.Object, error) {
+	r, u, err := c.forObject(obj)
+	if err != nil {
+		return nil, err
+	}
+	return c.result(r.Update(ctx, u, metav1.UpdateOptions{FieldManager: FieldManager}))
+}
+
+func (c *Cluster) Apply(ctx context.Context, obj domain.Object) (domain.Object, error) {
+	r, u, err := c.forObject(obj)
+	if err != nil {
+		return nil, err
+	}
+	return c.result(r.Apply(ctx, u.GetName(), u, metav1.ApplyOptions{FieldManager: FieldManager, Force: true}))
+}
+
+func (c *Cluster) Patch(ctx context.Context, ref domain.ObjectRef, patch map[string]any) (domain.Object, error) {
+	r, err := c.forRef(ref)
+	if err != nil {
+		return nil, err
+	}
+	body, err := json.Marshal(patch)
+	if err != nil {
+		return nil, domain.BadRequest("patch is not JSON: %v", err)
+	}
+	return c.result(r.Patch(ctx, ref.Name, types.MergePatchType, body, metav1.PatchOptions{FieldManager: FieldManager}))
+}
+
+func (c *Cluster) Delete(ctx context.Context, ref domain.ObjectRef) error {
+	r, err := c.forRef(ref)
+	if err != nil {
+		return err
+	}
+	return c.toDomain(r.Delete(ctx, ref.Name, metav1.DeleteOptions{}))
+}
+
+func (c *Cluster) WaitEstablished(ctx context.Context, name string) error {
+	err := wait.PollUntilContextTimeout(ctx, 500*time.Millisecond, time.Minute, true, func(ctx context.Context) (bool, error) {
+		crd, err := c.dynamic.Resource(crdGVR).Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return false, c.toDomain(err)
+		}
+		conds, _, _ := unstructured.NestedSlice(crd.Object, "status", "conditions")
+		for _, cond := range conds {
+			m, _ := cond.(map[string]any)
+			if m["type"] == "Established" && m["status"] == "True" {
+				return true, nil
+			}
+		}
+		return false, nil
+	})
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return domain.Unavailable("CustomResourceDefinition %s is not established after a minute", name)
+		}
+		return err
+	}
+	c.mapper.Reset()
+	return nil
+}
+
+func (c *Cluster) result(u *unstructured.Unstructured, err error) (domain.Object, error) {
+	if err != nil {
+		return nil, c.toDomain(err)
+	}
+	return toObject(u), nil
+}
+
+// toObject hands an object over without managedFields, which kubectl hides too.
+func toObject(u *unstructured.Unstructured) domain.Object {
+	unstructured.RemoveNestedField(u.Object, "metadata", "managedFields")
+	return domain.Object(u.Object)
+}
+
+// normalize turns an object from JSON or YAML decoding into what unstructured
+// expects: int64 and float64 numbers, map[string]any, []any.
+func normalize(obj domain.Object) (map[string]any, error) {
+	raw, err := json.Marshal(obj)
+	if err != nil {
+		return nil, domain.BadRequest("object is not JSON: %v", err)
+	}
+	var out map[string]any
+	if err := utiljson.Unmarshal(raw, &out); err != nil {
+		return nil, domain.BadRequest("object is not JSON: %v", err)
+	}
+	return out, nil
+}
+
+func gvrOf(t domain.TypeRef) schema.GroupVersionResource {
+	return schema.GroupVersionResource{Group: t.Group, Version: t.Version, Resource: t.Resource}
+}
+
+func contains(s []string, v string) bool {
+	for _, x := range s {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}

@@ -1,0 +1,39 @@
+# Built-in IDP objects (label idp.kubernetic.io/built-in: "true") are the ones
+# the IDP's own management depends on. Nobody may change or delete them, or
+# label new objects built-in, so no edit can lock admins out. Only the IDP's
+# controller, which installs them, is exempt.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: kubernetic-idp-built-ins
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [idp.kubernetic.io]
+        apiVersions: ["*"]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: ["*"]
+  matchConditions:
+    - name: not-the-idp-controller
+      expression: request.userInfo.username != "system:serviceaccount:kubernetic-idp:kubernetic-idp-controller"
+  variables:
+    - name: builtIn
+      expression: >-
+        object != null && has(object.metadata.labels) &&
+        object.metadata.labels.exists(k, k == "idp.kubernetic.io/built-in" && object.metadata.labels[k] == "true")
+    - name: wasBuiltIn
+      expression: >-
+        oldObject != null && has(oldObject.metadata.labels) &&
+        oldObject.metadata.labels.exists(k, k == "idp.kubernetic.io/built-in" && oldObject.metadata.labels[k] == "true")
+  validations:
+    - expression: "!variables.builtIn && !variables.wasBuiltIn"
+      message: built-in IDP objects can't be created, changed or deleted
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: kubernetic-idp-built-ins
+spec:
+  policyName: kubernetic-idp-built-ins
+  validationActions: [Deny]

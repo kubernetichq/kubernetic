@@ -1,0 +1,5 @@
+# Copied in by make at build time (see the Makefile).
+web/dist/*
+!web/dist/.gitkeep
+manifests/seed/*
+!manifests/seed/.gitkeep

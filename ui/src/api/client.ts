@@ -1,39 +1,66 @@
 // The API layer. Every call maps 1:1 to an endpoint of the IDP backend, which
-// proxies the Kubernetes API of every registered cluster. For now it is
-// served by an in-memory fake; swapping in `fetch` changes nothing above here.
+// proxies the Kubernetes API of every registered cluster. The app talks to the
+// real backend over HTTP (`./http`); Storybook and `pnpm dev:demo` plug in the
+// in-memory fake (`./fake/server`). Nothing above this file knows which.
 
-import { fakeServer } from "./fake/server"
-import type { ExecSession, K8sObject, ListQuery, ObjectRef } from "./types"
+import type { EffectiveAccess } from "@/lib/access"
+import type { ClusterObject, ExecSession, K8sObject, ListQuery, ListResult, ObjectRef, ResourceType, User } from "./types"
 
-export const api = {
+export interface Backend {
   /** GET /api/whoami — the caller and their effective AccessPolicies. */
-  whoami: () => fakeServer.whoami(),
+  whoami(): Promise<{ user: User; access: EffectiveAccess }>
   /** GET /api/clusters/{cluster}/discovery */
-  discovery: (cluster: string) => fakeServer.discovery(cluster),
-  /** GET /api/clusters/{cluster|glob}/{group}/{version}/{resource}?namespace=&labelSelector= */
-  list: (q: ListQuery) => fakeServer.list(q),
-  /** GET /api/clusters/{cluster}/{group}/{version}/{resource}/{namespace}/{name} */
-  get: (ref: ObjectRef) => fakeServer.get(ref),
+  discovery(cluster: string): Promise<ResourceType[]>
+  /** GET /api/clusters/{cluster|glob}/resources/{group|core}/{version}/{resource}?namespace=&labelSelector= */
+  list(q: ListQuery): Promise<ListResult>
+  /** GET /api/clusters/{cluster}/resources/{group|core}/{version}/{resource}/{name}?namespace= */
+  get(ref: ObjectRef): Promise<ClusterObject>
   /** POST /api/clusters/{cluster}/objects */
-  create: (cluster: string, obj: K8sObject) => fakeServer.create(cluster, obj),
-  /** PUT …/{name} */
-  update: (cluster: string, obj: K8sObject) => fakeServer.update(cluster, obj),
+  create(cluster: string, obj: K8sObject): Promise<ClusterObject>
+  /** PUT /api/clusters/{cluster}/objects */
+  update(cluster: string, obj: K8sObject): Promise<ClusterObject>
   /**
-   * PATCH …/{name}?fieldManager=kubernetic-idp (application/apply-patch+yaml):
-   * server-side apply. Creates the object if missing; otherwise merges the
+   * PATCH /api/clusters/{cluster}/objects: server-side apply as field manager
+   * `kubernetic-idp`. Creates the object if missing; otherwise merges the
    * fields it sets and leaves the rest alone. How ResourceForms save edits.
    */
-  apply: (cluster: string, obj: K8sObject) => fakeServer.apply(cluster, obj),
-  /** PATCH …/{name} (application/merge-patch+json) */
-  patch: (ref: ObjectRef, patch: Record<string, unknown>) => fakeServer.patch(ref, patch),
-  /** DELETE …/{name} */
-  remove: (ref: ObjectRef) => fakeServer.remove(ref),
-  /** GET …/pods/{namespace}/{name}/log?container= */
-  logs: (ref: ObjectRef, container: string) => fakeServer.logs(ref, container),
+  apply(cluster: string, obj: K8sObject): Promise<ClusterObject>
+  /** PATCH …/{name}?namespace= with a JSON merge patch */
+  patch(ref: ObjectRef, patch: Record<string, unknown>): Promise<ClusterObject>
+  /** DELETE …/{name}?namespace= */
+  remove(ref: ObjectRef): Promise<void>
+  /** GET …/pods/{name}/log?namespace=&container= — the last lines, each prefixed with its timestamp. */
+  logs(ref: ObjectRef, container: string): Promise<string[]>
   /**
-   * GET …/pods/{namespace}/{name}/exec?container=&command=&stdin=true&tty=true,
-   * upgraded to a WebSocket the backend relays to the cluster with the user's
-   * token. Resolves once the process is attached; 403 without `create` on `pods/exec`.
+   * GET /api/clusters/{cluster}/pods/{namespace}/{name}/exec?container=&command=,
+   * upgraded to a WebSocket the backend relays to the cluster as the user.
+   * Resolves once the process is attached; 403 without `create` on `pods/exec`.
    */
-  exec: (ref: ObjectRef, container: string, command: string[]): Promise<ExecSession> => fakeServer.exec(ref, container, command),
+  exec(ref: ObjectRef, container: string, command: string[]): Promise<ExecSession>
+}
+
+let backend: Backend | undefined
+
+/** Plugs in the backend every call goes to. Called once, before the app renders. */
+export function setBackend(b: Backend) {
+  backend = b
+}
+
+function current(): Backend {
+  if (!backend) throw new Error("no backend: call setBackend before rendering the app")
+  return backend
+}
+
+export const api: Backend = {
+  whoami: () => current().whoami(),
+  discovery: (cluster) => current().discovery(cluster),
+  list: (q) => current().list(q),
+  get: (ref) => current().get(ref),
+  create: (cluster, obj) => current().create(cluster, obj),
+  update: (cluster, obj) => current().update(cluster, obj),
+  apply: (cluster, obj) => current().apply(cluster, obj),
+  patch: (ref, patch) => current().patch(ref, patch),
+  remove: (ref) => current().remove(ref),
+  logs: (ref, container) => current().logs(ref, container),
+  exec: (ref, container, command) => current().exec(ref, container, command),
 }

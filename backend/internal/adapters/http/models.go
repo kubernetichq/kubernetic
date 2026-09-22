@@ -1,0 +1,134 @@
+package http
+
+import (
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+)
+
+// coreGroup stands for the core API group ("") in paths.
+const coreGroup = "core"
+
+// KubeObject is any Kubernetes object. Responses tag it with `$cluster`.
+type KubeObject map[string]any
+
+func (KubeObject) Schema(huma.Registry) *huma.Schema {
+	one := 1
+	return &huma.Schema{
+		Type:                 huma.TypeObject,
+		Description:          "A Kubernetes object. Objects the API returns carry `$cluster`, the cluster they live in; it is ignored on input.",
+		Required:             []string{"apiVersion", "kind", "metadata"},
+		AdditionalProperties: true,
+		Properties: map[string]*huma.Schema{
+			"apiVersion": {Type: huma.TypeString, MinLength: &one, Examples: []any{"apps/v1"}},
+			"kind":       {Type: huma.TypeString, MinLength: &one, Examples: []any{"Deployment"}},
+			"metadata": {
+				Type:                 huma.TypeObject,
+				Required:             []string{"name"},
+				AdditionalProperties: true,
+				Properties: map[string]*huma.Schema{
+					"name":      {Type: huma.TypeString, MinLength: &one},
+					"namespace": {Type: huma.TypeString},
+				},
+			},
+		},
+	}
+}
+
+type ConfigModel struct {
+	Hub string `json:"hub" doc:"Name of the hub cluster, which holds the IDP's own resources."`
+}
+
+type UserModel struct {
+	Username    string   `json:"username"`
+	DisplayName string   `json:"displayName"`
+	Email       string   `json:"email"`
+	Groups      []string `json:"groups"`
+}
+
+type AccessRuleModel struct {
+	Clusters   []string `json:"clusters"`
+	Namespaces []string `json:"namespaces,omitempty"`
+	APIGroups  []string `json:"apiGroups"`
+	Resources  []string `json:"resources"`
+	Verbs      []string `json:"verbs"`
+}
+
+type AccessModel struct {
+	User     UserModel         `json:"user"`
+	Policies []string          `json:"policies" doc:"AccessPolicies that name the caller."`
+	Rules    []AccessRuleModel `json:"rules"`
+	Pages    []string          `json:"pages" doc:"Page names or globs the caller may open."`
+	Studio   bool              `json:"studio" doc:"Whether the caller may edit Pages in the Studio."`
+}
+
+type WhoAmIModel struct {
+	User   UserModel   `json:"user"`
+	Access AccessModel `json:"access"`
+}
+
+type PrinterColumnModel struct {
+	Name     string `json:"name"`
+	Type     string `json:"type"`
+	JSONPath string `json:"jsonPath"`
+	Priority int    `json:"priority,omitempty"`
+}
+
+type ResourceTypeModel struct {
+	Group          string               `json:"group"`
+	Version        string               `json:"version"`
+	Resource       string               `json:"resource"`
+	Kind           string               `json:"kind"`
+	Namespaced     bool                 `json:"namespaced"`
+	ShortNames     []string             `json:"shortNames,omitempty"`
+	Categories     []string             `json:"categories,omitempty"`
+	PrinterColumns []PrinterColumnModel `json:"printerColumns,omitempty"`
+	Builtin        bool                 `json:"builtin" doc:"Served by Kubernetes itself rather than a CRD."`
+}
+
+type ClusterErrorModel struct {
+	Cluster string `json:"cluster"`
+	Status  int    `json:"status"`
+	Message string `json:"message"`
+}
+
+type ListModel struct {
+	Items  []KubeObject        `json:"items"`
+	Errors []ClusterErrorModel `json:"errors" doc:"Clusters that failed during a fan-out. The list is partial when non-empty."`
+}
+
+func toAccessModel(a domain.Access) AccessModel {
+	rules := make([]AccessRuleModel, len(a.Rules))
+	for i, r := range a.Rules {
+		rules[i] = AccessRuleModel(r)
+	}
+	return AccessModel{User: UserModel(a.User), Policies: a.Policies, Rules: rules, Pages: a.Pages, Studio: a.Studio}
+}
+
+func toResourceTypeModels(ts []domain.ResourceType) []ResourceTypeModel {
+	out := make([]ResourceTypeModel, len(ts))
+	for i, t := range ts {
+		cols := make([]PrinterColumnModel, len(t.PrinterColumns))
+		for j, c := range t.PrinterColumns {
+			cols[j] = PrinterColumnModel(c)
+		}
+		out[i] = ResourceTypeModel{
+			Group: t.Group, Version: t.Version, Resource: t.Resource, Kind: t.Kind,
+			Namespaced: t.Namespaced, ShortNames: t.ShortNames, Categories: t.Categories,
+			PrinterColumns: cols, Builtin: t.Builtin,
+		}
+	}
+	return out
+}
+
+func toListModel(l domain.ListResult) ListModel {
+	items := make([]KubeObject, len(l.Items))
+	for i, o := range l.Items {
+		items[i] = KubeObject(o)
+	}
+	errs := make([]ClusterErrorModel, len(l.Errors))
+	for i, e := range l.Errors {
+		errs[i] = ClusterErrorModel(e)
+	}
+	return ListModel{Items: items, Errors: errs}
+}

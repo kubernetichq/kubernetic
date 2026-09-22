@@ -1,0 +1,9 @@
+**/node_modules
+ui/dist
+ui/dist-demo
+ui/storybook-static
+backend/web/dist
+backend/manifests/seed
+bin
+.git
+.claude

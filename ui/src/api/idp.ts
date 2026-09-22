@@ -16,7 +16,16 @@ import type { K8sObject, Typed } from "./types"
 
 export const IDP_GROUP = "idp.kubernetic.io"
 export const IDP_VERSION = "v1alpha1"
-export const HUB_CLUSTER = "mgmt-eu-west"
+/**
+ * The cluster holding the IDP's own resources. The backend names it (see
+ * `setHubCluster`); the fake backend's fleet calls it mgmt-eu-west.
+ */
+export let HUB_CLUSTER = "mgmt-eu-west"
+
+/** Names the hub, before the app renders. */
+export function setHubCluster(name: string) {
+  HUB_CLUSTER = name
+}
 
 // ---------------------------------------------------------------- shared
 

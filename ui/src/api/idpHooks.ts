@@ -16,14 +16,15 @@ import type { ClusterObject, K8sObject, ObjectRef } from "./types"
 
 const idp = (resource: string) => ({ cluster: HUB_CLUSTER, group: IDP_GROUP, version: IDP_VERSION, resource })
 
+// Getters: the hub is named by the backend after this module loads.
 export const IDP_TYPES = {
-  clusters: idp("clusters"),
-  pages: idp("pages"),
-  resourceViews: idp("resourceviews"),
-  resourceForms: idp("resourceforms"),
-  accessPolicies: idp("accesspolicies"),
-  themes: idp("themes"),
-  profiles: idp("profiles"),
+  get clusters() { return idp("clusters") },
+  get pages() { return idp("pages") },
+  get resourceViews() { return idp("resourceviews") },
+  get resourceForms() { return idp("resourceforms") },
+  get accessPolicies() { return idp("accesspolicies") },
+  get themes() { return idp("themes") },
+  get profiles() { return idp("profiles") },
 }
 
 export function useClusters() {

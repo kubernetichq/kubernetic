@@ -1,0 +1,215 @@
+// Package http serves the IDP's REST API, its OpenAPI docs and the UI.
+package http
+
+import (
+	"context"
+	"io/fs"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
+
+	"github.com/dkapanidis/kubernetic-idp/backend/internal/app"
+	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+)
+
+// Options configures the handler.
+type Options struct {
+	Version string
+	// UI is the built single-page app, served for every path the API doesn't own.
+	UI fs.FS
+	// LocalOnly refuses requests that don't come from this machine's browser:
+	// for when the server acts with the credentials of whoever runs it.
+	LocalOnly bool
+}
+
+// NewHandler serves the API under /api, its docs under /docs (spec at
+// /openapi.json and /openapi.yaml) and the UI everywhere else.
+func NewHandler(svc *app.Service, opts Options) http.Handler {
+	huma.NewError = newHumaError
+
+	mux := http.NewServeMux()
+	config := huma.DefaultConfig("Kubernetic IDP", opts.Version)
+	// No `$schema` link in responses: objects go back to clusters as they came.
+	config.CreateHooks = nil
+	config.Info.Description = "A multi-cluster proxy over the Kubernetes API. Every call acts as the caller, " +
+		"on the cluster it names; a list may name a glob (`prod-*`) or `*` to fan out across the fleet. " +
+		"In paths, `core` stands for the core API group."
+	api := humago.New(mux, config)
+	register(api, svc)
+
+	mux.Handle("GET /api/clusters/{cluster}/pods/{namespace}/{name}/exec", &execHandler{svc: svc})
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, &APIError{Status: http.StatusNotFound, Reason: "NotFound", Message: "no such endpoint: " + r.Method + " " + r.URL.Path})
+	})
+	mux.Handle("/", spa(opts.UI))
+
+	var h http.Handler = mux
+	if opts.LocalOnly {
+		h = localOnly(h)
+	}
+	return h
+}
+
+type ClusterPath struct {
+	Cluster string `path:"cluster" doc:"A cluster name. Lists also take a glob (prod-*) or * to fan out." example:"hub"`
+}
+
+type TypePath struct {
+	ClusterPath
+	Group    string `path:"group" doc:"API group; core for the core group." example:"apps"`
+	Version  string `path:"version" example:"v1"`
+	Resource string `path:"resource" doc:"Plural resource name." example:"deployments"`
+}
+
+func (p TypePath) typeRef() domain.TypeRef {
+	group := p.Group
+	if group == coreGroup {
+		group = ""
+	}
+	return domain.TypeRef{Cluster: p.Cluster, Group: group, Version: p.Version, Resource: p.Resource}
+}
+
+type ObjectPath struct {
+	TypePath
+	Name      string `path:"name"`
+	Namespace string `query:"namespace" doc:"Namespace of a namespaced object."`
+}
+
+func (p ObjectPath) ref() domain.ObjectRef {
+	return domain.ObjectRef{TypeRef: p.typeRef(), Namespace: p.Namespace, Name: p.Name}
+}
+
+type body[T any] struct {
+	Body T
+}
+
+type ObjectInput struct {
+	ClusterPath
+	Body KubeObject
+}
+
+func register(api huma.API, svc *app.Service) {
+	const objects = "/api/clusters/{cluster}/resources/{group}/{version}/{resource}"
+	tagIDP, tagObjects, tagPods := []string{"IDP"}, []string{"Objects"}, []string{"Pods"}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-config", Method: http.MethodGet, Path: "/api/config", Tags: tagIDP,
+		Summary: "Get the IDP's configuration", Description: "What the UI needs to know before it starts.",
+	}, func(ctx context.Context, _ *struct{}) (*body[ConfigModel], error) {
+		return &body[ConfigModel]{Body: ConfigModel{Hub: svc.Hub()}}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "whoami", Method: http.MethodGet, Path: "/api/whoami", Tags: tagIDP,
+		Summary:     "Get the caller and their access",
+		Description: "The caller as the hub authenticates them, and the rules of every AccessPolicy that names them. The UI shows or hides with these; Kubernetes RBAC enforces.",
+	}, func(ctx context.Context, _ *struct{}) (*body[WhoAmIModel], error) {
+		a, err := svc.WhoAmI(ctx)
+		if err != nil {
+			return nil, toHTTP(err)
+		}
+		m := toAccessModel(a)
+		return &body[WhoAmIModel]{Body: WhoAmIModel{User: m.User, Access: m}}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "discover", Method: http.MethodGet, Path: "/api/clusters/{cluster}/discovery", Tags: tagObjects,
+		Summary: "List a cluster's resource types", Description: "Every listable type the cluster serves, at its preferred version.",
+	}, func(ctx context.Context, in *ClusterPath) (*body[[]ResourceTypeModel], error) {
+		ts, err := svc.Discovery(ctx, in.Cluster)
+		if err != nil {
+			return nil, toHTTP(err)
+		}
+		return &body[[]ResourceTypeModel]{Body: toResourceTypeModels(ts)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "list-objects", Method: http.MethodGet, Path: objects, Tags: tagObjects,
+		Summary:     "List objects",
+		Description: "Lists one cluster, or fans out when the cluster is a glob. A fan-out skips clusters the caller can't read or that don't serve the type, and reports the ones that failed in `errors`.",
+	}, func(ctx context.Context, in *struct {
+		TypePath
+		Namespace     string `query:"namespace" doc:"Only this namespace; empty for all."`
+		LabelSelector string `query:"labelSelector" example:"app=web"`
+	}) (*body[ListModel], error) {
+		l, err := svc.List(ctx, domain.ListQuery{TypeRef: in.typeRef(), Namespace: in.Namespace, LabelSelector: in.LabelSelector})
+		if err != nil {
+			return nil, toHTTP(err)
+		}
+		return &body[ListModel]{Body: toListModel(l)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-object", Method: http.MethodGet, Path: objects + "/{name}", Tags: tagObjects,
+		Summary: "Get an object",
+	}, func(ctx context.Context, in *ObjectPath) (*body[KubeObject], error) {
+		o, err := svc.Get(ctx, in.ref())
+		return objectOut(o, err)
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "patch-object", Method: http.MethodPatch, Path: objects + "/{name}", Tags: tagObjects,
+		Summary: "Merge-patch an object", Description: "A JSON merge patch (RFC 7386): the fields it sets replace, `null` removes.",
+	}, func(ctx context.Context, in *struct {
+		ObjectPath
+		Body map[string]any
+	}) (*body[KubeObject], error) {
+		o, err := svc.Patch(ctx, in.ref(), in.Body)
+		return objectOut(o, err)
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "delete-object", Method: http.MethodDelete, Path: objects + "/{name}", Tags: tagObjects,
+		Summary: "Delete an object", DefaultStatus: http.StatusNoContent,
+	}, func(ctx context.Context, in *ObjectPath) (*struct{}, error) {
+		return nil, toHTTP(svc.Delete(ctx, in.ref()))
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-logs", Method: http.MethodGet, Path: objects + "/{name}/log", Tags: tagPods,
+		Summary: "Get a container's logs", Description: "The last lines of a pod's container, each prefixed with its RFC 3339 timestamp.",
+	}, func(ctx context.Context, in *struct {
+		ObjectPath
+		Container string `query:"container" required:"true"`
+	}) (*body[[]string], error) {
+		lines, err := svc.Logs(ctx, in.ref(), in.Container)
+		if err != nil {
+			return nil, toHTTP(err)
+		}
+		return &body[[]string]{Body: lines}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "create-object", Method: http.MethodPost, Path: "/api/clusters/{cluster}/objects", Tags: tagObjects,
+		Summary: "Create an object", Description: "A namespaced object without a namespace goes in `default`.",
+		DefaultStatus: http.StatusCreated,
+	}, func(ctx context.Context, in *ObjectInput) (*body[KubeObject], error) {
+		o, err := svc.Create(ctx, in.Cluster, domain.Object(in.Body))
+		return objectOut(o, err)
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "update-object", Method: http.MethodPut, Path: "/api/clusters/{cluster}/objects", Tags: tagObjects,
+		Summary: "Replace an object", Description: "Fails with 409 when `metadata.resourceVersion` is stale.",
+	}, func(ctx context.Context, in *ObjectInput) (*body[KubeObject], error) {
+		o, err := svc.Update(ctx, in.Cluster, domain.Object(in.Body))
+		return objectOut(o, err)
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "apply-object", Method: http.MethodPatch, Path: "/api/clusters/{cluster}/objects", Tags: tagObjects,
+		Summary:     "Server-side apply an object",
+		Description: "Creates the object if missing; otherwise sets the fields it carries and leaves the rest alone. Applied as field manager `kubernetic-idp`, taking over conflicting fields. How forms save edits.",
+	}, func(ctx context.Context, in *ObjectInput) (*body[KubeObject], error) {
+		o, err := svc.Apply(ctx, in.Cluster, domain.Object(in.Body))
+		return objectOut(o, err)
+	})
+}
+
+func objectOut(o domain.Object, err error) (*body[KubeObject], error) {
+	if err != nil {
+		return nil, toHTTP(err)
+	}
+	return &body[KubeObject]{Body: KubeObject(o)}, nil
+}

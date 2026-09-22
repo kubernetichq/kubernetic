@@ -1,0 +1,144 @@
+// The real backend: the Go server in `backend/`, same origin (or proxied by
+// Vite in `pnpm dev`). Its OpenAPI docs are at /docs.
+
+import type { Backend } from "./client"
+import { ApiError, type ExecSession, type ObjectRef, type TypeRef } from "./types"
+
+/** The backend's configuration, needed before the app renders. */
+export interface BackendConfig {
+  /** Name of the hub cluster, which holds the IDP's own resources. */
+  hub: string
+}
+
+export function fetchConfig(): Promise<BackendConfig> {
+  return request("GET", "/api/config")
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(path, {
+      method,
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch (err) {
+    throw new ApiError(503, "ServiceUnavailable", `the IDP backend is unreachable: ${(err as Error).message}`)
+  }
+  if (res.status === 204) return undefined as T
+  const text = await res.text()
+  let data: unknown
+  try {
+    data = text ? JSON.parse(text) : undefined
+  } catch {
+    data = undefined
+  }
+  if (!res.ok) {
+    const e = (data ?? {}) as { reason?: string; message?: string }
+    throw new ApiError(res.status, e.reason ?? res.statusText, e.message ?? (text || res.statusText))
+  }
+  return data as T
+}
+
+const seg = encodeURIComponent
+
+function typePath(t: TypeRef): string {
+  return `/api/clusters/${seg(t.cluster)}/resources/${seg(t.group || "core")}/${seg(t.version)}/${seg(t.resource)}`
+}
+
+function query(params: Record<string, string | string[] | undefined>): string {
+  const q = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    for (const x of Array.isArray(v) ? v : [v]) if (x) q.append(k, x)
+  }
+  const s = q.toString()
+  return s ? `?${s}` : ""
+}
+
+function objectPath(ref: ObjectRef, sub = "", params: Record<string, string | undefined> = {}): string {
+  return `${typePath(ref)}/${seg(ref.name)}${sub}${query({ namespace: ref.namespace, ...params })}`
+}
+
+export const httpBackend: Backend = {
+  whoami: () => request("GET", "/api/whoami"),
+  discovery: (cluster) => request("GET", `/api/clusters/${seg(cluster)}/discovery`),
+  list: (q) => request("GET", `${typePath(q)}${query({ namespace: q.namespace, labelSelector: q.labelSelector })}`),
+  get: (ref) => request("GET", objectPath(ref)),
+  create: (cluster, obj) => request("POST", `/api/clusters/${seg(cluster)}/objects`, obj),
+  update: (cluster, obj) => request("PUT", `/api/clusters/${seg(cluster)}/objects`, obj),
+  apply: (cluster, obj) => request("PATCH", `/api/clusters/${seg(cluster)}/objects`, obj),
+  patch: (ref, patch) => request("PATCH", objectPath(ref), patch),
+  remove: (ref) => request("DELETE", objectPath(ref)),
+  logs: (ref, container) => request("GET", objectPath(ref, "/log", { container })),
+  exec: (ref, container, command) => openExec(ref, container, command),
+}
+
+type ExecMessage =
+  | { type: "open" }
+  | { type: "exit"; code: number }
+  | { type: "error"; status: number; reason: string; message: string }
+
+/**
+ * A shell over the backend's exec WebSocket: the process's output arrives as
+ * binary messages, everything else as JSON (see backend/internal/adapters/http/exec.go).
+ */
+function openExec(ref: ObjectRef, container: string, command: string[]): Promise<ExecSession> {
+  const url = new URL(`/api/clusters/${seg(ref.cluster)}/pods/${seg(ref.namespace ?? "default")}/${seg(ref.name)}/exec${query({ container, command })}`, location.href)
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:"
+  const ws = new WebSocket(url)
+  ws.binaryType = "arraybuffer"
+  const decoder = new TextDecoder()
+  const dataListeners = new Set<(d: string) => void>()
+  const exitListeners = new Set<(code: number) => void>()
+  const pending: string[] = []
+  let exited = false
+
+  const emit = (d: string) => {
+    if (!d) return
+    if (dataListeners.size) dataListeners.forEach((l) => l(d))
+    else pending.push(d)
+  }
+  const exit = (code: number) => {
+    if (exited) return
+    exited = true
+    exitListeners.forEach((l) => l(code))
+  }
+  const send = (m: object) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(m))
+
+  const session: ExecSession = {
+    write: (data) => send({ type: "stdin", data }),
+    resize: (cols, rows) => send({ type: "resize", cols, rows }),
+    close: () => ws.close(),
+    onData: (l) => {
+      dataListeners.add(l)
+      pending.splice(0).forEach((d) => l(d))
+      return () => void dataListeners.delete(l)
+    },
+    onExit: (l) => {
+      exitListeners.add(l)
+      return () => void exitListeners.delete(l)
+    },
+  }
+
+  return new Promise((resolve, reject) => {
+    let opened = false
+    ws.onmessage = (ev) => {
+      if (ev.data instanceof ArrayBuffer) return emit(decoder.decode(ev.data, { stream: true }))
+      const m = JSON.parse(ev.data as string) as ExecMessage
+      if (m.type === "open") {
+        opened = true
+        resolve(session)
+      } else if (m.type === "exit") {
+        exit(m.code)
+      } else if (m.type === "error") {
+        if (!opened) return reject(new ApiError(m.status, m.reason, m.message))
+        emit(`\r\n${m.message}\r\n`)
+        exit(1)
+      }
+    }
+    ws.onclose = () => {
+      if (!opened) reject(new ApiError(503, "ServiceUnavailable", "the exec connection closed before the process started"))
+      else exit(0)
+    }
+  })
+}

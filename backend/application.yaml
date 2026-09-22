@@ -1,0 +1,13 @@
+# Local development: the IDP acts with your own kubeconfig credentials, so it
+# listens on loopback only. The hub is the kubeconfig's current context.
+server:
+  address: 127.0.0.1:8080
+auth:
+  mode: kubeconfig
+hub:
+  name: hub
+kubeconfig:
+  path: ""      # $KUBECONFIG, else ~/.kube/config
+  context: ""   # the current context
+fanOut:
+  timeout: 10s

@@ -2,7 +2,8 @@ import type { Decorator, Preview } from "@storybook/react-vite"
 import { useEffect } from "react"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import "../src/index.css"
-import { configureFakeBackend, type FakeBackendConfig } from "../src/api/fake/server"
+import { setBackend } from "../src/api/client"
+import { configureFakeBackend, fakeServer, setFakeUser, type FakeBackendConfig } from "../src/api/fake/server"
 import { themes } from "storybook/theming"
 import { parseAllDocuments } from "yaml"
 import themesYaml from "../src/api/fake/seed/idp/themes.yaml?raw"
@@ -10,6 +11,8 @@ import { PERSONAS } from "../src/api/fake/seed/users"
 import type { Theme } from "../src/api/idp"
 import { NavHistoryRoot } from "../src/app/navHistory"
 import { AppProviders } from "../src/app/providers"
+
+setBackend(fakeServer)
 
 const SEED_THEMES = parseAllDocuments(themesYaml).map((d) => d.toJS() as Theme)
 
@@ -19,6 +22,7 @@ const withProviders: Decorator = (Story, ctx) => {
   configureFakeBackend(backend)
   const username = (ctx.parameters.persona as string | undefined) ?? (ctx.globals.persona as string) ?? "alex"
   const user = PERSONAS.find((p) => p.username === username) ?? PERSONAS[0]
+  setFakeUser(user)
   const theme = ctx.globals.theme === "light" ? "light" : "dark"
   // A Theme CR to pin; unset follows the default Theme (or the user's pick).
   const idpTheme = (ctx.parameters.idpTheme as string | undefined) ?? ((ctx.globals.idpTheme as string) || undefined)

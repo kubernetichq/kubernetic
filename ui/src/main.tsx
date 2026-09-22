@@ -1,13 +1,25 @@
-import { StrictMode } from "react"
+import { StrictMode, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import "./index.css"
-import { App } from "./app/App"
+import { setBackend } from "./api/client"
 
 // Dark by default, as in Storybook.
 document.documentElement.classList.add("dark")
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App history="browser" />
-  </StrictMode>,
-)
+/**
+ * `vite --mode demo` runs on the in-memory fake with its persona switcher; any
+ * other mode talks to the real backend. The mode is fixed at build time, so the
+ * fake and its seed stay out of the standalone bundle.
+ */
+async function boot(): Promise<ReactNode> {
+  if (import.meta.env.MODE === "demo") {
+    const [{ fakeServer }, { App }] = await Promise.all([import("./api/fake/server"), import("./app/App")])
+    setBackend(fakeServer)
+    return <App history="browser" />
+  }
+  const [{ httpBackend }, { StandaloneApp }] = await Promise.all([import("./api/http"), import("./app/StandaloneApp")])
+  setBackend(httpBackend)
+  return <StandaloneApp />
+}
+
+boot().then((app) => createRoot(document.getElementById("root")!).render(<StrictMode>{app}</StrictMode>))
