@@ -2,11 +2,13 @@
 # lists. Users get every Profile whose subjects match their IdP groups and
 # switch between them at the top of the sidebar; the pick is remembered per
 # browser. A Profile grants nothing: Pages the user's AccessPolicies don't make
-# visible are left out, and sections left empty are hidden.
+# visible are left out, and sections left empty are hidden. Each is stamped as
+# made by the `profile` ResourceForm, so "Edit" opens that form.
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: Profile
 metadata:
   name: platform
+  annotations: { idp.kubernetic.io/form: profile }
 spec:
   displayName: Platform
   description: Running the fleet and the IDP itself.
@@ -40,12 +42,14 @@ spec:
       items:
         - page: studio
         - page: access
+        - page: profiles
         - page: self-service
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: Profile
 metadata:
   name: on-call
+  annotations: { idp.kubernetic.io/form: profile }
 spec:
   displayName: On-call
   description: Triage first; everything needed during an incident.
@@ -84,6 +88,7 @@ apiVersion: idp.kubernetic.io/v1alpha1
 kind: Profile
 metadata:
   name: payments
+  annotations: { idp.kubernetic.io/form: profile }
 spec:
   displayName: Payments
   description: The payments team's services, databases and cloud resources.
@@ -120,6 +125,7 @@ apiVersion: idp.kubernetic.io/v1alpha1
 kind: Profile
 metadata:
   name: developer
+  annotations: { idp.kubernetic.io/form: profile }
 spec:
   displayName: Developer
   description: The baseline every engineer gets.

@@ -1422,18 +1422,38 @@ spec:
         - { header: Resource, template: "{{spec.target.resource}}.{{spec.target.group ?? ''}}", format: mono }
         - { header: Columns, path: spec.columns.length, align: right }
         - { header: Actions, template: "{{spec.actions.length ?? 0}}", align: right }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: profiles
+spec:
+  title: Sidebar profiles
+  description: The sidebar each role gets. Changes apply to everyone a profile is for.
+  icon: user
+  navigation: { section: Studio, order: 97 }
+  widgets:
+    - id: intro
+      type: markdown
+      colSpan: 12
+      content: |
+        A **Profile** is a sidebar for a role: its sections, and the pages in each, in order. People get every profile whose subjects match their groups, and switch between them at the top of the sidebar.
+        A profile only arranges pages. Whether someone sees a page is still up to their **AccessPolicies**, and sections left empty are hidden.
     - id: profiles
       type: table
       title: Profiles
-      description: Sidebar layouts. Users get every Profile whose subjects match them and switch at the top of the sidebar.
       colSpan: 12
+      rowClick: details
+      create: true
+      actions: [edit, delete]
       query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: profiles }
       columns:
-        - { header: Profile, path: metadata.name, format: link, link: $detail }
-        - { header: Display name, path: spec.displayName }
-        - { header: Subject, template: "{{spec.subjects[0].kind ?? 'Everyone'}} {{spec.subjects[0].name ?? ''}}", format: mono }
+        - { header: Profile, path: spec.displayName, format: link, link: $detail }
+        - { header: Name, path: metadata.name, format: mono }
+        - { header: For, template: "{{spec.subjects[0].name ?? 'Everyone'}}", format: mono }
         - { header: Sections, path: spec.sections.length, align: right }
         - { header: Order, path: spec.order, align: right }
+        - { header: Explore, template: "{{spec.explore ?? true}}", format: status, intents: { "true": good, "false": neutral } }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: Page

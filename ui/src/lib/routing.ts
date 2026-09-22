@@ -20,5 +20,4 @@ export const paths = {
     paths.object({ ...t, cluster: obj.$cluster ?? t.cluster, namespace: obj.metadata.namespace, name: obj.metadata.name }),
   create: (form: string) => `/create/${e(form)}`,
   explore: (cluster: string) => `/explore/${e(cluster)}`,
-  studio: (page: string) => `/studio/${e(page)}`,
-}
+  studio: (page: string) => `/studio/${e(page)}`,}

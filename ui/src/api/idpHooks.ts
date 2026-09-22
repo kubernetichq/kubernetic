@@ -3,9 +3,10 @@
 
 import { useQuery } from "@tanstack/react-query"
 import { useMemo } from "react"
-import { canSeePage } from "@/lib/access"
+import { can, canSeePage } from "@/lib/access"
 import { formOf, isPrimaryOf, valuesFromObjects } from "@/lib/formValues"
 import { typeOfObject } from "@/lib/k8s"
+import { paths } from "@/lib/routing"
 import { renderDeep } from "@/lib/template"
 import { api } from "./client"
 import { useAccess, useResource, useResourceList, useWhoami } from "./hooks"
@@ -142,4 +143,16 @@ export function useThemes() {
 export function useProfiles() {
   const q = useResourceList(IDP_TYPES.profiles, { watch: false })
   return { ...q, profiles: (q.data?.items ?? []) as ClusterObject<Profile>[] }
+}
+
+/**
+ * Where the current user manages Profiles: the `profiles` Page when they can
+ * see it, else the list of the type. Undefined unless their RBAC lets them
+ * create, change or delete Profiles.
+ */
+export function useManageProfilesLink(): string | undefined {
+  const access = useAccess()
+  const target = { cluster: HUB_CLUSTER, group: IDP_GROUP, resource: "profiles", namespaced: false }
+  if (!(["create", "update", "patch", "delete"] as const).some((v) => can(access, v, target))) return undefined
+  return canSeePage(access, "profiles") ? paths.page("profiles") : paths.list(IDP_TYPES.profiles)
 }

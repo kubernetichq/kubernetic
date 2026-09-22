@@ -33,3 +33,48 @@ export const Cluster: Story = { args: { field: { name: "cluster", label: "Cluste
 export const Namespace: Story = { args: { field: { name: "namespace", label: "Namespace", type: "namespace", required: true } } }
 export const KeyValue: Story = { args: { field: { name: "annotations", label: "Annotations", type: "keyvalue", default: { owner: "sam@acme.io" } } } }
 export const Textarea: Story = { args: { field: { name: "notes", label: "Notes", type: "textarea" } } }
+export const Icon: Story = { args: { field: { name: "icon", label: "Icon", type: "icon" }, initial: "server" } }
+/** Options listed from the cluster: here, every Page on the hub. */
+export const SelectFromQuery: Story = {
+  args: {
+    field: {
+      name: "page",
+      label: "Page",
+      type: "select",
+      optionsFrom: { query: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "pages" }, value: "metadata.name", label: "spec.title" },
+    },
+    initial: "home",
+  },
+}
+/** Lists nest and reorder (arrows, or drag an item's header): a Profile's sections and their pages. */
+export const List: Story = {
+  args: {
+    field: {
+      name: "sections",
+      label: "Sections",
+      type: "list",
+      itemLabel: "section",
+      itemTitle: "title",
+      required: true,
+      fields: [
+        { name: "title", label: "Title", type: "text", required: true },
+        {
+          name: "items",
+          label: "Pages",
+          type: "list",
+          itemLabel: "page",
+          itemTitle: "page",
+          fields: [
+            { name: "page", label: "Page", type: "text", required: true },
+            { name: "title", label: "Title", type: "text" },
+          ],
+        },
+      ],
+    },
+    initial: [
+      { title: "Delivery", items: [{ page: "argocd" }, { page: "flux", title: "GitOps" }] },
+      { title: "Operations", items: [{ page: "events" }] },
+    ],
+  },
+  decorators: [(Story) => <div className="w-[36rem] [&>div]:w-full"><Story /></div>],
+}

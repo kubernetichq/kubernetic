@@ -8,7 +8,7 @@ import { useClusters } from "@/api/idpHooks"
 import type { ResourceForm } from "@/api/idp"
 import type { ClusterObject, K8sObject } from "@/api/types"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
-import { FieldControl, validateField } from "@/components/molecules/FieldControl"
+import { FieldControl, validateField, WIDE } from "@/components/molecules/FieldControl"
 import { YamlEditor } from "@/components/molecules/YamlEditor"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -154,7 +154,7 @@ export function ResourceFormRunner({
             {form.spec.fields
               .filter((f) => (f.section ?? "") === s)
               .map((f) => (
-                <div key={f.name} className={cn(f.type === "keyvalue" || f.type === "textarea" ? "sm:col-span-2" : undefined)}>
+                <div key={f.name} className={cn(WIDE.has(f.type) && "sm:col-span-2")}>
                   <FieldControl
                     field={f}
                     value={values[f.name]}

@@ -94,6 +94,8 @@ function coerce(field: FieldSpec, v: unknown): unknown {
       // aren't the user's to edit. Leaving them out is safe: applying merges maps, it never drops keys.
       return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k]) => !SYSTEM_KEY.test(k)))
     }
+    case "list":
+      return Array.isArray(v) ? structuredClone(v) : undefined
     default:
       return typeof v === "object" ? JSON.stringify(v) : String(v)
   }

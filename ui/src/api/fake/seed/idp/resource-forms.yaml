@@ -226,6 +226,86 @@ spec:
             colSpan: 12
             content: "## {{values.title}}\n\nThis page is empty. Open it in the **Studio** to add widgets."
 ---
+# A sidebar layout for a role. Sections and the Pages in each are lists: add,
+# remove and drag them into order. Saving applies to everyone the Profile's
+# subjects match, the next time their sidebar loads.
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceForm
+metadata:
+  name: profile
+spec:
+  title: Sidebar profile
+  description: A sidebar for a role, with its own sections and pages, for the groups you pick.
+  icon: user
+  category: IDP
+  target: { group: idp.kubernetic.io, resource: profiles }
+  cluster: mgmt-eu-west
+  fields:
+    - name: name
+      label: Name
+      type: text
+      required: true
+      placeholder: on-call
+      pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$"
+      patternMessage: Lowercase letters, digits and dashes; must start with a letter.
+      section: Profile
+    - { name: displayName, label: Display name, type: text, required: true, placeholder: On-call, section: Profile }
+    - { name: description, label: Description, type: text, help: Shown under the name in the profile switcher., section: Profile }
+    - { name: icon, label: Icon, type: icon, section: Profile }
+    - { name: order, label: Order, type: number, default: 50, help: Position in the switcher; the lowest is the default., section: Profile }
+    - { name: explore, label: Show the cluster explorer, type: boolean, default: true, section: Profile }
+    - name: subjects
+      label: Who gets it
+      type: list
+      itemLabel: subject
+      itemTitle: name
+      default: []
+      help: Groups and users from the identity provider. None means everyone. A profile arranges pages; it never grants access to them.
+      section: Audience
+      fields:
+        - { name: kind, label: Kind, type: select, options: [Group, User], default: Group, required: true }
+        - { name: name, label: Name, type: text, required: true, placeholder: team-payments }
+    - name: sections
+      label: Sections
+      type: list
+      itemLabel: section
+      itemTitle: title
+      required: true
+      default: []
+      help: Pages the viewer can't see are left out, and sections left empty are hidden.
+      section: Sidebar
+      fields:
+        - { name: title, label: Title, type: text, required: true, placeholder: Delivery }
+        - name: items
+          label: Pages
+          type: list
+          itemLabel: page
+          itemTitle: page
+          fields:
+            - name: page
+              label: Page
+              type: select
+              required: true
+              optionsFrom:
+                query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: pages }
+                value: metadata.name
+                label: spec.title
+            - { name: title, label: Title, type: text, placeholder: "The page's own", help: Overrides the page's title here. }
+            - { name: icon, label: Icon, type: icon }
+  resources:
+    - apiVersion: idp.kubernetic.io/v1alpha1
+      kind: Profile
+      metadata:
+        name: "{{values.name}}"
+      spec:
+        displayName: "{{values.displayName}}"
+        description: "{{values.description}}"
+        icon: "{{values.icon}}"
+        order: "{{values.order}}"
+        explore: "{{values.explore}}"
+        subjects: "{{values.subjects}}"
+        sections: "{{values.sections}}"
+---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceForm
 metadata:

@@ -584,6 +584,49 @@ spec:
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
+  name: profiles
+spec:
+  target: { group: idp.kubernetic.io, resource: profiles }
+  icon: user
+  columns:
+    - { header: Profile, path: metadata.name, format: link, link: $detail }
+    - { header: Display name, path: spec.displayName }
+    - { header: Sections, path: spec.sections.length, align: right }
+    - { header: Order, path: spec.order, align: right }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Display name, path: spec.displayName }
+    - { header: Description, path: spec.description }
+    - { header: Order, path: spec.order }
+    - { header: Cluster explorer, template: "{{spec.explore ?? true}}", format: status, intents: { "true": good, "false": neutral } }
+  tabs:
+    - id: sidebar
+      label: Sidebar
+      widgets:
+        - id: sections
+          type: detail
+          title: Sections
+          colSpan: 8
+          source: "{{object}}"
+          rows: spec.sections
+          emptyText: No sections.
+          fields:
+            - { header: Section, path: title }
+            - { header: Pages, path: items.length, align: right }
+        - id: subjects
+          type: detail
+          title: For
+          colSpan: 4
+          source: "{{object}}"
+          rows: spec.subjects
+          emptyText: Everyone.
+          fields:
+            - { header: Kind, path: kind }
+            - { header: Name, path: name, format: mono }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
   name: cronjobs
 spec:
   target: { group: batch, resource: cronjobs }

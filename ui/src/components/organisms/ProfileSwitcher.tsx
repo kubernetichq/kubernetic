@@ -1,10 +1,12 @@
-import { ChevronsUpDown } from "lucide-react"
+import { ChevronsUpDown, Pencil, Settings2 } from "lucide-react"
 import type { ReactNode } from "react"
-import { NavLink } from "react-router"
+import { Link, NavLink } from "react-router"
+import { IDP_TYPES, useManageProfilesLink } from "@/api/idpHooks"
 import { useProfileState } from "@/app/profile"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
+  DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { SidebarMenuButton, useSidebar } from "@/components/ui/sidebar"
 import { paths } from "@/lib/routing"
@@ -28,13 +30,15 @@ function Brand({ subtitle, trailing }: { subtitle: ReactNode; trailing?: ReactNo
 }
 
 /**
- * The top of the sidebar: the product and the active Profile. With more than
- * one Profile it opens a menu to switch; otherwise it links home.
+ * The top of the sidebar: the product and the active Profile. It opens a menu
+ * to switch Profiles when there is more than one, and to manage them for
+ * users allowed to; otherwise it links home.
  */
 export function ProfileSwitcher({ fallback }: { fallback: ReactNode }) {
   const { profiles, active, select } = useProfileState()
+  const manage = useManageProfilesLink()
   const { isMobile } = useSidebar()
-  if (profiles.length < 2) {
+  if (profiles.length < 2 && !manage) {
     return (
       <SidebarMenuButton size="lg" asChild>
         <NavLink to={paths.home()}>
@@ -46,12 +50,12 @@ export function ProfileSwitcher({ fallback }: { fallback: ReactNode }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <SidebarMenuButton size="lg" tooltip={`Profile: ${active?.spec.displayName}`} className="data-[state=open]:bg-sidebar-accent">
-          <Brand subtitle={active?.spec.displayName} trailing={<ChevronsUpDown className="ml-auto size-4" />} />
+        <SidebarMenuButton size="lg" tooltip={active ? `Profile: ${active.spec.displayName}` : "Profiles"} className="data-[state=open]:bg-sidebar-accent">
+          <Brand subtitle={active?.spec.displayName ?? fallback} trailing={<ChevronsUpDown className="ml-auto size-4" />} />
         </SidebarMenuButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side={isMobile ? "bottom" : "right"} align="start" sideOffset={4} className="min-w-64">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">Profiles</DropdownMenuLabel>
+      <DropdownMenuContent side={isMobile ? "bottom" : "right"} align="start" sideOffset={4} className="w-72">
+        {profiles.length > 0 && <DropdownMenuLabel className="text-xs text-muted-foreground">Profiles</DropdownMenuLabel>}
         <DropdownMenuRadioGroup value={active?.metadata.name} onValueChange={select}>
           {profiles.map((p) => (
             <DropdownMenuRadioItem key={p.metadata.name} value={p.metadata.name} className="items-start gap-2 py-1.5">
@@ -65,6 +69,23 @@ export function ProfileSwitcher({ fallback }: { fallback: ReactNode }) {
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        {manage && (
+          <>
+            {profiles.length > 0 && <DropdownMenuSeparator />}
+            {active && (
+              <DropdownMenuItem asChild>
+                <Link to={paths.object({ ...IDP_TYPES.profiles, name: active.metadata.name })}>
+                  <Pencil /> Edit “{active.spec.displayName}”
+                </Link>
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem asChild>
+              <Link to={manage}>
+                <Settings2 /> Manage profiles
+              </Link>
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

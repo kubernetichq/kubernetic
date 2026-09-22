@@ -278,10 +278,23 @@ export type Page = Typed<PageSpec>
 
 // ---------------------------------------------------------------- ResourceView
 
+/** Select options listed from the cluster: one per object `query` returns. */
+export interface OptionsFrom {
+  query: Query
+  /** Path to each option's value, e.g. `metadata.name`. */
+  value: string
+  /** Path to what the option shows, e.g. `spec.title`. Omitted: the value. */
+  label?: string
+}
+
 export interface FieldSpec {
   name: string
   label: string
-  type: "text" | "number" | "select" | "boolean" | "textarea" | "keyvalue" | "cluster" | "namespace"
+  /**
+   * `list`: a repeatable group of `fields`, reorderable, whose value is a list
+   * of objects keyed by those fields' names; lists nest. `icon`: an icon name.
+   */
+  type: "text" | "number" | "select" | "boolean" | "textarea" | "keyvalue" | "cluster" | "namespace" | "icon" | "list"
   required?: boolean
   default?: unknown
   placeholder?: string
@@ -291,6 +304,14 @@ export interface FieldSpec {
   min?: number
   max?: number
   options?: string[]
+  /** For `select`: options listed from the cluster instead of `options`. */
+  optionsFrom?: OptionsFrom
+  /** For `list`: the fields of each item. */
+  fields?: FieldSpec[]
+  /** For `list`: what one item is called, for "Add …" and empty states (e.g. `section`). */
+  itemLabel?: string
+  /** For `list`: the item field whose value titles the item's card. */
+  itemTitle?: string
   /** For `namespace`: the name of the `cluster` field it depends on. */
   clusterField?: string
   section?: string

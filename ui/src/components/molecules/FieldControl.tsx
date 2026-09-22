@@ -1,11 +1,15 @@
-import { Plus, X } from "lucide-react"
+import { ArrowDown, ArrowUp, GripVertical, Plus, X } from "lucide-react"
+import { useState } from "react"
+import { useResourceList } from "@/api/hooks"
 import type { ClusterEnvironment, FieldSpec } from "@/api/idp"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
+import { DynamicIcon, ICON_NAMES } from "@/components/atoms/DynamicIcon"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
+import { getPath } from "@/lib/path"
 import { cn } from "@/lib/utils"
 import { SelectField } from "./SelectField"
 
@@ -15,6 +19,114 @@ export interface FieldOptions {
   loading?: boolean
 }
 
+type Item = Record<string, unknown>
+
+/** A select whose options are the objects a query lists. */
+function QuerySelect({ id, field, value, onChange, disabled }: { id: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean }) {
+  const from = field.optionsFrom!
+  const list = useResourceList(from.query, { watch: false })
+  const options = (list.data?.items ?? [])
+    .map((o) => ({ value: String(getPath(o, from.value) ?? ""), label: String(getPath(o, from.label ?? from.value) ?? "") }))
+    .filter((o) => o.value)
+    .sort((a, b) => a.label.localeCompare(b.label))
+  // A value the list no longer has (deleted, or not visible to this user) stays selectable, so it isn't silently lost.
+  if (typeof value === "string" && value && !options.some((o) => o.value === value)) options.unshift({ value, label: value })
+  return (
+    <SelectField
+      id={id}
+      value={value as string | undefined}
+      disabled={disabled || list.isPending}
+      placeholder={list.isPending ? "Loading…" : "Select…"}
+      options={options.map((o) => ({ value: o.value, label: o.label === o.value ? o.value : <span className="flex items-baseline gap-2">{o.label}<span className="font-mono text-[11px] text-muted-foreground">{o.value}</span></span> }))}
+      onChange={onChange}
+    />
+  )
+}
+
+/**
+ * A repeatable group of fields. Items reorder with the arrows or by dragging
+ * their header; empty values are dropped so optional fields stay unset.
+ */
+function ListControl({ id, field, value, onChange, disabled, showErrors }: { id: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean; showErrors: boolean }) {
+  const items = Array.isArray(value) ? (value as Item[]) : []
+  const [dragFrom, setDragFrom] = useState<number>()
+  const noun = field.itemLabel ?? "item"
+  const sub = field.fields ?? []
+  const move = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= items.length) return
+    const next = [...items]
+    const [it] = next.splice(from, 1)
+    next.splice(to, 0, it)
+    onChange(next)
+  }
+  const setItem = (i: number, name: string, v: unknown) => {
+    const next = { ...items[i], [name]: v }
+    if (v === undefined || v === "") delete next[name]
+    onChange(items.map((x, j) => (j === i ? next : x)))
+  }
+  // Nested lists start empty rather than absent, so the item has the shape its object expects.
+  const blank = () => Object.fromEntries(sub.flatMap((f) => (f.default !== undefined ? [[f.name, structuredClone(f.default)]] : f.type === "list" ? [[f.name, []]] : [])))
+  return (
+    <div className="flex flex-col gap-2">
+      {items.map((item, i) => {
+        const title = field.itemTitle ? item[field.itemTitle] : undefined
+        return (
+          <div
+            key={i}
+            onDragOver={(e) => dragFrom !== undefined && e.preventDefault()}
+            onDrop={(e) => {
+              e.stopPropagation()
+              if (dragFrom !== undefined) move(dragFrom, i)
+              setDragFrom(undefined)
+            }}
+            className={cn("rounded-lg border bg-muted/20", dragFrom === i && "opacity-50")}
+          >
+            <div
+              draggable={!disabled}
+              onDragStart={(e) => {
+                e.stopPropagation()
+                e.dataTransfer.effectAllowed = "move"
+                setDragFrom(i)
+              }}
+              onDragEnd={() => setDragFrom(undefined)}
+              className="flex items-center gap-1 border-b py-1 pr-1 pl-1.5"
+            >
+              <GripVertical className="size-3.5 shrink-0 cursor-grab text-muted-foreground" aria-hidden />
+              <span className="min-w-0 flex-1 truncate text-xs font-medium">
+                {title ? String(title) : <span className="text-muted-foreground capitalize">{noun} {i + 1}</span>}
+              </span>
+              <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move ${noun} up`} disabled={disabled || i === 0} onClick={() => move(i, i - 1)}><ArrowUp /></Button>
+              <Button type="button" variant="ghost" size="icon-xs" aria-label={`Move ${noun} down`} disabled={disabled || i === items.length - 1} onClick={() => move(i, i + 1)}><ArrowDown /></Button>
+              <Button type="button" variant="ghost" size="icon-xs" aria-label={`Remove ${noun}`} disabled={disabled} onClick={() => onChange(items.filter((_, j) => j !== i))}><X /></Button>
+            </div>
+            <div className="grid gap-3 p-2.5 sm:grid-cols-2">
+              {sub.map((f) => (
+                <div key={f.name} className={cn(WIDE.has(f.type) && "sm:col-span-2")}>
+                  <FieldControl
+                    field={f}
+                    idPrefix={`${id}-${i}`}
+                    value={item[f.name]}
+                    onChange={(v) => setItem(i, f.name, v)}
+                    error={showErrors ? validateField(f, item[f.name]) : undefined}
+                    disabled={disabled}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )
+      })}
+      {!items.length && <p className="text-xs text-muted-foreground">No {noun}s yet.</p>}
+      <Button type="button" variant="outline" size="xs" className="self-start capitalize" disabled={disabled} onClick={() => onChange([...items, blank()])}>
+        <Plus /> {noun}
+      </Button>
+    </div>
+  )
+}
+
+/** Field types laid out across the full width of a form. */
+export const WIDE = new Set<FieldSpec["type"]>(["keyvalue", "textarea", "list"])
+
 /** Renders one field of a ResourceForm or action. Options for cluster/namespace are passed in. */
 export function FieldControl({
   field,
@@ -23,6 +135,7 @@ export function FieldControl({
   error,
   options,
   disabled,
+  idPrefix = "field",
 }: {
   field: FieldSpec
   value: unknown
@@ -30,8 +143,10 @@ export function FieldControl({
   error?: string
   options?: FieldOptions
   disabled?: boolean
+  /** Keeps ids unique when the same field renders more than once (list items). */
+  idPrefix?: string
 }) {
-  const id = `field-${field.name}`
+  const id = `${idPrefix}-${field.name}`
   const describedBy = error ? `${id}-error` : field.help ? `${id}-help` : undefined
   let control
   switch (field.type) {
@@ -66,7 +181,26 @@ export function FieldControl({
       )
       break
     case "select":
-      control = <SelectField id={id} value={value as string | undefined} disabled={disabled} options={(field.options ?? []).map((o) => ({ value: o, label: o }))} onChange={onChange} />
+      control = field.optionsFrom ? (
+        <QuerySelect id={id} field={field} value={value} onChange={onChange} disabled={disabled} />
+      ) : (
+        <SelectField id={id} value={value as string | undefined} disabled={disabled} options={(field.options ?? []).map((o) => ({ value: o, label: o }))} onChange={onChange} />
+      )
+      break
+    case "icon":
+      control = (
+        <SelectField
+          id={id}
+          value={value as string | undefined}
+          disabled={disabled}
+          placeholder="Default"
+          options={[...(field.required ? [] : [{ value: "", label: <span className="text-muted-foreground">Default</span> }]), ...ICON_NAMES.map((n) => ({ value: n, label: <span className="flex items-center gap-2"><DynamicIcon name={n} />{n}</span> }))]}
+          onChange={onChange}
+        />
+      )
+      break
+    case "list":
+      control = <ListControl id={id} field={field} value={value} onChange={onChange} disabled={disabled} showErrors={!!error} />
       break
     case "cluster":
       control = (
@@ -153,5 +287,15 @@ export function validateField(field: FieldSpec, value: unknown): string | undefi
     return field.patternMessage ?? `Must match ${field.pattern}.`
   }
   if (field.type === "keyvalue" && Object.keys(value as object).some((k) => !k)) return "Keys can't be empty."
+  if (field.type === "list") {
+    const items = Array.isArray(value) ? (value as Item[]) : []
+    if (field.required && !items.length) return `Add at least one ${field.itemLabel ?? "item"}.`
+    for (const [i, item] of items.entries()) {
+      for (const f of field.fields ?? []) {
+        const err = validateField(f, item?.[f.name])
+        if (err) return `${field.itemLabel ?? "Item"} ${i + 1}: ${err}`
+      }
+    }
+  }
   return undefined
 }
