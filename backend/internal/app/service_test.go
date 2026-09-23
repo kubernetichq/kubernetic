@@ -69,6 +69,10 @@ func (c *fakeCluster) Apply(_ context.Context, o domain.Object) (domain.Object, 
 }
 
 func (c *fakeCluster) Create(_ context.Context, o domain.Object) (domain.Object, error) {
+	// Admission runs first, so the policy answers even when the object exists.
+	if c.denyBuiltIns && o.Labels()["idp.kubernetic.io/built-in"] == "true" {
+		return nil, domain.Forbidden("built-in IDP objects can't be created, changed or deleted")
+	}
 	for _, existing := range c.objects[o.Kind()] {
 		if existing.Name() == o.Name() {
 			return nil, &domain.Error{Status: 409, Reason: "AlreadyExists", Message: "exists"}
@@ -339,6 +343,19 @@ func TestInstall(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestInstallMissingBuiltInFails(t *testing.T) {
+	hub := &fakeCluster{user: domain.User{Username: "dana@example.com"}, objects: map[string][]domain.Object{}, denyBuiltIns: true}
+	clusters := &fakeClusters{hub: "hub", clusters: map[string]*fakeCluster{"hub": hub}}
+	bundle := Bundle{
+		CRDs: []domain.Object{crd("Page", "pages"), crd("Cluster", "clusters")},
+		Seed: []domain.Object{seedObj("Page", "studio", "", 0, map[string]any{}, map[string]any{"idp.kubernetic.io/built-in": "true"})},
+	}
+	err := NewInstaller(clusters).Install(context.Background(), bundle, InstallOptions{}, func(InstallStep) {})
+	if domain.StatusOf(err) != 403 {
+		t.Fatalf("want the admission policy's 403, got %v", err)
 	}
 }
 

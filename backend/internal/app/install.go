@@ -118,16 +118,25 @@ func (i *Installer) Install(ctx context.Context, b Bundle, opts InstallOptions, 
 // what it did, for the report.
 func installSeed(ctx context.Context, hub ClusterAPI, types map[string]domain.TypeRef, obj domain.Object, replace bool) (string, error) {
 	setAnnotation(obj, InstalledGeneration, "1")
-	if _, err := hub.Create(ctx, obj); err == nil {
+	_, createErr := hub.Create(ctx, obj)
+	switch {
+	case createErr == nil:
 		return "created", nil
-	} else if domain.StatusOf(err) != 409 {
-		return "", err
+	case domain.StatusOf(createErr) == 409:
+	case domain.StatusOf(createErr) == 403 && obj.Labels()[builtInLabel] == "true":
+		// Admission runs before the API server finds the object exists, so the
+		// built-ins policy refuses creating one that is already there with a 403.
+	default:
+		return "", createErr
 	}
 	t, ok := types[obj.APIVersion()+"/"+obj.Kind()]
 	if !ok {
 		return "", fmt.Errorf("no CustomResourceDefinition in the bundle serves %s", obj.Kind())
 	}
 	live, err := hub.Get(ctx, domain.ObjectRef{TypeRef: t, Namespace: obj.Namespace(), Name: obj.Name()})
+	if domain.StatusOf(err) == 404 && domain.StatusOf(createErr) == 403 {
+		return "", createErr
+	}
 	if err != nil {
 		return "", err
 	}
