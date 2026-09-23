@@ -6,11 +6,11 @@ import { CreateResourceButton } from "../CreateResourceButton"
 import { ResourceTable, rowKey } from "../ResourceTable"
 import { useDetailsPanel } from "../detailsPanel"
 import { FilterChips } from "./FilterChips"
-import { useActiveFilters, useBound, usePageState } from "./pageState"
+import { useActiveFilters, useBoundQuery, usePageState } from "./pageState"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
 
 export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
-  const { value: query, missing } = useBound(widget.query)
+  const { value: query, missing } = useBoundQuery(widget.query)
   const { widgets, setWidget } = usePageState()
   const panel = useDetailsPanel()
   const filters = useActiveFilters(widget.filterBy)

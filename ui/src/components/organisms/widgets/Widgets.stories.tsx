@@ -67,7 +67,7 @@ export const Bindings: Story = {
       { id: "ns", type: "filter", control: "namespace", label: "Namespace", cluster: "{{widgets.cluster.value}}", allowAll: true, colSpan: 4 },
       { id: "svc", type: "table", title: "Services", colSpan: 8, rowClick: "select", pageSize: 6, query: { cluster: "{{widgets.cluster.value}}", namespace: "{{widgets.ns.value ?? ''}}", group: "", version: "v1", resource: "services" }, columns: [{ header: "Name", path: "metadata.name" }, { header: "Cluster", path: "$cluster", format: "cluster" }, { header: "Type", path: "spec.type" }] },
       { id: "detail", type: "detail", title: "Service", colSpan: 4, source: "{{widgets.svc.selectedRow}}", emptyText: "Select a service.", fields: [{ header: "Name", path: "metadata.name", format: "link", link: "$detail" }, { header: "Cluster IP", path: "spec.clusterIP", format: "mono" }, { header: "Selector", path: "spec.selector", format: "labels" }] },
-      { id: "pods", type: "table", title: "Pods behind it", colSpan: 12, query: { cluster: "{{widgets.svc.selectedRow.$cluster}}", namespace: "{{widgets.svc.selectedRow.metadata.namespace}}", labelSelector: "app={{widgets.svc.selectedRow.spec.selector.app}}", group: "", version: "v1", resource: "pods" }, columns: [{ header: "Pod", path: "metadata.name" }, { header: "Status", path: "$status", format: "status" }] },
+      { id: "pods", type: "table", title: "Pods behind it", colSpan: 12, query: { cluster: "{{widgets.svc.selectedRow.$cluster}}", namespace: "{{widgets.svc.selectedRow.metadata.namespace}}", labelSelector: "{{widgets.svc.selectedRow.spec.selector}}", group: "", version: "v1", resource: "pods" }, columns: [{ header: "Pod", path: "metadata.name" }, { header: "Status", path: "$status", format: "status" }] },
     ],
   },
 }

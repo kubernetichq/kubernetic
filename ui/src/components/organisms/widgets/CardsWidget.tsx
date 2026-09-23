@@ -11,12 +11,12 @@ import { matchesWhere } from "@/lib/where"
 import { CellValue, columnHref } from "../CellValue"
 import { rowKey } from "../ResourceTable"
 import { FilterChips } from "./FilterChips"
-import { useActiveFilters, useBound } from "./pageState"
+import { useActiveFilters, useBoundQuery } from "./pageState"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
 
 /** A card per object. `title`, `subtitle`, `status` and `icon` are paths into the object. */
 export function CardsWidget({ widget }: { widget: CardsWidgetSpec }) {
-  const { value: query, missing } = useBound(widget.query)
+  const { value: query, missing } = useBoundQuery(widget.query)
   const list = useResourceList(missing.length ? null : query)
   const filters = useActiveFilters(widget.filterBy)
   const items = (list.data?.items ?? []).filter((o) => matchesWhere(o, query.where) && matchesWhere(o, filters.where))

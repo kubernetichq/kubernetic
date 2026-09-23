@@ -2,14 +2,14 @@ import { useResourceList } from "@/api/hooks"
 import type { StatWidget as StatWidgetSpec } from "@/api/idp"
 import { StatCard } from "@/components/molecules/StatCard"
 import { matchesWhere } from "@/lib/where"
-import { useBound, usePageState } from "./pageState"
+import { useBound, useBoundQuery, usePageState } from "./pageState"
 
 /**
  * Counts objects. When `selectable` and it has a `where`, clicking it
  * publishes that `where` as a filter for tables listing it in `filterBy`.
  */
 export function StatWidget({ widget }: { widget: StatWidgetSpec }) {
-  const { value: query, missing } = useBound(widget.query)
+  const { value: query, missing } = useBoundQuery(widget.query)
   const { value: where } = useBound(widget.where)
   const { widgets, setWidget } = usePageState()
   const list = useResourceList(missing.length ? null : query)

@@ -10,7 +10,7 @@ import { StackedBar } from "@/components/molecules/StackedBar"
 import { getPath } from "@/lib/path"
 import { intentOf } from "@/lib/status"
 import { matchesWhere } from "@/lib/where"
-import { useBound, usePageState } from "./pageState"
+import { useBoundQuery, usePageState } from "./pageState"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
 
 /**
@@ -19,7 +19,7 @@ import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
  * `widgets.<id>.value` so tables can filter on it.
  */
 export function ChartWidget({ widget }: { widget: ChartWidgetSpec }) {
-  const { value: query, missing } = useBound(widget.query)
+  const { value: query, missing } = useBoundQuery(widget.query)
   const { widgets, setWidget } = usePageState()
   const selected = widget.selectable ? (widgets[widget.id]?.value as string | undefined) || undefined : undefined
   const onSelect = widget.selectable

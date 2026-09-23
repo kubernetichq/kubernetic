@@ -73,6 +73,7 @@ export interface Query {
   version: string
   resource: string
   namespace?: string
+  /** `app=web,tier!=cache`, or a single placeholder bound to a label map such as `spec.selector.matchLabels`. */
   labelSelector?: string
   where?: Where[]
 }

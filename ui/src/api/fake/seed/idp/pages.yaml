@@ -188,7 +188,7 @@ spec:
       query:
         cluster: "{{widgets.deployments.selectedRow.$cluster}}"
         namespace: "{{widgets.deployments.selectedRow.metadata.namespace}}"
-        labelSelector: "app={{widgets.deployments.selectedRow.spec.selector.matchLabels.app}}"
+        labelSelector: "{{widgets.deployments.selectedRow.spec.selector.matchLabels}}"
         group: ""
         version: v1
         resource: pods
@@ -463,7 +463,7 @@ spec:
       query:
         cluster: "{{widgets.deployments.selectedRow.$cluster ?? widgets.cluster.value}}"
         namespace: payments
-        labelSelector: "app={{widgets.deployments.selectedRow.spec.selector.matchLabels.app ?? ''}}"
+        labelSelector: "{{widgets.deployments.selectedRow.spec.selector.matchLabels ?? ''}}"
         group: ""
         version: v1
         resource: pods

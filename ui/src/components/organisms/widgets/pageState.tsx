@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react"
 import { useWhoami } from "@/api/hooks"
-import type { Where, Widget } from "@/api/idp"
+import type { Query, Where, Widget } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
+import { selectorToString } from "@/lib/k8s"
 import { renderStrict } from "@/lib/template"
 
 /** What a widget publishes for others to bind to: `{{ widgets.<id>.value }}`, `{{ widgets.<id>.selectedRow }}`. */
@@ -54,6 +55,19 @@ export function useBound<T>(value: T): { value: T; missing: string[] } {
   return useMemo(() => renderStrict(value, { ...context, widgets, user, now: new Date().toISOString() }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [key, widgets, context, user])
+}
+
+/**
+ * Renders a widget's query. A `labelSelector` bound to a whole map, e.g.
+ * `{{ widgets.x.selectedRow.spec.selector.matchLabels }}`, becomes `k=v,…`.
+ */
+export function useBoundQuery<Q extends Query | undefined>(query: Q): { value: Q; missing: string[] } {
+  const bound = useBound(query)
+  return useMemo(() => {
+    const ls: unknown = bound.value?.labelSelector
+    if (!ls || typeof ls !== "object") return bound
+    return { ...bound, value: { ...bound.value, labelSelector: selectorToString(ls as Record<string, string>) } }
+  }, [bound])
 }
 
 /** The filters currently published by the widgets listed in `filterBy`. */

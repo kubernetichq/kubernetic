@@ -183,8 +183,8 @@ export function matchesLabelSelector(labels: Record<string, string> | undefined,
       const neq = term.split("!=")
       if (neq.length === 2) return labels?.[neq[0].trim()] !== neq[1].trim()
       const eq = term.split("=")
-      // `key=` (an unresolved optional template) places no constraint.
-      if (eq.length === 2) return !eq[1].trim() || labels?.[eq[0].trim()] === eq[1].trim()
+      // Like the API server, `key=` matches only an empty value, not a missing label.
+      if (eq.length === 2) return labels?.[eq[0].trim()] === eq[1].trim()
       return labels?.[term] !== undefined
     })
 }
