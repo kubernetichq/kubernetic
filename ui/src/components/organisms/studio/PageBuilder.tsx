@@ -1,14 +1,16 @@
 import { arrayMove } from "@dnd-kit/sortable"
-import { Code2, Eye, PencilRuler, Save, Undo2 } from "lucide-react"
+import { Code2, Eye, PencilRuler, RotateCcw, Save, Undo2 } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Link } from "react-router"
 import { toast } from "sonner"
 import { parse, stringify } from "yaml"
-import { useCan, useResourceList, useUpdateResource } from "@/api/hooks"
+import { useCan, useDeleteResource, useResourceList, useUpdateResource } from "@/api/hooks"
 import { IDP_TYPES, useProfiles } from "@/api/idpHooks"
 import { HUB_CLUSTER, type AccessPolicy, type Page, type PageSpec, type Widget } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
+import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
 import { DynamicIcon, ICON_NAMES } from "@/components/atoms/DynamicIcon"
+import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
 import { SelectField } from "@/components/molecules/SelectField"
 import { SortableItem, SortableList } from "@/components/molecules/SortableList"
 import { YamlEditor } from "@/components/molecules/YamlEditor"
@@ -17,7 +19,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { glob } from "@/lib/access"
-import { isBuiltIn } from "@/lib/k8s"
+import { CUSTOMIZED_REASON, isBuiltIn, isCustomized } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { cn } from "@/lib/utils"
 import { PageCanvas } from "../widgets/PageCanvas"
@@ -91,6 +93,21 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
   // Saving a built-in page creates the hub's customized copy of it.
   const builtIn = isBuiltIn(base)
   const canUpdate = useCan(builtIn ? "create" : "update", { cluster: HUB_CLUSTER, group: IDP_TYPES.pages.group, resource: "pages", namespaced: false })
+  // A customized built-in resets by deleting the hub's copy. The page is then
+  // fetched again as the built-in, and the Studio opens on that (StudioPage
+  // keys this component by uid).
+  const customized = isCustomized(base)
+  const canReset = useCan("delete", { cluster: HUB_CLUSTER, group: IDP_TYPES.pages.group, resource: "pages", namespaced: false })
+  const reset = useDeleteResource()
+  const [confirmReset, setConfirmReset] = useState(false)
+  const doReset = () =>
+    reset.mutate(
+      { ...IDP_TYPES.pages, name: page.metadata.name, reset: true },
+      {
+        onSuccess: () => toast.success(`Page “${page.metadata.name}” reset to built-in`),
+        onError: (err) => toast.error("Reset failed", { description: (err as Error).message }),
+      },
+    )
   const [draft, setDraft] = useState<PageSpec>(page.spec)
   const [selected, setSelected] = useState<string>()
   const [mode, setMode] = useState<Mode>("design")
@@ -173,6 +190,7 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
         <DynamicIcon name={draft.icon} />
         <span className="truncate text-sm font-semibold">{draft.title}</span>
         <span className="font-mono text-xs text-muted-foreground">pages/{page.metadata.name}</span>
+        <BuiltInBadge obj={base} />
         {dirty && <span className="rounded-full bg-status-warning/20 px-2 text-[11px] font-medium">Unsaved</span>}
       </div>
       <ToggleGroup type="single" variant="outline" size="sm" value={mode} onValueChange={(m) => m && switchMode(m as Mode)} className="mx-auto">
@@ -187,6 +205,23 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
         <Button size="sm" variant="outline" disabled={!dirty} onClick={() => (setDraft(base.spec), setSelected(undefined))}>
           <Undo2 /> Discard
         </Button>
+        {customized && (
+          <Button size="sm" variant="outline" disabled={!canReset || reset.isPending} onClick={() => setConfirmReset(true)} title={canReset ? CUSTOMIZED_REASON : "Your access policies don't allow deleting Pages, which resetting does."}>
+            <RotateCcw /> Reset to built-in
+          </Button>
+        )}
+        <ConfirmDialog
+          open={confirmReset}
+          onOpenChange={setConfirmReset}
+          title={`Reset page ${page.metadata.name} to built-in?`}
+          description={`${CUSTOMIZED_REASON} ${dirty ? "Your saved changes and the unsaved ones here are lost." : "Your changes are lost."}`}
+          confirmLabel="Reset"
+          destructive
+          onConfirm={() => {
+            setConfirmReset(false)
+            doReset()
+          }}
+        />
         <Button size="sm" disabled={!dirty || !canUpdate || update.isPending || !!yamlError} onClick={save} title={canUpdate ? (builtIn ? "Saves a customized copy of this built-in page on the hub" : undefined) : `Your access policies don't allow ${builtIn ? "creating" : "updating"} Pages.`}>
           <Save /> {update.isPending ? "Saving…" : "Save"}
         </Button>
@@ -264,7 +299,7 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
           </Alert>
         ) : builtIn ? (
           <Alert className="py-2">
-            <AlertDescription className="text-xs">This page ships with Kubernetic IDP. Saving makes a customized copy on the hub; resetting the Page brings the built-in back.</AlertDescription>
+            <AlertDescription className="text-xs">This page ships with Kubernetic IDP. Saving makes a customized copy on the hub, which you can reset to the built-in from here at any time.</AlertDescription>
           </Alert>
         ) : undefined
       }

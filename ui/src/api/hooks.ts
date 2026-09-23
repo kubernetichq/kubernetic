@@ -196,12 +196,13 @@ export function usePatchResource() {
 export function useDeleteResource() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (ref: ObjectRef) => api.remove(ref),
-    onSuccess: (_d, ref) => {
+    /** `reset`: the object customizes a built-in, which deleting it restores. */
+    mutationFn: ({ reset: _r, ...ref }: ObjectRef & { reset?: boolean }) => api.remove(ref),
+    onSuccess: (_d, { reset, ...ref }) => {
       const key = queryKeys.object(ref)
       // Resetting a customization leaves the built-in in its place: show that
       // (and keep watching), rather than forget the object.
-      if (isCustomized(qc.getQueryData(key))) qc.invalidateQueries({ queryKey: key, exact: true })
+      if (reset || isCustomized(qc.getQueryData(key))) qc.invalidateQueries({ queryKey: key, exact: true })
       else qc.removeQueries({ queryKey: key })
     },
     onSettled: (_d, _e, ref) => invalidateType(qc, ref.group, ref.resource),

@@ -95,7 +95,7 @@ export function ResourceActions({
   }
 
   const doDelete = () =>
-    del.mutate(ref, {
+    del.mutate({ ...ref, reset: isCustomized(obj) }, {
       onSuccess: () => {
         // Reset, the object is still there: the built-in it customized.
         if (isCustomized(obj)) return toast.success(`Reset ${obj.kind.toLowerCase()} ${obj.metadata.name} to built-in`)
