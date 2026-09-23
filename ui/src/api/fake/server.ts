@@ -73,6 +73,8 @@ export interface FakeBackendConfig {
   latency: number
   /** Fail every request with this error (error states). */
   fail?: { status: number; message: string }
+  /** API groups whose CRDs no cluster serves, as if the tool were never installed (e.g. `argoproj.io`). */
+  uninstalled?: string[]
 }
 
 const config: FakeBackendConfig = { latency: 180 }
@@ -80,6 +82,7 @@ const config: FakeBackendConfig = { latency: 180 }
 export function configureFakeBackend(c: Partial<FakeBackendConfig>) {
   config.latency = c.latency ?? 180
   config.fail = c.fail
+  config.uninstalled = c.uninstalled
 }
 
 let currentUser: User = PERSONAS[0]
@@ -164,8 +167,9 @@ function store(cluster: string): Store {
   return s
 }
 
-function typesFor(cluster: string): ResourceType[] {
-  const crds = [...(getDb().stores.get(cluster)?.values() ?? [])].filter((o) => o.kind === "CustomResourceDefinition")
+/** The types `cluster` serves. `stored` includes the `uninstalled` ones, which the seed still holds. */
+function typesFor(cluster: string, stored = false): ResourceType[] {
+  const crds = [...(getDb().stores.get(cluster)?.values() ?? [])].filter((o) => o.kind === "CustomResourceDefinition" && (stored || !config.uninstalled?.includes(o.spec.group)))
   return [
     ...BUILTIN_TYPES,
     ...crds.map<ResourceType>((c) => {
@@ -191,20 +195,20 @@ function typeOf(cluster: string, group: string, resource: string): ResourceType 
   return t
 }
 
-function typeOfKind(cluster: string, apiVersion: string, kind: string): ResourceType {
+function typeOfKind(cluster: string, apiVersion: string, kind: string, stored = false): ResourceType {
   const { group } = parseApiVersion(apiVersion)
-  const t = typesFor(cluster).find((x) => x.group === group && x.kind === kind)
+  const t = typesFor(cluster, stored).find((x) => x.group === group && x.kind === kind)
   if (!t) throw new ApiError(404, "NotFound", `no matches for kind "${kind}" in version "${apiVersion}" in cluster ${cluster}`)
   return t
 }
 
 function put(cluster: string, obj: K8sObject) {
-  const t = typeOfKind(cluster, obj.apiVersion, obj.kind)
+  const t = typeOfKind(cluster, obj.apiVersion, obj.kind, true)
   getDb().stores.get(cluster)!.set(keyOf(t.group, t.resource, t.namespaced ? obj.metadata.namespace : undefined, obj.metadata.name), obj)
 }
 
 function drop(cluster: string, obj: K8sObject) {
-  const t = typeOfKind(cluster, obj.apiVersion, obj.kind)
+  const t = typeOfKind(cluster, obj.apiVersion, obj.kind, true)
   getDb().stores.get(cluster)!.delete(keyOf(t.group, t.resource, t.namespaced ? obj.metadata.namespace : undefined, obj.metadata.name))
 }
 

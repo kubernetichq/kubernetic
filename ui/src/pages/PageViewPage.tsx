@@ -1,18 +1,21 @@
-import { FileCode, LayoutTemplate } from "lucide-react"
+import { FileCode, LayoutTemplate, PackageX } from "lucide-react"
 import { Link, useNavigate, useParams } from "react-router"
 import { useAccess } from "@/api/hooks"
-import { IDP_TYPES, usePage } from "@/api/idpHooks"
+import type { Page } from "@/api/idp"
+import { IDP_TYPES, usePage, useServedTypes } from "@/api/idpHooks"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { SplitButton } from "@/components/molecules/SplitButton"
 import { PageCanvas } from "@/components/organisms/widgets/PageCanvas"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { DropdownMenuItem, DropdownMenuShortcut } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { canSeePage } from "@/lib/access"
+import { typeName, unmetRequirements } from "@/lib/requires"
 import { paths } from "@/lib/routing"
 import { useKeyShortcut } from "@/lib/useKeyShortcut"
 
@@ -88,7 +91,26 @@ export function PageViewPage() {
           </>
         }
       />
+      <MissingTypes page={page.data} />
       <PageCanvas key={name} widgets={spec.widgets ?? []} />
     </div>
+  )
+}
+
+/** Why the page isn't in the sidebar: reached by URL, it's about a tool no cluster runs. */
+function MissingTypes({ page }: { page: Page }) {
+  const served = useServedTypes(!!page.spec.requires?.length)
+  const missing = unmetRequirements(page.spec.requires, served)
+  if (!served.settled || !missing.length) return null
+  return (
+    <Alert>
+      <PackageX />
+      <AlertTitle>Not installed on any cluster</AlertTitle>
+      <AlertDescription>
+        <p>
+          This page needs {missing.map((t, i) => <span key={typeName(t)}>{i > 0 && ", "}<code className="font-mono">{typeName(t)}</code></span>)}, which no cluster serves, so it is hidden from the sidebar and search.
+        </p>
+      </AlertDescription>
+    </Alert>
   )
 }

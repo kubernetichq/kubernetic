@@ -40,6 +40,39 @@ ordered list of Pages. Each Page shows with its own title and icon.
 - `explore: false` hides the cluster explorer section for roles that don't
   browse whole clusters.
 
+## Pages for tools that aren't installed
+
+A Page about a tool (Argo CD, Kyverno, cert-manager, …) is noise on a fleet
+that doesn't run it. A Page can list the types it is about in `requires`,
+usually one CRD of the tool:
+
+```yaml
+spec:
+  title: Argo CD
+  requires:
+    - { group: argoproj.io, resource: applications }
+```
+
+- **Installed means served somewhere.** A type counts when discovery on the
+  hub or on any `Cluster` serves it. A cluster whose discovery fails serves
+  nothing, so an unreachable cluster can't keep a tool's Page showing.
+- **It hides; it doesn't gate.** A Page whose `requires` no cluster serves
+  is left out of the sidebar and ⌘K, like a Page no Profile lists. It stays
+  reachable by URL, where it says which types are missing, and the Studio
+  lists and edits it as usual. It grants and denies nothing.
+- **Pages with `requires` appear once served.** Until discovery answers,
+  they're left out rather than shown and then removed.
+- **Widgets take the same `requires`.** A Page that isn't about the tool
+  (Home, a team's page) can drop its Argo CD stat without dropping the Page.
+  The Studio canvas still shows such widgets so they can be edited.
+- **Explicit, not inferred.** The Page's widget queries could imply it, but
+  a Page mixing types would be hidden or shown by accident. `requires` says
+  it, and the Studio shows it.
+
+Discovery runs as the user, as every request does, and is cached per cluster
+for five minutes: installing a CRD shows its Page within that time or on
+reload.
+
 ## Options considered
 
 | Option | How membership is decided | Verdict |

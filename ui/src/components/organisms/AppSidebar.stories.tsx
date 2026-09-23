@@ -22,4 +22,6 @@ export const AsOnCall: Story = { parameters: { persona: "jordan", profile: "on-c
 export const DeveloperProfile: Story = { parameters: { persona: "sam", profile: "developer" } }
 /** No profile is for QA, so Morgan falls back to the default (Developer), trimmed to the pages QA's AccessPolicy shows. */
 export const DefaultProfile: Story = { parameters: { persona: "morgan" } }
+/** No cluster runs Argo CD or Kyverno: their Pages `require` those types, so they drop out of the sidebar and ⌘K. */
+export const WithoutArgoCDAndKyverno: Story = { parameters: { persona: "alex", profile: "platform", fakeBackend: { uninstalled: ["argoproj.io", "kyverno.io"] } } }
 export const Loading: Story = { parameters: { fakeBackend: { latency: Infinity } } }

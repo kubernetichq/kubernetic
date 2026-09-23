@@ -1,11 +1,12 @@
 // Hooks for the IDP's own custom resources. They are plain Kubernetes lists
 // on the hub cluster — the same hooks any other resource uses.
 
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { can, canSeePage } from "@/lib/access"
 import { formOf, isPrimaryOf, valuesFromObjects } from "@/lib/formValues"
 import { typeOfObject } from "@/lib/k8s"
+import { typeName, unmetRequirements, type ServedTypes } from "@/lib/requires"
 import { paths } from "@/lib/routing"
 import { renderDeep } from "@/lib/template"
 import { api } from "./client"
@@ -37,16 +38,46 @@ export function usePages() {
   return { ...q, pages: (q.data?.items ?? []) as ClusterObject<Page>[] }
 }
 
-/** Pages the current user's AccessPolicies make visible, by title. */
+/**
+ * The types served anywhere in the fleet: discovery of the hub and of every
+ * `Cluster`, from the same cache `useDiscovery` fills. A cluster whose
+ * discovery fails serves nothing, so an unreachable cluster can't keep a
+ * tool's screens showing. Pass `enabled: false` to skip the fan-out.
+ */
+export function useServedTypes(enabled = true): ServedTypes {
+  const { clusters, isPending: loadingClusters } = useClusters()
+  const names = useMemo(() => [...new Set([HUB_CLUSTER, ...clusters.map((c) => c.metadata.name)])], [clusters])
+  const discoveries = useQueries({
+    queries: names.map((cluster) => ({
+      queryKey: queryKeys.discovery(cluster),
+      queryFn: () => api.discovery(cluster),
+      staleTime: DISCOVERY_STALE_MS,
+      enabled,
+    })),
+  })
+  // The results are a new array every render: recompute only when an answer changes.
+  const version = discoveries.map((d) => d.dataUpdatedAt).join()
+  const settled = !loadingClusters && discoveries.every((d) => d.isFetched || d.isError)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const served = useMemo(() => new Set(discoveries.flatMap((d) => d.data?.map(typeName) ?? [])), [version])
+  return useMemo(() => ({ names: served, settled }), [served, settled])
+}
+
+/**
+ * Pages the current user's AccessPolicies make visible, by title, leaving
+ * out those whose `requires` no cluster serves: a Page for a tool shows once
+ * a cluster answers with its types.
+ */
 export function useVisiblePages() {
   const access = useAccess()
   const q = usePages()
+  const served = useServedTypes(q.pages.some((p) => p.spec.requires?.length))
   const pages = useMemo(
     () =>
       q.pages
-        .filter((p) => canSeePage(access, p.metadata.name))
+        .filter((p) => canSeePage(access, p.metadata.name) && !unmetRequirements(p.spec.requires, served).length)
         .sort((a, b) => a.spec.title.localeCompare(b.spec.title)),
-    [q.pages, access],
+    [q.pages, access, served],
   )
   return { ...q, pages, loadingAccess: !access }
 }

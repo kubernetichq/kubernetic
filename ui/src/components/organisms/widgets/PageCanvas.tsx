@@ -2,9 +2,11 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, us
 import { rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { ArrowDown, ArrowUp, Copy, GripVertical, Trash2 } from "lucide-react"
-import type { CSSProperties } from "react"
+import { useMemo, type CSSProperties } from "react"
 import type { Widget } from "@/api/idp"
+import { useServedTypes } from "@/api/idpHooks"
 import { Button } from "@/components/ui/button"
+import { unmetRequirements } from "@/lib/requires"
 import { cn } from "@/lib/utils"
 import { DetailsPanelProvider } from "../detailsPanel"
 import { PageStateProvider } from "./pageState"
@@ -105,8 +107,11 @@ function EditableWidget({ widget: w, index: i, count, editing }: { widget: Widge
  * they stay live, so the builder always shows real data. `context` adds values
  * templates can read, e.g. `object` on a ResourceView's detail tab.
  */
-export function PageCanvas({ widgets, editing, context }: { widgets: Widget[]; editing?: CanvasEditing; context?: Record<string, unknown> }) {
+export function PageCanvas({ widgets: all, editing, context }: { widgets: Widget[]; editing?: CanvasEditing; context?: Record<string, unknown> }) {
   const sensors = useSensors(useSensor(CanvasPointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
+  // Widgets for a tool no cluster runs are left out, except while editing, where they must stay reachable.
+  const served = useServedTypes(!editing && all.some((w) => w.requires?.length))
+  const widgets = useMemo(() => (editing ? all : all.filter((w) => !unmetRequirements(w.requires, served).length)), [all, editing, served])
   const ids = widgets.map((w) => w.id)
   return (
     <PageStateProvider widgets={widgets} context={context}>

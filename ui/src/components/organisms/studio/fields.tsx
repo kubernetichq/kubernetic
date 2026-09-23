@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react"
+import type { TypeRequirement } from "@/api/idp"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
+import { parseTypeName, typeName } from "@/lib/requires"
 import { cn } from "@/lib/utils"
 
 // Compact controls for the inspector panel.
@@ -39,6 +41,22 @@ export function ListField({ label, value, onChange, mono, hint }: { label: strin
         className={cn("h-7 text-xs", mono && "font-mono")}
       />
     </Field>
+  )
+}
+
+/** `requires`: resource types, written as kubectl names (`applications.argoproj.io`). */
+export function RequiresField({ value, onChange, hint }: { value: TypeRequirement[] | undefined; onChange: (v: TypeRequirement[] | undefined) => void; hint: ReactNode }) {
+  return (
+    <ListField
+      label="Requires"
+      value={value?.map(typeName)}
+      onChange={(names) => {
+        const types = names.flatMap((n) => parseTypeName(n) ?? [])
+        onChange(types.length ? types : undefined)
+      }}
+      mono
+      hint={hint}
+    />
   )
 }
 

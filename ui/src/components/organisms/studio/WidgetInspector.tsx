@@ -6,7 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ColumnsEditor } from "./ColumnsEditor"
-import { AreaField, Field, ListField, Section, SwitchField, TextField } from "./fields"
+import { AreaField, Field, ListField, RequiresField, Section, SwitchField, TextField } from "./fields"
 import { QueryEditor, WhereEditor } from "./QueryEditor"
 
 const WIDTHS = [3, 4, 6, 8, 12]
@@ -130,6 +130,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
             ))}
           </ToggleGroup>
         </Field>
+        <RequiresField value={widget.requires} onChange={(requires) => set({ requires })} hint="Left out of the page until a cluster serves each of these types." />
       </Section>
 
       {hasQuery && (

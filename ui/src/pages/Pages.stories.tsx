@@ -29,6 +29,10 @@ export const PageViewMonitoringAsPayments: Story = { render: () => <PageViewPage
 export const PageViewCrossplane: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/crossplane" } }
 /** As a payments engineer: only the team's own buckets (one fails on a KMS key it can't use), and the platform's APIs to build more. */
 export const PageViewCrossplaneAsPayments: Story = { render: () => <PageViewPage />, parameters: { persona: "sam", routePath: "/p/:page", route: "/p/crossplane" } }
+/** A fleet without Argo CD: Home leaves out its Argo CD stat, whose `requires` no cluster serves. */
+export const PageViewWithoutArgoCD: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/home", fakeBackend: { uninstalled: ["argoproj.io"] } } }
+/** The Argo CD page opened by URL on a fleet without Argo CD: it says why it's missing from the sidebar. */
+export const PageViewNotInstalled: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/argocd", fakeBackend: { uninstalled: ["argoproj.io"] } } }
 export const PageViewLoading: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/home", fakeBackend: { latency: Infinity } } }
 export const PageViewMissing: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/does-not-exist" } }
 export const ResourceList: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource", route: "/r/*/apps/v1/deployments" } }

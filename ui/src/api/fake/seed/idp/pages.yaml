@@ -39,6 +39,7 @@ spec:
       title: Argo CD apps healthy
       colSpan: 3
       icon: git-branch
+      requires: [{ group: argoproj.io, resource: applications }]
       showTotal: true
       query: { cluster: mgmt-eu-west, group: argoproj.io, version: v1alpha1, resource: applications, namespace: argocd }
       where: [{ path: status.health.status, op: eq, value: Healthy }]
@@ -286,6 +287,8 @@ spec:
   title: Argo CD
   description: Applications delivered by Argo CD from the GitOps repository.
   icon: git-branch
+  requires:
+    - { group: argoproj.io, resource: applications }
   widgets:
     - id: total
       type: stat
@@ -435,6 +438,7 @@ spec:
       title: Argo CD apps out of sync
       colSpan: 4
       icon: git-compare
+      requires: [{ group: argoproj.io, resource: applications }]
       intentWhenNonZero: warning
       query: { cluster: mgmt-eu-west, namespace: argocd, labelSelector: app.kubernetes.io/part-of=payments, group: argoproj.io, version: v1alpha1, resource: applications }
       where: [{ path: status.sync.status, op: neq, value: Synced }]
@@ -483,6 +487,7 @@ spec:
       type: table
       title: Argo CD applications
       colSpan: 12
+      requires: [{ group: argoproj.io, resource: applications }]
       actions: [sync, edit]
       query: { cluster: mgmt-eu-west, namespace: argocd, labelSelector: app.kubernetes.io/part-of=payments, group: argoproj.io, version: v1alpha1, resource: applications }
       columns:
@@ -623,6 +628,8 @@ spec:
   title: Certificates
   description: TLS certificates cert-manager issues across the fleet, the issuers that sign them, and the requests, ACME orders and challenges behind each one.
   icon: shield-check
+  requires:
+    - { group: cert-manager.io, resource: certificates }
   widgets:
     - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: ready
@@ -798,6 +805,8 @@ spec:
   title: External Secrets
   description: Secrets the External Secrets Operator syncs into the fleet from Google Secret Manager, AWS Secrets Manager and Vault, the stores it reads them through, and what it pushes back.
   icon: key-square
+  requires:
+    - { group: external-secrets.io, resource: externalsecrets }
   widgets:
     - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: synced
@@ -982,6 +991,8 @@ spec:
   title: Kyverno
   description: The policies Kyverno enforces across the fleet, what its background scans find in what's already running, and the requests it turned away.
   icon: shield-check
+  requires:
+    - { group: kyverno.io, resource: clusterpolicies }
   widgets:
     - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: compliant
@@ -1174,6 +1185,8 @@ spec:
   title: Crossplane
   description: The cloud infrastructure the platform's own APIs compose with Crossplane, from the fleet's clusters to each team's buckets, and the providers and compositions behind them.
   icon: blocks
+  requires:
+    - { group: pkg.crossplane.io, resource: providers }
   widgets:
     # Crossplane runs on the hub; the filter is for when another cluster runs it too.
     - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: mgmt-eu-west, colSpan: 3 }
@@ -1484,6 +1497,8 @@ spec:
   title: Flux
   description: The platform layer Flux reconciles on every cluster from the fleet repository, and every Flux object behind it.
   icon: workflow
+  requires:
+    - { group: kustomize.toolkit.fluxcd.io, resource: kustomizations }
   widgets:
     - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: ks-ready
@@ -1690,6 +1705,8 @@ spec:
   title: Postgres
   description: Every Postgres cluster CloudNativePG runs across the fleet, with its instances, roles, databases, backups and poolers.
   icon: database
+  requires:
+    - { group: postgresql.cnpg.io, resource: clusters }
   widgets:
     - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: healthy
@@ -1904,6 +1921,8 @@ spec:
   title: Monitoring
   description: Prometheus, Alertmanager and Grafana on every cluster, run by their operators. What each Prometheus scrapes, the alert rules it loads, where Alertmanager sends alerts, and the dashboards and Grafana alert rules teams keep next to their workloads.
   icon: activity
+  requires:
+    - { group: monitoring.coreos.com, resource: prometheuses }
   widgets:
     - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: not-scraped

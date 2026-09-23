@@ -80,6 +80,16 @@ export interface Query {
 
 // ---------------------------------------------------------------- Page
 
+/**
+ * A resource type something depends on, usually one CRD of the tool it is
+ * about (`applications` in `argoproj.io` for Argo CD). `group` is empty for
+ * the core API.
+ */
+export interface TypeRequirement {
+  group: string
+  resource: string
+}
+
 export type WidgetType =
   | "stat"
   | "table"
@@ -98,6 +108,8 @@ interface WidgetBase {
   description?: string
   /** Width on a 12-column grid. */
   colSpan: number
+  /** Shown only while at least one cluster serves each of these types. */
+  requires?: TypeRequirement[]
 }
 
 export interface MeterThreshold {
@@ -280,6 +292,12 @@ export interface PageSpec {
   title: string
   description?: string
   icon?: string
+  /**
+   * Types the Page is about. Until at least one cluster serves each of them
+   * (the tool isn't installed anywhere), the Page is left out of the sidebar
+   * and search; it stays reachable by URL.
+   */
+  requires?: TypeRequirement[]
   widgets: Widget[]
 }
 

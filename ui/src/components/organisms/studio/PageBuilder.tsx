@@ -23,7 +23,7 @@ import { CUSTOMIZED_REASON, isBuiltIn, isCustomized } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { cn } from "@/lib/utils"
 import { PageCanvas } from "../widgets/PageCanvas"
-import { AreaField, Section, TextField } from "./fields"
+import { AreaField, RequiresField, Section, TextField } from "./fields"
 import { WidgetInspector } from "./WidgetInspector"
 import { uniqueId, WIDGET_TEMPLATES } from "./widgetTemplates"
 
@@ -43,6 +43,11 @@ function PageSettings({ spec, onChange, name }: { spec: PageSpec; onChange: (s: 
         <TextField label="Title" value={spec.title} onChange={(title) => onChange({ ...spec, title })} />
         <AreaField label="Description" value={spec.description} onChange={(description) => onChange({ ...spec, description: description || undefined })} rows={2} />
         <SelectField label="Icon" value={spec.icon ?? ""} options={ICON_NAMES.map((n) => ({ value: n, label: <span className="flex items-center gap-2"><DynamicIcon name={n} />{n}</span> }))} onChange={(icon) => onChange({ ...spec, icon })} />
+        <RequiresField
+          value={spec.requires}
+          onChange={(requires) => onChange({ ...spec, requires })}
+          hint="Hidden from the sidebar and search until a cluster serves each of these types, e.g. applications.argoproj.io."
+        />
       </Section>
       <Section title="In profiles">
         {inProfiles.length ? (
