@@ -446,6 +446,12 @@ export interface AccessPolicySpec {
 
 export type AccessPolicy = Typed<AccessPolicySpec>
 
+/**
+ * Who gets a Profile: a user or group from the IdP token, or everyone an
+ * AccessPolicy is for, so a role's members are listed once, on its policy.
+ */
+export type ProfileSubject = Subject | { kind: "AccessPolicy"; name: string }
+
 // ---------------------------------------------------------------- Profile
 
 export interface ProfileItem {
@@ -470,7 +476,7 @@ export interface ProfileSpec {
   description?: string
   icon?: string
   /** Who gets this Profile. Omitted or empty: everyone. */
-  subjects?: Subject[]
+  subjects?: ProfileSubject[]
   /**
    * Also the fallback for users no Profile is for, on top of its own
    * subjects. At most one Profile should set it; if several do, the first by

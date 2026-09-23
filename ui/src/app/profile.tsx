@@ -44,9 +44,11 @@ export function useProfileState() {
  */
 export function ProfileProvider({ user, name, children }: { user: User; name?: string; children: ReactNode }) {
   const q = useProfiles()
-  const unconfigured = !!useAccess()?.unconfigured
+  const access = useAccess()
+  const unconfigured = !!access?.unconfigured
+  const policies = access?.policies
   const [picked, setPicked] = useState<string | null>(() => name ?? stored(user.username))
-  const profiles = useMemo(() => profilesFor(user, q.profiles, { all: unconfigured }), [user, q.profiles, unconfigured])
+  const profiles = useMemo(() => profilesFor(user, q.profiles, { all: unconfigured, policies }), [user, q.profiles, unconfigured, policies])
   const active = profiles.find((p) => p.metadata.name === picked) ?? profiles[0]
 
   const state = useMemo<ProfileState>(

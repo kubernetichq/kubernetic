@@ -1,9 +1,11 @@
 # Profiles lay out the sidebar for a role: its sections and the Pages each
-# lists. Users get every Profile whose subjects match their IdP groups and
-# switch between them at the top of the sidebar; the pick is remembered per
+# lists. Users get every Profile whose subjects match them and switch between
+# them at the top of the sidebar; the pick is remembered per
 # browser. A Profile grants nothing: Pages the user's AccessPolicies don't make
 # visible are left out, and sections left empty are hidden. Anyone no Profile
-# is for falls back to the one marked `default`. Each is stamped as
+# is for falls back to the one marked `default`. Each seed Profile follows the
+# AccessPolicy of its role, so whoever that policy is for (including the admin
+# `install` adds to platform-admins) gets it. Each is stamped as
 # made by the `profile` ResourceForm, so "Edit" opens that form.
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: Profile
@@ -16,7 +18,7 @@ spec:
   icon: server
   order: 10
   subjects:
-    - kind: Group
+    - kind: AccessPolicy
       name: platform-admins
   sections:
     - title: Overview
@@ -57,7 +59,7 @@ spec:
   icon: siren
   order: 20
   subjects:
-    - kind: Group
+    - kind: AccessPolicy
       name: sre-oncall
   sections:
     - title: Triage
@@ -95,7 +97,7 @@ spec:
   icon: credit-card
   order: 30
   subjects:
-    - kind: Group
+    - kind: AccessPolicy
       name: team-payments
   # The team works inside its namespaces; browsing whole clusters isn't useful to it.
   explore: false
@@ -130,7 +132,7 @@ spec:
   # Also what anyone no profile is for falls back to.
   default: true
   subjects:
-    - kind: Group
+    - kind: AccessPolicy
       name: developers
   sections:
     - title: Start

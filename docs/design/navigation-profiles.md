@@ -16,8 +16,16 @@ A `Profile` CR on the hub is a complete sidebar: ordered sections, each an
 ordered list of Pages. Each Page shows with its own title and icon.
 
 - **Who gets a Profile is decided by `subjects`**: groups and users, taken from
-  the user's IdP token. These are the same claims and the same matching rules
-  AccessPolicy uses. Omitting `subjects` gives the Profile to everyone.
+  the user's IdP token, or `kind: AccessPolicy`: everyone that policy is for.
+  Groups and users use the same claims and matching rules AccessPolicy does.
+  Omitting `subjects` gives the Profile to everyone.
+- **A role's members are listed once, on its AccessPolicy.** Each seed Profile
+  follows its role's policy (Platform follows `platform-admins`), so adding
+  someone to a policy also gives them its sidebar. That is what makes
+  onboarding work: `install` adds the installer as a User subject of
+  `platform-admins`, and they get the Platform Profile with it. They would
+  otherwise land on the Developer fallback: no IdP group names them, and a
+  built-in Profile has no object on the hub for `install` to add them to.
 - **A user with several Profiles switches between them** in a menu at the top
   of the sidebar. The pick is stored in the browser (`localStorage`, one key
   per user). A pick that no longer applies falls back to the first Profile by

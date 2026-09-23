@@ -259,10 +259,10 @@ spec:
       itemLabel: subject
       itemTitle: name
       default: []
-      help: Groups and users from the identity provider. None means everyone. A profile arranges pages; it never grants access to them.
+      help: Groups and users from the identity provider, or everyone an access policy is for. None means everyone. A profile arranges pages; it never grants access to them.
       section: Audience
       fields:
-        - { name: kind, label: Kind, type: select, options: [Group, User], default: Group, required: true }
+        - { name: kind, label: Kind, type: select, options: [AccessPolicy, Group, User], default: AccessPolicy, required: true }
         - { name: name, label: Name, type: text, required: true, placeholder: team-payments }
     - name: sections
       label: Sections

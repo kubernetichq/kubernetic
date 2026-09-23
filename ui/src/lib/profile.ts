@@ -1,7 +1,7 @@
 // Profiles lay out the sidebar. They decide arrangement only: which Pages a
 // user sees is still up to their AccessPolicies.
 
-import type { Page, Profile, ProfileSpec } from "@/api/idp"
+import type { Page, Profile, ProfileSpec, ProfileSubject } from "@/api/idp"
 import type { User } from "@/api/types"
 import { subjectsMatch } from "./access"
 
@@ -19,7 +19,8 @@ export function validateProfile(spec: Partial<ProfileSpec> | undefined): string[
     if (!Array.isArray(spec.subjects)) errs.push("spec.subjects: Invalid value: must be a list")
     else
       spec.subjects.forEach((s, i) => {
-        if (s?.kind !== "Group" && s?.kind !== "User") errs.push(`spec.subjects[${i}].kind: Unsupported value: ${JSON.stringify(s?.kind)}: supported values: "Group", "User"`)
+        if (s?.kind !== "Group" && s?.kind !== "User" && s?.kind !== "AccessPolicy")
+          errs.push(`spec.subjects[${i}].kind: Unsupported value: ${JSON.stringify(s?.kind)}: supported values: "AccessPolicy", "Group", "User"`)
         if (!isText(s?.name)) errs.push(`spec.subjects[${i}].name: Required value`)
       })
   }
@@ -38,13 +39,20 @@ export function validateProfile(spec: Partial<ProfileSpec> | undefined): string[
 
 const byOrder = (a: Profile, b: Profile) => (a.spec.order ?? Infinity) - (b.spec.order ?? Infinity) || a.spec.displayName.localeCompare(b.spec.displayName)
 
+/** Whether a Profile's subjects include `user`, directly, by group, or through one of `policies` (the AccessPolicies they are a subject of). */
+export function profileSubjectsMatch(subjects: ProfileSubject[], user: User, policies: string[] = []): boolean {
+  return subjects.some((s) => (s.kind === "AccessPolicy" ? policies.includes(s.name) : subjectsMatch([s], user)))
+}
+
 /**
- * The valid Profiles `user` is a subject of, in switcher order. A user no
- * Profile is for falls back to the default one (the first by `order`, if
- * several claim it), whoever its own subjects are. With `all` (while the hub
- * has no AccessPolicies, so nobody is set up yet), every valid Profile.
+ * The valid Profiles `user` is a subject of, in switcher order. `policies`
+ * names the AccessPolicies they are a subject of, for Profiles that follow
+ * one. A user no Profile is for falls back to the default one (the first by
+ * `order`, if several claim it), whoever its own subjects are. With `all`
+ * (while the hub has no AccessPolicies, so nobody is set up yet), every valid
+ * Profile.
  */
-export function profilesFor<P extends Profile>(user: User | undefined, profiles: P[], opts: { all?: boolean } = {}): P[] {
+export function profilesFor<P extends Profile>(user: User | undefined, profiles: P[], opts: { all?: boolean; policies?: string[] } = {}): P[] {
   if (!user) return []
   const valid = profiles.filter((p) => {
     const errs = validateProfile(p.spec)
@@ -52,7 +60,7 @@ export function profilesFor<P extends Profile>(user: User | undefined, profiles:
     return !errs.length
   })
   if (opts.all) return valid.sort(byOrder)
-  const mine = valid.filter((p) => !p.spec.subjects?.length || subjectsMatch(p.spec.subjects, user)).sort(byOrder)
+  const mine = valid.filter((p) => !p.spec.subjects?.length || profileSubjectsMatch(p.spec.subjects, user, opts.policies)).sort(byOrder)
   if (mine.length) return mine
   const defaults = valid.filter((p) => p.spec.default).sort(byOrder)
   if (defaults.length > 1) console.warn(`[profile] several default Profiles (${defaults.map((p) => p.metadata.name).join(", ")}); using "${defaults[0].metadata.name}"`)

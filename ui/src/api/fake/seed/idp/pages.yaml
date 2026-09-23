@@ -1437,7 +1437,7 @@ spec:
       type: markdown
       colSpan: 12
       content: |
-        A **Profile** is a sidebar for a role: its sections, and the pages in each, in order. People get every profile whose subjects match their groups, and switch between them at the top of the sidebar. People no profile is for fall back to the **default** one.
+        A **Profile** is a sidebar for a role: its sections, and the pages in each, in order. People get every profile whose subjects match them (by user, group, or an **AccessPolicy** they are on), and switch between them at the top of the sidebar. People no profile is for fall back to the **default** one.
         A profile only arranges pages. Whether someone sees a page is still up to their **AccessPolicies**, and sections left empty are hidden.
     - id: profiles
       type: table
