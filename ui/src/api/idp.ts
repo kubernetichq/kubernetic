@@ -505,6 +505,12 @@ export interface ClusterStatus {
   podCount?: number
   lastHeartbeat?: string
   message?: string
+  /**
+   * The types it serves outside Kubernetes' core groups, as kubectl names
+   * (`applications.argoproj.io`); what Pages and widgets `require`. Kept from
+   * the last answer while it is unreachable.
+   */
+  resourceTypes?: string[]
 }
 
 export type Cluster = Typed<ClusterSpec, ClusterStatus>

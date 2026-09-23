@@ -14,8 +14,9 @@ UI and seed. `make build` builds `bin/kubernetic-idp`; `make` lists the rest
   needs the `oidc` mode of the access model below; it does not exist yet.
 - `serve` runs the IDP's controllers. So far one: cluster status, which
   probes each `Cluster` every `controllers.clusterStatus.interval` and writes
-  `phase` (Ready, Degraded, Unreachable), version, node and pod counts and
-  `lastHeartbeat`, as the fake's seed does. In kubeconfig mode it writes as you.
+  `phase` (Ready, Degraded, Unreachable), version, node and pod counts,
+  `lastHeartbeat` and `resourceTypes` (non-core types served, which Pages and
+  widgets `require`), as the fake does. In kubeconfig mode it writes as you.
   Rendering AccessPolicies into RBAC is not built yet.
 - **Built-ins need no install.** Every seed Page, ResourceView, ResourceForm,
   Profile and Theme is embedded in the binary and served on the hub under

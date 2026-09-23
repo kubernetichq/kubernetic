@@ -1280,6 +1280,13 @@ function tagged<T extends K8sObject>(cluster: string, obj: T): ClusterObject<T> 
   if (a) for (const k of Object.keys(a)) if (k.startsWith(INTERNAL)) delete a[k]
   const t = cluster === HUB_CLUSTER && parseApiVersion(obj.apiVersion).group === IDP_GROUP ? typeOfKind(cluster, obj.apiVersion, obj.kind) : undefined
   if (t && builtInOf(cluster, t, obj.metadata.name)) out.$builtIn = isOriginal(cluster, t, obj.metadata.name) ? "original" : "customized"
+  // What the cluster status controller records: the types each cluster serves beyond Kubernetes' core groups.
+  if (t?.resource === "clusters" && out.status && getDb().stores.has(obj.metadata.name)) {
+    out.status.resourceTypes = typesFor(obj.metadata.name)
+      .filter((x) => x.group.includes("."))
+      .map((x) => `${x.resource}.${x.group}`)
+      .sort()
+  }
   return out
 }
 

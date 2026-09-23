@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -13,17 +14,28 @@ type ClusterProbe struct {
 	NotReadyNodes *int
 	// Pods is nil when the caller may not list pods.
 	Pods *int
+	// ResourceTypes are the types it serves outside Kubernetes' core groups
+	// (those without a dot: core, apps, batch, …), as kubectl names
+	// (`applications.argoproj.io`), sorted. Nil when discovery failed.
+	ResourceTypes []string
+}
+
+// IsCoreGroup is whether every cluster serves the API group: Kubernetes' own
+// groups without a dot (core, apps, batch, autoscaling, policy).
+func IsCoreGroup(group string) bool {
+	return !strings.Contains(group, ".")
 }
 
 // ClusterStatus is the status of a `Cluster` after a probe, given the one it
 // had. Ready answers and has every node Ready; Degraded answers with some
 // node NotReady; Unreachable doesn't answer, and keeps what was last known,
 // its heartbeat included: the heartbeat is the last time it answered. Keys set
-// to nil are removed by a merge patch.
+// to nil are removed by a merge patch. `resourceTypes` is what the UI shows or
+// hides a tool's screens by; a cluster whose discovery fails keeps the last.
 func ClusterStatus(previous map[string]any, probe ClusterProbe, probeErr error, now time.Time) map[string]any {
 	if probeErr != nil {
 		st := map[string]any{"phase": "Unreachable", "message": probeErr.Error()}
-		for _, k := range []string{"kubernetesVersion", "nodeCount", "podCount", "lastHeartbeat"} {
+		for _, k := range []string{"kubernetesVersion", "nodeCount", "podCount", "lastHeartbeat", "resourceTypes"} {
 			if v, ok := previous[k]; ok {
 				st[k] = v
 			}
@@ -45,6 +57,9 @@ func ClusterStatus(previous map[string]any, probe ClusterProbe, probeErr error, 
 	}
 	if probe.Pods != nil {
 		st["podCount"] = *probe.Pods
+	}
+	if probe.ResourceTypes != nil {
+		st["resourceTypes"] = probe.ResourceTypes
 	}
 	return st
 }

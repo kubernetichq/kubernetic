@@ -1,8 +1,9 @@
 // Pages and widgets can depend on resource types, so the screens for a tool
-// only show where the tool is installed. A type counts as installed when at
-// least one cluster of the fleet serves it.
+// only show where the tool is installed. A type counts as installed when a
+// `Cluster`'s status lists it: the cluster status controller records what
+// each cluster serves.
 
-import type { TypeRequirement } from "@/api/idp"
+import type { Cluster, TypeRequirement } from "@/api/idp"
 
 /** kubectl's name for a type: `applications.argoproj.io`, `pods` for the core group. */
 export const typeName = (t: TypeRequirement) => (t.group ? `${t.resource}.${t.group}` : t.resource)
@@ -13,14 +14,29 @@ export function parseTypeName(name: string): TypeRequirement | undefined {
   return resource ? { resource, group: group.join(".") } : undefined
 }
 
-/** The types the fleet serves, as `typeName`s. */
+/** Kubernetes' own groups without a dot (core, apps, batch, …): every cluster serves them, so no status lists them. */
+const isCoreGroup = (group: string) => !group.includes(".")
+
+/** The types the fleet serves. */
 export interface ServedTypes {
-  names: Set<string>
-  /** Every cluster has answered or failed. Until then, a type missing so far may still turn up. */
+  /** The Clusters have loaded (or failed to). */
   settled: boolean
+  /**
+   * Some Cluster reports its types. Unknown (no controller has run yet, or
+   * the user can't read Clusters) hides nothing: showing is the safe side.
+   */
+  known: boolean
+  names: Set<string>
 }
 
-/** The types in `requires` that no cluster serves (so far). */
+/** What the Clusters' statuses say the fleet serves. */
+export function servedTypes(clusters: Cluster[], settled: boolean): ServedTypes {
+  const reported = clusters.flatMap((c) => (Array.isArray(c.status?.resourceTypes) ? [c.status.resourceTypes] : []))
+  return { settled, known: reported.length > 0, names: new Set(reported.flat()) }
+}
+
+/** The types in `requires` that no cluster serves. None while that is unknown. */
 export function unmetRequirements(requires: TypeRequirement[] | undefined, served: ServedTypes): TypeRequirement[] {
-  return (requires ?? []).filter((t) => !served.names.has(typeName(t)))
+  if (!served.known) return []
+  return (requires ?? []).filter((t) => !isCoreGroup(t.group) && !served.names.has(typeName(t)))
 }

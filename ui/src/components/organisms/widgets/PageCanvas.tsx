@@ -110,8 +110,12 @@ function EditableWidget({ widget: w, index: i, count, editing }: { widget: Widge
 export function PageCanvas({ widgets: all, editing, context }: { widgets: Widget[]; editing?: CanvasEditing; context?: Record<string, unknown> }) {
   const sensors = useSensors(useSensor(CanvasPointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
   // Widgets for a tool no cluster runs are left out, except while editing, where they must stay reachable.
-  const served = useServedTypes(!editing && all.some((w) => w.requires?.length))
-  const widgets = useMemo(() => (editing ? all : all.filter((w) => !unmetRequirements(w.requires, served).length)), [all, editing, served])
+  // Until the Clusters say, they wait rather than show and go.
+  const served = useServedTypes()
+  const widgets = useMemo(
+    () => (editing ? all : all.filter((w) => !w.requires?.length || (served.settled && !unmetRequirements(w.requires, served).length))),
+    [all, editing, served],
+  )
   const ids = widgets.map((w) => w.id)
   return (
     <PageStateProvider widgets={widgets} context={context}>

@@ -10,7 +10,8 @@ import (
 func TestClusterStatus(t *testing.T) {
 	now := time.Date(2026, 9, 23, 10, 0, 0, 0, time.UTC)
 	n := func(i int) *int { return &i }
-	previous := map[string]any{"phase": "Ready", "kubernetesVersion": "v1.33.1", "nodeCount": 3, "lastHeartbeat": "2026-09-23T09:59:30Z"}
+	argo := []string{"applications.argoproj.io"}
+	previous := map[string]any{"phase": "Ready", "kubernetesVersion": "v1.33.1", "nodeCount": 3, "lastHeartbeat": "2026-09-23T09:59:30Z", "resourceTypes": argo}
 
 	tests := []struct {
 		name  string
@@ -20,9 +21,16 @@ func TestClusterStatus(t *testing.T) {
 	}{
 		{
 			"answers, every node Ready",
-			ClusterProbe{Version: "v1.33.2", Nodes: n(3), NotReadyNodes: n(0), Pods: n(87)},
+			ClusterProbe{Version: "v1.33.2", Nodes: n(3), NotReadyNodes: n(0), Pods: n(87), ResourceTypes: []string{}},
 			nil,
-			map[string]any{"phase": "Ready", "kubernetesVersion": "v1.33.2", "nodeCount": 3, "podCount": 87, "lastHeartbeat": "2026-09-23T10:00:00Z", "message": nil},
+			map[string]any{"phase": "Ready", "kubernetesVersion": "v1.33.2", "nodeCount": 3, "podCount": 87, "lastHeartbeat": "2026-09-23T10:00:00Z", "message": nil, "resourceTypes": []string{}},
+		},
+		{
+			// Left out of the patch, the last known types stay.
+			"answers, discovery fails",
+			ClusterProbe{Version: "v1.33.2"},
+			nil,
+			map[string]any{"phase": "Ready", "kubernetesVersion": "v1.33.2", "lastHeartbeat": "2026-09-23T10:00:00Z", "message": nil},
 		},
 		{
 			"answers, a node NotReady",
@@ -40,7 +48,7 @@ func TestClusterStatus(t *testing.T) {
 			"doesn't answer: keeps what was last known",
 			ClusterProbe{},
 			errors.New("dial tcp: i/o timeout"),
-			map[string]any{"phase": "Unreachable", "message": "dial tcp: i/o timeout", "kubernetesVersion": "v1.33.1", "nodeCount": 3, "lastHeartbeat": "2026-09-23T09:59:30Z"},
+			map[string]any{"phase": "Unreachable", "message": "dial tcp: i/o timeout", "kubernetesVersion": "v1.33.1", "nodeCount": 3, "lastHeartbeat": "2026-09-23T09:59:30Z", "resourceTypes": argo},
 		},
 	}
 	for _, tt := range tests {

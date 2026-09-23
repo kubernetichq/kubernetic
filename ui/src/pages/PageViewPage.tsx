@@ -99,7 +99,7 @@ export function PageViewPage() {
 
 /** Why the page isn't in the sidebar: reached by URL, it's about a tool no cluster runs. */
 function MissingTypes({ page }: { page: Page }) {
-  const served = useServedTypes(!!page.spec.requires?.length)
+  const served = useServedTypes()
   const missing = unmetRequirements(page.spec.requires, served)
   if (!served.settled || !missing.length) return null
   return (

@@ -1,12 +1,12 @@
 // Hooks for the IDP's own custom resources. They are plain Kubernetes lists
 // on the hub cluster — the same hooks any other resource uses.
 
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { can, canSeePage } from "@/lib/access"
 import { formOf, isPrimaryOf, valuesFromObjects } from "@/lib/formValues"
 import { typeOfObject } from "@/lib/k8s"
-import { typeName, unmetRequirements, type ServedTypes } from "@/lib/requires"
+import { servedTypes, unmetRequirements, type ServedTypes } from "@/lib/requires"
 import { paths } from "@/lib/routing"
 import { renderDeep } from "@/lib/template"
 import { api } from "./client"
@@ -39,39 +39,23 @@ export function usePages() {
 }
 
 /**
- * The types served anywhere in the fleet: discovery of the hub and of every
- * `Cluster`, from the same cache `useDiscovery` fills. A cluster whose
- * discovery fails serves nothing, so an unreachable cluster can't keep a
- * tool's screens showing. Pass `enabled: false` to skip the fan-out.
+ * The types the fleet serves, as the `Cluster`s' statuses record them: one
+ * watched list of the hub, which the sidebar lists anyway.
  */
-export function useServedTypes(enabled = true): ServedTypes {
-  const { clusters, isPending: loadingClusters } = useClusters()
-  const names = useMemo(() => [...new Set([HUB_CLUSTER, ...clusters.map((c) => c.metadata.name)])], [clusters])
-  const discoveries = useQueries({
-    queries: names.map((cluster) => ({
-      queryKey: queryKeys.discovery(cluster),
-      queryFn: () => api.discovery(cluster),
-      staleTime: DISCOVERY_STALE_MS,
-      enabled,
-    })),
-  })
-  // The results are a new array every render: recompute only when an answer changes.
-  const version = discoveries.map((d) => d.dataUpdatedAt).join()
-  const settled = !loadingClusters && discoveries.every((d) => d.isFetched || d.isError)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const served = useMemo(() => new Set(discoveries.flatMap((d) => d.data?.map(typeName) ?? [])), [version])
-  return useMemo(() => ({ names: served, settled }), [served, settled])
+export function useServedTypes(): ServedTypes {
+  const { clusters, isPending, isError } = useClusters()
+  return useMemo(() => servedTypes(clusters, !isPending || isError), [clusters, isPending, isError])
 }
 
 /**
  * Pages the current user's AccessPolicies make visible, by title, leaving
- * out those whose `requires` no cluster serves: a Page for a tool shows once
- * a cluster answers with its types.
+ * out those whose `requires` no cluster serves. Pending until the Clusters
+ * say what is served, so a Page never shows and then goes.
  */
 export function useVisiblePages() {
   const access = useAccess()
   const q = usePages()
-  const served = useServedTypes(q.pages.some((p) => p.spec.requires?.length))
+  const served = useServedTypes()
   const pages = useMemo(
     () =>
       q.pages
@@ -79,7 +63,7 @@ export function useVisiblePages() {
         .sort((a, b) => a.spec.title.localeCompare(b.spec.title)),
     [q.pages, access, served],
   )
-  return { ...q, pages, loadingAccess: !access }
+  return { ...q, isPending: q.isPending || !served.settled, pages, loadingAccess: !access }
 }
 
 export function usePage(name: string | undefined) {

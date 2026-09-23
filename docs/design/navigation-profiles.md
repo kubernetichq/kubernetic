@@ -53,25 +53,31 @@ spec:
     - { group: argoproj.io, resource: applications }
 ```
 
-- **Installed means served somewhere.** A type counts when discovery on the
-  hub or on any `Cluster` serves it. A cluster whose discovery fails serves
-  nothing, so an unreachable cluster can't keep a tool's Page showing.
+- **Installed means a `Cluster` says it serves it.** The cluster status
+  controller records in each `Cluster`'s `status.resourceTypes` the types it
+  serves outside Kubernetes' core groups (those without a dot), as kubectl
+  names. An unreachable cluster keeps what it last served. Core types are
+  always served.
+- **Known at startup.** The UI reads the one watched list of `Cluster`s the
+  sidebar lists anyway, rather than asking every cluster's discovery from the
+  browser. The sidebar waits for it with the Pages and Profiles, so nothing
+  shows and then goes; a CRD installed later shows on the next probe,
+  pushed by the watch.
+- **Unknown hides nothing.** When no `Cluster` reports types (the controller
+  hasn't run, or the user can't read `Cluster`s), every Page shows.
 - **It hides; it doesn't gate.** A Page whose `requires` no cluster serves
   is left out of the sidebar and ⌘K, like a Page no Profile lists. It stays
   reachable by URL, where it says which types are missing, and the Studio
   lists and edits it as usual. It grants and denies nothing.
-- **Pages with `requires` appear once served.** Until discovery answers,
-  they're left out rather than shown and then removed.
 - **Widgets take the same `requires`.** A Page that isn't about the tool
   (Home, a team's page) can drop its Argo CD stat without dropping the Page.
   The Studio canvas still shows such widgets so they can be edited.
 - **Explicit, not inferred.** The Page's widget queries could imply it, but
   a Page mixing types would be hidden or shown by accident. `requires` says
   it, and the Studio shows it.
-
-Discovery runs as the user, as every request does, and is cached per cluster
-for five minutes: installing a CRD shows its Page within that time or on
-reload.
+- **Not on Profiles or Pages.** Their built-ins are served from the binary
+  and have no object on the hub to hold a status, and whether a tool runs is
+  a fact about a cluster, not about a sidebar.
 
 ## Options considered
 

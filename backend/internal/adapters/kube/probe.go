@@ -3,12 +3,16 @@ package kube
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/version"
+	"k8s.io/client-go/discovery"
 
 	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
 )
@@ -46,7 +50,33 @@ func (c *Cluster) Probe(ctx context.Context) (domain.ClusterProbe, error) {
 	} else if !apierrors.IsForbidden(err) {
 		return domain.ClusterProbe{}, c.toDomain(err)
 	}
+	p.ResourceTypes = c.resourceTypes()
 	return p, nil
+}
+
+// resourceTypes lists what the cluster serves outside Kubernetes' core
+// groups, freshly, so a CRD installed since shows. Nil when discovery fails;
+// an aggregated API that is down leaves out its own group only.
+func (c *Cluster) resourceTypes() []string {
+	c.discovery.Invalidate()
+	lists, err := c.discovery.ServerPreferredResources()
+	if err != nil && !discovery.IsGroupDiscoveryFailedError(err) {
+		return nil
+	}
+	out := []string{}
+	for _, l := range lists {
+		gv, err := schema.ParseGroupVersion(l.GroupVersion)
+		if err != nil || domain.IsCoreGroup(gv.Group) {
+			continue
+		}
+		for _, r := range l.APIResources {
+			if !strings.Contains(r.Name, "/") {
+				out = append(out, r.Name+"."+gv.Group)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 func nodeReady(n corev1.Node) bool {
