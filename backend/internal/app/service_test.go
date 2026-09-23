@@ -71,7 +71,7 @@ func (c *fakeCluster) Apply(_ context.Context, o domain.Object) (domain.Object, 
 func (c *fakeCluster) Create(_ context.Context, o domain.Object) (domain.Object, error) {
 	// Admission runs first, so the policy answers even when the object exists.
 	if c.denyBuiltIns && o.Labels()["idp.kubernetic.io/built-in"] == "true" {
-		return nil, domain.Forbidden("built-in IDP objects can't be created, changed or deleted")
+		return nil, domain.Forbidden("ValidatingAdmissionPolicy 'kubernetic-idp-built-ins' denied request: built-in IDP objects can't be created, changed or deleted")
 	}
 	for _, existing := range c.objects[o.Kind()] {
 		if existing.Name() == o.Name() {
@@ -101,7 +101,7 @@ func (c *fakeCluster) Get(_ context.Context, ref domain.ObjectRef) (domain.Objec
 
 func (c *fakeCluster) Update(_ context.Context, o domain.Object) (domain.Object, error) {
 	if c.denyBuiltIns && o.Labels()["idp.kubernetic.io/built-in"] == "true" {
-		return nil, domain.Forbidden("built-in IDP objects can't be created, changed or deleted")
+		return nil, domain.Invalid("ValidatingAdmissionPolicy 'kubernetic-idp-built-ins' denied request: built-in IDP objects can't be created, changed or deleted")
 	}
 	c.updated = append(c.updated, o)
 	// Like the API server: store it, and bump the generation only when the spec changes.

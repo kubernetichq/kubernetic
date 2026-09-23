@@ -29,6 +29,8 @@ spec:
   validations:
     - expression: "!variables.builtIn && !variables.wasBuiltIn"
       message: built-in IDP objects can't be created, changed or deleted
+      # Without it the API server answers 422 Invalid; this is a permission matter.
+      reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

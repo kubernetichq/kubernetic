@@ -123,9 +123,9 @@ func installSeed(ctx context.Context, hub ClusterAPI, types map[string]domain.Ty
 	case createErr == nil:
 		return "created", nil
 	case domain.StatusOf(createErr) == 409:
-	case domain.StatusOf(createErr) == 403 && obj.Labels()[builtInLabel] == "true":
+	case refusedBuiltIn(createErr, obj):
 		// Admission runs before the API server finds the object exists, so the
-		// built-ins policy refuses creating one that is already there with a 403.
+		// built-ins policy refuses creating one that is already there.
 	default:
 		return "", createErr
 	}
@@ -134,7 +134,7 @@ func installSeed(ctx context.Context, hub ClusterAPI, types map[string]domain.Ty
 		return "", fmt.Errorf("no CustomResourceDefinition in the bundle serves %s", obj.Kind())
 	}
 	live, err := hub.Get(ctx, domain.ObjectRef{TypeRef: t, Namespace: obj.Namespace(), Name: obj.Name()})
-	if domain.StatusOf(err) == 404 && domain.StatusOf(createErr) == 403 {
+	if domain.StatusOf(err) == 404 && domain.StatusOf(createErr) != 409 {
 		return "", createErr
 	}
 	if err != nil {
@@ -184,7 +184,7 @@ func installSeed(ctx context.Context, hub ClusterAPI, types map[string]domain.Ty
 	meta["annotations"] = annotations
 
 	if _, err := hub.Update(ctx, next); err != nil {
-		if domain.StatusOf(err) == 403 && live.Labels()[builtInLabel] == "true" {
+		if refusedBuiltIn(err, live) {
 			return "built-in, can't be updated once the admission policy is in place", nil
 		}
 		return "", err
@@ -193,6 +193,18 @@ func installSeed(ctx context.Context, hub ClusterAPI, types map[string]domain.Ty
 		return "replaced, edits discarded", nil
 	}
 	return "updated", nil
+}
+
+// builtInsPolicy is the ValidatingAdmissionPolicy in manifests/admission.
+const builtInsPolicy = "kubernetic-idp-built-ins"
+
+// refusedBuiltIn tells whether the built-ins policy denied a write to o: 403,
+// or 422 from a policy applied before it set its reason.
+func refusedBuiltIn(err error, o domain.Object) bool {
+	status := domain.StatusOf(err)
+	return (status == 403 || status == 422) &&
+		o.Labels()[builtInLabel] == "true" &&
+		strings.Contains(err.Error(), builtInsPolicy)
 }
 
 // typesOf maps each apiVersion/kind the CRDs serve to its resource.
