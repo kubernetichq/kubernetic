@@ -1,8 +1,9 @@
-// Package manifests embeds what `kubernetic-idp install` puts on the hub.
+// Package manifests embeds the IDP's CRDs and its seed: the built-ins it
+// serves itself, and the AccessPolicies `kubernetic-idp install` creates.
 //
-// crds/ and admission/ live here. seed/ is copied from ui/src/api/fake/seed/idp
-// at build time (make seed), so the seed the UI's fake backend runs on and the
-// one an install creates are the same files.
+// crds/ lives here. seed/ is copied from ui/src/api/fake/seed/idp at build
+// time (make seed), so the seed the UI's fake backend runs on and the one the
+// IDP serves and installs are the same files.
 package manifests
 
 import (
@@ -21,28 +22,34 @@ import (
 	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
 )
 
-//go:embed crds/*.yaml admission/*.yaml all:seed
+//go:embed crds/*.yaml all:seed
 var files embed.FS
 
 // SeedHub is the hub's name in the seed, which the fake backend's fleet uses.
-// An install renames it to the configured hub.
+// Load renames it to the configured hub.
 const SeedHub = "mgmt-eu-west"
 
-// Load reads the bundle, naming the hub hub in the seed.
+// Load reads the bundle, naming the hub hub in the seed. AccessPolicies are
+// the seed an install creates; everything else in it is built in.
 func Load(hub string) (app.Bundle, error) {
 	var b app.Bundle
 	var err error
 	if b.CRDs, err = load("crds", ""); err != nil {
 		return b, err
 	}
-	if b.Admission, err = load("admission", ""); err != nil {
+	seed, err := load("seed", hub)
+	if err != nil {
 		return b, err
 	}
-	if b.Seed, err = load("seed", hub); err != nil {
-		return b, err
-	}
-	if len(b.Seed) == 0 {
+	if len(seed) == 0 {
 		return b, errors.New("the seed is empty: this binary was built without it (run make seed before go build)")
+	}
+	for _, o := range seed {
+		if o.Kind() == "AccessPolicy" {
+			b.Seed = append(b.Seed, o)
+		} else {
+			b.BuiltIns = append(b.BuiltIns, o)
+		}
 	}
 	return b, nil
 }

@@ -76,7 +76,13 @@ RBAC controller for `AccessPolicy`, license enforcement), limited to
   based on `SelfSubjectAccessReview`/`SelfSubjectRulesReview` calls made as the
   user, so the IDP and `kubectl` always agree.
 - **The IDP's own CRs are read as the user too.** Editing in Studio is plain
-  RBAC on `idp.kubernetic.io`.
+  RBAC on `idp.kubernetic.io`. The built-ins the IDP ships with are served
+  from the binary only where the hub answers 404 (nothing there, or the type
+  isn't installed); a 403 stands. See [Built-ins](built-ins.md).
+- **No AccessPolicies means nothing hidden, not nothing granted.** Until the
+  hub has any AccessPolicy (before an install), the UI hides no page, action
+  or Profile, and RBAC answers every request as it always does. Once one
+  exists, users no policy names see nothing, as before.
 - **No shared informer cache.** Filtering one cache per user would make the hub
   the authority again. Each user gets their own list/watch calls on each
   cluster, so fan-out load grows with the number of active users. Size the

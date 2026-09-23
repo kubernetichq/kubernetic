@@ -74,6 +74,7 @@ func (s *Service) watchOne(ctx context.Context, c ClusterAPI, cluster string, q 
 	one := q.ListQuery
 	one.Cluster = cluster
 	rv := q.ResourceVersions[cluster]
+	builtIn := s.isBuiltInType(one.TypeRef)
 	for {
 		started := time.Now()
 		err := c.Watch(ctx, one, q.Name, rv, func(e domain.WatchEvent) {
@@ -87,8 +88,15 @@ func (s *Service) watchOne(ctx context.Context, c ClusterAPI, cluster string, q 
 			if e.ResourceVersion != "" {
 				rv = e.ResourceVersion
 			}
+			if builtIn {
+				e = s.builtInEvent(one.Resource, e)
+			}
 			emit(e)
 		})
+		if builtIn && domain.StatusOf(err) == 404 {
+			// The hub doesn't serve the type: what was listed are the originals.
+			return s.awaitServed(ctx, c, one)
+		}
 		if err != nil || ctx.Err() != nil {
 			return err
 		}

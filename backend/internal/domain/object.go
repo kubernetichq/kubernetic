@@ -8,6 +8,20 @@ import "strings"
 // ClusterField tags every object the API returns with the cluster it lives in.
 const ClusterField = "$cluster"
 
+// BuiltInField tags the IDP objects that ship with the IDP (see app.BuiltIns):
+// BuiltInOriginal when the IDP serves its own copy, BuiltInCustomized when an
+// object on the hub replaces it.
+const BuiltInField = "$builtIn"
+
+const (
+	BuiltInOriginal   = "original"
+	BuiltInCustomized = "customized"
+)
+
+// IsClientField tells the fields the API adds to the objects it returns
+// (`$cluster`, `$builtIn`) from the object's own.
+func IsClientField(key string) bool { return strings.HasPrefix(key, "$") }
+
 // Object is a Kubernetes object as JSON: apiVersion, kind, metadata, and the rest.
 type Object map[string]any
 

@@ -2,7 +2,7 @@
 // or installs what it needs on the hub cluster.
 //
 //	kubernetic-idp [serve]    serve on server.address
-//	kubernetic-idp install    install the CRDs, admission policy and seed resources
+//	kubernetic-idp install    install the CRDs and starting AccessPolicies on the hub
 //
 // Configuration comes from application.yaml, or the file $CONFIG_FILE names.
 package main
@@ -34,7 +34,7 @@ const usage = `Usage: kubernetic-idp [command] [flags]
 
 Commands:
   serve     Serve the IDP: the API, its docs at /docs, and the UI (default)
-  install   Install the IDP's CRDs, admission policy and seed resources on the hub
+  install   Install the IDP's CRDs and starting AccessPolicies on the hub
   version   Print the version
 
 Configuration is read from application.yaml, or the file $CONFIG_FILE names.
@@ -90,7 +90,15 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	svc := app.NewService(clusters, cfg.FanOut.Timeout)
+	bundle, err := manifests.Load(cfg.Hub.Name)
+	if err != nil {
+		return err
+	}
+	builtIns, err := app.NewBuiltIns(bundle.CRDs, bundle.BuiltIns)
+	if err != nil {
+		return err
+	}
+	svc := app.NewService(clusters, cfg.FanOut.Timeout, builtIns)
 	handler := httpadapter.NewHandler(svc, httpadapter.Options{
 		Version:   version,
 		UI:        web.UI(),
@@ -120,15 +128,17 @@ func serve(ctx context.Context, args []string) error {
 func install(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("install", flag.ContinueOnError)
 	admin := fs.String("admin", "", "user to make a subject of the platform-admins AccessPolicy (default: you, as the hub knows you)")
-	replace := fs.Bool("replace", false, "also overwrite seed resources edited since install, discarding the edits")
+	replace := fs.Bool("replace", false, "also overwrite seed resources edited since install, and remove edited copies of built-ins an older install created, discarding the edits")
 	yes := fs.Bool("yes", false, "don't ask for confirmation")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), "Usage: kubernetic-idp install [flags]\n\n"+
-			"Applies the IDP's CRDs and admission policy on the hub, and creates each seed\n"+
-			"resource (Pages, ResourceViews, forms, AccessPolicies, Profiles, Themes) and the\n"+
-			"hub's own Cluster. Ones that exist are updated to this version's seed unless\n"+
-			"someone has edited them since; --replace overwrites those too. Built-in ones\n"+
-			"can't change once the admission policy is in place. Safe to run again.\n\n")
+			"Applies the IDP's CRDs on the hub, so it can hold your own Pages, views, forms,\n"+
+			"Profiles and Themes and your customizations of the built-in ones, and creates\n"+
+			"the starting AccessPolicies and the hub's own Cluster. Ones that exist are\n"+
+			"updated to this version's seed unless someone has edited them since; --replace\n"+
+			"overwrites those too. The built-ins themselves are served by the IDP and not\n"+
+			"installed: copies an older install created are removed unless edited, and\n"+
+			"its admission policy goes. Safe to run again.\n\n")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {

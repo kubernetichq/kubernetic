@@ -37,7 +37,7 @@ ui: ui-deps ## Build the standalone UI and copy it where the backend embeds it
 	cp -R ui/dist/. $(UI_DIST)/
 
 .PHONY: seed
-seed: ## Copy the seed resources the fake backend runs on, for install to create
+seed: ## Copy the seed the fake backend runs on: built-ins to serve, AccessPolicies to install
 	find $(SEED_DST) -mindepth 1 ! -name .gitkeep -delete
 	cp $(SEED_SRC)/*.yaml $(SEED_DST)/
 
@@ -61,19 +61,19 @@ run: build ## Build, then serve on http://127.0.0.1:8080 with ~/.kube/config
 	CONFIG_FILE=$(CONFIG) $(BIN) serve
 
 .PHONY: install-hub
-install-hub: seed backend ## Install the CRDs, admission policy and seed on the hub
+install-hub: seed backend ## Install the CRDs and starting AccessPolicies on the hub
 	CONFIG_FILE=$(CONFIG) $(BIN) install
 
 ##@ Development
 
 .PHONY: dev
-dev: ## Backend from source, plus the UI with hot reload on :5173
+dev: seed ## Backend from source, plus the UI with hot reload on :5173
 	@trap 'kill 0' INT TERM EXIT; \
 	(cd backend && CONFIG_FILE=application.yaml go run ./cmd/kubernetic-idp serve) & \
 	pnpm -C ui dev
 
 .PHONY: dev-backend
-dev-backend: ## Backend from source only (API on :8080)
+dev-backend: seed ## Backend from source only (API on :8080)
 	cd backend && CONFIG_FILE=application.yaml go run ./cmd/kubernetic-idp serve
 
 .PHONY: demo

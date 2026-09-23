@@ -8,6 +8,7 @@ import { useFormOf, useResourceView } from "@/api/idpHooks"
 import { HUB_CLUSTER, IDP_GROUP, type DetailTab, type Page, type ResourceForm, type ResourceView } from "@/api/idp"
 import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
+import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
 import { LabelChips } from "@/components/atoms/LabelChips"
@@ -20,7 +21,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { BUILT_IN_REASON, displayStatus, isBuiltIn, parseApiVersion } from "@/lib/k8s"
+import { displayStatus, isBuiltIn, parseApiVersion } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { CellValue } from "./CellValue"
 import { ClusterResources } from "./ClusterResources"
@@ -37,8 +38,9 @@ import { usePodSets, type PodSets } from "./usePodSets"
 import { PageCanvas } from "./widgets/PageCanvas"
 
 function YamlTab({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: ClusterObject; namespaced: boolean }) {
+  // Saving a built-in creates the hub's customized copy of it.
   const builtIn = isBuiltIn(obj)
-  const canUpdate = useCan("update", { cluster: objRef.cluster, group: objRef.group, resource: objRef.resource, namespace: objRef.namespace, namespaced }) && !builtIn
+  const canUpdate = useCan(builtIn ? "create" : "update", { cluster: objRef.cluster, group: objRef.group, resource: objRef.resource, namespace: objRef.namespace, namespaced })
   const update = useUpdateResource()
   const original = useMemo(() => objectYaml(obj), [obj])
   const [draft, setDraft] = useState(original)
@@ -80,10 +82,15 @@ function YamlTab({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: ClusterO
             <Button size="sm" variant="outline" disabled={!dirty} onClick={() => (setDraft(original), setDirty(false), update.reset())}>
               <Undo2 /> Discard
             </Button>
-            <span className="text-xs text-muted-foreground">{dirty ? "Unsaved changes — the live object is no longer followed." : "Following the live object."}</span>
+            <span className="text-xs text-muted-foreground">
+              {dirty ? "Unsaved changes — the live object is no longer followed." : "Following the live object."}
+              {builtIn && " Built in: saving makes a customized copy on the hub."}
+            </span>
           </>
         ) : (
-          <span className="text-xs text-muted-foreground">{builtIn ? `Read-only. ${BUILT_IN_REASON}` : "Read-only: your access policies don't allow updating this object."}</span>
+          <span className="text-xs text-muted-foreground">
+            {builtIn ? "Read-only: customizing a built-in saves a copy on the hub, which your access policies don't allow." : "Read-only: your access policies don't allow updating this object."}
+          </span>
         )}
       </div>
       {parseError && (
@@ -261,10 +268,11 @@ export function ResourceDetail({
             <ClusterBadge name={obj.$cluster} environment={envs[obj.$cluster]} />
             {obj.metadata.namespace && <span className="font-mono">ns/{obj.metadata.namespace}</span>}
             <StatusBadge value={displayStatus(obj)} />
+            <BuiltInBadge obj={obj} />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          {isIdp && obj.kind === "Page" && !isBuiltIn(obj) && (
+          {isIdp && obj.kind === "Page" && (
             <Button size="sm" asChild>
               <Link to={paths.studio(obj.metadata.name)}>
                 <LayoutTemplate /> Open in Studio

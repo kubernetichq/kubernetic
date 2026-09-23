@@ -1,8 +1,11 @@
 package manifests
 
 import (
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/dkapanidis/kubernetic-idp/backend/internal/app"
 )
 
 func TestLoad(t *testing.T) {
@@ -13,11 +16,8 @@ func TestLoad(t *testing.T) {
 	if len(b.CRDs) != 7 {
 		t.Errorf("want 7 CRDs, got %d", len(b.CRDs))
 	}
-	if len(b.Admission) != 2 {
-		t.Errorf("want a policy and its binding, got %d", len(b.Admission))
-	}
 	kinds := map[string]int{}
-	for _, o := range b.Seed {
+	for _, o := range slices.Concat(b.BuiltIns, b.Seed) {
 		kinds[o.Kind()]++
 		if o.Group() != "idp.kubernetic.io" {
 			t.Errorf("seed %s %s is not an IDP resource", o.Kind(), o.Name())
@@ -28,6 +28,15 @@ func TestLoad(t *testing.T) {
 			t.Errorf("no %s in the seed", k)
 		}
 	}
+	for _, o := range b.Seed {
+		if o.Kind() != "AccessPolicy" {
+			t.Errorf("install would create %s %s, which is built in", o.Kind(), o.Name())
+		}
+	}
+	// Every built-in is of a type the CRDs define, once.
+	if _, err := app.NewBuiltIns(b.CRDs, b.BuiltIns); err != nil {
+		t.Error(err)
+	}
 }
 
 func TestLoadRenamesTheHub(t *testing.T) {
@@ -35,7 +44,7 @@ func TestLoadRenamesTheHub(t *testing.T) {
 	if err != nil {
 		t.Skipf("no seed in this build (make seed): %v", err)
 	}
-	for _, o := range b.Seed {
+	for _, o := range slices.Concat(b.BuiltIns, b.Seed) {
 		if s := strings.Join(flatten(o), " "); strings.Contains(s, SeedHub) {
 			t.Fatalf("%s %s still names %s", o.Kind(), o.Name(), SeedHub)
 		}

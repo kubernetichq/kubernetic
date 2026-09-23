@@ -1,4 +1,4 @@
-import { Ellipsis, Pencil, Trash2 } from "lucide-react"
+import { Ellipsis, Pencil, RotateCcw, Trash2 } from "lucide-react"
 import { useRef, useState } from "react"
 import { toast } from "sonner"
 import { useAccess, useDeleteResource, usePatchResource, useWhoami } from "@/api/hooks"
@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { can } from "@/lib/access"
-import { BUILT_IN_REASON, isBuiltIn, refOf } from "@/lib/k8s"
+import { BUILT_IN_REASON, CUSTOMIZED_REASON, isBuiltIn, isCustomized, refOf } from "@/lib/k8s"
 import { renderDeep, renderString } from "@/lib/template"
 import { matchesWhere } from "@/lib/where"
 import { EditYamlDialog } from "./EditYamlDialog"
@@ -97,25 +97,33 @@ export function ResourceActions({
   const doDelete = () =>
     del.mutate(ref, {
       onSuccess: () => {
+        // Reset, the object is still there: the built-in it customized.
+        if (isCustomized(obj)) return toast.success(`Reset ${obj.kind.toLowerCase()} ${obj.metadata.name} to built-in`)
         toast.success(`Deleted ${obj.kind.toLowerCase()} ${obj.metadata.name}`, { description: `in ${ref.cluster}` })
         onDeleted?.()
       },
       onError: (err) => toast.error("Delete failed", { description: describeError(err) }),
     })
 
-  // Built-in IDP objects are refused by the hub's admission policy whatever RBAC allows.
+  // A built-in the IDP serves itself has no copy on the hub to change: changing it
+  // creates one (a customization), so it takes `create`. It can't be deleted; a
+  // customization can, which resets it to the built-in.
   const builtIn = isBuiltIn(obj)
-  const canPatch = !builtIn && allowed("patch")
+  const customized = isCustomized(obj)
+  const canWrite = (verb: Verb) => allowed(builtIn ? "create" : verb)
+  const canPatch = canWrite("patch")
   const canDelete = !builtIn && allowed("delete")
   // One "Edit", two ways in: the form that created the object applies only the fields it
   // manages (a patch); anything else opens as YAML, and saving that replaces the object (an update).
-  const canEdit = !builtIn && allowed(form ? "patch" : "update")
+  const canEdit = canWrite(form ? "patch" : "update")
   const editReason = builtIn
-    ? BUILT_IN_REASON
+    ? `Editing a built-in saves a customized copy on the hub, which needs create on ${target.resource}; your access policies don't allow it.`
     : form
       ? `Editing through the “${form.spec.title}” form needs patch on ${target.resource}, which your access policies don't allow.`
       : `Not created through a form, so it is edited as YAML, which replaces it: that needs update on ${target.resource}, which your access policies don't allow.`
   const deniedReason = builtIn ? BUILT_IN_REASON : undefined
+  const deleteLabel = customized ? "Reset to built-in" : "Delete"
+  const DeleteIcon = customized ? RotateCcw : Trash2
 
   const dialogs = (
     <>
@@ -178,14 +186,18 @@ export function ResourceActions({
       <ConfirmDialog
         open={pending?.kind === "delete"}
         onOpenChange={(o) => !o && setPending(undefined)}
-        title={`Delete ${obj.kind.toLowerCase()} ${obj.metadata.name}?`}
+        title={customized ? `Reset ${obj.kind.toLowerCase()} ${obj.metadata.name} to built-in?` : `Delete ${obj.kind.toLowerCase()} ${obj.metadata.name}?`}
         description={
-          <>
-            This deletes it from <span className="font-mono">{ref.cluster}</span>
-            {ref.namespace && <> in <span className="font-mono">{ref.namespace}</span></>}. Objects it owns are deleted too; a controller may recreate it.
-          </>
+          customized ? (
+            <>{CUSTOMIZED_REASON} Your changes are lost.</>
+          ) : (
+            <>
+              This deletes it from <span className="font-mono">{ref.cluster}</span>
+              {ref.namespace && <> in <span className="font-mono">{ref.namespace}</span></>}. Objects it owns are deleted too; a controller may recreate it.
+            </>
+          )
         }
-        confirmLabel="Delete"
+        confirmLabel={customized ? "Reset" : "Delete"}
         destructive
         onConfirm={() => {
           doDelete()
@@ -199,7 +211,7 @@ export function ResourceActions({
     return (
       <div className="flex flex-wrap items-center gap-1.5">
         {visible.map((a) => (
-          <PermissionGate key={a.name} allowed={canPatch} reason={deniedReason}>
+          <PermissionGate key={a.name} allowed={canPatch}>
             <Button size="sm" variant="outline" disabled={!canPatch || patch.isPending} onClick={() => start(a)}>
               <DynamicIcon name={a.icon} /> {a.label}
             </Button>
@@ -215,7 +227,7 @@ export function ResourceActions({
         {allowDelete && (
           <PermissionGate allowed={canDelete} reason={deniedReason}>
             <Button size="sm" variant="outline" className="text-destructive" disabled={!canDelete || del.isPending} onClick={() => setPending({ kind: "delete" })}>
-              <Trash2 /> Delete
+              <DeleteIcon /> {deleteLabel}
             </Button>
           </PermissionGate>
         )}
@@ -260,17 +272,15 @@ export function ResourceActions({
             <>
               {visible.length > 0 && !allowEdit && <DropdownMenuSeparator />}
               <DropdownMenuItem variant="destructive" disabled={!canDelete} onSelect={() => setPending({ kind: "delete" })}>
-                <Trash2 /> Delete
+                <DeleteIcon /> {deleteLabel}
               </DropdownMenuItem>
             </>
           )}
+          {allowEdit && !canEdit && <p className="max-w-64 px-2 py-1.5 text-[11px] text-muted-foreground">{editReason}</p>}
           {builtIn ? (
-            <p className="max-w-64 px-2 py-1.5 text-[11px] text-muted-foreground">{BUILT_IN_REASON}</p>
+            allowDelete && <p className="max-w-64 px-2 py-1.5 text-[11px] text-muted-foreground">{BUILT_IN_REASON}</p>
           ) : (
-            <>
-              {allowEdit && !canEdit && <p className="max-w-64 px-2 py-1.5 text-[11px] text-muted-foreground">{editReason}</p>}
-              {((visible.length > 0 && !canPatch) || (allowDelete && !canDelete)) && <p className="px-2 py-1.5 text-[11px] text-muted-foreground">Some actions are disabled by your access policies.</p>}
-            </>
+            ((visible.length > 0 && !canPatch) || (allowDelete && !canDelete)) && <p className="px-2 py-1.5 text-[11px] text-muted-foreground">Some actions are disabled by your access policies.</p>
           )}
         </DropdownMenuContent>
       </DropdownMenu>

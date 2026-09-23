@@ -17,16 +17,24 @@ UI and seed. `make build` builds `bin/kubernetic-idp`; `make` lists the rest
   `phase` (Ready, Degraded, Unreachable), version, node and pod counts and
   `lastHeartbeat`, as the fake's seed does. In kubeconfig mode it writes as you.
   Rendering AccessPolicies into RBAC is not built yet.
+- **Built-ins need no install.** Every seed Page, ResourceView, ResourceForm,
+  Profile and Theme is embedded in the binary and served on the hub under
+  whatever the hub holds (`app.BuiltIns`): a hub object of the same name
+  replaces one (`$builtIn: customized`, else `original`), changing an original
+  creates that copy, deleting it resets to the original, originals can't be
+  deleted. Built-ins fill 404s only, never 403s. With no AccessPolicies on the
+  hub, `whoami` is `unconfigured`: nothing hidden, RBAC alone answers. See
+  `docs/design/built-ins.md`.
 - `kubernetic-idp install` applies the CRDs (`backend/manifests/crds/`) and
-  the built-ins admission policy, and creates each seed CR and the hub's
-  `Cluster`, making the installer a `platform-admins` subject. Existing ones
-  are upgraded to the seed unless edited since install (their `generation`
-  moved past the `idp.kubernetic.io/installed-generation` annotation);
-  `--replace` overwrites those too. Built-ins can't change once the admission
-  policy is in place. The
-  seed is copied from `ui/src/api/fake/seed/idp/` at build time, renaming the
-  fake's hub `mgmt-eu-west` to `hub.name`. Keep the CRD YAML in step with
-  `IDP_CRDS` in `ui/src/api/fake/seed/crds.ts`.
+  creates the seed AccessPolicies and the hub's `Cluster`, making the
+  installer a `platform-admins` subject. Existing ones are upgraded to the
+  seed unless edited since install (their `generation` moved past the
+  `idp.kubernetic.io/installed-generation` annotation); `--replace` overwrites
+  those too. It removes what older installs left for built-ins: the admission
+  policy, and copies nobody edited. The seed is copied from
+  `ui/src/api/fake/seed/idp/` at build time (`make seed`, which `serve` needs
+  too), renaming the fake's hub `mgmt-eu-west` to `hub.name`. Keep the CRD YAML
+  in step with `IDP_CRDS` in `ui/src/api/fake/seed/crds.ts`.
 - The UI picks its backend at startup (`setBackend` in `ui/src/api/client.ts`):
   HTTP (`ui/src/api/http.ts`) by default, the fake in Storybook and in
   `--mode demo`. Keep the fake out of the standalone bundle: only `App.tsx`,
@@ -42,10 +50,9 @@ UI and seed. `make build` builds `bin/kubernetic-idp`; `make` lists the rest
 - The sidebar is a `Profile` (sections of Pages) assigned by IdP group subjects,
   falling back to the `default: true` one; Pages carry no navigation;
   it arranges, never grants. See `docs/design/navigation-profiles.md`.
-- IDP objects the IDP's own management depends on (the Studio, Access and
-  Profiles pages, the page and profile forms) carry
-  `idp.kubernetic.io/built-in: "true"`. An admission policy makes them
-  immutable so no edit can lock admins out. Label new ones only for that reason.
+- No edit can lock admins out because every built-in can be reset: a broken
+  customization of the Studio or Profiles page is deleted and the original is
+  back. Don't reintroduce immutable objects; ship new screens as built-ins.
 - The only coded screens are generic (page renderer, any-type list/detail, form
   runner, cluster explorer, Studio). New screens are Page CRs in
   `ui/src/api/fake/seed/idp/pages.yaml`.

@@ -1,19 +1,18 @@
-import { FileCode, LayoutTemplate, Lock } from "lucide-react"
+import { FileCode, LayoutTemplate } from "lucide-react"
 import { Link, useNavigate, useParams } from "react-router"
 import { useAccess } from "@/api/hooks"
 import { IDP_TYPES, usePage } from "@/api/idpHooks"
+import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { SplitButton } from "@/components/molecules/SplitButton"
 import { PageCanvas } from "@/components/organisms/widgets/PageCanvas"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DropdownMenuItem, DropdownMenuShortcut } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { canSeePage } from "@/lib/access"
-import { BUILT_IN_REASON, isBuiltIn } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { useKeyShortcut } from "@/lib/useKeyShortcut"
 
@@ -29,9 +28,7 @@ export function PageViewPage() {
   const ready = page.isSuccess && !!access && canSeePage(access, name)
   const studioPath = paths.studio(name)
   const resourcePath = paths.object({ ...IDP_TYPES.pages, name })
-  // Built-in pages can't be changed, so the Studio isn't offered for them.
-  const builtIn = isBuiltIn(page.data)
-  useKeyShortcut(STUDIO_KEY, () => navigate(studioPath), ready && !!access?.studio && !builtIn)
+  useKeyShortcut(STUDIO_KEY, () => navigate(studioPath), ready && !!access?.studio)
   useKeyShortcut(RESOURCE_KEY, () => navigate(resourcePath), ready)
 
   if (page.isPending || !access) {
@@ -58,17 +55,8 @@ export function PageViewPage() {
         icon={spec.icon}
         actions={
           <>
-          {builtIn && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Badge variant="outline" className="gap-1 text-muted-foreground" tabIndex={0}>
-                  <Lock className="size-3" /> Built-in
-                </Badge>
-              </TooltipTrigger>
-              <TooltipContent className="max-w-64">{BUILT_IN_REASON}</TooltipContent>
-            </Tooltip>
-          )}
-          {access.studio && !builtIn ? (
+          <BuiltInBadge obj={page.data} />
+          {access.studio ? (
             <SplitButton
               menuLabel="More page actions"
               tooltip={{ children: "Edit this page's widgets and layout", shortcut: STUDIO_KEY.toUpperCase() }}

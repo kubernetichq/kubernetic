@@ -45,7 +45,14 @@ export type Typed<Spec, Status = unknown> = {
 }
 
 /** An object returned by the IDP API, tagged with the cluster it lives in. */
-export type ClusterObject<T extends K8sObject = K8sObject> = T & { $cluster: string }
+export type ClusterObject<T extends K8sObject = K8sObject> = T & {
+  $cluster: string
+  /**
+   * On the IDP's own objects on the hub: `original` when the IDP serves the
+   * built-in it ships with, `customized` when a hub object replaces one.
+   */
+  $builtIn?: "original" | "customized"
+}
 
 export interface PrinterColumn {
   name: string

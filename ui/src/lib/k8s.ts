@@ -9,19 +9,25 @@ export function parseApiVersion(apiVersion: string): { group: string; version: s
   return i < 0 ? { group: "", version: apiVersion } : { group: apiVersion.slice(0, i), version: apiVersion.slice(i + 1) }
 }
 
+type MaybeBuiltIn = (K8sObject & { $builtIn?: string }) | undefined
+
 /**
- * Marks IDP objects the IDP's own management depends on (the Studio, Access
- * and Profiles pages, the forms that create Pages and Profiles). On the hub,
- * an admission policy denies changing or deleting them, so no edit can lock
- * admins out of the screens they would fix it from.
+ * A built-in the IDP serves itself: one of the Pages, views, forms, Profiles
+ * and Themes it ships with, which the hub holds no copy of. Saving a change
+ * to it creates the hub's copy, which customizes it.
  */
-export const BUILT_IN_LABEL = "idp.kubernetic.io/built-in"
-
-export const BUILT_IN_REASON = "Ships with Kubernetic IDP and can't be changed or deleted, so it stays available to fix everything else."
-
-export function isBuiltIn(obj: K8sObject | undefined): boolean {
-  return obj?.metadata?.labels?.[BUILT_IN_LABEL] === "true"
+export function isBuiltIn(obj: MaybeBuiltIn): boolean {
+  return obj?.$builtIn === "original"
 }
+
+/** A hub object that replaces a built-in; deleting it resets it to the built-in. */
+export function isCustomized(obj: MaybeBuiltIn): boolean {
+  return obj?.$builtIn === "customized"
+}
+
+export const BUILT_IN_REASON = "Ships with Kubernetic IDP, so it can't be deleted. Changing it saves a customized copy on the hub, which you can reset to this one at any time."
+
+export const CUSTOMIZED_REASON = "Customizes one that ships with Kubernetic IDP. Resetting deletes this copy from the hub and brings back the built-in."
 
 export function typeKey(t: { group: string; resource: string }): string {
   return t.group ? `${t.resource}.${t.group}` : t.resource

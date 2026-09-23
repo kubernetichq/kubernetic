@@ -8,6 +8,17 @@ export interface EffectiveAccess {
   rules: AccessRule[]
   pages: string[]
   studio: boolean
+  /**
+   * The hub has no AccessPolicies yet: nothing is hidden (every page, the
+   * Studio, every action) and every Profile is offered. Kubernetes RBAC still
+   * answers every request, so this grants nothing.
+   */
+  unconfigured?: boolean
+}
+
+/** What a user may do while the hub has no AccessPolicies: nothing hidden, RBAC alone answers. */
+export function unconfiguredAccess(user: User): EffectiveAccess {
+  return { user, policies: [], rules: [{ clusters: ["*"], apiGroups: ["*"], resources: ["*"], verbs: ["*"] }], pages: ["*"], studio: true, unconfigured: true }
 }
 
 export interface AccessTarget {

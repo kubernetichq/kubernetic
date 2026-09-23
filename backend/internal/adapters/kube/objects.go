@@ -167,7 +167,8 @@ func (c *Cluster) mappingForKind(apiVersion, kind string) (*meta.RESTMapping, er
 	}
 	if err != nil {
 		if meta.IsNoMatchError(err) {
-			return nil, domain.BadRequest(`no matches for kind "%s" in version "%s" in cluster %s`, kind, apiVersion, c.name)
+			// A 404, as for a type the cluster doesn't serve when named by resource.
+			return nil, domain.NotFound(`no matches for kind "%s" in version "%s" in cluster %s`, kind, apiVersion, c.name)
 		}
 		return nil, c.toDomain(err)
 	}

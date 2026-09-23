@@ -13,14 +13,15 @@ import (
 	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
 )
 
-// Bundle is what an install puts on the hub.
+// Bundle is what the IDP ships: its CRDs, the built-ins it serves itself, and
+// the seed an install creates on the hub.
 type Bundle struct {
 	// CRDs are the IDP's CustomResourceDefinitions.
 	CRDs []domain.Object
-	// Admission is the policy that keeps built-in objects immutable. It goes in
-	// last: once it is there, not even the installer may create built-ins.
-	Admission []domain.Object
-	// Seed is the IDP's starting content: Pages, ResourceViews, forms, policies.
+	// BuiltIns are the Pages, ResourceViews, forms, Profiles and Themes the IDP
+	// serves itself (see BuiltIns). An install doesn't create them.
+	BuiltIns []domain.Object
+	// Seed is the hub's starting content: its AccessPolicies.
 	Seed []domain.Object
 }
 
@@ -30,16 +31,15 @@ type InstallOptions struct {
 	// Empty means the caller, as the hub knows them.
 	Admin string
 	// Replace overwrites seed resources edited since an install last wrote
-	// them too. The platform-admins AccessPolicy keeps its subjects either way.
+	// them, and removes copies of built-ins an older install created that
+	// someone edited since. The platform-admins AccessPolicy keeps its
+	// subjects either way.
 	Replace bool
 }
 
 // InstalledGeneration records the generation of a seed resource as an install
 // last wrote it. Once its generation moves past that, someone has edited it.
-// Absent, the install created it: generation 1.
 const InstalledGeneration = domain.IDPGroup + "/installed-generation"
-
-const builtInLabel = domain.IDPGroup + "/built-in"
 
 // AdminPolicy is the seed AccessPolicy an install makes the admin a subject of.
 const AdminPolicy = "platform-admins"
@@ -51,7 +51,7 @@ type InstallStep struct {
 	Action string
 }
 
-// Installer puts the IDP's CRDs, admission policy and seed resources on the hub.
+// Installer puts the IDP's CRDs and seed on the hub.
 type Installer struct {
 	clusters Clusters
 }
@@ -60,11 +60,16 @@ func NewInstaller(clusters Clusters) *Installer {
 	return &Installer{clusters: clusters}
 }
 
-// Install applies the CRDs and the admission policy, which the IDP owns, and
-// creates each seed resource and the hub's own `Cluster` if missing. Existing
-// ones are brought up to date with the seed unless someone has edited them
-// since, so running it again upgrades them but never undoes an admin's edits;
-// `Replace` overwrites those too.
+// Install applies the CRDs, which the IDP owns, and creates each seed resource
+// and the hub's own `Cluster` if missing. Existing ones are brought up to date
+// with the seed unless someone has edited them since, so running it again
+// upgrades them but never undoes an admin's edits; `Replace` overwrites those
+// too.
+//
+// Built-ins are served by the IDP, not installed. What older installs put on
+// the hub for them goes: the admission policy that kept some immutable, and
+// every copy nobody edited, which would otherwise hide the IDP's own newer
+// version. Edited copies stay, as customizations.
 func (i *Installer) Install(ctx context.Context, b Bundle, opts InstallOptions, report func(InstallStep)) error {
 	hubName := i.clusters.Hub()
 	hub, err := i.clusters.Client(ctx, hubName)
@@ -92,7 +97,29 @@ func (i *Installer) Install(ctx context.Context, b Bundle, opts InstallOptions, 
 		}
 	}
 
+	// The policy goes first: it refuses deleting the copies it guards.
+	for _, l := range legacyAdmission {
+		err := hub.Delete(ctx, l.ref)
+		switch domain.StatusOf(err) {
+		case 0:
+			report(InstallStep{Kind: l.kind, Name: l.ref.Name, Action: "removed: built-ins are served by the IDP now"})
+		case 404:
+		default:
+			return fmt.Errorf("remove %s %s: %w", l.kind, l.ref.Name, err)
+		}
+	}
+
 	types := typesOf(b.CRDs)
+	for _, obj := range b.BuiltIns {
+		action, err := retireCopy(ctx, hub, types, obj, opts.Replace)
+		if err != nil {
+			return fmt.Errorf("built-in %s %s: %w", obj.Kind(), obj.Name(), err)
+		}
+		if action != "" {
+			report(InstallStep{Kind: obj.Kind(), Name: obj.Name(), Action: action})
+		}
+	}
+
 	seed := slices.Concat(b.Seed, []domain.Object{hubCluster(hubName, hub.Server())})
 	for _, obj := range seed {
 		if isAdminPolicy(obj) {
@@ -104,14 +131,51 @@ func (i *Installer) Install(ctx context.Context, b Bundle, opts InstallOptions, 
 		}
 		report(InstallStep{Kind: obj.Kind(), Name: obj.Name(), Action: action})
 	}
-
-	for _, obj := range b.Admission {
-		if _, err := hub.Apply(ctx, obj); err != nil {
-			return fmt.Errorf("apply %s %s: %w", obj.Kind(), obj.Name(), err)
-		}
-		report(InstallStep{Kind: obj.Kind(), Name: obj.Name(), Action: "applied"})
-	}
 	return nil
+}
+
+// legacyAdmission is the ValidatingAdmissionPolicy, and its binding, that
+// installs put on the hub before the IDP served its built-ins itself.
+var legacyAdmission = []struct {
+	kind string
+	ref  domain.ObjectRef
+}{
+	{"ValidatingAdmissionPolicyBinding", domain.ObjectRef{TypeRef: domain.TypeRef{Group: "admissionregistration.k8s.io", Version: "v1", Resource: "validatingadmissionpolicybindings"}, Name: "kubernetic-idp-built-ins"}},
+	{"ValidatingAdmissionPolicy", domain.ObjectRef{TypeRef: domain.TypeRef{Group: "admissionregistration.k8s.io", Version: "v1", Resource: "validatingadmissionpolicies"}, Name: "kubernetic-idp-built-ins"}},
+}
+
+// retireCopy removes the hub's copy of a built-in when an older install
+// created it and nobody edited it since, or when replace says to anyway. A
+// copy made in the IDP, or edited, customizes the built-in and stays. It
+// returns what it did, or "" when the hub has no copy.
+func retireCopy(ctx context.Context, hub ClusterAPI, types map[string]domain.TypeRef, obj domain.Object, replace bool) (string, error) {
+	t, ok := types[obj.APIVersion()+"/"+obj.Kind()]
+	if !ok {
+		return "", fmt.Errorf("no CustomResourceDefinition in the bundle serves %s", obj.Kind())
+	}
+	ref := domain.ObjectRef{TypeRef: t, Name: obj.Name()}
+	live, err := hub.Get(ctx, ref)
+	if domain.StatusOf(err) == 404 {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	installed, byInstall := installedAt(live)
+	edited := generation(live) != installed
+	switch {
+	case !byInstall:
+		return "customized, kept", nil
+	case edited && !replace:
+		return "edited since install, kept as a customization (--replace removes it)", nil
+	}
+	if err := hub.Delete(ctx, ref); err != nil && domain.StatusOf(err) != 404 {
+		return "", err
+	}
+	if edited {
+		return "removed, edits discarded: the IDP serves it", nil
+	}
+	return "removed: the IDP serves it", nil
 }
 
 // installSeed creates obj, or updates it as described on Install. It returns
@@ -122,11 +186,7 @@ func installSeed(ctx context.Context, hub ClusterAPI, types map[string]domain.Ty
 	switch {
 	case createErr == nil:
 		return "created", nil
-	case domain.StatusOf(createErr) == 409:
-	case refusedBuiltIn(createErr, obj):
-		// Admission runs before the API server finds the object exists, so the
-		// built-ins policy refuses creating one that is already there.
-	default:
+	case domain.StatusOf(createErr) != 409:
 		return "", createErr
 	}
 	t, ok := types[obj.APIVersion()+"/"+obj.Kind()]
@@ -134,14 +194,16 @@ func installSeed(ctx context.Context, hub ClusterAPI, types map[string]domain.Ty
 		return "", fmt.Errorf("no CustomResourceDefinition in the bundle serves %s", obj.Kind())
 	}
 	live, err := hub.Get(ctx, domain.ObjectRef{TypeRef: t, Namespace: obj.Namespace(), Name: obj.Name()})
-	if domain.StatusOf(err) == 404 && domain.StatusOf(createErr) != 409 {
-		return "", createErr
-	}
 	if err != nil {
 		return "", err
 	}
 	gen := generation(live)
-	edited := gen != installedGeneration(live)
+	installed, byInstall := installedAt(live)
+	// Without the annotation, the install that created it predates it: generation 1.
+	if !byInstall {
+		installed = 1
+	}
+	edited := gen != installed
 	if edited && !replace {
 		return "edited since install, kept (--replace overwrites it)", nil
 	}
@@ -184,27 +246,12 @@ func installSeed(ctx context.Context, hub ClusterAPI, types map[string]domain.Ty
 	meta["annotations"] = annotations
 
 	if _, err := hub.Update(ctx, next); err != nil {
-		if refusedBuiltIn(err, live) {
-			return "built-in, can't be updated once the admission policy is in place", nil
-		}
 		return "", err
 	}
 	if edited {
 		return "replaced, edits discarded", nil
 	}
 	return "updated", nil
-}
-
-// builtInsPolicy is the ValidatingAdmissionPolicy in manifests/admission.
-const builtInsPolicy = "kubernetic-idp-built-ins"
-
-// refusedBuiltIn tells whether the built-ins policy denied a write to o: 403,
-// or 422 from a policy applied before it set its reason.
-func refusedBuiltIn(err error, o domain.Object) bool {
-	status := domain.StatusOf(err)
-	return (status == 403 || status == 422) &&
-		o.Labels()[builtInLabel] == "true" &&
-		strings.Contains(err.Error(), builtInsPolicy)
 }
 
 // typesOf maps each apiVersion/kind the CRDs serve to its resource.
@@ -235,17 +282,19 @@ func generation(o domain.Object) int64 {
 	return 0
 }
 
-func installedGeneration(o domain.Object) int64 {
+// installedAt is the generation an install last wrote o at, and whether an
+// install wrote it at all.
+func installedAt(o domain.Object) (int64, bool) {
 	annotations, _ := o.Metadata()["annotations"].(map[string]any)
 	s, ok := annotations[InstalledGeneration].(string)
 	if !ok {
-		return 1
+		return 0, false
 	}
 	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil {
-		return -1 // Unreadable: treat as edited.
+		return -1, true // Unreadable: treat as edited.
 	}
-	return n
+	return n, true
 }
 
 func setAnnotation(o domain.Object, key, value string) {
@@ -258,11 +307,12 @@ func setAnnotation(o domain.Object, key, value string) {
 	annotations[key] = value
 }
 
-// content is what the generation tracks: everything but metadata and status.
+// content is what the generation tracks: everything but metadata, status and
+// the fields the API adds.
 func content(o domain.Object) map[string]any {
 	out := map[string]any{}
 	for k, v := range o {
-		if k != "metadata" && k != "status" && k != domain.ClusterField {
+		if k != "metadata" && k != "status" && !domain.IsClientField(k) {
 			out[k] = v
 		}
 	}

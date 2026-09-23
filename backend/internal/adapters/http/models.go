@@ -9,14 +9,14 @@ import (
 // coreGroup stands for the core API group ("") in paths.
 const coreGroup = "core"
 
-// KubeObject is any Kubernetes object. Responses tag it with `$cluster`.
+// KubeObject is any Kubernetes object. Responses tag it with `$cluster`, and the IDP's built-ins with `$builtIn`.
 type KubeObject map[string]any
 
 func (KubeObject) Schema(huma.Registry) *huma.Schema {
 	one := 1
 	return &huma.Schema{
 		Type:                 huma.TypeObject,
-		Description:          "A Kubernetes object. Objects the API returns carry `$cluster`, the cluster they live in; it is ignored on input.",
+		Description:          "A Kubernetes object. Objects the API returns carry `$cluster`, the cluster they live in, and the IDP's own built-ins on the hub `$builtIn`: `original` when the IDP serves the copy it ships with, `customized` when an object on the hub replaces it. Both are ignored on input.",
 		Required:             []string{"apiVersion", "kind", "metadata"},
 		AdditionalProperties: true,
 		Properties: map[string]*huma.Schema{
@@ -60,6 +60,8 @@ type AccessModel struct {
 	Rules    []AccessRuleModel `json:"rules"`
 	Pages    []string          `json:"pages" doc:"Page names or globs the caller may open."`
 	Studio   bool              `json:"studio" doc:"Whether the caller may edit Pages in the Studio."`
+	// Unconfigured is true while the hub has no AccessPolicies.
+	Unconfigured bool `json:"unconfigured" doc:"True while the hub has no AccessPolicies: nothing is hidden, and Kubernetes RBAC alone answers."`
 }
 
 type WhoAmIModel struct {
@@ -103,7 +105,7 @@ func toAccessModel(a domain.Access) AccessModel {
 	for i, r := range a.Rules {
 		rules[i] = AccessRuleModel(r)
 	}
-	return AccessModel{User: UserModel(a.User), Policies: a.Policies, Rules: rules, Pages: a.Pages, Studio: a.Studio}
+	return AccessModel{User: UserModel(a.User), Policies: a.Policies, Rules: rules, Pages: a.Pages, Studio: a.Studio, Unconfigured: a.Unconfigured}
 }
 
 func toResourceTypeModels(ts []domain.ResourceType) []ResourceTypeModel {

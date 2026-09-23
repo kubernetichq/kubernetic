@@ -68,6 +68,24 @@ type Access struct {
 	Rules    []AccessRule `json:"rules"`
 	Pages    []string     `json:"pages"`
 	Studio   bool         `json:"studio"`
+	// Unconfigured is true while the hub has no AccessPolicies (see UnconfiguredAccess).
+	Unconfigured bool `json:"unconfigured"`
+}
+
+// UnconfiguredAccess is what a user may do while the hub has no AccessPolicies
+// at all, before an install or after the last one is deleted: the UI hides
+// nothing, and Kubernetes RBAC answers every request as it always does. It
+// grants nothing the user's own credentials don't.
+func UnconfiguredAccess(user User) Access {
+	all := []string{"*"}
+	return Access{
+		User:         user,
+		Policies:     []string{},
+		Rules:        []AccessRule{{Clusters: all, APIGroups: all, Resources: all, Verbs: all}},
+		Pages:        all,
+		Studio:       true,
+		Unconfigured: true,
+	}
 }
 
 // EffectiveAccess combines the policies that name user, directly or by group.

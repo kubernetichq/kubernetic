@@ -1366,7 +1366,6 @@ apiVersion: idp.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: studio
-  labels: { idp.kubernetic.io/built-in: "true" }
 spec:
   title: Studio
   description: The IDP is built from these custom resources. Edit them here or with kubectl.
@@ -1378,7 +1377,7 @@ spec:
       content: |
         Every screen, list, action, form and permission in this IDP is a Kubernetes custom resource in `idp.kubernetic.io/v1alpha1` on **mgmt-eu-west**.
         Open a Page to edit it visually, or open any resource to edit its YAML. Changes apply immediately to everyone.
-        **Built-in** pages and forms (Studio, Access, Profiles, and the forms that create Pages and Profiles) can't be changed or deleted, so they stay available to fix everything else.
+        **Built-in** pages, views, forms, profiles and themes ship with Kubernetic IDP, which serves them itself. Changing one saves a **customized** copy on the hub in its place; resetting it deletes the copy and brings the built-in back, so nothing you change can lock you out.
     - id: pages
       type: table
       title: Pages
@@ -1389,7 +1388,7 @@ spec:
         - { header: Page, path: metadata.name, format: link, link: "/studio/{{metadata.name}}" }
         - { header: Title, path: spec.title }
         - { header: Widgets, path: spec.widgets.length, align: right }
-        - { header: Built-in, template: "{{metadata.labels[\"idp.kubernetic.io/built-in\"] ?? 'false'}}", format: status, intents: { "true": info, "false": neutral } }
+        - { header: Origin, template: "{{$builtIn ?? 'own'}}", format: status, intents: { original: info, customized: warning, own: neutral } }
         - { header: YAML, template: "open", format: link, link: $detail }
     - id: forms
       type: table
@@ -1416,7 +1415,6 @@ apiVersion: idp.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: profiles
-  labels: { idp.kubernetic.io/built-in: "true" }
 spec:
   title: Profiles
   description: The sidebar each role gets. Changes apply to everyone a profile is for.
@@ -1449,7 +1447,6 @@ apiVersion: idp.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: access
-  labels: { idp.kubernetic.io/built-in: "true" }
 spec:
   title: Access
   description: Who can do what, where. AccessPolicies are enforced by the API and reflected in the UI.

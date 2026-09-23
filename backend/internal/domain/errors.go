@@ -31,6 +31,14 @@ func NotFound(format string, args ...any) *Error {
 	return newError(404, "NotFound", format, args...)
 }
 
+func MethodNotAllowed(format string, args ...any) *Error {
+	return newError(405, "MethodNotAllowed", format, args...)
+}
+
+func Expired(format string, args ...any) *Error {
+	return newError(410, "Expired", format, args...)
+}
+
 func Invalid(format string, args ...any) *Error {
 	return newError(422, "Invalid", format, args...)
 }

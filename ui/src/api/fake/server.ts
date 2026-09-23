@@ -6,8 +6,8 @@
 import { parseAllDocuments } from "yaml"
 import { HUB_CLUSTER, IDP_GROUP, type AccessPolicy } from "../idp"
 import { ApiError, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type ObjectRef, type ResourceType, type User, type WatchHandlers, type WatchTarget } from "../types"
-import { can, effectiveAccess, glob, type EffectiveAccess } from "@/lib/access"
-import { isBuiltIn, matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
+import { can, effectiveAccess, glob, unconfiguredAccess, type EffectiveAccess } from "@/lib/access"
+import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { validateProfile } from "@/lib/profile"
 import { validateTheme } from "@/lib/theme"
 import { fakeExec } from "./exec"
@@ -100,6 +100,12 @@ interface Db {
   /** What lists returned, by the resourceVersion that names it: where watches start. */
   snapshots: Map<string, Map<string, string>>
   snapshotSeq: number
+  /**
+   * The IDP's built-ins (its Pages, views, forms, Profiles, Themes), by
+   * `keyOf`. Like the real backend, the fake serves them on the hub under
+   * whatever the hub holds: a hub object of the same name replaces one.
+   */
+  builtIns: Map<string, K8sObject>
 }
 
 let db: Db | undefined
@@ -108,7 +114,7 @@ const keyOf = (group: string, resource: string, ns: string | undefined, name: st
 
 function seed(): Db {
   const generated = generateFleet()
-  const d: Db = { stores: new Map(), unreachable: new Set(), scheduled: [], r: rng("server"), snapshots: new Map(), snapshotSeq: 0 }
+  const d: Db = { stores: new Map(), unreachable: new Set(), scheduled: [], r: rng("server"), snapshots: new Map(), snapshotSeq: 0, builtIns: new Map() }
   db = d
   for (const c of FLEET) {
     d.stores.set(c.name, new Map())
@@ -119,16 +125,21 @@ function seed(): Db {
     const sorted = [...objects].sort((a, b) => Number(b.kind === "CustomResourceDefinition") - Number(a.kind === "CustomResourceDefinition"))
     for (const obj of sorted) put(cluster, obj)
   }
-  for (const [file, text] of Object.entries(idpManifests)) {
+  // The hub's AccessPolicies are its own, as an install creates them; the rest is built in.
+  for (const text of Object.values(idpManifests)) {
     for (const doc of parseAllDocuments(text)) {
       const obj = doc.toJS() as K8sObject | null
       if (!obj?.kind) continue
-      obj.metadata.uid ??= uid(d.r)
-      obj.metadata.resourceVersion ??= "1"
-      obj.metadata.generation ??= 1
-      obj.metadata.creationTimestamp ??= ago(30 * 86_400_000)
-      obj.metadata.annotations = { ...obj.metadata.annotations, "idp.kubernetic.io/source": file.replace("./seed/", "") }
-      put(HUB_CLUSTER, obj)
+      if (obj.kind === "AccessPolicy") {
+        obj.metadata.uid ??= uid(d.r)
+        obj.metadata.resourceVersion ??= "1"
+        obj.metadata.generation ??= 1
+        obj.metadata.creationTimestamp ??= ago(30 * 86_400_000)
+        put(HUB_CLUSTER, obj)
+        continue
+      }
+      const t = typeOfKind(HUB_CLUSTER, obj.apiVersion, obj.kind)
+      d.builtIns.set(keyOf(t.group, t.resource, undefined, obj.metadata.name), obj)
     }
   }
   return d
@@ -183,7 +194,7 @@ function typeOf(cluster: string, group: string, resource: string): ResourceType 
 function typeOfKind(cluster: string, apiVersion: string, kind: string): ResourceType {
   const { group } = parseApiVersion(apiVersion)
   const t = typesFor(cluster).find((x) => x.group === group && x.kind === kind)
-  if (!t) throw new ApiError(400, "BadRequest", `no matches for kind "${kind}" in version "${apiVersion}" in cluster ${cluster}`)
+  if (!t) throw new ApiError(404, "NotFound", `no matches for kind "${kind}" in version "${apiVersion}" in cluster ${cluster}`)
   return t
 }
 
@@ -205,7 +216,34 @@ function all(cluster: string, kind?: string, ns?: string): K8sObject[] {
 
 function access(): EffectiveAccess {
   const policies = all(HUB_CLUSTER, "AccessPolicy") as AccessPolicy[]
+  // No AccessPolicies at all: nothing is hidden, RBAC (here, nothing) alone answers.
+  if (!policies.length) return unconfiguredAccess(currentUser)
   return effectiveAccess(currentUser, policies)
+}
+
+// ------------------------------------------------------------------ built-ins
+
+/** The built-in `t`/`name` the fake serves on `cluster`, if any. */
+function builtInOf(cluster: string, t: ResourceType, name: string): K8sObject | undefined {
+  if (cluster !== HUB_CLUSTER || t.group !== IDP_GROUP) return undefined
+  return getDb().builtIns.get(keyOf(t.group, t.resource, undefined, name))
+}
+
+/** A built-in the hub holds no copy of: served as the one the IDP ships with. */
+function isOriginal(cluster: string, t: ResourceType, name: string): boolean {
+  return !!builtInOf(cluster, t, name) && !store(cluster).has(keyOf(t.group, t.resource, undefined, name))
+}
+
+/** A change to a built-in, as the hub copy it creates: without the server's fields. */
+function customization(obj: K8sObject): K8sObject {
+  const out = stripClientFields(obj)
+  const { resourceVersion: _rv, uid: _uid, creationTimestamp: _ct, generation: _g, ...metadata } = out.metadata
+  void _rv, void _uid, void _ct, void _g
+  return { ...out, metadata }
+}
+
+function refusedDelete(t: ResourceType, name: string): ApiError {
+  return new ApiError(405, "MethodNotAllowed", `${t.kind} "${name}" ships with Kubernetic IDP and can't be deleted. Editing it saves a customized copy on the hub; deleting that brings this one back.`)
 }
 
 function authorize(a: EffectiveAccess, verb: Parameters<typeof can>[1], cluster: string, t: ResourceType, namespace?: string) {
@@ -1167,20 +1205,6 @@ function validate(t: ResourceType, obj: K8sObject) {
   }
 }
 
-/**
- * The hub's ValidatingAdmissionPolicy for built-in IDP objects: nobody changes
- * or deletes them, and nobody labels new objects built-in. Only the IDP's
- * controller, which installs them, is exempt; the fake seeds them directly.
- */
-function admitBuiltIn(t: ResourceType, name: string, ...objs: (K8sObject | undefined)[]) {
-  if (t.group !== IDP_GROUP || !objs.some(isBuiltIn)) return
-  throw new ApiError(
-    403,
-    "Forbidden",
-    `${t.resource}.${t.group} "${name}" is forbidden: ValidatingAdmissionPolicy 'kubernetic-idp-built-ins' denied request: built-in IDP objects can't be created, changed or deleted`,
-  )
-}
-
 /** What CloudNativePG's admission webhook and CRD schema reject. */
 function validateCnpg(obj: K8sObject) {
   const name = obj.metadata.name
@@ -1242,11 +1266,16 @@ function applyMerge(target: unknown, applied: unknown): unknown {
 
 const INTERNAL = "fake.kubernetic.io/"
 
-/** Clones an object for the client, hiding the fake backend's bookkeeping annotations. */
+/**
+ * Clones an object for the client, hiding the fake backend's bookkeeping
+ * annotations, and tags the IDP's built-ins as the backend does.
+ */
 function tagged<T extends K8sObject>(cluster: string, obj: T): ClusterObject<T> {
-  const out = { ...structuredClone(obj), $cluster: cluster }
+  const out: ClusterObject<T> = { ...structuredClone(obj), $cluster: cluster }
   const a = out.metadata.annotations
   if (a) for (const k of Object.keys(a)) if (k.startsWith(INTERNAL)) delete a[k]
+  const t = cluster === HUB_CLUSTER && parseApiVersion(obj.apiVersion).group === IDP_GROUP ? typeOfKind(cluster, obj.apiVersion, obj.kind) : undefined
+  if (t && builtInOf(cluster, t, obj.metadata.name)) out.$builtIn = isOriginal(cluster, t, obj.metadata.name) ? "original" : "customized"
   return out
 }
 
@@ -1258,8 +1287,9 @@ function keepInternal(current: K8sObject, next: K8sObject) {
 }
 
 function stripClientFields(obj: K8sObject): K8sObject {
-  const { $cluster: _drop, ...rest } = obj as ClusterObject
+  const { $cluster: _drop, $builtIn: _b, ...rest } = obj as ClusterObject
   void _drop
+  void _b
   return structuredClone(rest)
 }
 
@@ -1277,7 +1307,7 @@ function registeredClusters(): string[] {
 
 function findObject(ref: ObjectRef): { t: ResourceType; obj: K8sObject } {
   const t = typeOf(ref.cluster, ref.group, ref.resource)
-  const obj = store(ref.cluster).get(keyOf(t.group, t.resource, t.namespaced ? ref.namespace : undefined, ref.name))
+  const obj = store(ref.cluster).get(keyOf(t.group, t.resource, t.namespaced ? ref.namespace : undefined, ref.name)) ?? builtInOf(ref.cluster, t, ref.name)
   if (!obj) throw new ApiError(404, "NotFound", `${t.group ? `${t.resource}.${t.group}` : t.resource} "${ref.name}" not found${ref.namespace ? ` in namespace "${ref.namespace}"` : ""} in cluster ${ref.cluster}`)
   return { t, obj }
 }
@@ -1295,6 +1325,14 @@ function listCluster(a: EffectiveAccess, verb: "list" | "watch", cluster: string
     if (q.name && obj.metadata.name !== q.name) continue
     if (!matchesLabelSelector(obj.metadata.labels, q.labelSelector)) continue
     if (!can(a, "get", { cluster, group: t.group, resource: t.resource, namespace: obj.metadata.namespace, namespaced: t.namespaced })) continue
+    items.push(tagged(cluster, obj))
+  }
+  // The built-ins the hub holds no copy of.
+  for (const obj of cluster === HUB_CLUSTER && t.group === IDP_GROUP ? getDb().builtIns.values() : []) {
+    if (obj.kind !== t.kind || !isOriginal(cluster, t, obj.metadata.name)) continue
+    if (q.name && obj.metadata.name !== q.name) continue
+    if (!matchesLabelSelector(obj.metadata.labels, q.labelSelector)) continue
+    if (!can(a, "get", { cluster, group: t.group, resource: t.resource, namespaced: false })) continue
     items.push(tagged(cluster, obj))
   }
   return items
@@ -1477,7 +1515,6 @@ export const fakeServer = {
       if (t.namespaced) obj.metadata.namespace ||= "default"
       else delete obj.metadata.namespace
       authorize(access(), "create", cluster, t, obj.metadata.namespace)
-      admitBuiltIn(t, obj.metadata.name, obj)
       validate(t, obj)
       if (t.namespaced && obj.kind !== "Namespace" && !all(cluster, "Namespace").some((n) => n.metadata.name === obj.metadata.namespace)) {
         throw new ApiError(404, "NotFound", `namespaces "${obj.metadata.namespace}" not found in cluster ${cluster}`)
@@ -1496,13 +1533,14 @@ export const fakeServer = {
       return tagged(cluster, obj)
     }),
 
-  update: (cluster: string, input: K8sObject) =>
-    respond(() => {
+  update: (cluster: string, input: K8sObject): Promise<ClusterObject> => {
+    const t = typeOfKind(cluster, input.apiVersion, input.kind)
+    // Changing a built-in the hub holds no copy of creates the copy: a customization.
+    if (isOriginal(cluster, t, input.metadata.name)) return fakeServer.create(cluster, customization(input))
+    return respond(() => {
       const obj = stripClientFields(input)
-      const t = typeOfKind(cluster, obj.apiVersion, obj.kind)
       const { obj: current } = findObject({ cluster, group: t.group, version: t.version, resource: t.resource, namespace: obj.metadata.namespace, name: obj.metadata.name })
       authorize(access(), "update", cluster, t, obj.metadata.namespace)
-      admitBuiltIn(t, obj.metadata.name, current, obj)
       validate(t, obj)
       if (obj.metadata.resourceVersion && obj.metadata.resourceVersion !== current.metadata.resourceVersion) {
         throw new ApiError(409, "Conflict", `Operation cannot be fulfilled on ${t.resource} "${obj.metadata.name}": the object has been modified; please apply your changes to the latest version and try again`)
@@ -1522,7 +1560,8 @@ export const fakeServer = {
       if (specChanged || obj.operation) reconcile(cluster, next)
       notifyMonitoring(cluster, next)
       return tagged(cluster, next)
-    }),
+    })
+  },
 
   apply: (cluster: string, input: K8sObject): Promise<ClusterObject> => {
     const obj = stripClientFields(input)
@@ -1532,7 +1571,6 @@ export const fakeServer = {
     return respond(() => {
       const { obj: current } = findObject({ cluster, group: t.group, version: t.version, resource: t.resource, namespace, name: obj.metadata.name })
       authorize(access(), "patch", cluster, t, namespace)
-      admitBuiltIn(t, obj.metadata.name, current, obj)
       const { status: _s, ...applied } = obj
       void _s
       const next = applyMerge(structuredClone(current), applied) as K8sObject
@@ -1551,12 +1589,14 @@ export const fakeServer = {
     })
   },
 
-  patch: (ref: ObjectRef, patch: Record<string, unknown>) =>
-    respond(() => {
-      const { t, obj } = findObject(ref)
+  patch: (ref: ObjectRef, patch: Record<string, unknown>): Promise<ClusterObject> => {
+    const t = typeOf(ref.cluster, ref.group, ref.resource)
+    const original = isOriginal(ref.cluster, t, ref.name) ? builtInOf(ref.cluster, t, ref.name) : undefined
+    if (original) return fakeServer.create(ref.cluster, customization(mergePatch(structuredClone(original), patch) as K8sObject))
+    return respond(() => {
+      const { obj } = findObject(ref)
       authorize(access(), "patch", ref.cluster, t, ref.namespace)
       const next = mergePatch(structuredClone(obj), patch) as K8sObject
-      admitBuiltIn(t, ref.name, obj, next)
       next.metadata.uid = obj.metadata.uid
       next.metadata.name = obj.metadata.name
       validate(t, next)
@@ -1569,13 +1609,14 @@ export const fakeServer = {
       reconcile(ref.cluster, next)
       notifyMonitoring(ref.cluster, next)
       return tagged(ref.cluster, next)
-    }),
+    })
+  },
 
   remove: (ref: ObjectRef) =>
     respond(() => {
       const { t, obj } = findObject(ref)
       authorize(access(), "delete", ref.cluster, t, ref.namespace)
-      admitBuiltIn(t, ref.name, obj)
+      if (isOriginal(ref.cluster, t, ref.name)) throw refusedDelete(t, ref.name)
       cascadeDelete(ref.cluster, obj)
       if (t.namespaced && obj.kind !== "Event") {
         put(ref.cluster, makeEvent(ctxFor(ref.cluster), obj, "Normal", "Deleted", `Deleted by ${currentUser.email} via Kubernetic IDP`, { ageMs: 0, source: "kubernetic-idp" }))

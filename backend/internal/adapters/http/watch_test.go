@@ -49,7 +49,7 @@ func (o oneCluster) Client(_ context.Context, name string) (app.ClusterAPI, erro
 
 func TestWatchSocket(t *testing.T) {
 	c := &streamingCluster{stopped: make(chan string, 1)}
-	srv := httptest.NewServer(NewHandler(app.NewService(oneCluster{c}, time.Second), Options{}))
+	srv := httptest.NewServer(NewHandler(app.NewService(oneCluster{c}, time.Second, nil), Options{}))
 	defer srv.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

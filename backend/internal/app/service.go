@@ -16,10 +16,12 @@ type Service struct {
 	clusters Clusters
 	// fanOutTimeout bounds each cluster's share of a fan-out list.
 	fanOutTimeout time.Duration
+	// builtIns are served on the hub, under whatever the hub holds; nil for none.
+	builtIns *BuiltIns
 }
 
-func NewService(clusters Clusters, fanOutTimeout time.Duration) *Service {
-	return &Service{clusters: clusters, fanOutTimeout: fanOutTimeout}
+func NewService(clusters Clusters, fanOutTimeout time.Duration, builtIns *BuiltIns) *Service {
+	return &Service{clusters: clusters, fanOutTimeout: fanOutTimeout, builtIns: builtIns}
 }
 
 // Hub is the name of the cluster holding the IDP's own resources.
@@ -40,7 +42,12 @@ func (s *Service) WhoAmI(ctx context.Context) (domain.Access, error) {
 		return domain.Access{}, err
 	}
 	list, err := hub.List(ctx, idpList(s.Hub(), "accesspolicies"))
-	// Before the CRDs are installed, or without the right to read them, nothing applies.
+	// With no AccessPolicies on the hub (none yet, or not even their type), the
+	// UI hides nothing and RBAC alone answers. Without the right to read them,
+	// none applies to the caller.
+	if (err == nil && len(list.Items) == 0) || domain.StatusOf(err) == 404 {
+		return domain.UnconfiguredAccess(user), nil
+	}
 	if err != nil && !skippable(err) {
 		return domain.Access{}, err
 	}
@@ -60,7 +67,15 @@ func (s *Service) Discovery(ctx context.Context, cluster string) ([]domain.Resou
 	if err != nil {
 		return nil, err
 	}
-	return c.Discovery(ctx)
+	types, err := c.Discovery(ctx)
+	if err != nil || cluster != s.Hub() || s.builtIns == nil {
+		return types, err
+	}
+	// The hub serves the IDP's types, from the IDP itself until they are installed.
+	if !slices.ContainsFunc(types, func(t domain.ResourceType) bool { return t.Group == domain.IDPGroup }) {
+		types = append(types, s.builtIns.Types()...)
+	}
+	return types, nil
 }
 
 // List lists one cluster, or fans out when q.Cluster is a glob. A fan-out skips
@@ -122,6 +137,9 @@ func (s *Service) listOne(ctx context.Context, q domain.ListQuery) (domain.Objec
 		return domain.ObjectList{}, err
 	}
 	l, err := c.List(ctx, q)
+	if s.isBuiltInType(q.TypeRef) {
+		l, err = s.withBuiltIns(c, q, l, err)
+	}
 	if err != nil {
 		return domain.ObjectList{}, err
 	}
@@ -151,15 +169,40 @@ func (s *Service) registered(ctx context.Context) ([]string, error) {
 }
 
 func (s *Service) Get(ctx context.Context, ref domain.ObjectRef) (domain.Object, error) {
-	return s.onCluster(ctx, ref.Cluster, func(c ClusterAPI) (domain.Object, error) { return c.Get(ctx, ref) })
+	return s.onCluster(ctx, ref.Cluster, func(c ClusterAPI) (domain.Object, error) {
+		obj, err := c.Get(ctx, ref)
+		if s.isBuiltInType(ref.TypeRef) {
+			return s.getBuiltIn(ctx, c, ref, obj, err)
+		}
+		return obj, err
+	})
 }
 
 func (s *Service) Create(ctx context.Context, cluster string, obj domain.Object) (domain.Object, error) {
-	return s.onCluster(ctx, cluster, func(c ClusterAPI) (domain.Object, error) { return c.Create(ctx, clean(obj)) })
+	return s.onCluster(ctx, cluster, func(c ClusterAPI) (domain.Object, error) {
+		o := clean(obj)
+		if resource, ok := s.builtInResource(cluster, o); ok {
+			created, err := s.createOnHub(ctx, c, o)
+			return s.tagged(resource, created, err)
+		}
+		return c.Create(ctx, o)
+	})
 }
 
+// Update replaces obj. Updating an original the hub doesn't hold customizes it.
 func (s *Service) Update(ctx context.Context, cluster string, obj domain.Object) (domain.Object, error) {
-	return s.onCluster(ctx, cluster, func(c ClusterAPI) (domain.Object, error) { return c.Update(ctx, clean(obj)) })
+	return s.onCluster(ctx, cluster, func(c ClusterAPI) (domain.Object, error) {
+		o := clean(obj)
+		updated, err := c.Update(ctx, o)
+		resource, ok := s.builtInResource(cluster, o)
+		if !ok {
+			return updated, err
+		}
+		if _, orig := s.builtIns.find(resource, o.Name()); orig && domain.StatusOf(err) == 404 {
+			updated, err = s.customize(ctx, c, o)
+		}
+		return s.tagged(resource, updated, err)
+	})
 }
 
 func (s *Service) Apply(ctx context.Context, cluster string, obj domain.Object) (domain.Object, error) {
@@ -167,20 +210,65 @@ func (s *Service) Apply(ctx context.Context, cluster string, obj domain.Object) 
 		o := clean(obj)
 		// Status belongs to controllers; an apply that carries it would take it over.
 		delete(o, "status")
-		return c.Apply(ctx, o)
+		applied, err := c.Apply(ctx, o)
+		if resource, ok := s.builtInResource(cluster, o); ok {
+			return s.tagged(resource, applied, err)
+		}
+		return applied, err
 	})
 }
 
+// Patch merge-patches an object. Patching an original the hub doesn't hold
+// customizes it.
 func (s *Service) Patch(ctx context.Context, ref domain.ObjectRef, patch map[string]any) (domain.Object, error) {
-	return s.onCluster(ctx, ref.Cluster, func(c ClusterAPI) (domain.Object, error) { return c.Patch(ctx, ref, patch) })
+	return s.onCluster(ctx, ref.Cluster, func(c ClusterAPI) (domain.Object, error) {
+		patched, err := c.Patch(ctx, ref, patch)
+		if !s.isBuiltInType(ref.TypeRef) {
+			return patched, err
+		}
+		if orig, ok := s.builtIns.original(ref.Resource, ref.Name, ref.Cluster); ok && domain.StatusOf(err) == 404 {
+			next, _ := mergePatch(map[string]any(orig), patch).(map[string]any)
+			patched, err = s.customize(ctx, c, clean(next))
+		}
+		return s.tagged(ref.Resource, patched, err)
+	})
 }
 
+// Delete deletes an object. Deleting what replaces an original brings the
+// original back; originals themselves can't be deleted.
 func (s *Service) Delete(ctx context.Context, ref domain.ObjectRef) error {
 	c, err := s.clusters.Client(ctx, ref.Cluster)
 	if err != nil {
 		return err
 	}
-	return c.Delete(ctx, ref)
+	err = c.Delete(ctx, ref)
+	if s.isBuiltInType(ref.TypeRef) && domain.StatusOf(err) == 404 {
+		if orig, ok := s.builtIns.find(ref.Resource, ref.Name); ok {
+			return domain.MethodNotAllowed("%s %q ships with Kubernetic IDP and can't be deleted. Editing it saves a customized copy on the hub; deleting that brings this one back.", orig.Kind(), ref.Name)
+		}
+	}
+	return err
+}
+
+// builtInResource is the resource of obj when it is of one of the IDP's types on the hub.
+func (s *Service) builtInResource(cluster string, obj domain.Object) (string, bool) {
+	if s.builtIns == nil || cluster != s.Hub() {
+		return "", false
+	}
+	for _, t := range s.builtIns.types {
+		if obj.APIVersion() == t.Group+"/"+t.Version && obj.Kind() == t.Kind {
+			return t.Resource, true
+		}
+	}
+	return "", false
+}
+
+// tagged tags obj, just written to the hub, when it replaces an original.
+func (s *Service) tagged(resource string, obj domain.Object, err error) (domain.Object, error) {
+	if err != nil {
+		return nil, err
+	}
+	return s.tagCustomized(resource, obj), nil
 }
 
 // LogTail is how many lines of a container's log the API returns.
@@ -284,7 +372,7 @@ func (s *Service) onCluster(ctx context.Context, cluster string, fn func(Cluster
 func clean(obj domain.Object) domain.Object {
 	out := make(domain.Object, len(obj))
 	for k, v := range obj {
-		if k != domain.ClusterField {
+		if !domain.IsClientField(k) {
 			out[k] = v
 		}
 	}

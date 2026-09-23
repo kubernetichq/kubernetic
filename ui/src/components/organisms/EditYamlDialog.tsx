@@ -10,8 +10,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 
 /** The object as a user would `kubectl get -o yaml` it: no client-side fields. */
 export function objectYaml(obj: ClusterObject): string {
-  const { $cluster: _c, ...rest } = obj
+  const { $cluster: _c, $builtIn: _b, ...rest } = obj
   void _c
+  void _b
   return stringify(rest, { lineWidth: 0 })
 }
 

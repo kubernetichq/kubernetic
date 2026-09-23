@@ -68,7 +68,7 @@ func TestWatchResumesFromTheLastVersionSeen(t *testing.T) {
 		{events: []domain.WatchEvent{modified("web", "101"), {Type: domain.Bookmark, ResourceVersion: "105"}}},
 		{events: []domain.WatchEvent{modified("web", "107")}},
 	}}
-	svc := NewService(watchFleet{"prod-eu": c}, time.Second)
+	svc := NewService(watchFleet{"prod-eu": c}, time.Second, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	var got []string
 	done := make(chan error)
@@ -103,7 +103,7 @@ func TestWatchResumesFromTheLastVersionSeen(t *testing.T) {
 func TestWatchEndsWhenOneClusterFails(t *testing.T) {
 	gone := &watchCluster{script: []watchStep{{err: &domain.Error{Status: 410, Reason: "Expired", Message: "too old resource version"}}}}
 	fine := &watchCluster{}
-	svc := NewService(watchFleet{"prod-eu": gone, "prod-us": fine}, time.Second)
+	svc := NewService(watchFleet{"prod-eu": gone, "prod-us": fine}, time.Second, nil)
 	err := svc.Watch(context.Background(), deployments("prod-*", map[string]string{"prod-eu": "1", "prod-us": "1"}), func(domain.WatchEvent) {})
 	if domain.StatusOf(err) != 410 {
 		t.Fatalf("want 410, got %v", err)
@@ -122,7 +122,7 @@ func TestWatchRefusesClustersOutsideTheQuery(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc := NewService(watchFleet{"prod-eu": {}, "prod-us": {}, "dev": {}}, time.Second)
+			svc := NewService(watchFleet{"prod-eu": {}, "prod-us": {}, "dev": {}}, time.Second, nil)
 			err := svc.Watch(context.Background(), deployments(tt.cluster, tt.rvs), func(domain.WatchEvent) {})
 			if domain.StatusOf(err) != 400 {
 				t.Fatalf("want 400, got %v", err)

@@ -41,15 +41,17 @@ const byOrder = (a: Profile, b: Profile) => (a.spec.order ?? Infinity) - (b.spec
 /**
  * The valid Profiles `user` is a subject of, in switcher order. A user no
  * Profile is for falls back to the default one (the first by `order`, if
- * several claim it), whoever its own subjects are.
+ * several claim it), whoever its own subjects are. With `all` (while the hub
+ * has no AccessPolicies, so nobody is set up yet), every valid Profile.
  */
-export function profilesFor<P extends Profile>(user: User | undefined, profiles: P[]): P[] {
+export function profilesFor<P extends Profile>(user: User | undefined, profiles: P[], opts: { all?: boolean } = {}): P[] {
   if (!user) return []
   const valid = profiles.filter((p) => {
     const errs = validateProfile(p.spec)
     if (errs.length) console.warn(`[profile] ignoring Profile "${p.metadata.name}": ${errs.join(", ")}`)
     return !errs.length
   })
+  if (opts.all) return valid.sort(byOrder)
   const mine = valid.filter((p) => !p.spec.subjects?.length || subjectsMatch(p.spec.subjects, user)).sort(byOrder)
   if (mine.length) return mine
   const defaults = valid.filter((p) => p.spec.default).sort(byOrder)

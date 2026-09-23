@@ -17,7 +17,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { glob } from "@/lib/access"
-import { BUILT_IN_REASON, isBuiltIn } from "@/lib/k8s"
+import { isBuiltIn } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { cn } from "@/lib/utils"
 import { PageCanvas } from "../widgets/PageCanvas"
@@ -86,10 +86,11 @@ function PageSettings({ spec, onChange, name }: { spec: PageSpec; onChange: (s: 
  * what everyone sees.
  */
 export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
-  const builtIn = isBuiltIn(page)
-  const canUpdate = useCan("update", { cluster: HUB_CLUSTER, group: IDP_TYPES.pages.group, resource: "pages", namespaced: false }) && !builtIn
   const update = useUpdateResource()
   const [base, setBase] = useState(page)
+  // Saving a built-in page creates the hub's customized copy of it.
+  const builtIn = isBuiltIn(base)
+  const canUpdate = useCan(builtIn ? "create" : "update", { cluster: HUB_CLUSTER, group: IDP_TYPES.pages.group, resource: "pages", namespaced: false })
   const [draft, setDraft] = useState<PageSpec>(page.spec)
   const [selected, setSelected] = useState<string>()
   const [mode, setMode] = useState<Mode>("design")
@@ -101,8 +102,9 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
   const ids = useMemo(() => new Set(draft.widgets.map((w) => w.id)), [draft.widgets])
 
   const manifest = (spec: PageSpec) => {
-    const { $cluster: _c, ...rest } = base
+    const { $cluster: _c, $builtIn: _b, ...rest } = base
     void _c
+    void _b
     return { ...rest, spec }
   }
 
@@ -185,7 +187,7 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
         <Button size="sm" variant="outline" disabled={!dirty} onClick={() => (setDraft(base.spec), setSelected(undefined))}>
           <Undo2 /> Discard
         </Button>
-        <Button size="sm" disabled={!dirty || !canUpdate || update.isPending || !!yamlError} onClick={save} title={canUpdate ? undefined : builtIn ? BUILT_IN_REASON : "Your access policies don't allow updating Pages."}>
+        <Button size="sm" disabled={!dirty || !canUpdate || update.isPending || !!yamlError} onClick={save} title={canUpdate ? (builtIn ? "Saves a customized copy of this built-in page on the hub" : undefined) : `Your access policies don't allow ${builtIn ? "creating" : "updating"} Pages.`}>
           <Save /> {update.isPending ? "Saving…" : "Save"}
         </Button>
       </div>
@@ -255,8 +257,14 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
         !canUpdate ? (
           <Alert variant="warning" className="py-2">
             <AlertDescription className="text-xs">
-              {builtIn ? `This page is built in: you can experiment here, but not save. ${BUILT_IN_REASON}` : "You can experiment here, but your access policies don't allow saving Pages."}
+              {builtIn
+                ? "This page is built in, and saving it would make a customized copy on the hub, which your access policies don't allow. You can experiment here, but not save."
+                : "You can experiment here, but your access policies don't allow saving Pages."}
             </AlertDescription>
+          </Alert>
+        ) : builtIn ? (
+          <Alert className="py-2">
+            <AlertDescription className="text-xs">This page ships with Kubernetic IDP. Saving makes a customized copy on the hub; resetting the Page brings the built-in back.</AlertDescription>
           </Alert>
         ) : undefined
       }

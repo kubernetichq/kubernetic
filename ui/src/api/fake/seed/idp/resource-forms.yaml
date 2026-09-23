@@ -199,7 +199,6 @@ apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceForm
 metadata:
   name: page
-  labels: { idp.kubernetic.io/built-in: "true" }
 spec:
   title: Page
   description: A new, empty page in the IDP. Build it in the Studio, then add it to a profile to put it in the sidebar.
@@ -232,7 +231,6 @@ apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceForm
 metadata:
   name: profile
-  labels: { idp.kubernetic.io/built-in: "true" }
 spec:
   title: Sidebar profile
   description: A sidebar for a role, with its own sections and pages, for the groups you pick.

@@ -1,4 +1,5 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react"
+import { useAccess } from "@/api/hooks"
 import type { Profile } from "@/api/idp"
 import { useProfiles } from "@/api/idpHooks"
 import type { ClusterObject, User } from "@/api/types"
@@ -43,8 +44,9 @@ export function useProfileState() {
  */
 export function ProfileProvider({ user, name, children }: { user: User; name?: string; children: ReactNode }) {
   const q = useProfiles()
+  const unconfigured = !!useAccess()?.unconfigured
   const [picked, setPicked] = useState<string | null>(() => name ?? stored(user.username))
-  const profiles = useMemo(() => profilesFor(user, q.profiles), [user, q.profiles])
+  const profiles = useMemo(() => profilesFor(user, q.profiles, { all: unconfigured }), [user, q.profiles, unconfigured])
   const active = profiles.find((p) => p.metadata.name === picked) ?? profiles[0]
 
   const state = useMemo<ProfileState>(
