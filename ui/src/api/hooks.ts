@@ -1,6 +1,6 @@
 import { useMutation, useQueries, useQuery, useQueryClient, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query"
 import { can, type AccessTarget } from "@/lib/access"
-import { parseApiVersion } from "@/lib/k8s"
+import { isCustomized, parseApiVersion } from "@/lib/k8s"
 import { api } from "./client"
 import { IDP_GROUP, type Verb } from "./idp"
 import { DEPENDENT_TYPES, queryKeys } from "./queryKeys"
@@ -197,7 +197,13 @@ export function useDeleteResource() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (ref: ObjectRef) => api.remove(ref),
-    onSuccess: (_d, ref) => qc.removeQueries({ queryKey: queryKeys.object(ref) }),
+    onSuccess: (_d, ref) => {
+      const key = queryKeys.object(ref)
+      // Resetting a customization leaves the built-in in its place: show that
+      // (and keep watching), rather than forget the object.
+      if (isCustomized(qc.getQueryData(key))) qc.invalidateQueries({ queryKey: key, exact: true })
+      else qc.removeQueries({ queryKey: key })
+    },
     onSettled: (_d, _e, ref) => invalidateType(qc, ref.group, ref.resource),
   })
 }
