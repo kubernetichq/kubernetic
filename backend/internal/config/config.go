@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"regexp"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -55,6 +56,11 @@ type Kubeconfig struct {
 	Path string `yaml:"path"`
 	// Context for the hub. Empty: the kubeconfig's current context.
 	Context string `yaml:"context"`
+	// Logins renew an expired login from the UI's "Sign in" button: the
+	// command to run, by the credential plugin a kubeconfig user runs (its
+	// executable's base name). The command must sign in without a terminal,
+	// as `gcloud auth login` does through the browser.
+	Logins map[string][]string `yaml:"logins"`
 }
 
 // KubeAPI bounds the requests the IDP sends each cluster's API server, for
@@ -132,6 +138,14 @@ func (c Config) Validate() error {
 		errs = append(errs, errors.New("auth.mode: required, one of [kubeconfig]"))
 	default:
 		errs = append(errs, fmt.Errorf("auth.mode: %q is not supported, one of [kubeconfig]", c.Auth.Mode))
+	}
+	for plugin, command := range c.Kubeconfig.Logins {
+		if plugin == "" || strings.ContainsRune(plugin, '/') {
+			errs = append(errs, fmt.Errorf("kubeconfig.logins: %q must be a credential plugin's executable name, such as gke-gcloud-auth-plugin", plugin))
+		}
+		if len(command) == 0 || command[0] == "" {
+			errs = append(errs, fmt.Errorf("kubeconfig.logins.%s: must be a command, such as [gcloud, auth, login]", plugin))
+		}
 	}
 	if !dns1123.MatchString(c.Hub.Name) || len(c.Hub.Name) > 63 {
 		errs = append(errs, fmt.Errorf("hub.name: %q must be a DNS-1123 label (lowercase alphanumerics and '-')", c.Hub.Name))

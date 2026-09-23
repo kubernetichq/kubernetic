@@ -35,8 +35,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     data = undefined
   }
   if (!res.ok) {
-    const e = (data ?? {}) as { reason?: string; message?: string }
-    throw new ApiError(res.status, e.reason ?? res.statusText, e.message ?? (text || res.statusText))
+    const e = (data ?? {}) as { reason?: string; message?: string; cluster?: string }
+    throw new ApiError(res.status, e.reason ?? res.statusText, e.message ?? (text || res.statusText), e.cluster)
   }
   return data as T
 }
@@ -62,6 +62,7 @@ function objectPath(ref: ObjectRef, sub = "", params: Record<string, string | un
 
 export const httpBackend: Backend = {
   whoami: () => request("GET", "/api/whoami"),
+  login: (cluster) => request("POST", `/api/clusters/${seg(cluster)}/login`),
   discovery: (cluster) => request("GET", `/api/clusters/${seg(cluster)}/discovery`),
   list: (q) => request("GET", `${typePath(q)}${query({ namespace: q.namespace, labelSelector: q.labelSelector })}`),
   get: (ref) => request("GET", objectPath(ref)),

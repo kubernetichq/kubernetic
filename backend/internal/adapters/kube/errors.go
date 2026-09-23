@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
@@ -28,6 +29,11 @@ func (c *Cluster) toDomain(err error) error {
 			reason = http.StatusText(code)
 		}
 		return &domain.Error{Status: code, Reason: reason, Message: st.Message + " in cluster " + c.name}
+	}
+	// client-go's credential plugin failed to hand out a token, as when the
+	// login it renews has expired. Its errors are only strings.
+	if msg := err.Error(); strings.Contains(msg, "getting credentials: exec: ") && strings.Contains(msg, "failed with exit code") {
+		return domain.LoginRequired(c.name, "your login to cluster %s has expired: %v", c.name, err)
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return domain.Unavailable("cluster %s did not answer: %v", c.name, err)

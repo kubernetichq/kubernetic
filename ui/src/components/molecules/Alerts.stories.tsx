@@ -50,6 +50,7 @@ export const PartialResults: Story = {
         errors={[
           { cluster: "edge-ap-south-1", status: 503, message: "dial tcp: i/o timeout" },
           { cluster: "edge-eu-central-1", status: 503, message: longMessage },
+          { cluster: "prod-us-east-1", status: 401, reason: "LoginRequired", message: "your login to cluster prod-us-east-1 has expired: getting credentials: exec: executable gke-gcloud-auth-plugin failed with exit code 1" },
         ]}
       />
     </div>

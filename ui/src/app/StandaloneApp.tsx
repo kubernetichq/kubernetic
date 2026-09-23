@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { createBrowserRouter, RouterProvider } from "react-router"
 import { api } from "@/api/client"
 import { fetchConfig } from "@/api/http"
@@ -7,6 +7,7 @@ import { ApiError, type User } from "@/api/types"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { routes } from "@/routes"
 import { AppProviders } from "./providers"
+import { SignInProvider } from "./signIn"
 
 type Boot = { status: "loading" } | { status: "ready"; user: User } | { status: "error"; error: unknown }
 
@@ -29,6 +30,12 @@ async function installed(): Promise<boolean> {
 export function StandaloneApp() {
   const [boot, setBoot] = useState<Boot>({ status: "loading" })
   const [router] = useState(() => createBrowserRouter(routes))
+  // Bumped to boot again, once the user has signed in to the hub.
+  const [attempt, setAttempt] = useState(0)
+  const retry = useCallback(() => {
+    setBoot({ status: "loading" })
+    setAttempt((n) => n + 1)
+  }, [])
 
   useEffect(() => {
     fetchConfig()
@@ -43,10 +50,15 @@ export function StandaloneApp() {
         setBoot({ status: "ready", user })
       })
       .catch((error) => setBoot({ status: "error", error }))
-  }, [])
+  }, [attempt])
 
   if (boot.status === "loading") return <div className="flex h-svh items-center justify-center text-sm text-muted-foreground">Connecting…</div>
-  if (boot.status === "error") return <ErrorState className="h-svh justify-center" error={boot.error} />
+  if (boot.status === "error")
+    return (
+      <SignInProvider onSignedIn={retry}>
+        <ErrorState className="h-svh justify-center" error={boot.error} />
+      </SignInProvider>
+    )
   return (
     <AppProviders key={boot.user.username} user={boot.user}>
       <RouterProvider router={router} />

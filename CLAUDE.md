@@ -12,6 +12,12 @@ UI and seed. `make build` builds `bin/kubernetic-idp`; `make` lists the rest
   name), which config validation pins to a loopback address and the server
   guards against DNS rebinding and cross-origin requests. A shared deployment
   needs the `oidc` mode of the access model below; it does not exist yet.
+- When a kubeconfig credential plugin fails (an expired `gcloud` login), the
+  cluster answers `401 LoginRequired` naming it, not 503. `ErrorState` and
+  `PartialErrorBanner` then offer "Sign in", which calls
+  `POST /api/clusters/{cluster}/login`: the backend runs the command
+  `kubeconfig.logins` maps the plugin to (`gcloud auth login`, which signs in
+  through the browser). Commands come from config only, never the request.
 - `serve` runs the IDP's controllers. So far one: cluster status, which
   probes each `Cluster` every `controllers.clusterStatus.interval` and writes
   `phase` (Ready, Degraded, Unreachable), version, node and pod counts,

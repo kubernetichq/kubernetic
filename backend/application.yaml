@@ -9,6 +9,10 @@ hub:
 kubeconfig:
   path: ""      # $KUBECONFIG, else ~/.kube/config
   context: ""   # the current context
+  # What the UI's "Sign in" button runs when a cluster's login has expired, by
+  # the credential plugin (exec command) of its kubeconfig user.
+  logins:
+    gke-gcloud-auth-plugin: [gcloud, auth, login]   # opens Google sign-in in your browser
 kubeAPI:
   qps: 50     # requests per second to each cluster, for all pages, watches and controllers together
   burst: 100  # how many may go at once above that: opening a page sends a dozen or more

@@ -124,6 +124,7 @@ type ObjectRef struct {
 type ClusterError struct {
 	Cluster string `json:"cluster"`
 	Status  int    `json:"status"`
+	Reason  string `json:"reason"`
 	Message string `json:"message"`
 }
 

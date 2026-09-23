@@ -96,6 +96,8 @@ export interface ObjectRef extends TypeRef {
 export interface ClusterError {
   cluster: string
   status: number
+  /** `LoginRequired`: the user's login to the cluster has expired; `api.login` renews it. */
+  reason?: string
   message: string
 }
 
@@ -149,11 +151,14 @@ export interface WatchHandlers {
 export class ApiError extends Error {
   readonly status: number
   readonly reason: string
+  /** On a `LoginRequired` error, the cluster to sign in to again with `api.login`. */
+  readonly cluster?: string
 
-  constructor(status: number, reason: string, message: string) {
+  constructor(status: number, reason: string, message: string, cluster?: string) {
     super(message)
     this.status = status
     this.reason = reason
+    this.cluster = cluster
   }
 }
 

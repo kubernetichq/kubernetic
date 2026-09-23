@@ -11,6 +11,8 @@ type Error struct {
 	Status  int
 	Reason  string
 	Message string
+	// Cluster is the cluster to sign in to again, on a LoginRequired error.
+	Cluster string
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -21,6 +23,10 @@ func newError(status int, reason, format string, args ...any) *Error {
 
 func BadRequest(format string, args ...any) *Error {
 	return newError(400, "BadRequest", format, args...)
+}
+
+func Unauthorized(format string, args ...any) *Error {
+	return newError(401, "Unauthorized", format, args...)
 }
 
 func Forbidden(format string, args ...any) *Error {
@@ -41,6 +47,14 @@ func Expired(format string, args ...any) *Error {
 
 func Invalid(format string, args ...any) *Error {
 	return newError(422, "Invalid", format, args...)
+}
+
+// LoginRequired is a cluster the caller's login has expired for: signing in
+// again (POST /api/clusters/{cluster}/login) fixes it.
+func LoginRequired(cluster, format string, args ...any) *Error {
+	e := newError(401, "LoginRequired", format, args...)
+	e.Cluster = cluster
+	return e
 }
 
 func Unavailable(format string, args ...any) *Error {

@@ -115,6 +115,15 @@ func register(api huma.API, svc *app.Service) {
 	})
 
 	huma.Register(api, huma.Operation{
+		OperationID: "login", Method: http.MethodPost, Path: "/api/clusters/{cluster}/login", Tags: tagIDP, DefaultStatus: http.StatusNoContent,
+		Summary: "Sign in to a cluster again",
+		Description: "After a `LoginRequired` error: renews your login to the cluster with the command `kubeconfig.logins` configures for its credential plugin " +
+			"(`gcloud auth login` for GKE, which signs in through the browser), and returns once you have signed in. Kubeconfig mode only.",
+	}, func(ctx context.Context, in *ClusterPath) (*struct{}, error) {
+		return nil, toHTTP(svc.Login(ctx, in.Cluster))
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID: "discover", Method: http.MethodGet, Path: "/api/clusters/{cluster}/discovery", Tags: tagObjects,
 		Summary: "List a cluster's resource types", Description: "Every listable type the cluster serves, at its preferred version.",
 	}, func(ctx context.Context, in *ClusterPath) (*body[[]ResourceTypeModel], error) {

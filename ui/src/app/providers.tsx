@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { useEffect, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useState, type ReactNode } from "react"
 import type { User } from "@/api/types"
 import { connectWatches } from "@/api/watch"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ProfileProvider } from "./profile"
+import { SignInProvider } from "./signIn"
 import { TerminalsProvider } from "./terminals"
 import { ThemeProvider } from "./theme"
 
@@ -26,18 +27,22 @@ export function AppProviders({ user, theme, profile, children }: { user: User; t
   const [client] = useState(makeQueryClient)
   // Lists and objects on screen are watched; their watches end with the cache.
   useEffect(() => connectWatches(client), [client])
+  // Signed in to a cluster again: fetch what its expired login failed.
+  const refetch = useCallback(() => client.invalidateQueries(), [client])
   return (
     <QueryClientProvider client={client}>
-      <ThemeProvider name={theme}>
-        <ProfileProvider user={user} name={profile}>
-          <TerminalsProvider>
-            <TooltipProvider delayDuration={300}>
-              {children}
-              <Toaster position="bottom-right" />
-            </TooltipProvider>
-          </TerminalsProvider>
-        </ProfileProvider>
-      </ThemeProvider>
+      <SignInProvider onSignedIn={refetch}>
+        <ThemeProvider name={theme}>
+          <ProfileProvider user={user} name={profile}>
+            <TerminalsProvider>
+              <TooltipProvider delayDuration={300}>
+                {children}
+                <Toaster position="bottom-right" />
+              </TooltipProvider>
+            </TerminalsProvider>
+          </ProfileProvider>
+        </ThemeProvider>
+      </SignInProvider>
     </QueryClientProvider>
   )
 }

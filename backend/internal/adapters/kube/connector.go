@@ -33,6 +33,9 @@ type KubeconfigClusters struct {
 	raw        clientcmdapi.Config
 	loading    *clientcmd.ClientConfigLoadingRules
 	limits     Limits
+	logins     LoginCommands
+	// loggingIn holds the one login that may run at a time.
+	loggingIn chan struct{}
 
 	mu      sync.Mutex
 	clients map[string]*Cluster
@@ -40,8 +43,9 @@ type KubeconfigClusters struct {
 
 // NewKubeconfigClusters loads the kubeconfig at path (empty: $KUBECONFIG, else
 // ~/.kube/config). The hub is reached through hubContext (empty: the current
-// one). Each cluster gets its own requests budget of limits.
-func NewKubeconfigClusters(hub, path, hubContext string, limits Limits) (*KubeconfigClusters, error) {
+// one). Each cluster gets its own requests budget of limits. Login renews an
+// expired login with the command logins has for its credential plugin.
+func NewKubeconfigClusters(hub, path, hubContext string, limits Limits, logins LoginCommands) (*KubeconfigClusters, error) {
 	loading := clientcmd.NewDefaultClientConfigLoadingRules()
 	if path != "" {
 		loading.ExplicitPath = path
@@ -56,7 +60,8 @@ func NewKubeconfigClusters(hub, path, hubContext string, limits Limits) (*Kubeco
 	if _, ok := raw.Contexts[hubContext]; !ok {
 		return nil, fmt.Errorf("kubeconfig has no context %q for the hub (set kubeconfig.context, or pick one with kubectl config use-context)", hubContext)
 	}
-	return &KubeconfigClusters{hub: hub, hubContext: hubContext, raw: *raw, loading: loading, limits: limits, clients: map[string]*Cluster{}}, nil
+	return &KubeconfigClusters{hub: hub, hubContext: hubContext, raw: *raw, loading: loading, limits: limits,
+		logins: logins, loggingIn: make(chan struct{}, 1), clients: map[string]*Cluster{}}, nil
 }
 
 var _ app.Clusters = (*KubeconfigClusters)(nil)
@@ -66,11 +71,16 @@ func (k *KubeconfigClusters) Hub() string { return k.hub }
 // HubContext is the kubeconfig context the hub is reached through.
 func (k *KubeconfigClusters) HubContext() string { return k.hubContext }
 
-func (k *KubeconfigClusters) Client(_ context.Context, cluster string) (app.ClusterAPI, error) {
-	ctxName := cluster
+// contextOf is the kubeconfig context cluster is reached through.
+func (k *KubeconfigClusters) contextOf(cluster string) string {
 	if cluster == k.hub {
-		ctxName = k.hubContext
+		return k.hubContext
 	}
+	return cluster
+}
+
+func (k *KubeconfigClusters) Client(_ context.Context, cluster string) (app.ClusterAPI, error) {
+	ctxName := k.contextOf(cluster)
 	if _, ok := k.raw.Contexts[ctxName]; !ok {
 		return nil, domain.Unavailable("cluster %s is unreachable: no kubeconfig context named %q", cluster, ctxName)
 	}

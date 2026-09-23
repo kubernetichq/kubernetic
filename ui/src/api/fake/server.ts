@@ -1478,6 +1478,9 @@ export const fakeServer = {
   whoami: () =>
     respond(() => ({ user: currentUser, access: access() })),
 
+  // Personas never lose their login: there is nothing to renew.
+  login: (_cluster: string) => respond(() => undefined),
+
   discovery: (cluster: string) =>
     respond(() => {
       store(cluster)
@@ -1502,7 +1505,7 @@ export const fakeServer = {
           const e = err as ApiError
           // A fan-out skips clusters the user can't see or that don't serve the type.
           if (e.status === 403 || e.status === 404) continue
-          errors.push({ cluster, status: e.status, message: e.message })
+          errors.push({ cluster, status: e.status, reason: e.reason, message: e.message })
         }
       }
       items.sort((x, y) => (x.metadata.namespace ?? "").localeCompare(y.metadata.namespace ?? "") || x.metadata.name.localeCompare(y.metadata.name))

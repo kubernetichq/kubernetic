@@ -80,6 +80,14 @@ export const Errors: Story = {
     <div className="grid max-w-3xl gap-4">
       <ErrorState error={{ status: 403, message: 'pods is forbidden: User "sam@acme.io" cannot list resource "pods" in API group "" in the namespace "storefront" in cluster prod-eu-west-1' }} />
       <ErrorState error={{ status: 503, message: 'cluster edge-ap-south-1 is unreachable: Get "https://edge-mum-01.acme.io:6443/api": dial tcp: i/o timeout' }} />
+      <ErrorState
+        error={{
+          status: 401,
+          reason: "LoginRequired",
+          cluster: "prod-eu-west-1",
+          message: 'your login to cluster prod-eu-west-1 has expired: Post "https://34.147.61.35/apis/authentication.k8s.io/v1/selfsubjectreviews": getting credentials: exec: executable gke-gcloud-auth-plugin failed with exit code 1',
+        }}
+      />
     </div>
   ),
 }

@@ -23,6 +23,13 @@ type Clusters interface {
 	Client(ctx context.Context, cluster string) (ClusterAPI, error)
 }
 
+// Logins is implemented by Clusters whose callers sign in on this machine
+// (kubeconfig mode): when a cluster answers LoginRequired, Login renews the
+// caller's login to it, returning once they have signed in.
+type Logins interface {
+	Login(ctx context.Context, cluster string) error
+}
+
 // ClusterAPI is one cluster's Kubernetes API, acting as one caller. Every error
 // is a *domain.Error carrying the status the cluster answered with.
 type ClusterAPI interface {

@@ -16,6 +16,8 @@ type APIError struct {
 	Status  int    `json:"status"`
 	Reason  string `json:"reason"`
 	Message string `json:"message"`
+	// Cluster is the cluster to sign in to again, on a LoginRequired error.
+	Cluster string `json:"cluster,omitempty"`
 }
 
 func (e *APIError) Error() string  { return e.Message }
@@ -50,5 +52,5 @@ func toHTTP(err error) error {
 		return se
 	}
 	e := domain.AsError(err)
-	return &APIError{Status: e.Status, Reason: e.Reason, Message: e.Message}
+	return &APIError{Status: e.Status, Reason: e.Reason, Message: e.Message, Cluster: e.Cluster}
 }

@@ -27,6 +27,15 @@ func NewService(clusters Clusters, fanOutTimeout time.Duration, builtIns *BuiltI
 // Hub is the name of the cluster holding the IDP's own resources.
 func (s *Service) Hub() string { return s.clusters.Hub() }
 
+// Login signs the caller in to cluster again, after a LoginRequired error.
+func (s *Service) Login(ctx context.Context, cluster string) error {
+	l, ok := s.clusters.(Logins)
+	if !ok {
+		return domain.MethodNotAllowed("signing in to a cluster is not something this auth mode does")
+	}
+	return l.Login(ctx, cluster)
+}
+
 func (s *Service) hub(ctx context.Context) (ClusterAPI, error) {
 	return s.clusters.Client(ctx, s.clusters.Hub())
 }
@@ -121,7 +130,7 @@ func (s *Service) List(ctx context.Context, q domain.ListQuery) (domain.ListResu
 				if cctx.Err() != nil && ctx.Err() == nil {
 					e = domain.Unavailable("cluster %s did not answer within %s", cluster, s.fanOutTimeout)
 				}
-				result.Errors = append(result.Errors, domain.ClusterError{Cluster: cluster, Status: e.Status, Message: e.Message})
+				result.Errors = append(result.Errors, domain.ClusterError{Cluster: cluster, Status: e.Status, Reason: e.Reason, Message: e.Message})
 			}
 		})
 	}

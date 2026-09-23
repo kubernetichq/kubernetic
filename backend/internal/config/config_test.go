@@ -46,6 +46,8 @@ func TestParseRejects(t *testing.T) {
 		{"no kube API burst", "burst: 100", "burst: 0", "kubeAPI.burst"},
 		{"no cluster status interval", "interval: 30s", "interval: 0s", "controllers.clusterStatus.interval"},
 		{"unknown field", "fanOut:", "fanout:", "field fanout not found"},
+		{"empty login command", "hub:\n", "kubeconfig:\n  logins:\n    gke-gcloud-auth-plugin: []\nhub:\n", "kubeconfig.logins.gke-gcloud-auth-plugin: must be a command"},
+		{"login keyed by path", "hub:\n", "kubeconfig:\n  logins:\n    /bin/plugin: [login]\nhub:\n", `kubeconfig.logins: "/bin/plugin" must be`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

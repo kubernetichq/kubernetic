@@ -9,6 +9,12 @@ import type { ClusterObject, ExecSession, K8sObject, ListQuery, ListResult, LogS
 export interface Backend {
   /** GET /api/whoami — the caller and their effective AccessPolicies. */
   whoami(): Promise<{ user: User; access: EffectiveAccess }>
+  /**
+   * POST /api/clusters/{cluster}/login — after a `LoginRequired` error, renews
+   * the user's login to the cluster (kubeconfig mode: `gcloud auth login` and
+   * the like, through the browser). Resolves once they have signed in.
+   */
+  login(cluster: string): Promise<void>
   /** GET /api/clusters/{cluster}/discovery */
   discovery(cluster: string): Promise<ResourceType[]>
   /** GET /api/clusters/{cluster|glob}/resources/{group|core}/{version}/{resource}?namespace=&labelSelector= */
@@ -65,6 +71,7 @@ function current(): Backend {
 
 export const api: Backend = {
   whoami: () => current().whoami(),
+  login: (cluster) => current().login(cluster),
   discovery: (cluster) => current().discovery(cluster),
   list: (q) => current().list(q),
   get: (ref) => current().get(ref),

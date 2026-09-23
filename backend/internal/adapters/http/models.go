@@ -91,6 +91,7 @@ type ResourceTypeModel struct {
 type ClusterErrorModel struct {
 	Cluster string `json:"cluster"`
 	Status  int    `json:"status"`
+	Reason  string `json:"reason" doc:"LoginRequired: sign in to the cluster again (POST /api/clusters/{cluster}/login)."`
 	Message string `json:"message"`
 }
 
