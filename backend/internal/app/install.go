@@ -2,8 +2,12 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"maps"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
@@ -25,7 +29,17 @@ type InstallOptions struct {
 	// Admin is added as a User subject of the platform-admins AccessPolicy.
 	// Empty means the caller, as the hub knows them.
 	Admin string
+	// Replace overwrites seed resources edited since an install last wrote
+	// them too. The platform-admins AccessPolicy keeps its subjects either way.
+	Replace bool
 }
+
+// InstalledGeneration records the generation of a seed resource as an install
+// last wrote it. Once its generation moves past that, someone has edited it.
+// Absent, the install created it: generation 1.
+const InstalledGeneration = domain.IDPGroup + "/installed-generation"
+
+const builtInLabel = domain.IDPGroup + "/built-in"
 
 // AdminPolicy is the seed AccessPolicy an install makes the admin a subject of.
 const AdminPolicy = "platform-admins"
@@ -48,7 +62,9 @@ func NewInstaller(clusters Clusters) *Installer {
 
 // Install applies the CRDs and the admission policy, which the IDP owns, and
 // creates each seed resource and the hub's own `Cluster` if missing. Existing
-// resources are left alone, so running it again never undoes an admin's edits.
+// ones are brought up to date with the seed unless someone has edited them
+// since, so running it again upgrades them but never undoes an admin's edits;
+// `Replace` overwrites those too.
 func (i *Installer) Install(ctx context.Context, b Bundle, opts InstallOptions, report func(InstallStep)) error {
 	hubName := i.clusters.Hub()
 	hub, err := i.clusters.Client(ctx, hubName)
@@ -76,17 +92,15 @@ func (i *Installer) Install(ctx context.Context, b Bundle, opts InstallOptions, 
 		}
 	}
 
+	types := typesOf(b.CRDs)
 	seed := slices.Concat(b.Seed, []domain.Object{hubCluster(hubName, hub.Server())})
 	for _, obj := range seed {
-		if obj.Kind() == "AccessPolicy" && obj.Name() == AdminPolicy {
+		if isAdminPolicy(obj) {
 			addUserSubject(obj, admin)
 		}
-		action := "created"
-		if _, err := hub.Create(ctx, obj); err != nil {
-			if domain.StatusOf(err) != 409 {
-				return fmt.Errorf("create %s %s: %w", obj.Kind(), obj.Name(), err)
-			}
-			action = "exists, left as is"
+		action, err := installSeed(ctx, hub, types, obj, opts.Replace)
+		if err != nil {
+			return fmt.Errorf("install %s %s: %w", obj.Kind(), obj.Name(), err)
 		}
 		report(InstallStep{Kind: obj.Kind(), Name: obj.Name(), Action: action})
 	}
@@ -98,6 +112,190 @@ func (i *Installer) Install(ctx context.Context, b Bundle, opts InstallOptions, 
 		report(InstallStep{Kind: obj.Kind(), Name: obj.Name(), Action: "applied"})
 	}
 	return nil
+}
+
+// installSeed creates obj, or updates it as described on Install. It returns
+// what it did, for the report.
+func installSeed(ctx context.Context, hub ClusterAPI, types map[string]domain.TypeRef, obj domain.Object, replace bool) (string, error) {
+	setAnnotation(obj, InstalledGeneration, "1")
+	if _, err := hub.Create(ctx, obj); err == nil {
+		return "created", nil
+	} else if domain.StatusOf(err) != 409 {
+		return "", err
+	}
+	t, ok := types[obj.APIVersion()+"/"+obj.Kind()]
+	if !ok {
+		return "", fmt.Errorf("no CustomResourceDefinition in the bundle serves %s", obj.Kind())
+	}
+	live, err := hub.Get(ctx, domain.ObjectRef{TypeRef: t, Namespace: obj.Namespace(), Name: obj.Name()})
+	if err != nil {
+		return "", err
+	}
+	gen := generation(live)
+	edited := gen != installedGeneration(live)
+	if edited && !replace {
+		return "edited since install, kept (--replace overwrites it)", nil
+	}
+	if isAdminPolicy(obj) {
+		// Admins added since must not be locked out by an upgrade.
+		mergeSubjects(obj, live)
+	}
+
+	// Start from the live object, so what the seed doesn't set (finalizers,
+	// annotations, labels added since) survives, and take the seed's content.
+	next := domain.Object{}
+	for k, v := range obj {
+		if k != "metadata" && k != "status" {
+			next[k] = v
+		}
+	}
+	meta := maps.Clone(live.Metadata())
+	next["metadata"] = meta
+	labels := maps.Clone(live.Labels())
+	if labels == nil {
+		labels = map[string]any{}
+	}
+	maps.Copy(labels, obj.Labels())
+	meta["labels"] = labels
+
+	specChanged := !sameJSON(content(next), content(live))
+	if !specChanged && maps.Equal(stringsOf(labels), stringsOf(live.Labels())) {
+		return "up to date", nil
+	}
+	if specChanged {
+		// A new spec bumps the generation; record the one this update will reach.
+		gen++
+	}
+	annotations, _ := live.Metadata()["annotations"].(map[string]any)
+	annotations = maps.Clone(annotations)
+	if annotations == nil {
+		annotations = map[string]any{}
+	}
+	annotations[InstalledGeneration] = strconv.FormatInt(gen, 10)
+	meta["annotations"] = annotations
+
+	if _, err := hub.Update(ctx, next); err != nil {
+		if domain.StatusOf(err) == 403 && live.Labels()[builtInLabel] == "true" {
+			return "built-in, can't be updated once the admission policy is in place", nil
+		}
+		return "", err
+	}
+	if edited {
+		return "replaced, edits discarded", nil
+	}
+	return "updated", nil
+}
+
+// typesOf maps each apiVersion/kind the CRDs serve to its resource.
+func typesOf(crds []domain.Object) map[string]domain.TypeRef {
+	out := map[string]domain.TypeRef{}
+	for _, crd := range crds {
+		group, _ := crd.Lookup("spec", "group").(string)
+		kind, _ := crd.Lookup("spec", "names", "kind").(string)
+		plural, _ := crd.Lookup("spec", "names", "plural").(string)
+		versions, _ := crd.Lookup("spec", "versions").([]any)
+		for _, v := range versions {
+			name, _ := v.(map[string]any)["name"].(string)
+			out[group+"/"+name+"/"+kind] = domain.TypeRef{Group: group, Version: name, Resource: plural}
+		}
+	}
+	return out
+}
+
+func generation(o domain.Object) int64 {
+	switch g := o.Metadata()["generation"].(type) {
+	case int64:
+		return g
+	case int:
+		return int64(g)
+	case float64:
+		return int64(g)
+	}
+	return 0
+}
+
+func installedGeneration(o domain.Object) int64 {
+	annotations, _ := o.Metadata()["annotations"].(map[string]any)
+	s, ok := annotations[InstalledGeneration].(string)
+	if !ok {
+		return 1
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return -1 // Unreadable: treat as edited.
+	}
+	return n
+}
+
+func setAnnotation(o domain.Object, key, value string) {
+	meta := o.Metadata()
+	annotations, _ := meta["annotations"].(map[string]any)
+	if annotations == nil {
+		annotations = map[string]any{}
+		meta["annotations"] = annotations
+	}
+	annotations[key] = value
+}
+
+// content is what the generation tracks: everything but metadata and status.
+func content(o domain.Object) map[string]any {
+	out := map[string]any{}
+	for k, v := range o {
+		if k != "metadata" && k != "status" && k != domain.ClusterField {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// sameJSON compares values as JSON, so YAML's ints and the API's int64s agree.
+func sameJSON(a, b any) bool {
+	ja, errA := json.Marshal(a)
+	jb, errB := json.Marshal(b)
+	if errA != nil || errB != nil {
+		return false
+	}
+	var va, vb any
+	_ = json.Unmarshal(ja, &va)
+	_ = json.Unmarshal(jb, &vb)
+	return reflect.DeepEqual(va, vb)
+}
+
+func stringsOf(m map[string]any) map[string]string {
+	out := make(map[string]string, len(m))
+	for k, v := range m {
+		out[k] = fmt.Sprint(v)
+	}
+	return out
+}
+
+func isAdminPolicy(o domain.Object) bool {
+	return o.Kind() == "AccessPolicy" && o.Name() == AdminPolicy
+}
+
+// mergeSubjects adds the subjects live has to policy's, once each.
+func mergeSubjects(policy, live domain.Object) {
+	spec, _ := policy["spec"].(map[string]any)
+	liveSubjects, _ := live.Lookup("spec", "subjects").([]any)
+	if spec == nil || len(liveSubjects) == 0 {
+		return
+	}
+	subjects, _ := spec["subjects"].([]any)
+	key := func(s any) string {
+		m, _ := s.(map[string]any)
+		return fmt.Sprint(m["kind"], "/", m["name"])
+	}
+	seen := map[string]bool{}
+	for _, s := range subjects {
+		seen[key(s)] = true
+	}
+	for _, s := range liveSubjects {
+		if !seen[key(s)] {
+			seen[key(s)] = true
+			subjects = append(subjects, s)
+		}
+	}
+	spec["subjects"] = subjects
 }
 
 // hubCluster registers the hub itself, so it is part of the fleet.

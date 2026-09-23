@@ -120,12 +120,15 @@ func serve(ctx context.Context, args []string) error {
 func install(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("install", flag.ContinueOnError)
 	admin := fs.String("admin", "", "user to make a subject of the platform-admins AccessPolicy (default: you, as the hub knows you)")
+	replace := fs.Bool("replace", false, "also overwrite seed resources edited since install, discarding the edits")
 	yes := fs.Bool("yes", false, "don't ask for confirmation")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), "Usage: kubernetic-idp install [flags]\n\n"+
 			"Applies the IDP's CRDs and admission policy on the hub, and creates each seed\n"+
 			"resource (Pages, ResourceViews, forms, AccessPolicies, Profiles, Themes) and the\n"+
-			"hub's own Cluster unless it already exists. Safe to run again.\n\n")
+			"hub's own Cluster. Ones that exist are updated to this version's seed unless\n"+
+			"someone has edited them since; --replace overwrites those too. Built-in ones\n"+
+			"can't change once the admission policy is in place. Safe to run again.\n\n")
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
@@ -148,7 +151,7 @@ func install(ctx context.Context, args []string) error {
 			return errors.New("cancelled")
 		}
 	}
-	return app.NewInstaller(clusters).Install(ctx, bundle, app.InstallOptions{Admin: *admin}, func(s app.InstallStep) {
+	return app.NewInstaller(clusters).Install(ctx, bundle, app.InstallOptions{Admin: *admin, Replace: *replace}, func(s app.InstallStep) {
 		fmt.Printf("  %-32s %-40s %s\n", s.Kind, s.Name, s.Action)
 	})
 }

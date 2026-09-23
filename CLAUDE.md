@@ -19,7 +19,11 @@ UI and seed. `make build` builds `bin/kubernetic-idp`; `make` lists the rest
   Rendering AccessPolicies into RBAC is not built yet.
 - `kubernetic-idp install` applies the CRDs (`backend/manifests/crds/`) and
   the built-ins admission policy, and creates each seed CR and the hub's
-  `Cluster` if missing, making the installer a `platform-admins` subject. The
+  `Cluster`, making the installer a `platform-admins` subject. Existing ones
+  are upgraded to the seed unless edited since install (their `generation`
+  moved past the `idp.kubernetic.io/installed-generation` annotation);
+  `--replace` overwrites those too. Built-ins can't change once the admission
+  policy is in place. The
   seed is copied from `ui/src/api/fake/seed/idp/` at build time, renaming the
   fake's hub `mgmt-eu-west` to `hub.name`. Keep the CRD YAML in step with
   `IDP_CRDS` in `ui/src/api/fake/seed/crds.ts`.
