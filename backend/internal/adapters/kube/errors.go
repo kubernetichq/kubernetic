@@ -17,6 +17,11 @@ func (c *Cluster) toDomain(err error) error {
 	if err == nil {
 		return nil
 	}
+	// Ours already, from the transport: the caller's sign-in no longer valid.
+	var de *domain.Error
+	if errors.As(err, &de) {
+		return de
+	}
 	var status apierrors.APIStatus
 	if errors.As(err, &status) {
 		st := status.Status()

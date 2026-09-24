@@ -4,6 +4,15 @@ server:
   address: 127.0.0.1:8080
 auth:
   mode: kubeconfig
+  # A shared deployment, in the hub cluster, signs users in instead
+  # (docs/design/identity-providers.md), listening on 0.0.0.0:
+  #   mode: oidc
+  #   oidc:
+  #     provider: google
+  #     clientID: 123-abc.apps.googleusercontent.com   # its secret: $OIDC_CLIENT_SECRET
+  #     publicURL: https://idp.example.com            # redirect URI: <publicURL>/api/auth/callback
+  #     allowedDomains: [example.com]                 # Workspace domains; empty: any Google account
+  #     sessionMaxAge: 12h
 hub:
   name: hub
 kubeconfig:

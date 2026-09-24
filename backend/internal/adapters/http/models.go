@@ -37,6 +37,7 @@ func (KubeObject) Schema(huma.Registry) *huma.Schema {
 
 type ConfigModel struct {
 	Hub string `json:"hub" doc:"Name of the hub cluster, which holds the IDP's own resources."`
+	Auth string `json:"auth" enum:"kubeconfig,oidc" doc:"How users are known: kubeconfig (whoever runs the IDP, on their machine) or oidc (signed in with the IdP, with a session to sign out of)."`
 }
 
 type UserModel struct {

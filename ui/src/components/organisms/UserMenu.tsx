@@ -1,5 +1,6 @@
-import { Check, ChevronsUpDown, Moon, Palette, Sun, UserRound } from "lucide-react"
+import { Check, ChevronsUpDown, LogOut, Moon, Palette, Sun, UserRound } from "lucide-react"
 import { useEffect, useState } from "react"
+import { api, canSignOut } from "@/api/client"
 import { useWhoami } from "@/api/hooks"
 import { useSession } from "@/app/session"
 import { useThemeState } from "@/app/theme"
@@ -98,6 +99,14 @@ export function UserMenu() {
         <DropdownMenuItem onSelect={() => setDark(!dark)}>
           {dark ? <Sun /> : <Moon />} {dark ? "Light" : "Dark"} theme
         </DropdownMenuItem>
+        {canSignOut() && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => void api.signOut?.().then(() => window.location.assign("/"))}>
+              <LogOut /> Sign out
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

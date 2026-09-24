@@ -55,6 +55,11 @@ export interface Backend {
    * over the same WebSocket, as the user. Returns a function that stops it.
    */
   followLogs(ref: ObjectRef, container: string, sinceTime: string, handlers: LogStreamHandlers): () => void
+  /**
+   * POST /api/auth/logout — ends the user's session. Only a backend that signs
+   * users in (oidc mode) has one; without it there is nothing to sign out of.
+   */
+  signOut?(): Promise<void>
 }
 
 let backend: Backend | undefined
@@ -67,6 +72,11 @@ export function setBackend(b: Backend) {
 function current(): Backend {
   if (!backend) throw new Error("no backend: call setBackend before rendering the app")
   return backend
+}
+
+/** Whether the user signed in to the backend, and can sign out of it. */
+export function canSignOut(): boolean {
+  return current().signOut !== undefined
 }
 
 export const api: Backend = {
@@ -84,4 +94,5 @@ export const api: Backend = {
   exec: (ref, container, command) => current().exec(ref, container, command),
   watch: (target, handlers) => current().watch(target, handlers),
   followLogs: (ref, container, sinceTime, handlers) => current().followLogs(ref, container, sinceTime, handlers),
+  signOut: () => current().signOut?.() ?? Promise.resolve(),
 }

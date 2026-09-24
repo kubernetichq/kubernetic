@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { createBrowserRouter, RouterProvider } from "react-router"
-import { api } from "@/api/client"
-import { fetchConfig } from "@/api/http"
+import { api, setBackend } from "@/api/client"
+import { fetchConfig, httpBackend, signOut } from "@/api/http"
 import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, setHubCluster } from "@/api/idp"
 import { ApiError, type User } from "@/api/types"
 import { ErrorState } from "@/components/molecules/ErrorState"
@@ -41,6 +41,7 @@ export function StandaloneApp() {
     fetchConfig()
       .then((c) => {
         setHubCluster(c.hub)
+        if (c.auth === "oidc") setBackend({ ...httpBackend, signOut })
         return api.whoami()
       })
       .then(async ({ user }) => {

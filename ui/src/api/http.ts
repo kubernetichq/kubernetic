@@ -9,6 +9,11 @@ import { followLogsOverSocket, watchOverSocket } from "./watchSocket"
 export interface BackendConfig {
   /** Name of the hub cluster, which holds the IDP's own resources. */
   hub: string
+  /**
+   * How users are known: `kubeconfig`, whoever runs the IDP on their machine;
+   * `oidc`, signed in with the IdP, with a session on the server.
+   */
+  auth: "kubeconfig" | "oidc"
 }
 
 export function fetchConfig(): Promise<BackendConfig> {
@@ -36,9 +41,23 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   if (!res.ok) {
     const e = (data ?? {}) as { reason?: string; message?: string; cluster?: string }
+    // No session on the IDP (oidc mode): sign in, and come back here. A
+    // cluster's own 401 (`Unauthorized`) is an error to show instead.
+    if (res.status === 401 && e.reason === "Unauthenticated") return signIn()
     throw new ApiError(res.status, e.reason ?? res.statusText, e.message ?? (text || res.statusText), e.cluster)
   }
   return data as T
+}
+
+/** Leaves for the IdP's sign-in, to come back to this page; never settles. */
+function signIn(): Promise<never> {
+  window.location.assign(`/api/auth/login?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`)
+  return new Promise(() => {})
+}
+
+/** POST /api/auth/logout — ends the session on the server (oidc mode). */
+export function signOut(): Promise<void> {
+  return request("POST", "/api/auth/logout")
 }
 
 const seg = encodeURIComponent
