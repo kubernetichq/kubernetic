@@ -19,10 +19,10 @@ export function Field({ label, hint, children, className }: { label: string; hin
   )
 }
 
-export function TextField({ label, value, onChange, placeholder, mono, hint }: { label: string; value: string | undefined; onChange: (v: string) => void; placeholder?: string; mono?: boolean; hint?: ReactNode }) {
+export function TextField({ label, value, onChange, onBlur, placeholder, mono, hint }: { label: string; value: string | undefined; onChange: (v: string) => void; onBlur?: () => void; placeholder?: string; mono?: boolean; hint?: ReactNode }) {
   return (
     <Field label={label} hint={hint}>
-      <Input value={value ?? ""} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={cn("h-7 text-xs", mono && "font-mono")} />
+      <Input value={value ?? ""} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} placeholder={placeholder} className={cn("h-7 text-xs", mono && "font-mono")} />
     </Field>
   )
 }

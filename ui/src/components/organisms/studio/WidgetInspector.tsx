@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { useResourceForms, useResourceView } from "@/api/idpHooks"
 import type { Intent, MeterThreshold, PageSpec, StatWidget as StatWidgetSpec, TableWidget, Widget } from "@/api/idp"
 import { ICON_NAMES } from "@/components/atoms/DynamicIcon"
@@ -113,11 +114,26 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
   const set = (patch: Partial<Widget>) => onChange({ ...widget, ...patch } as Widget)
   const tables = page.widgets.filter((w) => w.type === "table" && w.rowClick === "select" && w.id !== widget.id).map((w) => w.id)
   const hasQuery = widget.type === "stat" || widget.type === "table" || widget.type === "chart" || widget.type === "cards"
+  // The ID commits only when set and unused: typing through another widget's id must never make two widgets share it.
+  const [idText, setIdText] = useState(widget.id)
+  const idTaken = (id: string) => page.widgets.some((w) => w.id === id && w !== widget)
+  const idProblem = !idText ? "An ID is required." : idTaken(idText) ? `Another widget is already “${idText}”.` : undefined
 
   return (
     <div className="flex flex-col">
       <Section title={`${widget.type} widget`}>
-        <TextField label="ID" value={widget.id} onChange={(v) => set({ id: v.replace(/[^a-z0-9-]/gi, "-").toLowerCase() })} mono hint={<>Bind to it as <code className="font-mono">{`{{widgets.${widget.id}…}}`}</code></>} />
+        <TextField
+          label="ID"
+          value={idText}
+          onChange={(v) => {
+            const id = v.replace(/[^a-z0-9-]/gi, "-").toLowerCase()
+            setIdText(id)
+            if (id && !idTaken(id)) set({ id })
+          }}
+          onBlur={() => setIdText(widget.id)}
+          mono
+          hint={idProblem ? <span className="text-destructive">{idProblem}</span> : <>Bind to it as <code className="font-mono">{`{{widgets.${widget.id}…}}`}</code></>}
+        />
         {widget.type !== "filter" && <TextField label="Title" value={widget.title} onChange={(v) => set({ title: v || undefined })} />}
         {widget.type !== "filter" && widget.type !== "markdown" && <TextField label="Description" value={widget.description} onChange={(v) => set({ description: v || undefined })} />}
         <Field label="Width (of 12 columns)">

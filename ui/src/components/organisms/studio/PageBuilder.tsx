@@ -287,7 +287,8 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
   )
 
   const inspector = selectedWidget ? (
-    <WidgetInspector key={selectedWidget.id} widget={selectedWidget} page={draft} onChange={(w) => replaceWidget(selectedWidget.id, w)} />
+    // Keyed by position, not id: renaming the widget must not remount the inspector and drop focus from the ID field.
+    <WidgetInspector key={draft.widgets.indexOf(selectedWidget)} widget={selectedWidget} page={draft} onChange={(w) => replaceWidget(selectedWidget.id, w)} />
   ) : (
     <PageSettings spec={draft} onChange={setDraft} name={page.metadata.name} />
   )
