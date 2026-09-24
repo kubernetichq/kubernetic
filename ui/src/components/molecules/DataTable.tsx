@@ -322,7 +322,7 @@ export function DataTable<T>({
           <TableBody ref={bodyRef}>
             {error ? (
               <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={colCount} className="p-0">
+                <TableCell colSpan={colCount} className="p-0 whitespace-normal">
                   {error}
                 </TableCell>
               </TableRow>
@@ -338,7 +338,7 @@ export function DataTable<T>({
               ))
             ) : visible.length === 0 ? (
               <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={colCount} className="p-0">
+                <TableCell colSpan={colCount} className="p-0 whitespace-normal">
                   {empty ?? <p className="py-8 text-center text-sm text-muted-foreground">{query ? `Nothing matches “${query}”.` : "No items."}</p>}
                 </TableCell>
               </TableRow>

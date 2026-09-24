@@ -29,7 +29,7 @@ export function ErrorState({ error, action, className }: { error: unknown; actio
         <Icon className="size-5" />
       </div>
       <p className="text-sm font-medium">{title}</p>
-      <p className="max-w-lg font-mono text-xs break-words text-muted-foreground">{e?.message ?? String(error)}</p>
+      <p className="max-w-lg font-mono text-xs wrap-anywhere text-muted-foreground">{e?.message ?? String(error)}</p>
       {e?.reason === "LoginRequired" && e.cluster && <SignInButton cluster={e.cluster} />}
       {action}
     </div>
