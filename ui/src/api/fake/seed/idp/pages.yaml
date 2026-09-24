@@ -602,13 +602,14 @@ metadata:
   name: storage
 spec:
   title: Storage
+  description: Claims, the volumes behind them and the storage classes that provision them. Volumes and classes are cluster-wide, so seeing them takes access beyond a namespace.
   icon: hard-drive
   widgets:
     - id: bound
       type: stat
       selectable: true
       title: Volumes bound
-      colSpan: 4
+      colSpan: 3
       icon: hard-drive
       showTotal: true
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: persistentvolumeclaims }
@@ -617,15 +618,30 @@ spec:
       type: stat
       selectable: true
       title: Pending claims
-      colSpan: 4
+      colSpan: 3
       icon: hourglass
       intentWhenNonZero: critical
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: persistentvolumeclaims }
       where: [{ path: status.phase, op: eq, value: Pending }]
+    - id: released
+      type: stat
+      selectable: true
+      title: Released volumes
+      description: Disks kept after their claim was deleted. Nothing binds them again until an admin reclaims or deletes them.
+      colSpan: 3
+      icon: archive
+      intentWhenNonZero: warning
+      query:
+        cluster: "{{scope.cluster}}"
+        group: ""
+        version: v1
+        resource: persistentvolumes
+        where: [{ path: spec.claimRef.namespace, op: eq, value: "{{scope.namespace ?? ''}}", optional: true }]
+      where: [{ path: status.phase, op: in, value: [Released, Failed] }]
     - id: by-class
       type: chart
       title: By storage class
-      colSpan: 4
+      colSpan: 3
       chart: stacked
       selectable: true
       groupBy: spec.storageClassName
@@ -644,6 +660,53 @@ spec:
         - { header: Status, path: $status, format: status }
         - { header: Capacity, path: spec.resources.requests.storage, align: right }
         - { header: Class, path: spec.storageClassName }
+        - { header: Volume, path: spec.volumeName, format: link, link: "/r/{{$cluster}}/core/v1/persistentvolumes/_/{{spec.volumeName}}" }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: volumes
+      type: table
+      title: PersistentVolumes
+      description: The volumes behind the claims above, and those whose claim is gone.
+      colSpan: 12
+      search: true
+      pageSize: 10
+      filterBy: [released, by-class]
+      query:
+        cluster: "{{scope.cluster}}"
+        group: ""
+        version: v1
+        resource: persistentvolumes
+        where: [{ path: spec.claimRef.namespace, op: eq, value: "{{scope.namespace ?? ''}}", optional: true }]
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: status.phase, format: status }
+        - { header: Capacity, path: spec.capacity.storage, align: right }
+        - { header: Class, path: spec.storageClassName }
+        - { header: Reclaim, path: spec.persistentVolumeReclaimPolicy }
+        - { header: Namespace, path: spec.claimRef.namespace }
+        - header: Claim
+          path: spec.claimRef.name
+          format: link
+          link: "/r/{{$cluster}}/core/v1/persistentvolumeclaims/{{spec.claimRef.namespace}}/{{spec.claimRef.name}}"
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: classes
+      type: table
+      title: StorageClasses
+      description: What a claim gets for the class it names. A claim naming none gets the default.
+      colSpan: 12
+      search: true
+      query: { cluster: "{{scope.cluster}}", group: storage.k8s.io, version: v1, resource: storageclasses }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - header: Default
+          template: '{{metadata.annotations["storageclass.kubernetes.io/is-default-class"] ?? ''false''}}'
+          format: status
+          intents: { "true": good, "false": neutral }
+        - { header: Provisioner, path: provisioner, format: mono }
+        - { header: Reclaim, path: reclaimPolicy }
+        - { header: Binding, path: volumeBindingMode }
+        - { header: Expandable, template: "{{allowVolumeExpansion ?? false}}", format: status, intents: { "true": good, "false": neutral } }
         - { header: Age, path: metadata.creationTimestamp, format: age }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1

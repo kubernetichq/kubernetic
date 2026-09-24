@@ -37,6 +37,11 @@ spec:
       apiGroups: [""]
       resources: [namespaces, nodes]
       verbs: [get, list]
+    # The classes a claim can name.
+    - clusters: ["*"]
+      apiGroups: [storage.k8s.io]
+      resources: [storageclasses]
+      verbs: [get, list]
     - clusters: ["*"]
       apiGroups: [metrics.k8s.io]
       resources: [nodes]

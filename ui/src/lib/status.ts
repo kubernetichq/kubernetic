@@ -19,6 +19,8 @@ const GOOD = new Set([
 const WARNING = new Set([
   "pending", "progressing", "containercreating", "outofsync", "unknown", "terminating", "suspended",
   "podinitializing", "degraded-partial", "scaleddown", "warning", "missing", "renewing", "dependencynotready",
+  // A PersistentVolume whose claim is gone: the disk is kept but nothing can bind it
+  "released",
   // CloudNativePG, while it works on a cluster or a backup
   "setting up primary", "creating a new replica", "waiting for the instances to become active", "upgrading cluster",
   "switchover in progress", "failing over", "started", "finalizing",

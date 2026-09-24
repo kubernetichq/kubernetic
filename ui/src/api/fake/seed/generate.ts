@@ -291,7 +291,46 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   // After everything that makes workloads, so each one is evaluated and reported.
   out.push(...kyvernoObjects(c, ctx, out))
   out.push(...fluxObjects(c, ctx, out))
+  out.push(...retainedVolumes(c, ctx))
   return out
+}
+
+/**
+ * Production clouds keep a `Retain` class for data that must outlive its
+ * claim, and one volume whose claim was deleted is left Released. Last, so
+ * the draws it takes don't reshuffle the rest of the cluster.
+ */
+function retainedVolumes(c: ClusterSeed, ctx: BuildCtx): K8sObject[] {
+  if (c.spec.environment !== "production" || (c.spec.provider !== "gke" && c.spec.provider !== "eks")) return []
+  const gke = c.spec.provider === "gke"
+  const cls = gke ? "premium-rwo-retain" : "io2-retain"
+  const ns = c.namespaces.find((n) => n.team)?.name ?? "default"
+  return [
+    {
+      apiVersion: "storage.k8s.io/v1",
+      kind: "StorageClass",
+      metadata: meta(ctx, cls, undefined, (c.ageDays - 2) * DAY),
+      provisioner: gke ? "pd.csi.storage.gke.io" : "ebs.csi.aws.com",
+      parameters: gke ? { type: "pd-ssd" } : { type: "io2", iopsPerGB: "50" },
+      reclaimPolicy: "Retain",
+      volumeBindingMode: "WaitForFirstConsumer",
+      allowVolumeExpansion: true,
+    },
+    {
+      apiVersion: "v1",
+      kind: "PersistentVolume",
+      metadata: meta(ctx, `pvc-${ctx.r.hash(8)}-${ctx.r.hash(4)}-${ctx.r.hash(4)}-${ctx.r.hash(4)}-${ctx.r.hash(12)}`, undefined, 41 * DAY),
+      spec: {
+        capacity: { storage: "200Gi" },
+        accessModes: ["ReadWriteOnce"],
+        persistentVolumeReclaimPolicy: "Retain",
+        storageClassName: cls,
+        volumeMode: "Filesystem",
+        claimRef: { kind: "PersistentVolumeClaim", namespace: ns, name: "data-search-legacy-0" },
+      },
+      status: { phase: "Released" },
+    },
+  ]
 }
 
 function workloadLabels(ns: string, name: string, team?: string) {

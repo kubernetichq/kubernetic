@@ -138,8 +138,87 @@ spec:
     - { header: Status, path: $status, format: status }
     - { header: Capacity, path: spec.resources.requests.storage, align: right }
     - { header: Storage class, path: spec.storageClassName }
-    - { header: Volume, path: spec.volumeName, format: mono }
+    - { header: Volume, path: spec.volumeName, format: link, link: "/r/{{$cluster}}/core/v1/persistentvolumes/_/{{spec.volumeName}}" }
     - { header: Age, path: metadata.creationTimestamp, format: age }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: persistentvolumes
+spec:
+  target: { group: "", resource: persistentvolumes }
+  icon: hard-drive
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Status, path: status.phase, format: status }
+    - { header: Capacity, path: spec.capacity.storage, align: right }
+    - { header: Storage class, path: spec.storageClassName }
+    - { header: Reclaim, path: spec.persistentVolumeReclaimPolicy }
+    - { header: Claim namespace, path: spec.claimRef.namespace }
+    - header: Claim
+      path: spec.claimRef.name
+      format: link
+      link: "/r/{{$cluster}}/core/v1/persistentvolumeclaims/{{spec.claimRef.namespace}}/{{spec.claimRef.name}}"
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: status.phase, format: status }
+    - { header: Capacity, path: spec.capacity.storage }
+    - { header: Access modes, path: "spec.accessModes[*]" }
+    - { header: Volume mode, path: spec.volumeMode }
+    - { header: Reclaim policy, path: spec.persistentVolumeReclaimPolicy }
+    - { header: Storage class, path: spec.storageClassName }
+    - { header: CSI driver, path: spec.csi.driver, format: mono }
+    - { header: Volume handle, path: spec.csi.volumeHandle, format: mono }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: storageclasses
+spec:
+  target: { group: storage.k8s.io, resource: storageclasses }
+  icon: layers
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - header: Default
+      template: '{{metadata.annotations["storageclass.kubernetes.io/is-default-class"] ?? ''false''}}'
+      format: status
+      intents: { "true": good, "false": neutral }
+    - { header: Provisioner, path: provisioner, format: mono }
+    - { header: Reclaim, path: reclaimPolicy }
+    - { header: Binding, path: volumeBindingMode }
+    - { header: Expandable, template: "{{allowVolumeExpansion ?? false}}", format: status, intents: { "true": good, "false": neutral } }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Provisioner, path: provisioner, format: mono }
+    - { header: Reclaim policy, path: reclaimPolicy }
+    - { header: Volume binding, path: volumeBindingMode }
+    - { header: Volume expansion, template: "{{allowVolumeExpansion ?? false}}" }
+    - { header: Parameters, path: parameters, format: labels }
+  tabs:
+    - id: volumes
+      label: Volumes
+      widgets:
+        - id: volumes
+          type: table
+          title: Volumes of this class
+          colSpan: 12
+          search: true
+          query:
+            cluster: "{{object.$cluster}}"
+            group: ""
+            version: v1
+            resource: persistentvolumes
+            where: [{ path: spec.storageClassName, op: eq, value: "{{object.metadata.name}}" }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Status, path: status.phase, format: status }
+            - { header: Capacity, path: spec.capacity.storage, align: right }
+            - { header: Reclaim, path: spec.persistentVolumeReclaimPolicy }
+            - { header: Claim namespace, path: spec.claimRef.namespace }
+            - { header: Claim, path: spec.claimRef.name }
+            - { header: Age, path: metadata.creationTimestamp, format: age }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceView
