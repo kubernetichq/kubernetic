@@ -8,6 +8,7 @@ import { HUB_CLUSTER, IDP_GROUP, type AccessPolicy } from "../idp"
 import { ApiError, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type ObjectRef, type ResourceType, type User, type WatchHandlers, type WatchTarget } from "../types"
 import { can, effectiveAccess, glob, unconfiguredAccess, type EffectiveAccess } from "@/lib/access"
 import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
+import { parseQuantity, sumQuantities } from "@/lib/quantity"
 import { validateProfile } from "@/lib/profile"
 import { validateTheme } from "@/lib/theme"
 import { fakeExec } from "./exec"
@@ -29,7 +30,7 @@ import {
   type PodState,
 } from "./objects"
 import { ago, rng, uid, type Rng } from "./rand"
-import { BUILTIN_TYPES } from "./registry"
+import { BUILTIN_TYPES, METRICS_GROUP } from "./registry"
 import { clusterServices, clusterStatus, instanceTemplate, instanceVolumes, isCnpg } from "./seed/cnpg"
 import {
   asyncDone,
@@ -1316,9 +1317,59 @@ function registeredClusters(): string[] {
   return all(HUB_CLUSTER, "Cluster").filter((c) => parseApiVersion(c.apiVersion).group === IDP_GROUP).map((c) => c.metadata.name)
 }
 
+// ------------------------------------------------------------------ metrics
+//
+// metrics-server keeps no objects: it answers from what the kubelets last
+// reported. The fake derives each Ready node's usage from the requests of the
+// pods running on it, drifting minute by minute. Like the real API it can be
+// listed and read, not watched.
+
+const METRICS_WINDOW_MS = 20_000
+
+/** 0 ≤ x < 1, the same for the same key. */
+function noise(key: string): number {
+  return rng(key).next()
+}
+
+function nodeMetrics(cluster: string): K8sObject[] {
+  store(cluster) // throws as an unreachable cluster does
+  const minute = Math.floor(Date.now() / 60_000)
+  const requested = new Map<string, { cpu: number; memory: number }>()
+  for (const pod of all(cluster, "Pod")) {
+    const node = pod.spec?.nodeName
+    if (!node || pod.status?.phase !== "Running") continue
+    const r = requested.get(node) ?? { cpu: 0, memory: 0 }
+    r.cpu += sumQuantities([pod], "spec.containers[*].resources.requests.cpu")
+    r.memory += sumQuantities([pod], "spec.containers[*].resources.requests.memory")
+    requested.set(node, r)
+  }
+  const out: K8sObject[] = []
+  for (const node of all(cluster, "Node")) {
+    const name = node.metadata.name
+    if (!node.status?.conditions?.some((c: { type: string; status: string }) => c.type === "Ready" && c.status === "True")) continue
+    const allocatable = { cpu: parseQuantity(node.status.allocatable?.cpu) ?? 0, memory: parseQuantity(node.status.allocatable?.memory) ?? 0 }
+    const r = requested.get(name) ?? { cpu: 0, memory: 0 }
+    // The system's own share, plus what the pods use of what they asked for.
+    const cpu = Math.min(allocatable.cpu, 0.08 + r.cpu * (0.3 + 0.6 * noise(`${cluster}/${name}/cpu/${minute}`)))
+    const memory = Math.min(allocatable.memory, 380 * 2 ** 20 + r.memory * (0.55 + 0.35 * noise(`${cluster}/${name}/memory/${minute}`)))
+    out.push({
+      apiVersion: `${METRICS_GROUP}/v1beta1`,
+      kind: "NodeMetrics",
+      metadata: { name, labels: node.metadata.labels, creationTimestamp: new Date().toISOString() },
+      timestamp: new Date(Date.now() - METRICS_WINDOW_MS / 2).toISOString(),
+      window: `${METRICS_WINDOW_MS / 1000}s`,
+      usage: { cpu: `${Math.round(cpu * 1e9)}n`, memory: `${Math.round(memory / 1024)}Ki` },
+    })
+  }
+  return out
+}
+
 function findObject(ref: ObjectRef): { t: ResourceType; obj: K8sObject } {
   const t = typeOf(ref.cluster, ref.group, ref.resource)
-  const obj = store(ref.cluster).get(keyOf(t.group, t.resource, t.namespaced ? ref.namespace : undefined, ref.name)) ?? builtInOf(ref.cluster, t, ref.name)
+  const obj =
+    t.group === METRICS_GROUP
+      ? nodeMetrics(ref.cluster).find((o) => o.metadata.name === ref.name)
+      : (store(ref.cluster).get(keyOf(t.group, t.resource, t.namespaced ? ref.namespace : undefined, ref.name)) ?? builtInOf(ref.cluster, t, ref.name))
   if (!obj) throw new ApiError(404, "NotFound", `${t.group ? `${t.resource}.${t.group}` : t.resource} "${ref.name}" not found${ref.namespace ? ` in namespace "${ref.namespace}"` : ""} in cluster ${ref.cluster}`)
   return { t, obj }
 }
@@ -1329,7 +1380,7 @@ function listCluster(a: EffectiveAccess, verb: "list" | "watch", cluster: string
   const t = typeOf(cluster, q.group, q.resource)
   authorize(a, verb, cluster, t, t.namespaced ? q.namespace || undefined : undefined)
   const items: ClusterObject[] = []
-  for (const obj of s.values()) {
+  for (const obj of t.group === METRICS_GROUP ? nodeMetrics(cluster) : s.values()) {
     const { group } = parseApiVersion(obj.apiVersion)
     if (group !== t.group || obj.kind !== t.kind) continue
     if (q.namespace && t.namespaced && obj.metadata.namespace !== q.namespace) continue
@@ -1400,6 +1451,7 @@ function watchFake(target: WatchTarget, h: WatchHandlers): () => void {
     if (stopped || config.latency === Infinity) return
     if (expired || getDb() !== d) return fail(new ApiError(410, "Expired", `too old resource version${expired ? ` in cluster ${expired}` : ""}`))
     if (config.fail) return fail(new ApiError(config.fail.status, "InternalError", config.fail.message))
+    if (target.group === METRICS_GROUP) return fail(new ApiError(405, "MethodNotAllowed", `the server does not allow this method on the requested resource (${target.resource}.${METRICS_GROUP})`))
     tick()
     const a = access()
     for (const [cluster, base] of baselines) {

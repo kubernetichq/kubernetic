@@ -530,6 +530,111 @@ spec:
       intentWhenNonZero: warning
       query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: nodes }
       where: [{ path: spec.unschedulable, op: eq, value: "true" }]
+    # Capacity of every node in scope, or of the one selected in the table.
+    # Requested: what the scheduler has reserved for running pods, out of what
+    # the nodes can allocate. Used: what metrics-server measures now.
+    - id: cpu-requested
+      type: capacity
+      title: "CPU requested · {{widgets.nodes.selectedRow.metadata.name ?? 'all nodes'}}"
+      colSpan: 3
+      icon: cpu
+      unit: cpu
+      usedLabel: Requested
+      total:
+        query:
+          cluster: "{{widgets.nodes.selectedRow.$cluster ?? scope.cluster}}"
+          group: ""
+          version: v1
+          resource: nodes
+          where: [{ path: metadata.name, op: eq, value: "{{widgets.nodes.selectedRow.metadata.name ?? ''}}", optional: true }]
+        sum: status.allocatable.cpu
+      used:
+        query:
+          cluster: "{{widgets.nodes.selectedRow.$cluster ?? scope.cluster}}"
+          group: ""
+          version: v1
+          resource: pods
+          where:
+            - { path: spec.nodeName, op: exists }
+            - { path: status.phase, op: notin, value: [Succeeded, Failed] }
+            - { path: spec.nodeName, op: eq, value: "{{widgets.nodes.selectedRow.metadata.name ?? ''}}", optional: true }
+        sum: "spec.containers[*].resources.requests.cpu"
+    - id: memory-requested
+      type: capacity
+      title: "Memory requested · {{widgets.nodes.selectedRow.metadata.name ?? 'all nodes'}}"
+      colSpan: 3
+      icon: memory-stick
+      unit: bytes
+      usedLabel: Requested
+      total:
+        query:
+          cluster: "{{widgets.nodes.selectedRow.$cluster ?? scope.cluster}}"
+          group: ""
+          version: v1
+          resource: nodes
+          where: [{ path: metadata.name, op: eq, value: "{{widgets.nodes.selectedRow.metadata.name ?? ''}}", optional: true }]
+        sum: status.allocatable.memory
+      used:
+        query:
+          cluster: "{{widgets.nodes.selectedRow.$cluster ?? scope.cluster}}"
+          group: ""
+          version: v1
+          resource: pods
+          where:
+            - { path: spec.nodeName, op: exists }
+            - { path: status.phase, op: notin, value: [Succeeded, Failed] }
+            - { path: spec.nodeName, op: eq, value: "{{widgets.nodes.selectedRow.metadata.name ?? ''}}", optional: true }
+        sum: "spec.containers[*].resources.requests.memory"
+    - id: cpu-used
+      type: capacity
+      title: "CPU used · {{widgets.nodes.selectedRow.metadata.name ?? 'all nodes'}}"
+      colSpan: 3
+      icon: cpu
+      unit: cpu
+      requires: [{ group: metrics.k8s.io, resource: nodes }]
+      total:
+        query:
+          cluster: "{{widgets.nodes.selectedRow.$cluster ?? scope.cluster}}"
+          group: ""
+          version: v1
+          resource: nodes
+          where:
+            - { path: $status, op: eq, value: Ready }
+            - { path: metadata.name, op: eq, value: "{{widgets.nodes.selectedRow.metadata.name ?? ''}}", optional: true }
+        sum: status.allocatable.cpu
+      used:
+        query:
+          cluster: "{{widgets.nodes.selectedRow.$cluster ?? scope.cluster}}"
+          group: metrics.k8s.io
+          version: v1beta1
+          resource: nodes
+          where: [{ path: metadata.name, op: eq, value: "{{widgets.nodes.selectedRow.metadata.name ?? ''}}", optional: true }]
+        sum: usage.cpu
+    - id: memory-used
+      type: capacity
+      title: "Memory used · {{widgets.nodes.selectedRow.metadata.name ?? 'all nodes'}}"
+      colSpan: 3
+      icon: memory-stick
+      unit: bytes
+      requires: [{ group: metrics.k8s.io, resource: nodes }]
+      total:
+        query:
+          cluster: "{{widgets.nodes.selectedRow.$cluster ?? scope.cluster}}"
+          group: ""
+          version: v1
+          resource: nodes
+          where:
+            - { path: $status, op: eq, value: Ready }
+            - { path: metadata.name, op: eq, value: "{{widgets.nodes.selectedRow.metadata.name ?? ''}}", optional: true }
+        sum: status.allocatable.memory
+      used:
+        query:
+          cluster: "{{widgets.nodes.selectedRow.$cluster ?? scope.cluster}}"
+          group: metrics.k8s.io
+          version: v1beta1
+          resource: nodes
+          where: [{ path: metadata.name, op: eq, value: "{{widgets.nodes.selectedRow.metadata.name ?? ''}}", optional: true }]
+        sum: usage.memory
     - id: by-cluster
       type: chart
       title: Nodes per cluster
@@ -549,7 +654,9 @@ spec:
     - id: nodes
       type: table
       title: Nodes
+      description: Select a node to see its pods and its capacity above.
       colSpan: 12
+      rowClick: select
       search: true
       actions: [cordon, uncordon]
       filterBy: [ready, not-ready, cordoned, by-cluster, by-type]
@@ -561,9 +668,33 @@ spec:
         - { header: Cordoned, template: "{{spec.unschedulable ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
         - { header: Pool, path: 'metadata.labels["idp.kubernetic.io/pool"]' }
         - { header: Instance, path: 'metadata.labels["node.kubernetes.io/instance-type"]', format: mono }
-        - { header: CPU, path: status.capacity.cpu, align: right }
-        - { header: Memory, path: status.capacity.memory, align: right }
+        - { header: CPU, path: status.capacity.cpu, format: cpu, align: right }
+        - { header: Memory, path: status.capacity.memory, format: bytes, align: right }
         - { header: Kubelet, path: status.nodeInfo.kubeletVersion, format: mono }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: pods
+      type: table
+      title: Pods on the selected node
+      colSpan: 12
+      search: true
+      pageSize: 10
+      rowClick: details
+      actions: [edit, delete]
+      query:
+        cluster: "{{widgets.nodes.selectedRow.$cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: pods
+        where: [{ path: spec.nodeName, op: eq, value: "{{widgets.nodes.selectedRow.metadata.name}}" }]
+      columns:
+        - { header: Pod, path: metadata.name, format: link, link: $detail }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Restarts, template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
+        - { header: CPU request, path: "spec.containers[*].resources.requests.cpu", format: cpu, align: right }
+        - { header: Memory request, path: "spec.containers[*].resources.requests.memory", format: bytes, align: right }
+        - { header: IP, path: status.podIP, format: mono }
         - { header: Age, path: metadata.creationTimestamp, format: age }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1

@@ -3,7 +3,7 @@ import type { Column, ColumnFormat } from "@/api/idp"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
-const FORMATS: ColumnFormat[] = ["text", "mono", "status", "age", "number", "labels", "cluster", "link"]
+const FORMATS: ColumnFormat[] = ["text", "mono", "status", "age", "number", "labels", "cluster", "link", "bytes", "cpu"]
 
 /** Columns are `header` + a `path` (or `{{ template }}`) + a format. */
 export function ColumnsEditor({ columns, onChange }: { columns: Column[]; onChange: (c: Column[]) => void }) {

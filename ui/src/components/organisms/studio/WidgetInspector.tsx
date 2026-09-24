@@ -167,6 +167,28 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
         </Section>
       )}
 
+      {widget.type === "capacity" && (
+        <>
+          <Section title="Capacity">
+            <SelectField label="Unit" value={widget.unit} options={[{ value: "cpu", label: "CPU (cores)" }, { value: "bytes", label: "Bytes (GiB)" }]} onChange={(unit) => set({ unit: unit as typeof widget.unit })} />
+            <TextField label="What “used” means" value={widget.usedLabel} onChange={(v) => set({ usedLabel: v || undefined })} hint="e.g. Requested. Empty: Used." />
+            <SelectField label="Icon" value={widget.icon ?? ""} options={[{ value: "", label: "None" }, ...ICON_NAMES.map((n) => ({ value: n, label: n }))]} onChange={(icon) => set({ icon: icon || undefined })} />
+          </Section>
+          {(["total", "used"] as const).map((k) => (
+            <Section key={k} title={k === "total" ? "Total: summed over" : "Used: summed over"}>
+              <QueryEditor query={widget[k].query} onChange={(query) => set({ [k]: { ...widget[k], query } })} />
+              <TextField
+                label="Sum of (path)"
+                value={widget[k].sum}
+                onChange={(sum) => set({ [k]: { ...widget[k], sum } })}
+                mono
+                hint={k === "total" ? "e.g. status.allocatable.cpu" : "e.g. spec.containers[*].resources.requests.cpu, or usage.cpu"}
+              />
+            </Section>
+          ))}
+        </>
+      )}
+
       {widget.type === "table" && (
         <>
           <Section title="Columns">

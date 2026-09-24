@@ -20,6 +20,26 @@ export const WIDGET_TEMPLATES: WidgetTemplate[] = [
     create: (id) => ({ id, type: "stat", title: "Pods running", colSpan: 3, icon: "box", showTotal: true, query: pods, where: [{ path: "$status", op: "eq", value: "Running" }] }),
   },
   {
+    type: "capacity",
+    label: "Capacity",
+    icon: "gauge",
+    description: "A quantity used out of a total, e.g. CPU requested out of what nodes allocate.",
+    create: (id) => ({
+      id,
+      type: "capacity",
+      title: "CPU requested",
+      colSpan: 3,
+      icon: "cpu",
+      unit: "cpu",
+      usedLabel: "Requested",
+      total: { query: { cluster: "{{scope.cluster}}", group: "", version: "v1", resource: "nodes" }, sum: "status.allocatable.cpu" },
+      used: {
+        query: { ...pods, namespace: "", where: [{ path: "spec.nodeName", op: "exists" }, { path: "status.phase", op: "notin", value: ["Succeeded", "Failed"] }] },
+        sum: "spec.containers[*].resources.requests.cpu",
+      },
+    }),
+  },
+  {
     type: "table",
     label: "Table",
     icon: "layers",

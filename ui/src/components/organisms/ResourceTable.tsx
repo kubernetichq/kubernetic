@@ -8,6 +8,7 @@ import { DataTable, type DataColumn, type SelectReason } from "@/components/mole
 import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorState"
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
 import { defaultColumns } from "@/lib/columns"
+import { quantityOf } from "@/lib/quantity"
 import { matchesWhere } from "@/lib/where"
 import { CellValue, columnText, columnValue } from "./CellValue"
 import { ResourceActions } from "./ResourceActions"
@@ -84,6 +85,8 @@ export function ResourceTable({
     cell: (o) => <CellValue column={c} obj={o} type={query} />,
     sortValue: (o) => {
       const v = columnValue(c, o)
+      // `16Gi` sorts after `8Gi`, and `512Mi` before both.
+      if (c.format === "bytes" || c.format === "cpu") return quantityOf(v)
       return typeof v === "number" ? v : v == null ? undefined : String(v)
     },
   })), [cols, query])

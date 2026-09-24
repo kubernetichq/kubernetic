@@ -4,14 +4,18 @@ import type { ClusterObject, K8sObject, TypeRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
 import { LabelChips } from "@/components/atoms/LabelChips"
+import { Quantity } from "@/components/atoms/Quantity"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
 import { getPath } from "@/lib/path"
+import { pathValues, quantityOf } from "@/lib/quantity"
 import { paths } from "@/lib/routing"
 import { renderString } from "@/lib/template"
 import { useClusterEnvironments } from "./useClusterEnvironments"
 
+/** A column's value. A path with `[*]` reads a list: `spec.containers[*].image`. */
 export function columnValue(column: Column, obj: unknown): unknown {
-  return column.template !== undefined ? renderString(column.template, obj) : getPath(obj, column.path)
+  if (column.template !== undefined) return renderString(column.template, obj)
+  return column.path?.includes("[*]") ? pathValues(obj, column.path) : getPath(obj, column.path)
 }
 
 export function columnText(column: Column, obj: unknown): string {
@@ -51,6 +55,12 @@ export function CellValue({ column, obj, type }: { column: Column; obj: ClusterO
           {String(value)}
         </Link>
       )
+    }
+    case "bytes":
+    case "cpu": {
+      // A list (a `[*]` path, e.g. every container's request) reads as its sum.
+      const q = Array.isArray(value) ? quantityOf(value) : value
+      return q === undefined || q === null || q === "" || typeof q === "object" ? <span className="text-muted-foreground">—</span> : <Quantity value={q as string | number} unit={column.format} />
     }
     case "mono":
       return empty ? <span className="text-muted-foreground">—</span> : <span className="block max-w-[28rem] truncate font-mono text-xs" title={String(value)}>{String(value)}</span>

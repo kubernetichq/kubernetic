@@ -40,11 +40,14 @@ export type ColumnFormat =
   | "labels"
   | "cluster"
   | "link"
+  /** A quantity in binary units (`16Gi` → `16 GiB`); hovering shows the exact value to copy. */
   | "bytes"
+  /** A CPU quantity in cores (`7860m` → `7.86 cores`); hovering shows the exact value to copy. */
+  | "cpu"
 
 export interface Column {
   header: string
-  /** Path into the object: `spec.replicas`, `status.conditions[type=Ready].status`, `$status`, `$cluster`. */
+  /** Path into the object: `spec.replicas`, `status.conditions[type=Ready].status`, `$status`, `$cluster`; `[*]` reads a list (`spec.containers[*].image`), summed by the `bytes` and `cpu` formats. */
   path?: string
   /** Alternative to `path`: a string template, e.g. `{{status.readyReplicas ?? 0}}/{{spec.replicas}}`. */
   template?: string
@@ -100,6 +103,7 @@ export type WidgetType =
   | "form"
   | "detail"
   | "tree"
+  | "capacity"
 
 interface WidgetBase {
   id: string
@@ -134,6 +138,31 @@ export interface StatWidget extends WidgetBase {
   intentWhenNonZero?: Intent
   /** Clicking the stat publishes its `where` as a filter (see TableWidget.filterBy); clicking again clears it. */
   selectable?: boolean
+}
+
+/** Sums a quantity over the objects a query lists, e.g. every node's `status.allocatable.cpu`. */
+export interface QuantitySum {
+  query: Query
+  /** Path to the quantity in each object; `[*]` expands a list: `spec.containers[*].resources.requests.cpu`. */
+  sum: string
+}
+
+/**
+ * How much of a resource is used out of a total: CPU or memory requested out
+ * of what the nodes can allocate, or measured by metrics-server. Reads "used
+ * / total" with a meter and what is left available.
+ */
+export interface CapacityWidget extends WidgetBase {
+  type: "capacity"
+  /** How quantities read: `cpu` in cores (`7.86 cores`, `250m`), `bytes` in binary units (`15.6 GiB`). */
+  unit: "cpu" | "bytes"
+  total: QuantitySum
+  used: QuantitySum
+  /** What "used" means here, e.g. `Requested`. Defaults to `Used`. */
+  usedLabel?: string
+  /** Meter color, as a stat's. Defaults to warning from 80%, critical from 95%. */
+  meter?: Intent | MeterThreshold[]
+  icon?: string
 }
 
 export interface TableWidget extends WidgetBase {
@@ -289,6 +318,7 @@ export type Widget =
   | FormWidget
   | DetailWidget
   | TreeWidget
+  | CapacityWidget
 
 export interface PageSpec {
   title: string

@@ -1,4 +1,5 @@
 import type { Widget } from "@/api/idp"
+import { CapacityWidget } from "./CapacityWidget"
 import { CardsWidget } from "./CardsWidget"
 import { ChartWidget } from "./ChartWidget"
 import { DetailWidget } from "./DetailWidget"
@@ -28,6 +29,8 @@ export function WidgetRenderer({ widget }: { widget: Widget }) {
       return <FormWidget widget={widget} />
     case "detail":
       return <DetailWidget widget={widget} />
+    case "capacity":
+      return <CapacityWidget widget={widget} />
     case "tree":
       return <TreeWidget widget={widget} />
     default:

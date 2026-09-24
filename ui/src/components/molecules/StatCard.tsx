@@ -27,6 +27,18 @@ export function meterIntent(meter: Intent | MeterThreshold[], pct: number): Inte
   return [...meter].sort((a, b) => b.atLeast - a.atLeast).find((t) => pct >= t.atLeast)?.intent ?? "neutral"
 }
 
+/** A thin bar filled to `pct` (capped at 100), colored by `meter`, with the percentage beside it. */
+export function Meter({ label, pct, meter }: { label: string; pct: number; meter: Intent | MeterThreshold[] }) {
+  return (
+    <div className="mt-auto flex items-center gap-2">
+      <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted" role="meter" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${label}: ${pct}%`}>
+        <div className={cn("h-full rounded-full", METER_FILL[meterIntent(meter, pct)])} style={{ width: `${Math.min(pct, 100)}%` }} />
+      </div>
+      <span className="text-xs text-muted-foreground tabular-nums">{pct}%</span>
+    </div>
+  )
+}
+
 /**
  * A headline number. With `total`, reads "value / total" plus a thin meter,
  * colored by `meter` (default `good`).
@@ -97,14 +109,7 @@ export function StatCard({
           {total !== undefined && <span className="text-sm text-muted-foreground tabular-nums">/ {total}</span>}
         </div>
       )}
-      {pct !== undefined && !loading && !error && (
-        <div className="mt-auto flex items-center gap-2">
-          <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted" role="meter" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${label}: ${pct}%`}>
-            <div className={cn("h-full rounded-full", METER_FILL[meterIntent(meter, pct)])} style={{ width: `${pct}%` }} />
-          </div>
-          <span className="text-xs text-muted-foreground tabular-nums">{pct}%</span>
-        </div>
-      )}
+      {pct !== undefined && !loading && !error && <Meter label={label} pct={pct} meter={meter} />}
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </Root>
   )
