@@ -9,10 +9,14 @@ import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorStat
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
 import { defaultColumns } from "@/lib/columns"
 import { quantityOf } from "@/lib/quantity"
+import { renderString } from "@/lib/template"
+import { usageField, usageOf, type Usage } from "@/lib/usage"
+import { UsageCell } from "@/components/molecules/UsageCell"
 import { matchesWhere } from "@/lib/where"
 import { CellValue, columnText, columnValue } from "./CellValue"
 import { ResourceActions } from "./ResourceActions"
 import { ResourceDetailSheet } from "./ResourceDetailSheet"
+import { usePodMetrics } from "./usePodMetrics"
 
 export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespace ?? ""}/${o.metadata.name}`
 
@@ -78,18 +82,43 @@ export function ResourceTable({
 
   const rows = useMemo(() => (list.data?.items ?? []).filter((o) => matchesWhere(o, where)), [list.data, where])
 
-  const dataColumns = useMemo<DataColumn<ClusterObject>[]>(() => cols.map((c, i) => ({
-    id: `${i}-${c.header}`,
-    header: c.header,
-    align: c.align,
-    cell: (o) => <CellValue column={c} obj={o} type={query} />,
-    sortValue: (o) => {
-      const v = columnValue(c, o)
-      // `16Gi` sorts after `8Gi`, and `512Mi` before both.
-      if (c.format === "bytes" || c.format === "cpu") return quantityOf(v)
-      return typeof v === "number" ? v : v == null ? undefined : String(v)
-    },
-  })), [cols, query])
+  // `$usage.cpu` and `$usage.memory` columns: what each row's pods use now, from one PodMetrics list.
+  const wantsUsage = cols.some((c) => usageField(c.path))
+  const metrics = usePodMetrics(wantsUsage ? query : null)
+  const usage = useMemo(() => {
+    const byColumn = new Map<Column, Map<string, Usage | undefined>>()
+    if (!wantsUsage) return byColumn
+    for (const c of cols) {
+      if (!usageField(c.path)) continue
+      byColumn.set(c, new Map(rows.map((o) => [rowKey(o), usageOf(o, metrics.index, c.pods === undefined ? undefined : String(renderString(c.pods, o)))])))
+    }
+    return byColumn
+  }, [wantsUsage, cols, rows, metrics.index])
+
+  const dataColumns = useMemo<DataColumn<ClusterObject>[]>(() => cols.map((c, i) => {
+    const field = usageField(c.path)
+    if (field) {
+      return {
+        id: `${i}-${c.header}`,
+        header: c.header,
+        align: c.align ?? "right",
+        cell: (o: ClusterObject) => <UsageCell usage={usage.get(c)?.get(rowKey(o))} field={field} loading={metrics.loading} note={metrics.unavailable.get(o.$cluster) ?? metrics.note} />,
+        sortValue: (o: ClusterObject) => usage.get(c)?.get(rowKey(o))?.[field],
+      }
+    }
+    return {
+      id: `${i}-${c.header}`,
+      header: c.header,
+      align: c.align,
+      cell: (o: ClusterObject) => <CellValue column={c} obj={o} type={query} />,
+      sortValue: (o: ClusterObject) => {
+        const v = columnValue(c, o)
+        // `16Gi` sorts after `8Gi`, and `512Mi` before both.
+        if (c.format === "bytes" || c.format === "cpu") return quantityOf(v)
+        return typeof v === "number" ? v : v == null ? undefined : String(v)
+      },
+    }
+  }), [cols, query, usage, metrics])
 
   const target = { ...query, namespaced: type?.namespaced ?? true }
   const actionSpecs = view?.spec.actions
@@ -143,7 +172,7 @@ export function ResourceTable({
         }
         empty={<EmptyState icon="search" title={emptyText ?? "Nothing here"} description={query.namespace ? `No ${query.resource} in ${query.namespace}.` : `No ${query.resource} match.`} />}
         pageSize={pageSize}
-        searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.map((c) => columnText(c, o))].join(" ") : undefined}
+        searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.filter((c) => !usageField(c.path)).map((c) => columnText(c, o))].join(" ") : undefined}
         selectedId={details ? (opened && rowKey(opened)) : selectedKey}
         onSelect={details ? select : selectable ? onSelect : undefined}
         onRowsChange={details ? trackRows : onRowsChange}

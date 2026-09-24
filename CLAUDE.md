@@ -109,6 +109,12 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   WebSocket) while the query has observers, patching what arrives into the
   cache. Cached data never goes stale; polling is only the fallback when a
   watch fails. Don't add `refetchInterval` to them.
+- Current CPU and memory (`kubectl top`) come from metrics-server
+  (`metrics.k8s.io`), never Prometheus: RBAC scopes it per namespace, and it
+  can't be watched, so its lists poll. Tables show it with `$usage.cpu` and
+  `$usage.memory` columns (`lib/usage.ts`), matched by a pod selector or the
+  column's `pods` template; detail pages sum an object's pods (`PodUsagePanel`).
+  Prometheus (`Cluster.spec.metrics`) is for history and PromQL.
 - Caching lives in the browser's query cache, which is per user. The backend
   keeps no responses: users see different things, and RBAC answers every
   request. The only state a cluster client keeps (client-go's discovery and

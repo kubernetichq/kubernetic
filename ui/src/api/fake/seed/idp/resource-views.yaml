@@ -16,6 +16,8 @@ spec:
     - { header: Status, path: $status, format: status }
     - { header: Restarts, template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
     - { header: Node, path: spec.nodeName, format: mono }
+    - { header: CPU, path: $usage.cpu }
+    - { header: Memory, path: $usage.memory }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -39,6 +41,8 @@ spec:
     - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
     - { header: Status, path: $status, format: status }
     - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+    - { header: CPU, path: $usage.cpu }
+    - { header: Memory, path: $usage.memory }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -82,6 +86,8 @@ spec:
     - { header: Status, path: $status, format: status }
     - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
     - { header: Storage, path: "spec.volumeClaimTemplates[0].spec.resources.requests.storage" }
+    - { header: CPU, path: $usage.cpu }
+    - { header: Memory, path: $usage.memory }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   actions:
     - name: scale
@@ -106,6 +112,40 @@ spec:
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
+  name: daemonsets
+spec:
+  target: { group: apps, resource: daemonsets }
+  icon: boxes
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Ready, template: "{{status.numberReady ?? 0}}/{{status.desiredNumberScheduled ?? 0}}", align: right }
+    - { header: Status, path: $status, format: status }
+    - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+    - { header: CPU, path: $usage.cpu }
+    - { header: Memory, path: $usage.memory }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Scheduled, template: "{{status.numberReady ?? 0}} ready / {{status.desiredNumberScheduled ?? 0}} desired" }
+    - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+    - { header: Selector, path: spec.selector.matchLabels, format: labels }
+  actions:
+    - name: restart
+      label: Restart
+      icon: rotate-ccw
+      confirm: "Restart {{metadata.name}} on every node of {{$cluster}}? Pods are replaced one node at a time."
+      patch:
+        spec:
+          template:
+            metadata:
+              annotations:
+                kubectl.kubernetes.io/restartedAt: "{{now}}"
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
   name: services
 spec:
   target: { group: "", resource: services }
@@ -118,6 +158,8 @@ spec:
     - { header: Cluster IP, path: spec.clusterIP, format: mono }
     - { header: External IP, path: "status.loadBalancer.ingress[0].ip", format: mono }
     - { header: Ports, template: "{{spec.ports[0].port}}→{{spec.ports[0].targetPort}}/{{spec.ports[0].protocol}}" }
+    - { header: CPU, path: $usage.cpu }
+    - { header: Memory, path: $usage.memory }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Type, path: spec.type }

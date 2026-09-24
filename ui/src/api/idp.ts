@@ -47,7 +47,10 @@ export type ColumnFormat =
 
 export interface Column {
   header: string
-  /** Path into the object: `spec.replicas`, `status.conditions[type=Ready].status`, `$status`, `$cluster`; `[*]` reads a list (`spec.containers[*].image`), summed by the `bytes` and `cpu` formats. */
+  /**
+   * Path into the object: `spec.replicas`, `status.conditions[type=Ready].status`, `$status`, `$cluster`; `[*]` reads a list (`spec.containers[*].image`), summed by the `bytes` and `cpu` formats.
+   * In a table, `$usage.cpu` and `$usage.memory` are what the row's running pods use now, from metrics-server (`kubectl top`): a Pod's own, a Service's or a workload's by their pod selector, else those `pods` picks.
+   */
   path?: string
   /** Alternative to `path`: a string template, e.g. `{{status.readyReplicas ?? 0}}/{{spec.replicas}}`. */
   template?: string
@@ -57,6 +60,13 @@ export interface Column {
   /** Overrides the intent of `status`-formatted values. */
   intents?: Record<string, Intent>
   align?: "left" | "right"
+  /**
+   * For a `$usage` column: a label selector, templated against the row, for
+   * the pods an operator runs for it (`cnpg.io/cluster={{metadata.name}}`).
+   * They are looked for in the row's namespace, or across its cluster for a
+   * cluster-scoped row (a Crossplane Provider's, in crossplane-system).
+   */
+  pods?: string
 }
 
 export type WhereOp = "eq" | "neq" | "in" | "notin" | "exists" | "missing"

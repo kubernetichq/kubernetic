@@ -1,0 +1,15 @@
+import type { Meta, StoryObj } from "@storybook/react-vite"
+import { UsageCell } from "./UsageCell"
+
+const meta = { title: "Molecules/UsageCell", component: UsageCell, args: { usage: { cpu: 0.184, memory: 612 * 2 ** 20, pods: 3 }, field: "cpu" } } satisfies Meta<typeof UsageCell>
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Cpu: Story = {}
+export const Memory: Story = { args: { field: "memory" } }
+/** Scaled to zero, or no endpoints: a dash that says so on hover. */
+export const NoRunningPods: Story = { args: { usage: { cpu: 0, memory: 0, pods: 0 } } }
+/** A resource whose pods only its owner references lead back to. */
+export const Unknown: Story = { args: { usage: undefined } }
+export const NoMetricsServer: Story = { args: { note: "No metrics-server on this cluster" } }
+export const Loading: Story = { args: { loading: true } }

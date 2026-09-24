@@ -161,7 +161,8 @@ const monitoring = (prometheusReplicas: number, storage = "200Gi", opts: { unsch
       sidecars: [CONFIG_RELOADER],
       ...(opts.unschedulable ? { fault: "Unschedulable" as const } : {}),
     },
-    { name: "alertmanager-main", kind: "StatefulSet", image: "quay.io/prometheus/alertmanager:v0.28.1", replicas: 1, port: 9093, storage: "5Gi", component: "alert-router", sidecars: [CONFIG_RELOADER] },
+    // Prometheus Operator labels what it runs for an Alertmanager with its name.
+    { name: "alertmanager-main", kind: "StatefulSet", image: "quay.io/prometheus/alertmanager:v0.28.1", replicas: 1, port: 9093, storage: "5Gi", component: "alert-router", sidecars: [CONFIG_RELOADER], labels: { alertmanager: "main" } },
     { name: "kube-state-metrics", kind: "Deployment", image: "registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.16.0", replicas: 1, port: 8080, component: "exporter", cpu: "100m", memory: "256Mi" },
     { name: "node-exporter", kind: "DaemonSet", image: "quay.io/prometheus/node-exporter:v1.9.1", port: 9100, component: "exporter", cpu: "50m", memory: "64Mi" },
     { name: "grafana-operator", kind: "Deployment", image: "ghcr.io/grafana/grafana-operator:v5.19.4", replicas: 1, port: 8081, component: "controller", cpu: "100m", memory: "256Mi" },

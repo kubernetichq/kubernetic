@@ -181,6 +181,8 @@ spec:
         - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
         - { header: Status, path: $status, format: status }
         - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+        - { header: CPU, path: $usage.cpu }
+        - { header: Memory, path: $usage.memory }
         - { header: Age, path: metadata.creationTimestamp, format: age }
     - id: pods
       type: table
@@ -198,6 +200,8 @@ spec:
         - { header: Status, path: $status, format: status }
         - { header: Restarts, template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
         - { header: Node, path: spec.nodeName, format: mono }
+        - { header: CPU, path: $usage.cpu }
+        - { header: Memory, path: $usage.memory }
         - { header: Age, path: metadata.creationTimestamp, format: age }
     - id: selected
       type: detail
@@ -229,6 +233,8 @@ spec:
         - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
         - { header: Status, path: $status, format: status }
         - { header: Storage, path: "spec.volumeClaimTemplates[0].spec.resources.requests.storage" }
+        - { header: CPU, path: $usage.cpu }
+        - { header: Memory, path: $usage.memory }
         - { header: Age, path: metadata.creationTimestamp, format: age }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
@@ -453,6 +459,8 @@ spec:
         - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
         - { header: Status, path: $status, format: status }
         - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+        - { header: CPU, path: $usage.cpu }
+        - { header: Memory, path: $usage.memory }
         - { header: Age, path: metadata.creationTimestamp, format: age }
     - id: pods
       type: table
@@ -473,6 +481,8 @@ spec:
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
         - { header: Restarts, template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
+        - { header: CPU, path: $usage.cpu }
+        - { header: Memory, path: $usage.memory }
         - { header: Age, path: metadata.creationTimestamp, format: age }
     - id: preview
       type: form
@@ -590,7 +600,9 @@ spec:
         - { header: Namespace, path: metadata.namespace }
         - { header: Status, path: $status, format: status }
         - { header: Restarts, template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
+        - { header: CPU used, path: $usage.cpu }
         - { header: CPU request, path: "spec.containers[*].resources.requests.cpu", format: cpu, align: right }
+        - { header: Memory used, path: $usage.memory }
         - { header: Memory request, path: "spec.containers[*].resources.requests.memory", format: bytes, align: right }
         - { header: IP, path: status.podIP, format: mono }
         - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -1430,6 +1442,8 @@ spec:
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
         - { header: Package, path: spec.package, format: mono }
+        - { header: CPU, path: $usage.cpu, pods: "pkg.crossplane.io/provider={{metadata.name}}" }
+        - { header: Memory, path: $usage.memory, pods: "pkg.crossplane.io/provider={{metadata.name}}" }
     - id: functions
       type: table
       title: Functions
@@ -1441,6 +1455,8 @@ spec:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Status, path: $status, format: status }
         - { header: Package, path: spec.package, format: mono }
+        - { header: CPU, path: $usage.cpu, pods: "pkg.crossplane.io/function={{metadata.name}}" }
+        - { header: Memory, path: $usage.memory, pods: "pkg.crossplane.io/function={{metadata.name}}" }
     - id: gcp-configs
       type: table
       title: GCP projects
@@ -1914,6 +1930,8 @@ spec:
         - { header: Primary, path: status.currentPrimary, format: mono }
         - { header: Image, path: spec.imageName, format: mono }
         - { header: Storage, path: spec.storage.size }
+        - { header: CPU, path: $usage.cpu, pods: "cnpg.io/cluster={{metadata.name}},cnpg.io/podRole=instance" }
+        - { header: Memory, path: $usage.memory, pods: "cnpg.io/cluster={{metadata.name}},cnpg.io/podRole=instance" }
         - { header: WAL archiving, path: "status.conditions[type=ContinuousArchiving].status", format: status }
         - { header: Last backup, path: status.lastSuccessfulBackup, format: age }
     - id: pg-detail
@@ -1949,6 +1967,8 @@ spec:
         - { header: Role, path: 'metadata.labels["cnpg.io/instanceRole"]', format: status, intents: { primary: info, replica: neutral } }
         - { header: Status, path: $status, format: status }
         - { header: Node, path: spec.nodeName, format: mono }
+        - { header: CPU, path: $usage.cpu }
+        - { header: Memory, path: $usage.memory }
         - { header: Age, path: metadata.creationTimestamp, format: age }
     - id: roles
       type: detail
@@ -2034,6 +2054,8 @@ spec:
         - { header: Type, path: spec.type }
         - { header: Instances, template: "{{status.instances ?? 0}}/{{spec.instances}}", align: right }
         - { header: Pool mode, path: spec.pgbouncer.poolMode }
+        - { header: CPU, path: $usage.cpu, pods: "cnpg.io/poolerName={{metadata.name}}" }
+        - { header: Memory, path: $usage.memory, pods: "cnpg.io/poolerName={{metadata.name}}" }
     - { id: templates-heading, type: markdown, colSpan: 12, content: "### Templates\nGolden paths for Postgres. Each renders CloudNativePG manifests you can review before they're applied." }
     - id: templates
       type: cards
@@ -2122,6 +2144,8 @@ spec:
         - { header: Status, path: $status, format: status }
         - { header: Ready, template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}", align: right }
         - { header: Version, path: spec.version, format: mono }
+        - { header: CPU, path: $usage.cpu, pods: "alertmanager={{metadata.name}}" }
+        - { header: Memory, path: $usage.memory, pods: "alertmanager={{metadata.name}}" }
     - id: grafanas
       type: table
       title: Grafana

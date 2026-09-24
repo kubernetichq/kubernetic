@@ -29,6 +29,7 @@ import { objectYaml } from "./EditYamlDialog"
 import { EventsPanel } from "./EventsPanel"
 import { LogsPanel, PodSetLogsPanel } from "./LogsPanel"
 import { MonitoringSetupDialog } from "./MonitoringSetupDialog"
+import { PodUsagePanel } from "./PodUsagePanel"
 import { TerminalButton } from "./TerminalButton"
 import { RelatedPanel, relatedOf } from "./RelatedPanel"
 import { ResourceActions } from "./ResourceActions"
@@ -109,7 +110,7 @@ function YamlTab({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: ClusterO
   )
 }
 
-function OverviewTab({ obj, view, objRef }: { obj: ClusterObject; view: ResourceView | undefined; objRef: ObjectRef }) {
+function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: ResourceView | undefined; objRef: ObjectRef; pods?: PodSets }) {
   const envs = useClusterEnvironments()
   const summary = view?.spec.summary ?? []
   return (
@@ -138,6 +139,14 @@ function OverviewTab({ obj, view, objRef }: { obj: ClusterObject; view: Resource
           ]}
         />
       </section>
+      {pods?.applies && (
+        <section className="flex flex-col gap-3 rounded-xl border p-4 lg:col-span-2">
+          <h3 className="text-sm font-semibold">
+            Usage <span className="font-normal text-muted-foreground">· now, from metrics-server</span>
+          </h3>
+          <PodUsagePanel pods={pods.groups.flatMap((g) => g.pods)} pod={obj.kind === "Pod"} />
+        </section>
+      )}
       {Array.isArray(obj.status?.conditions) && (
         <section className="flex flex-col gap-3 lg:col-span-2">
           <h3 className="text-sm font-semibold">Conditions</h3>
@@ -317,7 +326,7 @@ export function ResourceDetail({
           </TabsContent>
         ))}
         <TabsContent value="overview">
-          <OverviewTab obj={obj} view={view} objRef={objRef} />
+          <OverviewTab obj={obj} view={view} objRef={objRef} pods={hasLogs ? podsOf : undefined} />
         </TabsContent>
         <TabsContent value="yaml">
           <YamlTab objRef={objRef} obj={obj} namespaced={type?.namespaced ?? !!objRef.namespace} />
