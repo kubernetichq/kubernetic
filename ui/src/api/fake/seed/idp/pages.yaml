@@ -2089,6 +2089,7 @@ spec:
       colSpan: 4
       icon: chart-line
       intentWhenNonZero: warning
+      requires: [{ group: grafana.integreatly.org, resource: grafanas }]
       query: { cluster: "{{scope.cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadashboards }
       where: [{ path: $status, op: neq, value: Synchronized }]
     - id: prometheuses
@@ -2128,6 +2129,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 6
+      requires: [{ group: grafana.integreatly.org, resource: grafanas }]
       query: { cluster: "{{scope.cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanas }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -2225,7 +2227,7 @@ spec:
         - { header: Status, path: $status, format: status }
         - { header: Sends to, path: spec.route.receiver, format: mono }
         - { header: Problem, template: "{{status.bindings[0].conditions[status=False].message ?? ''}}" }
-    - { id: grafana-heading, type: markdown, colSpan: 12, content: "### Grafana\ngrafana-operator applies a dashboard to the Grafana instances its `instanceSelector` matches, in its own namespace, or in any namespace with `allowCrossNamespaceImport: true`, as every team's dashboards need. Dashboards come from grafana.com, a URL or inline JSON, and go in a folder." }
+    - { id: grafana-heading, type: markdown, colSpan: 12, requires: [{ group: grafana.integreatly.org, resource: grafanas }], content: "### Grafana\ngrafana-operator applies a dashboard to the Grafana instances its `instanceSelector` matches, in its own namespace, or in any namespace with `allowCrossNamespaceImport: true`, as every team's dashboards need. Dashboards come from grafana.com, a URL or inline JSON, and go in a folder." }
     - id: dashboards
       type: table
       title: Dashboards
@@ -2234,6 +2236,7 @@ spec:
       search: true
       pageSize: 8
       filterBy: [dashboards-failing]
+      requires: [{ group: grafana.integreatly.org, resource: grafanas }]
       query: { cluster: "{{scope.cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadashboards }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -2249,6 +2252,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 6
+      requires: [{ group: grafana.integreatly.org, resource: grafanas }]
       query: { cluster: "{{scope.cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadatasources }
       columns:
         - { header: Name, path: spec.datasource.name, format: link, link: $detail }
@@ -2263,6 +2267,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 6
+      requires: [{ group: grafana.integreatly.org, resource: grafanas }]
       query: { cluster: "{{scope.cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanaalertrulegroups }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }

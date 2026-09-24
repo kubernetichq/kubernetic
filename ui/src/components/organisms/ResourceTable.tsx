@@ -133,7 +133,14 @@ export function ResourceTable({
         columns={dataColumns}
         getRowId={rowKey}
         loading={list.isPending}
-        error={list.isError ? <ErrorState error={list.error} /> : undefined}
+        error={
+          !list.isError ? undefined : (list.error as { status?: number }).status === 404 ? (
+            // A list only 404s when the cluster doesn't serve the type, which a fan-out skips too: not a failure.
+            <EmptyState icon="package" title="Not installed" description={`${query.cluster} doesn't serve ${query.group ? `${query.resource}.${query.group}` : query.resource}.`} />
+          ) : (
+            <ErrorState error={list.error} />
+          )
+        }
         empty={<EmptyState icon="search" title={emptyText ?? "Nothing here"} description={query.namespace ? `No ${query.resource} in ${query.namespace}.` : `No ${query.resource} match.`} />}
         pageSize={pageSize}
         searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.map((c) => columnText(c, o))].join(" ") : undefined}
