@@ -165,7 +165,7 @@ spec:
       resources: ["*"]
       verbs: [patch]
   ui:
-    pages: [home, workloads, events, monitoring, nodes, storage, certificates, argocd, flux, cnpg, kyverno, crossplane, payments, access]
+    pages: [home, workloads, events, monitoring, nodes, storage, gateway, certificates, argocd, flux, cnpg, kyverno, crossplane, payments, access]
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: AccessPolicy

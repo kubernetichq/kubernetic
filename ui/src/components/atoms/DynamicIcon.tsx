@@ -50,6 +50,9 @@ const KIND_ICONS: Record<string, string> = {
   Prometheus: "flame", Alertmanager: "siren", ServiceMonitor: "radar", PodMonitor: "radar", PrometheusRule: "bell-ring",
   AlertmanagerConfig: "route", Grafana: "gauge", GrafanaDashboard: "chart-line", GrafanaDatasource: "database",
   GrafanaFolder: "folder", GrafanaAlertRuleGroup: "bell-ring",
+  GatewayClass: "settings", Gateway: "waypoints", HTTPRoute: "route", TLSRoute: "shield-check", GRPCRoute: "route", ReferenceGrant: "key",
+  SecurityPolicy: "shield", BackendTrafficPolicy: "gauge", ClientTrafficPolicy: "gauge",
+  ImageRepository: "package", ImagePolicy: "package", ImageUpdateAutomation: "refresh-cw",
 }
 
 /** Kinds whose name another group also uses, keyed `<group>/<Kind>`. */

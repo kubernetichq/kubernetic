@@ -193,6 +193,58 @@ export const FLUX_CRDS = [
   crd("notification.toolkit.fluxcd.io", "v1beta3", "Provider", "providers", "Namespaced", { categories: ["fluxcd"], columns: [age] }),
   crd("notification.toolkit.fluxcd.io", "v1beta3", "Alert", "alerts", "Namespaced", { categories: ["fluxcd"], columns: [age] }),
   crd("notification.toolkit.fluxcd.io", "v1", "Receiver", "receivers", "Namespaced", { categories: ["fluxcd"], columns: [age, ...fluxReady] }),
+  // Image automation: the image reflector and automation controllers.
+  crd("image.toolkit.fluxcd.io", "v1", "ImageRepository", "imagerepositories", "Namespaced", {
+    shortNames: ["imgrepo", "imagerepo"],
+    categories: ["fluxcd"],
+    columns: [{ name: "Image", type: "string", jsonPath: ".spec.image" }, ...fluxReady, { name: "Last scan", type: "date", jsonPath: ".status.lastScanResult.scanTime" }, age],
+  }),
+  crd("image.toolkit.fluxcd.io", "v1", "ImagePolicy", "imagepolicies", "Namespaced", {
+    shortNames: ["imgpol", "imagepol"],
+    categories: ["fluxcd"],
+    columns: [{ name: "Image", type: "string", jsonPath: ".status.latestRef.name" }, { name: "Tag", type: "string", jsonPath: ".status.latestRef.tag" }, ...fluxReady, age],
+  }),
+  crd("image.toolkit.fluxcd.io", "v1", "ImageUpdateAutomation", "imageupdateautomations", "Namespaced", {
+    shortNames: ["iua", "imgupd", "imgauto"],
+    categories: ["fluxcd"],
+    columns: [{ name: "Last run", type: "date", jsonPath: ".status.lastAutomationRunTime" }, ...fluxReady, age],
+  }),
+]
+
+const gwAccepted: PrinterColumn = { name: "Accepted", type: "string", jsonPath: '.status.parents[0].conditions[?(@.type=="Accepted")].status' }
+
+/** Gateway API, and Envoy Gateway's policies on top of it. */
+export const GATEWAY_CRDS = [
+  crd("gateway.networking.k8s.io", "v1", "GatewayClass", "gatewayclasses", "Cluster", {
+    shortNames: ["gc"],
+    categories: ["gateway-api"],
+    columns: [
+      { name: "Controller", type: "string", jsonPath: ".spec.controllerName" },
+      { name: "Accepted", type: "string", jsonPath: '.status.conditions[?(@.type=="Accepted")].status' },
+      age,
+    ],
+  }),
+  crd("gateway.networking.k8s.io", "v1", "Gateway", "gateways", "Namespaced", {
+    shortNames: ["gtw"],
+    categories: ["gateway-api"],
+    columns: [
+      { name: "Class", type: "string", jsonPath: ".spec.gatewayClassName" },
+      { name: "Address", type: "string", jsonPath: ".status.addresses[*].value" },
+      { name: "Programmed", type: "string", jsonPath: '.status.conditions[?(@.type=="Programmed")].status' },
+      age,
+    ],
+  }),
+  crd("gateway.networking.k8s.io", "v1", "HTTPRoute", "httproutes", "Namespaced", {
+    categories: ["gateway-api"],
+    columns: [{ name: "Hostnames", type: "string", jsonPath: ".spec.hostnames" }, gwAccepted, age],
+  }),
+  crd("gateway.networking.k8s.io", "v1", "TLSRoute", "tlsroutes", "Namespaced", {
+    categories: ["gateway-api"],
+    columns: [{ name: "Hostnames", type: "string", jsonPath: ".spec.hostnames" }, gwAccepted, age],
+  }),
+  crd("gateway.envoyproxy.io", "v1alpha1", "SecurityPolicy", "securitypolicies", "Namespaced", { shortNames: ["sp"], categories: ["envoy-gateway"], columns: [age] }),
+  crd("gateway.envoyproxy.io", "v1alpha1", "BackendTrafficPolicy", "backendtrafficpolicies", "Namespaced", { shortNames: ["btp"], categories: ["envoy-gateway"], columns: [age] }),
+  crd("gateway.envoyproxy.io", "v1alpha1", "ClientTrafficPolicy", "clienttrafficpolicies", "Namespaced", { shortNames: ["ctp"], categories: ["envoy-gateway"], columns: [age] }),
 ]
 
 /** CloudNativePG: Postgres clusters and what hangs off them. */
