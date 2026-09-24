@@ -14,6 +14,8 @@ UI_DIST   := backend/web/dist
 SEED_SRC  := ui/src/api/fake/seed/idp
 SEED_DST  := backend/manifests/seed
 LDFLAGS   := -s -w -X main.version=$(VERSION)
+DIST      := bin/dist
+PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
 ##@ General
 
@@ -44,6 +46,16 @@ seed: ## Copy the seed the fake backend runs on: built-ins to serve, AccessPolic
 .PHONY: backend
 backend: ## Build the Go binary with whatever UI and seed are in place
 	cd backend && CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o ../$(BIN) ./cmd/kubernetic-idp
+
+.PHONY: dist
+dist: ui seed ## Cross-compile the release binaries for PLATFORMS into bin/dist, with checksums
+	rm -rf $(DIST) && mkdir -p $(DIST)
+	cd backend && for p in $(PLATFORMS); do \
+		os=$${p%/*}; arch=$${p#*/}; ext=; if [ $$os = windows ]; then ext=.exe; fi; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" \
+			-o ../$(DIST)/kubernetic-idp-$$os-$$arch$$ext ./cmd/kubernetic-idp || exit 1; \
+	done
+	cd $(DIST) && shasum -a 256 kubernetic-idp-* > checksums.txt
 
 .PHONY: docker
 docker: ## Build the container image

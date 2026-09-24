@@ -5,6 +5,9 @@ Kubernetes-native IDP ("Retool for infrastructure"). `ui/` is the React app;
 UI and seed. `make build` builds `bin/kubernetic-idp`; `make` lists the rest
 (`run`, `dev`, `demo`, `install-hub`, `test`). Every Makefile target carries a
 `## description` under a `##@ Section`, which `make help` prints.
+CI is `.github/workflows/ci.yml`: tests on every PR and push, an image on
+`main` and `v*` tags, and on `v*` tags a GitHub Release with the CLI
+binaries from `make dist`. Releasing is pushing a `v*` tag.
 
 - The backend proxies the Kubernetes API of each cluster, acting as the caller.
   Its only auth mode so far is `kubeconfig` (local: your own credentials, the
