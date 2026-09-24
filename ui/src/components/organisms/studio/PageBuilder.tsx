@@ -8,6 +8,7 @@ import { useCan, useDeleteResource, useResourceList, useUpdateResource } from "@
 import { IDP_TYPES, useProfiles } from "@/api/idpHooks"
 import { HUB_CLUSTER, type AccessPolicy, type Page, type PageSpec, type Widget } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
+import { scopeUses, useScreenScope } from "@/app/scope"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
 import { DynamicIcon, ICON_NAMES } from "@/components/atoms/DynamicIcon"
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
@@ -114,6 +115,7 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
       },
     )
   const [draft, setDraft] = useState<PageSpec>(page.spec)
+  useScreenScope({ uses: scopeUses(draft.widgets) })
   const [selected, setSelected] = useState<string>()
   const [mode, setMode] = useState<Mode>("design")
   const [yamlText, setYamlText] = useState("")
@@ -276,6 +278,8 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
         <ul className="flex flex-col gap-1 font-mono text-[10.5px] text-muted-foreground">
           {draft.widgets.filter((w) => w.type === "filter" || ((w.type === "chart" || w.type === "stat") && w.selectable)).map((w) => <li key={w.id}>{`{{widgets.${w.id}.value}}`}</li>)}
           {draft.widgets.filter((w) => w.type === "table" && w.rowClick === "select").map((w) => <li key={w.id}>{`{{widgets.${w.id}.selectedRow}}`}</li>)}
+          <li>{"{{scope.cluster}}"}</li>
+          <li>{"{{scope.namespace ?? ''}}"}</li>
           <li>{"{{user.email}}"}</li>
         </ul>
       </Section>

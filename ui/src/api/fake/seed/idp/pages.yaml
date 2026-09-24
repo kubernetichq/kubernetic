@@ -24,7 +24,7 @@ spec:
       colSpan: 3
       icon: server
       showTotal: true
-      query: { cluster: "*", group: "", version: v1, resource: nodes }
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: nodes }
       where: [{ path: $status, op: eq, value: Ready }]
     - id: pods-running
       type: stat
@@ -32,7 +32,7 @@ spec:
       colSpan: 3
       icon: box
       showTotal: true
-      query: { cluster: "*", group: "", version: v1, resource: pods }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: pods }
       where: [{ path: $status, op: eq, value: Running }]
     - id: apps-healthy
       type: stat
@@ -69,7 +69,8 @@ spec:
       pageSize: 8
       rowClick: details
       query:
-        cluster: "*"
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
         group: ""
         version: v1
         resource: pods
@@ -87,7 +88,7 @@ spec:
       colSpan: 4
       chart: bar
       groupBy: $status
-      query: { cluster: "*", group: "", version: v1, resource: pods }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: pods }
     - id: warnings
       type: table
       title: Recent warnings
@@ -95,7 +96,8 @@ spec:
       pageSize: 6
       search: true
       query:
-        cluster: "*"
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
         group: ""
         version: v1
         resource: events
@@ -143,25 +145,23 @@ spec:
   description: Deployments and StatefulSets across the fleet.
   icon: boxes
   widgets:
-    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
-    - { id: namespace, type: filter, control: namespace, label: Namespace, cluster: "{{widgets.cluster.value}}", allowAll: true, default: "", colSpan: 3 }
     - id: available
       type: stat
       selectable: true
       title: Deployments available
-      colSpan: 3
+      colSpan: 6
       icon: layers
       showTotal: true
-      query: { cluster: "{{widgets.cluster.value}}", namespace: "{{widgets.namespace.value ?? ''}}", group: apps, version: v1, resource: deployments }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: apps, version: v1, resource: deployments }
       where: [{ path: $status, op: eq, value: Available }]
     - id: unavailable
       type: stat
       selectable: true
       title: Not available
-      colSpan: 3
+      colSpan: 6
       icon: triangle-alert
       intentWhenNonZero: critical
-      query: { cluster: "{{widgets.cluster.value}}", namespace: "{{widgets.namespace.value ?? ''}}", group: apps, version: v1, resource: deployments }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: apps, version: v1, resource: deployments }
       where: [{ path: $status, op: notin, value: [Available, ScaledDown] }]
     - id: deployments
       type: table
@@ -173,7 +173,7 @@ spec:
       search: true
       pageSize: 8
       actions: [scale, restart]
-      query: { cluster: "{{widgets.cluster.value}}", namespace: "{{widgets.namespace.value ?? ''}}", group: apps, version: v1, resource: deployments }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: apps, version: v1, resource: deployments }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -221,7 +221,7 @@ spec:
       pageSize: 6
       rowClick: details
       actions: [scale, restart]
-      query: { cluster: "{{widgets.cluster.value}}", namespace: "{{widgets.namespace.value ?? ''}}", group: apps, version: v1, resource: statefulsets }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: apps, version: v1, resource: statefulsets }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -239,8 +239,6 @@ spec:
   title: Events
   icon: activity
   widgets:
-    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
-    - { id: namespace, type: filter, control: namespace, label: Namespace, cluster: "{{widgets.cluster.value}}", allowAll: true, default: "", colSpan: 3 }
     - { id: type, type: filter, control: select, label: Type, options: [Warning, Normal], default: Warning, colSpan: 3 }
     - id: by-reason
       type: chart
@@ -250,8 +248,8 @@ spec:
       selectable: true
       groupBy: reason
       query:
-        cluster: "{{widgets.cluster.value}}"
-        namespace: "{{widgets.namespace.value ?? ''}}"
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
         group: ""
         version: v1
         resource: events
@@ -263,8 +261,8 @@ spec:
       pageSize: 15
       rowClick: details
       query:
-        cluster: "{{widgets.cluster.value}}"
-        namespace: "{{widgets.namespace.value ?? ''}}"
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
         group: ""
         version: v1
         resource: events
@@ -407,14 +405,13 @@ spec:
   widgets:
     - id: about
       type: markdown
-      colSpan: 8
+      colSpan: 12
       content: |
         ### team-payments
         Owns `payments-api`, `payments-worker` and the `payments-db` Postgres cluster ([Postgres](/p/cnpg)).
         On-call: **#payments-oncall** · Runbooks: [payments/runbooks](https://github.com/acme/payments/tree/main/runbooks)
 
         Staging and dev are yours to change. Production is read-only here — ship through Argo CD.
-    - { id: cluster, type: filter, control: cluster, label: Environment, allowAll: true, default: "*", colSpan: 4 }
     - id: running
       type: stat
       selectable: true
@@ -422,7 +419,7 @@ spec:
       colSpan: 4
       icon: box
       showTotal: true
-      query: { cluster: "{{widgets.cluster.value}}", namespace: payments, group: "", version: v1, resource: pods }
+      query: { cluster: "{{scope.cluster}}", namespace: payments, group: "", version: v1, resource: pods }
       where: [{ path: $status, op: eq, value: Running }]
     - id: failing
       type: stat
@@ -431,7 +428,7 @@ spec:
       colSpan: 4
       icon: triangle-alert
       intentWhenNonZero: critical
-      query: { cluster: "{{widgets.cluster.value}}", namespace: payments, group: "", version: v1, resource: pods }
+      query: { cluster: "{{scope.cluster}}", namespace: payments, group: "", version: v1, resource: pods }
       where: [{ path: $status, op: notin, value: [Running, Completed, ContainerCreating] }]
     - id: releases
       type: stat
@@ -449,7 +446,7 @@ spec:
       rowClick: select
       create: true
       actions: [scale, restart, edit, delete]
-      query: { cluster: "{{widgets.cluster.value}}", namespace: payments, group: apps, version: v1, resource: deployments }
+      query: { cluster: "{{scope.cluster}}", namespace: payments, group: apps, version: v1, resource: deployments }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -465,7 +462,7 @@ spec:
       pageSize: 8
       actions: [delete]
       query:
-        cluster: "{{widgets.deployments.selectedRow.$cluster ?? widgets.cluster.value}}"
+        cluster: "{{widgets.deployments.selectedRow.$cluster ?? scope.cluster}}"
         namespace: payments
         labelSelector: "{{widgets.deployments.selectedRow.spec.selector.matchLabels ?? ''}}"
         group: ""
@@ -506,33 +503,32 @@ spec:
   title: Nodes & capacity
   icon: server
   widgets:
-    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: ready
       type: stat
       selectable: true
       title: Nodes ready
-      colSpan: 3
+      colSpan: 4
       icon: server
       showTotal: true
-      query: { cluster: "{{widgets.cluster.value}}", group: "", version: v1, resource: nodes }
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: nodes }
       where: [{ path: $status, op: eq, value: Ready }]
     - id: not-ready
       type: stat
       selectable: true
       title: NotReady
-      colSpan: 3
+      colSpan: 4
       icon: server-crash
       intentWhenNonZero: critical
-      query: { cluster: "{{widgets.cluster.value}}", group: "", version: v1, resource: nodes }
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: nodes }
       where: [{ path: $status, op: eq, value: NotReady }]
     - id: cordoned
       type: stat
       selectable: true
       title: Cordoned
-      colSpan: 3
+      colSpan: 4
       icon: ban
       intentWhenNonZero: warning
-      query: { cluster: "{{widgets.cluster.value}}", group: "", version: v1, resource: nodes }
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: nodes }
       where: [{ path: spec.unschedulable, op: eq, value: "true" }]
     - id: by-cluster
       type: chart
@@ -541,7 +537,7 @@ spec:
       chart: bar
       selectable: true
       groupBy: $cluster
-      query: { cluster: "{{widgets.cluster.value}}", group: "", version: v1, resource: nodes }
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: nodes }
     - id: by-type
       type: chart
       title: Instance types
@@ -549,7 +545,7 @@ spec:
       chart: bar
       selectable: true
       groupBy: 'metadata.labels["node.kubernetes.io/instance-type"]'
-      query: { cluster: "{{widgets.cluster.value}}", group: "", version: v1, resource: nodes }
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: nodes }
     - id: nodes
       type: table
       title: Nodes
@@ -557,7 +553,7 @@ spec:
       search: true
       actions: [cordon, uncordon]
       filterBy: [ready, not-ready, cordoned, by-cluster, by-type]
-      query: { cluster: "{{widgets.cluster.value}}", group: "", version: v1, resource: nodes }
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: nodes }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -585,7 +581,7 @@ spec:
       colSpan: 4
       icon: hard-drive
       showTotal: true
-      query: { cluster: "*", group: "", version: v1, resource: persistentvolumeclaims }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: persistentvolumeclaims }
       where: [{ path: status.phase, op: eq, value: Bound }]
     - id: pending
       type: stat
@@ -594,7 +590,7 @@ spec:
       colSpan: 4
       icon: hourglass
       intentWhenNonZero: critical
-      query: { cluster: "*", group: "", version: v1, resource: persistentvolumeclaims }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: persistentvolumeclaims }
       where: [{ path: status.phase, op: eq, value: Pending }]
     - id: by-class
       type: chart
@@ -603,14 +599,14 @@ spec:
       chart: stacked
       selectable: true
       groupBy: spec.storageClassName
-      query: { cluster: "*", group: "", version: v1, resource: persistentvolumeclaims }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: persistentvolumeclaims }
     - id: claims
       type: table
       title: PersistentVolumeClaims
       colSpan: 12
       search: true
       filterBy: [bound, pending, by-class]
-      query: { cluster: "*", group: "", version: v1, resource: persistentvolumeclaims }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: persistentvolumeclaims }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -631,36 +627,35 @@ spec:
   requires:
     - { group: cert-manager.io, resource: certificates }
   widgets:
-    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: ready
       type: stat
       selectable: true
       title: Certificates ready
-      colSpan: 3
+      colSpan: 4
       icon: shield-check
       showTotal: true
       meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
-      query: { cluster: "{{widgets.cluster.value}}", group: cert-manager.io, version: v1, resource: certificates }
+      query: { cluster: "{{scope.cluster}}", group: cert-manager.io, version: v1, resource: certificates }
       where: [{ path: "status.conditions[type=Ready].status", op: eq, value: "True" }]
     - id: failing
       type: stat
       selectable: true
       title: Not ready
       description: No valid certificate in the Secret yet, or it has expired.
-      colSpan: 3
+      colSpan: 4
       icon: shield-alert
       intentWhenNonZero: critical
-      query: { cluster: "{{widgets.cluster.value}}", group: cert-manager.io, version: v1, resource: certificates }
+      query: { cluster: "{{scope.cluster}}", group: cert-manager.io, version: v1, resource: certificates }
       where: [{ path: "status.conditions[type=Ready].status", op: neq, value: "True" }]
     - id: renewal-failing
       type: stat
       selectable: true
       title: Issuance failing
       description: The last attempt failed and cert-manager is backing off. The current certificate still serves until it expires.
-      colSpan: 3
+      colSpan: 4
       icon: triangle-alert
       intentWhenNonZero: critical
-      query: { cluster: "{{widgets.cluster.value}}", group: cert-manager.io, version: v1, resource: certificates }
+      query: { cluster: "{{scope.cluster}}", group: cert-manager.io, version: v1, resource: certificates }
       where: [{ path: status.lastFailureTime, op: exists }]
     - id: by-issuer
       type: chart
@@ -670,7 +665,7 @@ spec:
       chart: bar
       selectable: true
       groupBy: spec.issuerRef.name
-      query: { cluster: "{{widgets.cluster.value}}", group: cert-manager.io, version: v1, resource: certificates }
+      query: { cluster: "{{scope.cluster}}", group: cert-manager.io, version: v1, resource: certificates }
     - id: requests-status
       type: chart
       title: Certificate requests
@@ -678,7 +673,7 @@ spec:
       colSpan: 6
       chart: stacked
       groupBy: $status
-      query: { cluster: "{{widgets.cluster.value}}", group: cert-manager.io, version: v1, resource: certificaterequests }
+      query: { cluster: "{{scope.cluster}}", group: cert-manager.io, version: v1, resource: certificaterequests }
     - id: certs
       type: table
       title: Certificates
@@ -688,7 +683,7 @@ spec:
       search: true
       pageSize: 8
       filterBy: [ready, failing, renewal-failing, by-issuer]
-      query: { cluster: "{{widgets.cluster.value}}", group: cert-manager.io, version: v1, resource: certificates }
+      query: { cluster: "{{scope.cluster}}", group: cert-manager.io, version: v1, resource: certificates }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -723,7 +718,7 @@ spec:
       rowClick: details
       pageSize: 8
       query:
-        cluster: "{{widgets.certs.selectedRow.$cluster ?? widgets.cluster.value}}"
+        cluster: "{{widgets.certs.selectedRow.$cluster ?? scope.cluster}}"
         group: cert-manager.io
         version: v1
         resource: certificaterequests
@@ -744,7 +739,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 6
-      query: { cluster: "{{widgets.cluster.value}}", group: cert-manager.io, version: v1, resource: clusterissuers }
+      query: { cluster: "{{scope.cluster}}", group: cert-manager.io, version: v1, resource: clusterissuers }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -756,7 +751,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 6
-      query: { cluster: "{{widgets.cluster.value}}", group: cert-manager.io, version: v1, resource: issuers }
+      query: { cluster: "{{scope.cluster}}", group: cert-manager.io, version: v1, resource: issuers }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -771,7 +766,7 @@ spec:
       rowClick: details
       search: true
       pageSize: 6
-      query: { cluster: "{{widgets.cluster.value}}", group: acme.cert-manager.io, version: v1, resource: orders }
+      query: { cluster: "{{scope.cluster}}", group: acme.cert-manager.io, version: v1, resource: orders }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -786,7 +781,7 @@ spec:
       title: Challenges
       colSpan: 12
       rowClick: details
-      query: { cluster: "{{widgets.cluster.value}}", group: acme.cert-manager.io, version: v1, resource: challenges }
+      query: { cluster: "{{scope.cluster}}", group: acme.cert-manager.io, version: v1, resource: challenges }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -808,34 +803,33 @@ spec:
   requires:
     - { group: external-secrets.io, resource: externalsecrets }
   widgets:
-    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: synced
       type: stat
       title: ExternalSecrets synced
-      colSpan: 3
+      colSpan: 4
       icon: key-square
       showTotal: true
       meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
-      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1, resource: externalsecrets }
+      query: { cluster: "{{scope.cluster}}", group: external-secrets.io, version: v1, resource: externalsecrets }
       where: [{ path: "status.conditions[type=Ready].status", op: eq, value: "True" }]
     - id: failing
       type: stat
       selectable: true
       title: Sync failing
       description: The last sync failed. The Secret keeps the values it last synced, and they go stale until it recovers.
-      colSpan: 3
+      colSpan: 4
       icon: triangle-alert
       intentWhenNonZero: critical
-      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1, resource: externalsecrets }
+      query: { cluster: "{{scope.cluster}}", group: external-secrets.io, version: v1, resource: externalsecrets }
       where: [{ path: "status.conditions[type=Ready].status", op: neq, value: "True" }]
     - id: stores-down
       type: stat
       title: SecretStores not ready
       description: Every ExternalSecret reading through a store that isn't ready fails to sync.
-      colSpan: 3
+      colSpan: 4
       icon: vault
       intentWhenNonZero: critical
-      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1, resource: secretstores }
+      query: { cluster: "{{scope.cluster}}", group: external-secrets.io, version: v1, resource: secretstores }
       where: [{ path: "status.conditions[type=Ready].status", op: neq, value: "True" }]
     - id: by-store
       type: chart
@@ -845,7 +839,7 @@ spec:
       chart: bar
       selectable: true
       groupBy: spec.secretStoreRef.name
-      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1, resource: externalsecrets }
+      query: { cluster: "{{scope.cluster}}", group: external-secrets.io, version: v1, resource: externalsecrets }
     - id: by-namespace
       type: chart
       title: ExternalSecrets per namespace
@@ -854,7 +848,7 @@ spec:
       chart: bar
       selectable: true
       groupBy: metadata.namespace
-      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1, resource: externalsecrets }
+      query: { cluster: "{{scope.cluster}}", group: external-secrets.io, version: v1, resource: externalsecrets }
     - id: externalsecrets
       type: table
       title: ExternalSecrets
@@ -866,7 +860,7 @@ spec:
       pageSize: 8
       actions: [sync, edit, delete]
       filterBy: [failing, by-store, by-namespace]
-      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1, resource: externalsecrets }
+      query: { cluster: "{{scope.cluster}}", group: external-secrets.io, version: v1, resource: externalsecrets }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -915,7 +909,7 @@ spec:
       rowClick: details
       pageSize: 6
       query:
-        cluster: "{{widgets.externalsecrets.selectedRow.$cluster ?? widgets.cluster.value}}"
+        cluster: "{{widgets.externalsecrets.selectedRow.$cluster ?? scope.cluster}}"
         group: ""
         version: v1
         resource: events
@@ -938,7 +932,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 6
-      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1, resource: clustersecretstores }
+      query: { cluster: "{{scope.cluster}}", group: external-secrets.io, version: v1, resource: clustersecretstores }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -950,7 +944,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 6
-      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1, resource: secretstores }
+      query: { cluster: "{{scope.cluster}}", group: external-secrets.io, version: v1, resource: secretstores }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -963,7 +957,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 6
-      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1, resource: clusterexternalsecrets }
+      query: { cluster: "{{scope.cluster}}", group: external-secrets.io, version: v1, resource: clusterexternalsecrets }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -975,7 +969,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 6
-      query: { cluster: "{{widgets.cluster.value}}", group: external-secrets.io, version: v1alpha1, resource: pushsecrets }
+      query: { cluster: "{{scope.cluster}}", group: external-secrets.io, version: v1alpha1, resource: pushsecrets }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -994,36 +988,35 @@ spec:
   requires:
     - { group: kyverno.io, resource: clusterpolicies }
   widgets:
-    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: compliant
       type: stat
       title: Resources compliant
       description: No rule fails. Warnings, from rules that aren't scored, don't count against it.
-      colSpan: 3
+      colSpan: 4
       icon: shield-check
       showTotal: true
       meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
-      query: { cluster: "{{widgets.cluster.value}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
+      query: { cluster: "{{scope.cluster}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
       where: [{ path: $status, op: in, value: [Pass, Warn] }]
     - id: failing
       type: stat
       selectable: true
       title: Failing a rule
       description: At least one rule fails. Under an Audit rule the resource keeps running; Enforce would turn the same change away today.
-      colSpan: 3
+      colSpan: 4
       icon: triangle-alert
       intentWhenNonZero: critical
-      query: { cluster: "{{widgets.cluster.value}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
+      query: { cluster: "{{scope.cluster}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
       where: [{ path: $status, op: eq, value: Fail }]
     - id: warnings
       type: stat
       selectable: true
       title: Warnings only
       description: Only rules that aren't scored fail, such as missing probes.
-      colSpan: 3
+      colSpan: 4
       icon: shield-alert
       intentWhenNonZero: warning
-      query: { cluster: "{{widgets.cluster.value}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
+      query: { cluster: "{{scope.cluster}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
       where: [{ path: $status, op: eq, value: Warn }]
     - id: by-result
       type: chart
@@ -1033,7 +1026,7 @@ spec:
       chart: bar
       selectable: true
       groupBy: $status
-      query: { cluster: "{{widgets.cluster.value}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
+      query: { cluster: "{{scope.cluster}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
     - id: by-namespace
       type: chart
       title: Out of compliance, per namespace
@@ -1043,7 +1036,7 @@ spec:
       selectable: true
       groupBy: metadata.namespace
       query:
-        cluster: "{{widgets.cluster.value}}"
+        cluster: "{{scope.cluster}}"
         group: wgpolicyk8s.io
         version: v1alpha2
         resource: policyreports
@@ -1056,7 +1049,7 @@ spec:
       chart: bar
       selectable: true
       groupBy: scope.kind
-      query: { cluster: "{{widgets.cluster.value}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
+      query: { cluster: "{{scope.cluster}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
     - id: reports
       type: table
       title: Policy reports
@@ -1066,7 +1059,7 @@ spec:
       search: true
       pageSize: 8
       filterBy: [failing, warnings, by-result, by-namespace, by-kind]
-      query: { cluster: "{{widgets.cluster.value}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
+      query: { cluster: "{{scope.cluster}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
       columns:
         - { header: Resource, template: "{{scope.kind}}/{{scope.name}}", format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1099,7 +1092,7 @@ spec:
       rowClick: details
       pageSize: 6
       query:
-        cluster: "{{widgets.reports.selectedRow.$cluster ?? widgets.cluster.value}}"
+        cluster: "{{widgets.reports.selectedRow.$cluster ?? scope.cluster}}"
         group: ""
         version: v1
         resource: events
@@ -1123,7 +1116,7 @@ spec:
       rowClick: details
       search: true
       pageSize: 10
-      query: { cluster: "{{widgets.cluster.value}}", group: kyverno.io, version: v1, resource: clusterpolicies }
+      query: { cluster: "{{scope.cluster}}", group: kyverno.io, version: v1, resource: clusterpolicies }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1139,7 +1132,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 6
-      query: { cluster: "{{widgets.cluster.value}}", group: kyverno.io, version: v1, resource: policies }
+      query: { cluster: "{{scope.cluster}}", group: kyverno.io, version: v1, resource: policies }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1153,7 +1146,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 6
-      query: { cluster: "{{widgets.cluster.value}}", group: kyverno.io, version: v2, resource: policyexceptions }
+      query: { cluster: "{{scope.cluster}}", group: kyverno.io, version: v2, resource: policyexceptions }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1167,7 +1160,7 @@ spec:
       rowClick: details
       search: true
       pageSize: 6
-      query: { cluster: "{{widgets.cluster.value}}", group: wgpolicyk8s.io, version: v1alpha2, resource: clusterpolicyreports }
+      query: { cluster: "{{scope.cluster}}", group: wgpolicyk8s.io, version: v1alpha2, resource: clusterpolicyreports }
       columns:
         - { header: Resource, template: "{{scope.kind}}/{{scope.name}}", format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1188,35 +1181,33 @@ spec:
   requires:
     - { group: pkg.crossplane.io, resource: providers }
   widgets:
-    # Crossplane runs on the hub; the filter is for when another cluster runs it too.
-    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: mgmt-eu-west, colSpan: 3 }
     - id: clusters-ready
       type: stat
       title: Clusters ready
-      colSpan: 3
+      colSpan: 4
       icon: globe
       showTotal: true
       meter: [{ atLeast: 100, intent: good }, { atLeast: 75, intent: warning }, { atLeast: 0, intent: critical }]
-      query: { cluster: "{{widgets.cluster.value}}", group: platform.acme.io, version: v1alpha1, resource: kubernetesclusters }
+      query: { cluster: "{{scope.cluster}}", group: platform.acme.io, version: v1alpha1, resource: kubernetesclusters }
       where: [{ path: "status.conditions[type=Ready].status", op: eq, value: "True" }]
     - id: buckets-ready
       type: stat
       title: Buckets ready
-      colSpan: 3
+      colSpan: 4
       icon: cylinder
       showTotal: true
       meter: [{ atLeast: 100, intent: good }, { atLeast: 75, intent: warning }, { atLeast: 0, intent: critical }]
-      query: { cluster: "{{widgets.cluster.value}}", group: platform.acme.io, version: v1alpha1, resource: buckets }
+      query: { cluster: "{{scope.cluster}}", group: platform.acme.io, version: v1alpha1, resource: buckets }
       where: [{ path: "status.conditions[type=Ready].status", op: eq, value: "True" }]
     - id: cloud-errors
       type: stat
       title: Cloud API errors
       description: Warnings from the providers and from composition, one per failing resource.
-      colSpan: 3
+      colSpan: 4
       icon: triangle-alert
       intentWhenNonZero: critical
       query:
-        cluster: "{{widgets.cluster.value}}"
+        cluster: "{{scope.cluster}}"
         group: ""
         version: v1
         resource: events
@@ -1230,7 +1221,7 @@ spec:
       colSpan: 12
       rowClick: select
       pageSize: 6
-      query: { cluster: "{{widgets.cluster.value}}", group: apiextensions.crossplane.io, version: v2, resource: compositeresourcedefinitions }
+      query: { cluster: "{{scope.cluster}}", group: apiextensions.crossplane.io, version: v2, resource: compositeresourcedefinitions }
       columns:
         - { header: Kind, path: spec.names.kind, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1250,7 +1241,7 @@ spec:
       pageSize: 8
       actions: [pause, resume, edit, delete]
       query:
-        cluster: "{{widgets.xrds.selectedRow.$cluster ?? widgets.cluster.value}}"
+        cluster: "{{widgets.xrds.selectedRow.$cluster ?? scope.cluster}}"
         group: "{{widgets.xrds.selectedRow.spec.group ?? 'platform.acme.io'}}"
         version: "{{widgets.xrds.selectedRow.spec.versions[0].name ?? 'v1alpha1'}}"
         resource: "{{widgets.xrds.selectedRow.spec.names.plural ?? 'buckets'}}"
@@ -1300,7 +1291,7 @@ spec:
       rowClick: details
       pageSize: 6
       query:
-        cluster: "{{widgets.composites.selectedRow.$cluster ?? widgets.cluster.value}}"
+        cluster: "{{widgets.composites.selectedRow.$cluster ?? scope.cluster}}"
         group: ""
         version: v1
         resource: events
@@ -1321,7 +1312,7 @@ spec:
       colSpan: 12
       rowClick: details
       pageSize: 6
-      query: { cluster: "{{widgets.cluster.value}}", group: apiextensions.crossplane.io, version: v1, resource: compositions }
+      query: { cluster: "{{scope.cluster}}", group: apiextensions.crossplane.io, version: v1, resource: compositions }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1336,7 +1327,7 @@ spec:
       colSpan: 7
       rowClick: details
       pageSize: 8
-      query: { cluster: "{{widgets.cluster.value}}", group: pkg.crossplane.io, version: v1, resource: providers }
+      query: { cluster: "{{scope.cluster}}", group: pkg.crossplane.io, version: v1, resource: providers }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1348,7 +1339,7 @@ spec:
       colSpan: 5
       rowClick: details
       pageSize: 8
-      query: { cluster: "{{widgets.cluster.value}}", group: pkg.crossplane.io, version: v1, resource: functions }
+      query: { cluster: "{{scope.cluster}}", group: pkg.crossplane.io, version: v1, resource: functions }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Status, path: $status, format: status }
@@ -1358,7 +1349,7 @@ spec:
       title: GCP projects
       colSpan: 6
       rowClick: details
-      query: { cluster: "{{widgets.cluster.value}}", group: gcp.m.upbound.io, version: v1beta1, resource: clusterproviderconfigs }
+      query: { cluster: "{{scope.cluster}}", group: gcp.m.upbound.io, version: v1beta1, resource: clusterproviderconfigs }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Project, path: spec.projectID, format: mono }
@@ -1369,7 +1360,7 @@ spec:
       title: AWS accounts
       colSpan: 6
       rowClick: details
-      query: { cluster: "{{widgets.cluster.value}}", group: aws.m.upbound.io, version: v1beta1, resource: clusterproviderconfigs }
+      query: { cluster: "{{scope.cluster}}", group: aws.m.upbound.io, version: v1beta1, resource: clusterproviderconfigs }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Role, path: spec.credentials.webIdentity.roleARN, format: mono }
@@ -1500,33 +1491,32 @@ spec:
   requires:
     - { group: kustomize.toolkit.fluxcd.io, resource: kustomizations }
   widgets:
-    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: ks-ready
       type: stat
       title: Kustomizations ready
-      colSpan: 3
+      colSpan: 4
       icon: workflow
       showTotal: true
       meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
-      query: { cluster: "{{widgets.cluster.value}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
+      query: { cluster: "{{scope.cluster}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
       where: [{ path: $status, op: eq, value: Ready }]
     - id: hr-ready
       type: stat
       title: Helm releases ready
-      colSpan: 3
+      colSpan: 4
       icon: package
       showTotal: true
       meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
-      query: { cluster: "{{widgets.cluster.value}}", group: helm.toolkit.fluxcd.io, version: v2, resource: helmreleases }
+      query: { cluster: "{{scope.cluster}}", group: helm.toolkit.fluxcd.io, version: v2, resource: helmreleases }
       where: [{ path: $status, op: eq, value: Ready }]
     - id: suspended
       type: stat
       selectable: true
       title: Suspended
-      colSpan: 3
+      colSpan: 4
       icon: pause
       intentWhenNonZero: warning
-      query: { cluster: "{{widgets.cluster.value}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
+      query: { cluster: "{{scope.cluster}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
       where: [{ path: spec.suspend, op: eq, value: "true" }]
     - id: ks-status
       type: chart
@@ -1536,14 +1526,14 @@ spec:
       chart: stacked
       selectable: true
       groupBy: $status
-      query: { cluster: "{{widgets.cluster.value}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
+      query: { cluster: "{{scope.cluster}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
     - id: ks-clusters
       type: chart
       title: Kustomizations per cluster
       colSpan: 6
       chart: bar
       groupBy: $cluster
-      query: { cluster: "{{widgets.cluster.value}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
+      query: { cluster: "{{scope.cluster}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
     - id: kustomizations
       type: table
       title: Kustomizations
@@ -1554,7 +1544,7 @@ spec:
       pageSize: 8
       actions: [reconcile, suspend, resume]
       filterBy: [suspended, ks-status]
-      query: { cluster: "{{widgets.cluster.value}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
+      query: { cluster: "{{scope.cluster}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1597,7 +1587,7 @@ spec:
       rowClick: details
       pageSize: 6
       actions: [reconcile, suspend, resume]
-      query: { cluster: "{{widgets.cluster.value}}", group: helm.toolkit.fluxcd.io, version: v2, resource: helmreleases }
+      query: { cluster: "{{scope.cluster}}", group: helm.toolkit.fluxcd.io, version: v2, resource: helmreleases }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1613,7 +1603,7 @@ spec:
       rowClick: details
       pageSize: 5
       actions: [reconcile]
-      query: { cluster: "{{widgets.cluster.value}}", group: source.toolkit.fluxcd.io, version: v1, resource: gitrepositories }
+      query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: gitrepositories }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1627,7 +1617,7 @@ spec:
       rowClick: details
       pageSize: 5
       actions: [reconcile]
-      query: { cluster: "{{widgets.cluster.value}}", group: source.toolkit.fluxcd.io, version: v1, resource: ocirepositories }
+      query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: ocirepositories }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1641,7 +1631,7 @@ spec:
       rowClick: details
       pageSize: 5
       actions: [reconcile]
-      query: { cluster: "{{widgets.cluster.value}}", group: source.toolkit.fluxcd.io, version: v1, resource: helmrepositories }
+      query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: helmrepositories }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1653,7 +1643,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 5
-      query: { cluster: "{{widgets.cluster.value}}", group: source.toolkit.fluxcd.io, version: v1, resource: helmcharts }
+      query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: helmcharts }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1666,7 +1656,7 @@ spec:
       colSpan: 4
       rowClick: details
       pageSize: 5
-      query: { cluster: "{{widgets.cluster.value}}", group: notification.toolkit.fluxcd.io, version: v1beta3, resource: alerts }
+      query: { cluster: "{{scope.cluster}}", group: notification.toolkit.fluxcd.io, version: v1beta3, resource: alerts }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1678,7 +1668,7 @@ spec:
       colSpan: 4
       rowClick: details
       pageSize: 5
-      query: { cluster: "{{widgets.cluster.value}}", group: notification.toolkit.fluxcd.io, version: v1beta3, resource: providers }
+      query: { cluster: "{{scope.cluster}}", group: notification.toolkit.fluxcd.io, version: v1beta3, resource: providers }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1690,7 +1680,7 @@ spec:
       colSpan: 4
       rowClick: details
       pageSize: 5
-      query: { cluster: "{{widgets.cluster.value}}", group: notification.toolkit.fluxcd.io, version: v1, resource: receivers }
+      query: { cluster: "{{scope.cluster}}", group: notification.toolkit.fluxcd.io, version: v1, resource: receivers }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1708,34 +1698,33 @@ spec:
   requires:
     - { group: postgresql.cnpg.io, resource: clusters }
   widgets:
-    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: healthy
       type: stat
       title: Postgres clusters healthy
-      colSpan: 3
+      colSpan: 4
       icon: database
       showTotal: true
       meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
-      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
+      query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
       where: [{ path: $status, op: eq, value: Cluster in healthy state }]
     - id: archiving
       type: stat
       selectable: true
       title: WAL archiving failing
       description: Point-in-time recovery stops at the last archived WAL.
-      colSpan: 3
+      colSpan: 4
       icon: triangle-alert
       intentWhenNonZero: critical
-      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
+      query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
       where: [{ path: "status.conditions[type=ContinuousArchiving].status", op: eq, value: "False" }]
     - id: failed-backups
       type: stat
       selectable: true
       title: Failed backups
-      colSpan: 3
+      colSpan: 4
       icon: archive
       intentWhenNonZero: critical
-      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: backups }
+      query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: backups }
       where: [{ path: status.phase, op: eq, value: failed }]
     - id: pg-status
       type: chart
@@ -1745,7 +1734,7 @@ spec:
       chart: stacked
       selectable: true
       groupBy: $status
-      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
+      query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
     - id: backup-phases
       type: chart
       title: Backups
@@ -1755,7 +1744,7 @@ spec:
       selectable: true
       groupBy: status.phase
       intents: { completed: good, running: info, failed: critical }
-      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: backups }
+      query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: backups }
     - id: clusters
       type: table
       title: Postgres clusters
@@ -1767,7 +1756,7 @@ spec:
       pageSize: 8
       actions: [scale, restart, add-role, edit, delete]
       filterBy: [archiving, pg-status]
-      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
+      query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1839,7 +1828,7 @@ spec:
       search: true
       pageSize: 6
       actions: [edit, delete]
-      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: databases }
+      query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: databases }
       columns:
         - { header: Database, path: spec.name, format: mono }
         - { header: Postgres, path: spec.cluster.name, format: mono }
@@ -1859,7 +1848,7 @@ spec:
       pageSize: 8
       actions: [delete]
       filterBy: [failed-backups, backup-phases]
-      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: backups }
+      query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: backups }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Postgres, path: spec.cluster.name, format: mono }
@@ -1876,7 +1865,7 @@ spec:
       create: true
       pageSize: 5
       actions: [suspend, resume]
-      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: scheduledbackups }
+      query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: scheduledbackups }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1890,7 +1879,7 @@ spec:
       rowClick: details
       create: true
       pageSize: 5
-      query: { cluster: "{{widgets.cluster.value}}", group: postgresql.cnpg.io, version: v1, resource: poolers }
+      query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: poolers }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1924,43 +1913,42 @@ spec:
   requires:
     - { group: monitoring.coreos.com, resource: prometheuses }
   widgets:
-    - { id: cluster, type: filter, control: cluster, label: Cluster, allowAll: true, default: "*", colSpan: 3 }
     - id: not-scraped
       type: stat
       selectable: true
       title: ServiceMonitors not scraped
       description: No Prometheus selects them, or one selects them and can't load them. Their targets aren't scraped, so alerts on their metrics never fire.
-      colSpan: 3
+      colSpan: 4
       icon: radar
       intentWhenNonZero: warning
-      query: { cluster: "{{widgets.cluster.value}}", group: monitoring.coreos.com, version: v1, resource: servicemonitors }
+      query: { cluster: "{{scope.cluster}}", group: monitoring.coreos.com, version: v1, resource: servicemonitors }
       where: [{ path: $status, op: neq, value: Accepted }]
     - id: rules-rejected
       type: stat
       selectable: true
       title: Rule groups not loaded
       description: A Prometheus rejected them, usually for a PromQL error, or none selects them. None of their alerts are evaluated.
-      colSpan: 3
+      colSpan: 4
       icon: bell-ring
       intentWhenNonZero: critical
-      query: { cluster: "{{widgets.cluster.value}}", group: monitoring.coreos.com, version: v1, resource: prometheusrules }
+      query: { cluster: "{{scope.cluster}}", group: monitoring.coreos.com, version: v1, resource: prometheusrules }
       where: [{ path: $status, op: neq, value: Accepted }]
     - id: dashboards-failing
       type: stat
       selectable: true
       title: Dashboards not in Grafana
       description: grafana-operator couldn't apply them to a Grafana instance, or no instance selects them.
-      colSpan: 3
+      colSpan: 4
       icon: chart-line
       intentWhenNonZero: warning
-      query: { cluster: "{{widgets.cluster.value}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadashboards }
+      query: { cluster: "{{scope.cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadashboards }
       where: [{ path: $status, op: neq, value: Synchronized }]
     - id: prometheuses
       type: cards
       title: Prometheus
       description: One per cluster, run by Prometheus Operator as a StatefulSet. Open one for what it scrapes and the rules it loads.
       colSpan: 12
-      query: { cluster: "{{widgets.cluster.value}}", group: monitoring.coreos.com, version: v1, resource: prometheuses }
+      query: { cluster: "{{scope.cluster}}", group: monitoring.coreos.com, version: v1, resource: prometheuses }
       card:
         title: $cluster
         subtitle: metadata.name
@@ -1978,7 +1966,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 6
-      query: { cluster: "{{widgets.cluster.value}}", group: monitoring.coreos.com, version: v1, resource: alertmanagers }
+      query: { cluster: "{{scope.cluster}}", group: monitoring.coreos.com, version: v1, resource: alertmanagers }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1992,7 +1980,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 6
-      query: { cluster: "{{widgets.cluster.value}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanas }
+      query: { cluster: "{{scope.cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanas }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -2008,7 +1996,7 @@ spec:
       chart: bar
       selectable: true
       groupBy: $status
-      query: { cluster: "{{widgets.cluster.value}}", group: monitoring.coreos.com, version: v1, resource: servicemonitors }
+      query: { cluster: "{{scope.cluster}}", group: monitoring.coreos.com, version: v1, resource: servicemonitors }
     - id: servicemonitors
       type: table
       title: ServiceMonitors
@@ -2019,7 +2007,7 @@ spec:
       pageSize: 8
       create: true
       filterBy: [not-scraped, monitors-by-status]
-      query: { cluster: "{{widgets.cluster.value}}", group: monitoring.coreos.com, version: v1, resource: servicemonitors }
+      query: { cluster: "{{scope.cluster}}", group: monitoring.coreos.com, version: v1, resource: servicemonitors }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -2034,7 +2022,7 @@ spec:
       colSpan: 12
       rowClick: details
       pageSize: 6
-      query: { cluster: "{{widgets.cluster.value}}", group: monitoring.coreos.com, version: v1, resource: podmonitors }
+      query: { cluster: "{{scope.cluster}}", group: monitoring.coreos.com, version: v1, resource: podmonitors }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -2052,7 +2040,7 @@ spec:
       pageSize: 8
       create: true
       filterBy: [rules-rejected]
-      query: { cluster: "{{widgets.cluster.value}}", group: monitoring.coreos.com, version: v1, resource: prometheusrules }
+      query: { cluster: "{{scope.cluster}}", group: monitoring.coreos.com, version: v1, resource: prometheusrules }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -2081,7 +2069,7 @@ spec:
       colSpan: 12
       rowClick: details
       pageSize: 6
-      query: { cluster: "{{widgets.cluster.value}}", group: monitoring.coreos.com, version: v1alpha1, resource: alertmanagerconfigs }
+      query: { cluster: "{{scope.cluster}}", group: monitoring.coreos.com, version: v1alpha1, resource: alertmanagerconfigs }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -2098,7 +2086,7 @@ spec:
       search: true
       pageSize: 8
       filterBy: [dashboards-failing]
-      query: { cluster: "{{widgets.cluster.value}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadashboards }
+      query: { cluster: "{{scope.cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadashboards }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -2113,7 +2101,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 6
-      query: { cluster: "{{widgets.cluster.value}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadatasources }
+      query: { cluster: "{{scope.cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadatasources }
       columns:
         - { header: Name, path: spec.datasource.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -2127,7 +2115,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 6
-      query: { cluster: "{{widgets.cluster.value}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanaalertrulegroups }
+      query: { cluster: "{{scope.cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanaalertrulegroups }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }

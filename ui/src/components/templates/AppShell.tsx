@@ -2,11 +2,15 @@ import { useState, type ReactNode } from "react"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/organisms/AppSidebar"
 import { CommandPalette } from "@/components/organisms/CommandPalette"
+import { ScopePicker } from "@/components/organisms/ScopePicker"
 import { TerminalDock } from "@/components/organisms/TerminalDock"
 import { HistoryButtons, TOP_BAR_TOOLTIP } from "@/components/molecules/HistoryButtons"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
-/** The frame every screen renders in: data-driven sidebar, back/forward, ⌘K palette, scrolling content, terminal panel. */
+/**
+ * The frame every screen renders in: data-driven sidebar, back/forward, the
+ * cluster and namespace scope, ⌘K palette, scrolling content, terminal panel.
+ */
 export function AppShell({ children, toolbar }: { children: ReactNode; toolbar?: ReactNode }) {
   const [search, setSearch] = useState(false)
   return (
@@ -23,6 +27,7 @@ export function AppShell({ children, toolbar }: { children: ReactNode; toolbar?:
             </TooltipContent>
           </Tooltip>
           <HistoryButtons />
+          <ScopePicker />
           <div className="flex min-w-0 flex-1 items-center gap-2">{toolbar}</div>
         </div>
         <div className="min-w-0 flex-1 p-4 md:p-6">{children}</div>

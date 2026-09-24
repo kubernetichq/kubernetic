@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router"
 import { useAccess } from "@/api/hooks"
 import type { Page } from "@/api/idp"
 import { IDP_TYPES, usePage, useServedTypes } from "@/api/idpHooks"
+import { scopeUses, useScreenScope } from "@/app/scope"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { ErrorState } from "@/components/molecules/ErrorState"
@@ -33,6 +34,7 @@ export function PageViewPage() {
   const resourcePath = paths.object({ ...IDP_TYPES.pages, name })
   useKeyShortcut(STUDIO_KEY, () => navigate(studioPath), ready && !!access?.studio)
   useKeyShortcut(RESOURCE_KEY, () => navigate(resourcePath), ready)
+  useScreenScope({ uses: scopeUses(page.data?.spec.widgets) })
 
   if (page.isPending || !access) {
     return (

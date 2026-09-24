@@ -1,0 +1,74 @@
+import { FolderTree, Server } from "lucide-react"
+import { useMemo, useState } from "react"
+import { useResourceList } from "@/api/hooks"
+import { useClusters } from "@/api/idpHooks"
+import { useScopeControls } from "@/app/scope"
+import { ClusterBadge } from "@/components/atoms/ClusterBadge"
+import { PickerMenu, type PickerOption } from "@/components/molecules/PickerMenu"
+import { useKeyShortcut } from "@/lib/useKeyShortcut"
+
+const CLUSTER_KEY = "c"
+const NAMESPACE_KEY = "n"
+
+/**
+ * The top bar's cluster and namespace: what every screen is looked at through.
+ * C and N open them. A picker the screen on show doesn't use is dimmed.
+ */
+export function ScopePicker() {
+  const { shown, screen, pick } = useScopeControls()
+  const [open, setOpen] = useState<"cluster" | "namespace" | null>(null)
+  useKeyShortcut(CLUSTER_KEY, () => setOpen("cluster"))
+  useKeyShortcut(NAMESPACE_KEY, () => setOpen("namespace"))
+
+  const { clusters, isPending: clustersLoading } = useClusters()
+  const namespaces = useResourceList(open === "namespace" ? { cluster: shown.cluster, group: "", version: "v1", resource: "namespaces" } : null)
+
+  const clusterOptions = useMemo<PickerOption[]>(
+    () => [
+      ...(screen?.singleCluster ? [] : [{ value: "*", label: "All clusters", keywords: ["all"] }]),
+      ...clusters.map((c) => ({ value: c.metadata.name, label: <ClusterBadge name={c.metadata.name} environment={c.spec.environment} />, keywords: [c.spec.environment, c.spec.displayName] })),
+    ],
+    [clusters, screen?.singleCluster],
+  )
+  const namespaceOptions = useMemo<PickerOption[]>(() => {
+    const names = new Set((namespaces.data?.items ?? []).map((n) => n.metadata.name))
+    // The picked one stays listed even where it doesn't exist, so it can be seen and changed.
+    if (shown.namespace) names.add(shown.namespace)
+    return [{ value: "", label: "All namespaces", keywords: ["all"] }, ...[...names].sort().map((n) => ({ value: n, label: <span className="font-mono text-xs">{n}</span> }))]
+  }, [namespaces.data, shown.namespace])
+
+  const environment = clusters.find((c) => c.metadata.name === shown.cluster)?.spec.environment
+  const unused = (what: string) => `${what} · not used on this screen`
+  return (
+    <div className="flex items-center" role="group" aria-label="Scope">
+      <PickerMenu
+        label="Cluster"
+        icon={<Server className="size-3.5" />}
+        value={shown.cluster}
+        display={shown.cluster === "*" ? "All clusters" : <ClusterBadge name={shown.cluster} environment={environment} />}
+        options={clusterOptions}
+        onChange={(cluster) => pick({ cluster })}
+        open={open === "cluster"}
+        onOpenChange={(o) => setOpen(o ? "cluster" : null)}
+        tooltip={screen?.uses.cluster ? "Cluster" : unused("Cluster")}
+        shortcut={CLUSTER_KEY.toUpperCase()}
+        dimmed={!screen?.uses.cluster}
+        loading={clustersLoading}
+      />
+      <PickerMenu
+        label="Namespace"
+        icon={<FolderTree className="size-3.5" />}
+        value={shown.namespace}
+        display={shown.namespace || "All namespaces"}
+        options={namespaceOptions}
+        onChange={(namespace) => pick({ namespace })}
+        open={open === "namespace"}
+        onOpenChange={(o) => setOpen(o ? "namespace" : null)}
+        tooltip={screen?.uses.namespace ? "Namespace" : unused("Namespace")}
+        shortcut={NAMESPACE_KEY.toUpperCase()}
+        dimmed={!screen?.uses.namespace}
+        loading={namespaces.isPending}
+      />
+    </div>
+  )
+}

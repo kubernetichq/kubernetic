@@ -1,11 +1,13 @@
-import { useParams } from "react-router"
+import { useNavigate, useParams } from "react-router"
 import { useResource } from "@/api/hooks"
 import { IDP_TYPES } from "@/api/idpHooks"
+import { useScreenScope } from "@/app/scope"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { ClusterResources } from "@/components/organisms/ClusterResources"
 import { DetailsPanelProvider } from "@/components/organisms/detailsPanel"
 import { ResourceDetail } from "@/components/organisms/ResourceDetail"
 import { Skeleton } from "@/components/ui/skeleton"
+import { paths } from "@/lib/routing"
 
 /**
  * A cluster's own page: its `Cluster` resource on the hub, opening on the
@@ -15,8 +17,15 @@ import { Skeleton } from "@/components/ui/skeleton"
  */
 export function ExplorePage() {
   const { cluster = "" } = useParams()
+  const navigate = useNavigate()
   const ref = { ...IDP_TYPES.clusters, name: cluster }
   const clusterObj = useResource(ref)
+  useScreenScope({
+    uses: { cluster: true, namespace: false },
+    pinned: { cluster },
+    singleCluster: true,
+    onChange: (next) => next.cluster !== cluster && navigate(paths.explore(next.cluster)),
+  })
 
   return (
     <div className="flex flex-col gap-4">

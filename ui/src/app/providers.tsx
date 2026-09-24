@@ -5,6 +5,7 @@ import { connectWatches } from "@/api/watch"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ProfileProvider } from "./profile"
+import { ScopeProvider, type Scope } from "./scope"
 import { SignInProvider } from "./signIn"
 import { TerminalsProvider } from "./terminals"
 import { ThemeProvider } from "./theme"
@@ -21,9 +22,10 @@ export function makeQueryClient() {
  * App-wide providers. The query cache is per user: remount with `key={user.username}`
  * when the signed-in user changes so nothing leaks between sessions. `theme` pins a
  * Theme CR by name (stories); otherwise the user's pick or the default applies. `profile`
- * pins the sidebar's Profile the same way.
+ * pins the sidebar's Profile the same way. `scope` starts the top bar's cluster and
+ * namespace there instead of where this browser left them.
  */
-export function AppProviders({ user, theme, profile, children }: { user: User; theme?: string; profile?: string; children: ReactNode }) {
+export function AppProviders({ user, theme, profile, scope, children }: { user: User; theme?: string; profile?: string; scope?: Partial<Scope>; children: ReactNode }) {
   const [client] = useState(makeQueryClient)
   // Lists and objects on screen are watched; their watches end with the cache.
   useEffect(() => connectWatches(client), [client])
@@ -34,12 +36,14 @@ export function AppProviders({ user, theme, profile, children }: { user: User; t
       <SignInProvider onSignedIn={refetch}>
         <ThemeProvider name={theme}>
           <ProfileProvider user={user} name={profile}>
-            <TerminalsProvider>
-              <TooltipProvider delayDuration={300}>
-                {children}
-                <Toaster position="bottom-right" />
-              </TooltipProvider>
-            </TerminalsProvider>
+            <ScopeProvider initial={scope}>
+              <TerminalsProvider>
+                <TooltipProvider delayDuration={300}>
+                  {children}
+                  <Toaster position="bottom-right" />
+                </TooltipProvider>
+              </TerminalsProvider>
+            </ScopeProvider>
           </ProfileProvider>
         </ThemeProvider>
       </SignInProvider>

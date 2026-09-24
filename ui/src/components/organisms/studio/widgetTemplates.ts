@@ -8,7 +8,7 @@ export interface WidgetTemplate {
   create: (id: string) => Widget
 }
 
-const pods = { cluster: "*", group: "", version: "v1", resource: "pods" }
+const pods = { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: "v1", resource: "pods" }
 
 /** What the palette offers. Each starts bound to a sensible query so it shows data immediately. */
 export const WIDGET_TEMPLATES: WidgetTemplate[] = [
@@ -32,7 +32,7 @@ export const WIDGET_TEMPLATES: WidgetTemplate[] = [
       rowClick: "select",
       search: true,
       actions: ["scale", "restart"],
-      query: { cluster: "*", group: "apps", version: "v1", resource: "deployments" },
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "apps", version: "v1", resource: "deployments" },
       columns: [
         { header: "Name", path: "metadata.name", format: "link", link: "$detail" },
         { header: "Cluster", path: "$cluster", format: "cluster" },
@@ -67,8 +67,8 @@ export const WIDGET_TEMPLATES: WidgetTemplate[] = [
     type: "filter",
     label: "Filter",
     icon: "search",
-    description: "A cluster, namespace or value picker other widgets bind to.",
-    create: (id) => ({ id, type: "filter", control: "cluster", label: "Cluster", allowAll: true, default: "*", colSpan: 3 }),
+    description: "A value picker other widgets bind to. Cluster and namespace are the top bar's.",
+    create: (id) => ({ id, type: "filter", control: "select", label: "Status", options: ["Running", "Pending", "Failed"], allowAll: true, colSpan: 3 }),
   },
   {
     type: "detail",

@@ -190,17 +190,19 @@ export interface CardsWidget extends WidgetBase {
   }
 }
 
-export type FilterControl = "cluster" | "namespace" | "select" | "text"
+/**
+ * A page's own filters. Cluster and namespace aren't among them: they are the
+ * top bar's scope, read as `{{scope.cluster}}` and `{{scope.namespace ?? ''}}`.
+ */
+export type FilterControl = "select" | "text"
 
 export interface FilterWidget extends WidgetBase {
   type: "filter"
   control: FilterControl
   label: string
-  /** For `namespace`: the cluster to list namespaces from (templated). */
-  cluster?: string
   options?: string[]
   default?: string
-  /** Adds an "All" option whose value is `*` (cluster) or empty (namespace, select). */
+  /** Adds an "All" option whose value is empty. */
   allowAll?: boolean
 }
 

@@ -111,7 +111,6 @@ function FilterByPicker({ widget, page, onChange }: { widget: Extract<Widget, { 
 export function WidgetInspector({ widget, page, onChange }: { widget: Widget; page: PageSpec; onChange: (w: Widget) => void }) {
   const { forms } = useResourceForms()
   const set = (patch: Partial<Widget>) => onChange({ ...widget, ...patch } as Widget)
-  const clusterFilters = page.widgets.filter((w) => w.type === "filter" && w.control === "cluster").map((w) => w.id)
   const tables = page.widgets.filter((w) => w.type === "table" && w.rowClick === "select" && w.id !== widget.id).map((w) => w.id)
   const hasQuery = widget.type === "stat" || widget.type === "table" || widget.type === "chart" || widget.type === "cards"
 
@@ -135,7 +134,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
 
       {hasQuery && (
         <Section title="Data">
-          <QueryEditor query={widget.query} onChange={(query) => set({ query })} clusterBindings={clusterFilters} />
+          <QueryEditor query={widget.query} onChange={(query) => set({ query })} />
         </Section>
       )}
 
@@ -209,21 +208,13 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
 
       {widget.type === "filter" && (
         <Section title="Filter">
-          <SelectField label="Control" value={widget.control} options={["cluster", "namespace", "select", "text"].map((c) => ({ value: c, label: c }))} onChange={(control) => set({ control: control as typeof widget.control })} />
+          <SelectField label="Control" value={widget.control} options={["select", "text"].map((c) => ({ value: c, label: c }))} onChange={(control) => set({ control: control as typeof widget.control })} />
           <TextField label="Label" value={widget.label} onChange={(label) => set({ label })} />
           <TextField label="Default" value={widget.default} onChange={(v) => set({ default: v })} mono />
           <SwitchField label="Offer “All”" checked={widget.allowAll} onChange={(allowAll) => set({ allowAll })} />
           {widget.control === "select" && <TextField label="Options (comma-separated)" value={widget.options?.join(", ")} onChange={(v) => set({ options: v.split(",").map((s) => s.trim()).filter(Boolean) })} />}
-          {widget.control === "namespace" && (
-            <SelectField
-              label="List namespaces from"
-              value={widget.cluster ?? "*"}
-              options={[{ value: "*", label: "All clusters" }, ...clusterFilters.map((id) => ({ value: `{{widgets.${id}.value}}`, label: `↳ filter “${id}”` }))]}
-              onChange={(cluster) => set({ cluster })}
-            />
-          )}
           <p className="text-[11px] text-muted-foreground">
-            Other widgets read it as <code className="font-mono">{`{{widgets.${widget.id}.value}}`}</code>.
+            Other widgets read it as <code className="font-mono">{`{{widgets.${widget.id}.value}}`}</code>. Cluster and namespace are the top bar's: <code className="font-mono">{"{{scope.cluster}}"}</code>, <code className="font-mono">{"{{scope.namespace ?? ''}}"}</code>.
           </p>
         </Section>
       )}

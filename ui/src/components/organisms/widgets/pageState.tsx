@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import { useWhoami } from "@/api/hooks"
 import type { Query, Where, Widget } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
+import { useScope } from "@/app/scope"
 import { selectorToString } from "@/lib/k8s"
 import { renderStrict } from "@/lib/template"
 
@@ -25,14 +26,25 @@ const PageStateContext = createContext<PageStateValue>({ widgets: {}, setWidget:
 export function initialValue(w: Widget): unknown {
   if (w.type !== "filter") return undefined
   if (w.default !== undefined) return w.default
-  if (w.allowAll) return w.control === "cluster" ? "*" : ""
+  if (w.allowAll) return ""
   return w.options?.[0]
 }
 
-/** Holds the live state of a Page's widgets. Filters start at their defaults. */
+/**
+ * Holds the live state of a Page's widgets. Filters start at their defaults.
+ * A new scope drops selected rows and stat/chart selections, which were picked
+ * from what the old one showed; filters keep their values.
+ */
 export function PageStateProvider({ widgets, context, children }: { widgets: Widget[]; context?: Record<string, unknown>; children: ReactNode }) {
   const [state, setState] = useState<Record<string, WidgetState>>({})
   const setWidget = useCallback((id: string, patch: Partial<WidgetState>) => setState((s) => ({ ...s, [id]: { ...s[id], ...patch } })), [])
+  const { scope } = useScope()
+  const [seenScope, setSeenScope] = useState(scope)
+  if (seenScope !== scope) {
+    setSeenScope(scope)
+    const filters = new Set(widgets.filter((w) => w.type === "filter").map((w) => w.id))
+    setState((s) => Object.fromEntries(Object.entries(s).filter(([id]) => filters.has(id))))
+  }
   // Widgets added later (e.g. in the Studio) get their defaults without resetting others.
   const merged = useMemo(() => {
     const out: Record<string, WidgetState> = {}
@@ -47,14 +59,18 @@ export function usePageState() {
   return useContext(PageStateContext)
 }
 
-/** Renders a templated value against the page (`widgets`, `user`, `now`, and the page's context). */
+/**
+ * Renders a templated value against the page (`widgets`, `user`, `now`, the
+ * top bar's `scope`, and the page's context).
+ */
 export function useBound<T>(value: T): { value: T; missing: string[] } {
   const { widgets, context } = usePageState()
   const user = useWhoami().data?.user
+  const { scope } = useScope()
   const key = JSON.stringify(value)
-  return useMemo(() => renderStrict(value, { ...context, widgets, user, now: new Date().toISOString() }),
+  return useMemo(() => renderStrict(value, { ...context, widgets, user, scope, now: new Date().toISOString() }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [key, widgets, context, user])
+    [key, widgets, context, user, scope])
 }
 
 /**

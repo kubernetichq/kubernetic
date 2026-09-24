@@ -5,6 +5,7 @@ import { useDiscovery } from "@/api/hooks"
 import { useClusters, useResourceForms, useVisiblePages } from "@/api/idpHooks"
 import { HUB_CLUSTER } from "@/api/idp"
 import { useProfileState } from "@/app/profile"
+import { useScope } from "@/app/scope"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
 import { typeKey } from "@/lib/k8s"
@@ -20,7 +21,9 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const sectionOf = useMemo(() => new Map(navSections(active, pages).flatMap((s) => s.items.map((it) => [it.page, s.title] as const))), [active, pages])
   const { forms } = useResourceForms()
   const { clusters } = useClusters()
-  const discovery = useDiscovery(HUB_CLUSTER)
+  // Types open in the scope's cluster, listed from it when it is one.
+  const { scope } = useScope()
+  const discovery = useDiscovery(scope.cluster === "*" ? HUB_CLUSTER : scope.cluster)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -66,12 +69,12 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
             </CommandItem>
           ))}
         </CommandGroup>
-        <CommandGroup heading="Resource types (all clusters)">
+        <CommandGroup heading={`Resource types (${scope.cluster === "*" ? "all clusters" : scope.cluster})`}>
           {(discovery.data ?? []).map((t) => (
             <CommandItem
               key={typeKey(t)}
               value={`type ${t.kind} ${t.resource} ${t.group} ${(t.shortNames ?? []).join(" ")}`}
-              onSelect={() => go(paths.list({ cluster: "*", group: t.group, version: t.version, resource: t.resource }))}
+              onSelect={() => go(paths.list({ cluster: scope.cluster, group: t.group, version: t.version, resource: t.resource }))}
             >
               <DynamicIcon name={iconForKind(t.kind, t.group)} /> {t.kind}
               <CommandShortcut className="font-mono">{typeKey(t)}</CommandShortcut>

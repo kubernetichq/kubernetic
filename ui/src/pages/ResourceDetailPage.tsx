@@ -1,4 +1,5 @@
-import { Navigate, useParams } from "react-router"
+import { Navigate, useNavigate, useParams } from "react-router"
+import { useScreenScope } from "@/app/scope"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { DetailsPanelProvider } from "@/components/organisms/detailsPanel"
 import { ResourceDetail } from "@/components/organisms/ResourceDetail"
@@ -7,6 +8,7 @@ import { typeKey } from "@/lib/k8s"
 
 export function ResourceDetailPage() {
   const p = useParams()
+  const navigate = useNavigate()
   const ref = {
     cluster: p.cluster!,
     group: segmentToGroup(p.group!),
@@ -15,6 +17,12 @@ export function ResourceDetailPage() {
     namespace: p.namespace === CLUSTER_SCOPED ? undefined : p.namespace,
     name: p.name!,
   }
+  // The scope shows where the object is; picking another lists its type there.
+  useScreenScope({
+    uses: { cluster: true, namespace: !!ref.namespace },
+    pinned: { cluster: ref.cluster, ...(ref.namespace ? { namespace: ref.namespace } : {}) },
+    onChange: (next) => navigate(paths.list({ ...ref, cluster: next.cluster }, next.namespace || undefined)),
+  })
   // One page per cluster: its explorer.
   if (isClusterObject(ref)) return <Navigate to={paths.explore(ref.name)} replace />
   return (

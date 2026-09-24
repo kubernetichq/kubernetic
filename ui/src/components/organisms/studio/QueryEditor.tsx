@@ -48,16 +48,16 @@ export function WhereEditor({ where, onChange, label = "Where" }: { where: Where
 }
 
 /** Edits a widget's query: where the data comes from. Fields accept {{ bindings }}. */
-export function QueryEditor({ query, onChange, clusterBindings }: { query: Query; onChange: (q: Query) => void; clusterBindings: string[] }) {
+export function QueryEditor({ query, onChange }: { query: Query; onChange: (q: Query) => void }) {
   const { clusters } = useClusters()
   const concrete = !query.cluster.includes("*") && !query.cluster.includes("{{") ? query.cluster : HUB_CLUSTER
   const discovery = useDiscovery(concrete)
   const set = (patch: Partial<Query>) => onChange({ ...query, ...patch })
 
   const clusterOptions = [
+    { value: "{{scope.cluster}}", label: "↳ Cluster in the top bar" },
     { value: "*", label: "All clusters (*)" },
     { value: "prod-*", label: "Production (prod-*)" },
-    ...clusterBindings.map((id) => ({ value: `{{widgets.${id}.value}}`, label: `↳ bound to filter “${id}”` })),
     ...clusters.map((c) => ({ value: c.metadata.name, label: c.metadata.name })),
   ]
   if (!clusterOptions.some((o) => o.value === query.cluster)) clusterOptions.push({ value: query.cluster, label: query.cluster })
@@ -78,7 +78,7 @@ export function QueryEditor({ query, onChange, clusterBindings }: { query: Query
           set({ group, version, resource })
         }}
       />
-      <TextField label="Namespace" value={query.namespace} onChange={(v) => set({ namespace: v || undefined })} placeholder="all namespaces" mono hint="Accepts bindings, e.g. {{widgets.namespace.value ?? ''}}" />
+      <TextField label="Namespace" value={query.namespace} onChange={(v) => set({ namespace: v || undefined })} placeholder="all namespaces" mono hint="Accepts bindings, e.g. the top bar's {{scope.namespace ?? ''}}" />
       <TextField label="Label selector" value={query.labelSelector} onChange={(v) => set({ labelSelector: v || undefined })} placeholder="app=payments-api" mono />
       <WhereEditor label="Filter (where)" where={query.where} onChange={(where) => set({ where: where.length ? where : undefined })} />
     </div>

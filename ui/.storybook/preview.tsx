@@ -28,13 +28,15 @@ const withProviders: Decorator = (Story, ctx) => {
   const idpTheme = (ctx.parameters.idpTheme as string | undefined) ?? ((ctx.globals.idpTheme as string) || undefined)
   // A Profile CR to pin; unset follows the user's pick, else their first Profile.
   const profile = ctx.parameters.profile as string | undefined
+  // The top bar's cluster and namespace. Stories start from all, never from what another story picked.
+  const scope = (ctx.parameters.scope ?? {}) as { cluster?: string; namespace?: string }
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark")
   }, [theme])
   // Full-app stories bring their own providers (and persona switcher).
   if (ctx.parameters.providers === false) return <Story />
   return (
-    <AppProviders key={`${user.username}-${ctx.id}-${idpTheme}`} user={user} theme={idpTheme} profile={profile}>
+    <AppProviders key={`${user.username}-${ctx.id}-${idpTheme}`} user={user} theme={idpTheme} profile={profile} scope={scope}>
       <Story />
     </AppProviders>
   )

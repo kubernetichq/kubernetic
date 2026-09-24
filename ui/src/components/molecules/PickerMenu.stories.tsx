@@ -1,0 +1,51 @@
+import type { Meta, StoryObj } from "@storybook/react-vite"
+import { Server } from "lucide-react"
+import { useState } from "react"
+import { PickerMenu } from "./PickerMenu"
+
+const OPTIONS = [
+  { value: "*", label: "All clusters" },
+  { value: "prod-eu-west-1", label: "prod-eu-west-1" },
+  { value: "prod-us-east-1", label: "prod-us-east-1" },
+  { value: "staging-eu-west-1", label: "staging-eu-west-1" },
+]
+
+const meta = {
+  title: "Molecules/PickerMenu",
+  component: PickerMenu,
+  args: {
+    label: "Cluster",
+    icon: <Server className="size-3.5" />,
+    value: "*",
+    display: "All clusters",
+    options: OPTIONS,
+    tooltip: "Cluster",
+    shortcut: "C",
+    open: false,
+    onChange: () => {},
+    onOpenChange: () => {},
+  },
+  // Open and value are the story's own state, so picking works.
+  render: function Render(args) {
+    const [open, setOpen] = useState(args.open)
+    const [value, setValue] = useState(args.value)
+    return (
+      <PickerMenu
+        {...args}
+        open={open}
+        onOpenChange={setOpen}
+        value={value}
+        display={OPTIONS.find((o) => o.value === value)?.label ?? value}
+        onChange={setValue}
+      />
+    )
+  },
+} satisfies Meta<typeof PickerMenu>
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Default: Story = {}
+export const Open: Story = { args: { open: true, value: "prod-eu-west-1" }, parameters: { layout: "padded" } }
+/** The screen on show doesn't use this choice. */
+export const Dimmed: Story = { args: { dimmed: true, tooltip: "Cluster · not used on this screen" } }
+export const Loading: Story = { args: { open: true, options: [], loading: true } }

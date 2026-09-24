@@ -36,12 +36,15 @@ export const SelfService: Story = { args: { name: "self-service" } }
 export const PaymentsAsDeveloper: Story = { args: { name: "payments" }, parameters: { persona: "sam" } }
 
 const inline: Widget[] = [
-  { id: "cluster", type: "filter", control: "cluster", label: "Cluster", allowAll: true, colSpan: 4 },
-  { id: "pods", type: "stat", title: "Pods running", colSpan: 4, icon: "box", showTotal: true, query: { cluster: "{{widgets.cluster.value}}", group: "", version: "v1", resource: "pods" }, where: [{ path: "$status", op: "eq", value: "Running" }] },
-  { id: "note", type: "markdown", colSpan: 4, content: "Widgets bind to each other: the stat reads `{{widgets.cluster.value}}`." },
+  { id: "pods", type: "stat", title: "Pods running", colSpan: 6, icon: "box", showTotal: true, query: { cluster: "{{scope.cluster}}", group: "", version: "v1", resource: "pods" }, where: [{ path: "$status", op: "eq", value: "Running" }] },
+  { id: "note", type: "markdown", colSpan: 6, content: "The stat reads the top bar's cluster, `{{scope.cluster}}`: here **{{scope.cluster}}**." },
 ]
 /** Widgets defined inline rather than loaded from a Page CR. */
 export const InlineWidgets: StoryObj<typeof PageCanvas> = { render: () => <PageCanvas widgets={inline} /> }
+/** The same widgets looked at through one cluster, as picked in the top bar. */
+export const InlineWidgetsScoped: StoryObj<typeof PageCanvas> = { ...InlineWidgets, parameters: { scope: { cluster: "prod-eu-west-1" } } }
+/** A page read through the top bar's cluster and namespace. */
+export const WorkloadsScoped: Story = { args: { name: "workloads" }, parameters: { scope: { cluster: "prod-eu-west-1", namespace: "payments" } } }
 /** Every request hangs: skeletons everywhere. */
 export const Loading: Story = { args: { name: "home" }, parameters: { fakeBackend: { latency: Infinity } } }
 /** Every request fails. */

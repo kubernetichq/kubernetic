@@ -1,6 +1,7 @@
 import { ChevronLeft } from "lucide-react"
 import type { ReactNode } from "react"
 import { Link } from "react-router"
+import { ScopePicker } from "@/components/organisms/ScopePicker"
 import { Button } from "@/components/ui/button"
 import { paths } from "@/lib/routing"
 
@@ -16,6 +17,8 @@ export function StudioLayout({ toolbar, left, right, notice, children }: { toolb
         </Button>
         <span className="rounded-md bg-primary px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-primary-foreground uppercase">Studio</span>
         <div className="flex min-w-0 flex-1 items-center gap-3">{toolbar}</div>
+        {/* What the preview is looked at through, as in the app's top bar. */}
+        <ScopePicker />
       </header>
       {notice && <div className="border-b px-3 py-2">{notice}</div>}
       <div className="flex min-h-0 flex-1">

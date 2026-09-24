@@ -60,6 +60,12 @@ UI and seed. `make build` builds `bin/kubernetic-idp`; `make` lists the rest
 - No edit can lock admins out because every built-in can be reset: a broken
   customization of the Studio or Profiles page is deleted and the original is
   back. Don't reintroduce immutable objects; ship new screens as built-ins.
+- Cluster and namespace are global: the top bar's scope (`ui/src/app/scope.tsx`,
+  keys C and N), remembered per browser. Pages read `{{scope.cluster}}` and
+  `{{scope.namespace ?? ''}}`; don't add cluster or namespace filter widgets.
+  Screens whose URL names a cluster (list, object, explorer) pin it with
+  `useScreenScope`, and a pick navigates; following a link never changes
+  the scope.
 - The only coded screens are generic (page renderer, any-type list/detail, form
   runner, cluster explorer, Studio). New screens are Page CRs in
   `ui/src/api/fake/seed/idp/pages.yaml`.
