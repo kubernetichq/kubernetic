@@ -57,7 +57,15 @@ export function ProfileSwitcher() {
           <Brand subtitle={subtitle} trailing={<ChevronsUpDown className="ml-auto size-4" />} />
         </SidebarMenuButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side={isMobile ? "bottom" : "right"} align="start" sideOffset={4} className="w-72">
+      <DropdownMenuContent
+        side={isMobile ? "bottom" : "right"}
+        align="start"
+        sideOffset={4}
+        className="w-72"
+        // The open menu makes the page inert, so the second click of a double-click lands on
+        // the page, not the trigger, and selects the nearest text. It only closes the menu.
+        onPointerDownOutside={(e) => e.detail.originalEvent.preventDefault()}
+      >
         {profiles.length > 0 && <DropdownMenuLabel className="text-xs text-muted-foreground">Profiles</DropdownMenuLabel>}
         <DropdownMenuRadioGroup value={active?.metadata.name} onValueChange={select}>
           {profiles.map((p) => (
