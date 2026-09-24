@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { CreatePage } from "./CreatePage"
+import { ExploreGroupPage } from "./ExploreGroupPage"
 import { ExplorePage } from "./ExplorePage"
 import { PageViewPage } from "./PageViewPage"
 import { ResourceDetailPage } from "./ResourceDetailPage"
@@ -46,3 +47,5 @@ export const Create: Story = { render: () => <CreatePage />, parameters: { route
 /** The Postgres cluster template: a CloudNativePG Cluster and, optionally, its daily backup schedule. */
 export const CreatePostgresCluster: Story = { render: () => <CreatePage />, parameters: { routePath: "/create/:form", route: "/create/postgres-cluster" } }
 export const Explore: Story = { render: () => <ExplorePage />, parameters: { routePath: "/explore/:cluster", route: "/explore/prod-eu-west-1" } }
+/** One API group of a cluster: every type it serves, a table each, one below the other. */
+export const ExploreGroup: Story = { render: () => <ExploreGroupPage />, parameters: { routePath: "/explore/:cluster/:group", route: "/explore/prod-eu-west-1/apps?namespace=payments" } }

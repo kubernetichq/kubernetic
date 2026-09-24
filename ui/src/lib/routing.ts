@@ -24,6 +24,9 @@ export const paths = {
     paths.object({ ...t, cluster: obj.$cluster ?? t.cluster, namespace: obj.metadata.namespace, name: obj.metadata.name }),
   create: (form: string) => `/create/${e(form)}`,
   explore: (cluster: string) => `/explore/${e(cluster)}`,
+  /** Every type of one API group in a cluster, a table each. */
+  exploreGroup: (cluster: string, group: string, namespace?: string) =>
+    `/explore/${e(cluster)}/${e(groupToSegment(group))}${namespace ? `?namespace=${e(namespace)}` : ""}`,
   studio: (page: string) => `/studio/${e(page)}`,}
 
 /** Whether ref is an IDP `Cluster`, whose page is `paths.explore`. */

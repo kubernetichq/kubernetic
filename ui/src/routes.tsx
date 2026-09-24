@@ -2,6 +2,7 @@ import { Navigate, Outlet, type RouteObject } from "react-router"
 import { NavHistoryRoot } from "@/app/navHistory"
 import { AppShell } from "@/components/templates/AppShell"
 import { CreatePage } from "@/pages/CreatePage"
+import { ExploreGroupPage } from "@/pages/ExploreGroupPage"
 import { ExplorePage } from "@/pages/ExplorePage"
 import { NotFoundPage } from "@/pages/NotFoundPage"
 import { PageViewPage } from "@/pages/PageViewPage"
@@ -33,6 +34,7 @@ export const routes: RouteObject[] = [
           { path: "r/:cluster/:group/:version/:resource/:namespace/:name", element: <ResourceDetailPage /> },
           { path: "create/:form", element: <CreatePage /> },
           { path: "explore/:cluster", element: <ExplorePage /> },
+          { path: "explore/:cluster/:group", element: <ExploreGroupPage /> },
           { path: "*", element: <NotFoundPage /> },
         ],
       },

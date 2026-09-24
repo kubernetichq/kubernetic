@@ -1,3 +1,4 @@
+import { ChevronRight } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Link } from "react-router"
 import { useDiscovery } from "@/api/hooks"
@@ -37,9 +38,12 @@ export function ClusterResources({ cluster }: { cluster: string }) {
         <div className="columns-1 gap-4 md:columns-2 xl:columns-3">
           {groups.map(([group, types]) => (
             <section key={group} className="mb-4 break-inside-avoid rounded-xl border bg-card p-3">
-              <h2 className="mb-2 flex items-center gap-2 px-1 text-xs font-semibold text-muted-foreground">
-                <span className="font-mono">{group}</span>
-                {!types[0].builtin && <span className="rounded border px-1 text-[10px] tracking-wide uppercase">CRD</span>}
+              <h2 className="mb-2 text-xs font-semibold text-muted-foreground">
+                <Link to={paths.exploreGroup(cluster, types[0].group)} className="flex items-center gap-2 rounded-md px-1 py-0.5 hover:bg-accent hover:text-foreground">
+                  <span className="font-mono">{group}</span>
+                  {!types[0].builtin && <span className="rounded border px-1 text-[10px] tracking-wide uppercase">CRD</span>}
+                  <ChevronRight className="ml-auto size-3.5" />
+                </Link>
               </h2>
               <ul>
                 {types.map((t) => (
