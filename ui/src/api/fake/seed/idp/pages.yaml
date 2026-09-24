@@ -581,7 +581,6 @@ spec:
       actions: [edit, delete]
       query:
         cluster: "{{widgets.nodes.selectedRow.$cluster}}"
-        namespace: "{{scope.namespace ?? ''}}"
         group: ""
         version: v1
         resource: pods
