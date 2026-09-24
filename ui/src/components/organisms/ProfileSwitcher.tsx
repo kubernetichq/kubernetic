@@ -9,9 +9,10 @@ import {
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { SidebarMenuButton, useSidebar } from "@/components/ui/sidebar"
+import { Skeleton } from "@/components/ui/skeleton"
 import { paths } from "@/lib/routing"
 
-function Brand({ subtitle, trailing }: { subtitle: ReactNode; trailing?: ReactNode }) {
+function Brand({ subtitle, trailing }: { subtitle?: ReactNode; trailing?: ReactNode }) {
   return (
     <>
       <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
@@ -22,7 +23,7 @@ function Brand({ subtitle, trailing }: { subtitle: ReactNode; trailing?: ReactNo
       </div>
       <div className="grid flex-1 text-left text-sm leading-tight">
         <span className="truncate font-semibold">Kubernetic IDP</span>
-        <span className="truncate text-xs text-muted-foreground">{subtitle}</span>
+        {subtitle && <div className="truncate text-xs text-muted-foreground">{subtitle}</div>}
       </div>
       {trailing}
     </>
@@ -34,15 +35,17 @@ function Brand({ subtitle, trailing }: { subtitle: ReactNode; trailing?: ReactNo
  * to switch Profiles when there is more than one, and to manage them for
  * users allowed to; otherwise it links home.
  */
-export function ProfileSwitcher({ fallback }: { fallback: ReactNode }) {
-  const { profiles, active, select } = useProfileState()
+export function ProfileSwitcher() {
+  const { profiles, active, select, isPending } = useProfileState()
   const manage = useManageProfilesLink()
   const { isMobile } = useSidebar()
+  // Nothing stands in for the Profile while it loads, and no Profile means no subtitle.
+  const subtitle = isPending ? <Skeleton className="mt-1 h-3 w-20" /> : active?.spec.displayName
   if (profiles.length < 2 && !manage) {
     return (
       <SidebarMenuButton size="lg" asChild>
         <NavLink to={paths.home()}>
-          <Brand subtitle={active?.spec.displayName ?? fallback} />
+          <Brand subtitle={subtitle} />
         </NavLink>
       </SidebarMenuButton>
     )
@@ -51,7 +54,7 @@ export function ProfileSwitcher({ fallback }: { fallback: ReactNode }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <SidebarMenuButton size="lg" tooltip={active ? `Profile: ${active.spec.displayName}` : "Profiles"} className="data-[state=open]:bg-sidebar-accent">
-          <Brand subtitle={active?.spec.displayName ?? fallback} trailing={<ChevronsUpDown className="ml-auto size-4" />} />
+          <Brand subtitle={subtitle} trailing={<ChevronsUpDown className="ml-auto size-4" />} />
         </SidebarMenuButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent side={isMobile ? "bottom" : "right"} align="start" sideOffset={4} className="w-72">

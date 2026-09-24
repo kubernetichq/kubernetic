@@ -42,7 +42,7 @@ export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <ProfileSwitcher fallback={`acme · ${clusters.length || "…"} clusters`} />
+            <ProfileSwitcher />
           </SidebarMenuItem>
           {onSearch && (
             <SidebarMenuItem>
