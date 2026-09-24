@@ -8,7 +8,7 @@ export function Age({ timestamp }: { timestamp: string | undefined }) {
   const future = t > Date.now() + 1000
   const text = future ? `in ${formatAge(new Date(Date.now() - (t - Date.now())).toISOString())}` : formatAge(timestamp)
   return (
-    <Tooltip>
+    <Tooltip hoverable>
       <TooltipTrigger asChild>
         <time dateTime={timestamp} className="tabular-nums whitespace-nowrap">
           {text}

@@ -22,7 +22,7 @@ export function LabelChips({ labels, max = 3 }: { labels: Record<string, string>
         <LabelChip key={k} k={k} v={v} />
       ))}
       {rest.length > 0 && (
-        <Tooltip>
+        <Tooltip hoverable>
           <TooltipTrigger asChild>
             <span className="rounded-md border px-1.5 font-mono text-[11px] leading-5 text-muted-foreground">+{rest.length}</span>
           </TooltipTrigger>

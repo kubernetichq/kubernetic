@@ -23,13 +23,13 @@ export function Quantity({ value, unit, className }: { value: string | number; u
     })
   }
   return (
-    <Tooltip onOpenChange={(open) => !open && setCopied(false)}>
+    <Tooltip hoverable onOpenChange={(open) => !open && setCopied(false)}>
       <TooltipTrigger asChild>
         <span tabIndex={0} className={cn("cursor-default tabular-nums underline decoration-muted-foreground/40 decoration-dotted underline-offset-4", className)}>
           {formatQuantity(parsed, unit)}
         </span>
       </TooltipTrigger>
-      <TooltipContent className="pointer-events-auto gap-2 pr-1.5">
+      <TooltipContent className="gap-2 pr-1.5">
         <span className="font-mono">{exact}</span>
         <button
           type="button"
