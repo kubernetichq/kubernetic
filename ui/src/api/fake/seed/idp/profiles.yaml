@@ -34,6 +34,7 @@ spec:
       items:
         - page: nodes
         - page: storage
+        - page: gateway
         - page: crossplane
         - page: cnpg
     - title: Security
@@ -72,6 +73,7 @@ spec:
       items:
         - page: nodes
         - page: storage
+        - page: gateway
     - title: Delivery
       items:
         - page: argocd

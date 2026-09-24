@@ -2584,3 +2584,236 @@ spec:
             - { header: Datasource, path: "data[0].datasourceUid", format: mono }
             - { header: Query, template: "{{data[0].model.expr ?? data[0].model.rawSql}}", format: mono }
             - { header: Without data, path: noDataState }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: gateways
+spec:
+  target: { group: gateway.networking.k8s.io, resource: gateways }
+  icon: waypoints
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Class, path: spec.gatewayClassName }
+    - { header: Address, path: "status.addresses[0].value", format: mono }
+    - { header: Programmed, path: "status.conditions[type=Programmed].status", format: status }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Programmed, path: "status.conditions[type=Programmed].message" }
+    - { header: Class, path: spec.gatewayClassName }
+    - { header: Addresses, path: "status.addresses[*].value", format: mono }
+    - { header: Listeners, path: "spec.listeners[*].name", format: mono }
+  tabs:
+    - id: listeners
+      label: Listeners
+      widgets:
+        - id: listeners
+          type: detail
+          colSpan: 12
+          source: "{{object}}"
+          rows: spec.listeners
+          fields:
+            - { header: Name, path: name, format: mono }
+            - { header: Hostname, template: "{{hostname ?? '*'}}", format: mono }
+            - { header: Protocol, path: protocol }
+            - { header: Port, path: port, align: right }
+            - { header: TLS, path: tls.mode }
+            - { header: Certificate, path: "tls.certificateRefs[0].name", format: mono }
+            - { header: Routes from, path: allowedRoutes.namespaces.from }
+    - id: status
+      label: Listener status
+      widgets:
+        - id: listener-status
+          type: detail
+          colSpan: 12
+          source: "{{object}}"
+          rows: status.listeners
+          fields:
+            - { header: Name, path: name, format: mono }
+            - { header: Routes, path: attachedRoutes, align: right }
+            - { header: Programmed, path: "conditions[type=Programmed].status", format: status }
+            - { header: Message, path: "conditions[type=Programmed].message" }
+    - id: routes
+      label: Routes
+      widgets:
+        - id: httproutes
+          type: table
+          title: HTTP routes
+          colSpan: 12
+          rowClick: details
+          search: true
+          query:
+            cluster: "{{object.$cluster}}"
+            group: gateway.networking.k8s.io
+            version: v1
+            resource: httproutes
+            where: [{ path: "spec.parentRefs[0].name", op: eq, value: "{{object.metadata.name}}" }]
+          columns:
+            - { header: Host, path: "spec.hostnames[0]", format: mono }
+            - { header: Route, path: metadata.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace }
+            - { header: Listener, path: "spec.parentRefs[0].sectionName", format: mono }
+            - { header: Accepted, path: "status.parents[0].conditions[type=Accepted].status", format: status }
+            - { header: Refs resolved, path: "status.parents[0].conditions[type=ResolvedRefs].status", format: status }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: httproutes
+spec:
+  target: { group: gateway.networking.k8s.io, resource: httproutes }
+  icon: route
+  columns:
+    - { header: Host, path: "spec.hostnames[0]", format: link, link: "https://{{spec.hostnames[0]}}" }
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Listener, path: "spec.parentRefs[0].sectionName", format: mono }
+    - { header: Accepted, path: "status.parents[0].conditions[type=Accepted].status", format: status }
+    - { header: Refs resolved, path: "status.parents[0].conditions[type=ResolvedRefs].status", format: status }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Hosts, path: spec.hostnames, format: mono }
+    - { header: Gateway, template: "{{spec.parentRefs[0].namespace ?? metadata.namespace}}/{{spec.parentRefs[0].name}}", format: mono }
+    - { header: Listener, path: "spec.parentRefs[0].sectionName", format: mono }
+    - { header: Accepted, path: "status.parents[0].conditions[type=Accepted].message" }
+    - { header: References, path: "status.parents[0].conditions[type=ResolvedRefs].message" }
+  tabs:
+    - id: rules
+      label: Rules
+      widgets:
+        - id: rules
+          type: detail
+          colSpan: 12
+          source: "{{object}}"
+          rows: spec.rules
+          fields:
+            - { header: Paths, path: "matches[*].path.value", format: mono }
+            - { header: Backends, path: "backendRefs[*].name", format: mono }
+            - { header: Ports, path: "backendRefs[*].port" }
+            - { header: Rewrite, path: "filters[0].urlRewrite.path.replacePrefixMatch", format: mono }
+    - id: policies
+      label: Policies
+      widgets:
+        - id: security
+          type: table
+          title: Security policies
+          colSpan: 12
+          rowClick: details
+          requires: [{ group: gateway.envoyproxy.io, resource: securitypolicies }]
+          query:
+            cluster: "{{object.$cluster}}"
+            group: gateway.envoyproxy.io
+            version: v1alpha1
+            resource: securitypolicies
+            namespace: "{{object.metadata.namespace}}"
+            where: [{ path: "spec.targetRefs[0].name", op: eq, value: "{{object.metadata.name}}" }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: OIDC issuer, path: spec.oidc.provider.issuer, format: mono }
+            - { header: ExtAuth, path: "spec.extAuth.http.backendRefs[0].name", format: mono }
+            - { header: Accepted, path: "status.ancestors[0].conditions[type=Accepted].status", format: status }
+        - id: traffic
+          type: table
+          title: Backend traffic policies
+          colSpan: 12
+          rowClick: details
+          requires: [{ group: gateway.envoyproxy.io, resource: backendtrafficpolicies }]
+          query:
+            cluster: "{{object.$cluster}}"
+            group: gateway.envoyproxy.io
+            version: v1alpha1
+            resource: backendtrafficpolicies
+            namespace: "{{object.metadata.namespace}}"
+            where: [{ path: "spec.targetRefs[0].name", op: eq, value: "{{object.metadata.name}}" }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Accepted, path: "status.ancestors[0].conditions[type=Accepted].status", format: status }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: tlsroutes
+spec:
+  target: { group: gateway.networking.k8s.io, resource: tlsroutes }
+  icon: shield-check
+  columns:
+    - { header: Host, path: "spec.hostnames[0]", format: mono }
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Backend, template: "{{spec.rules[0].backendRefs[0].name ?? '—'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
+    - { header: Accepted, path: "status.parents[0].conditions[type=Accepted].status", format: status }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Hosts, path: spec.hostnames, format: mono }
+    - { header: Gateway, template: "{{spec.parentRefs[0].namespace ?? metadata.namespace}}/{{spec.parentRefs[0].name}}", format: mono }
+    - { header: Listener, path: "spec.parentRefs[0].sectionName", format: mono }
+    - { header: Backend, template: "{{spec.rules[0].backendRefs[0].name ?? '—'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
+    - { header: Accepted, path: "status.parents[0].conditions[type=Accepted].message" }
+    - { header: References, path: "status.parents[0].conditions[type=ResolvedRefs].message" }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: imagepolicies
+spec:
+  target: { group: image.toolkit.fluxcd.io, resource: imagepolicies }
+  icon: package
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Status, path: $status, format: status }
+    - { header: Image, path: status.latestRef.name, format: mono }
+    - { header: Latest tag, path: status.latestRef.tag, format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Resolved, path: "status.conditions[type=Ready].message" }
+    - { header: Repository, path: spec.imageRepositoryRef.name, format: mono }
+    - { header: Tag filter, path: spec.filterTags.pattern, format: mono }
+    - { header: Policy, template: "{{spec.policy.semver.range ?? ''}}{{spec.policy.numerical.order ?? ''}}{{spec.policy.alphabetical.order ?? ''}}", format: mono }
+    - { header: Latest tag, path: status.latestRef.tag, format: mono }
+    - { header: Previous tag, path: status.observedPreviousRef.tag, format: mono }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: imagerepositories
+spec:
+  target: { group: image.toolkit.fluxcd.io, resource: imagerepositories }
+  icon: package
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Status, path: $status, format: status }
+    - { header: Image, path: spec.image, format: mono }
+    - { header: Tags, path: status.lastScanResult.tagCount, align: right }
+    - { header: Scanned, path: status.lastScanResult.scanTime, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Scan, path: "status.conditions[type=Ready].message" }
+    - { header: Image, path: spec.image, format: mono }
+    - { header: Interval, path: spec.interval }
+    - { header: Latest tags, path: status.lastScanResult.latestTags, format: mono }
+  tabs:
+    - id: policies
+      label: Policies
+      widgets:
+        - id: policies
+          type: table
+          colSpan: 12
+          rowClick: details
+          query:
+            cluster: "{{object.$cluster}}"
+            group: image.toolkit.fluxcd.io
+            version: v1
+            resource: imagepolicies
+            namespace: "{{object.metadata.namespace}}"
+            where: [{ path: spec.imageRepositoryRef.name, op: eq, value: "{{object.metadata.name}}" }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Status, path: $status, format: status }
+            - { header: Latest tag, path: status.latestRef.tag, format: mono }

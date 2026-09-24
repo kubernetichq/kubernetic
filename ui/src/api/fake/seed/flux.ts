@@ -7,7 +7,7 @@
 import { parseApiVersion } from "@/lib/k8s"
 import type { K8sObject } from "../../types"
 import { meta, type BuildCtx } from "../objects"
-import { ago, DAY, HOUR, MIN } from "../rand"
+import { ago, DAY, HOUR, MIN, rng } from "../rand"
 import { shortName, type ClusterSeed } from "./fleet"
 
 const NS = "flux-system"
@@ -34,6 +34,85 @@ function entry(o: K8sObject) {
 function labelOrigin(o: K8sObject, group: string, name: string) {
   if (Object.keys(o.metadata.labels ?? {}).some((k) => k.endsWith(".toolkit.fluxcd.io/name"))) return
   o.metadata.labels = { ...o.metadata.labels, [`${group}/name`]: name, [`${group}/namespace`]: NS }
+}
+
+/**
+ * Image automation for the teams' own images: Flux scans each repository,
+ * resolves a policy to the newest allowed tag (prereleases outside
+ * production) and commits it to the fleet repo. prod-us can't pull
+ * payments-api's tags, so its policy is stuck on what it last resolved.
+ */
+function imageAutomation(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[], age: number): K8sObject[] {
+  // Its own random stream, so adding it doesn't change what the rest generates.
+  const g: BuildCtx = { ...ctx, r: rng(`image-automation:${c.name}`) }
+  const r = g.r
+  const images = new Map<string, string>()
+  for (const d of objs.filter((o) => o.kind === "Deployment" && !o.metadata.name.endsWith("-canary"))) {
+    const [repo, tag] = (d.spec.template.spec.containers[0].image as string).split(":")
+    if (repo.startsWith("ghcr.io/acme/") && !images.has(repo)) images.set(repo, tag)
+  }
+  if (!images.size) return []
+  const production = c.spec.environment === "production"
+  const labels = { "kustomize.toolkit.fluxcd.io/name": "flux-system", "kustomize.toolkit.fluxcd.io/namespace": NS }
+  const out: K8sObject[] = []
+  for (const [repo, tag] of images) {
+    const name = repo.split("/").pop()!
+    const failing = c.name === "prod-us-east-1" && name === "payments-api"
+    const scanned = ago(r.int(1, 5) * MIN)
+    const tags = r.int(20, 180)
+    const [major, minor, patch] = tag.replace(/-.*/, "").split(".").map(Number)
+    const previous = patch > 0 ? `${major}.${minor}.${patch - 1}` : `${major}.${Math.max(0, minor - 1)}.0`
+    out.push({
+      apiVersion: "image.toolkit.fluxcd.io/v1",
+      kind: "ImageRepository",
+      metadata: meta(g, name, NS, age, { labels }),
+      spec: { image: repo, interval: "5m0s", secretRef: { name: "ghcr-auth" } },
+      status: failing
+        ? { conditions: [ready(false, "AuthenticationFailed", `failed to get tags for ${repo}: GET https://ghcr.io/token?scope=repository%3Aacme%2F${name}%3Apull: UNAUTHORIZED: authentication required`, ago(3 * HOUR))], observedGeneration: 1 }
+        : {
+            canonicalImageName: repo,
+            lastScanResult: { scanTime: scanned, tagCount: tags, latestTags: [tag, previous] },
+            conditions: [ready(true, "Succeeded", `successful scan: found ${tags} tags`, scanned)],
+            observedGeneration: 1,
+          },
+    })
+    out.push({
+      apiVersion: "image.toolkit.fluxcd.io/v1",
+      kind: "ImagePolicy",
+      metadata: meta(g, name, NS, age, { labels }),
+      spec: { imageRepositoryRef: { name }, policy: { semver: { range: production ? ">=1.0.0" : ">=1.0.0-0" } } },
+      status: {
+        latestRef: { name: repo, tag },
+        observedPreviousRef: { name: repo, tag: previous },
+        conditions: failing
+          ? [ready(false, "DependencyNotReady", `retrying in 30s, error: referenced ImageRepository '${name}' is not ready`, ago(3 * HOUR))]
+          : [ready(true, "Succeeded", `Latest image tag for ${repo} resolved to ${tag} (previously ${repo}:${previous})`, ago(r.int(2, 96) * HOUR))],
+        observedGeneration: 1,
+      },
+    })
+  }
+  const lastRun = ago(r.int(1, 9) * MIN)
+  const commit = Array.from({ length: 40 }, () => "0123456789abcdef"[r.int(0, 15)]).join("")
+  out.push({
+    apiVersion: "image.toolkit.fluxcd.io/v1",
+    kind: "ImageUpdateAutomation",
+    metadata: meta(g, "apps", NS, age, { labels }),
+    spec: {
+      interval: "30m0s",
+      sourceRef: { kind: "GitRepository", name: "flux-system" },
+      git: { checkout: { ref: { branch: "main" } }, commit: { author: { name: "fluxcdbot", email: "fluxcdbot@acme.io" }, messageTemplate: "Automated image update" }, push: { branch: "main" } },
+      update: { path: `./apps/${shortName(c.name)}`, strategy: "Setters" },
+    },
+    status: {
+      lastAutomationRunTime: lastRun,
+      lastPushCommit: commit,
+      lastPushTime: ago(r.int(2, 96) * HOUR),
+      observedPolicies: Object.fromEntries([...images].map(([repo, tag]) => [repo.split("/").pop()!, { name: repo, tag }])),
+      conditions: [ready(true, "Succeeded", "repository up-to-date", lastRun)],
+      observedGeneration: 1,
+    },
+  })
+  return out
 }
 
 const ready = (ok: boolean, reason: string, message: string, at: string) => ({ type: "Ready", status: ok ? "True" : "False", reason, message, lastTransitionTime: at, observedGeneration: 1 })
@@ -203,6 +282,7 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
       kustomization("argocd", { path: "./", sourceRef: { kind: "OCIRepository", name: "argocd" }, targetNamespace: "argocd", ...(ingress ? { dependsOn: [{ name: "infrastructure" }] } : {}), wait: true }, [argocd, ...appliedIn(objs, "argocd")]),
     )
   }
+  out.push(...imageAutomation(c, ctx, objs, age))
   // The root Kustomization applies Flux itself and everything above.
   const fluxNs = namespace(NS)!
   const root = kustomization(

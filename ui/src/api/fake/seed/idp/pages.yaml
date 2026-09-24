@@ -1746,6 +1746,57 @@ spec:
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
         - { header: Chart, template: "{{spec.chart}}@{{status.artifact.revision ?? spec.version}}", format: mono }
+    - id: images-heading
+      type: markdown
+      colSpan: 12
+      requires: [{ group: image.toolkit.fluxcd.io, resource: imagepolicies }]
+      content: "### Image automation\nFlux scans each image repository, resolves its policy to the newest allowed tag, and commits that tag to the manifests that mark the policy. The app then rolls out on the next sync."
+    - id: imagepolicies
+      type: table
+      title: Image policies
+      description: A policy that isn't ready stays on the tag it last resolved.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      requires: [{ group: image.toolkit.fluxcd.io, resource: imagepolicies }]
+      query: { cluster: "{{scope.cluster}}", group: image.toolkit.fluxcd.io, version: v1, resource: imagepolicies, namespace: "{{scope.namespace ?? ''}}" }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Image, path: status.latestRef.name, format: mono }
+        - { header: Latest tag, path: status.latestRef.tag, format: mono }
+        - { header: Previous tag, path: status.observedPreviousRef.tag, format: mono }
+        - { header: Since, path: "status.conditions[type=Ready].lastTransitionTime", format: age }
+    - id: imagerepositories
+      type: table
+      title: Image repositories
+      colSpan: 7
+      rowClick: details
+      pageSize: 6
+      requires: [{ group: image.toolkit.fluxcd.io, resource: imagerepositories }]
+      query: { cluster: "{{scope.cluster}}", group: image.toolkit.fluxcd.io, version: v1, resource: imagerepositories, namespace: "{{scope.namespace ?? ''}}" }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Image, path: spec.image, format: mono }
+        - { header: Tags, path: status.lastScanResult.tagCount, align: right }
+        - { header: Scanned, path: status.lastScanResult.scanTime, format: age }
+    - id: imageupdateautomations
+      type: table
+      title: Update automations
+      colSpan: 5
+      rowClick: details
+      pageSize: 6
+      requires: [{ group: image.toolkit.fluxcd.io, resource: imageupdateautomations }]
+      query: { cluster: "{{scope.cluster}}", group: image.toolkit.fluxcd.io, version: v1, resource: imageupdateautomations, namespace: "{{scope.namespace ?? ''}}" }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Last push, path: status.lastPushTime, format: age }
     - { id: notifications-heading, type: markdown, colSpan: 12, content: "### Notifications\nWhere Flux sends its events, and the webhooks that make it reconcile on push." }
     - id: alerts
       type: table
@@ -2219,3 +2270,159 @@ spec:
         - { header: Namespace, path: metadata.namespace }
         - { header: Rules, path: spec.rules.length, align: right }
         - { header: Status, path: $status, format: status }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: gateway
+spec:
+  title: Gateway
+  description: How traffic gets in through Gateway API, from the Gateways and their listeners to each route and the policies attached to it.
+  icon: waypoints
+  requires:
+    - { group: gateway.networking.k8s.io, resource: gateways }
+  widgets:
+    - id: http-accepted
+      type: stat
+      title: HTTP routes accepted
+      colSpan: 4
+      icon: route
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", group: gateway.networking.k8s.io, version: v1, resource: httproutes, namespace: "{{scope.namespace ?? ''}}" }
+      where: [{ path: "status.parents[0].conditions[type=Accepted].status", op: eq, value: "True" }]
+    - id: tls-accepted
+      type: stat
+      title: TLS routes accepted
+      colSpan: 4
+      icon: shield-check
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      requires: [{ group: gateway.networking.k8s.io, resource: tlsroutes }]
+      query: { cluster: "{{scope.cluster}}", group: gateway.networking.k8s.io, version: v1, resource: tlsroutes, namespace: "{{scope.namespace ?? ''}}" }
+      where: [{ path: "status.parents[0].conditions[type=Accepted].status", op: eq, value: "True" }]
+    - id: unresolved
+      type: stat
+      title: Routes with unresolved backends
+      description: A route whose Service or port doesn't exist answers 500.
+      colSpan: 4
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: gateway.networking.k8s.io, version: v1, resource: httproutes, namespace: "{{scope.namespace ?? ''}}" }
+      where: [{ path: "status.parents[0].conditions[type=ResolvedRefs].status", op: neq, value: "True" }]
+    - id: gateways
+      type: table
+      title: Gateways
+      description: Select one to list its listeners.
+      colSpan: 12
+      rowClick: select
+      query: { cluster: "{{scope.cluster}}", group: gateway.networking.k8s.io, version: v1, resource: gateways }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Class, path: spec.gatewayClassName }
+        - { header: Address, path: "status.addresses[0].value", format: mono }
+        - { header: Programmed, path: "status.conditions[type=Programmed].status", format: status }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: listeners
+      type: detail
+      title: Listeners
+      description: Where each one accepts traffic, and how many routes attached to it.
+      colSpan: 12
+      source: "{{widgets.gateways.selectedRow}}"
+      rows: spec.listeners
+      emptyText: Select a gateway.
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Hostname, template: "{{hostname ?? '*'}}", format: mono }
+        - { header: Protocol, path: protocol }
+        - { header: Port, path: port, align: right }
+        - { header: TLS, path: tls.mode }
+        - { header: Certificate, path: "tls.certificateRefs[0].name", format: mono }
+    - id: httproutes
+      type: table
+      title: HTTP routes
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      filterBy: [unresolved]
+      query: { cluster: "{{scope.cluster}}", group: gateway.networking.k8s.io, version: v1, resource: httproutes, namespace: "{{scope.namespace ?? ''}}" }
+      columns:
+        - { header: Host, path: "spec.hostnames[0]", format: link, link: "https://{{spec.hostnames[0]}}" }
+        - { header: Route, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Listener, path: "spec.parentRefs[0].sectionName", format: mono }
+        - { header: Backend, template: "{{spec.rules[0].backendRefs[0].name ?? '—'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
+        - { header: Accepted, path: "status.parents[0].conditions[type=Accepted].status", format: status }
+        - { header: Refs resolved, path: "status.parents[0].conditions[type=ResolvedRefs].status", format: status }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: tlsroutes
+      type: table
+      title: TLS routes
+      description: Passed through to the backend by SNI hostname, without terminating TLS.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      requires: [{ group: gateway.networking.k8s.io, resource: tlsroutes }]
+      query: { cluster: "{{scope.cluster}}", group: gateway.networking.k8s.io, version: v1, resource: tlsroutes, namespace: "{{scope.namespace ?? ''}}" }
+      columns:
+        - { header: Host, path: "spec.hostnames[0]", format: mono }
+        - { header: Route, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Backend, template: "{{spec.rules[0].backendRefs[0].name ?? '—'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
+        - { header: Accepted, path: "status.parents[0].conditions[type=Accepted].status", format: status }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: policies-heading
+      type: markdown
+      colSpan: 12
+      requires: [{ group: gateway.envoyproxy.io, resource: securitypolicies }]
+      content: "### Envoy Gateway policies\nAuthentication and traffic settings Envoy Gateway attaches to a Gateway or a route."
+    - id: security-policies
+      type: table
+      title: Security policies
+      description: Sign-in at the gateway (OIDC), or through an external authorizer.
+      colSpan: 12
+      rowClick: details
+      pageSize: 8
+      requires: [{ group: gateway.envoyproxy.io, resource: securitypolicies }]
+      query: { cluster: "{{scope.cluster}}", group: gateway.envoyproxy.io, version: v1alpha1, resource: securitypolicies, namespace: "{{scope.namespace ?? ''}}" }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace }
+        - { header: Target, template: "{{spec.targetRefs[0].kind ?? ''}}/{{spec.targetRefs[0].name ?? ''}}", format: mono }
+        - { header: OIDC issuer, path: spec.oidc.provider.issuer, format: mono }
+        - { header: ExtAuth, path: "spec.extAuth.http.backendRefs[0].name", format: mono }
+        - { header: Accepted, path: "status.ancestors[0].conditions[type=Accepted].status", format: status }
+    - id: backend-traffic
+      type: table
+      title: Backend traffic policies
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      requires: [{ group: gateway.envoyproxy.io, resource: backendtrafficpolicies }]
+      query: { cluster: "{{scope.cluster}}", group: gateway.envoyproxy.io, version: v1alpha1, resource: backendtrafficpolicies, namespace: "{{scope.namespace ?? ''}}" }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Target, template: "{{spec.targetRefs[0].kind ?? ''}}/{{spec.targetRefs[0].name ?? ''}}", format: mono }
+        - { header: Accepted, path: "status.ancestors[0].conditions[type=Accepted].status", format: status }
+    - id: client-traffic
+      type: table
+      title: Client traffic policies
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      requires: [{ group: gateway.envoyproxy.io, resource: clienttrafficpolicies }]
+      query: { cluster: "{{scope.cluster}}", group: gateway.envoyproxy.io, version: v1alpha1, resource: clienttrafficpolicies, namespace: "{{scope.namespace ?? ''}}" }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Target, template: "{{spec.targetRefs[0].kind ?? ''}}/{{spec.targetRefs[0].name ?? ''}}", format: mono }
+        - { header: Accepted, path: "status.ancestors[0].conditions[type=Accepted].status", format: status }

@@ -52,6 +52,16 @@ const ingressNginx: NamespaceSeed = {
   workloads: [{ name: "ingress-nginx-controller", kind: "Deployment", image: "registry.k8s.io/ingress-nginx/controller:v1.13.2", replicas: 2, port: 80, component: "controller" }],
 }
 
+/** Envoy Gateway, where the apps are moving off ingress-nginx onto Gateway API (see `gateway.ts`). */
+const envoyGateway: NamespaceSeed = {
+  name: "envoy-gateway-system",
+  team: "platform",
+  workloads: [
+    { name: "envoy-gateway", kind: "Deployment", image: "docker.io/envoyproxy/gateway:v1.7.0", replicas: 1, port: 18000, component: "controller", cpu: "100m", memory: "256Mi" },
+    { name: "envoy-envoy-gateway-system-main", kind: "Deployment", image: "docker.io/envoyproxy/envoy:distroless-v1.37.0", replicas: 2, port: 10080, component: "proxy", cpu: "100m", memory: "128Mi" },
+  ],
+}
+
 const certManager: NamespaceSeed = {
   name: "cert-manager",
   team: "platform",
@@ -278,6 +288,7 @@ export const FLEET: ClusterSeed[] = [
       crossplaneSystem,
       infra("platform"), infra("storefront"), infra("payments"), infra("search"),
       ingressNginx,
+      envoyGateway,
       monitoring(1, "50Gi"),
     ],
   },
@@ -290,7 +301,7 @@ export const FLEET: ClusterSeed[] = [
       { name: "default-pool", count: 4, instanceType: "n2-standard-8", cpu: 8, memoryGi: 32 },
       { name: "highmem-pool", count: 2, instanceType: "n2-highmem-8", cpu: 8, memoryGi: 64 },
     ],
-    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, storefront(3, { host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, certManager, externalSecrets, kyverno(3)],
+    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, storefront(3, { host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, envoyGateway, certManager, externalSecrets, kyverno(3)],
   },
   {
     name: "prod-us-east-1",
