@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-idp/backend/internal/domain"
 )
 
 // ClusterStatusController keeps the status of every `Cluster` on the hub

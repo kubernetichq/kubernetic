@@ -10,8 +10,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/app"
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-idp/backend/internal/app"
+	"github.com/harbur/kubernetic-idp/backend/internal/domain"
 )
 
 // Cookies of oidc mode. Both are HttpOnly: the browser's JS never sees them.

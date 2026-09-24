@@ -10,7 +10,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/labels"
 
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-idp/backend/internal/domain"
 )
 
 // BuiltIns are the IDP objects that ship with it: its Pages, ResourceViews,

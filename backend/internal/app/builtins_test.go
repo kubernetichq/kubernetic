@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-idp/backend/internal/domain"
 )
 
 // hubFake is a hub that holds IDP objects by resource, serving only the
@@ -217,7 +217,9 @@ func TestBuiltInsBeforeInstall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.ContainsFunc(types, func(t domain.ResourceType) bool { return t.Group == domain.IDPGroup && t.Resource == "pages" && t.Kind == "Page" }) {
+	if !slices.ContainsFunc(types, func(t domain.ResourceType) bool {
+		return t.Group == domain.IDPGroup && t.Resource == "pages" && t.Kind == "Page"
+	}) {
 		t.Errorf("discovery lacks the IDP's types: %v", types)
 	}
 

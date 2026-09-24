@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-idp/backend/internal/domain"
 )
 
 // Bundle is what the IDP ships: its CRDs, the built-ins it serves itself, and

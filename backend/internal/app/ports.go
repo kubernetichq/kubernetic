@@ -6,7 +6,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-idp/backend/internal/domain"
 )
 
 // Clusters connects to the clusters of the fleet.
