@@ -55,8 +55,11 @@ change then fails with a 404 that says to run `kubernetic-idp install`.
 ### Install
 
 `kubernetic-idp install` applies the CRDs and creates the seed that is the
-org's own: its AccessPolicies (making the installer a platform admin) and the
-hub's `Cluster`. It creates no built-ins. On a hub an older version installed,
+org's own: its AccessPolicies (making the installer a platform admin). It
+creates no built-ins, and doesn't register the hub: once the hub serves
+Clusters and holds none, the UI's onboarding (`/welcome`) has an admin create
+the hub's `Cluster` as themselves, with its monitoring chosen from what they
+ask the IDP to discover. Hubs installed before keep the `Cluster` they have. On a hub an older version installed,
 it removes the admission policy and the copies of built-ins nobody edited,
 which would otherwise hide newer originals. Edited copies stay as
 customizations, unless `--replace` is given.
@@ -82,5 +85,4 @@ customized can lock anyone out for good.
 
 - Show what a customization changed against its original, and warn when the
   original moved on since.
-- Offer the kubeconfig's other contexts as `Cluster`s before any are registered.
 - Status for the stand-in hub `Cluster` (its controller only writes to real ones).

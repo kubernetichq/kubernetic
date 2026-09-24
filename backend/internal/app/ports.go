@@ -30,6 +30,14 @@ type Logins interface {
 	Login(ctx context.Context, cluster string) error
 }
 
+// Contexts is implemented by Clusters that reach each cluster through the
+// kubeconfig context of its name (kubeconfig mode): every context is a
+// cluster that could be registered, reachable before a `Cluster` names it.
+type Contexts interface {
+	// Contexts are the kubeconfig's contexts, but the hub's, with their API servers.
+	Contexts() []domain.ClusterCandidate
+}
+
 // ClusterAPI is one cluster's Kubernetes API, acting as one caller. Every error
 // is a *domain.Error carrying the status the cluster answered with.
 type ClusterAPI interface {
@@ -64,6 +72,10 @@ type ClusterAPI interface {
 	FollowLogs(ctx context.Context, ref domain.ObjectRef, container string, since time.Time, tail int, fn func(line string)) error
 	// Exec runs command in a container with a TTY until it exits, returning its exit status.
 	Exec(ctx context.Context, ref domain.ObjectRef, container string, command []string, streams domain.ExecStreams) (int, error)
+
+	// ProxyGet GETs path from a Service through the API server's service
+	// proxy (`services/proxy`), with the query params.
+	ProxyGet(ctx context.Context, svc domain.ServiceRef, path string, params map[string]string) ([]byte, error)
 
 	// Probe asks the API server its version, and counts nodes and pods when allowed.
 	// It fails only when the cluster doesn't answer.

@@ -1,8 +1,9 @@
-import { Compass, Search } from "lucide-react"
+import { Compass, Plus, Search } from "lucide-react"
 import { useMemo, type ReactNode } from "react"
 import { NavLink, useMatch } from "react-router"
+import { useCan } from "@/api/hooks"
 import { useClusters, useVisiblePages } from "@/api/idpHooks"
-import { HUB_CLUSTER } from "@/api/idp"
+import { HUB_CLUSTER, IDP_GROUP } from "@/api/idp"
 import { useProfileState } from "@/app/profile"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { Kbd } from "@/components/atoms/Kbd"
@@ -37,6 +38,8 @@ export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
   const { clusters } = useClusters()
   const sections = useMemo(() => navSections(active, pages), [active, pages])
   const explore = !loadingProfiles && active?.spec.explore !== false
+  // Not before an install, when the hub's Cluster is the IDP's stand-in and there is nowhere to save one.
+  const canRegister = useCan("create", { cluster: HUB_CLUSTER, group: IDP_GROUP, resource: "clusters", namespaced: false }) && !clusters.some((c) => c.$builtIn === "original")
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
@@ -99,6 +102,14 @@ export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
                 <SidebarMenuItem>
                   <NavItem to={paths.explore(HUB_CLUSTER)} tooltip={HUB_CLUSTER}>
                     <Compass /> <span>{HUB_CLUSTER}</span>
+                  </NavItem>
+                </SidebarMenuItem>
+              )}
+              {canRegister && (
+                <SidebarMenuItem>
+                  <NavItem to={paths.newCluster()} tooltip="Add cluster">
+                    <Plus />
+                    <span className="text-muted-foreground">Add cluster</span>
                   </NavItem>
                 </SidebarMenuItem>
               )}

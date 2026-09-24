@@ -4,7 +4,7 @@
 // in-memory fake (`./fake/server`). Nothing above this file knows which.
 
 import type { EffectiveAccess } from "@/lib/access"
-import type { ClusterObject, ExecSession, K8sObject, ListQuery, ListResult, LogStreamHandlers, ObjectRef, ResourceType, User, WatchHandlers, WatchTarget } from "./types"
+import type { ClusterCandidate, ClusterObject, ExecSession, K8sObject, ListQuery, ListResult, LogStreamHandlers, MetricsCandidate, ObjectRef, ResourceType, User, WatchHandlers, WatchTarget } from "./types"
 
 export interface Backend {
   /** GET /api/whoami — the caller and their effective AccessPolicies. */
@@ -17,6 +17,19 @@ export interface Backend {
   login(cluster: string): Promise<void>
   /** GET /api/clusters/{cluster}/discovery */
   discovery(cluster: string): Promise<ResourceType[]>
+  /**
+   * GET /api/setup/clusters — the clusters the IDP reaches by name, which a
+   * `Cluster` of that name would register: the hub first, then, in kubeconfig
+   * mode, every other context.
+   */
+  clusterCandidates(): Promise<ClusterCandidate[]>
+  /**
+   * GET /api/clusters/{cluster}/metrics/discovery — the Services that look like
+   * a Prometheus or Thanos Querier, best first, each asked through the API
+   * server's service proxy, as the user. Records nothing. 403 without list on
+   * Services in every namespace.
+   */
+  discoverMetrics(cluster: string): Promise<MetricsCandidate[]>
   /** GET /api/clusters/{cluster|glob}/resources/{group|core}/{version}/{resource}?namespace=&labelSelector= */
   list(q: ListQuery): Promise<ListResult>
   /** GET /api/clusters/{cluster}/resources/{group|core}/{version}/{resource}/{name}?namespace= */
@@ -83,6 +96,8 @@ export const api: Backend = {
   whoami: () => current().whoami(),
   login: (cluster) => current().login(cluster),
   discovery: (cluster) => current().discovery(cluster),
+  clusterCandidates: () => current().clusterCandidates(),
+  discoverMetrics: (cluster) => current().discoverMetrics(cluster),
   list: (q) => current().list(q),
   get: (ref) => current().get(ref),
   create: (cluster, obj) => current().create(cluster, obj),

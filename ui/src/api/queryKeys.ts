@@ -8,6 +8,8 @@ export const queryKeys = {
   all: ["k8s"] as const,
   whoami: () => ["whoami"] as const,
   discovery: (cluster: string) => ["discovery", cluster] as const,
+  clusterCandidates: () => ["setup", "clusters"] as const,
+  metricsDiscovery: (cluster: string) => ["setup", "metrics", cluster] as const,
   type: (group: string, resource: string) => ["k8s", group, resource] as const,
   list: (q: ListQuery) => [...queryKeys.type(q.group, q.resource), "list", q.cluster, q.namespace ?? "", q.labelSelector ?? ""] as const,
   object: (r: ObjectRef) => [...queryKeys.type(r.group, r.resource), "object", r.cluster, r.namespace ?? "", r.name] as const,

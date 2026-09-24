@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
-	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/harbur/kubernetic-idp/backend/internal/domain"
 )
@@ -61,7 +59,8 @@ func NewInstaller(clusters Clusters) *Installer {
 }
 
 // Install applies the CRDs, which the IDP owns, and creates each seed resource
-// and the hub's own `Cluster` if missing. Existing ones are brought up to date
+// if missing. It doesn't register the hub: its `Cluster` is made in the UI's
+// onboarding, as the admin, with what they choose (its monitoring among it). Existing ones are brought up to date
 // with the seed unless someone has edited them since, so running it again
 // upgrades them but never undoes an admin's edits; `Replace` overwrites those
 // too.
@@ -120,8 +119,7 @@ func (i *Installer) Install(ctx context.Context, b Bundle, opts InstallOptions, 
 		}
 	}
 
-	seed := slices.Concat(b.Seed, []domain.Object{hubCluster(hubName, hub.Server())})
-	for _, obj := range seed {
+	for _, obj := range b.Seed {
 		if isAdminPolicy(obj) {
 			addUserSubject(obj, admin)
 		}
@@ -370,35 +368,6 @@ func mergeSubjects(policy, live domain.Object) {
 }
 
 // hubCluster registers the hub itself, so it is part of the fleet.
-func hubCluster(name, server string) domain.Object {
-	return domain.Object{
-		"apiVersion": domain.IDPGroup + "/" + domain.IDPVersion,
-		"kind":       "Cluster",
-		"metadata":   map[string]any{"name": name},
-		"spec": map[string]any{
-			"displayName": name,
-			"provider":    guessProvider(server),
-			"region":      "unknown",
-			"environment": "management",
-			"server":      server,
-		},
-	}
-}
-
-func guessProvider(server string) string {
-	switch {
-	case strings.Contains(server, ".eks.amazonaws.com"):
-		return "eks"
-	case strings.Contains(server, ".azmk8s.io"):
-		return "aks"
-	case strings.Contains(server, "127.0.0.1"), strings.Contains(server, "localhost"):
-		return "kind"
-	default:
-		// GKE endpoints are bare IPs; it is the likeliest managed provider behind one.
-		return "gke"
-	}
-}
-
 func addUserSubject(policy domain.Object, user string) {
 	spec, _ := policy["spec"].(map[string]any)
 	if spec == nil {

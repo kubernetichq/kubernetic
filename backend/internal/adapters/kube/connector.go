@@ -4,6 +4,8 @@ package kube
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 
 	"k8s.io/client-go/discovery"
@@ -77,6 +79,24 @@ func (k *KubeconfigClusters) contextOf(cluster string) string {
 		return k.hubContext
 	}
 	return cluster
+}
+
+var _ app.Contexts = (*KubeconfigClusters)(nil)
+
+func (k *KubeconfigClusters) Contexts() []domain.ClusterCandidate {
+	out := []domain.ClusterCandidate{}
+	for name, c := range k.raw.Contexts {
+		if name == k.hubContext {
+			continue
+		}
+		var server string
+		if cl, ok := k.raw.Clusters[c.Cluster]; ok {
+			server = cl.Server
+		}
+		out = append(out, domain.ClusterCandidate{Name: name, Server: server, Provider: domain.GuessProvider(server)})
+	}
+	slices.SortFunc(out, func(a, b domain.ClusterCandidate) int { return strings.Compare(a.Name, b.Name) })
+	return out
 }
 
 func (k *KubeconfigClusters) Client(_ context.Context, cluster string) (app.ClusterAPI, error) {

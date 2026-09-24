@@ -63,6 +63,26 @@ export function useDiscovery(cluster: string | undefined) {
   })
 }
 
+/** The clusters a `Cluster` could register (see `Backend.clusterCandidates`). */
+export function useClusterCandidates() {
+  return useQuery({ queryKey: queryKeys.clusterCandidates(), queryFn: api.clusterCandidates, staleTime: DISCOVERY_STALE_MS })
+}
+
+/**
+ * Looks for the cluster's Prometheus, as the user. It lists every Service and
+ * asks each candidate, so it never runs on its own: `refetch` runs it, when
+ * the user asks, and the cache keeps the answer.
+ */
+export function useMetricsDiscovery(cluster: string) {
+  return useQuery({
+    queryKey: queryKeys.metricsDiscovery(cluster),
+    queryFn: () => api.discoverMetrics(cluster),
+    enabled: false,
+    staleTime: Infinity,
+    retry: false,
+  })
+}
+
 /** Lists objects, and watches them while on screen; `cluster` may be a glob. Pass `null` to wait for inputs. */
 export function useResourceList(q: ListQuery | null) {
   return useQuery({

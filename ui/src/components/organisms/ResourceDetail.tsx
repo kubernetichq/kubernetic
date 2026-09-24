@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { parse } from "yaml"
 import { useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
 import { useFormOf, useResourceView } from "@/api/idpHooks"
-import { HUB_CLUSTER, IDP_GROUP, type DetailTab, type Page, type ResourceForm, type ResourceView } from "@/api/idp"
+import { HUB_CLUSTER, IDP_GROUP, type Cluster, type DetailTab, type Page, type ResourceForm, type ResourceView } from "@/api/idp"
 import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
@@ -28,6 +28,7 @@ import { ClusterResources } from "./ClusterResources"
 import { objectYaml } from "./EditYamlDialog"
 import { EventsPanel } from "./EventsPanel"
 import { LogsPanel, PodSetLogsPanel } from "./LogsPanel"
+import { MonitoringSetupDialog } from "./MonitoringSetupDialog"
 import { TerminalButton } from "./TerminalButton"
 import { RelatedPanel, relatedOf } from "./RelatedPanel"
 import { ResourceActions } from "./ResourceActions"
@@ -284,6 +285,7 @@ export function ResourceDetail({
               <Link to={paths.page(obj.metadata.name)}>View page</Link>
             </Button>
           )}
+          {isIdp && obj.kind === "Cluster" && obj.$builtIn !== "original" && <MonitoringSetupDialog cluster={obj as ClusterObject<Cluster>} />}
           {hasLogs && <TerminalButton sets={podsOf} />}
           <ResourceActions
             variant="buttons"

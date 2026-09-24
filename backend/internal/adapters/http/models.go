@@ -141,3 +141,44 @@ func toListModel(l domain.ListResult) ListModel {
 	}
 	return ListModel{Items: items, Errors: errs, ResourceVersions: rvs}
 }
+
+type ClusterCandidateModel struct {
+	Name     string `json:"name" doc:"What the Cluster registering it must be named: the hub's name, or a kubeconfig context's."`
+	Server   string `json:"server" doc:"Its API server's URL."`
+	Provider string `json:"provider" enum:"gke,eks,aks,kind,k3s" doc:"Who runs it, guessed from the server's URL."`
+	Hub      bool   `json:"hub" doc:"Whether it is the hub."`
+}
+
+func toClusterCandidateModels(cs []domain.ClusterCandidate) []ClusterCandidateModel {
+	out := make([]ClusterCandidateModel, len(cs))
+	for i, c := range cs {
+		out[i] = ClusterCandidateModel(c)
+	}
+	return out
+}
+
+type ServiceRefModel struct {
+	Namespace string `json:"namespace"`
+	Name      string `json:"name"`
+	Port      string `json:"port" doc:"The port's name, or its number."`
+	Scheme    string `json:"scheme" enum:"http,https"`
+}
+
+type MetricsCandidateModel struct {
+	Service   ServiceRefModel `json:"service"`
+	Kind      string          `json:"kind" enum:"prometheus,thanos"`
+	Reachable bool            `json:"reachable" doc:"Whether it answered the Prometheus HTTP API through the API server's service proxy, as you."`
+	Version   string          `json:"version,omitempty" doc:"The version it reported."`
+	Message   string          `json:"message,omitempty" doc:"Why it isn't reachable."`
+}
+
+func toMetricsCandidateModels(ms []domain.MetricsCandidate) []MetricsCandidateModel {
+	out := make([]MetricsCandidateModel, len(ms))
+	for i, m := range ms {
+		out[i] = MetricsCandidateModel{
+			Service: ServiceRefModel(m.Service), Kind: m.Kind,
+			Reachable: m.Reachable, Version: m.Version, Message: m.Message,
+		}
+	}
+	return out
+}

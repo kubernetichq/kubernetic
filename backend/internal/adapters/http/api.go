@@ -138,6 +138,32 @@ func register(api huma.API, svc *app.Service, authMode string) {
 	})
 
 	huma.Register(api, huma.Operation{
+		OperationID: "list-cluster-candidates", Method: http.MethodGet, Path: "/api/setup/clusters", Tags: tagIDP,
+		Summary: "List the clusters you could register",
+		Description: "The clusters the IDP reaches by name, before a `Cluster` registers them: the hub first, then, in kubeconfig mode, every other kubeconfig context. " +
+			"A cluster reached through a `Cluster`'s `spec.server` is never among them: the IDP dials a server only once a `Cluster` on the hub names it.",
+	}, func(ctx context.Context, _ *struct{}) (*body[[]ClusterCandidateModel], error) {
+		cs, err := svc.ClusterCandidates(ctx)
+		if err != nil {
+			return nil, toHTTP(err)
+		}
+		return &body[[]ClusterCandidateModel]{Body: toClusterCandidateModels(cs)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "discover-metrics", Method: http.MethodGet, Path: "/api/clusters/{cluster}/metrics/discovery", Tags: tagIDP,
+		Summary: "Find a cluster's Prometheus",
+		Description: "The Services that look like a Prometheus or a Thanos Querier, best first, each asked for its build info through the API server's service proxy, as you. " +
+			"Needs list on Services in every namespace, and get on `services/proxy` to reach each. Nothing is recorded: register your choice in the `Cluster`'s `spec.metrics`.",
+	}, func(ctx context.Context, in *ClusterPath) (*body[[]MetricsCandidateModel], error) {
+		ms, err := svc.DiscoverMetrics(ctx, in.Cluster)
+		if err != nil {
+			return nil, toHTTP(err)
+		}
+		return &body[[]MetricsCandidateModel]{Body: toMetricsCandidateModels(ms)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID: "discover", Method: http.MethodGet, Path: "/api/clusters/{cluster}/discovery", Tags: tagObjects,
 		Summary: "List a cluster's resource types", Description: "Every listable type the cluster serves, at its preferred version.",
 	}, func(ctx context.Context, in *ClusterPath) (*body[[]ResourceTypeModel], error) {

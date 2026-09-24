@@ -135,10 +135,20 @@ func (s *Service) withBuiltIns(c ClusterAPI, q domain.ListQuery, l domain.Object
 // hubCluster stands in for the hub's own `Cluster` while the hub doesn't serve
 // Clusters, so the fleet has its one member before anything is installed.
 func (s *Service) hubCluster(c ClusterAPI) domain.Object {
-	o := hubCluster(s.Hub(), c.Server())
-	o[domain.ClusterField] = s.Hub()
-	o[domain.BuiltInField] = domain.BuiltInOriginal
-	return o
+	return domain.Object{
+		"apiVersion": domain.IDPGroup + "/" + domain.IDPVersion,
+		"kind":       "Cluster",
+		"metadata":   map[string]any{"name": s.Hub()},
+		"spec": map[string]any{
+			"displayName": s.Hub(),
+			"provider":    domain.GuessProvider(c.Server()),
+			"region":      "unknown",
+			"environment": "management",
+			"server":      c.Server(),
+		},
+		domain.ClusterField: s.Hub(),
+		domain.BuiltInField: domain.BuiltInOriginal,
+	}
 }
 
 // getBuiltIn answers a get of one of the IDP's types on the hub from what the

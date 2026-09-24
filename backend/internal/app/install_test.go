@@ -69,7 +69,6 @@ func TestInstall(t *testing.T) {
 			"AccessPolicy/old: updated",
 			"AccessPolicy/upgraded: updated",
 			"AccessPolicy/developers: created",
-			"Cluster/hub: created",
 		}, []string{"ValidatingAdmissionPolicyBinding/kubernetic-idp-built-ins", "ValidatingAdmissionPolicy/kubernetic-idp-built-ins", "Page/home"}},
 		{"replace", true, []string{
 			"ValidatingAdmissionPolicyBinding/kubernetic-idp-built-ins: removed: built-ins are served by the IDP now",
@@ -81,7 +80,6 @@ func TestInstall(t *testing.T) {
 			"AccessPolicy/old: updated",
 			"AccessPolicy/upgraded: updated",
 			"AccessPolicy/developers: created",
-			"Cluster/hub: created",
 		}, []string{"ValidatingAdmissionPolicyBinding/kubernetic-idp-built-ins", "ValidatingAdmissionPolicy/kubernetic-idp-built-ins", "Page/home", "Page/edited"}},
 	}
 	for _, tt := range tests {

@@ -1,0 +1,196 @@
+package domain
+
+import (
+	"cmp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// ServiceRef names a port of a Service the way the API server's service proxy
+// does: /api/v1/namespaces/{namespace}/services/{scheme}:{name}:{port}/proxy/.
+type ServiceRef struct {
+	Namespace string
+	Name      string
+	// Port is the port's name, or its number when it has none.
+	Port string
+	// Scheme is http or https.
+	Scheme string
+}
+
+// Kinds of server a MetricsCandidate can be. Both answer the Prometheus HTTP API.
+const (
+	MetricsPrometheus = "prometheus"
+	MetricsThanos     = "thanos"
+)
+
+// MetricsCandidate is a Service that looks like it answers the Prometheus
+// HTTP API, found among a cluster's Services, for a person to choose from.
+type MetricsCandidate struct {
+	Service ServiceRef
+	// Kind is what it looks like: MetricsPrometheus or MetricsThanos.
+	Kind string
+	// Reachable is whether it answered the Prometheus API through the service
+	// proxy, as the caller. Version is the version it reported then, if any.
+	Reachable bool
+	Version   string
+	// Message says why it isn't reachable.
+	Message string
+}
+
+// Names that mention Prometheus but don't serve its query API.
+var notQueryAPIs = []string{"operator", "exporter", "alertmanager", "pushgateway", "adapter", "kube-state", "blackbox", "reloader", "node"}
+
+// MetricsCandidates picks, from a cluster's Services, those that look like a
+// Prometheus or a Thanos Querier, by their names and the labels charts and
+// operators give them, best first: a querier (which may front several
+// Prometheuses, and enforce tenancy) before a Prometheus. A headless Service,
+// such as the `prometheus-operated` Prometheus Operator makes, only counts
+// when no other Service in its namespace stands for the same kind. None of
+// them is verified: that takes asking each one.
+func MetricsCandidates(services []Object) []MetricsCandidate {
+	type found struct {
+		MetricsCandidate
+		headless bool
+	}
+	var all []found
+	for _, svc := range services {
+		kind := metricsKind(svc)
+		if kind == "" {
+			continue
+		}
+		spec, _ := svc["spec"].(map[string]any)
+		port, scheme, ok := queryPort(spec)
+		if !ok {
+			continue
+		}
+		all = append(all, found{
+			MetricsCandidate: MetricsCandidate{Kind: kind, Service: ServiceRef{Namespace: svc.Namespace(), Name: svc.Name(), Port: port, Scheme: scheme}},
+			headless:         spec["clusterIP"] == "None",
+		})
+	}
+	var kept []MetricsCandidate
+	for _, c := range all {
+		if c.headless && slices.ContainsFunc(all, func(o found) bool {
+			return !o.headless && o.Kind == c.Kind && o.Service.Namespace == c.Service.Namespace
+		}) {
+			continue
+		}
+		kept = append(kept, c.MetricsCandidate)
+	}
+	slices.SortStableFunc(kept, func(a, b MetricsCandidate) int {
+		return cmp.Or(
+			cmp.Compare(kindRank(a.Kind), kindRank(b.Kind)),
+			cmp.Compare(a.Service.Namespace, b.Service.Namespace),
+			cmp.Compare(a.Service.Name, b.Service.Name),
+		)
+	})
+	return kept
+}
+
+func kindRank(kind string) int {
+	if kind == MetricsThanos {
+		return 0
+	}
+	return 1
+}
+
+// metricsKind is what svc looks like, from its name and the name labels of
+// Helm charts (`app.kubernetes.io/name`, `app`) and kube-prometheus
+// (`app.kubernetes.io/component`); "" when it looks like neither.
+func metricsKind(svc Object) string {
+	labels, _ := svc.Metadata()["labels"].(map[string]any)
+	names := []string{strings.ToLower(svc.Name())}
+	for _, k := range []string{"app.kubernetes.io/name", "app.kubernetes.io/component", "app"} {
+		if v, ok := labels[k].(string); ok {
+			names = append(names, strings.ToLower(v))
+		}
+	}
+	has := func(s string) bool {
+		return slices.ContainsFunc(names, func(n string) bool { return strings.Contains(n, s) })
+	}
+	switch {
+	case has("thanos") && (has("query") || has("querier")) && !has("frontend"):
+		return MetricsThanos
+	case has("prometheus") && !slices.ContainsFunc(notQueryAPIs, func(s string) bool { return strings.Contains(names[0], s) }):
+		return MetricsPrometheus
+	}
+	return ""
+}
+
+// queryPort is the port of a Service's spec that serves the query API: the
+// one named like it (web, http, https, http-web), else 9090 or Thanos' 10902.
+// Not just any single port: kube-prometheus-stack names the Services it
+// scrapes (`…-kube-prometheus-coredns`) after itself, on `http-metrics`.
+func queryPort(spec map[string]any) (port, scheme string, ok bool) {
+	ports, _ := spec["ports"].([]any)
+	pick := func(p map[string]any) (string, string, bool) {
+		name, _ := p["name"].(string)
+		scheme := "http"
+		if strings.Contains(name, "https") || p["appProtocol"] == "https" {
+			scheme = "https"
+		}
+		if name != "" {
+			return name, scheme, true
+		}
+		n, ok := number(p["port"])
+		return strconv.Itoa(n), scheme, ok
+	}
+	var all []map[string]any
+	for _, p := range ports {
+		if m, ok := p.(map[string]any); ok {
+			all = append(all, m)
+		}
+	}
+	for _, want := range []string{"web", "http-web", "https-web", "http", "https", "http-query"} {
+		for _, p := range all {
+			if p["name"] == want {
+				return pick(p)
+			}
+		}
+	}
+	for _, p := range all {
+		if n, _ := number(p["port"]); n == 9090 || n == 10902 {
+			return pick(p)
+		}
+	}
+	return "", "", false
+}
+
+// number reads a JSON number, however it was decoded.
+func number(v any) (int, bool) {
+	switch n := v.(type) {
+	case int:
+		return n, true
+	case int64:
+		return int(n), true
+	case float64:
+		return int(n), true
+	}
+	return 0, false
+}
+
+// GuessProvider guesses who runs a cluster from its API server's URL.
+func GuessProvider(server string) string {
+	switch {
+	case strings.Contains(server, ".eks.amazonaws.com"):
+		return "eks"
+	case strings.Contains(server, ".azmk8s.io"):
+		return "aks"
+	case strings.Contains(server, "127.0.0.1"), strings.Contains(server, "localhost"):
+		return "kind"
+	default:
+		// GKE endpoints are bare IPs; it is the likeliest managed provider behind one.
+		return "gke"
+	}
+}
+
+// ClusterCandidate is a cluster the IDP can reach by name before a `Cluster`
+// registers it: the hub, and in kubeconfig mode each context.
+type ClusterCandidate struct {
+	Name     string
+	Server   string
+	Provider string
+	// Hub is whether it is the hub.
+	Hub bool
+}

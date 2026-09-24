@@ -36,6 +36,14 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `POST /api/clusters/{cluster}/login`: the backend runs the command
   `kubeconfig.logins` maps the plugin to (`gcloud auth login`, which signs in
   through the browser). Commands come from config only, never the request.
+- Registering a cluster (`/welcome`, `/clusters/new`) runs as the user and
+  records nothing until they save. `GET /api/setup/clusters` lists what the
+  IDP reaches by name (the hub, and kubeconfig contexts; never a server no
+  `Cluster` names). `GET /api/clusters/{cluster}/metrics/discovery` lists the
+  Services that look like a Prometheus or Thanos Querier, each asked through
+  `services/proxy` as the user, only when the user clicks "Find Prometheus".
+  The pick goes to `Cluster.spec.metrics` (a Service ref, queried through the
+  API server's service proxy, never a URL with credentials of the hub's).
 - `serve` runs the IDP's controllers. So far one: cluster status, which
   probes each `Cluster` every `controllers.clusterStatus.interval` and writes
   `phase` (Ready, Degraded, Unreachable), version, node and pod counts,
@@ -53,9 +61,11 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   hub, `whoami` is `unconfigured`: nothing hidden, RBAC alone answers. See
   `docs/design/built-ins.md`.
 - `kubernetic-idp install` applies the CRDs (`backend/manifests/crds/`) and
-  creates the seed AccessPolicies and the hub's `Cluster`, making the
-  installer a `platform-admins` subject. Existing ones are upgraded to the
-  seed unless edited since install (their `generation` moved past the
+  creates the seed AccessPolicies, making the installer a `platform-admins`
+  subject. It doesn't register the hub: while the hub serves Clusters but
+  holds none, the UI sends everyone to `/welcome` (`app/onboarding.tsx`),
+  where an admin creates the hub's `Cluster` as themselves. Existing seed
+  resources are upgraded unless edited since install (their `generation` moved past the
   `idp.kubernetic.io/installed-generation` annotation); `--replace` overwrites
   those too. It removes what older installs left for built-ins: the admission
   policy, and copies nobody edited. The seed is copied from

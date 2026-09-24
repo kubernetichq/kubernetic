@@ -2,9 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { CreatePage } from "./CreatePage"
 import { ExploreGroupPage } from "./ExploreGroupPage"
 import { ExplorePage } from "./ExplorePage"
+import { NewClusterPage } from "./NewClusterPage"
 import { PageViewPage } from "./PageViewPage"
 import { ResourceDetailPage } from "./ResourceDetailPage"
 import { ResourceListPage } from "./ResourceListPage"
+import { WelcomePage } from "./WelcomePage"
 
 /** Route-level pages, each mounted at a URL by the router decorator (no app shell). */
 const meta = { title: "Pages", parameters: { layout: "padded" } } satisfies Meta
@@ -49,3 +51,11 @@ export const CreatePostgresCluster: Story = { render: () => <CreatePage />, para
 export const Explore: Story = { render: () => <ExplorePage />, parameters: { routePath: "/explore/:cluster", route: "/explore/prod-eu-west-1" } }
 /** One API group of a cluster: every type it serves, a table each, one below the other. */
 export const ExploreGroup: Story = { render: () => <ExploreGroupPage />, parameters: { routePath: "/explore/:cluster/:group", route: "/explore/prod-eu-west-1/apps?namespace=payments" } }
+/** Right after an install: the hub holds no Cluster, so everyone lands here to register the hub and find its Prometheus. */
+export const Welcome: Story = { render: () => <WelcomePage />, parameters: { layout: "fullscreen", routePath: "/welcome", route: "/welcome", fakeBackend: { noClusters: true } } }
+/** As a developer, whose AccessPolicies don't allow creating Clusters: the form says why it can't register. */
+export const WelcomeAsDeveloper: Story = { render: () => <WelcomePage />, parameters: { layout: "fullscreen", persona: "sam", routePath: "/welcome", route: "/welcome", fakeBackend: { noClusters: true } } }
+/** Every kubeconfig context not registered yet is offered, the hub first. */
+export const NewCluster: Story = { render: () => <NewClusterPage />, parameters: { routePath: "/clusters/new", route: "/clusters/new", fakeBackend: { noClusters: true } } }
+/** Every context is registered: a cluster reached by its server is added from YAML. */
+export const NewClusterAllRegistered: Story = { render: () => <NewClusterPage />, parameters: { routePath: "/clusters/new", route: "/clusters/new" } }

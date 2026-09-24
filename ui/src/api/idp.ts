@@ -12,7 +12,7 @@
 // Everything the UI shows is driven by these objects; nothing is hard-coded
 // per resource type.
 
-import type { K8sObject, Typed } from "./types"
+import type { K8sObject, ServiceRef, Typed } from "./types"
 
 export const IDP_GROUP = "idp.kubernetic.io"
 export const IDP_VERSION = "v1alpha1"
@@ -541,6 +541,17 @@ export interface ClusterSpec {
   caData?: string
   /** How the hub reaches it in oidc mode. Only `oidc` (the default) is built; `agent` is designed. */
   access?: { mode: "oidc" | "agent" }
+  /**
+   * Where its metrics are queried: a Service answering the Prometheus HTTP API,
+   * reached through the API server's service proxy as the user. Chosen when
+   * the cluster is set up, from what discovery finds; omitted: none.
+   */
+  metrics?: ClusterMetrics
+}
+
+export interface ClusterMetrics {
+  kind: "prometheus" | "thanos"
+  service: ServiceRef
 }
 
 export interface ClusterStatus {

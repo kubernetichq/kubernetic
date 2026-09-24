@@ -183,3 +183,37 @@ export interface ExecSession {
   /** The process ended, or the connection did; `code` is its exit status. */
   onExit(listener: (code: number) => void): () => void
 }
+
+/**
+ * A port of a Service, as the API server's service proxy names it:
+ * `/api/v1/namespaces/{namespace}/services/{scheme}:{name}:{port}/proxy/`.
+ */
+export interface ServiceRef {
+  namespace: string
+  name: string
+  /** The port's name, or its number. */
+  port: string
+  /** Omitted: `http`. */
+  scheme?: "http" | "https"
+}
+
+/** A cluster the IDP reaches by name before a `Cluster` registers it: the hub, and in kubeconfig mode each context. */
+export interface ClusterCandidate {
+  /** What its `Cluster` must be named. */
+  name: string
+  server: string
+  /** Guessed from the server's URL. */
+  provider: "gke" | "eks" | "aks" | "kind" | "k3s"
+  hub: boolean
+}
+
+/** A Service that looks like it answers the Prometheus HTTP API, found on a cluster as the user. */
+export interface MetricsCandidate {
+  service: ServiceRef & { scheme: "http" | "https" }
+  kind: "prometheus" | "thanos"
+  /** It answered the Prometheus API through the service proxy, as the user. */
+  reachable: boolean
+  version?: string
+  /** Why it isn't reachable. */
+  message?: string
+}

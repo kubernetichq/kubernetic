@@ -27,7 +27,12 @@ export const paths = {
   /** Every type of one API group in a cluster, a table each. */
   exploreGroup: (cluster: string, group: string, namespace?: string) =>
     `/explore/${e(cluster)}/${e(groupToSegment(group))}${namespace ? `?namespace=${e(namespace)}` : ""}`,
-  studio: (page: string) => `/studio/${e(page)}`,}
+  studio: (page: string) => `/studio/${e(page)}`,
+  /** Onboarding, while the hub has no `Cluster`: register the hub. */
+  welcome: () => "/welcome",
+  /** Register another cluster the IDP reaches by name. */
+  newCluster: () => "/clusters/new",
+}
 
 /** Whether ref is an IDP `Cluster`, whose page is `paths.explore`. */
 export function isClusterObject(r: ObjectRef): boolean {

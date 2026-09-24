@@ -105,3 +105,11 @@ func (c *Cluster) PatchStatus(ctx context.Context, ref domain.ObjectRef, status 
 	}
 	return c.toDomain(err)
 }
+
+func (c *Cluster) ProxyGet(ctx context.Context, svc domain.ServiceRef, path string, params map[string]string) ([]byte, error) {
+	raw, err := c.typed.CoreV1().Services(svc.Namespace).ProxyGet(svc.Scheme, svc.Name, svc.Port, path, params).DoRaw(ctx)
+	if err != nil {
+		return nil, c.toDomain(err)
+	}
+	return raw, nil
+}

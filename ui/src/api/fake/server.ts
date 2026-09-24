@@ -5,7 +5,7 @@
 
 import { parseAllDocuments } from "yaml"
 import { HUB_CLUSTER, IDP_GROUP, type AccessPolicy } from "../idp"
-import { ApiError, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type ObjectRef, type ResourceType, type User, type WatchHandlers, type WatchTarget } from "../types"
+import { ApiError, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type ResourceType, type User, type WatchHandlers, type WatchTarget } from "../types"
 import { can, effectiveAccess, glob, unconfiguredAccess, type EffectiveAccess } from "@/lib/access"
 import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { parseQuantity } from "@/lib/quantity"
@@ -64,6 +64,7 @@ import { blockedEvent, evaluate, EVALUATED_KINDS, isKyvernoPolicy, KYVERNO_NS, p
 import { generateFleet } from "./seed/generate"
 import { bindMonitoring, isGrafanaOperator, isMonitoringConfig, isMonitoringServer, serverStatus, syncGrafana } from "./seed/monitoring"
 import { PERSONAS } from "./seed/users"
+import { metricsCandidates } from "./setup"
 
 const idpManifests = import.meta.glob("./seed/idp/*.yaml", { query: "?raw", import: "default", eager: true }) as Record<string, string>
 
@@ -76,6 +77,8 @@ export interface FakeBackendConfig {
   fail?: { status: number; message: string }
   /** API groups whose CRDs no cluster serves, as if the tool were never installed (e.g. `argoproj.io`). */
   uninstalled?: string[]
+  /** The hub holds no `Cluster` yet, as right after an install: the UI onboards. */
+  noClusters?: boolean
 }
 
 const config: FakeBackendConfig = { latency: 180 }
@@ -84,6 +87,9 @@ export function configureFakeBackend(c: Partial<FakeBackendConfig>) {
   config.latency = c.latency ?? 180
   config.fail = c.fail
   config.uninstalled = c.uninstalled
+  config.noClusters = c.noClusters
+  // A fleet seeded the other way round is another fleet.
+  if (db && db.noClusters !== !!c.noClusters) db = undefined
 }
 
 let currentUser: User = PERSONAS[0]
@@ -110,6 +116,8 @@ interface Db {
    * whatever the hub holds: a hub object of the same name replaces one.
    */
   builtIns: Map<string, K8sObject>
+  /** Seeded without the hub's `Cluster`s (`FakeBackendConfig.noClusters`). */
+  noClusters: boolean
 }
 
 let db: Db | undefined
@@ -118,7 +126,7 @@ const keyOf = (group: string, resource: string, ns: string | undefined, name: st
 
 function seed(): Db {
   const generated = generateFleet()
-  const d: Db = { stores: new Map(), unreachable: new Set(), scheduled: [], r: rng("server"), snapshots: new Map(), snapshotSeq: 0, builtIns: new Map() }
+  const d: Db = { stores: new Map(), unreachable: new Set(), scheduled: [], r: rng("server"), snapshots: new Map(), snapshotSeq: 0, builtIns: new Map(), noClusters: !!config.noClusters }
   db = d
   for (const c of FLEET) {
     d.stores.set(c.name, new Map())
@@ -127,7 +135,10 @@ function seed(): Db {
   for (const [cluster, objects] of generated) {
     // CRDs first so their types resolve.
     const sorted = [...objects].sort((a, b) => Number(b.kind === "CustomResourceDefinition") - Number(a.kind === "CustomResourceDefinition"))
-    for (const obj of sorted) put(cluster, obj)
+    for (const obj of sorted) {
+      if (d.noClusters && isIdpCluster(obj)) continue
+      put(cluster, obj)
+    }
   }
   // The hub's AccessPolicies are its own, as an install creates them; the rest is built in.
   for (const text of Object.values(idpManifests)) {
@@ -1116,6 +1127,12 @@ function reconcile(cluster: string, obj: K8sObject) {
 
 function onCreate(cluster: string, obj: K8sObject) {
   if (isCnpg(obj)) return onCreateCnpg(cluster, obj)
+  if (cluster === HUB_CLUSTER && isIdpCluster(obj)) {
+    return schedule(1500, () => {
+      obj.status = probeStatus(obj.metadata.name)
+      bump(obj)
+    })
+  }
   const ctx = ctxFor(cluster)
   switch (obj.kind) {
     case "Namespace":
@@ -1313,8 +1330,33 @@ async function respond<T>(fn: () => T): Promise<T> {
   return fn()
 }
 
+const isIdpCluster = (o: K8sObject) => o.kind === "Cluster" && parseApiVersion(o.apiVersion).group === IDP_GROUP
+
+/** The hub, registered or not, and every cluster a `Cluster` registers. */
 function registeredClusters(): string[] {
-  return all(HUB_CLUSTER, "Cluster").filter((c) => parseApiVersion(c.apiVersion).group === IDP_GROUP).map((c) => c.metadata.name)
+  const names = all(HUB_CLUSTER, "Cluster").filter(isIdpCluster).map((c) => c.metadata.name)
+  return [HUB_CLUSTER, ...names.filter((n) => n !== HUB_CLUSTER)]
+}
+
+/**
+ * The cluster status controller's probe, as it would find `cluster`: a
+ * cluster the fake holds answers with its nodes and pods, any other one not.
+ */
+function probeStatus(cluster: string): Record<string, unknown> {
+  const seed = FLEET.find((c) => c.name === cluster)
+  if (!getDb().stores.has(cluster) || getDb().unreachable.has(cluster)) {
+    return { phase: "Unreachable", message: `Get "${seed?.spec.server ?? cluster}/version": dial tcp: i/o timeout` }
+  }
+  const nodes = all(cluster, "Node")
+  const notReady = nodes.filter((n) => !n.status.conditions.some((x: { type: string; status: string }) => x.type === "Ready" && x.status === "True")).length
+  return {
+    phase: notReady ? "Degraded" : "Ready",
+    kubernetesVersion: seed?.version,
+    nodeCount: nodes.length,
+    podCount: all(cluster, "Pod").length,
+    lastHeartbeat: new Date().toISOString(),
+    ...(notReady ? { message: `${notReady} of ${nodes.length} nodes are NotReady` } : {}),
+  }
 }
 
 // ------------------------------------------------------------------ metrics
@@ -1550,6 +1592,31 @@ export const fakeServer = {
     respond(() => {
       store(cluster)
       return typesFor(cluster)
+    }),
+
+  // As kubeconfig mode sees it: the hub, then a context per cluster of the fleet.
+  clusterCandidates: () =>
+    respond<ClusterCandidate[]>(() =>
+      [...FLEET]
+        .sort((a, b) => Number(b.name === HUB_CLUSTER) - Number(a.name === HUB_CLUSTER) || a.name.localeCompare(b.name))
+        .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
+    ),
+
+  discoverMetrics: (cluster: string) =>
+    respond<MetricsCandidate[]>(() => {
+      const a = access()
+      const services = typeOf(cluster, "", "services")
+      store(cluster)
+      authorize(a, "list", cluster, services)
+      return metricsCandidates(all(cluster, "Service")).map((c) => {
+        const ns = c.service.namespace
+        // services/proxy, as far as AccessPolicies tell: reading the namespace's Services.
+        if (!can(a, "get", { cluster, group: "", resource: "services", namespace: ns, namespaced: true })) {
+          return { ...c, reachable: false, message: `you may not reach it through the API server: that takes get on services/proxy in ${ns}` }
+        }
+        const prom = all(cluster, "Prometheus", ns).find((p) => parseApiVersion(p.apiVersion).group === "monitoring.coreos.com")
+        return { ...c, reachable: true, version: String(prom?.spec?.version ?? "v3.5.0").replace(/^v/, "") }
+      })
     }),
 
   list: (q: ListQuery) =>
