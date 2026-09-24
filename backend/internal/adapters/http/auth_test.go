@@ -10,8 +10,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/app"
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-idp/backend/internal/app"
+	"github.com/harbur/kubernetic-idp/backend/internal/domain"
 )
 
 type testIdP struct{ nonce, verifier string }
@@ -47,7 +47,7 @@ func (callerClusters) Client(ctx context.Context, _ string) (app.ClusterAPI, err
 func TestOIDCSignIn(t *testing.T) {
 	sessions := app.NewSessions(&testIdP{}, time.Hour, nil)
 	h := NewHandler(app.NewService(callerClusters{}, time.Second, nil), Options{
-		UI: fstest.MapFS{"index.html": {Data: []byte("<html>")}, "assets/app.js": {Data: []byte("js")}},
+		UI:       fstest.MapFS{"index.html": {Data: []byte("<html>")}, "assets/app.js": {Data: []byte("js")}},
 		AuthMode: "oidc", Sessions: sessions, PublicURL: "https://idp.example.com",
 	})
 	do := func(method, target string, cookies []*http.Cookie, header http.Header) *http.Response {

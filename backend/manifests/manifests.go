@@ -18,8 +18,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/app"
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-idp/backend/internal/app"
+	"github.com/harbur/kubernetic-idp/backend/internal/domain"
 )
 
 //go:embed crds/*.yaml all:seed

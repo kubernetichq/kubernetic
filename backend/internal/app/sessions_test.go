@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-idp/backend/internal/domain"
 )
 
 type fakeIdP struct {

@@ -21,13 +21,13 @@ import (
 
 	"k8s.io/client-go/rest"
 
-	httpadapter "github.com/dkapanidis/kubernetic-idp/backend/internal/adapters/http"
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/adapters/kube"
-	oidcadapter "github.com/dkapanidis/kubernetic-idp/backend/internal/adapters/oidc"
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/app"
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/config"
-	"github.com/dkapanidis/kubernetic-idp/backend/manifests"
-	"github.com/dkapanidis/kubernetic-idp/backend/web"
+	httpadapter "github.com/harbur/kubernetic-idp/backend/internal/adapters/http"
+	"github.com/harbur/kubernetic-idp/backend/internal/adapters/kube"
+	oidcadapter "github.com/harbur/kubernetic-idp/backend/internal/adapters/oidc"
+	"github.com/harbur/kubernetic-idp/backend/internal/app"
+	"github.com/harbur/kubernetic-idp/backend/internal/config"
+	"github.com/harbur/kubernetic-idp/backend/manifests"
+	"github.com/harbur/kubernetic-idp/backend/web"
 )
 
 // version is set at build time with -ldflags "-X main.version=…".

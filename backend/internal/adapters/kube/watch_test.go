@@ -17,7 +17,7 @@ import (
 	"k8s.io/client-go/restmapper"
 	ktesting "k8s.io/client-go/testing"
 
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-idp/backend/internal/domain"
 )
 
 var deploymentsGVR = schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}

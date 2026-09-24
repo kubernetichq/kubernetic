@@ -11,8 +11,8 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/app"
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-idp/backend/internal/app"
+	"github.com/harbur/kubernetic-idp/backend/internal/domain"
 )
 
 // streamingCluster sends one MODIFIED event per watch, then holds it open until

@@ -3,7 +3,7 @@ package http
 import (
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-idp/backend/internal/domain"
 )
 
 // coreGroup stands for the core API group ("") in paths.
@@ -36,7 +36,7 @@ func (KubeObject) Schema(huma.Registry) *huma.Schema {
 }
 
 type ConfigModel struct {
-	Hub string `json:"hub" doc:"Name of the hub cluster, which holds the IDP's own resources."`
+	Hub  string `json:"hub" doc:"Name of the hub cluster, which holds the IDP's own resources."`
 	Auth string `json:"auth" enum:"kubeconfig,oidc" doc:"How users are known: kubeconfig (whoever runs the IDP, on their machine) or oidc (signed in with the IdP, with a session to sign out of)."`
 }
 

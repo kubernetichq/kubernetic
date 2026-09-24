@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-idp/backend/internal/domain"
 )
 
 func TestInstall(t *testing.T) {
@@ -31,8 +31,8 @@ func TestInstall(t *testing.T) {
 			"ValidatingAdmissionPolicyBinding": {obj("ValidatingAdmissionPolicyBinding", "", "kubernetic-idp-built-ins")},
 			"AccessPolicy": {
 				seedObj("AccessPolicy", AdminPolicy, "", 4, subjects("sam@example.com"), nil), // Edited after install.
-				seedObj("AccessPolicy", "old", "1", 1, v1, nil),                             // Installed by an older version, never edited.
-				seedObj("AccessPolicy", "upgraded", "3", 3, v1, nil),                        // Upgraded by an install before, not edited since.
+				seedObj("AccessPolicy", "old", "1", 1, v1, nil),                               // Installed by an older version, never edited.
+				seedObj("AccessPolicy", "upgraded", "3", 3, v1, nil),                          // Upgraded by an install before, not edited since.
 			},
 		}
 	}

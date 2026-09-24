@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dkapanidis/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-idp/backend/internal/domain"
 )
 
 // Service is the IDP API: every call acts as the caller, on the cluster it names.
