@@ -114,7 +114,12 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   can't be watched, so its lists poll. Tables show it with `$usage.cpu` and
   `$usage.memory` columns (`lib/usage.ts`), matched by a pod selector or the
   column's `pods` template; detail pages sum an object's pods (`PodUsagePanel`).
-  Prometheus (`Cluster.spec.metrics`) is for history and PromQL.
+  Prometheus (`Cluster.spec.metrics`) is for history and PromQL:
+  `GET /api/clusters/{cluster}/metrics/query_range` queries the Service the
+  `Cluster` names (never one the request names) through `services/proxy`, as
+  the user. PromQL the UI writes lives in `lib/promql.ts`, and the fake
+  answers only those shapes. History matches a workload's pods by the names
+  its controller gives them (`workloadPods`), so a rollout keeps its past.
 - Caching lives in the browser's query cache, which is per user. The backend
   keeps no responses: users see different things, and RBAC answers every
   request. The only state a cluster client keeps (client-go's discovery and

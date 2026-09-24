@@ -3,6 +3,7 @@ package http
 
 import (
 	"context"
+	"encoding/json"
 	"io/fs"
 	"net/http"
 	"strings"
@@ -161,6 +162,25 @@ func register(api huma.API, svc *app.Service, authMode string) {
 			return nil, toHTTP(err)
 		}
 		return &body[[]MetricsCandidateModel]{Body: toMetricsCandidateModels(ms)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "query-metrics-range", Method: http.MethodGet, Path: "/api/clusters/{cluster}/metrics/query_range", Tags: tagIDP,
+		Summary: "Query a cluster's Prometheus over time",
+		Description: "A PromQL range query on the Prometheus the cluster's `Cluster` names in `spec.metrics`, through the API server's service proxy, as you. " +
+			"Answers Prometheus' `data` (`resultType` and `result`). 404 when the cluster has no monitoring set up; needs get on the Cluster and on `services/proxy` for its Service.",
+	}, func(ctx context.Context, in *struct {
+		ClusterPath
+		Query string `query:"query" required:"true" minLength:"1" maxLength:"8192" doc:"PromQL." example:"sum(rate(container_cpu_usage_seconds_total{namespace=\"payments\"}[5m]))"`
+		Start string `query:"start" required:"true" doc:"RFC 3339 or Unix seconds." example:"1758700000"`
+		End   string `query:"end" required:"true" doc:"RFC 3339 or Unix seconds." example:"1758703600"`
+		Step  string `query:"step" required:"true" doc:"A duration (60s) or seconds." example:"60s"`
+	}) (*body[json.RawMessage], error) {
+		data, err := svc.QueryRange(ctx, in.Cluster, domain.RangeQuery{Query: in.Query, Start: in.Start, End: in.End, Step: in.Step})
+		if err != nil {
+			return nil, toHTTP(err)
+		}
+		return &body[json.RawMessage]{Body: data}, nil
 	})
 
 	huma.Register(api, huma.Operation{

@@ -10,6 +10,8 @@ export const queryKeys = {
   discovery: (cluster: string) => ["discovery", cluster] as const,
   clusterCandidates: () => ["setup", "clusters"] as const,
   metricsDiscovery: (cluster: string) => ["setup", "metrics", cluster] as const,
+  /** By query and window, not by time: a later fetch of the same window replaces it. */
+  promRange: (cluster: string, query: string, windowSec: number, stepSec: number) => ["prometheus", cluster, query, windowSec, stepSec] as const,
   type: (group: string, resource: string) => ["k8s", group, resource] as const,
   list: (q: ListQuery) => [...queryKeys.type(q.group, q.resource), "list", q.cluster, q.namespace ?? "", q.labelSelector ?? ""] as const,
   object: (r: ObjectRef) => [...queryKeys.type(r.group, r.resource), "object", r.cluster, r.namespace ?? "", r.name] as const,

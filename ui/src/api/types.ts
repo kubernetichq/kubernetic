@@ -217,3 +217,19 @@ export interface MetricsCandidate {
   /** Why it isn't reachable. */
   message?: string
 }
+
+/** A PromQL range query, as Prometheus' `/api/v1/query_range` takes it. */
+export interface RangeQuery {
+  query: string
+  /** Unix seconds. */
+  start: number
+  end: number
+  /** Seconds. */
+  step: number
+}
+
+/** What a range query answers: a series per label set, each value `[unix seconds, "number"]`. */
+export interface PromMatrix {
+  resultType: "matrix"
+  result: { metric: Record<string, string>; values: [number, string][] }[]
+}

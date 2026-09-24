@@ -1,8 +1,10 @@
-import type { ClusterObject, K8sObject } from "@/api/types"
+import type { K8sObject } from "@/api/types"
 import { UsageSummary, type UsageFigure, type UsageRow } from "@/components/molecules/UsageSummary"
 import { parseQuantity, sumAndCount } from "@/lib/quantity"
 import { podUsage } from "@/lib/usage"
 import { usePodMetricsOf } from "./usePodMetrics"
+import type { PodGroup } from "./usePodSets"
+import { HISTORY_STEP_SEC, useUsageHistory } from "./useUsageHistory"
 
 const keyOf = (o: { $cluster?: string; metadata: { namespace?: string; name: string } }) => `${o.$cluster}/${o.metadata.namespace ?? ""}/${o.metadata.name}`
 
@@ -17,11 +19,14 @@ function figure(pods: K8sObject[], field: "cpu" | "memory", used: number): Usage
 /**
  * What an object's pods use now, from metrics-server: the pods `usePodSets`
  * finds for it (a workload's, a Service's, an operator resource's by owner),
- * or, for a pod, its containers. Only running pods report usage; requests
- * and limits are theirs too, so the two compare.
+ * or, for a pod, its containers. `sets` are those pods, by workload. Only running pods report usage; requests
+ * and limits are theirs too, so the two compare. Behind each figure, the
+ * last hour from the cluster's Prometheus, when it has monitoring set up.
  */
-export function PodUsagePanel({ pods, pod }: { pods: ClusterObject[]; pod?: boolean }) {
+export function PodUsagePanel({ sets, pod }: { sets: PodGroup[]; pod?: boolean }) {
+  const pods = sets.flatMap((g) => g.pods)
   const metrics = usePodMetricsOf(pods)
+  const history = useUsageHistory(sets)
   const reported = new Map<string, K8sObject>()
   for (const ms of metrics.index.values()) for (const m of ms) reported.set(keyOf(m as K8sObject & { $cluster?: string }), m)
   const running = pods.filter((p) => reported.has(keyOf(p)))
@@ -44,8 +49,8 @@ export function PodUsagePanel({ pods, pod }: { pods: ClusterObject[]; pod?: bool
     <UsageSummary
       loading={metrics.loading && !running.length}
       note={note}
-      cpu={running.length ? figure(running, "cpu", total.cpu) : undefined}
-      memory={running.length ? figure(running, "memory", total.memory) : undefined}
+      cpu={running.length ? { ...figure(running, "cpu", total.cpu), history: history.cpu, historyStep: HISTORY_STEP_SEC } : undefined}
+      memory={running.length ? { ...figure(running, "memory", total.memory), history: history.memory, historyStep: HISTORY_STEP_SEC } : undefined}
       rows={rows}
       rowLabel={pod ? "Container" : "Pod"}
     />

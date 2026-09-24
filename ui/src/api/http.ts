@@ -85,6 +85,8 @@ export const httpBackend: Backend = {
   discovery: (cluster) => request("GET", `/api/clusters/${seg(cluster)}/discovery`),
   clusterCandidates: () => request("GET", "/api/setup/clusters"),
   discoverMetrics: (cluster) => request("GET", `/api/clusters/${seg(cluster)}/metrics/discovery`),
+  queryRange: (cluster, q) =>
+    request("GET", `/api/clusters/${seg(cluster)}/metrics/query_range${query({ query: q.query, start: String(q.start), end: String(q.end), step: String(q.step) })}`),
   list: (q) => request("GET", `${typePath(q)}${query({ namespace: q.namespace, labelSelector: q.labelSelector })}`),
   get: (ref) => request("GET", objectPath(ref)),
   create: (cluster, obj) => request("POST", `/api/clusters/${seg(cluster)}/objects`, obj),

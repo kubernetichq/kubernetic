@@ -194,3 +194,42 @@ type ClusterCandidate struct {
 	// Hub is whether it is the hub.
 	Hub bool
 }
+
+// ClusterMetricsOf is where a `Cluster`'s metrics are queried: the Service its
+// `spec.metrics` names. A 404 when it names none: monitoring isn't set up.
+func ClusterMetricsOf(cluster Object) (ServiceRef, error) {
+	spec, _ := cluster["spec"].(map[string]any)
+	m, _ := spec["metrics"].(map[string]any)
+	svc, _ := m["service"].(map[string]any)
+	ref := ServiceRef{Scheme: "http"}
+	ref.Namespace, _ = svc["namespace"].(string)
+	ref.Name, _ = svc["name"].(string)
+	switch p := svc["port"].(type) {
+	case string:
+		ref.Port = p
+	default:
+		if n, ok := number(p); ok {
+			ref.Port = strconv.Itoa(n)
+		}
+	}
+	if s, ok := svc["scheme"].(string); ok && s != "" {
+		ref.Scheme = s
+	}
+	if ref.Namespace == "" || ref.Name == "" || ref.Port == "" {
+		return ServiceRef{}, NotFound("cluster %s has no monitoring set up: its Cluster's spec.metrics names no Service", cluster.Name())
+	}
+	if ref.Scheme != "http" && ref.Scheme != "https" {
+		return ServiceRef{}, BadRequest("cluster %s: spec.metrics.service.scheme %q is neither http nor https", cluster.Name(), ref.Scheme)
+	}
+	return ref, nil
+}
+
+// RangeQuery is a PromQL range query, as Prometheus' /api/v1/query_range
+// takes it: start and end as RFC 3339 or Unix seconds, step as a duration
+// or seconds.
+type RangeQuery struct {
+	Query string
+	Start string
+	End   string
+	Step  string
+}

@@ -4,7 +4,7 @@
 // in-memory fake (`./fake/server`). Nothing above this file knows which.
 
 import type { EffectiveAccess } from "@/lib/access"
-import type { ClusterCandidate, ClusterObject, ExecSession, K8sObject, ListQuery, ListResult, LogStreamHandlers, MetricsCandidate, ObjectRef, ResourceType, User, WatchHandlers, WatchTarget } from "./types"
+import type { ClusterCandidate, ClusterObject, ExecSession, K8sObject, ListQuery, ListResult, LogStreamHandlers, MetricsCandidate, ObjectRef, PromMatrix, RangeQuery, ResourceType, User, WatchHandlers, WatchTarget } from "./types"
 
 export interface Backend {
   /** GET /api/whoami — the caller and their effective AccessPolicies. */
@@ -30,6 +30,12 @@ export interface Backend {
    * Services in every namespace.
    */
   discoverMetrics(cluster: string): Promise<MetricsCandidate[]>
+  /**
+   * GET /api/clusters/{cluster}/metrics/query_range?query=&start=&end=&step= —
+   * PromQL on the Prometheus the cluster's `Cluster` names in `spec.metrics`,
+   * through the API server, as the user. 404 without monitoring set up.
+   */
+  queryRange(cluster: string, q: RangeQuery): Promise<PromMatrix>
   /** GET /api/clusters/{cluster|glob}/resources/{group|core}/{version}/{resource}?namespace=&labelSelector= */
   list(q: ListQuery): Promise<ListResult>
   /** GET /api/clusters/{cluster}/resources/{group|core}/{version}/{resource}/{name}?namespace= */
@@ -98,6 +104,7 @@ export const api: Backend = {
   discovery: (cluster) => current().discovery(cluster),
   clusterCandidates: () => current().clusterCandidates(),
   discoverMetrics: (cluster) => current().discoverMetrics(cluster),
+  queryRange: (cluster, q) => current().queryRange(cluster, q),
   list: (q) => current().list(q),
   get: (ref) => current().get(ref),
   create: (cluster, obj) => current().create(cluster, obj),

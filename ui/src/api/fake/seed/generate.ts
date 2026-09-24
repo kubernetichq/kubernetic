@@ -359,7 +359,10 @@ function clusterObjects(generated: Map<string, K8sObject[]>): K8sObject[] {
         creationTimestamp: ago(c.ageDays * DAY),
         labels: { "idp.kubernetic.io/environment": c.spec.environment, "idp.kubernetic.io/provider": c.spec.provider, "topology.kubernetes.io/region": c.spec.region },
       },
-      spec: c.spec,
+      // Where monitoring is, set up as onboarding would: kube-prometheus' Prometheus.
+      spec: objs.some((o) => o.kind === "Service" && o.metadata.namespace === "monitoring" && o.metadata.name === "prometheus-k8s")
+        ? { ...c.spec, metrics: { kind: "prometheus", service: { namespace: "monitoring", name: "prometheus-k8s", port: "http", scheme: "http" } } }
+        : c.spec,
       status: c.unreachable
         ? {
             phase: "Unreachable",

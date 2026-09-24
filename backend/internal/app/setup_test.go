@@ -14,6 +14,8 @@ type proxyCluster struct {
 	services []domain.Object
 	listErr  error
 	replies  map[string]any
+	// cluster is the hub's Cluster for it, if any.
+	cluster domain.Object
 }
 
 func (c *proxyCluster) List(context.Context, domain.ListQuery) (domain.ObjectList, error) {
@@ -77,5 +79,45 @@ func TestDiscoverMetrics(t *testing.T) {
 	c.listErr = domain.Forbidden("services is forbidden")
 	if _, err := NewService(oneClusterFleet{c}, 0, nil).DiscoverMetrics(context.Background(), "hub"); domain.StatusOf(err) != 403 {
 		t.Errorf("unlistable Services: got %v, want the 403", err)
+	}
+}
+
+func (c *proxyCluster) Get(_ context.Context, ref domain.ObjectRef) (domain.Object, error) {
+	if c.cluster == nil {
+		return nil, domain.NotFound("clusters %q not found", ref.Name)
+	}
+	return c.cluster, nil
+}
+
+func TestQueryRange(t *testing.T) {
+	withMetrics := domain.Object{"metadata": map[string]any{"name": "hub"}, "spec": map[string]any{"metrics": map[string]any{
+		"kind": "prometheus", "service": map[string]any{"namespace": "monitoring", "name": "prometheus-k8s", "port": "web"},
+	}}}
+	tests := []struct {
+		name    string
+		cluster domain.Object
+		reply   any
+		want    string
+		status  int
+	}{
+		{"its own Prometheus", withMetrics, `{"status":"success","data":{"resultType":"matrix","result":[]}}`, `{"resultType":"matrix","result":[]}`, 0},
+		{"no monitoring set up", domain.Object{"metadata": map[string]any{"name": "hub"}, "spec": map[string]any{}}, nil, "", 404},
+		{"a query Prometheus refuses", withMetrics, `{"status":"error","errorType":"bad_data","error":"parse error"}`, "", 400},
+		{"no Cluster", nil, nil, "", 404},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := &proxyCluster{cluster: tt.cluster, replies: map[string]any{"prometheus-k8s/api/v1/query_range": tt.reply}}
+			got, err := NewService(oneClusterFleet{c}, 0, nil).QueryRange(context.Background(), "hub", domain.RangeQuery{Query: "up", Start: "0", End: "60", Step: "60s"})
+			if tt.status != 0 {
+				if domain.StatusOf(err) != tt.status {
+					t.Fatalf("got %v, want a %d", err, tt.status)
+				}
+				return
+			}
+			if err != nil || string(got) != tt.want {
+				t.Fatalf("got %s, %v; want %s", got, err, tt.want)
+			}
+		})
 	}
 }

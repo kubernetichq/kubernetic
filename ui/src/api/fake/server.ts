@@ -5,7 +5,7 @@
 
 import { parseAllDocuments } from "yaml"
 import { HUB_CLUSTER, IDP_GROUP, type AccessPolicy } from "../idp"
-import { ApiError, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type ResourceType, type User, type WatchHandlers, type WatchTarget } from "../types"
+import { ApiError, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PromMatrix, type RangeQuery, type ResourceType, type User, type WatchHandlers, type WatchTarget } from "../types"
 import { can, effectiveAccess, glob, unconfiguredAccess, type EffectiveAccess } from "@/lib/access"
 import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { parseQuantity } from "@/lib/quantity"
@@ -118,6 +118,8 @@ interface Db {
   builtIns: Map<string, K8sObject>
   /** Seeded without the hub's `Cluster`s (`FakeBackendConfig.noClusters`). */
   noClusters: boolean
+  /** Pods deleted since seeding, as Prometheus still has them: what they ran, and until when (Unix seconds). */
+  gonePods: { cluster: string; pod: K8sObject; until: number }[]
 }
 
 let db: Db | undefined
@@ -126,7 +128,7 @@ const keyOf = (group: string, resource: string, ns: string | undefined, name: st
 
 function seed(): Db {
   const generated = generateFleet()
-  const d: Db = { stores: new Map(), unreachable: new Set(), scheduled: [], r: rng("server"), snapshots: new Map(), snapshotSeq: 0, builtIns: new Map(), noClusters: !!config.noClusters }
+  const d: Db = { stores: new Map(), unreachable: new Set(), scheduled: [], r: rng("server"), snapshots: new Map(), snapshotSeq: 0, builtIns: new Map(), noClusters: !!config.noClusters, gonePods: [] }
   db = d
   for (const c of FLEET) {
     d.stores.set(c.name, new Map())
@@ -220,6 +222,7 @@ function put(cluster: string, obj: K8sObject) {
 }
 
 function drop(cluster: string, obj: K8sObject) {
+  if (obj.kind === "Pod" && obj.apiVersion === "v1" && obj.status?.phase === "Running") getDb().gonePods.push({ cluster, pod: obj, until: Date.now() / 1000 })
   const t = typeOfKind(cluster, obj.apiVersion, obj.kind, true)
   getDb().stores.get(cluster)!.delete(keyOf(t.group, t.resource, t.namespaced ? obj.metadata.namespace : undefined, obj.metadata.name))
 }
@@ -1384,6 +1387,21 @@ function metricsMeta(name: string, namespace: string | undefined, labels: Record
   }
 }
 
+type ContainerSpec = { name: string; resources?: { requests?: { cpu?: string; memory?: string } } }
+
+/**
+ * What a container uses in `minute` (since the epoch): what it asked for,
+ * drifting minute by minute, a little CPU when it asked for none. The same
+ * minute gives the same answer, so Prometheus' history (`queryRange`) ends
+ * where metrics-server's now is.
+ */
+function containerUsage(podKey: string, c: ContainerSpec, minute: number): { cpu: number; memory: number } {
+  return {
+    cpu: (parseQuantity(c.resources?.requests?.cpu) ?? 0.01) * (0.3 + 0.6 * noise(`${podKey}/${c.name}/cpu/${minute}`)),
+    memory: (parseQuantity(c.resources?.requests?.memory) ?? 32 * 2 ** 20) * (0.55 + 0.5 * noise(`${podKey}/${c.name}/memory/${minute}`)),
+  }
+}
+
 /** PodMetrics of every running pod on a Ready node, and NodeMetrics of those nodes. */
 function metrics(cluster: string): { pods: K8sObject[]; nodes: K8sObject[] } {
   store(cluster) // throws as an unreachable cluster does
@@ -1396,10 +1414,8 @@ function metrics(cluster: string): { pods: K8sObject[]; nodes: K8sObject[] } {
     const node = pod.spec?.nodeName
     if (!node || !ready.has(node) || pod.status?.phase !== "Running") continue
     const key = `${cluster}/${pod.metadata.namespace}/${pod.metadata.name}`
-    const containers = (pod.spec.containers ?? []).map((c: { name: string; resources?: { requests?: { cpu?: string; memory?: string } } }) => {
-      // What it uses of what it asked for: a little CPU when it asked for none.
-      const cpu = (parseQuantity(c.resources?.requests?.cpu) ?? 0.01) * (0.3 + 0.6 * noise(`${key}/${c.name}/cpu/${minute}`))
-      const memory = (parseQuantity(c.resources?.requests?.memory) ?? 32 * 2 ** 20) * (0.55 + 0.5 * noise(`${key}/${c.name}/memory/${minute}`))
+    const containers = (pod.spec.containers ?? []).map((c: ContainerSpec) => {
+      const { cpu, memory } = containerUsage(key, c, minute)
       const n = perNode.get(node) ?? { cpu: 0, memory: 0 }
       perNode.set(node, { cpu: n.cpu + cpu, memory: n.memory + memory })
       return { name: c.name, usage: { cpu: cpuText(cpu), memory: memoryText(memory) } }
@@ -1601,6 +1617,48 @@ export const fakeServer = {
         .sort((a, b) => Number(b.name === HUB_CLUSTER) - Number(a.name === HUB_CLUSTER) || a.name.localeCompare(b.name))
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
+
+  // Only the queries the UI writes (`lib/promql.ts`): a sum of CPU or memory over pods of a namespace.
+  queryRange: (cluster: string, q: RangeQuery) =>
+    respond<PromMatrix>(() => {
+      const a = access()
+      const obj = all(HUB_CLUSTER, "Cluster").find((c) => isIdpCluster(c) && c.metadata.name === cluster)
+      if (!obj || !can(a, "get", { cluster: HUB_CLUSTER, group: IDP_GROUP, resource: "clusters", namespaced: false })) {
+        throw new ApiError(404, "NotFound", `clusters.idp.kubernetic.io "${cluster}" not found`)
+      }
+      const svc = obj.spec?.metrics?.service
+      if (!svc) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's spec.metrics names no Service`)
+      store(cluster)
+      if (!can(a, "get", { cluster, group: "", resource: "services", namespace: svc.namespace, namespaced: true })) {
+        throw new ApiError(403, "Forbidden", `services "${svc.name}" is forbidden: cannot get resource "services/proxy" in the namespace "${svc.namespace}"`)
+      }
+      const field = q.query.includes("container_cpu_usage_seconds_total") ? "cpu" : q.query.includes("container_memory_working_set_bytes") ? "memory" : undefined
+      const ns = /namespace="([^"]*)"/.exec(q.query)?.[1]
+      // Undo PromQL's string escaping: what is left is the RE2 alternation.
+      const podRe = /pod=~"((?:[^"\\]|\\.)*)"/.exec(q.query)?.[1]?.replace(/\\\\/g, "\\")
+      if (!field || !ns || podRe === undefined) return { resultType: "matrix", result: [] }
+      const matches = new RegExp(`^(?:${podRe})$`)
+      // Pods that ran and are gone too, until they went, as Prometheus keeps them.
+      const pods = [
+        ...all(cluster, "Pod", ns)
+          .filter((p) => p.status?.phase === "Running")
+          .map((pod) => ({ pod, until: Infinity })),
+        ...getDb().gonePods.filter((g) => g.cluster === cluster && g.pod.metadata.namespace === ns),
+      ].filter(({ pod }) => matches.test(pod.metadata.name))
+      const values: [number, string][] = []
+      for (let t = q.start; t <= q.end; t += q.step) {
+        let sum = 0
+        let any = false
+        for (const { pod: p, until } of pods) {
+          if (Date.parse(p.metadata.creationTimestamp ?? "") / 1000 > t || t > until) continue
+          any = true
+          const key = `${cluster}/${p.metadata.namespace}/${p.metadata.name}`
+          for (const c of p.spec?.containers ?? []) sum += containerUsage(key, c, Math.floor(t / 60))[field]
+        }
+        if (any) values.push([t, String(sum)])
+      }
+      return { resultType: "matrix", result: values.length ? [{ metric: {}, values }] : [] }
+    }),
 
   discoverMetrics: (cluster: string) =>
     respond<MetricsCandidate[]>(() => {

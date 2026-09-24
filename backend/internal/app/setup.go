@@ -87,3 +87,39 @@ func verifyMetrics(ctx context.Context, c ClusterAPI, m *domain.MetricsCandidate
 		m.Message = err.Error()
 	}
 }
+
+// QueryRange runs a PromQL range query on cluster's Prometheus, as the
+// caller: the Service its `Cluster`'s `spec.metrics` names (never one the
+// request names), through the API server's service proxy. It returns what
+// Prometheus answered, its `data`. The caller needs get on the Cluster, and
+// get on `services/proxy` for that Service.
+func (s *Service) QueryRange(ctx context.Context, cluster string, q domain.RangeQuery) (json.RawMessage, error) {
+	obj, err := s.Get(ctx, domain.ObjectRef{TypeRef: idpList(s.Hub(), "clusters").TypeRef, Name: cluster})
+	if err != nil {
+		return nil, err
+	}
+	svc, err := domain.ClusterMetricsOf(obj)
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.clusters.Client(ctx, cluster)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := c.ProxyGet(ctx, svc, "/api/v1/query_range", map[string]string{"query": q.Query, "start": q.Start, "end": q.End, "step": q.Step})
+	if err != nil {
+		return nil, err
+	}
+	var answer struct {
+		Status string          `json:"status"`
+		Data   json.RawMessage `json:"data"`
+		Error  string          `json:"error"`
+	}
+	if err := json.Unmarshal(raw, &answer); err != nil {
+		return nil, domain.Unavailable("cluster %s: %s/%s doesn't answer with the Prometheus HTTP API", cluster, svc.Namespace, svc.Name)
+	}
+	if answer.Status != "success" {
+		return nil, domain.BadRequest("prometheus: %s", answer.Error)
+	}
+	return answer.Data, nil
+}

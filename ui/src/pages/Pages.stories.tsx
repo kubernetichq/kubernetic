@@ -45,6 +45,11 @@ export const PageViewMissing: Story = { render: () => <PageViewPage />, paramete
 export const ResourceList: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource", route: "/r/*/apps/v1/deployments" } }
 export const ResourceListNamespaced: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource", route: "/r/prod-eu-west-1/core/v1/pods?namespace=payments" } }
 export const ResourceDetail: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource/:namespace/:name", route: "/r/staging-eu-west-1/apps/v1/statefulsets/search/elasticsearch" } }
+/** A Deployment: its pods' usage now, and the last hour behind it. Restart it: the history keeps the pods the rollout replaced. */
+export const ResourceDetailDeployment: Story = {
+  render: () => <ResourceDetailPage />,
+  parameters: { routePath: "/r/:cluster/:group/:version/:resource/:namespace/:name", route: "/r/prod-eu-west-1/apps/v1/deployments/storefront/storefront-web?tab=overview" },
+}
 export const ResourceDetailForbidden: Story = {
   render: () => <ResourceDetailPage />,
   parameters: { persona: "sam", routePath: "/r/:cluster/:group/:version/:resource/:namespace/:name", route: "/r/prod-eu-west-1/apps/v1/deployments/storefront/storefront-web" },

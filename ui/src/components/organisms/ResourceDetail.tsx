@@ -144,7 +144,7 @@ function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: Re
           <h3 className="text-sm font-semibold">
             Usage <span className="font-normal text-muted-foreground">· now, from metrics-server</span>
           </h3>
-          <PodUsagePanel pods={pods.groups.flatMap((g) => g.pods)} pod={obj.kind === "Pod"} />
+          <PodUsagePanel sets={pods.groups} pod={obj.kind === "Pod"} />
         </section>
       )}
       {Array.isArray(obj.status?.conditions) && (
