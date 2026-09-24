@@ -148,19 +148,25 @@ export interface QuantitySum {
 }
 
 /**
- * How much of a resource is used out of a total: CPU or memory requested out
- * of what the nodes can allocate, or measured by metrics-server. Reads "used
- * / total" with a meter and what is left available.
+ * One resource against a total, e.g. memory against what the nodes can
+ * allocate: how much pods request, what their limits add up to, and what
+ * is used now, on one bar. Each part is optional, but give at least one.
  */
 export interface CapacityWidget extends WidgetBase {
   type: "capacity"
   /** How quantities read: `cpu` in cores (`7.86 cores`, `250m`), `bytes` in binary units (`15.6 GiB`). */
   unit: "cpu" | "bytes"
   total: QuantitySum
-  used: QuantitySum
-  /** What "used" means here, e.g. `Requested`. Defaults to `Used`. */
-  usedLabel?: string
-  /** Meter color, as a stat's. Defaults to warning from 80%, critical from 95%. */
+  /** Reserved for scheduling, e.g. `spec.containers[*].resources.requests.memory` of running pods. */
+  requested?: QuantitySum
+  /** The most the same pods may use: their limits. Containers that set none count as unknown, not zero. */
+  limits?: QuantitySum
+  /**
+   * Measured now, e.g. `usage.memory` of `nodes` in `metrics.k8s.io`. Where
+   * no cluster serves it (no metrics-server), the card shows the rest.
+   */
+  used?: QuantitySum
+  /** Meter color for used (else requested) as a share of total, as a stat's. Defaults to warning from 80%, critical from 95%. */
   meter?: Intent | MeterThreshold[]
   icon?: string
 }

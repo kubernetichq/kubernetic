@@ -1,4 +1,4 @@
-import type { Widget, WidgetType } from "@/api/idp"
+import type { CapacityWidget, Widget, WidgetType } from "@/api/idp"
 
 export interface WidgetTemplate {
   type: WidgetType
@@ -9,6 +9,18 @@ export interface WidgetTemplate {
 }
 
 const pods = { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: "v1", resource: "pods" }
+
+/** A capacity widget's parts for every node in scope: allocatable, running pods' requests and limits, metrics-server's usage. */
+export function capacityParts(unit: CapacityWidget["unit"]): Pick<CapacityWidget, "total" | "requested" | "limits" | "used"> {
+  const resource = unit === "cpu" ? "cpu" : "memory"
+  const running = { cluster: "{{scope.cluster}}", group: "", version: "v1", resource: "pods", where: [{ path: "spec.nodeName", op: "exists" as const }, { path: "status.phase", op: "notin" as const, value: ["Succeeded", "Failed"] }] }
+  return {
+    total: { query: { cluster: "{{scope.cluster}}", group: "", version: "v1", resource: "nodes" }, sum: `status.allocatable.${resource}` },
+    requested: { query: running, sum: `spec.containers[*].resources.requests.${resource}` },
+    limits: { query: running, sum: `spec.containers[*].resources.limits.${resource}` },
+    used: { query: { cluster: "{{scope.cluster}}", group: "metrics.k8s.io", version: "v1beta1", resource: "nodes" }, sum: `usage.${resource}` },
+  }
+}
 
 /** What the palette offers. Each starts bound to a sensible query so it shows data immediately. */
 export const WIDGET_TEMPLATES: WidgetTemplate[] = [
@@ -23,21 +35,8 @@ export const WIDGET_TEMPLATES: WidgetTemplate[] = [
     type: "capacity",
     label: "Capacity",
     icon: "gauge",
-    description: "A quantity used out of a total, e.g. CPU requested out of what nodes allocate.",
-    create: (id) => ({
-      id,
-      type: "capacity",
-      title: "CPU requested",
-      colSpan: 3,
-      icon: "cpu",
-      unit: "cpu",
-      usedLabel: "Requested",
-      total: { query: { cluster: "{{scope.cluster}}", group: "", version: "v1", resource: "nodes" }, sum: "status.allocatable.cpu" },
-      used: {
-        query: { ...pods, namespace: "", where: [{ path: "spec.nodeName", op: "exists" }, { path: "status.phase", op: "notin", value: ["Succeeded", "Failed"] }] },
-        sum: "spec.containers[*].resources.requests.cpu",
-      },
-    }),
+    description: "CPU or memory requested, limited and used, against what the nodes allocate.",
+    create: (id) => ({ id, type: "capacity", title: "Memory", colSpan: 6, icon: "memory-stick", unit: "bytes", ...capacityParts("bytes") }),
   },
   {
     type: "table",

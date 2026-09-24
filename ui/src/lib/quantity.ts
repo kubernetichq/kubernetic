@@ -78,7 +78,19 @@ export function quantityOf(value: unknown): number | undefined {
 
 /** Sums the quantities at `path` (which may expand lists with `[*]`) over `objs`; what isn't a quantity counts as zero. */
 export function sumQuantities(objs: readonly unknown[], path: string): number {
-  let total = 0
-  for (const o of objs) for (const v of pathValues(o, path)) total += parseQuantity(v) ?? 0
-  return total
+  return sumAndCount(objs, path).sum
+}
+
+/** The sum of the quantities at `path` over `objs`, and how many values were not quantities (e.g. containers setting no limit). */
+export function sumAndCount(objs: readonly unknown[], path: string): { sum: number; unset: number } {
+  let sum = 0
+  let unset = 0
+  for (const o of objs) {
+    for (const v of pathValues(o, path)) {
+      const q = parseQuantity(v)
+      if (q === undefined) unset++
+      else sum += q
+    }
+  }
+  return { sum, unset }
 }

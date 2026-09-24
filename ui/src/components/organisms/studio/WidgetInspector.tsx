@@ -9,6 +9,14 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ColumnsEditor } from "./ColumnsEditor"
 import { AreaField, Field, ListField, RequiresField, Section, SwitchField, TextField } from "./fields"
 import { QueryEditor, WhereEditor } from "./QueryEditor"
+import { capacityParts } from "./widgetTemplates"
+
+const CAPACITY_PARTS = [
+  { key: "total", title: "Total: summed over", hint: "e.g. status.allocatable.memory of nodes" },
+  { key: "requested", title: "Requested: summed over", hint: "e.g. spec.containers[*].resources.requests.memory of running pods" },
+  { key: "limits", title: "Limits: summed over", hint: "e.g. spec.containers[*].resources.limits.memory of running pods" },
+  { key: "used", title: "Used: summed over", hint: "e.g. usage.memory of nodes in metrics.k8s.io" },
+] as const
 
 const WIDTHS = [3, 4, 6, 8, 12]
 const INTENTS: Intent[] = ["neutral", "good", "warning", "critical"]
@@ -171,21 +179,24 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
         <>
           <Section title="Capacity">
             <SelectField label="Unit" value={widget.unit} options={[{ value: "cpu", label: "CPU (cores)" }, { value: "bytes", label: "Bytes (GiB)" }]} onChange={(unit) => set({ unit: unit as typeof widget.unit })} />
-            <TextField label="What “used” means" value={widget.usedLabel} onChange={(v) => set({ usedLabel: v || undefined })} hint="e.g. Requested. Empty: Used." />
             <SelectField label="Icon" value={widget.icon ?? ""} options={[{ value: "", label: "None" }, ...ICON_NAMES.map((n) => ({ value: n, label: n }))]} onChange={(icon) => set({ icon: icon || undefined })} />
           </Section>
-          {(["total", "used"] as const).map((k) => (
-            <Section key={k} title={k === "total" ? "Total: summed over" : "Used: summed over"}>
-              <QueryEditor query={widget[k].query} onChange={(query) => set({ [k]: { ...widget[k], query } })} />
-              <TextField
-                label="Sum of (path)"
-                value={widget[k].sum}
-                onChange={(sum) => set({ [k]: { ...widget[k], sum } })}
-                mono
-                hint={k === "total" ? "e.g. status.allocatable.cpu" : "e.g. spec.containers[*].resources.requests.cpu, or usage.cpu"}
-              />
-            </Section>
-          ))}
+          {CAPACITY_PARTS.map(({ key, title, hint }) => {
+            const part = widget[key]
+            return (
+              <Section key={key} title={title}>
+                {key !== "total" && (
+                  <SwitchField label="Show" checked={!!part} onChange={(on) => set({ [key]: on ? capacityParts(widget.unit)[key] : undefined })} />
+                )}
+                {part && (
+                  <>
+                    <QueryEditor query={part.query} onChange={(query) => set({ [key]: { ...part, query } })} />
+                    <TextField label="Sum of (path)" value={part.sum} onChange={(sum) => set({ [key]: { ...part, sum } })} mono hint={hint} />
+                  </>
+                )}
+              </Section>
+            )
+          })}
         </>
       )}
 

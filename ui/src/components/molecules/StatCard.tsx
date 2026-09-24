@@ -13,7 +13,7 @@ const VALUE_TONE: Record<Intent, string> = {
   neutral: "",
 }
 
-const METER_FILL: Record<Intent, string> = {
+export const METER_FILL: Record<Intent, string> = {
   good: "bg-status-good",
   warning: "bg-status-warning",
   critical: "bg-status-critical",
