@@ -1,5 +1,7 @@
 # Local development: the IDP acts with your own kubeconfig credentials, so it
 # listens on loopback only. The hub is the kubeconfig's current context.
+# Edits apply within 10s, without a restart (except server.address and
+# auth.mode); an invalid edit is logged and ignored.
 server:
   address: 127.0.0.1:8080
 auth:
@@ -9,7 +11,7 @@ auth:
   #   mode: oidc
   #   oidc:
   #     provider: google
-  #     clientID: 123-abc.apps.googleusercontent.com   # its secret: $OIDC_CLIENT_SECRET
+  #     clientID: 123-abc.apps.googleusercontent.com   # its secret: in the file $OIDC_CLIENT_SECRET_FILE names, or $OIDC_CLIENT_SECRET
   #     publicURL: https://idp.example.com            # redirect URI: <publicURL>/api/auth/callback
   #     allowedDomains: [example.com]                 # Workspace domains; empty: any Google account
   #     sessionMaxAge: 12h

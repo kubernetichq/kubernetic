@@ -28,6 +28,8 @@ func (f *testIdP) Exchange(_ context.Context, code, verifier, nonce string) (app
 	return app.Identity{Email: "me@example.com"}, testCred{}, nil
 }
 
+func (f *testIdP) Admit(app.Identity) error { return nil }
+
 type testCred struct{}
 
 func (testCred) BearerToken(context.Context) (string, error) { return "t", nil }
