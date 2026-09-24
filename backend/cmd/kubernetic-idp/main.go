@@ -19,8 +19,11 @@ import (
 	"syscall"
 	"time"
 
+	"k8s.io/client-go/rest"
+
 	httpadapter "github.com/dkapanidis/kubernetic-idp/backend/internal/adapters/http"
 	"github.com/dkapanidis/kubernetic-idp/backend/internal/adapters/kube"
+	oidcadapter "github.com/dkapanidis/kubernetic-idp/backend/internal/adapters/oidc"
 	"github.com/dkapanidis/kubernetic-idp/backend/internal/app"
 	"github.com/dkapanidis/kubernetic-idp/backend/internal/config"
 	"github.com/dkapanidis/kubernetic-idp/backend/manifests"
@@ -77,8 +80,12 @@ func connect() (config.Config, *kube.KubeconfigClusters, error) {
 	if err != nil {
 		return cfg, nil, err
 	}
-	clusters, err := kube.NewKubeconfigClusters(cfg.Hub.Name, cfg.Kubeconfig.Path, cfg.Kubeconfig.Context, kube.Limits{QPS: cfg.KubeAPI.QPS, Burst: cfg.KubeAPI.Burst}, kube.LoginCommands(cfg.Kubeconfig.Logins))
+	clusters, err := kube.NewKubeconfigClusters(cfg.Hub.Name, cfg.Kubeconfig.Path, cfg.Kubeconfig.Context, limits(cfg), kube.LoginCommands(cfg.Kubeconfig.Logins))
 	return cfg, clusters, err
+}
+
+func limits(cfg config.Config) kube.Limits {
+	return kube.Limits{QPS: cfg.KubeAPI.QPS, Burst: cfg.KubeAPI.Burst}
 }
 
 func serve(ctx context.Context, args []string) error {
@@ -86,7 +93,7 @@ func serve(ctx context.Context, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	cfg, clusters, err := connect()
+	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
@@ -98,18 +105,44 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	svc := app.NewService(clusters, cfg.FanOut.Timeout, builtIns)
-	handler := httpadapter.NewHandler(svc, httpadapter.Options{
-		Version:   version,
-		UI:        web.UI(),
-		LocalOnly: cfg.Auth.Mode == config.AuthKubeconfig,
-	})
-	// Kubeconfig mode: the controller writes as you, like every other request.
-	go app.NewClusterStatusController(clusters, cfg.Controllers.ClusterStatus.Interval, cfg.FanOut.Timeout, slog.Default()).Run(ctx)
+	opts := httpadapter.Options{Version: version, UI: web.UI(), AuthMode: cfg.Auth.Mode}
+	// users is how requests reach clusters; controller, how the IDP's own
+	// controllers do.
+	var users, controller app.Clusters
+	logArgs := []any{"hub", cfg.Hub.Name, "auth", cfg.Auth.Mode, "version", version}
+	switch cfg.Auth.Mode {
+	case config.AuthKubeconfig:
+		_, clusters, err := connect()
+		if err != nil {
+			return err
+		}
+		// The controller writes as you, like every other request.
+		users, controller = clusters, clusters
+		opts.LocalOnly = true
+		logArgs = append(logArgs, "url", "http://"+cfg.Server.Address, "kubeconfigContext", clusters.HubContext())
+	case config.AuthOIDC:
+		inCluster, err := rest.InClusterConfig()
+		if err != nil {
+			return fmt.Errorf("auth.mode oidc serves from inside the hub cluster: %w", err)
+		}
+		o := cfg.Auth.OIDC
+		oidcClusters := kube.NewOIDCClusters(cfg.Hub.Name, inCluster, limits(cfg))
+		// The pod's ServiceAccount is for the controllers only, never a user.
+		users, controller = oidcClusters, kube.NewServiceAccountClusters(cfg.Hub.Name, inCluster, limits(cfg))
+		idp, err := oidcadapter.NewGoogle(ctx, o.ClientID, o.ClientSecret, o.CallbackURL(), o.AllowedDomains)
+		if err != nil {
+			return err
+		}
+		sessions := app.NewSessions(idp, o.SessionMaxAge, oidcClusters.Forget)
+		go sessions.Run(ctx, time.Minute)
+		opts.Sessions, opts.PublicURL = sessions, o.PublicURL
+		logArgs = append(logArgs, "url", o.PublicURL, "listen", cfg.Server.Address)
+	}
+	handler := httpadapter.NewHandler(app.NewService(users, cfg.FanOut.Timeout, builtIns), opts)
+	go app.NewClusterStatusController(controller, cfg.Controllers.ClusterStatus.Interval, cfg.FanOut.Timeout, slog.Default()).Run(ctx)
 	srv := &http.Server{Addr: cfg.Server.Address, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 
-	slog.Info("serving", "url", "http://"+cfg.Server.Address, "docs", "http://"+cfg.Server.Address+"/docs",
-		"hub", cfg.Hub.Name, "kubeconfigContext", clusters.HubContext(), "version", version)
+	slog.Info("serving", logArgs...)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	select {

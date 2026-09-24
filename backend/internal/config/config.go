@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -20,9 +21,21 @@ const (
 	DefaultFile = "application.yaml"
 )
 
-// Auth modes. Only kubeconfig exists so far; oidc, where the hub relays each
-// user's IdP token (docs/design/access-model.md), is what a shared deployment needs.
-const AuthKubeconfig = "kubeconfig"
+// Auth modes: kubeconfig acts with your own kubeconfig, for running on your
+// machine; oidc signs users in with an IdP and relays each one's token to the
+// clusters (docs/design/access-model.md), for a shared deployment.
+const (
+	AuthKubeconfig = "kubeconfig"
+	AuthOIDC       = "oidc"
+)
+
+// IdPs oidc mode can sign in with. Others are designed in
+// docs/design/identity-providers.md.
+const ProviderGoogle = "google"
+
+// EnvOIDCClientSecret names the environment variable holding the OAuth client
+// secret. Secrets never go in application.yaml.
+const EnvOIDCClientSecret = "OIDC_CLIENT_SECRET"
 
 type Config struct {
 	Server      Server      `yaml:"server"`
@@ -41,6 +54,29 @@ type Server struct {
 
 type Auth struct {
 	Mode string `yaml:"mode"`
+	// OIDC configures oidc mode; unused in kubeconfig mode.
+	OIDC OIDC `yaml:"oidc"`
+}
+
+// OIDC is how oidc mode signs users in. The hub keeps each user's tokens in a
+// server-side session and forwards the access token to the clusters, whose
+// API servers must trust the IdP.
+type OIDC struct {
+	// Provider is the IdP: google.
+	Provider string `yaml:"provider"`
+	// ClientID of the OAuth client registered with the IdP.
+	ClientID string `yaml:"clientID"`
+	// ClientSecret comes from $OIDC_CLIENT_SECRET, never from the file.
+	ClientSecret string `yaml:"-"`
+	// PublicURL is where browsers reach the IDP. The IdP redirects back to
+	// PublicURL + /api/auth/callback, which the OAuth client must allow.
+	PublicURL string `yaml:"publicURL"`
+	// AllowedDomains are the Google Workspace domains (the ID token's hd claim)
+	// whose users may sign in. Empty: any verified Google account, which
+	// Kubernetes RBAC still has to grant something.
+	AllowedDomains []string `yaml:"allowedDomains"`
+	// SessionMaxAge is how long a sign-in lasts before the user signs in again.
+	SessionMaxAge time.Duration `yaml:"sessionMaxAge"`
 }
 
 type Hub struct {
@@ -108,7 +144,8 @@ func Load() (Config, error) {
 	return c, nil
 }
 
-// Parse decodes and validates a config. Unknown fields are errors.
+// Parse decodes and validates a config, taking secrets from the environment.
+// Unknown fields are errors.
 func Parse(raw []byte) (Config, error) {
 	var c Config
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
@@ -116,6 +153,7 @@ func Parse(raw []byte) (Config, error) {
 	if err := dec.Decode(&c); err != nil {
 		return Config{}, err
 	}
+	c.Auth.OIDC.ClientSecret = os.Getenv(EnvOIDCClientSecret)
 	return c, c.Validate()
 }
 
@@ -134,10 +172,12 @@ func (c Config) Validate() error {
 		if err == nil && !isLoopback(host) {
 			errs = append(errs, fmt.Errorf("server.address: auth.mode %q acts with your own kubeconfig credentials and must listen on a loopback address (127.0.0.1, ::1 or localhost), got %q", AuthKubeconfig, host))
 		}
+	case AuthOIDC:
+		errs = append(errs, c.Auth.OIDC.validate()...)
 	case "":
-		errs = append(errs, errors.New("auth.mode: required, one of [kubeconfig]"))
+		errs = append(errs, errors.New("auth.mode: required, one of [kubeconfig oidc]"))
 	default:
-		errs = append(errs, fmt.Errorf("auth.mode: %q is not supported, one of [kubeconfig]", c.Auth.Mode))
+		errs = append(errs, fmt.Errorf("auth.mode: %q is not supported, one of [kubeconfig oidc]", c.Auth.Mode))
 	}
 	for plugin, command := range c.Kubeconfig.Logins {
 		if plugin == "" || strings.ContainsRune(plugin, '/') {
@@ -163,6 +203,38 @@ func (c Config) Validate() error {
 		errs = append(errs, fmt.Errorf("controllers.clusterStatus.interval: must be a positive duration such as 30s, got %q", c.Controllers.ClusterStatus.Interval))
 	}
 	return errors.Join(errs...)
+}
+
+func (o OIDC) validate() []error {
+	var errs []error
+	if o.Provider != ProviderGoogle {
+		errs = append(errs, fmt.Errorf("auth.oidc.provider: %q is not supported, one of [%s]", o.Provider, ProviderGoogle))
+	}
+	if o.ClientID == "" {
+		errs = append(errs, errors.New("auth.oidc.clientID: required, the OAuth client's ID"))
+	}
+	if o.ClientSecret == "" {
+		errs = append(errs, fmt.Errorf("auth.oidc: the OAuth client secret must be in $%s", EnvOIDCClientSecret))
+	}
+	// Session cookies are Secure, so plain http only works on this machine.
+	if u, err := url.Parse(o.PublicURL); err != nil || u.Host == "" || u.Path != "" && u.Path != "/" ||
+		u.Scheme != "https" && !(u.Scheme == "http" && isLoopback(u.Hostname())) {
+		errs = append(errs, fmt.Errorf("auth.oidc.publicURL: %q must be an https URL with no path, such as https://idp.example.com (http only on localhost)", o.PublicURL))
+	}
+	for _, d := range o.AllowedDomains {
+		if d == "" || strings.ContainsAny(d, "@/ ") {
+			errs = append(errs, fmt.Errorf("auth.oidc.allowedDomains: %q must be a domain, such as example.com", d))
+		}
+	}
+	if o.SessionMaxAge <= 0 {
+		errs = append(errs, fmt.Errorf("auth.oidc.sessionMaxAge: must be a positive duration such as 12h, got %q", o.SessionMaxAge))
+	}
+	return errs
+}
+
+// CallbackURL is where the IdP sends the browser back after sign-in.
+func (o OIDC) CallbackURL() string {
+	return strings.TrimSuffix(o.PublicURL, "/") + "/api/auth/callback"
 }
 
 func isLoopback(host string) bool {

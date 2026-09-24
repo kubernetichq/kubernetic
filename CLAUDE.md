@@ -10,11 +10,18 @@ CI is `.github/workflows/ci.yml`: tests on every PR and push, an image on
 binaries from `make dist`. Releasing is pushing a `v*` tag.
 
 - The backend proxies the Kubernetes API of each cluster, acting as the caller.
-  Its only auth mode so far is `kubeconfig` (local: your own credentials, the
-  hub is the current context, other `Cluster`s are the contexts of the same
-  name), which config validation pins to a loopback address and the server
-  guards against DNS rebinding and cross-origin requests. A shared deployment
-  needs the `oidc` mode of the access model below; it does not exist yet.
+  Two auth modes. `kubeconfig` (local: your own credentials, the hub is the
+  current context, other `Cluster`s are the contexts of the same name), which
+  config validation pins to a loopback address and the server guards against
+  DNS rebinding and cross-origin requests. `oidc` (shared, in the hub cluster):
+  users sign in with Google (`/api/auth/*`, a server-side session behind an
+  HttpOnly cookie), and each request carries the user's own access token to
+  the hub (the pod's API server, never with its ServiceAccount token) and to
+  other clusters (`Cluster.spec.server`/`caData`). The status controller alone
+  uses the ServiceAccount. Other IdPs, groups and a shared session store are
+  designed in `docs/design/identity-providers.md`. A 401 `Unauthenticated`
+  (no IDP session) sends the UI to sign in; a cluster's 401 `Unauthorized`
+  never does.
 - When a kubeconfig credential plugin fails (an expired `gcloud` login), the
   cluster answers `401 LoginRequired` naming it, not 503. `ErrorState` and
   `PartialErrorBanner` then offer "Sign in", which calls
@@ -25,7 +32,9 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   probes each `Cluster` every `controllers.clusterStatus.interval` and writes
   `phase` (Ready, Degraded, Unreachable), version, node and pod counts,
   `lastHeartbeat` and `resourceTypes` (non-core types served, which Pages and
-  widgets `require`), as the fake does. In kubeconfig mode it writes as you.
+  widgets `require`), as the fake does. In kubeconfig mode it writes as you;
+  in oidc mode as the IDP's ServiceAccount (RBAC: `clusters` get/list and
+  `clusters/status` patch on the hub), reaching other clusters anonymously.
   Rendering AccessPolicies into RBAC is not built yet.
 - **Built-ins need no install.** Every seed Page, ResourceView, ResourceForm,
   Profile and Theme is embedded in the binary and served on the hub under

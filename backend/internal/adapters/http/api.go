@@ -5,6 +5,7 @@ import (
 	"context"
 	"io/fs"
 	"net/http"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
@@ -21,6 +22,13 @@ type Options struct {
 	// LocalOnly refuses requests that don't come from this machine's browser:
 	// for when the server acts with the credentials of whoever runs it.
 	LocalOnly bool
+	// AuthMode is how users are known: kubeconfig or oidc.
+	AuthMode string
+	// Sessions signs users in, in oidc mode; nil otherwise. Every request
+	// then needs a session, and runs as its caller.
+	Sessions *app.Sessions
+	// PublicURL is where browsers reach the IDP, in oidc mode.
+	PublicURL string
 }
 
 // NewHandler serves the API under /api, its docs under /docs (spec at
@@ -36,7 +44,10 @@ func NewHandler(svc *app.Service, opts Options) http.Handler {
 		"on the cluster it names; a list may name a glob (`prod-*`) or `*` to fan out across the fleet. " +
 		"In paths, `core` stands for the core API group."
 	api := humago.New(mux, config)
-	register(api, svc)
+	register(api, svc, opts.AuthMode)
+	if opts.Sessions != nil {
+		registerAuth(api, opts.Sessions, strings.HasPrefix(opts.PublicURL, "https://"))
+	}
 
 	mux.Handle("GET /api/clusters/{cluster}/pods/{namespace}/{name}/exec", &execHandler{svc: svc})
 	mux.Handle("GET /api/watch", &watchHandler{svc: svc})
@@ -46,6 +57,9 @@ func NewHandler(svc *app.Service, opts Options) http.Handler {
 	mux.Handle("/", spa(opts.UI))
 
 	var h http.Handler = mux
+	if opts.Sessions != nil {
+		h = sameOrigin(opts.PublicURL, authenticate(opts.Sessions, h))
+	}
 	if opts.LocalOnly {
 		h = localOnly(h)
 	}
@@ -90,7 +104,7 @@ type ObjectInput struct {
 	Body KubeObject
 }
 
-func register(api huma.API, svc *app.Service) {
+func register(api huma.API, svc *app.Service, authMode string) {
 	const objects = "/api/clusters/{cluster}/resources/{group}/{version}/{resource}"
 	tagIDP, tagObjects, tagPods := []string{"IDP"}, []string{"Objects"}, []string{"Pods"}
 
@@ -98,7 +112,7 @@ func register(api huma.API, svc *app.Service) {
 		OperationID: "get-config", Method: http.MethodGet, Path: "/api/config", Tags: tagIDP,
 		Summary: "Get the IDP's configuration", Description: "What the UI needs to know before it starts.",
 	}, func(ctx context.Context, _ *struct{}) (*body[ConfigModel], error) {
-		return &body[ConfigModel]{Body: ConfigModel{Hub: svc.Hub()}}, nil
+		return &body[ConfigModel]{Body: ConfigModel{Hub: svc.Hub(), Auth: authMode}}, nil
 	})
 
 	huma.Register(api, huma.Operation{

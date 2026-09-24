@@ -29,6 +29,13 @@ func Unauthorized(format string, args ...any) *Error {
 	return newError(401, "Unauthorized", format, args...)
 }
 
+// Unauthenticated is a request without a session on the IDP itself (oidc
+// mode): signing in to the IDP fixes it. Unlike a cluster's Unauthorized,
+// which signing in again won't.
+func Unauthenticated(format string, args ...any) *Error {
+	return newError(401, "Unauthenticated", format, args...)
+}
+
 func Forbidden(format string, args ...any) *Error {
 	return newError(403, "Forbidden", format, args...)
 }

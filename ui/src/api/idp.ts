@@ -535,7 +535,12 @@ export interface ClusterSpec {
   provider: "gke" | "eks" | "aks" | "kind" | "k3s"
   region: string
   environment: ClusterEnvironment
+  /** The API server's URL: where oidc mode reaches it (the hub excepted, reached in-cluster). */
   server: string
+  /** Base64 PEM of the API server's CA, as a kubeconfig's `certificate-authority-data`. Omitted: the system's roots. */
+  caData?: string
+  /** How the hub reaches it in oidc mode. Only `oidc` (the default) is built; `agent` is designed. */
+  access?: { mode: "oidc" | "agent" }
 }
 
 export interface ClusterStatus {
