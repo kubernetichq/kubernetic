@@ -649,7 +649,9 @@ spec:
     - id: claims
       type: table
       title: PersistentVolumeClaims
+      description: Select a claim to find its volume below.
       colSpan: 12
+      rowClick: select
       search: true
       filterBy: [bound, pending, by-class]
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: persistentvolumeclaims }
@@ -665,17 +667,20 @@ spec:
     - id: volumes
       type: table
       title: PersistentVolumes
-      description: The volumes behind the claims above, and those whose claim is gone.
+      description: The volumes behind the claims above, and those whose claim is gone. Only the selected claim's, when one is.
       colSpan: 12
       search: true
       pageSize: 10
       filterBy: [released, by-class]
       query:
-        cluster: "{{scope.cluster}}"
+        cluster: "{{widgets.claims.selectedRow.$cluster ?? scope.cluster}}"
         group: ""
         version: v1
         resource: persistentvolumes
-        where: [{ path: spec.claimRef.namespace, op: eq, value: "{{scope.namespace ?? ''}}", optional: true }]
+        where:
+          - { path: spec.claimRef.namespace, op: eq, value: "{{scope.namespace ?? ''}}", optional: true }
+          - { path: spec.claimRef.namespace, op: eq, value: "{{widgets.claims.selectedRow.metadata.namespace ?? ''}}", optional: true }
+          - { path: spec.claimRef.name, op: eq, value: "{{widgets.claims.selectedRow.metadata.name ?? ''}}", optional: true }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
