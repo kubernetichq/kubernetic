@@ -33,9 +33,14 @@ const (
 // docs/design/identity-providers.md.
 const ProviderGoogle = "google"
 
-// EnvOIDCClientSecret names the environment variable holding the OAuth client
-// secret. Secrets never go in application.yaml.
-const EnvOIDCClientSecret = "OIDC_CLIENT_SECRET"
+// The OAuth client secret comes from one of these, never application.yaml:
+// EnvOIDCClientSecret holds it, or EnvOIDCClientSecretFile names a file
+// holding it, such as a mounted Secret. Only the file is picked up again
+// when it changes: a process's environment never does.
+const (
+	EnvOIDCClientSecret     = "OIDC_CLIENT_SECRET"
+	EnvOIDCClientSecretFile = "OIDC_CLIENT_SECRET_FILE"
+)
 
 type Config struct {
 	Server      Server      `yaml:"server"`
@@ -153,8 +158,27 @@ func Parse(raw []byte) (Config, error) {
 	if err := dec.Decode(&c); err != nil {
 		return Config{}, err
 	}
-	c.Auth.OIDC.ClientSecret = os.Getenv(EnvOIDCClientSecret)
+	secret, err := oidcClientSecret()
+	if err != nil {
+		return Config{}, err
+	}
+	c.Auth.OIDC.ClientSecret = secret
 	return c, c.Validate()
+}
+
+func oidcClientSecret() (string, error) {
+	secret, file := os.Getenv(EnvOIDCClientSecret), os.Getenv(EnvOIDCClientSecretFile)
+	if file == "" {
+		return secret, nil
+	}
+	if secret != "" {
+		return "", fmt.Errorf("set $%s or $%s, not both", EnvOIDCClientSecret, EnvOIDCClientSecretFile)
+	}
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return "", fmt.Errorf("$%s: %w", EnvOIDCClientSecretFile, err)
+	}
+	return strings.TrimSpace(string(raw)), nil
 }
 
 var dns1123 = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
@@ -214,7 +238,7 @@ func (o OIDC) validate() []error {
 		errs = append(errs, errors.New("auth.oidc.clientID: required, the OAuth client's ID"))
 	}
 	if o.ClientSecret == "" {
-		errs = append(errs, fmt.Errorf("auth.oidc: the OAuth client secret must be in $%s", EnvOIDCClientSecret))
+		errs = append(errs, fmt.Errorf("auth.oidc: the OAuth client secret must be in $%s, or in the file $%s names", EnvOIDCClientSecret, EnvOIDCClientSecretFile))
 	}
 	// Session cookies are Secure, so plain http only works on this machine.
 	if u, err := url.Parse(o.PublicURL); err != nil || u.Host == "" || u.Path != "" && u.Path != "/" ||

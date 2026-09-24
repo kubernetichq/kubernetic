@@ -97,13 +97,22 @@ func (g *Google) Exchange(ctx context.Context, code, verifier, nonce string) (ap
 	if !c.EmailVerified {
 		return app.Identity{}, nil, domain.Forbidden("%s is not a verified email address", c.Email)
 	}
-	if len(g.domains) > 0 && !slices.Contains(g.domains, c.HostedDomain) {
-		return app.Identity{}, nil, domain.Forbidden("%s may not sign in: only accounts of %s can", c.Email, strings.Join(g.domains, ", "))
+	identity := app.Identity{Subject: idt.Subject, Email: c.Email, Name: c.Name, Domain: c.HostedDomain}
+	if err := g.Admit(identity); err != nil {
+		return app.Identity{}, nil, err
 	}
 	// Refreshed with Google as it expires, one refresh at a time. Not bound
 	// to this request's context, which ends before the session does.
 	src := oauth2.ReuseTokenSource(tok, g.oauth.TokenSource(context.Background(), tok))
-	return app.Identity{Subject: idt.Subject, Email: c.Email, Name: c.Name}, tokenCredential{src}, nil
+	return identity, tokenCredential{src}, nil
+}
+
+// Admit lets in accounts of the allowed Workspace domains, or any when none are set.
+func (g *Google) Admit(id app.Identity) error {
+	if len(g.domains) > 0 && !slices.Contains(g.domains, id.Domain) {
+		return domain.Forbidden("%s may not sign in: only accounts of %s can", id.Email, strings.Join(g.domains, ", "))
+	}
+	return nil
 }
 
 // tokenCredential is an OAuth access token, refreshed as it expires.

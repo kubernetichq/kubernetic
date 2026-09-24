@@ -22,6 +22,14 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   designed in `docs/design/identity-providers.md`. A 401 `Unauthenticated`
   (no IDP session) sends the UI to sign in; a cluster's 401 `Unauthorized`
   never does.
+- `serve` rereads its config (the file, and the secret file
+  `$OIDC_CLIENT_SECRET_FILE` names) every 10s and applies a change in place
+  (`server.apply`): everything is rebuilt and the handler swapped, sessions
+  kept (`Sessions.Reconfigure`, which ends those `allowedDomains` no longer
+  admits). An invalid config is logged and the running one kept. Only
+  `server.address` or `auth.mode` changing exits, for Kubernetes to restart
+  it. So mount config and secrets as directories, never `subPath`, which
+  Kubernetes doesn't update.
 - When a kubeconfig credential plugin fails (an expired `gcloud` login), the
   cluster answers `401 LoginRequired` naming it, not 503. `ErrorState` and
   `PartialErrorBanner` then offer "Sign in", which calls

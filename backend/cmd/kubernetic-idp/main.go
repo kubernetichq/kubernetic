@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -80,8 +81,12 @@ func connect() (config.Config, *kube.KubeconfigClusters, error) {
 	if err != nil {
 		return cfg, nil, err
 	}
-	clusters, err := kube.NewKubeconfigClusters(cfg.Hub.Name, cfg.Kubeconfig.Path, cfg.Kubeconfig.Context, limits(cfg), kube.LoginCommands(cfg.Kubeconfig.Logins))
+	clusters, err := kubeconfigClusters(cfg)
 	return cfg, clusters, err
+}
+
+func kubeconfigClusters(cfg config.Config) (*kube.KubeconfigClusters, error) {
+	return kube.NewKubeconfigClusters(cfg.Hub.Name, cfg.Kubeconfig.Path, cfg.Kubeconfig.Context, limits(cfg), kube.LoginCommands(cfg.Kubeconfig.Logins))
 }
 
 func limits(cfg config.Config) kube.Limits {
@@ -97,24 +102,90 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	bundle, err := manifests.Load(cfg.Hub.Name)
+	idp := &server{ctx: ctx}
+	logArgs, err := idp.apply(cfg)
 	if err != nil {
 		return err
 	}
+	srv := &http.Server{Addr: cfg.Server.Address, Handler: idp, ReadHeaderTimeout: 10 * time.Second}
+	slog.Info("serving", logArgs...)
+
+	// A changed ConfigMap or Secret applies in place, sessions kept; only
+	// what the listener or the sessions are made of needs a new process.
+	restart := make(chan string, 1)
+	running := cfg
+	go config.Watch(ctx, cfg, config.WatchInterval, slog.Default(), func(next config.Config) error {
+		if next.Server.Address != running.Server.Address || next.Auth.Mode != running.Auth.Mode {
+			restart <- "server.address or auth.mode changed"
+			return nil
+		}
+		logArgs, err := idp.apply(next)
+		if err != nil {
+			return err
+		}
+		running = next
+		slog.Info("config reloaded", logArgs...)
+		return nil
+	})
+
+	errc := make(chan error, 1)
+	go func() { errc <- srv.ListenAndServe() }()
+	var why string
+	select {
+	case err := <-errc:
+		return err
+	case why = <-restart:
+	case <-ctx.Done():
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	if why != "" {
+		// Exiting with an error has Kubernetes start it again, on the new config.
+		return fmt.Errorf("%s: exiting to restart with it", why)
+	}
+	return nil
+}
+
+// server is the IDP as one config makes it, rebuilt in place when the config
+// changes: new requests go to the new handler, streams already open finish on
+// the old one.
+type server struct {
+	ctx     context.Context
+	handler atomic.Pointer[http.Handler]
+	// stop ends the controllers of the config before.
+	stop context.CancelFunc
+	// sessions outlive a reload, in oidc mode, so nobody is signed out.
+	sessions *app.Sessions
+}
+
+func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	(*s.handler.Load()).ServeHTTP(w, r)
+}
+
+// apply builds the IDP for cfg and switches to it. Nothing changes when it
+// fails: everything that can fail comes before the switch.
+func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
+	bundle, err := manifests.Load(cfg.Hub.Name)
+	if err != nil {
+		return nil, err
+	}
 	builtIns, err := app.NewBuiltIns(bundle.CRDs, bundle.BuiltIns)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	opts := httpadapter.Options{Version: version, UI: web.UI(), AuthMode: cfg.Auth.Mode}
 	// users is how requests reach clusters; controller, how the IDP's own
 	// controllers do.
 	var users, controller app.Clusters
-	logArgs := []any{"hub", cfg.Hub.Name, "auth", cfg.Auth.Mode, "version", version}
+	logArgs = []any{"hub", cfg.Hub.Name, "auth", cfg.Auth.Mode, "version", version}
 	switch cfg.Auth.Mode {
 	case config.AuthKubeconfig:
-		_, clusters, err := connect()
+		clusters, err := kubeconfigClusters(cfg)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		// The controller writes as you, like every other request.
 		users, controller = clusters, clusters
@@ -123,39 +194,35 @@ func serve(ctx context.Context, args []string) error {
 	case config.AuthOIDC:
 		inCluster, err := rest.InClusterConfig()
 		if err != nil {
-			return fmt.Errorf("auth.mode oidc serves from inside the hub cluster: %w", err)
+			return nil, fmt.Errorf("auth.mode oidc serves from inside the hub cluster: %w", err)
 		}
 		o := cfg.Auth.OIDC
 		oidcClusters := kube.NewOIDCClusters(cfg.Hub.Name, inCluster, limits(cfg))
 		// The pod's ServiceAccount is for the controllers only, never a user.
 		users, controller = oidcClusters, kube.NewServiceAccountClusters(cfg.Hub.Name, inCluster, limits(cfg))
-		idp, err := oidcadapter.NewGoogle(ctx, o.ClientID, o.ClientSecret, o.CallbackURL(), o.AllowedDomains)
+		idp, err := oidcadapter.NewGoogle(s.ctx, o.ClientID, o.ClientSecret, o.CallbackURL(), o.AllowedDomains)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		sessions := app.NewSessions(idp, o.SessionMaxAge, oidcClusters.Forget)
-		go sessions.Run(ctx, time.Minute)
-		opts.Sessions, opts.PublicURL = sessions, o.PublicURL
+		if s.sessions == nil {
+			s.sessions = app.NewSessions(idp, o.SessionMaxAge, oidcClusters.Forget)
+			go s.sessions.Run(s.ctx, time.Minute)
+		} else {
+			s.sessions.Reconfigure(idp, o.SessionMaxAge, oidcClusters.Forget)
+		}
+		opts.Sessions, opts.PublicURL = s.sessions, o.PublicURL
 		logArgs = append(logArgs, "url", o.PublicURL, "listen", cfg.Server.Address)
 	}
 	handler := httpadapter.NewHandler(app.NewService(users, cfg.FanOut.Timeout, builtIns), opts)
-	go app.NewClusterStatusController(controller, cfg.Controllers.ClusterStatus.Interval, cfg.FanOut.Timeout, slog.Default()).Run(ctx)
-	srv := &http.Server{Addr: cfg.Server.Address, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	s.handler.Store(&handler)
 
-	slog.Info("serving", logArgs...)
-	errc := make(chan error, 1)
-	go func() { errc <- srv.ListenAndServe() }()
-	select {
-	case err := <-errc:
-		return err
-	case <-ctx.Done():
+	if s.stop != nil {
+		s.stop()
 	}
-	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := srv.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	var ctx context.Context
+	ctx, s.stop = context.WithCancel(s.ctx)
+	go app.NewClusterStatusController(controller, cfg.Controllers.ClusterStatus.Interval, cfg.FanOut.Timeout, slog.Default()).Run(ctx)
+	return logArgs, nil
 }
 
 func install(ctx context.Context, args []string) error {

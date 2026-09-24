@@ -22,6 +22,10 @@ type IdentityProvider interface {
 	// (signature, audience, nonce) and that the user may sign in at all. Fails
 	// with a 403 domain error for a user outside the allowed domains.
 	Exchange(ctx context.Context, code, verifier, nonce string) (Identity, Credential, error)
+	// Admit fails with a 403 domain error for an identity that may not sign
+	// in (outside the allowed domains). Exchange applies it; so does
+	// Reconfigure, to the sessions already signed in.
+	Admit(Identity) error
 }
 
 // Identity is who signed in, as the IdP says.
@@ -29,6 +33,9 @@ type Identity struct {
 	Subject string
 	Email   string
 	Name    string
+	// Domain is the organization the IdP places them in: a Google
+	// Workspace's domain, empty for a consumer account.
+	Domain string
 }
 
 // loginTimeout is how long a sign-in may take between leaving for the IdP and coming back.
@@ -39,13 +46,13 @@ const loginTimeout = 10 * time.Minute
 // cookie, and never a token. Sessions live in memory, so a restart signs
 // everyone out, and one replica serves them all.
 type Sessions struct {
+	now func() time.Time
+
+	mu     sync.Mutex
 	idp    IdentityProvider
 	maxAge time.Duration
 	// onEnd is told when a session ends, to drop what was kept for it.
-	onEnd func(id string)
-	now   func() time.Time
-
-	mu       sync.Mutex
+	onEnd    func(id string)
 	pending  map[string]pendingLogin
 	sessions map[string]*session
 }
@@ -68,8 +75,32 @@ func NewSessions(idp IdentityProvider, maxAge time.Duration, onEnd func(id strin
 		pending: map[string]pendingLogin{}, sessions: map[string]*session{}}
 }
 
-// MaxAge is how long a session lasts.
-func (s *Sessions) MaxAge() time.Duration { return s.maxAge }
+// MaxAge is how long a new session lasts.
+func (s *Sessions) MaxAge() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.maxAge
+}
+
+// Reconfigure applies a changed config without signing anyone out: sign-ins
+// from now on use idp and last maxAge, and onEnd is told of sessions that end.
+// Sessions idp no longer admits (their domain was removed) end now. The
+// others keep their expiry and their credential, which refreshes with the
+// client it was issued to.
+func (s *Sessions) Reconfigure(idp IdentityProvider, maxAge time.Duration, onEnd func(id string)) {
+	var refused []string
+	s.mu.Lock()
+	s.idp, s.maxAge, s.onEnd = idp, maxAge, onEnd
+	for id, sess := range s.sessions {
+		if idp.Admit(sess.identity) != nil {
+			refused = append(refused, id)
+		}
+	}
+	s.mu.Unlock()
+	for _, id := range refused {
+		s.Logout(id)
+	}
+}
 
 // BeginLogin starts a sign-in that returns to redirect, a path on the IDP. It
 // returns the login's ID, which the browser must bring back (in a cookie) for
@@ -79,8 +110,9 @@ func (s *Sessions) BeginLogin(redirect string) (id, authURL string) {
 	s.mu.Lock()
 	s.prune()
 	s.pending[id] = pendingLogin{nonce: nonce, verifier: verifier, redirect: safeRedirect(redirect), expires: s.now().Add(loginTimeout)}
+	idp := s.idp
 	s.mu.Unlock()
-	return id, s.idp.AuthURL(id, nonce, verifier)
+	return id, idp.AuthURL(id, nonce, verifier)
 }
 
 // CompleteLogin finishes the sign-in loginID began, with what the IdP sent
@@ -91,11 +123,12 @@ func (s *Sessions) CompleteLogin(ctx context.Context, loginID, state, code strin
 	s.mu.Lock()
 	p, ok := s.pending[state]
 	delete(s.pending, state)
+	idp := s.idp
 	s.mu.Unlock()
 	if !ok || loginID != state || s.now().After(p.expires) {
 		return "", "", domain.BadRequest("this sign-in expired or was begun in another browser: sign in again")
 	}
-	identity, cred, err := s.idp.Exchange(ctx, code, p.verifier, p.nonce)
+	identity, cred, err := idp.Exchange(ctx, code, p.verifier, p.nonce)
 	if err != nil {
 		return "", "", err
 	}
@@ -132,9 +165,10 @@ func (s *Sessions) Logout(id string) {
 	s.mu.Lock()
 	_, ok := s.sessions[id]
 	delete(s.sessions, id)
+	onEnd := s.onEnd
 	s.mu.Unlock()
-	if ok && s.onEnd != nil {
-		s.onEnd(id)
+	if ok && onEnd != nil {
+		onEnd(id)
 	}
 }
 

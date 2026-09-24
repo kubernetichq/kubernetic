@@ -13,6 +13,15 @@ import (
 type fakeIdP struct {
 	nonce    string
 	verifier string
+	// refuse is a domain it no longer admits.
+	refuse string
+}
+
+func (f *fakeIdP) Admit(id Identity) error {
+	if id.Domain == f.refuse {
+		return domain.Forbidden("%s may not sign in", id.Email)
+	}
+	return nil
 }
 
 func (f *fakeIdP) AuthURL(state, nonce, verifier string) string {
@@ -24,7 +33,7 @@ func (f *fakeIdP) Exchange(_ context.Context, code, verifier, nonce string) (Ide
 	if code != "good" || verifier != f.verifier || nonce != f.nonce {
 		return Identity{}, nil, domain.Forbidden("bad exchange")
 	}
-	return Identity{Subject: "1", Email: "me@example.com"}, &fakeCred{token: "t"}, nil
+	return Identity{Subject: "1", Email: "me@example.com", Domain: "example.com"}, &fakeCred{token: "t"}, nil
 }
 
 type fakeCred struct {
@@ -135,5 +144,32 @@ func TestSafeRedirect(t *testing.T) {
 		if got := safeRedirect(in); got != want {
 			t.Errorf("safeRedirect(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestSessionsReconfigure(t *testing.T) {
+	ctx := context.Background()
+	var ended []string
+	idp := &fakeIdP{}
+	s := NewSessions(idp, time.Hour, nil)
+	id, _ := s.BeginLogin("/")
+	sid, _, err := s.CompleteLogin(ctx, id, id, "good")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The same domains: the session stays, and new sessions get the new age.
+	s.Reconfigure(idp, 2*time.Hour, func(id string) { ended = append(ended, id) })
+	if _, err := s.Caller(ctx, sid); err != nil || s.MaxAge() != 2*time.Hour {
+		t.Fatalf("after reconfigure: %v, max age %v", err, s.MaxAge())
+	}
+
+	// Its domain removed: the session ends, and the new onEnd hears of it.
+	s.Reconfigure(&fakeIdP{refuse: "example.com"}, time.Hour, func(id string) { ended = append(ended, id) })
+	if _, err := s.Caller(ctx, sid); domain.AsError(err).Reason != "Unauthenticated" {
+		t.Fatalf("refused domain kept: %v", err)
+	}
+	if len(ended) != 1 || ended[0] != sid {
+		t.Fatalf("ended %v", ended)
 	}
 }
