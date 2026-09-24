@@ -141,13 +141,25 @@ export interface StatWidget extends WidgetBase {
 }
 
 /**
- * CPU or memory of the nodes in scope, on one bar: what they can allocate,
- * what running pods request and limit, and what metrics-server measures now
- * (where it runs).
+ * CPU or memory of the nodes in a cluster, on one bar: what they can
+ * allocate, what running pods request and limit, and what metrics-server
+ * measures now (where it runs).
+ *
+ * `namespace`, `labelSelector` and `where` pick which pods count, e.g. one
+ * team's share of the nodes. Then "used" is those pods' own usage, and
+ * nothing is shown as available: the other pods take their share too.
  */
 export interface CapacityWidget extends WidgetBase {
   type: "capacity"
   resource: "cpu" | "memory"
+  /** A cluster name, glob or `*`. Defaults to the top bar's, `{{scope.cluster}}`. */
+  cluster?: string
+  /** Only pods in this namespace; e.g. the top bar's `{{scope.namespace ?? ''}}`. */
+  namespace?: string
+  /** Only pods matching it: `team=payments`. */
+  labelSelector?: string
+  /** Only pods matching these conditions, on the Pod object: `metadata.labels["tier"]`, `spec.priorityClassName`. */
+  where?: Where[]
   /**
    * One node instead of every node in the scope's cluster: templated, usually
    * a nodes table's `{{widgets.<id>.selectedRow}}`. Nothing selected: every node.

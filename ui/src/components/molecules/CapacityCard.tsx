@@ -45,6 +45,7 @@ export function CapacityCard({
   loading,
   error,
   hint,
+  narrowed,
 }: {
   label: string
   unit: QuantityUnit
@@ -57,6 +58,8 @@ export function CapacityCard({
   loading?: boolean
   error?: string
   hint?: string
+  /** Only some of the pods count: no "available", since the others take their share too. */
+  narrowed?: boolean
 }) {
   const t = total ?? 0
   const fmt = (v: number) => formatQuantity(v, unit)
@@ -64,7 +67,7 @@ export function CapacityCard({
   const lead = used?.value !== undefined ? { term: "used", value: used.value } : requested?.value !== undefined ? { term: "requested", value: requested.value } : undefined
   const leadPct = lead ? pctOf(lead.value, t) : 0
   const intent = meterIntent(meter, leadPct)
-  const available = requested?.value !== undefined ? t - requested.value : used?.value !== undefined ? t - used.value : undefined
+  const available = narrowed ? undefined : requested?.value !== undefined ? t - requested.value : used?.value !== undefined ? t - used.value : undefined
   // No container sets a limit (common for CPU): nothing to mark on the bar.
   const limitsNone = limits?.value === 0 && !!limits.unset
   const limitsPct = limits?.value !== undefined && !limitsNone ? pctOf(limits.value, t) : undefined
@@ -130,7 +133,7 @@ export function CapacityCard({
                 term="Requested"
                 value={requested.value !== undefined ? fmt(requested.value) : "—"}
                 pct={requested.value !== undefined ? pctOf(requested.value, t) : undefined}
-                note={requested.note ?? "Reserved by pods' requests: what the scheduler counts"}
+                note={requested.note ?? (narrowed ? "Reserved by these pods' requests" : "Reserved by pods' requests: what the scheduler counts")}
               />
             )}
             {limits && (

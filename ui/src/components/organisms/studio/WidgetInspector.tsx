@@ -176,6 +176,12 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
             options={[{ value: "", label: "All nodes in scope" }, ...tables.map((id) => ({ value: `{{widgets.${id}.selectedRow}}`, label: `the selected row of table “${id}”` }))]}
             onChange={(node) => set({ node: node || undefined })}
           />
+          <p className="text-[11px] text-muted-foreground">Namespace, label selector and filter pick which pods count; then “used” is those pods' own, and nothing shows as available.</p>
+          <QueryEditor
+            fixedType
+            query={{ cluster: widget.cluster ?? "{{scope.cluster}}", namespace: widget.namespace, labelSelector: widget.labelSelector, where: widget.where, group: "", version: "v1", resource: "pods" }}
+            onChange={(q) => set({ cluster: q.cluster === "{{scope.cluster}}" ? undefined : q.cluster, namespace: q.namespace, labelSelector: q.labelSelector, where: q.where })}
+          />
         </Section>
       )}
 

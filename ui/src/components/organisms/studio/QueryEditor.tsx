@@ -47,8 +47,11 @@ export function WhereEditor({ where, onChange, label = "Where" }: { where: Where
   )
 }
 
-/** Edits a widget's query: where the data comes from. Fields accept {{ bindings }}. */
-export function QueryEditor({ query, onChange }: { query: Query; onChange: (q: Query) => void }) {
+/**
+ * Edits a widget's query: where the data comes from. Fields accept {{ bindings }}.
+ * `fixedType`: the widget knows what it lists (e.g. capacity, pods); only which objects is edited.
+ */
+export function QueryEditor({ query, onChange, fixedType }: { query: Query; onChange: (q: Query) => void; fixedType?: boolean }) {
   const { clusters } = useClusters()
   const concrete = !query.cluster.includes("*") && !query.cluster.includes("{{") ? query.cluster : HUB_CLUSTER
   const discovery = useDiscovery(concrete)
@@ -69,15 +72,17 @@ export function QueryEditor({ query, onChange }: { query: Query; onChange: (q: Q
   return (
     <div className="flex flex-col gap-3">
       <SelectField label="Cluster" value={query.cluster} options={clusterOptions} onChange={(v) => set({ cluster: v })} />
-      <SelectField
-        label="Resource type"
-        value={typeValue}
-        options={typeOptions}
-        onChange={(v) => {
-          const [group, version, resource] = v.split("/")
-          set({ group, version, resource })
-        }}
-      />
+      {!fixedType && (
+        <SelectField
+          label="Resource type"
+          value={typeValue}
+          options={typeOptions}
+          onChange={(v) => {
+            const [group, version, resource] = v.split("/")
+            set({ group, version, resource })
+          }}
+        />
+      )}
       <TextField label="Namespace" value={query.namespace} onChange={(v) => set({ namespace: v || undefined })} placeholder="all namespaces" mono hint="Accepts bindings, e.g. the top bar's {{scope.namespace ?? ''}}" />
       <TextField label="Label selector" value={query.labelSelector} onChange={(v) => set({ labelSelector: v || undefined })} placeholder="app=payments-api" mono />
       <WhereEditor label="Filter (where)" where={query.where} onChange={(where) => set({ where: where.length ? where : undefined })} />

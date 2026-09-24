@@ -5,10 +5,13 @@ function asList(v: Where["value"]): string[] {
   return v === undefined ? [] : Array.isArray(v) ? v : String(v).split(",").map((s) => s.trim())
 }
 
+/** An optional condition whose value rendered empty: it matches everything. */
+export const isSkipped = (w: Where) => !!w.optional && (w.value === undefined || w.value === "" || (Array.isArray(w.value) && !w.value.length))
+
 export function matchesWhere(obj: unknown, where: Where[] | undefined): boolean {
   if (!where?.length) return true
   return where.every((w) => {
-    if (w.optional && (w.value === undefined || w.value === "" || (Array.isArray(w.value) && !w.value.length))) return true
+    if (isSkipped(w)) return true
     const v = getPath(obj, w.path)
     const s = v == null ? undefined : String(v)
     switch (w.op) {

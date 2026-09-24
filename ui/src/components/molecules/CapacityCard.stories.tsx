@@ -33,6 +33,10 @@ export const NearlyFull: Story = { args: { used: { value: 5.7 * GiB } } }
 export const LimitsOvercommitted: Story = { args: { limits: { value: 9.1 * GiB, unset: 0 } } }
 /** Requests past what the nodes allocate: "Over by" replaces "Available". */
 export const RequestsOvercommitted: Story = { args: { requested: { value: 6.4 * GiB } } }
+/** Only some pods count (a namespace, label selector or filter): their requests, limits and own usage; nothing shown as available. */
+export const Narrowed: Story = {
+  args: { label: "Memory · namespace payments", requested: { value: 1.25 * GiB }, limits: { value: 1.5 * GiB, unset: 0 }, used: { value: 0.98 * GiB }, narrowed: true },
+}
 /** No metrics-server: used is unknown, the rest still shows. */
 export const NoMetrics: Story = { args: { used: { note: "Not served: no metrics-server on dev-local" } } }
 /** A user who can read nodes but not every pod. */
