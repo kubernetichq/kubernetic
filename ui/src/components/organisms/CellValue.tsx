@@ -6,6 +6,7 @@ import { ClusterBadge } from "@/components/atoms/ClusterBadge"
 import { LabelChips } from "@/components/atoms/LabelChips"
 import { Quantity } from "@/components/atoms/Quantity"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
+import { TruncatedText } from "@/components/atoms/TruncatedText"
 import { getPath } from "@/lib/path"
 import { pathValues, quantityOf } from "@/lib/quantity"
 import { paths } from "@/lib/routing"
@@ -46,14 +47,22 @@ export function CellValue({ column, obj, type }: { column: Column; obj: ClusterO
       return empty ? <span className="text-muted-foreground">—</span> : <ClusterBadge name={String(value)} environment={envs[String(value)]} />
     case "link": {
       const href = columnHref(column, obj as ClusterObject, type)
-      if (empty || !href) return <span>{empty ? "—" : String(value)}</span>
+      if (empty) return <span>—</span>
+      const text = String(value)
+      if (!href) return <TruncatedText text={text} />
       if (/^https?:/.test(href)) {
-        return <a href={href} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">{String(value)}</a>
+        return (
+          <TruncatedText text={text}>
+            <a href={href} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">{text}</a>
+          </TruncatedText>
+        )
       }
       return (
-        <Link to={href} className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline">
-          {String(value)}
-        </Link>
+        <TruncatedText text={text}>
+          <Link to={href} className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline">
+            {text}
+          </Link>
+        </TruncatedText>
       )
     }
     case "bytes":
@@ -63,12 +72,12 @@ export function CellValue({ column, obj, type }: { column: Column; obj: ClusterO
       return q === undefined || q === null || q === "" || typeof q === "object" ? <span className="text-muted-foreground">—</span> : <Quantity value={q as string | number} unit={column.format} />
     }
     case "mono":
-      return empty ? <span className="text-muted-foreground">—</span> : <span className="block max-w-[28rem] truncate font-mono text-xs" title={String(value)}>{String(value)}</span>
+      return empty ? <span className="text-muted-foreground">—</span> : <TruncatedText text={String(value)} className="font-mono text-xs" />
     default:
       if (empty || (Array.isArray(value) && !value.length)) return <span className="text-muted-foreground">—</span>
       // A list of plain values reads as a list: `pg_read_all_data, pg_monitor`.
-      if (Array.isArray(value) && value.every((v) => v === null || typeof v !== "object")) return <span className="line-clamp-2">{value.join(", ")}</span>
+      if (Array.isArray(value) && value.every((v) => v === null || typeof v !== "object")) return <TruncatedText text={value.join(", ")} />
       if (typeof value === "object") return <span className="font-mono text-xs">{JSON.stringify(value)}</span>
-      return <span className="line-clamp-2" title={String(value)}>{String(value)}</span>
+      return <TruncatedText text={String(value)} />
   }
 }
