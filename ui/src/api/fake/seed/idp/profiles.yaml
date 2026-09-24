@@ -131,9 +131,12 @@ spec:
   order: 90
   # Also what anyone no profile is for falls back to.
   default: true
+  # Platform admins are engineers too, the admin `install` adds included.
   subjects:
     - kind: AccessPolicy
       name: developers
+    - kind: AccessPolicy
+      name: platform-admins
   sections:
     - title: Start
       items:

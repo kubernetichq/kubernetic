@@ -37,8 +37,8 @@ ordered list of Pages. Each Page shows with its own title and icon.
 - **The default Profile is the fallback.** A Profile with `default: true`
   still goes to its own subjects like any other, and is also what users no
   Profile is for fall back to. If several claim it, the first by `order`
-  wins. In the seed, Developer is the default: the baseline for developers,
-  and the fallback for everyone else.
+  wins. In the seed, Developer is the default: the baseline for developers
+  and platform admins, and the fallback for everyone else.
 - **Pages carry no navigation of their own.** Where a Page sits is only ever
   set in Profiles. The Studio shows, for each Page, the Profiles and sections
   that list it.
