@@ -1,4 +1,4 @@
-import type { CapacityWidget, Widget, WidgetType } from "@/api/idp"
+import type { Widget, WidgetType } from "@/api/idp"
 
 export interface WidgetTemplate {
   type: WidgetType
@@ -9,18 +9,6 @@ export interface WidgetTemplate {
 }
 
 const pods = { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: "v1", resource: "pods" }
-
-/** A capacity widget's parts for every node in scope: allocatable, running pods' requests and limits, metrics-server's usage. */
-export function capacityParts(unit: CapacityWidget["unit"]): Pick<CapacityWidget, "total" | "requested" | "limits" | "used"> {
-  const resource = unit === "cpu" ? "cpu" : "memory"
-  const running = { cluster: "{{scope.cluster}}", group: "", version: "v1", resource: "pods", where: [{ path: "spec.nodeName", op: "exists" as const }, { path: "status.phase", op: "notin" as const, value: ["Succeeded", "Failed"] }] }
-  return {
-    total: { query: { cluster: "{{scope.cluster}}", group: "", version: "v1", resource: "nodes" }, sum: `status.allocatable.${resource}` },
-    requested: { query: running, sum: `spec.containers[*].resources.requests.${resource}` },
-    limits: { query: running, sum: `spec.containers[*].resources.limits.${resource}` },
-    used: { query: { cluster: "{{scope.cluster}}", group: "metrics.k8s.io", version: "v1beta1", resource: "nodes" }, sum: `usage.${resource}` },
-  }
-}
 
 /** What the palette offers. Each starts bound to a sensible query so it shows data immediately. */
 export const WIDGET_TEMPLATES: WidgetTemplate[] = [
@@ -36,7 +24,7 @@ export const WIDGET_TEMPLATES: WidgetTemplate[] = [
     label: "Capacity",
     icon: "gauge",
     description: "CPU or memory requested, limited and used, against what the nodes allocate.",
-    create: (id) => ({ id, type: "capacity", title: "Memory", colSpan: 6, icon: "memory-stick", unit: "bytes", ...capacityParts("bytes") }),
+    create: (id) => ({ id, type: "capacity", colSpan: 6, resource: "memory" }),
   },
   {
     type: "table",

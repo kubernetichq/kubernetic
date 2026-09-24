@@ -140,35 +140,19 @@ export interface StatWidget extends WidgetBase {
   selectable?: boolean
 }
 
-/** Sums a quantity over the objects a query lists, e.g. every node's `status.allocatable.cpu`. */
-export interface QuantitySum {
-  query: Query
-  /** Path to the quantity in each object; `[*]` expands a list: `spec.containers[*].resources.requests.cpu`. */
-  sum: string
-}
-
 /**
- * One resource against a total, e.g. memory against what the nodes can
- * allocate: how much pods request, what their limits add up to, and what
- * is used now, on one bar. Each part is optional, but give at least one.
+ * CPU or memory of the nodes in scope, on one bar: what they can allocate,
+ * what running pods request and limit, and what metrics-server measures now
+ * (where it runs).
  */
 export interface CapacityWidget extends WidgetBase {
   type: "capacity"
-  /** How quantities read: `cpu` in cores (`7.86 cores`, `250m`), `bytes` in binary units (`15.6 GiB`). */
-  unit: "cpu" | "bytes"
-  total: QuantitySum
-  /** Reserved for scheduling, e.g. `spec.containers[*].resources.requests.memory` of running pods. */
-  requested?: QuantitySum
-  /** The most the same pods may use: their limits. Containers that set none count as unknown, not zero. */
-  limits?: QuantitySum
+  resource: "cpu" | "memory"
   /**
-   * Measured now, e.g. `usage.memory` of `nodes` in `metrics.k8s.io`. Where
-   * no cluster serves it (no metrics-server), the card shows the rest.
+   * One node instead of every node in the scope's cluster: templated, usually
+   * a nodes table's `{{widgets.<id>.selectedRow}}`. Nothing selected: every node.
    */
-  used?: QuantitySum
-  /** Meter color for used (else requested) as a share of total, as a stat's. Defaults to warning from 80%, critical from 95%. */
-  meter?: Intent | MeterThreshold[]
-  icon?: string
+  node?: string
 }
 
 export interface TableWidget extends WidgetBase {

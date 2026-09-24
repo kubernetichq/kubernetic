@@ -9,14 +9,6 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ColumnsEditor } from "./ColumnsEditor"
 import { AreaField, Field, ListField, RequiresField, Section, SwitchField, TextField } from "./fields"
 import { QueryEditor, WhereEditor } from "./QueryEditor"
-import { capacityParts } from "./widgetTemplates"
-
-const CAPACITY_PARTS = [
-  { key: "total", title: "Total: summed over", hint: "e.g. status.allocatable.memory of nodes" },
-  { key: "requested", title: "Requested: summed over", hint: "e.g. spec.containers[*].resources.requests.memory of running pods" },
-  { key: "limits", title: "Limits: summed over", hint: "e.g. spec.containers[*].resources.limits.memory of running pods" },
-  { key: "used", title: "Used: summed over", hint: "e.g. usage.memory of nodes in metrics.k8s.io" },
-] as const
 
 const WIDTHS = [3, 4, 6, 8, 12]
 const INTENTS: Intent[] = ["neutral", "good", "warning", "critical"]
@@ -176,28 +168,15 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
       )}
 
       {widget.type === "capacity" && (
-        <>
-          <Section title="Capacity">
-            <SelectField label="Unit" value={widget.unit} options={[{ value: "cpu", label: "CPU (cores)" }, { value: "bytes", label: "Bytes (GiB)" }]} onChange={(unit) => set({ unit: unit as typeof widget.unit })} />
-            <SelectField label="Icon" value={widget.icon ?? ""} options={[{ value: "", label: "None" }, ...ICON_NAMES.map((n) => ({ value: n, label: n }))]} onChange={(icon) => set({ icon: icon || undefined })} />
-          </Section>
-          {CAPACITY_PARTS.map(({ key, title, hint }) => {
-            const part = widget[key]
-            return (
-              <Section key={key} title={title}>
-                {key !== "total" && (
-                  <SwitchField label="Show" checked={!!part} onChange={(on) => set({ [key]: on ? capacityParts(widget.unit)[key] : undefined })} />
-                )}
-                {part && (
-                  <>
-                    <QueryEditor query={part.query} onChange={(query) => set({ [key]: { ...part, query } })} />
-                    <TextField label="Sum of (path)" value={part.sum} onChange={(sum) => set({ [key]: { ...part, sum } })} mono hint={hint} />
-                  </>
-                )}
-              </Section>
-            )
-          })}
-        </>
+        <Section title="Capacity">
+          <SelectField label="Resource" value={widget.resource} options={[{ value: "cpu", label: "CPU" }, { value: "memory", label: "Memory" }]} onChange={(resource) => set({ resource: resource as typeof widget.resource })} />
+          <SelectField
+            label="Nodes"
+            value={widget.node ?? ""}
+            options={[{ value: "", label: "All nodes in scope" }, ...tables.map((id) => ({ value: `{{widgets.${id}.selectedRow}}`, label: `the selected row of table “${id}”` }))]}
+            onChange={(node) => set({ node: node || undefined })}
+          />
+        </Section>
       )}
 
       {widget.type === "table" && (
