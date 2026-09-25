@@ -105,9 +105,11 @@ function EditableWidget({ widget: w, index: i, count, editing }: { widget: Widge
  * Lays out a Page's widgets on a 12-column grid and wires their shared state.
  * With `editing`, widgets become selectable and sortable (the Studio canvas);
  * they stay live, so the builder always shows real data. `context` adds values
- * templates can read, e.g. `object` on a ResourceView's detail tab.
+ * templates can read, e.g. `object` on a ResourceView's detail tab. `only`
+ * shows one widget full width (a table full screen) with the filters it binds
+ * to, the others still holding the state it reads.
  */
-export function PageCanvas({ widgets: all, editing, context }: { widgets: Widget[]; editing?: CanvasEditing; context?: Record<string, unknown> }) {
+export function PageCanvas({ widgets: all, editing, context, only }: { widgets: Widget[]; editing?: CanvasEditing; context?: Record<string, unknown>; only?: string }) {
   const sensors = useSensors(useSensor(CanvasPointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
   // Widgets for a tool no cluster runs are left out, except while editing, where they must stay reachable.
   // Until the Clusters say, they wait rather than show and go.
@@ -117,6 +119,7 @@ export function PageCanvas({ widgets: all, editing, context }: { widgets: Widget
     [all, editing, served],
   )
   const ids = widgets.map((w) => w.id)
+  const shown = useMemo(() => (only ? alone(widgets, only) : widgets), [widgets, only])
   return (
     <PageStateProvider widgets={widgets} context={context}>
       <DetailsPanelProvider>
@@ -136,7 +139,7 @@ export function PageCanvas({ widgets: all, editing, context }: { widgets: Widget
           </DndContext>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
-            {widgets.map((w) => (
+            {shown.map((w) => (
               <div key={w.id} className="min-w-0 md:[grid-column:var(--span)]" style={{ "--span": span(w.colSpan).gridColumn } as CSSProperties}>
                 <WidgetRenderer widget={w} />
               </div>
@@ -146,4 +149,17 @@ export function PageCanvas({ widgets: all, editing, context }: { widgets: Widget
       </DetailsPanelProvider>
     </PageStateProvider>
   )
+}
+
+/** Rows a table shows per page full screen, at least. */
+const FULL_SCREEN_PAGE_SIZE = 50
+
+/** One widget at full width, after the filters it reads (`widgets.<id>.value`). */
+function alone(widgets: Widget[], id: string): Widget[] {
+  const w = widgets.find((x) => x.id === id)
+  if (!w) return []
+  const spec = JSON.stringify(w)
+  const filters = widgets.filter((f) => f.type === "filter" && spec.includes(`widgets.${f.id}.`))
+  const full = { ...w, colSpan: 12, ...(w.type === "table" ? { pageSize: Math.max(w.pageSize ?? 10, FULL_SCREEN_PAGE_SIZE) } : {}) } as Widget
+  return [...filters, full]
 }

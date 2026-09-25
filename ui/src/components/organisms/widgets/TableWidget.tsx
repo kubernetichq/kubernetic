@@ -1,4 +1,6 @@
+import { Maximize2 } from "lucide-react"
 import { useCallback, useMemo } from "react"
+import { Link } from "react-router"
 import type { TableWidget as TableWidgetSpec } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import type { SelectReason } from "@/components/molecules/DataTable"
@@ -6,7 +8,9 @@ import { CreateResourceButton } from "../CreateResourceButton"
 import { ResourceTable, rowKey } from "../ResourceTable"
 import { isClusterObject, paths } from "@/lib/routing"
 import { useDetailsPanel } from "../detailsPanel"
-import { rememberRows, useDrillPage } from "./drill"
+import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { noteCurrentTable, rememberRows, TABLE_KEY, useDrillPage, useDrillTable } from "./drill"
 import { FilterChips } from "./FilterChips"
 import { useActiveFilters, useBoundQuery, usePageState } from "./pageState"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
@@ -46,14 +50,32 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
     [details, setRows, drillPage, widget.id],
   )
   const actions = widget.actions ?? []
+  // On a Page, the table can open full screen, unless that is where it is.
+  const fullScreen = useDrillTable() === widget.id
+  const expand = drillPage && !fullScreen ? paths.pageTable(drillPage, widget.id) : undefined
   const header =
-    filters.active.length || (widget.create && !missing.length) ? (
+    filters.active.length || (widget.create && !missing.length) || expand ? (
       <div className="flex items-center gap-2">
         {filters.active.length > 0 && <FilterChips active={filters.active} onClear={filters.clear} />}
         {widget.create && !missing.length && <CreateResourceButton list={query} namespace={query.namespace} />}
+        {expand && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label="Open the table full screen" asChild>
+                <Link to={expand}>
+                  <Maximize2 />
+                </Link>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent shortcut={TABLE_KEY.toUpperCase()}>Open the table full screen</TooltipContent>
+          </Tooltip>
+        )}
       </div>
     ) : undefined
+  // The table last focused or clicked is the one V opens.
+  const note = drillPage ? () => noteCurrentTable(drillPage, widget.id) : undefined
   return (
+    <div className="contents" onFocus={note} onPointerDown={note}>
     <WidgetFrame title={widget.title} description={widget.description} actions={header}>
       {missing.length ? (
         <WaitingForInput missing={missing} />
@@ -78,5 +100,6 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
         />
       )}
     </WidgetFrame>
+    </div>
   )
 }

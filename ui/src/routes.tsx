@@ -8,6 +8,7 @@ import { ExplorePage } from "@/pages/ExplorePage"
 import { NewClusterPage } from "@/pages/NewClusterPage"
 import { NotFoundPage } from "@/pages/NotFoundPage"
 import { PageObjectPage } from "@/pages/PageObjectPage"
+import { PageTablePage } from "@/pages/PageTablePage"
 import { PageViewPage } from "@/pages/PageViewPage"
 import { ResourceDetailPage } from "@/pages/ResourceDetailPage"
 import { ResourceListPage } from "@/pages/ResourceListPage"
@@ -38,6 +39,7 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <Navigate to="/p/home" replace /> },
           { path: "p/:page", element: <PageViewPage /> },
+          { path: "p/:page/:widget", element: <PageTablePage /> },
           { path: "p/:page/:widget/:name", element: <PageObjectPage /> },
           { path: "r/:cluster/:group/:version/:resource", element: <ResourceListPage /> },
           { path: "r/:cluster/:group/:version/:resource/:namespace/:name", element: <ResourceDetailPage /> },

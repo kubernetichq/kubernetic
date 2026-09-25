@@ -1,63 +1,38 @@
 import { ChevronDown, ChevronUp } from "lucide-react"
 import { useEffect, useMemo, useRef } from "react"
-import { Link, useNavigate, useParams, useSearchParams } from "react-router"
-import { useAccess, useResourceList } from "@/api/hooks"
-import type { Page, TableWidget, Widget } from "@/api/idp"
-import { usePage } from "@/api/idpHooks"
+import { useNavigate, useParams, useSearchParams } from "react-router"
+import { useResourceList } from "@/api/hooks"
+import type { Page, TableWidget } from "@/api/idp"
 import { useScreenScope } from "@/app/scope"
 import { EmptyState } from "@/components/atoms/EmptyState"
-import { ErrorState } from "@/components/molecules/ErrorState"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { DetailsPanelProvider } from "@/components/organisms/detailsPanel"
 import { ResourceDetail } from "@/components/organisms/ResourceDetail"
-import { rememberedRows, type RowRef } from "@/components/organisms/widgets/drill"
+import { rememberedRows, TABLE_KEY, type RowRef } from "@/components/organisms/widgets/drill"
 import { PageStateProvider, useBoundQuery } from "@/components/organisms/widgets/pageState"
 import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { canSeePage } from "@/lib/access"
 import { paths } from "@/lib/routing"
+import { useKeyShortcut } from "@/lib/useKeyShortcut"
 import { matchesWhere } from "@/lib/where"
+import { PageTableGate, tableLabel } from "./pageTable"
 
 /**
  * An object drilled into from a Page's table (`/p/<page>/<widget>/<name>`):
  * its type comes from the widget's query, and the breadcrumbs and ↑/↓ lead
- * back to the Page and through the table's other rows.
+ * back to the Page and its table, and through the table's other rows.
  */
 export function PageObjectPage() {
-  const { page: pageName = "", widget: widgetId = "", name = "" } = useParams()
-  const access = useAccess()
-  const page = usePage(pageName)
-
-  if (page.isPending || !access) {
-    return (
-      <div className="flex flex-col gap-4">
-        <Skeleton className="h-4 w-64" />
-        <Skeleton className="h-10 w-80" />
-        <Skeleton className="h-64" />
-      </div>
-    )
-  }
-  if (page.isError) return <ErrorState error={page.error} />
-  if (!canSeePage(access, pageName)) {
-    return <EmptyState icon="shield" title="This page isn't shared with you" description={`None of your access policies (${access.policies.join(", ") || "none"}) include the page “${pageName}”.`} />
-  }
-  const widgets: Widget[] = page.data.spec.widgets ?? []
-  const widget = widgets.find((w): w is TableWidget => w.id === widgetId && w.type === "table")
-  if (!widget) {
-    return (
-      <EmptyState
-        title={`No table “${widgetId}” on this page`}
-        description={`${page.data.spec.title} has no table of that name any more.`}
-        action={<Button variant="outline" size="sm" asChild><Link to={paths.page(pageName)}>Back to {page.data.spec.title}</Link></Button>}
-      />
-    )
-  }
+  const { name = "" } = useParams()
   // Its query binds as on the Page: the scope, and filters at their defaults.
   return (
-    <PageStateProvider widgets={widgets}>
-      <DrilledObject page={page.data} widget={widget} name={name} />
-    </PageStateProvider>
+    <PageTableGate>
+      {(page, widget) => (
+        <PageStateProvider widgets={page.spec.widgets ?? []}>
+          <DrilledObject page={page} widget={widget} name={name} />
+        </PageStateProvider>
+      )}
+    </PageTableGate>
   )
 }
 
@@ -80,11 +55,11 @@ function DrilledObject({ page, widget, name }: { page: Page; widget: TableWidget
   const cluster = params.get("cluster") || (query.cluster.includes("*") ? undefined : query.cluster)
   const ref = cluster ? { cluster, group: query.group, version: query.version, resource: query.resource, namespace, name } : undefined
 
-  // The scope shows where the object is; picking another goes back to the Page, in it.
+  // The scope shows where the object is; picking another goes back to the table, in it.
   useScreenScope({
     uses: { cluster: true, namespace: !!namespace },
     pinned: { ...(cluster ? { cluster } : {}), ...(namespace ? { namespace } : {}) },
-    onChange: () => navigate(paths.page(pageName)),
+    onChange: () => navigate(paths.pageTable(pageName, widget.id)),
   })
 
   const siblings = useSiblings(pageName, widget, missing.length ? null : query)
@@ -98,13 +73,13 @@ function DrilledObject({ page, widget, name }: { page: Page; widget: TableWidget
   const prev = index > 0 ? siblings[index - 1] : undefined
   const next = index >= 0 ? siblings[index + 1] : undefined
   useArrowSteps(() => go(prev), () => go(next))
+  useKeyShortcut(TABLE_KEY, () => navigate(paths.pageTable(pageName, widget.id)))
 
-  const tableLabel = widget.title ?? query.resource
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
-          <PageHeader icon={page.spec.icon} crumbs={[{ label: page.spec.title, to: paths.page(pageName) }, { label: tableLabel, to: paths.page(pageName) }, { label: name }]} />
+          <PageHeader icon={page.spec.icon} crumbs={[{ label: page.spec.title, to: paths.page(pageName) }, { label: tableLabel(widget), to: paths.pageTable(pageName, widget.id) }, { label: name }]} />
         </div>
         {index >= 0 && (
           <div className="flex items-center gap-1">
@@ -122,7 +97,7 @@ function DrilledObject({ page, widget, name }: { page: Page; widget: TableWidget
       </div>
       {ref ? (
         <DetailsPanelProvider>
-          <ResourceDetail key={paths.drill(pageName, widget.id, ref)} objRef={ref} tab={tab} onTabChange={setTab} onDeleted={() => navigate(paths.page(pageName))} />
+          <ResourceDetail key={paths.drill(pageName, widget.id, ref)} objRef={ref} tab={tab} onTabChange={setTab} onDeleted={() => navigate(paths.pageTable(pageName, widget.id))} />
         </DetailsPanelProvider>
       ) : (
         <EmptyState title="Which cluster?" description={`The link names no cluster for ${name}.`} />

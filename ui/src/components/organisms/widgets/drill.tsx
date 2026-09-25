@@ -1,21 +1,41 @@
-import { createContext, useContext, type ReactNode } from "react"
+import { createContext, useContext, useMemo, type ReactNode } from "react"
 import type { ClusterObject } from "@/api/types"
 
 /**
  * The Page whose tables drill in: a row's name opens the object under the
  * Page (`/p/<page>/<widget>/<name>`) instead of at its own URL, keeping the
  * way back. Unset (the default, and inside an object's detail) links go to
- * the object's own page.
+ * the object's own page. V opens a table full screen (`TABLE_KEY`).
  */
-const DrillContext = createContext<string | undefined>(undefined)
+const DrillContext = createContext<{ page?: string; table?: string }>({})
 
-export function DrillProvider({ page, children }: { page: string | undefined; children: ReactNode }) {
-  return <DrillContext.Provider value={page}>{children}</DrillContext.Provider>
+/** `table`: the one table of the Page on show, full screen (`/p/<page>/<widget>`). */
+export function DrillProvider({ page, table, children }: { page: string | undefined; table?: string; children: ReactNode }) {
+  const value = useMemo(() => ({ page, table }), [page, table])
+  return <DrillContext.Provider value={value}>{children}</DrillContext.Provider>
 }
 
 export function useDrillPage() {
-  return useContext(DrillContext)
+  return useContext(DrillContext).page
 }
+
+/** The table shown full screen, if this is that screen. */
+export function useDrillTable() {
+  return useContext(DrillContext).table
+}
+
+// The table last focused or clicked on each Page: the one V opens full screen.
+const current = new Map<string, string>()
+
+export function noteCurrentTable(page: string, widget: string) {
+  current.set(page, widget)
+}
+
+export function currentTable(page: string): string | undefined {
+  return current.get(page)
+}
+
+export const TABLE_KEY = "v"
 
 export interface RowRef {
   cluster: string
