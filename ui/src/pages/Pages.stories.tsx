@@ -18,7 +18,7 @@ type Story = StoryObj<typeof meta>
 export const PageView: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/argocd" } }
 /** Workloads across the fleet, with what each Deployment, StatefulSet and pod uses now (metrics-server); select a Deployment to see its pods. */
 export const PageViewWorkloads: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/workloads" } }
-/** Nodes: capacity per node, and each pod on the selected node's usage beside its requests. */
+/** Nodes: per cluster, instance type and zone, each node's usage in its row, and each pod on the selected node's usage beside its requests. */
 export const PageViewNodes: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/nodes" } }
 /** Flux across the fleet: select a Kustomization to see what it applied. */
 export const PageViewFlux: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/flux" } }

@@ -599,14 +599,10 @@ spec:
       where: [{ path: spec.unschedulable, op: eq, value: "true" }]
       trend:
         query: "sum(kube_node_spec_unschedulable)"
-    # CPU and memory of every node in scope, or of the one selected below:
-    # allocatable, running pods' requests and limits, and metrics-server's usage.
-    - { id: cpu, type: capacity, resource: cpu, node: "{{widgets.nodes.selectedRow}}", colSpan: 6 }
-    - { id: memory, type: capacity, resource: memory, node: "{{widgets.nodes.selectedRow}}", colSpan: 6 }
     - id: by-cluster
       type: chart
       title: Nodes per cluster
-      colSpan: 6
+      colSpan: 4
       chart: bar
       selectable: true
       groupBy: $cluster
@@ -614,20 +610,28 @@ spec:
     - id: by-type
       type: chart
       title: Instance types
-      colSpan: 6
+      colSpan: 4
       chart: bar
       selectable: true
       groupBy: 'metadata.labels["node.kubernetes.io/instance-type"]'
       query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: nodes }
+    - id: by-zone
+      type: chart
+      title: Zones
+      colSpan: 4
+      chart: bar
+      selectable: true
+      groupBy: 'metadata.labels["topology.kubernetes.io/zone"]'
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: nodes }
     - id: nodes
       type: table
       title: Nodes
-      description: Select a node to see its pods and its capacity above.
+      description: Select a node to see its pods below.
       colSpan: 12
       rowClick: select
       search: true
       actions: [cordon, uncordon]
-      filterBy: [ready, not-ready, cordoned, by-cluster, by-type]
+      filterBy: [ready, not-ready, cordoned, by-cluster, by-type, by-zone]
       query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: nodes }
     - id: pods
       type: table
