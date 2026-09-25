@@ -1,6 +1,7 @@
 // Usage, as `kubectl top` reads it: metrics-server's PodMetrics (the
 // `metrics.k8s.io` API), summed over the pods an object runs. PodMetrics carry
-// their pod's labels, so a selector picks them as it picks the pods.
+// their pod's labels, so a selector picks them as it picks the pods. A Node's
+// is its own NodeMetrics: the whole machine, system daemons included.
 
 import type { K8sObject } from "@/api/types"
 import { parseApiVersion, selectorToString, matchesLabelSelector } from "./k8s"
@@ -9,17 +10,22 @@ import { parseQuantity } from "./quantity"
 export const METRICS_GROUP = "metrics.k8s.io"
 export const METRICS_VERSION = "v1beta1"
 
-/** CPU in cores and memory in bytes, of `pods` running pods. */
+/** CPU in cores and memory in bytes, of `pods` running pods (for a node, 1 when metrics-server reports it). */
 export interface Usage {
   cpu: number
   memory: number
   pods: number
+  /** A node's: what it can give pods (`status.allocatable`), which `kubectl top nodes` gives its share of. */
+  allocatable?: { cpu?: number; memory?: number }
 }
+
+/** Whether a list is of Nodes, whose usage is NodeMetrics rather than their pods'. */
+export const isNodes = (t: { group: string; resource: string }) => t.group === "" && t.resource === "nodes"
 
 /** The virtual column paths a table fills from metrics-server: `$usage.cpu`, `$usage.memory`. */
 export const USAGE_PATH = "$usage."
 export const usageField = (path: string | undefined) =>
-  path?.startsWith(USAGE_PATH) ? (path.slice(USAGE_PATH.length) as keyof Omit<Usage, "pods">) : undefined
+  path?.startsWith(USAGE_PATH) ? (path.slice(USAGE_PATH.length) as "cpu" | "memory") : undefined
 
 /**
  * How to tell an object's pods among PodMetrics without listing pods: a Pod
@@ -58,7 +64,7 @@ export function sumUsage(ms: K8sObject[]): Usage {
 
 const scopeKey = (cluster: string, ns: string | undefined) => `${cluster}/${ns ?? "*"}`
 
-/** PodMetrics by cluster and namespace, and by cluster alone (`cluster/*`), for matching many rows against one list. */
+/** PodMetrics by cluster and namespace, and by cluster alone (`cluster/*`, where NodeMetrics are too), for matching many rows against one list. */
 export function indexMetrics(ms: (K8sObject & { $cluster: string })[]): Map<string, K8sObject[]> {
   const by = new Map<string, K8sObject[]>()
   const add = (k: string, m: K8sObject) => {
@@ -67,10 +73,18 @@ export function indexMetrics(ms: (K8sObject & { $cluster: string })[]): Map<stri
     else by.set(k, [m])
   }
   for (const m of ms) {
-    add(scopeKey(m.$cluster, m.metadata.namespace), m)
+    if (m.metadata.namespace) add(scopeKey(m.$cluster, m.metadata.namespace), m)
     add(scopeKey(m.$cluster, undefined), m)
   }
   return by
+}
+
+/** What a node uses now, of what it can allocate: no usage when metrics-server doesn't report it (a node not Ready). */
+function nodeUsageOf(node: K8sObject & { $cluster: string }, index: Map<string, K8sObject[]>): Usage {
+  const allocatable = { cpu: parseQuantity(node.status?.allocatable?.cpu), memory: parseQuantity(node.status?.allocatable?.memory) }
+  const m = (index.get(scopeKey(node.$cluster, undefined)) ?? []).find((m) => m.kind === "NodeMetrics" && m.metadata.name === node.metadata.name)
+  if (!m) return { cpu: 0, memory: 0, pods: 0, allocatable }
+  return { cpu: parseQuantity(m.usage?.cpu) ?? 0, memory: parseQuantity(m.usage?.memory) ?? 0, pods: 1, allocatable }
 }
 
 /**
@@ -78,9 +92,11 @@ export function indexMetrics(ms: (K8sObject & { $cluster: string })[]): Map<stri
  * `pods` (a label selector) picks when given, else those `podMatcher` tells.
  * Undefined when it isn't known which pods are its; zero pods when none of
  * them run (a Deployment scaled to zero, a Service with no endpoints, a pod
- * still pending).
+ * still pending). A Node's is its NodeMetrics, which `index` holds when the
+ * table asked for them.
  */
 export function usageOf(obj: K8sObject & { $cluster: string }, index: Map<string, K8sObject[]>, pods?: string): Usage | undefined {
+  if (obj.kind === "Node" && parseApiVersion(obj.apiVersion).group === "") return nodeUsageOf(obj, index)
   const match = pods?.trim() ? (m: K8sObject) => matchesLabelSelector(m.metadata.labels, pods) : podMatcher(obj)
   if (!match) return undefined
   return sumUsage((index.get(scopeKey(obj.$cluster, obj.metadata.namespace)) ?? []).filter(match))

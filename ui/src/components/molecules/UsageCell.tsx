@@ -2,15 +2,24 @@ import { Quantity } from "@/components/atoms/Quantity"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { Usage } from "@/lib/usage"
+import { UsedOfCell } from "./UsedOfCell"
 
 /**
- * One row's CPU or memory use, as `kubectl top` gives it. A dash says why
- * there is none on hover: no running pods, pods it can't tell, no
- * metrics-server.
+ * One row's CPU or memory use, as `kubectl top` gives it; a node's of what
+ * it can allocate, over a meter. A dash says why there is none on hover: no
+ * running pods, pods it can't tell, a node not reporting, no metrics-server.
  */
 export function UsageCell({ usage, field, loading, note }: { usage: Usage | undefined; field: "cpu" | "memory"; loading?: boolean; note?: string }) {
   if (loading) return <Skeleton className="h-4 w-12" />
-  const why = note ?? (!usage ? "Its pods can't be told by a selector: see its page" : !usage.pods ? "No running pods" : undefined)
+  const why =
+    note ??
+    (!usage
+      ? "Its pods can't be told by a selector: see its page"
+      : !usage.pods
+        ? usage.allocatable
+          ? "metrics-server doesn't report it: is it Ready?"
+          : "No running pods"
+        : undefined)
   if (why || !usage) {
     return (
       <Tooltip>
@@ -25,5 +34,8 @@ export function UsageCell({ usage, field, loading, note }: { usage: Usage | unde
   }
   // As kubectl top writes them, for the exact value on hover.
   const exact = field === "cpu" ? `${Math.round(usage.cpu * 1000)}m` : `${Math.round(usage.memory / 2 ** 20)}Mi`
-  return <Quantity value={exact} unit={field === "cpu" ? "cpu" : "bytes"} />
+  const unit = field === "cpu" ? "cpu" : "bytes"
+  const of = usage.allocatable?.[field]
+  if (of) return <UsedOfCell used={usage[field]} total={of} exact={exact} unit={unit} sortsBy="used" />
+  return <Quantity value={exact} unit={unit} />
 }

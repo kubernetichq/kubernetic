@@ -1461,13 +1461,17 @@ function metrics(cluster: string): { pods: K8sObject[]; nodes: K8sObject[] } {
   }
   const nodes = readyNodes.map<K8sObject>((node) => {
     const name = node.metadata.name
-    const p = perNode.get(name) ?? { cpu: 0, memory: 0 }
-    // The system's own share (kubelet, runtime, OS) on top of the pods'.
-    const cpu = Math.min(parseQuantity(node.status.capacity?.cpu) ?? Infinity, 0.08 + p.cpu)
-    const memory = Math.min(parseQuantity(node.status.capacity?.memory) ?? Infinity, 380 * 2 ** 20 + p.memory)
+    const cpu = machineUsage(node, "cpu", perNode.get(name)?.cpu ?? 0)
+    const memory = machineUsage(node, "memory", perNode.get(name)?.memory ?? 0)
     return { apiVersion: `${METRICS_GROUP}/v1beta1`, kind: "NodeMetrics", ...metricsMeta(name, undefined, node.metadata.labels), usage: { cpu: cpuText(cpu), memory: memoryText(memory) } }
   })
   return { pods, nodes }
+}
+
+/** A whole node's usage, from its pods': the system's own share (kubelet, runtime, OS) on top, and no more than it has. */
+function machineUsage(node: K8sObject, field: "cpu" | "memory", pods: number): number {
+  const system = field === "cpu" ? 0.08 : 380 * 2 ** 20
+  return Math.min(parseQuantity(node.status?.capacity?.[field]) ?? Infinity, system + pods)
 }
 
 const metricsOf = (cluster: string, t: ResourceType) => metrics(cluster)[t.kind === "PodMetrics" ? "pods" : "nodes"]
@@ -1655,7 +1659,7 @@ export const fakeServer = {
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
 
-  // Only the queries the UI writes (`lib/promql.ts`): CPU, memory, throttling or network of pods of a namespace, summed or by container.
+  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views): CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
   queryRange: (cluster: string, q: RangeQuery) =>
     respond<PromMatrix>(() => {
       const a = access()
@@ -1689,9 +1693,18 @@ export const fakeServer = {
       const unescape = (v: string | undefined) => v?.replace(/\\\\/g, "\\").replace(/\\"/g, '"')
       const podRe = unescape(/pod=~"((?:[^"\\]|\\.)*)"/.exec(q.query)?.[1])
       const podName = unescape(/pod="((?:[^"\\]|\\.)*)"/.exec(q.query)?.[1])
+      const nodeName = unescape(/node="((?:[^"\\]|\\.)*)"/.exec(q.query)?.[1])
       if (!field) return { resultType: "matrix", result: [] }
-      // Without a namespace or pod matcher, every pod: a fleet-wide or namespace-wide query.
-      const matches = (name: string) => (podName !== undefined ? name === podName : podRe !== undefined ? new RegExp(`^(?:${podRe})$`).test(name) : true)
+      // A node's root cgroup (`id="/"`): the whole machine, its pods and the system's share, while it is Ready.
+      const node = nodeName === undefined ? undefined : all(cluster, "Node").find((n) => n.metadata.name === nodeName)
+      const machine = /id="\/"/.test(q.query) && (field === "cpu" || field === "memory") ? field : undefined
+      if (nodeName !== undefined && (!node || (machine && !node.status?.conditions?.some((c: { type: string; status: string }) => c.type === "Ready" && c.status === "True")))) {
+        return { resultType: "matrix", result: [] }
+      }
+      // Without a namespace, pod or node matcher, every pod: a fleet-wide or namespace-wide query.
+      const matches = (p: K8sObject) =>
+        (nodeName === undefined || p.spec?.nodeName === nodeName) &&
+        (podName !== undefined ? p.metadata.name === podName : podRe !== undefined ? new RegExp(`^(?:${podRe})$`).test(p.metadata.name) : true)
       // The label a `sum by (…)` keeps: a series each.
       const groupBy = /sum by \((container|pod|namespace)\)/.exec(q.query)?.[1]
       // Pods that ran and are gone too, until they went, as Prometheus keeps them.
@@ -1700,7 +1713,7 @@ export const fakeServer = {
           .filter((p) => p.status?.phase === "Running")
           .map((pod) => ({ pod, until: Infinity })),
         ...getDb().gonePods.filter((g) => g.cluster === cluster && (!ns || g.pod.metadata.namespace === ns)),
-      ].filter(({ pod }) => matches(pod.metadata.name))
+      ].filter(({ pod }) => matches(pod))
       const series = new Map<string, [number, string][]>()
       for (let t = q.start; t <= q.end; t += q.step) {
         const sums = new Map<string, number>()
@@ -1728,6 +1741,7 @@ export const fakeServer = {
             sums.set(k, (sums.get(k) ?? 0) + v)
           }
         }
+        if (node && machine && Date.parse(node.metadata.creationTimestamp ?? "") / 1000 <= t) sums.set("", machineUsage(node, machine, sums.get("") ?? 0))
         for (const [k, v] of sums) series.set(k, [...(series.get(k) ?? []), [t, String(v)]])
       }
       return { resultType: "matrix", result: [...series].map(([k, values]) => ({ metric: (groupBy ? { [groupBy]: k } : {}) as Record<string, string>, values })) }

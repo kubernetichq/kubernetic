@@ -541,8 +541,8 @@ spec:
     - { header: Pool, path: 'metadata.labels["idp.kubernetic.io/pool"]' }
     - { header: Instance, path: 'metadata.labels["node.kubernetes.io/instance-type"]', format: mono }
     - { header: Zone, path: 'metadata.labels["topology.kubernetes.io/zone"]' }
-    - { header: CPU, path: status.capacity.cpu, align: right }
-    - { header: Memory, path: status.capacity.memory, align: right }
+    - { header: CPU, path: $usage.cpu }
+    - { header: Memory, path: $usage.memory }
     - { header: Version, path: status.nodeInfo.kubeletVersion, format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
@@ -552,6 +552,60 @@ spec:
     - { header: Container runtime, path: status.nodeInfo.containerRuntimeVersion, format: mono }
     - { header: Allocatable CPU, path: status.allocatable.cpu }
     - { header: Allocatable memory, path: status.allocatable.memory }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      # cAdvisor's, through the kubelet: the root cgroup (`id="/"`) is the
+      # whole machine, as `kubectl top node` reports it; containers carry the
+      # `node` label the Prometheus Operator gives the kubelet's targets.
+      widgets:
+        - id: cpu
+          type: timeseries
+          title: CPU
+          description: Cores used by the whole node, system daemons included
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: cpu
+          series:
+            - query: 'sum(rate(container_cpu_usage_seconds_total{node="{{object.metadata.name}}",id="/"}[{{range.rate}}]))'
+              legend: "used"
+          references:
+            - { label: allocatable, path: "object.status.allocatable.cpu" }
+            - { label: capacity, path: "object.status.capacity.cpu" }
+        - id: memory
+          type: timeseries
+          title: Memory
+          description: Working set of the whole node, system daemons included
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          series:
+            - query: 'sum(container_memory_working_set_bytes{node="{{object.metadata.name}}",id="/"})'
+              legend: "used"
+          references:
+            - { label: allocatable, path: "object.status.allocatable.memory" }
+            - { label: capacity, path: "object.status.capacity.memory" }
+        - id: cpu-by-namespace
+          type: timeseries
+          title: CPU by namespace
+          description: Cores its pods use, per namespace
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: cpu
+          series:
+            - query: 'sum by (namespace) (rate(container_cpu_usage_seconds_total{node="{{object.metadata.name}}",container!="",container!="POD"}[{{range.rate}}]))'
+              legend: "{{metric.namespace}}"
+        - id: memory-by-namespace
+          type: timeseries
+          title: Memory by namespace
+          description: Working set of its pods, per namespace
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          series:
+            - query: 'sum by (namespace) (container_memory_working_set_bytes{node="{{object.metadata.name}}",container!="",container!="POD"})'
+              legend: "{{metric.namespace}}"
   actions:
     - name: cordon
       label: Cordon

@@ -560,17 +560,6 @@ spec:
       actions: [cordon, uncordon]
       filterBy: [ready, not-ready, cordoned, by-cluster, by-type]
       query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: nodes }
-      columns:
-        - { header: Name, path: metadata.name, format: link, link: $detail }
-        - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Status, path: $status, format: status }
-        - { header: Cordoned, template: "{{spec.unschedulable ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
-        - { header: Pool, path: 'metadata.labels["idp.kubernetic.io/pool"]' }
-        - { header: Instance, path: 'metadata.labels["node.kubernetes.io/instance-type"]', format: mono }
-        - { header: CPU, path: status.capacity.cpu, format: cpu, align: right }
-        - { header: Memory, path: status.capacity.memory, format: bytes, align: right }
-        - { header: Kubelet, path: status.nodeInfo.kubeletVersion, format: mono }
-        - { header: Age, path: metadata.creationTimestamp, format: age }
     - id: pods
       type: table
       title: Pods on the selected node

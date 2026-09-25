@@ -1,7 +1,7 @@
 import { useMemo } from "react"
 import { useResourceList, useResourceLists } from "@/api/hooks"
 import type { ClusterObject, K8sObject, ListQuery, ListResult } from "@/api/types"
-import { indexMetrics, METRICS_GROUP, METRICS_VERSION } from "@/lib/usage"
+import { indexMetrics, isNodes, METRICS_GROUP, METRICS_VERSION } from "@/lib/usage"
 
 export interface PodMetrics {
   loading: boolean
@@ -13,19 +13,27 @@ export interface PodMetrics {
   note?: string
 }
 
-const noteOf = (status: number | undefined) =>
-  status === 404 ? "No metrics-server on this cluster" : status === 403 ? "You may not read metrics-server's pod metrics here" : "metrics-server didn't answer"
+type Of = "pods" | "nodes"
 
-/** The PodMetrics lists of `scopes`, each a cluster (or glob) and a namespace, as the user. */
-export const metricsQuery = (cluster: string, namespace?: string): ListQuery => ({ cluster, namespace, group: METRICS_GROUP, version: METRICS_VERSION, resource: "pods" })
+const noteOf = (status: number | undefined, of: Of = "pods") =>
+  status === 404 ? "No metrics-server on this cluster" : status === 403 ? `You may not read metrics-server's ${of === "nodes" ? "node" : "pod"} metrics here` : "metrics-server didn't answer"
 
-function combine(results: { isPending: boolean; error: unknown; data?: ListResult }[]): PodMetrics {
+/** The PodMetrics (or NodeMetrics) list of a cluster (or glob) and a namespace, as the user. */
+export const metricsQuery = (cluster: string, namespace?: string, of: Of = "pods"): ListQuery => ({
+  cluster,
+  namespace: of === "nodes" ? undefined : namespace,
+  group: METRICS_GROUP,
+  version: METRICS_VERSION,
+  resource: of,
+})
+
+function combine(results: { isPending: boolean; error: unknown; data?: ListResult }[], of?: Of): PodMetrics {
   const items: ClusterObject[] = []
   const unavailable = new Map<string, string>()
   let note: string | undefined
   for (const r of results) {
-    if (r.error) note = noteOf((r.error as { status?: number }).status)
-    for (const e of r.data?.errors ?? []) unavailable.set(e.cluster, noteOf(e.status))
+    if (r.error) note = noteOf((r.error as { status?: number }).status, of)
+    for (const e of r.data?.errors ?? []) unavailable.set(e.cluster, noteOf(e.status, of))
     items.push(...(r.data?.items ?? []))
   }
   return { loading: results.some((r) => r.isPending), index: indexMetrics(items), unavailable, note }
@@ -33,13 +41,15 @@ function combine(results: { isPending: boolean; error: unknown; data?: ListResul
 
 /**
  * metrics-server's usage for the pods of a list, as `kubectl top` reads it:
- * one PodMetrics list for its cluster (or fan-out) and namespace. The
- * Metrics API can't be watched: the list is polled while on screen.
+ * one PodMetrics list for its cluster (or fan-out) and namespace; for a
+ * list of Nodes, their NodeMetrics. The Metrics API can't be watched: the
+ * list is polled while on screen.
  */
 export function usePodMetrics(query: ListQuery | null): PodMetrics {
   const on = !!query
-  const { isPending, error, data } = useResourceList(query ? metricsQuery(query.cluster, query.namespace) : null)
-  return useMemo(() => combine(on ? [{ isPending, error, data }] : []), [on, isPending, error, data])
+  const of: Of = query && isNodes(query) ? "nodes" : "pods"
+  const { isPending, error, data } = useResourceList(query ? metricsQuery(query.cluster, query.namespace, of) : null)
+  return useMemo(() => combine(on ? [{ isPending, error, data }] : [], of), [on, of, isPending, error, data])
 }
 
 /** The same, for pods in any of several clusters and namespaces (an object's pods, which a Flux release may spread). */
