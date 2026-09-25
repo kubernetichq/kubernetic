@@ -543,6 +543,8 @@ spec:
       showTotal: true
       query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: nodes }
       where: [{ path: $status, op: eq, value: Ready }]
+      trend:
+        query: 'sum(kube_node_status_condition{condition="Ready",status="true"})'
     - id: not-ready
       type: stat
       selectable: true
