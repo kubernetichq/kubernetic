@@ -24,6 +24,8 @@ const meta = {
   title: "Organisms/ResourceFormRunner",
   component: FormByName,
   args: { name: "web-service" },
+  // Forms default their cluster to the top bar's.
+  parameters: { scope: { cluster: "staging-eu-west-1" } },
   argTypes: { name: { control: "select", options: ["web-service", "team-namespace", "persistent-volume", "argocd-application", "payments-preview", "page"] } },
 } satisfies Meta<typeof FormByName>
 export default meta

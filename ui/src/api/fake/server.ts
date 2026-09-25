@@ -1520,6 +1520,11 @@ const STATE_METRICS: { metric: string; group: string; kind: string; inState: (o:
   { metric: "kube_cronjob_spec_suspend", group: "batch", kind: "CronJob", inState: (o) => !o.spec?.suspend },
   { metric: "kube_node_spec_unschedulable", group: "", kind: "Node", inState: (o) => o.spec?.unschedulable === true },
   { metric: "kube_persistentvolumeclaim_status_phase", group: "", kind: "PersistentVolumeClaim", inState: (o, query) => (labelMatcher(query, "phase") ?? (() => true))(o.status?.phase ?? "") },
+  { metric: "kube_namespace_status_phase", group: "", kind: "Namespace", inState: (o, query) => (labelMatcher(query, "phase") ?? (() => true))(o.status?.phase ?? "") },
+  { metric: "kube_service_info", group: "", kind: "Service", inState: () => true },
+  { metric: "kube_ingress_info", group: "networking.k8s.io", kind: "Ingress", inState: () => true },
+  { metric: "kube_configmap_info", group: "", kind: "ConfigMap", inState: () => true },
+  { metric: "kube_secret_type", group: "", kind: "Secret", inState: (o, query) => (labelMatcher(query, "type") ?? (() => true))(o.type ?? "Opaque") },
   { metric: "kube_persistentvolume_status_phase", group: "", kind: "PersistentVolume", inState: (o, query) => (labelMatcher(query, "phase") ?? (() => true))(o.status?.phase ?? "") },
   {
     metric: "argocd_app_info",

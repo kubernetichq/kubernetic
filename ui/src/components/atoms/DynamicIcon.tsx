@@ -37,7 +37,7 @@ const KIND_ICONS: Record<string, string> = {
   Event: "activity", Job: "play", CronJob: "clock", Application: "git-branch", AppProject: "folder",
   Certificate: "shield-check", ClusterIssuer: "shield", Cluster: "globe", Page: "layout-dashboard",
   ResourceView: "layers", ResourceForm: "sparkles", AccessPolicy: "shield", CustomResourceDefinition: "puzzle",
-  EndpointSlice: "network", Kustomization: "workflow", GitRepository: "git-branch", OCIRepository: "container",
+  EndpointSlice: "network", NetworkPolicy: "shield", Kustomization: "workflow", GitRepository: "git-branch", OCIRepository: "container",
   HelmRepository: "package", HelmChart: "package", HelmRelease: "package", Provider: "send", Alert: "bell", Receiver: "webhook",
   Backup: "archive", ScheduledBackup: "clock", Database: "database", Pooler: "waypoints",
   CertificateRequest: "file-key", Issuer: "shield", Profile: "user",

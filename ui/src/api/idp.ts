@@ -53,7 +53,7 @@ export interface Column {
    */
   description?: string
   /**
-   * Path into the object: `spec.replicas`, `status.conditions[type=Ready].status`, `$status`, `$cluster`; `[*]` reads a list (`spec.containers[*].image`), summed by the `bytes` and `cpu` formats.
+   * Path into the object: `spec.replicas`, `status.conditions[type=Ready].status`, `$status`, `$cluster`, `data.$keys` (a map's keys, not its values); `[*]` reads a list (`spec.containers[*].image`), summed by the `bytes` and `cpu` formats.
    * In a table, `$usage.cpu` and `$usage.memory` are what the row's running pods use now, from metrics-server (`kubectl top`): a Pod's own, a Service's or a workload's by their pod selector, else those `pods` picks; a Node's own (NodeMetrics). A Pod's shows as a share of its containers' requests, a workload's of its running pods' (by its template), a Node's of its allocatable.
    */
   path?: string
@@ -464,8 +464,17 @@ export interface FieldSpec {
    */
   type: "text" | "number" | "select" | "boolean" | "textarea" | "keyvalue" | "cluster" | "namespace" | "icon" | "list"
   required?: boolean
+  /**
+   * Templated with `user`. Ignored for `cluster` and `namespace` fields: they
+   * start at the top bar's scope, so no form sends anything to a place it names.
+   */
   default?: unknown
   placeholder?: string
+  /**
+   * Focused when the form opens, so typing starts there: the first thing to
+   * type, usually the name. One per form, on a `text`, `number` or `textarea`.
+   */
+  autofocus?: boolean
   help?: string
   pattern?: string
   patternMessage?: string

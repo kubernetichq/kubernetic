@@ -144,11 +144,14 @@ spec:
       items:
         - page: home
         - page: self-service
+        - page: namespaces
     - title: Operations
       items:
         - page: workloads
         - page: events
         - page: monitoring
+        - page: configuration
+        - page: networking
     - title: Delivery
       items:
         - page: argocd

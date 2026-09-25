@@ -387,6 +387,153 @@ spec:
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
+  name: namespaces
+spec:
+  target: { group: "", resource: namespaces }
+  icon: folder
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Status, description: "Active, or Terminating while what it holds is deleted: nothing new can be created in it then.", path: $status, format: status }
+    - { header: Team, description: "Who owns it, from its team label.", path: metadata.labels.team }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Team, path: metadata.labels.team }
+    - { header: Labels, path: metadata.labels, format: labels }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: resourcequotas
+spec:
+  target: { group: "", resource: resourcequotas }
+  icon: gauge
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: CPU requested, description: "What the namespace's pods request of the CPU the quota allows. A pod that would pass it isn't created.", template: '{{status.used["requests.cpu"] ?? "-"}} / {{status.hard["requests.cpu"] ?? "-"}}' }
+    - { header: Memory requested, description: "What the namespace's pods request of the memory the quota allows.", template: '{{status.used["requests.memory"] ?? "-"}} / {{status.hard["requests.memory"] ?? "-"}}' }
+    - { header: Pods, description: "Pods in the namespace, of how many the quota allows.", template: '{{status.used.pods ?? "-"}} / {{status.hard.pods ?? "-"}}' }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Hard, path: status.hard, format: labels }
+    - { header: Used, path: status.used, format: labels }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: ingresses
+spec:
+  target: { group: networking.k8s.io, resource: ingresses }
+  icon: waypoints
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Class, description: "The ingress controller that serves it.", path: spec.ingressClassName }
+    - { header: Hosts, description: "The hostnames it routes.", path: "spec.rules[*].host" }
+    - { header: Address, description: "Where its controller's load balancer answers: what the hosts' DNS records point to.", template: "{{status.loadBalancer.ingress[0].ip ?? status.loadBalancer.ingress[0].hostname ?? ''}}", format: mono }
+    - { header: TLS, description: "The Secrets holding its certificates.", path: "spec.tls[*].secretName" }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Class, path: spec.ingressClassName }
+    - { header: Hosts, path: "spec.rules[*].host" }
+    - { header: Backends, path: "spec.rules[*].http.paths[*].backend.service.name" }
+    - { header: Address, template: "{{status.loadBalancer.ingress[0].ip ?? status.loadBalancer.ingress[0].hostname ?? ''}}", format: mono }
+    - { header: TLS secrets, path: "spec.tls[*].secretName" }
+    - { header: Issuer, description: "The cert-manager ClusterIssuer issuing its certificates.", path: 'metadata.annotations["cert-manager.io/cluster-issuer"]' }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: endpointslices
+spec:
+  target: { group: discovery.k8s.io, resource: endpointslices }
+  icon: network
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - header: Service
+      description: The Service whose pods it lists.
+      path: 'metadata.labels["kubernetes.io/service-name"]'
+      format: link
+      link: '/r/{{$cluster}}/core/v1/services/{{metadata.namespace}}/{{metadata.labels["kubernetes.io/service-name"]}}'
+    - { header: Addresses, description: "Where traffic to the Service goes. None: it has nowhere to send it.", path: "endpoints[*].addresses[0]", format: mono }
+    - { header: Pods, description: "The pod behind each address.", path: "endpoints[*].targetRef.name" }
+    - { header: Ports, path: "ports[*].port" }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: networkpolicies
+spec:
+  target: { group: networking.k8s.io, resource: networkpolicies }
+  icon: shield
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Pods, description: "The pods it applies to, by label. Empty: every pod in its namespace.", path: spec.podSelector.matchLabels, format: labels }
+    - { header: Directions, description: "Ingress, Egress or both. Once any policy names a direction for a pod, only what some policy allows gets through that way.", path: "spec.policyTypes[*]" }
+    - { header: From namespaces, description: "Namespaces it lets traffic in from, besides the pods it allows by label.", path: 'spec.ingress[*].from[*].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]' }
+    - { header: Ports, description: "The ports it lets traffic in on. None: every port.", path: "spec.ingress[*].ports[*].port" }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Pods, path: spec.podSelector.matchLabels, format: labels }
+    - { header: Directions, path: "spec.policyTypes[*]" }
+    - { header: From namespaces, path: 'spec.ingress[*].from[*].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]' }
+    - { header: Ingress ports, path: "spec.ingress[*].ports[*].port" }
+    - { header: Egress ports, path: "spec.egress[*].ports[*].port" }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: configmaps
+spec:
+  target: { group: "", resource: configmaps }
+  icon: file-code
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Keys, description: "What it holds: pods read each key as an environment variable or a file.", path: data.$keys }
+    - { header: Owner, description: "The object that manages it, which puts back an edit made by hand.", path: "metadata.ownerReferences[*].kind" }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Keys, path: data.$keys }
+    - { header: Binary keys, path: binaryData.$keys }
+    - { header: Immutable, description: "Its data can't change: a new value takes a new ConfigMap.", path: immutable }
+    - { header: Owner, path: "metadata.ownerReferences[*].kind" }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: secrets
+spec:
+  target: { group: "", resource: secrets }
+  icon: key
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Type, description: "What it is for: Opaque holds anything; kubernetes.io/tls a certificate and its key; dockerconfigjson registry credentials.", path: type }
+    - { header: Keys, description: "The names of what it holds. The values are shown nowhere in a list.", path: data.$keys }
+    - { header: Owner, description: "The object that manages it: an ExternalSecret syncing it from a store, an operator's cluster. It puts back an edit made by hand.", path: "metadata.ownerReferences[*].kind" }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Type, path: type }
+    - { header: Keys, path: data.$keys }
+    - { header: Immutable, description: "Its data can't change: a new value takes a new Secret.", path: immutable }
+    - { header: Owner, path: "metadata.ownerReferences[*].kind" }
+    - { header: Certificate, description: "The cert-manager Certificate issuing into it.", path: 'metadata.annotations["cert-manager.io/certificate-name"]' }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
   name: persistentvolumeclaims
 spec:
   target: { group: "", resource: persistentvolumeclaims }

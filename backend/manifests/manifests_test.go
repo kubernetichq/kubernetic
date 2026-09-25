@@ -1,6 +1,7 @@
 package manifests
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -10,8 +11,11 @@ import (
 
 func TestLoad(t *testing.T) {
 	b, err := Load("hub")
+	if errors.Is(err, ErrNoSeed) {
+		t.Skip("no seed in this build (make seed)")
+	}
 	if err != nil {
-		t.Skipf("no seed in this build (make seed): %v", err)
+		t.Fatal(err)
 	}
 	if len(b.CRDs) != 7 {
 		t.Errorf("want 7 CRDs, got %d", len(b.CRDs))
@@ -39,10 +43,48 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+// A cluster or namespace field starts at the top bar's scope, never at a
+// default: one naming a cluster would send whoever doesn't change it there.
+// At most one field is focused when a form opens, and it takes typing.
+func TestFormFields(t *testing.T) {
+	b, err := Load("hub")
+	if errors.Is(err, ErrNoSeed) {
+		t.Skip("no seed in this build (make seed)")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range b.BuiltIns {
+		if o.Kind() != "ResourceForm" {
+			continue
+		}
+		fields, _ := o.Lookup("spec", "fields").([]any)
+		focused := 0
+		for _, f := range fields {
+			f, _ := f.(map[string]any)
+			if _, ok := f["default"]; ok && (f["type"] == "cluster" || f["type"] == "namespace") {
+				t.Errorf("ResourceForm %s: field %v is a %v with a default; it starts at the top bar's instead", o.Name(), f["name"], f["type"])
+			}
+			if f["autofocus"] == true {
+				focused++
+				if f["type"] != "text" && f["type"] != "number" && f["type"] != "textarea" {
+					t.Errorf("ResourceForm %s: field %v is a %v with autofocus; only text, number and textarea fields take it", o.Name(), f["name"], f["type"])
+				}
+			}
+		}
+		if focused > 1 {
+			t.Errorf("ResourceForm %s: %d fields have autofocus; at most one does", o.Name(), focused)
+		}
+	}
+}
+
 func TestLoadRenamesTheHub(t *testing.T) {
 	b, err := Load("my-hub")
+	if errors.Is(err, ErrNoSeed) {
+		t.Skip("no seed in this build (make seed)")
+	}
 	if err != nil {
-		t.Skipf("no seed in this build (make seed): %v", err)
+		t.Fatal(err)
 	}
 	for _, o := range slices.Concat(b.BuiltIns, b.Seed) {
 		if s := strings.Join(flatten(o), " "); strings.Contains(s, SeedHub) {

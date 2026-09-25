@@ -18,7 +18,7 @@ const meta = {
   component: PageByName,
   parameters: { layout: "fullscreen" },
   decorators: [(S) => <div className="bg-muted/30 p-6"><S /></div>],
-  argTypes: { name: { control: "select", options: ["home", "workloads", "events", "argocd", "payments", "nodes", "storage", "certificates", "self-service", "studio", "access"] } },
+  argTypes: { name: { control: "select", options: ["home", "workloads", "events", "argocd", "payments", "nodes", "storage", "namespaces", "configuration", "networking", "certificates", "self-service", "studio", "access"] } },
 } satisfies Meta<typeof PageByName>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -29,6 +29,9 @@ export const ArgoCD: Story = { args: { name: "argocd" } }
 export const Payments: Story = { args: { name: "payments" } }
 export const Nodes: Story = { args: { name: "nodes" } }
 export const Storage: Story = { args: { name: "storage" } }
+export const Namespaces: Story = { args: { name: "namespaces" } }
+export const Configuration: Story = { args: { name: "configuration" } }
+export const Networking: Story = { args: { name: "networking" } }
 export const Certificates: Story = { args: { name: "certificates" } }
 export const Events: Story = { args: { name: "events" } }
 export const SelfService: Story = { args: { name: "self-service" } }

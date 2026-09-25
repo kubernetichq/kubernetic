@@ -22,8 +22,10 @@ function tokenize(path: string): Token[] {
 
 /**
  * Reads a value by path. Supports `a.b`, `a[0]`, `a["dotted.key"]`,
- * `conditions[type=Ready].status`, and the virtual `$status` (kubectl-style
- * status word). `$cluster` is a real property on API results.
+ * `conditions[type=Ready].status`, the virtual `$status` (kubectl-style
+ * status word) and `$keys`, a map's keys without its values (`data.$keys`:
+ * what a Secret holds, never the secrets). `$cluster` is a real property on
+ * API results.
  */
 export function getPath(obj: unknown, path: string | undefined): unknown {
   if (!path) return obj
@@ -34,6 +36,10 @@ export function getPath(obj: unknown, path: string | undefined): unknown {
     if (cur == null) return undefined
     if (t.kind === "key" && t.key === "$status") {
       cur = displayStatus(cur as K8sObject)
+      continue
+    }
+    if (t.kind === "key" && t.key === "$keys") {
+      cur = typeof cur === "object" && !Array.isArray(cur) ? Object.keys(cur as object) : undefined
       continue
     }
     if (t.kind === "key") cur = (cur as Record<string, unknown>)[t.key]

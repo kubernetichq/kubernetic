@@ -14,6 +14,7 @@ const EMPTY = "__empty__"
 
 export function SelectField({
   id,
+  describedBy,
   label,
   value,
   options,
@@ -23,6 +24,8 @@ export function SelectField({
   className,
 }: {
   id?: string
+  /** The id of the text describing it: its help, or its error. */
+  describedBy?: string
   label?: string
   value: string | undefined
   options: SelectOption[]
@@ -39,7 +42,7 @@ export function SelectField({
         </Label>
       )}
       <Select value={value === undefined ? undefined : value || EMPTY} onValueChange={(v) => onChange(v === EMPTY ? "" : v)} disabled={disabled}>
-        <SelectTrigger id={id} className="w-full min-w-0 text-[13px]">
+        <SelectTrigger id={id} aria-describedby={describedBy} className="w-full min-w-0 text-[13px]">
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>

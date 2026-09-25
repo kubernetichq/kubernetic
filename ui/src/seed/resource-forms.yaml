@@ -18,11 +18,12 @@ spec:
   target: { group: apps, resource: deployments }
   cluster: "{{values.cluster}}"
   fields:
-    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1, section: Placement }
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
     - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, section: Placement }
     - name: name
       label: Name
       type: text
+      autofocus: true
       required: true
       placeholder: checkout-api
       pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$"
@@ -83,8 +84,8 @@ spec:
   target: { group: "", resource: namespaces }
   cluster: "{{values.cluster}}"
   fields:
-    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1 }
-    - { name: name, label: Namespace, type: text, required: true, pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes." }
+    - { name: cluster, label: Cluster, type: cluster, required: true }
+    - { name: name, label: Namespace, type: text, required: true, pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true }
     - { name: team, label: Owning team, type: select, required: true, options: [team-payments, team-storefront, team-search, platform] }
     - { name: cpu, label: CPU quota (cores), type: number, default: 8, min: 1, max: 64 }
     - { name: memory, label: Memory quota (GiB), type: number, default: 16, min: 1, max: 256 }
@@ -116,9 +117,9 @@ spec:
   target: { group: "", resource: persistentvolumeclaims }
   cluster: "{{values.cluster}}"
   fields:
-    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1 }
+    - { name: cluster, label: Cluster, type: cluster, required: true }
     - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
-    - { name: name, label: Name, type: text, required: true, pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$" }
+    - { name: name, label: Name, type: text, required: true, pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$", autofocus: true }
     - { name: size, label: Size, type: select, options: [10Gi, 50Gi, 100Gi, 250Gi], default: 10Gi }
     - { name: accessMode, label: Access mode, type: select, options: [ReadWriteOnce, ReadWriteMany, ReadOnlyMany], default: ReadWriteOnce }
   resources:
@@ -144,7 +145,7 @@ spec:
   target: { group: argoproj.io, resource: applications }
   cluster: mgmt-eu-west
   fields:
-    - { name: name, label: Application name, type: text, required: true, pattern: "^[a-z]([-a-z0-9]{0,50}[a-z0-9])?$" }
+    - { name: name, label: Application name, type: text, required: true, pattern: "^[a-z]([-a-z0-9]{0,50}[a-z0-9])?$", autofocus: true }
     - { name: project, label: Project, type: select, options: [storefront, payments, search, platform], required: true }
     - { name: repoURL, label: Repository, type: text, default: "https://github.com/acme/deploy.git", required: true }
     - { name: path, label: Path, type: text, required: true, placeholder: apps/payments/overlays/staging }
@@ -178,7 +179,7 @@ spec:
   category: Delivery
   cluster: mgmt-eu-west
   fields:
-    - { name: pr, label: Pull request number, type: number, required: true, min: 1, max: 99999 }
+    - { name: pr, label: Pull request number, type: number, required: true, min: 1, max: 99999, autofocus: true }
     - { name: cluster, label: Cluster, type: select, options: [staging-eu-west-1, dev-kind], default: staging-eu-west-1 }
     - { name: ttl, label: Tear down after, type: select, options: [24h, 72h, 7d], default: 72h }
   resources:
@@ -207,7 +208,7 @@ spec:
   target: { group: idp.kubernetic.io, resource: pages }
   cluster: mgmt-eu-west
   fields:
-    - { name: name, label: Name, type: text, required: true, pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$", help: Used in the URL, e.g. /p/checkout }
+    - { name: name, label: Name, type: text, required: true, pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$", help: "Used in the URL, e.g. /p/checkout", autofocus: true }
     - { name: title, label: Title, type: text, required: true }
     - { name: icon, label: Icon, type: select, options: [layout-dashboard, boxes, credit-card, shopping-cart, search, server, git-branch, activity, sparkles], default: layout-dashboard }
   resources:
@@ -242,6 +243,7 @@ spec:
     - name: name
       label: Name
       type: text
+      autofocus: true
       required: true
       placeholder: on-call
       pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$"
@@ -316,11 +318,12 @@ spec:
   target: { group: postgresql.cnpg.io, resource: clusters }
   cluster: "{{values.cluster}}"
   fields:
-    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1, section: Placement }
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
     - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, section: Placement }
     - name: name
       label: Name
       type: text
+      autofocus: true
       required: true
       placeholder: orders-db
       pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$"
@@ -393,9 +396,9 @@ spec:
   target: { group: postgresql.cnpg.io, resource: databases }
   cluster: "{{values.cluster}}"
   fields:
-    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1 }
+    - { name: cluster, label: Cluster, type: cluster, required: true }
     - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
-    - { name: pgCluster, label: Postgres cluster, type: text, required: true, placeholder: payments-db, path: spec.cluster.name }
+    - { name: pgCluster, label: Postgres cluster, type: text, required: true, placeholder: payments-db, path: spec.cluster.name, autofocus: true }
     - { name: database, label: Database name, type: text, required: true, pattern: "^[a-z_][a-z0-9_]{0,62}$", path: spec.name }
     - { name: owner, label: Owner role, type: text, required: true, help: "The cluster's app owner, or one of its managed roles (Roles tab).", path: spec.owner }
     - { name: reclaim, label: When this object is deleted, type: select, options: [retain, delete], default: retain, help: "retain keeps the data in Postgres; delete drops the database.", path: spec.databaseReclaimPolicy }
@@ -425,9 +428,9 @@ spec:
   target: { group: postgresql.cnpg.io, resource: backups }
   cluster: "{{values.cluster}}"
   fields:
-    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1 }
+    - { name: cluster, label: Cluster, type: cluster, required: true }
     - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
-    - { name: pgCluster, label: Postgres cluster, type: text, required: true, placeholder: payments-db, path: spec.cluster.name }
+    - { name: pgCluster, label: Postgres cluster, type: text, required: true, placeholder: payments-db, path: spec.cluster.name, autofocus: true }
     - { name: name, label: Backup name, type: text, required: true, placeholder: payments-db-before-migration, pattern: "^[a-z]([-a-z0-9]{0,60}[a-z0-9])?$" }
     - { name: target, label: Take it from, type: select, options: [prefer-standby, primary], default: prefer-standby, help: A standby keeps the load off the primary. }
   resources:
@@ -454,9 +457,9 @@ spec:
   target: { group: postgresql.cnpg.io, resource: scheduledbackups }
   cluster: "{{values.cluster}}"
   fields:
-    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1 }
+    - { name: cluster, label: Cluster, type: cluster, required: true }
     - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
-    - { name: pgCluster, label: Postgres cluster, type: text, required: true, placeholder: payments-db, path: spec.cluster.name }
+    - { name: pgCluster, label: Postgres cluster, type: text, required: true, placeholder: payments-db, path: spec.cluster.name, autofocus: true }
     - { name: name, label: Name, type: text, required: true, placeholder: payments-db-hourly, pattern: "^[a-z]([-a-z0-9]{0,50}[a-z0-9])?$" }
     - name: schedule
       label: When
@@ -491,9 +494,9 @@ spec:
   target: { group: postgresql.cnpg.io, resource: poolers }
   cluster: "{{values.cluster}}"
   fields:
-    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1 }
+    - { name: cluster, label: Cluster, type: cluster, required: true }
     - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
-    - { name: pgCluster, label: Postgres cluster, type: text, required: true, placeholder: payments-db, path: spec.cluster.name }
+    - { name: pgCluster, label: Postgres cluster, type: text, required: true, placeholder: payments-db, path: spec.cluster.name, autofocus: true }
     - { name: type, label: Connects to, type: select, options: [rw, ro], default: rw, help: "rw: the primary. ro: the replicas.", path: spec.type }
     - { name: instances, label: PgBouncer instances, type: number, default: 2, min: 1, max: 10 }
     - { name: poolMode, label: Pool mode, type: select, options: [transaction, session], default: transaction, help: Session mode is needed for prepared statements and advisory locks. }
@@ -528,9 +531,9 @@ spec:
   target: { group: external-secrets.io, resource: externalsecrets }
   cluster: "{{values.cluster}}"
   fields:
-    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1 }
+    - { name: cluster, label: Cluster, type: cluster, required: true }
     - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
-    - { name: name, label: Secret name, type: text, required: true, placeholder: payments-api-sendgrid, pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", help: "The ExternalSecret and the Secret it creates share this name." }
+    - { name: name, label: Secret name, type: text, required: true, placeholder: payments-api-sendgrid, pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", help: "The ExternalSecret and the Secret it creates share this name.", autofocus: true }
     - name: storeKind
       label: Read from
       type: select
@@ -583,7 +586,7 @@ spec:
   cluster: mgmt-eu-west
   fields:
     - { name: namespace, label: Team, type: select, required: true, options: [infra-storefront, infra-payments, infra-search, infra-platform], default: infra-payments, help: Your team's infrastructure namespace on the hub. }
-    - { name: name, label: Name, type: text, required: true, placeholder: payments-invoices, pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", help: "Start it with your team's name: the bucket is acme-<name>, and bucket names are global." }
+    - { name: name, label: Name, type: text, required: true, placeholder: payments-invoices, pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", help: "Start it with your team's name: the bucket is acme-<name>, and bucket names are global.", autofocus: true }
     - name: cloud
       label: Cloud
       type: select
@@ -623,9 +626,9 @@ spec:
   target: { group: monitoring.coreos.com, resource: prometheusrules }
   cluster: "{{values.cluster}}"
   fields:
-    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1 }
+    - { name: cluster, label: Cluster, type: cluster, required: true }
     - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
-    - { name: name, label: Rule group, type: text, required: true, placeholder: payments-queue, pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", help: "The PrometheusRule and its group share this name." }
+    - { name: name, label: Rule group, type: text, required: true, placeholder: payments-queue, pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", help: "The PrometheusRule and its group share this name.", autofocus: true }
     - { name: alert, label: Alert name, type: text, required: true, placeholder: PaymentsQueueStuck, pattern: "^[A-Z][A-Za-z0-9]*$", patternMessage: "UpperCamelCase, letters and digits only", path: "spec.groups[0].rules[0].alert" }
     - { name: expr, label: Expression, type: textarea, required: true, placeholder: 'sum(payments_queue_depth{namespace="payments"}) > 1000', help: "PromQL. The alert is active while it returns any series.", path: "spec.groups[0].rules[0].expr" }
     - name: for
@@ -677,9 +680,9 @@ spec:
   target: { group: monitoring.coreos.com, resource: servicemonitors }
   cluster: "{{values.cluster}}"
   fields:
-    - { name: cluster, label: Cluster, type: cluster, required: true, default: staging-eu-west-1 }
+    - { name: cluster, label: Cluster, type: cluster, required: true }
     - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
-    - { name: name, label: Name, type: text, required: true, placeholder: payments-worker, pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" }
+    - { name: name, label: Name, type: text, required: true, placeholder: payments-worker, pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", autofocus: true }
     - { name: app, label: Services labeled app, type: text, required: true, placeholder: payments-worker, path: "spec.selector.matchLabels.app" }
     - { name: port, label: Port name, type: text, required: true, default: http, help: "The name of the Service's port, not its number.", path: "spec.endpoints[0].port" }
     - { name: path, label: Path, type: text, required: true, default: /metrics, path: "spec.endpoints[0].path" }

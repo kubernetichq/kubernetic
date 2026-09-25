@@ -29,6 +29,9 @@ var files embed.FS
 // Load renames it to the configured hub.
 const SeedHub = "mgmt-eu-west"
 
+// ErrNoSeed is Load's error for a binary built without the seed.
+var ErrNoSeed = errors.New("the seed is empty: this binary was built without it (run make seed before go build)")
+
 // Load reads the bundle, naming the hub hub in the seed. AccessPolicies are
 // the seed an install creates; everything else in it is built in.
 func Load(hub string) (app.Bundle, error) {
@@ -42,7 +45,7 @@ func Load(hub string) (app.Bundle, error) {
 		return b, err
 	}
 	if len(seed) == 0 {
-		return b, errors.New("the seed is empty: this binary was built without it (run make seed before go build)")
+		return b, ErrNoSeed
 	}
 	for _, o := range seed {
 		if o.Kind() == "AccessPolicy" {

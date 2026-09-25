@@ -1,6 +1,7 @@
 import type { K8sObject } from "../../types"
 import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION } from "../../idp"
 import { displayStatus, parseApiVersion } from "@/lib/k8s"
+import { parseQuantity } from "@/lib/quantity"
 import {
   makeEndpointSlice,
   makeEvent,
@@ -270,6 +271,12 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
         })
       }
     }
+    // Teams' namespaces deny ingress by default, then let in their own pods and, for
+    // what has a hostname, the ingress controller. Platform namespaces have none.
+    if (ns.team) out.push(...networkPolicies(ctx, ns.name, ns.workloads, nsAge))
+    // Product teams' namespaces that run pods have a quota; payments' is nearly used up on staging.
+    const nsPods = out.filter((o) => o.kind === "Pod" && o.metadata.namespace === ns.name)
+    if (ns.team?.startsWith("team-") && nsPods.length) out.push(resourceQuota(ctx, ns.name, nsPods, nsAge, ns.name === "payments" && c.spec.environment === "staging"))
     // On staging the last run failed, so the fleet has a failed Job to show.
     if (ns.name === "payments") out.push(...cronJobRuns(ctx, ns.name, nsAge, c.spec.environment === "staging"))
   }
@@ -395,6 +402,37 @@ function retainedVolumes(c: ClusterSeed, ctx: BuildCtx): K8sObject[] {
       },
       status: { phase: "Released" },
     },
+  ]
+}
+
+function resourceQuota(ctx: BuildCtx, ns: string, pods: K8sObject[], ageMs: number, tight: boolean): K8sObject {
+  const requests = (resource: "cpu" | "memory") =>
+    pods.flatMap((p) => p.spec?.containers ?? []).reduce((sum: number, c: { resources?: { requests?: Record<string, string> } }) => sum + (parseQuantity(c.resources?.requests?.[resource]) ?? 0), 0)
+  const cpu = requests("cpu")
+  const memory = requests("memory")
+  const headroom = tight ? 1.08 : 2
+  const Gi = 1024 ** 3
+  return {
+    apiVersion: "v1",
+    kind: "ResourceQuota",
+    metadata: meta(ctx, "team-quota", ns, ageMs),
+    spec: { hard: { "requests.cpu": String(Math.ceil(cpu * headroom)), "requests.memory": `${Math.ceil((memory * headroom) / Gi)}Gi`, pods: String(Math.ceil(pods.length * headroom) + 2) } },
+    status: {
+      hard: { "requests.cpu": String(Math.ceil(cpu * headroom)), "requests.memory": `${Math.ceil((memory * headroom) / Gi)}Gi`, pods: String(Math.ceil(pods.length * headroom) + 2) },
+      used: { "requests.cpu": `${Math.round(cpu * 1000)}m`, "requests.memory": `${Math.round(memory / 1024 ** 2)}Mi`, pods: String(pods.length) },
+    },
+  }
+}
+
+function networkPolicies(ctx: BuildCtx, ns: string, workloads: ClusterSeed["namespaces"][number]["workloads"], ageMs: number): K8sObject[] {
+  const policy = (name: string, spec: Record<string, unknown>): K8sObject => ({ apiVersion: "networking.k8s.io/v1", kind: "NetworkPolicy", metadata: meta(ctx, name, ns, ageMs), spec })
+  const fromNs = (name: string) => ({ namespaceSelector: { matchLabels: { "kubernetes.io/metadata.name": name } } })
+  return [
+    policy("default-deny-ingress", { podSelector: {}, policyTypes: ["Ingress"] }),
+    policy("allow-same-namespace", { podSelector: {}, policyTypes: ["Ingress"], ingress: [{ from: [{ podSelector: {} }] }] }),
+    ...workloads
+      .filter((w) => w.host && w.port)
+      .map((w) => policy(`allow-ingress-${w.name}`, { podSelector: { matchLabels: { app: w.name } }, policyTypes: ["Ingress"], ingress: [{ from: [fromNs("ingress-nginx")], ports: [{ protocol: "TCP", port: w.port }] }] })),
   ]
 }
 

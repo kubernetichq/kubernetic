@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { stringify } from "yaml"
 import { useAccess, useApplyResources, useCreateResources, useDiscovery, useResourceList, useWhoami } from "@/api/hooks"
 import { useClusters } from "@/api/idpHooks"
+import { useScopeControls } from "@/app/scope"
 import type { ResourceForm } from "@/api/idp"
 import type { ClusterObject, K8sObject } from "@/api/types"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
@@ -70,16 +71,22 @@ export function ResourceFormRunner({
   const user = useWhoami().data?.user
   const access = useAccess()
   const { clusters, isPending: clustersLoading } = useClusters()
+  const { shown } = useScopeControls()
   const [values, setValues] = useState<Values>(() => {
+    // Where things are created starts at what the top bar looks at, as the screen
+    // shows it ("all" leaves it to pick), never at a default the form names.
+    const placement = { cluster: shown.cluster === "*" ? undefined : shown.cluster, namespace: shown.namespace || undefined }
     return Object.fromEntries(
       form.spec.fields.map((f) => {
         const given = initialValues?.[f.name]
-        if (given === undefined) return [f.name, renderDeep(f.default, { user })]
+        if (given === undefined) return [f.name, f.type === "cluster" || f.type === "namespace" ? placement[f.type] : renderDeep(f.default, { user })]
         return [f.name, f.type === "number" ? Number(given) : f.type === "boolean" ? given === true || given === "true" : given]
       }),
     )
   })
   const locked = useMemo(() => (edit ? placementFields(form) : new Set<string>()), [form, edit])
+  // The first field marked autofocus that can take typing; a locked one (editing) can't.
+  const focused = form.spec.fields.find((f) => f.autofocus && !locked.has(f.name))?.name
   const [submitted, setSubmitted] = useState(false)
   const [created, setCreated] = useState<{ cluster: string; objects: K8sObject[] }>()
   const createMutation = useCreateResources()
@@ -161,6 +168,8 @@ export function ResourceFormRunner({
                     onChange={(v) => set(f.name, v)}
                     error={submitted ? errors[f.name] : undefined}
                     disabled={create.isPending || locked.has(f.name)}
+                    // Not in the Studio's preview, where focus belongs to the editor.
+                    autoFocus={f.name === focused && !preview}
                     options={{
                       clusters: clusters.map((c) => ({ name: c.metadata.name, environment: c.spec.environment, disabled: c.status?.phase === "Unreachable" })),
                       namespaces: namespaces.data?.items.map((n) => n.metadata.name),
@@ -241,7 +250,7 @@ export function ResourceFormRunner({
         {edit ? (create.isPending ? "Saving…" : "Save changes") : create.isPending ? "Creating…" : `Create${targetCluster ? ` in ${targetCluster}` : ""}`}
       </Button>
       {preview && <span className="text-xs text-muted-foreground">Preview — submitting is disabled.</span>}
-      {submitted && invalid && <span className="text-xs text-status-critical">Fix the highlighted fields.</span>}
+      {submitted && invalid && <span className="text-xs text-status-critical">Fix the fields marked above.</span>}
     </div>
   )
 

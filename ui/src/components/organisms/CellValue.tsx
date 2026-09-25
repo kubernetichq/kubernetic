@@ -73,13 +73,18 @@ export function CellValue({ column, obj, type, objectHref }: { column: Column; o
       const q = Array.isArray(value) ? quantityOf(value) : value
       return q === undefined || q === null || q === "" || typeof q === "object" ? <span className="text-muted-foreground">—</span> : <Quantity value={q as string | number} unit={column.format} />
     }
-    case "mono":
-      return empty ? <span className="text-muted-foreground">—</span> : <TruncatedText text={String(value)} className="font-mono text-xs" />
-    default:
-      if (empty || (Array.isArray(value) && !value.length)) return <span className="text-muted-foreground">—</span>
+    case "mono": {
+      const text = Array.isArray(value) ? value.filter((v) => v != null && v !== "").join(", ") : empty ? "" : String(value)
+      return text ? <TruncatedText text={text} className="font-mono text-xs" /> : <span className="text-muted-foreground">—</span>
+    }
+    default: {
+      // A `[*]` path yields a hole for each item without the field: they aren't values.
+      const list = Array.isArray(value) ? value.filter((v) => v !== undefined && v !== null && v !== "") : undefined
+      if (empty || (list && !list.length)) return <span className="text-muted-foreground">—</span>
       // A list of plain values reads as a list: `pg_read_all_data, pg_monitor`.
-      if (Array.isArray(value) && value.every((v) => v === null || typeof v !== "object")) return <TruncatedText text={value.join(", ")} />
+      if (list && list.every((v) => typeof v !== "object")) return <TruncatedText text={list.join(", ")} />
       if (typeof value === "object") return <span className="font-mono text-xs">{JSON.stringify(value)}</span>
       return <TruncatedText text={String(value)} />
+    }
   }
 }

@@ -683,6 +683,221 @@ spec:
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: Page
 metadata:
+  name: namespaces
+spec:
+  title: Namespaces
+  description: The namespaces of the top bar's cluster, the teams that own them, and the quotas that cap what they may request.
+  icon: folder
+  widgets:
+    - id: namespaces-count
+      type: stat
+      title: Namespaces
+      colSpan: 3
+      icon: folder
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
+      trend:
+        query: 'sum(kube_namespace_status_phase{phase="Active"})'
+    - id: terminating
+      type: stat
+      selectable: true
+      title: Terminating
+      description: Namespaces being deleted. One stuck here is usually waiting on a finalizer of something it holds.
+      colSpan: 3
+      icon: hourglass
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
+      where: [{ path: $status, op: eq, value: Terminating }]
+    - id: unowned
+      type: stat
+      selectable: true
+      title: Without a team
+      description: Namespaces with no team label, so nobody is named to ask about what runs there.
+      colSpan: 3
+      icon: circle-help
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
+      where: [{ path: metadata.labels.team, op: missing }]
+    - id: by-team
+      type: chart
+      title: By team
+      colSpan: 3
+      chart: stacked
+      selectable: true
+      groupBy: metadata.labels.team
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
+    - id: namespaces
+      type: table
+      title: Namespaces
+      description: Select a namespace to find its quotas below.
+      colSpan: 12
+      rowClick: select
+      search: true
+      create: true
+      filterBy: [terminating, unowned, by-team]
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
+    - id: quotas
+      type: table
+      title: ResourceQuotas
+      description: What each namespace may request in all, and how much of it its pods take. Only the selected namespace's, when one is.
+      colSpan: 12
+      search: true
+      query:
+        cluster: "{{widgets.namespaces.selectedRow.$cluster ?? scope.cluster}}"
+        namespace: "{{widgets.namespaces.selectedRow.metadata.name ?? scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: resourcequotas
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: networking
+spec:
+  title: Networking
+  description: "How workloads are reached: the Services in front of them and the pods behind those, the Ingresses routing hostnames in from outside, and the NetworkPolicies deciding which pods may talk to which."
+  icon: network
+  widgets:
+    - id: services-count
+      type: stat
+      title: Services
+      colSpan: 3
+      icon: network
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: services }
+      trend:
+        query: "sum(kube_service_info{namespace=~\"{{scope.namespace ?? '.+'}}\"})"
+    - id: ingresses-count
+      type: stat
+      title: Ingresses
+      colSpan: 3
+      icon: waypoints
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.k8s.io, version: v1, resource: ingresses }
+      trend:
+        query: "sum(kube_ingress_info{namespace=~\"{{scope.namespace ?? '.+'}}\"})"
+    - id: pending-lbs
+      type: stat
+      selectable: true
+      title: Load balancers pending
+      description: LoadBalancer Services the cloud hasn't given an address yet. Nothing from outside reaches them until it does.
+      colSpan: 3
+      icon: hourglass
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: services }
+      where:
+        - { path: spec.type, op: eq, value: LoadBalancer }
+        - { path: "status.loadBalancer.ingress[0]", op: missing }
+    - id: by-type
+      type: chart
+      title: Services by type
+      colSpan: 3
+      chart: stacked
+      selectable: true
+      groupBy: spec.type
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: services }
+    - id: services
+      type: table
+      title: Services
+      description: Select a Service to find the pods behind it in Endpoints.
+      colSpan: 12
+      rowClick: select
+      search: true
+      filterBy: [pending-lbs, by-type]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: services }
+    - id: endpoints
+      type: table
+      title: Endpoints
+      description: The pods each Service sends traffic to, as the cluster keeps them in EndpointSlices. Only the selected Service's, when one is.
+      colSpan: 12
+      search: true
+      pageSize: 10
+      query:
+        cluster: "{{widgets.services.selectedRow.$cluster ?? scope.cluster}}"
+        namespace: "{{widgets.services.selectedRow.metadata.namespace ?? scope.namespace ?? ''}}"
+        group: discovery.k8s.io
+        version: v1
+        resource: endpointslices
+        where:
+          - { path: 'metadata.labels["kubernetes.io/service-name"]', op: eq, value: "{{widgets.services.selectedRow.metadata.name ?? ''}}", optional: true }
+    - id: ingresses
+      type: table
+      title: Ingresses
+      description: The hostnames routed in from outside the cluster, and the Services they go to.
+      colSpan: 12
+      rowClick: details
+      search: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.k8s.io, version: v1, resource: ingresses }
+    - id: networkpolicies
+      type: table
+      title: NetworkPolicies
+      description: Which pods may reach which. A pod no policy selects takes traffic from anywhere in the cluster.
+      colSpan: 12
+      rowClick: details
+      search: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.k8s.io, version: v1, resource: networkpolicies }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: configuration
+spec:
+  title: Configuration
+  description: The ConfigMaps and Secrets pods read their settings and credentials from. Lists show what each one holds by key, never a Secret's values.
+  icon: settings
+  widgets:
+    - id: configmaps-count
+      type: stat
+      title: ConfigMaps
+      colSpan: 3
+      icon: file-code
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: configmaps }
+      trend:
+        query: "count(kube_configmap_info{namespace=~\"{{scope.namespace ?? '.+'}}\"})"
+    - id: secrets-count
+      type: stat
+      title: Secrets
+      colSpan: 3
+      icon: key
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: secrets }
+      trend:
+        query: "count(kube_secret_type{namespace=~\"{{scope.namespace ?? '.+'}}\"})"
+    - id: tokens
+      type: stat
+      selectable: true
+      title: Long-lived tokens
+      description: ServiceAccount tokens kept in a Secret never expire. Pods get short-lived ones on their own; delete these once nothing outside the cluster uses them.
+      colSpan: 3
+      icon: triangle-alert
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: secrets }
+      where: [{ path: type, op: eq, value: kubernetes.io/service-account-token }]
+    - id: by-type
+      type: chart
+      title: Secrets by type
+      colSpan: 3
+      chart: stacked
+      selectable: true
+      groupBy: type
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: secrets }
+    - id: configmaps
+      type: table
+      title: ConfigMaps
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: configmaps }
+    - id: secrets
+      type: table
+      title: Secrets
+      description: Those an ExternalSecret owns are synced from a store; edit them there, on External Secrets.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      filterBy: [tokens, by-type]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: secrets }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: Page
+metadata:
   name: storage
 spec:
   title: Storage

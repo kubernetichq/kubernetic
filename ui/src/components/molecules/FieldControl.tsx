@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react"
 import { arrayMove } from "@dnd-kit/sortable"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useResourceList } from "@/api/hooks"
 import type { ClusterEnvironment, FieldSpec } from "@/api/idp"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
@@ -23,19 +23,33 @@ export interface FieldOptions {
 
 type Item = Record<string, unknown>
 
+/**
+ * Picks a select's only choice while nothing is picked: there is nothing to
+ * decide. Not while `choices` is still loading (undefined) or the field is locked.
+ */
+function usePickSole(choices: string[] | undefined, value: unknown, onChange: (v: unknown) => void, disabled?: boolean) {
+  const sole = choices?.length === 1 ? choices[0] : undefined
+  const empty = value === undefined || value === null || value === ""
+  useEffect(() => {
+    if (sole !== undefined && empty && !disabled) onChange(sole)
+  }, [sole, empty, disabled, onChange])
+}
+
 /** A select whose options are the objects a query lists. */
-function QuerySelect({ id, field, value, onChange, disabled }: { id: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean }) {
+function QuerySelect({ id, describedBy, field, value, onChange, disabled }: { id: string; describedBy?: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean }) {
   const from = field.optionsFrom!
   const list = useResourceList(from.query)
   const options = (list.data?.items ?? [])
     .map((o) => ({ value: String(getPath(o, from.value) ?? ""), label: String(getPath(o, from.label ?? from.value) ?? "") }))
     .filter((o) => o.value)
     .sort((a, b) => a.label.localeCompare(b.label))
+  usePickSole(list.data ? options.map((o) => o.value) : undefined, value, onChange, disabled)
   // A value the list no longer has (deleted, or not visible to this user) stays selectable, so it isn't silently lost.
   if (typeof value === "string" && value && !options.some((o) => o.value === value)) options.unshift({ value, label: value })
   return (
     <SelectField
       id={id}
+      describedBy={describedBy}
       value={value as string | undefined}
       disabled={disabled || list.isPending}
       placeholder={list.isPending ? "Loading…" : "Select…"}
@@ -164,6 +178,7 @@ export function FieldControl({
   disabled,
   idPrefix = "field",
   hideLabel,
+  autoFocus,
 }: {
   field: FieldSpec
   value: unknown
@@ -175,9 +190,20 @@ export function FieldControl({
   idPrefix?: string
   /** Leaves the label to assistive tech, for rows where it would repeat (one-field list items). */
   hideLabel?: boolean
+  /** Focuses a text, number or textarea field when it mounts. */
+  autoFocus?: boolean
 }) {
   const id = `${idPrefix}-${field.name}`
   const describedBy = error ? `${id}-error` : field.help ? `${id}-help` : undefined
+  const choices =
+    field.type === "select" && !field.optionsFrom
+      ? field.options
+      : field.type === "cluster" && !options?.loading
+        ? options?.clusters?.filter((c) => !c.disabled).map((c) => c.name)
+        : field.type === "namespace" && !options?.loading
+          ? options?.namespaces
+          : undefined
+  usePickSole(choices, value, onChange, disabled)
   let control
   switch (field.type) {
     case "number":
@@ -191,7 +217,7 @@ export function FieldControl({
           max={field.max}
           placeholder={field.placeholder}
           disabled={disabled}
-          aria-invalid={!!error}
+          autoFocus={autoFocus}
           aria-describedby={describedBy}
           onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
           className="h-8 text-[13px]"
@@ -200,7 +226,7 @@ export function FieldControl({
       break
     case "textarea":
       control = (
-        <Textarea id={id} value={String(value ?? "")} placeholder={field.placeholder} disabled={disabled} aria-invalid={!!error} aria-describedby={describedBy} onChange={(e) => onChange(e.target.value)} className="min-h-20 font-mono text-xs" />
+        <Textarea id={id} value={String(value ?? "")} placeholder={field.placeholder} disabled={disabled} autoFocus={autoFocus} aria-describedby={describedBy} onChange={(e) => onChange(e.target.value)} className="min-h-20 font-mono text-xs" />
       )
       break
     case "boolean":
@@ -212,15 +238,16 @@ export function FieldControl({
       break
     case "select":
       control = field.optionsFrom ? (
-        <QuerySelect id={id} field={field} value={value} onChange={onChange} disabled={disabled} />
+        <QuerySelect id={id} describedBy={describedBy} field={field} value={value} onChange={onChange} disabled={disabled} />
       ) : (
-        <SelectField id={id} value={value as string | undefined} disabled={disabled} options={(field.options ?? []).map((o) => ({ value: o, label: o }))} onChange={onChange} />
+        <SelectField id={id} describedBy={describedBy} value={value as string | undefined} disabled={disabled} options={(field.options ?? []).map((o) => ({ value: o, label: o }))} onChange={onChange} />
       )
       break
     case "icon":
       control = (
         <SelectField
           id={id}
+          describedBy={describedBy}
           value={value as string | undefined}
           disabled={disabled}
           placeholder="Default"
@@ -236,6 +263,7 @@ export function FieldControl({
       control = (
         <SelectField
           id={id}
+          describedBy={describedBy}
           value={value as string | undefined}
           disabled={disabled || options?.loading}
           placeholder={options?.loading ? "Loading clusters…" : "Select a cluster"}
@@ -248,6 +276,7 @@ export function FieldControl({
       control = (
         <SelectField
           id={id}
+          describedBy={describedBy}
           value={value as string | undefined}
           disabled={disabled || options?.loading || !options?.namespaces?.length}
           placeholder={options?.loading ? "Loading namespaces…" : options?.namespaces?.length ? "Select a namespace" : "Pick a cluster first"}
@@ -279,7 +308,7 @@ export function FieldControl({
     }
     default:
       control = (
-        <Input id={id} value={String(value ?? "")} placeholder={field.placeholder} disabled={disabled} aria-invalid={!!error} aria-describedby={describedBy} onChange={(e) => onChange(e.target.value)} className="h-8 text-[13px]" />
+        <Input id={id} value={String(value ?? "")} placeholder={field.placeholder} disabled={disabled} autoFocus={autoFocus} aria-describedby={describedBy} onChange={(e) => onChange(e.target.value)} className="h-8 text-[13px]" />
       )
   }
   return (
