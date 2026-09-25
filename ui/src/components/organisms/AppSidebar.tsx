@@ -1,6 +1,6 @@
 import { Compass, Plus, Search } from "lucide-react"
-import { useMemo, type ReactNode } from "react"
-import { NavLink, useMatch } from "react-router"
+import { useEffect, useMemo, type ReactNode } from "react"
+import { NavLink, useLocation, useMatch } from "react-router"
 import { useCan } from "@/api/hooks"
 import { useClusters, useVisiblePages } from "@/api/idpHooks"
 import { HUB_CLUSTER, IDP_GROUP } from "@/api/idp"
@@ -10,7 +10,7 @@ import { Kbd } from "@/components/atoms/Kbd"
 import { StatusDot } from "@/components/atoms/StatusBadge"
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge,
-  SidebarMenuButton, SidebarMenuItem, SidebarMenuSkeleton, SidebarRail,
+  SidebarMenuButton, SidebarMenuItem, SidebarMenuSkeleton, SidebarRail, useSidebar,
 } from "@/components/ui/sidebar"
 import { navSections } from "@/lib/profile"
 import { intentOf } from "@/lib/status"
@@ -37,6 +37,10 @@ export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
   const { active, isPending: loadingProfiles } = useProfileState()
   const { clusters } = useClusters()
   const sections = useMemo(() => navSections(active, pages), [active, pages])
+  // On a phone the sidebar is a sheet over the screen: going anywhere puts it away.
+  const { setOpenMobile } = useSidebar()
+  const { pathname } = useLocation()
+  useEffect(() => setOpenMobile(false), [pathname, setOpenMobile])
   const explore = !loadingProfiles && active?.spec.explore !== false
   // Not before an install, when the hub's Cluster is the IDP's stand-in and there is nowhere to save one.
   const canRegister = useCan("create", { cluster: HUB_CLUSTER, group: IDP_GROUP, resource: "clusters", namespaced: false }) && !clusters.some((c) => c.$builtIn === "original")

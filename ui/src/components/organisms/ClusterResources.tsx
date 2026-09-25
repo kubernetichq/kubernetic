@@ -33,7 +33,7 @@ export function ClusterResources({ cluster }: { cluster: string }) {
     <div className="flex flex-col gap-4">
       <SearchInput value={q} onChange={setQ} placeholder="Filter resource types (kind, group, short name)…" className="max-w-md" />
       {discovery.isPending ? (
-        <div className="grid gap-3 md:grid-cols-3">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-40 rounded-xl" />)}</div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-40 rounded-xl" />)}</div>
       ) : (
         <div className="columns-1 gap-4 md:columns-2 xl:columns-3">
           {groups.map(([group, types]) => (

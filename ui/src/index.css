@@ -222,3 +222,17 @@
   --color-status-neutral: var(--status-neutral);
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
 }
+
+/*
+ * iOS zooms the page into any field it focuses whose text is under 16px, and most
+ * of ours are smaller. On touch screens they get 16px. Unlayered, so it wins over
+ * the utilities that size them.
+ */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select,
+  [contenteditable="true"] {
+    font-size: 16px;
+  }
+}

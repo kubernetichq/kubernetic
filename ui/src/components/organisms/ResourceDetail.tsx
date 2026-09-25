@@ -115,7 +115,7 @@ function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: Re
   const envs = useClusterEnvironments()
   const summary = view?.spec.summary ?? []
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <section className="flex flex-col gap-4 rounded-xl border p-4">
         <h3 className="text-sm font-semibold">Summary</h3>
         <KeyValueList
@@ -261,10 +261,11 @@ export function ResourceDetail({
     <DrillProvider page={undefined}>
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-start gap-4">
-        <div className="flex size-11 items-center justify-center rounded-xl border bg-muted/50">
+        <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border bg-muted/50">
           <DynamicIcon name={view?.spec.icon ?? iconForKind(obj.kind, parseApiVersion(obj.apiVersion).group)} className="size-5" />
         </div>
-        <div className="min-w-0 flex-1">
+        {/* Wide enough to read the name before the actions give way to their own row. */}
+        <div className="min-w-48 flex-1">
           <p className="text-xs text-muted-foreground">
             {obj.kind} · <span className="font-mono">{obj.apiVersion}</span>
           </p>

@@ -196,16 +196,16 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
       <div className="flex min-w-0 items-center gap-2">
         <DynamicIcon name={draft.icon} />
         <span className="truncate text-sm font-semibold">{draft.title}</span>
-        <span className="font-mono text-xs text-muted-foreground">pages/{page.metadata.name}</span>
+        <span className="hidden font-mono text-xs text-muted-foreground sm:inline">pages/{page.metadata.name}</span>
         <BuiltInBadge obj={base} />
         {dirty && <span className="rounded-full bg-status-warning/20 px-2 text-[11px] font-medium">Unsaved</span>}
       </div>
-      <ToggleGroup type="single" variant="outline" size="sm" value={mode} onValueChange={(m) => m && switchMode(m as Mode)} className="mx-auto">
+      <ToggleGroup type="single" variant="outline" size="sm" value={mode} onValueChange={(m) => m && switchMode(m as Mode)} className="md:mx-auto">
         <ToggleGroupItem value="design" className="gap-1.5 px-3 text-xs"><PencilRuler className="size-3.5" /> Design</ToggleGroupItem>
         <ToggleGroupItem value="preview" className="gap-1.5 px-3 text-xs"><Eye className="size-3.5" /> Preview</ToggleGroupItem>
         <ToggleGroupItem value="yaml" className="gap-1.5 px-3 text-xs"><Code2 className="size-3.5" /> YAML</ToggleGroupItem>
       </ToggleGroup>
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         <Button size="sm" variant="ghost" asChild>
           <Link to={paths.page(page.metadata.name)}>Open page</Link>
         </Button>
@@ -324,7 +324,7 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
           <YamlEditor value={yamlText} onChange={onYaml} height="calc(100vh - 12rem)" />
         </div>
       ) : (
-        <div onClick={(e) => e.target === e.currentTarget && setSelected(undefined)} className="min-h-full p-6">
+        <div onClick={(e) => e.target === e.currentTarget && setSelected(undefined)} className="min-h-full p-3 md:p-6">
           <PageCanvas
             widgets={draft.widgets}
             editing={mode === "design" ? { selectedId: selected, onSelect: setSelected, onMove: move, onRemove: remove, onDuplicate: duplicate } : undefined}

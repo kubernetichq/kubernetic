@@ -27,7 +27,10 @@ export function AppShell({ children, toolbar }: { children: ReactNode; toolbar?:
               Toggle sidebar
             </TooltipContent>
           </Tooltip>
-          <HistoryButtons />
+          {/* A phone browser has its own back and forward. */}
+          <div className="hidden sm:contents">
+            <HistoryButtons />
+          </div>
           <ScopePicker />
           <TimeRangePicker />
           <div className="flex min-w-0 flex-1 items-center gap-2">{toolbar}</div>

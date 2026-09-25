@@ -51,7 +51,7 @@ export function UsageSummary({
   if (note || !cpu || !memory) return <p className="text-sm text-muted-foreground">{note ?? "No usage reported."}</p>
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Tile label="CPU" icon={<Cpu className="size-4" />} unit="cpu" figure={cpu} />
         <Tile label="Memory" icon={<MemoryStick className="size-4" />} unit="bytes" figure={memory} />
       </div>

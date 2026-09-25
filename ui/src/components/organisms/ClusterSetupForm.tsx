@@ -94,7 +94,7 @@ export function ClusterSetupForm({ candidates, onRegistered }: { candidates: Clu
           <dt className="text-muted-foreground">API server</dt>
           <dd className="font-mono break-all">{candidate.server || "—"}</dd>
         </dl>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field id="cluster-display-name" label="Display name">
             <Input id="cluster-display-name" value={draft.displayName} onChange={(e) => set({ displayName: e.target.value })} disabled={busy} />
           </Field>

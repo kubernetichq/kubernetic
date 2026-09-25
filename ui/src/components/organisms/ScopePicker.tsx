@@ -40,7 +40,7 @@ export function ScopePicker() {
   const environment = clusters.find((c) => c.metadata.name === shown.cluster)?.spec.environment
   const unused = (what: string) => `${what} · not used on this screen`
   return (
-    <div className="flex items-center" role="group" aria-label="Scope">
+    <div className="flex min-w-0 items-center" role="group" aria-label="Scope">
       <PickerMenu
         label="Cluster"
         icon={<Server className="size-3.5" />}
@@ -54,6 +54,7 @@ export function ScopePicker() {
         shortcut={CLUSTER_KEY.toUpperCase()}
         dimmed={!screen?.uses.cluster}
         loading={clustersLoading}
+        className="min-w-0 shrink"
       />
       <PickerMenu
         label="Namespace"
@@ -68,6 +69,7 @@ export function ScopePicker() {
         shortcut={NAMESPACE_KEY.toUpperCase()}
         dimmed={!screen?.uses.namespace}
         loading={namespaces.isPending}
+        className="min-w-0 shrink"
       />
     </div>
   )

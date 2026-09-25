@@ -40,7 +40,8 @@ export function PageHeader({ title, description, icon, crumbs, actions }: { titl
             <DynamicIcon name={icon} />
           </div>
         )}
-        <div className="min-w-0 flex-1">
+        {/* Wide enough to read before the actions give way to their own row. */}
+        <div className="min-w-48 flex-1">
           <h1 className="truncate text-xl font-semibold tracking-tight">{title}</h1>
           {description && <p className="text-sm text-muted-foreground">{description}</p>}
         </div>

@@ -21,7 +21,7 @@ export function TruncatedText({ text, className, children }: { text: string; cla
   return (
     <Tooltip hoverable open={open} onOpenChange={onOpenChange}>
       {/* The trigger renders the child, not a button: any element measures the same. */}
-      <TooltipTrigger asChild ref={ref as Ref<HTMLButtonElement>} className={cn("inline-block max-w-md truncate align-bottom", className)}>
+      <TooltipTrigger asChild ref={ref as Ref<HTMLButtonElement>} className={cn("inline-block max-w-[min(28rem,100%)] truncate align-bottom", className)}>
         {children ?? <span>{text}</span>}
       </TooltipTrigger>
       <TooltipContent className="max-w-md gap-2 pr-1.5">

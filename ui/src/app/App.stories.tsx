@@ -45,3 +45,9 @@ export const ThemeCustom: Story = { name: "Theme › Custom brand colors (acme)"
 export const ThemeCustomLight: Story = { name: "Theme › Custom brand colors, light", args: { initialPath: "/create/web-service", theme: "acme" }, globals: { theme: "light" } }
 export const ThemeMonochrome: Story = { name: "Theme › Monochrome preset", args: { initialPath: "/create/web-service", theme: "monochrome" } }
 export const ThemeCR: Story = { name: "Detail › A Theme is a CR too", args: { initialPath: "/r/mgmt-eu-west/idp.kubernetic.io/v1alpha1/themes/_/acme" } }
+
+// On a phone: the sidebar is a sheet, headers wrap their actions, the Studio stacks its panes.
+const phone = { viewport: { value: "mobile2", isRotated: false } }
+export const PhoneFleetOverview: Story = { name: "Phone › Fleet overview", args: { initialPath: "/p/home" }, globals: phone }
+export const PhonePodDetail: Story = { name: "Phone › Pod detail", args: { initialPath: "/r/mgmt-eu-west/core/v1/pods/argocd/argocd-application-controller-0" }, globals: phone }
+export const PhoneStudioBuilder: Story = { name: "Phone › Studio page builder", args: { initialPath: "/studio/home" }, globals: phone }
