@@ -82,7 +82,8 @@ function DrilledObject({ page, widget, name }: { page: Page; widget: TableWidget
           <PageHeader icon={page.spec.icon} crumbs={[{ label: page.spec.title, to: paths.page(pageName) }, { label: tableLabel(widget), to: paths.pageTable(pageName, widget.id) }, { label: name }]} />
         </div>
         {index >= 0 && (
-          <div className="flex items-center gap-1">
+          // Taller than the breadcrumbs, but kept from pushing them down: they sit where every screen has them.
+          <div className="-my-2 flex items-center gap-1">
             <StepButton label="Previous item" shortcut="↑" disabled={!prev} onClick={() => go(prev)}>
               <ChevronUp />
             </StepButton>
