@@ -27,8 +27,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   (`server.apply`): everything is rebuilt and the handler swapped, sessions
   kept (`Sessions.Reconfigure`, which ends those `allowedDomains` no longer
   admits). An invalid config is logged and the running one kept. Only
-  `server.address` or `auth.mode` changing exits, for Kubernetes to restart
-  it. So mount config and secrets as directories, never `subPath`, which
+  `server.address`, `metrics.address` or `auth.mode` changing exits, for
+  Kubernetes to restart it. So mount config and secrets as directories, never `subPath`, which
   Kubernetes doesn't update.
 - When a kubeconfig credential plugin fails (an expired `gcloud` login), the
   cluster answers `401 LoginRequired` naming it, not 503. `ErrorState` and
@@ -52,6 +52,14 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   in oidc mode as the IDP's ServiceAccount (RBAC: `clusters` get/list and
   `clusters/status` patch on the hub), reaching other clusters anonymously.
   Rendering AccessPolicies into RBAC is not built yet.
+- The IDP's own metrics (`adapters/metrics`) are what its controllers last
+  found, never what a user's request returned: so far
+  `kubernetic_idp_cluster_phase{cluster,phase}`, reported by the status
+  controller each pass (`app.ClusterPhases`). They're served at `/metrics`
+  on `metrics.address`, a listener apart from `server.address`: it needs no
+  session, the route to users never exposes it, and in kubeconfig mode it
+  is loopback too. The hub's Prometheus scrapes it through a ServiceMonitor
+  in the IDP's namespace. "Clusters ready" draws its trend from it.
 - **Built-ins need no install.** Every seed Page, ResourceView, ResourceForm,
   Profile and Theme is embedded in the binary and served on the hub under
   whatever the hub holds (`app.BuiltIns`): a hub object of the same name

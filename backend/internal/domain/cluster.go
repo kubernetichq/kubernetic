@@ -26,6 +26,9 @@ func IsCoreGroup(group string) bool {
 	return !strings.Contains(group, ".")
 }
 
+// ClusterPhases are the phases ClusterStatus gives a cluster.
+var ClusterPhases = []string{"Ready", "Degraded", "Unreachable"}
+
 // ClusterStatus is the status of a `Cluster` after a probe, given the one it
 // had. Ready answers and has every node Ready; Degraded answers with some
 // node NotReady; Unreachable doesn't answer, and keeps what was last known,

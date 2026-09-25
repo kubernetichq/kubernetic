@@ -264,7 +264,8 @@ func TestClusterStatusController(t *testing.T) {
 	f := fleet()
 	hub := f.clusters["hub"]
 	hub.objects["clusters"] = []domain.Object{obj("Cluster", "", "hub"), obj("Cluster", "", "prod-gone")}
-	c := NewClusterStatusController(f, time.Minute, time.Second, slog.New(slog.DiscardHandler))
+	phases := &recordedPhases{}
+	c := NewClusterStatusController(f, time.Minute, time.Second, phases, slog.New(slog.DiscardHandler))
 	if err := c.Reconcile(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -274,11 +275,31 @@ func TestClusterStatusController(t *testing.T) {
 	if got := hub.statuses["prod-gone"]["phase"]; got != "Unreachable" {
 		t.Errorf("prod-gone: phase %v, want Unreachable", got)
 	}
+	if want := map[string]string{"hub": "Ready", "prod-gone": "Unreachable"}; !maps.Equal(phases.got, want) {
+		t.Errorf("reported phases %v, want %v", phases.got, want)
+	}
+
+	// A Cluster deleted drops out of what the next pass reports.
+	hub.objects["clusters"] = []domain.Object{obj("Cluster", "", "hub")}
+	if err := c.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"hub": "Ready"}; !maps.Equal(phases.got, want) {
+		t.Errorf("reported phases %v, want %v", phases.got, want)
+	}
 }
 
 func TestClusterStatusControllerBeforeInstall(t *testing.T) {
 	f := &fakeClusters{hub: "hub", clusters: map[string]*fakeCluster{"hub": {objects: map[string][]domain.Object{}}}}
-	if err := NewClusterStatusController(f, time.Minute, time.Second, slog.New(slog.DiscardHandler)).Reconcile(context.Background()); err != nil {
+	phases := &recordedPhases{}
+	if err := NewClusterStatusController(f, time.Minute, time.Second, phases, slog.New(slog.DiscardHandler)).Reconcile(context.Background()); err != nil {
 		t.Fatalf("no Cluster type yet should be nothing to do, got %v", err)
 	}
+	if phases.got == nil || len(phases.got) != 0 {
+		t.Errorf("want no clusters reported, got %v", phases.got)
+	}
 }
+
+type recordedPhases struct{ got map[string]string }
+
+func (r *recordedPhases) SetClusterPhases(p map[string]string) { r.got = p }

@@ -9,6 +9,13 @@ import (
 	"github.com/harbur/kubernetic-idp/backend/internal/domain"
 )
 
+// ClusterPhases learns the phase of every registered cluster after each pass
+// of the cluster status controller, e.g. to publish them as metrics: all of
+// them at once, so a cluster no longer registered drops out.
+type ClusterPhases interface {
+	SetClusterPhases(phases map[string]string)
+}
+
 // Clusters connects to the clusters of the fleet.
 type Clusters interface {
 	// Hub is the name of the cluster holding the IDP's own resources.

@@ -50,6 +50,16 @@ type Config struct {
 	KubeAPI     KubeAPI     `yaml:"kubeAPI"`
 	FanOut      FanOut      `yaml:"fanOut"`
 	Controllers Controllers `yaml:"controllers"`
+	Metrics     Metrics     `yaml:"metrics"`
+}
+
+// Metrics is where Prometheus scrapes the IDP's own metrics (the phase of
+// every registered cluster): a listener of its own, apart from
+// server.address, so it needs no session and the route to users never
+// exposes it.
+type Metrics struct {
+	// Address to serve /metrics on, host:port; empty serves none.
+	Address string `yaml:"address"`
 }
 
 type Server struct {
@@ -226,6 +236,18 @@ func (c Config) Validate() error {
 	if c.Controllers.ClusterStatus.Interval <= 0 {
 		errs = append(errs, fmt.Errorf("controllers.clusterStatus.interval: must be a positive duration such as 30s, got %q", c.Controllers.ClusterStatus.Interval))
 	}
+	if a := c.Metrics.Address; a != "" {
+		mhost, mport, merr := net.SplitHostPort(a)
+		switch {
+		case merr != nil || mport == "":
+			errs = append(errs, fmt.Errorf("metrics.address: %q is not host:port", a))
+		case mport == port && (mhost == host || isWildcard(mhost) || isWildcard(host)):
+			errs = append(errs, fmt.Errorf("metrics.address: %q must not be server.address's port: metrics are served apart from the UI and API", a))
+		case c.Auth.Mode == AuthKubeconfig && !isLoopback(mhost):
+			// The clusters it names are the ones your kubeconfig reaches.
+			errs = append(errs, fmt.Errorf("metrics.address: auth.mode %q reports the clusters your own kubeconfig reaches and must listen on a loopback address, got %q", AuthKubeconfig, mhost))
+		}
+	}
 	return errors.Join(errs...)
 }
 
@@ -267,4 +289,10 @@ func isLoopback(host string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// isWildcard is a host that listens on every address, and so on every other host's port too.
+func isWildcard(host string) bool {
+	ip := net.ParseIP(host)
+	return host == "" || ip != nil && ip.IsUnspecified()
 }

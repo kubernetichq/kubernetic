@@ -1418,19 +1418,49 @@ function fakeVolumeStats(cluster: string, ns: string, claim: string, field: "vol
  */
 function fakeNodeCondition(cluster: string, q: RangeQuery): PromMatrix {
   const want = /status="(\w+)"/.exec(q.query)?.[1] ?? "true"
-  const nodes = all(cluster, "Node").map((n) => {
-    const ready = n.status?.conditions?.find((c: { type: string }) => c.type === "Ready")
-    return {
-      created: Date.parse(n.metadata.creationTimestamp ?? "") / 1000 || -Infinity,
-      since: Date.parse(ready?.lastTransitionTime ?? "") / 1000 || -Infinity,
-      now: String(ready?.status ?? "Unknown").toLowerCase(),
-    }
-  })
+  const nodes = all(cluster, "Node").map(nodeReadiness)
   const values: [number, string][] = []
-  for (let t = q.start; t <= q.end; t += q.step) {
-    const count = nodes.filter((n) => t >= n.created && (t >= n.since ? n.now === want : (n.now === "true" ? "false" : "true") === want)).length
-    values.push([t, String(count)])
-  }
+  for (let t = q.start; t <= q.end; t += q.step) values.push([t, String(nodes.filter((n) => n(t) === want).length)])
+  return { resultType: "matrix", result: [{ metric: {}, values }] }
+}
+
+/**
+ * A node's Ready status ("true", "false", "unknown") at a time (seconds), or
+ * undefined before it existed: its condition's status since its
+ * `lastTransitionTime`, and the other one before.
+ */
+function nodeReadiness(n: K8sObject): (t: number) => string | undefined {
+  const ready = n.status?.conditions?.find((c: { type: string }) => c.type === "Ready")
+  const created = Date.parse(n.metadata.creationTimestamp ?? "") / 1000 || -Infinity
+  const since = Date.parse(ready?.lastTransitionTime ?? "") / 1000 || -Infinity
+  const now = String(ready?.status ?? "Unknown").toLowerCase()
+  return (t) => (t < created ? undefined : t >= since ? now : now === "true" ? "false" : "true")
+}
+
+/**
+ * The IDP's own `kubernetic_idp_cluster_phase`, which the hub's Prometheus
+ * scrapes: how many registered clusters were in the query's `phase` at each
+ * step, as the status controller would have found them. A cluster that
+ * doesn't answer has been Unreachable since its last heartbeat and Ready
+ * before; one that does was Degraded while any node wasn't Ready.
+ */
+function fakeClusterPhase(cluster: string, q: RangeQuery): PromMatrix {
+  if (cluster !== HUB_CLUSTER) return { resultType: "matrix", result: [] }
+  const want = /phase="(\w+)"/.exec(q.query)?.[1] ?? "Ready"
+  const clusters = all(HUB_CLUSTER, "Cluster")
+    .filter(isIdpCluster)
+    .map((c) => {
+      const created = Date.parse(c.metadata.creationTimestamp ?? "") / 1000 || -Infinity
+      const name = c.metadata.name
+      if (probeStatus(name).phase === "Unreachable") {
+        const since = Date.parse(c.status?.lastHeartbeat ?? "") / 1000 || -Infinity
+        return (t: number) => (t < created ? undefined : t >= since ? "Unreachable" : "Ready")
+      }
+      const nodes = all(name, "Node").map(nodeReadiness)
+      return (t: number) => (t < created ? undefined : nodes.some((n) => n(t) !== undefined && n(t) !== "true") ? "Degraded" : "Ready")
+    })
+  const values: [number, string][] = []
+  for (let t = q.start; t <= q.end; t += q.step) values.push([t, String(clusters.filter((phaseAt) => phaseAt(t) === want).length)])
   return { resultType: "matrix", result: [{ metric: {}, values }] }
 }
 
@@ -1701,7 +1731,7 @@ export const fakeServer = {
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
 
-  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready, pods by phase; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
+  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready, pods by phase, the IDP's clusters by phase; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
   queryRange: (cluster: string, q: RangeQuery) =>
     respond<PromMatrix>(() => {
       const a = access()
@@ -1717,6 +1747,7 @@ export const fakeServer = {
       }
       if (q.query.includes("kube_node_status_condition")) return fakeNodeCondition(cluster, q)
       if (q.query.includes("kube_pod_status_phase")) return fakePodPhase(cluster, q)
+      if (q.query.includes("kubernetic_idp_cluster_phase")) return fakeClusterPhase(cluster, q)
       const field = fakeMetricOf(q.query)
       const ns =/namespace="([^"]*)"/.exec(q.query)?.[1]
       if (field === "volumeUsed" || field === "inodes") {

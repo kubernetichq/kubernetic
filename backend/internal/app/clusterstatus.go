@@ -17,12 +17,14 @@ type ClusterStatusController struct {
 	interval time.Duration
 	// timeout bounds each cluster's probe.
 	timeout time.Duration
-	log     *slog.Logger
-	now     func() time.Time
+	// phases, when set, learns every cluster's phase after each pass.
+	phases ClusterPhases
+	log    *slog.Logger
+	now    func() time.Time
 }
 
-func NewClusterStatusController(clusters Clusters, interval, timeout time.Duration, log *slog.Logger) *ClusterStatusController {
-	return &ClusterStatusController{clusters: clusters, interval: interval, timeout: timeout, log: log, now: time.Now}
+func NewClusterStatusController(clusters Clusters, interval, timeout time.Duration, phases ClusterPhases, log *slog.Logger) *ClusterStatusController {
+	return &ClusterStatusController{clusters: clusters, interval: interval, timeout: timeout, phases: phases, log: log, now: time.Now}
 }
 
 // Run reconciles now and then every interval, until ctx ends.
@@ -50,17 +52,25 @@ func (c *ClusterStatusController) Reconcile(ctx context.Context) error {
 	}
 	list, err := hub.List(ctx, idpList(c.clusters.Hub(), "clusters"))
 	if domain.StatusOf(err) == 404 {
+		c.report(map[string]string{})
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	var wg sync.WaitGroup
+	var (
+		wg     sync.WaitGroup
+		mu     sync.Mutex
+		phases = make(map[string]string, len(list.Items))
+	)
 	for _, obj := range list.Items {
 		wg.Go(func() {
 			probe, probeErr := c.probe(ctx, obj.Name())
 			prev, _ := obj["status"].(map[string]any)
 			status := domain.ClusterStatus(prev, probe, probeErr, c.now())
+			mu.Lock()
+			phases[obj.Name()], _ = status["phase"].(string)
+			mu.Unlock()
 			ref := domain.ObjectRef{TypeRef: idpList(c.clusters.Hub(), "clusters").TypeRef, Name: obj.Name()}
 			if err := hub.PatchStatus(ctx, ref, status); err != nil && ctx.Err() == nil {
 				c.log.Warn("cluster status: write", "cluster", obj.Name(), "err", err)
@@ -68,7 +78,14 @@ func (c *ClusterStatusController) Reconcile(ctx context.Context) error {
 		})
 	}
 	wg.Wait()
+	c.report(phases)
 	return nil
+}
+
+func (c *ClusterStatusController) report(phases map[string]string) {
+	if c.phases != nil {
+		c.phases.SetClusterPhases(phases)
+	}
 }
 
 func (c *ClusterStatusController) probe(ctx context.Context, cluster string) (domain.ClusterProbe, error) {

@@ -31,6 +31,13 @@ func TestParse(t *testing.T) {
 	if c.FanOut.Timeout != 10*time.Second || c.Hub.Name != "hub" || c.KubeAPI.QPS != 50 || c.KubeAPI.Burst != 100 {
 		t.Fatalf("got %+v", c)
 	}
+	if c.Metrics.Address != "" {
+		t.Fatalf("metrics are off unless configured, got %q", c.Metrics.Address)
+	}
+	c, err = Parse([]byte(valid + "metrics:\n  address: 127.0.0.1:9090\n"))
+	if err != nil || c.Metrics.Address != "127.0.0.1:9090" {
+		t.Fatalf("got %q, %v", c.Metrics.Address, err)
+	}
 }
 
 func TestParseRejects(t *testing.T) {
@@ -46,6 +53,9 @@ func TestParseRejects(t *testing.T) {
 		{"no kube API burst", "burst: 100", "burst: 0", "kubeAPI.burst"},
 		{"no cluster status interval", "interval: 30s", "interval: 0s", "controllers.clusterStatus.interval"},
 		{"unknown field", "fanOut:", "fanout:", "field fanout not found"},
+		{"metrics address without port", "hub:\n", "metrics:\n  address: 127.0.0.1\nhub:\n", "metrics.address"},
+		{"metrics on the server's port", "hub:\n", "metrics:\n  address: 127.0.0.1:8080\nhub:\n", "must not be server.address's port"},
+		{"public metrics in kubeconfig mode", "hub:\n", "metrics:\n  address: 0.0.0.0:9090\nhub:\n", "metrics.address: auth.mode \"kubeconfig\""},
 		{"empty login command", "hub:\n", "kubeconfig:\n  logins:\n    gke-gcloud-auth-plugin: []\nhub:\n", "kubeconfig.logins.gke-gcloud-auth-plugin: must be a command"},
 		{"login keyed by path", "hub:\n", "kubeconfig:\n  logins:\n    /bin/plugin: [login]\nhub:\n", `kubeconfig.logins: "/bin/plugin" must be`},
 	}

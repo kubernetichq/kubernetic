@@ -32,3 +32,8 @@ fanOut:
 controllers:
   clusterStatus:
     interval: 30s   # how often each Cluster's status (phase, version, heartbeat) is refreshed
+# Prometheus metrics (each Cluster's phase) at /metrics, on a listener of their
+# own: no session needed, and not on the route users reach. Unset: none.
+# Changing it restarts the server. In a shared deployment: 0.0.0.0:9090.
+metrics:
+  address: ""

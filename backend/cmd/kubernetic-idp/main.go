@@ -24,6 +24,7 @@ import (
 
 	httpadapter "github.com/harbur/kubernetic-idp/backend/internal/adapters/http"
 	"github.com/harbur/kubernetic-idp/backend/internal/adapters/kube"
+	"github.com/harbur/kubernetic-idp/backend/internal/adapters/metrics"
 	oidcadapter "github.com/harbur/kubernetic-idp/backend/internal/adapters/oidc"
 	"github.com/harbur/kubernetic-idp/backend/internal/app"
 	"github.com/harbur/kubernetic-idp/backend/internal/config"
@@ -102,21 +103,26 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	idp := &server{ctx: ctx}
+	idp := &server{ctx: ctx, metrics: metrics.NewRegistry()}
 	logArgs, err := idp.apply(cfg)
 	if err != nil {
 		return err
 	}
 	srv := &http.Server{Addr: cfg.Server.Address, Handler: idp, ReadHeaderTimeout: 10 * time.Second}
+	servers := []*http.Server{srv}
+	if cfg.Metrics.Address != "" {
+		servers = append(servers, &http.Server{Addr: cfg.Metrics.Address, Handler: idp.metrics.Handler(), ReadHeaderTimeout: 10 * time.Second})
+		logArgs = append(logArgs, "metrics", cfg.Metrics.Address)
+	}
 	slog.Info("serving", logArgs...)
 
 	// A changed ConfigMap or Secret applies in place, sessions kept; only
-	// what the listener or the sessions are made of needs a new process.
+	// what the listeners or the sessions are made of needs a new process.
 	restart := make(chan string, 1)
 	running := cfg
 	go config.Watch(ctx, cfg, config.WatchInterval, slog.Default(), func(next config.Config) error {
-		if next.Server.Address != running.Server.Address || next.Auth.Mode != running.Auth.Mode {
-			restart <- "server.address or auth.mode changed"
+		if next.Server.Address != running.Server.Address || next.Metrics.Address != running.Metrics.Address || next.Auth.Mode != running.Auth.Mode {
+			restart <- "server.address, metrics.address or auth.mode changed"
 			return nil
 		}
 		logArgs, err := idp.apply(next)
@@ -128,19 +134,26 @@ func serve(ctx context.Context, args []string) error {
 		return nil
 	})
 
-	errc := make(chan error, 1)
-	go func() { errc <- srv.ListenAndServe() }()
+	errc := make(chan error, len(servers))
+	for _, s := range servers {
+		go func() { errc <- s.ListenAndServe() }()
+	}
 	var why string
+	var failed error
 	select {
-	case err := <-errc:
-		return err
+	case failed = <-errc:
 	case why = <-restart:
 	case <-ctx.Done():
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return err
+	for _, s := range servers {
+		if err := s.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	}
+	if failed != nil {
+		return failed
 	}
 	if why != "" {
 		// Exiting with an error has Kubernetes start it again, on the new config.
@@ -159,6 +172,8 @@ type server struct {
 	stop context.CancelFunc
 	// sessions outlive a reload, in oidc mode, so nobody is signed out.
 	sessions *app.Sessions
+	// metrics outlive a reload too: a scrape finds the last pass's.
+	metrics *metrics.Registry
 }
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -221,7 +236,7 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 	}
 	var ctx context.Context
 	ctx, s.stop = context.WithCancel(s.ctx)
-	go app.NewClusterStatusController(controller, cfg.Controllers.ClusterStatus.Interval, cfg.FanOut.Timeout, slog.Default()).Run(ctx)
+	go app.NewClusterStatusController(controller, cfg.Controllers.ClusterStatus.Interval, cfg.FanOut.Timeout, s.metrics, slog.Default()).Run(ctx)
 	return logArgs, nil
 }
 
