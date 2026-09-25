@@ -52,7 +52,7 @@ export function yTicks(max: number, unit: SeriesUnit, count = 4): number[] {
 
 const MIN = 60
 const HOUR = 3600
-const TIME_STEPS = [MIN, 5 * MIN, 10 * MIN, 15 * MIN, 30 * MIN, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, 24 * HOUR, 2 * 24 * HOUR]
+const TIME_STEPS = [MIN, 5 * MIN, 10 * MIN, 15 * MIN, 30 * MIN, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, 24 * HOUR, 2 * 24 * HOUR, 5 * 24 * HOUR]
 
 /** Times (Unix seconds) on round local minutes or hours, about `count` across `start`–`end`. */
 export function xTicks(start: number, end: number, count = 6): number[] {
@@ -79,5 +79,5 @@ export const formatTime = (t: number) => new Date(t * 1000).toLocaleString([], {
 /** The step for a range: about `points` of them, on a round number of seconds, never below `min`. */
 export function stepFor(rangeSeconds: number, points = 300, min = 15): number {
   const raw = rangeSeconds / points
-  return [15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200].find((s) => s >= raw && s >= min) ?? 7200
+  return [15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400].find((s) => s >= raw && s >= min) ?? 86400
 }

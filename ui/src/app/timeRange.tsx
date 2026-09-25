@@ -16,6 +16,7 @@ export const TIME_RANGES: TimeRange[] = [
   { key: "24h", label: "Last 24 hours", seconds: 24 * 3600 },
   { key: "2d", label: "Last 2 days", seconds: 2 * 86400 },
   { key: "7d", label: "Last 7 days", seconds: 7 * 86400 },
+  { key: "30d", label: "Last 30 days", seconds: 30 * 86400 },
 ]
 
 export const DEFAULT_TIME_RANGE = TIME_RANGES[1]
