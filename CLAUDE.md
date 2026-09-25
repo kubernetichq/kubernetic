@@ -103,6 +103,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   the type's ResourceView's (as its list screen shows them, `used` capacity and
   `$usage` included), so it follows that view. Set `columns` only when the
   page needs columns the view doesn't have; add ones every list needs to the view.
+  The first column is the one that opens the object (its name, `link: $detail`),
+  in views and in tables alike: Enter on a row follows it.
 - On a Page, tables drill in under it: `/p/<page>/<widget>` is the table
   full screen (`PageTablePage`, with the filters it binds to; V opens the
   table last focused), and a row's name opens

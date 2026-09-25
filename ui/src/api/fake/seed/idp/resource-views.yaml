@@ -1382,11 +1382,11 @@ spec:
             resource: databases
             where: [{ path: spec.cluster.name, op: eq, value: "{{object.metadata.name}}" }]
           columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
             - { header: Database, path: spec.name, format: mono }
             - { header: Owner, path: spec.owner, format: mono }
             - { header: Applied, template: "{{status.applied ?? false}}", format: status, intents: { "true": good, "false": critical } }
             - { header: Message, path: status.message }
-            - { header: Object, path: metadata.name, format: link, link: $detail }
   actions:
     - name: scale
       label: Scale
@@ -2956,13 +2956,6 @@ spec:
             version: v1
             resource: httproutes
             where: [{ path: "spec.parentRefs[0].name", op: eq, value: "{{object.metadata.name}}" }]
-          columns:
-            - { header: Host, path: "spec.hostnames[0]", format: mono }
-            - { header: Route, path: metadata.name, format: link, link: $detail }
-            - { header: Namespace, path: metadata.namespace }
-            - { header: Listener, path: "spec.parentRefs[0].sectionName", format: mono }
-            - { header: Accepted, path: "status.parents[0].conditions[type=Accepted].status", format: status }
-            - { header: Refs resolved, path: "status.parents[0].conditions[type=ResolvedRefs].status", format: status }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceView
@@ -2972,11 +2965,12 @@ spec:
   target: { group: gateway.networking.k8s.io, resource: httproutes }
   icon: route
   columns:
-    - { header: Host, path: "spec.hostnames[0]", format: link, link: "https://{{spec.hostnames[0]}}" }
     - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Host, path: "spec.hostnames[0]", format: link, link: "https://{{spec.hostnames[0]}}" }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
     - { header: Listener, path: "spec.parentRefs[0].sectionName", format: mono }
+    - { header: Backend, template: "{{spec.rules[0].backendRefs[0].name ?? '—'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
     - { header: Accepted, path: "status.parents[0].conditions[type=Accepted].status", format: status }
     - { header: Refs resolved, path: "status.parents[0].conditions[type=ResolvedRefs].status", format: status }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -3046,8 +3040,8 @@ spec:
   target: { group: gateway.networking.k8s.io, resource: tlsroutes }
   icon: shield-check
   columns:
-    - { header: Host, path: "spec.hostnames[0]", format: mono }
     - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Host, path: "spec.hostnames[0]", format: mono }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
     - { header: Backend, template: "{{spec.rules[0].backendRefs[0].name ?? '—'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }

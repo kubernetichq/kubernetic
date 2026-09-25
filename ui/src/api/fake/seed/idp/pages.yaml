@@ -1920,14 +1920,6 @@ spec:
       pageSize: 6
       actions: [edit, delete]
       query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: databases }
-      columns:
-        - { header: Database, path: spec.name, format: mono }
-        - { header: Postgres, path: spec.cluster.name, format: mono }
-        - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
-        - { header: Owner, path: spec.owner, format: mono }
-        - { header: Applied, template: "{{status.applied ?? false}}", format: status, intents: { "true": good, "false": critical } }
-        - { header: Message, path: status.message }
     - { id: backups-heading, type: markdown, colSpan: 12, content: "### Backups\nBase backups go to each cluster's bucket, with WALs archived continuously in between: together they allow point-in-time recovery." }
     - id: backups
       type: table
@@ -2294,16 +2286,6 @@ spec:
       pageSize: 10
       filterBy: [unresolved]
       query: { cluster: "{{scope.cluster}}", group: gateway.networking.k8s.io, version: v1, resource: httproutes, namespace: "{{scope.namespace ?? ''}}" }
-      columns:
-        - { header: Host, path: "spec.hostnames[0]", format: link, link: "https://{{spec.hostnames[0]}}" }
-        - { header: Route, path: metadata.name, format: link, link: $detail }
-        - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
-        - { header: Listener, path: "spec.parentRefs[0].sectionName", format: mono }
-        - { header: Backend, template: "{{spec.rules[0].backendRefs[0].name ?? '—'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
-        - { header: Accepted, path: "status.parents[0].conditions[type=Accepted].status", format: status }
-        - { header: Refs resolved, path: "status.parents[0].conditions[type=ResolvedRefs].status", format: status }
-        - { header: Age, path: metadata.creationTimestamp, format: age }
     - id: tlsroutes
       type: table
       title: TLS routes
@@ -2314,14 +2296,6 @@ spec:
       pageSize: 6
       requires: [{ group: gateway.networking.k8s.io, resource: tlsroutes }]
       query: { cluster: "{{scope.cluster}}", group: gateway.networking.k8s.io, version: v1, resource: tlsroutes, namespace: "{{scope.namespace ?? ''}}" }
-      columns:
-        - { header: Host, path: "spec.hostnames[0]", format: mono }
-        - { header: Route, path: metadata.name, format: link, link: $detail }
-        - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
-        - { header: Backend, template: "{{spec.rules[0].backendRefs[0].name ?? '—'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
-        - { header: Accepted, path: "status.parents[0].conditions[type=Accepted].status", format: status }
-        - { header: Age, path: metadata.creationTimestamp, format: age }
     - id: policies-heading
       type: markdown
       colSpan: 12
