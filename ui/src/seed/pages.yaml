@@ -27,7 +27,6 @@ spec:
       query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: nodes }
       where: [{ path: $status, op: eq, value: Ready }]
       trend:
-        style: bars
         query: 'sum(kube_node_status_condition{condition="Ready",status="true"})'
     - id: pods-running
       type: stat
