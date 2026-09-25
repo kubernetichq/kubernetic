@@ -1434,6 +1434,23 @@ function fakeNodeCondition(cluster: string, q: RangeQuery): PromMatrix {
   return { resultType: "matrix", result: [{ metric: {}, values }] }
 }
 
+/**
+ * kube-state-metrics' `kube_pod_status_phase`, summed: how many pods of the
+ * query's namespaces (`namespace="…"` or `=~"…"`) were in its `phase` at
+ * each step. A pod has been in its phase since it was created.
+ */
+function fakePodPhase(cluster: string, q: RangeQuery): PromMatrix {
+  const phase = /phase="(\w+)"/.exec(q.query)?.[1] ?? "Running"
+  const ns = /namespace(=~?)"((?:[^"\\]|\\.)*)"/.exec(q.query)
+  const inNs = !ns ? () => true : ns[1] === "=" ? (n: string) => n === ns[2] : (n: string) => new RegExp(`^(?:${ns[2].replace(/\\\\/g, "\\")})$`).test(n)
+  const created = all(cluster, "Pod")
+    .filter((p) => p.status?.phase === phase && inNs(p.metadata.namespace ?? ""))
+    .map((p) => Date.parse(p.metadata.creationTimestamp ?? "") / 1000 || -Infinity)
+  const values: [number, string][] = []
+  for (let t = q.start; t <= q.end; t += q.step) values.push([t, String(created.filter((c) => t >= c).length)])
+  return { resultType: "matrix", result: [{ metric: {}, values }] }
+}
+
 /** Which of the metrics the UI queries (`lib/promql.ts`) a PromQL query is about. */
 function fakeMetricOf(query: string): "cpu" | "memory" | "throttled" | "received" | "sent" | "volumeUsed" | "inodes" | undefined {
   if (query.includes("kubelet_volume_stats_inodes_used")) return "inodes"
@@ -1684,7 +1701,7 @@ export const fakeServer = {
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
 
-  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
+  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready, pods by phase; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
   queryRange: (cluster: string, q: RangeQuery) =>
     respond<PromMatrix>(() => {
       const a = access()
@@ -1699,6 +1716,7 @@ export const fakeServer = {
         throw new ApiError(403, "Forbidden", `services "${svc.name}" is forbidden: cannot get resource "services/proxy" in the namespace "${svc.namespace}"`)
       }
       if (q.query.includes("kube_node_status_condition")) return fakeNodeCondition(cluster, q)
+      if (q.query.includes("kube_pod_status_phase")) return fakePodPhase(cluster, q)
       const field = fakeMetricOf(q.query)
       const ns =/namespace="([^"]*)"/.exec(q.query)?.[1]
       if (field === "volumeUsed" || field === "inodes") {

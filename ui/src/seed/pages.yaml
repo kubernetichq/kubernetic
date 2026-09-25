@@ -36,6 +36,8 @@ spec:
       showTotal: true
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: pods }
       where: [{ path: $status, op: eq, value: Running }]
+      trend:
+        query: "sum(kube_pod_status_phase{phase=\"Running\",namespace=~\"{{scope.namespace ?? '.+'}}\"})"
     - id: apps-healthy
       type: stat
       title: Argo CD apps healthy
