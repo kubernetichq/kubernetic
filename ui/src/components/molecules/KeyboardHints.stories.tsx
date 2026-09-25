@@ -7,7 +7,8 @@ const meta = {
   args: {
     hints: [
       { keys: ["↑", "↓"], label: "navigate" },
-      { keys: ["Enter"], label: "open" },
+      { keys: ["Space"], label: "select" },
+      { keys: ["Enter"], label: "go to" },
       { keys: ["A"], label: "actions" },
       { keys: ["Esc"], label: "close" },
     ],

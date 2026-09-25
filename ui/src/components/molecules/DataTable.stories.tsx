@@ -49,7 +49,7 @@ export const LongError: Story = {
   decorators: [(Story) => <div className="max-w-md"><Story /></div>],
 }
 export const WithRowActions: Story = { args: { rowActions: () => <Button size="xs" variant="outline">Logs</Button> } }
-/** Tab into the table, then ↑/↓ to move, ←/→ to page, Enter to open, A for actions, Esc to clear. */
+/** Tab into the table, then ↑/↓ to move, ←/→ to page, Space to select, Enter to go to the row, A for actions, Esc to clear. */
 export const KeyboardNavigation: Story = {
   render: (args) => {
     const [selected, setSelected] = useState<string>()

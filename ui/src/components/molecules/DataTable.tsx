@@ -150,7 +150,7 @@ export function DataTable<T>({
   )
 
   /**
-   * Enter, Space or a click on a row. The ladder is: open the row, close its
+   * Space or a click on a row. The ladder is: open the row, close its
    * panel but keep it selected, then open it again — and with no panel at all,
    * the second activation deselects.
    */
@@ -160,6 +160,16 @@ export function DataTable<T>({
     if (onCloseDetails) return onSelect?.(row, "activate")
     onSelect?.(undefined, "activate")
   }
+
+  /** The link a row goes to on Enter: its first one within the app (the name, usually). */
+  const rowLink = (index: number) =>
+    bodyRef.current?.querySelector<HTMLAnchorElement>(`[data-row-index="${index}"] a[href]:not([target=_blank])`) ?? undefined
+
+  // Whether the focused row has a link, for the Enter hint: only the rendered cells know.
+  const [activeHasLink, setActiveHasLink] = useState(false)
+  useLayoutEffect(() => {
+    setActiveHasLink(navigable && !!rowLink(clampedActive))
+  })
 
   const openActions = (index: number) => {
     const trigger = bodyRef.current?.querySelector<HTMLElement>(`[data-row-index="${index}"] [data-row-actions] button`)
@@ -217,7 +227,18 @@ export function DataTable<T>({
         take()
         focusRow((current - 1) * pageSize)
         break
-      case "Enter":
+      case "Enter": {
+        if (!onRowItself) break
+        const link = rowLink(index)
+        if (link) {
+          take()
+          link.click()
+        } else if (onSelect) {
+          take()
+          activate(row)
+        }
+        break
+      }
       case " ":
         if (!onRowItself || !onSelect) break
         take()
@@ -258,13 +279,15 @@ export function DataTable<T>({
   const hints = useMemo<KeyHint[]>(() => {
     const out: KeyHint[] = [{ keys: ["↑", "↓"], label: "navigate" }]
     if (filtered.length > pageSize) out.push({ keys: ["←", "→"], label: "page" })
-    if (onSelect) out.push({ keys: ["Enter"], label: detailsOpen ? "close" : "open" })
+    if (onSelect) out.push({ keys: ["Space"], label: detailsOpen ? "close" : "select" })
+    if (activeHasLink) out.push({ keys: ["Enter"], label: "go to" })
+    else if (onSelect) out.push({ keys: ["Enter"], label: detailsOpen ? "close" : "select" })
     if (detailsOpen) out.push({ keys: ["F"], label: "full screen" })
     if (rowActions && !detailsOpen) out.push({ keys: ["A"], label: "actions" })
     if (siblingTables) out.push({ keys: ["T"], label: "next table" })
     out.push({ keys: ["Esc"], label: detailsOpen ? "close" : selectedId ? "clear selection" : "leave table" })
     return out
-  }, [filtered.length, pageSize, onSelect, rowActions, selectedId, siblingTables, detailsOpen])
+  }, [filtered.length, pageSize, onSelect, activeHasLink, rowActions, selectedId, siblingTables, detailsOpen])
 
   const toggleSort = (id: string) =>
     setSort((s) => (s?.id !== id ? { id, dir: 1 } : s.dir === 1 ? { id, dir: -1 } : undefined))
