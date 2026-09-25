@@ -16,7 +16,7 @@ import { quantityOf } from "@/lib/quantity"
 import { renderString } from "@/lib/template"
 import { usageField, usageOf, type Usage } from "@/lib/usage"
 import { matchesWhere } from "@/lib/where"
-import { CellValue, columnText, columnValue } from "./CellValue"
+import { CellValue, columnText, columnValue, type ObjectHref } from "./CellValue"
 import { ResourceActions } from "./ResourceActions"
 import { ResourceDetailSheet } from "./ResourceDetailSheet"
 import { usePodMetrics } from "./usePodMetrics"
@@ -45,6 +45,7 @@ export function ResourceTable({
   search = true,
   toolbar,
   emptyText,
+  objectHref,
 }: {
   query: ListQuery
   where?: Where[]
@@ -69,6 +70,8 @@ export function ResourceTable({
   search?: boolean
   toolbar?: ReactNode
   emptyText?: string
+  /** Where a row's name links to, instead of the object's own page. */
+  objectHref?: ObjectHref
 }) {
   const list = useResourceList(query)
   const discoveryCluster = query.cluster.includes("*") ? HUB_CLUSTER : query.cluster
@@ -145,7 +148,7 @@ export function ResourceTable({
         const total = used !== undefined ? quantityOf(columnValue(c, o)) : undefined
         if (used !== undefined && total) return <UsedOfCell used={used} total={total} exact={String(columnValue(c, o))} />
         // Bold as beside a figure used, so the column reads alike either way.
-        return c.used ? <span className="font-semibold"><CellValue column={c} obj={o} type={query} /></span> : <CellValue column={c} obj={o} type={query} />
+        return c.used ? <span className="font-semibold"><CellValue column={c} obj={o} type={query} objectHref={objectHref} /></span> : <CellValue column={c} obj={o} type={query} objectHref={objectHref} />
       },
       sortValue: (o: ClusterObject) => {
         const v = columnValue(c, o)
@@ -156,7 +159,7 @@ export function ResourceTable({
     }
   }),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [cols, query, usage, metrics, usedOf])
+  [cols, query, usage, metrics, usedOf, objectHref])
 
   const target = { ...query, namespaced: type?.namespaced ?? true }
   const actionSpecs = view?.spec.actions

@@ -24,15 +24,17 @@ export function columnText(column: Column, obj: unknown): string {
   return v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v)
 }
 
-/** Resolves a column's link: `$detail` → the object's page, otherwise a URL template. */
-export function columnHref(column: Column, obj: ClusterObject, type: TypeRef | undefined): string | undefined {
-  if (!column.link) return type ? paths.objectOf(type, obj) : undefined
-  if (column.link === "$detail") return type ? paths.objectOf(type, obj) : undefined
+/** Where a row's object opens: its own page, unless the table says otherwise (a Page drilling in). */
+export type ObjectHref = (obj: ClusterObject) => string
+
+/** Resolves a column's link: `$detail` → the object (`objectHref`, else its page), otherwise a URL template. */
+export function columnHref(column: Column, obj: ClusterObject, type: TypeRef | undefined, objectHref?: ObjectHref): string | undefined {
+  if (!column.link || column.link === "$detail") return objectHref ? objectHref(obj) : type ? paths.objectOf(type, obj) : undefined
   return String(renderString(column.link, obj))
 }
 
 /** Renders one column of one object, according to the column's format. */
-export function CellValue({ column, obj, type }: { column: Column; obj: ClusterObject | K8sObject; type?: TypeRef }) {
+export function CellValue({ column, obj, type, objectHref }: { column: Column; obj: ClusterObject | K8sObject; type?: TypeRef; objectHref?: ObjectHref }) {
   const envs = useClusterEnvironments()
   const value = columnValue(column, obj)
   const empty = value === undefined || value === null || value === ""
@@ -46,7 +48,7 @@ export function CellValue({ column, obj, type }: { column: Column; obj: ClusterO
     case "cluster":
       return empty ? <span className="text-muted-foreground">—</span> : <ClusterBadge name={String(value)} environment={envs[String(value)]} />
     case "link": {
-      const href = columnHref(column, obj as ClusterObject, type)
+      const href = columnHref(column, obj as ClusterObject, type, objectHref)
       if (empty) return <span>—</span>
       const text = String(value)
       if (!href) return <TruncatedText text={text} />

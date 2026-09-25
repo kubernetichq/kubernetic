@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/atoms/EmptyState"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { SplitButton } from "@/components/molecules/SplitButton"
+import { DrillProvider } from "@/components/organisms/widgets/drill"
 import { PageCanvas } from "@/components/organisms/widgets/PageCanvas"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -94,7 +95,9 @@ export function PageViewPage() {
         }
       />
       <MissingTypes page={page.data} />
-      <PageCanvas key={name} widgets={spec.widgets ?? []} />
+      <DrillProvider page={name}>
+        <PageCanvas key={name} widgets={spec.widgets ?? []} />
+      </DrillProvider>
     </div>
   )
 }

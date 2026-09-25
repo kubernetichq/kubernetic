@@ -73,7 +73,7 @@ function HeaderButton({ label, shortcut, icon, ...props }: { label: string; shor
  * is opened. ↑/↓ step through the list and F fills the window, from the list
  * and from inside the panel alike.
  */
-export function ResourceDetailSheet({ objRef: current, nav, onClose }: { objRef: ObjectRef | undefined; nav?: SheetNavigation; onClose: () => void }) {
+export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }: { objRef: ObjectRef | undefined; pageHref?: string; nav?: SheetNavigation; onClose: () => void }) {
   // Keep showing the last object while the sheet slides out.
   const [last, setLast] = useState(current)
   if (current && (!last || paths.object(current) !== paths.object(last))) setLast(current)
@@ -230,7 +230,7 @@ export function ResourceDetailSheet({ objRef: current, nav, onClose }: { objRef:
               </div>
             </SheetHeader>
             <div key={paths.object(objRef)} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">
-              <ResourceDetail objRef={objRef} onDeleted={onClose} linkTitle tab={tab} onTabChange={setTab} />
+              <ResourceDetail objRef={objRef} onDeleted={onClose} linkTitle={pageHref ?? true} tab={tab} onTabChange={setTab} />
             </div>
           </>
         )}

@@ -13,6 +13,9 @@ export const CLUSTER_SCOPED = "_"
 export const paths = {
   home: () => "/",
   page: (name: string) => `/p/${e(name)}`,
+  /** An object drilled into from a Page's table, under that Page. */
+  drill: (page: string, widget: string, r: { cluster: string; namespace?: string; name: string }) =>
+    `/p/${e(page)}/${e(widget)}/${e(r.name)}?cluster=${e(r.cluster)}${r.namespace ? `&namespace=${e(r.namespace)}` : ""}`,
   list: (t: TypeRef, namespace?: string) =>
     `/r/${e(t.cluster)}/${e(groupToSegment(t.group))}/${e(t.version)}/${e(t.resource)}${namespace ? `?namespace=${e(namespace)}` : ""}`,
   /** An object's own page. A `Cluster` on the hub has its explorer as its page. */

@@ -2,7 +2,9 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 import type { ClusterObject, TypeRef } from "@/api/types"
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
 import { ResourceDetailSheet } from "./ResourceDetailSheet"
+import { isClusterObject, paths } from "@/lib/routing"
 import { rowKey } from "./ResourceTable"
+import { useDrillPage } from "./widgets/drill"
 
 /** The row a table (`source`) opened in the page's details panel. */
 interface Opened {
@@ -77,6 +79,11 @@ export function DetailsPanelProvider({ children }: { children: ReactNode }) {
       ? { index, count: list.length, onPrev: index > 0 ? () => go(index - 1) : undefined, onNext: index < list.length - 1 ? () => go(index + 1) : undefined }
       : undefined
 
+  // On a Page, the panel's title drills in under it, like the table's names.
+  const drillPage = useDrillPage()
+  const objRef = isOpen && opened ? { ...opened.type, cluster: opened.row.$cluster, namespace: opened.row.metadata.namespace, name: opened.row.metadata.name } : undefined
+  const pageHref = opened && objRef && drillPage && !isClusterObject(objRef) ? paths.drill(drillPage, opened.source, objRef) : undefined
+
   if (outer.inPanel) return <>{children}</>
   return (
     <DetailsPanelContext.Provider value={value}>
@@ -84,7 +91,8 @@ export function DetailsPanelProvider({ children }: { children: ReactNode }) {
       {/* Inside the panel, rows can't open another panel — there is only one. */}
       <DetailsPanelContext.Provider value={IN_PANEL}>
         <ResourceDetailSheet
-          objRef={isOpen && opened ? { ...opened.type, cluster: opened.row.$cluster, namespace: opened.row.metadata.namespace, name: opened.row.metadata.name } : undefined}
+          objRef={objRef}
+          pageHref={pageHref}
           nav={nav}
           onClose={close}
         />

@@ -37,6 +37,7 @@ import { ResourceFormRunner } from "./ResourceFormRunner"
 import { ResourceTable } from "./ResourceTable"
 import { useClusterEnvironments } from "./useClusterEnvironments"
 import { usePodSets, type PodSets } from "./usePodSets"
+import { DrillProvider } from "./widgets/drill"
 import { PageCanvas } from "./widgets/PageCanvas"
 
 function YamlTab({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: ClusterObject; namespaced: boolean }) {
@@ -202,7 +203,8 @@ function idpTabs(obj: ClusterObject): { id: string; label: string; content: Reac
 /**
  * `onDeleted` replaces the default of navigating back to the list, e.g. to close a sheet.
  * `tab`/`onTabChange` hand the open tab to the caller, so a panel can keep it while
- * stepping through a list; `linkTitle` makes the name a link to this object's own page.
+ * stepping through a list; `linkTitle` makes the name a link to this object's own page,
+ * or to the one given (the object under a Page).
  */
 export function ResourceDetail({
   objRef,
@@ -213,7 +215,7 @@ export function ResourceDetail({
 }: {
   objRef: ObjectRef
   onDeleted?: () => void
-  linkTitle?: boolean
+  linkTitle?: boolean | string
   tab?: string
   onTabChange?: (tab: string) => void
 }) {
@@ -255,6 +257,8 @@ export function ResourceDetail({
   const selectedTab = wanted && tabIds.includes(wanted) ? wanted : (first[0]?.id ?? "overview")
 
   return (
+    // Tables in its tabs link to objects' own pages, not under a Page this detail is shown on.
+    <DrillProvider page={undefined}>
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-start gap-4">
         <div className="flex size-11 items-center justify-center rounded-xl border bg-muted/50">
@@ -267,7 +271,7 @@ export function ResourceDetail({
           <h1 className="truncate text-xl font-semibold tracking-tight">
             {linkTitle ? (
               <Link
-                to={paths.object(objRef)}
+                to={typeof linkTitle === "string" ? linkTitle : paths.object(objRef)}
                 title={`Open ${obj.metadata.name} as a page`}
                 className="rounded-sm hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
               >
@@ -352,5 +356,6 @@ export function ResourceDetail({
         )}
       </Tabs>
     </div>
+    </DrillProvider>
   )
 }

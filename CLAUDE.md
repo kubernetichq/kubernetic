@@ -103,6 +103,11 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   the type's ResourceView's (as its list screen shows them, `used` capacity and
   `$usage` included), so it follows that view. Set `columns` only when the
   page needs columns the view doesn't have; add ones every list needs to the view.
+- On a Page, a table row's name drills in under it:
+  `/p/<page>/<widget>/<name>?cluster=&namespace=` (`PageObjectPage`), whose
+  type comes from the widget's query, with breadcrumbs back to the Page and
+  ↑/↓ through the rows the table last showed (`widgets/drill.tsx`), else its
+  query's. Elsewhere (and inside an object's detail) links go to `/r/...`.
 - IDP CRD types live in `ui/src/api/idp.ts`; keep them and the seed YAML in step.
 - `ui/src/api/client.ts` is the backend seam; the fake in `ui/src/api/fake/`
   must keep behaving like the real API (fan-out, 403/404/409/422/503, controllers,

@@ -3,6 +3,7 @@ import { CreatePage } from "./CreatePage"
 import { ExploreGroupPage } from "./ExploreGroupPage"
 import { ExplorePage } from "./ExplorePage"
 import { NewClusterPage } from "./NewClusterPage"
+import { PageObjectPage } from "./PageObjectPage"
 import { PageViewPage } from "./PageViewPage"
 import { ResourceDetailPage } from "./ResourceDetailPage"
 import { ResourceListPage } from "./ResourceListPage"
@@ -38,6 +39,11 @@ export const PageViewCrossplane: Story = { render: () => <PageViewPage />, param
 export const PageViewCrossplaneAsPayments: Story = { render: () => <PageViewPage />, parameters: { persona: "sam", routePath: "/p/:page", route: "/p/crossplane" } }
 /** A fleet without Argo CD: Home leaves out its Argo CD stat, whose `requires` no cluster serves. */
 export const PageViewWithoutArgoCD: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/home", fakeBackend: { uninstalled: ["argoproj.io"] } } }
+/** A claim drilled into from Storage's table: breadcrumbs back to the Page, ↑/↓ through the table's other claims. */
+export const PageObject: Story = {
+  render: () => <PageObjectPage />,
+  parameters: { routePath: "/p/:page/:widget/:name", route: "/p/storage/claims/data-alertmanager-main-0?cluster=mgmt-eu-west&namespace=monitoring" },
+}
 /** The Argo CD page opened by URL on a fleet without Argo CD: it says why it's missing from the sidebar. */
 export const PageViewNotInstalled: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/argocd", fakeBackend: { uninstalled: ["argoproj.io"] } } }
 export const PageViewLoading: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/home", fakeBackend: { latency: Infinity } } }

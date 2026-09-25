@@ -1,10 +1,12 @@
-import { useCallback } from "react"
+import { useCallback, useMemo } from "react"
 import type { TableWidget as TableWidgetSpec } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import type { SelectReason } from "@/components/molecules/DataTable"
 import { CreateResourceButton } from "../CreateResourceButton"
 import { ResourceTable, rowKey } from "../ResourceTable"
+import { isClusterObject, paths } from "@/lib/routing"
 import { useDetailsPanel } from "../detailsPanel"
+import { rememberRows, useDrillPage } from "./drill"
 import { FilterChips } from "./FilterChips"
 import { useActiveFilters, useBoundQuery, usePageState } from "./pageState"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
@@ -27,7 +29,22 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
     else panel.open(next)
   }
   const { setRows } = panel
-  const onRowsChange = useCallback((rows: ClusterObject[]) => setRows(widget.id, rows), [setRows, widget.id])
+  // On a Page, a row's name drills in under it; a `Cluster` still opens its explorer.
+  const drillPage = useDrillPage()
+  const objectHref = useMemo(() => {
+    if (!drillPage) return undefined
+    return (o: ClusterObject) => {
+      const ref = { cluster: o.$cluster, group: query.group, version: query.version, resource: query.resource, namespace: o.metadata.namespace, name: o.metadata.name }
+      return isClusterObject(ref) ? paths.object(ref) : paths.drill(drillPage, widget.id, ref)
+    }
+  }, [drillPage, widget.id, query.group, query.version, query.resource])
+  const onRowsChange = useCallback(
+    (rows: ClusterObject[]) => {
+      if (details) setRows(widget.id, rows)
+      if (drillPage) rememberRows(drillPage, widget.id, rows)
+    },
+    [details, setRows, drillPage, widget.id],
+  )
   const actions = widget.actions ?? []
   const header =
     filters.active.length || (widget.create && !missing.length) ? (
@@ -55,7 +72,8 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
           detailsOpen={details && panel.isOpen && !!selected}
           onCloseDetails={details ? panel.close : undefined}
           onSelect={onSelect}
-          onRowsChange={details ? onRowsChange : undefined}
+          onRowsChange={details || drillPage ? onRowsChange : undefined}
+          objectHref={objectHref}
           emptyText={filters.active.length ? "Nothing matches the active filters" : undefined}
         />
       )}
