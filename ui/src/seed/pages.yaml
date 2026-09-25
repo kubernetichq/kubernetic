@@ -1285,8 +1285,8 @@ spec:
   widgets:
     - id: xrds-established
       type: stat
-      title: Platform APIs established
-      description: Composite resource definitions whose API Crossplane serves.
+      title: XRDs established
+      description: Composite resource definitions (XRDs) whose API Crossplane serves.
       colSpan: 3
       icon: blocks
       showTotal: true
@@ -1330,8 +1330,8 @@ spec:
           - { path: reason, op: in, value: [CannotCreateExternalResource, CannotUpdateExternalResource, CannotObserveExternalResource, CannotDeleteExternalResource, CannotResolveResourceReferences, CannotConnectToProvider, ComposeResources, SelectComposition] }
     - id: xrds
       type: table
-      title: Platform APIs
-      description: The composite resource definitions the platform offers. Select one to list its composite resources below.
+      title: XRDs
+      description: Composite resource definitions, the APIs the platform offers. Select one to list its composite resources below.
       colSpan: 12
       rowClick: select
       pageSize: 6
@@ -1347,7 +1347,7 @@ spec:
     - id: composites
       type: table
       title: Composite resources
-      description: Of the API selected above. Select one to see what it composed and why anything is failing.
+      description: Of the XRD selected above. Select one to see what it composed and why anything is failing.
       colSpan: 12
       rowClick: select
       search: true
@@ -1419,7 +1419,7 @@ spec:
         - { header: Reason, path: reason }
         - { header: Message, path: message }
         - { header: Count, path: count, align: right }
-    - { id: compositions-heading, type: markdown, colSpan: 12, content: "### Compositions\nHow each API is built: a pipeline of functions that renders the resources a composite resource composes. Editing a Composition updates every composite resource that uses it, unless it pins a revision." }
+    - { id: compositions-heading, type: markdown, colSpan: 12, content: "### Compositions\nHow each XRD's API is built: a pipeline of functions that renders the resources a composite resource composes. Editing a Composition updates every composite resource that uses it, unless it pins a revision." }
     - id: compositions
       type: table
       colSpan: 12
