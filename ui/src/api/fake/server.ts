@@ -1533,14 +1533,16 @@ const STATE_METRICS: { metric: string; group: string; kind: string; inState: (o:
  * One of `STATE_METRICS`: how many of the kind's objects in the query's
  * namespaces are in the state it counts, each since it was created. The fake
  * keeps no history of other changes, so the rest is as things are now.
+ * With no objects of the kind there at all, there are no series to sum,
+ * and like Prometheus it answers none rather than 0.
  */
 function fakeStateCount(cluster: string, q: RangeQuery): PromMatrix | undefined {
   const m = STATE_METRICS.find((s) => new RegExp(`\\b${s.metric}\\b`).test(q.query))
   if (!m) return undefined
   const inNs = labelMatcher(q.query, "namespace") ?? (() => true)
-  const created = all(cluster, m.kind)
-    .filter((o) => parseApiVersion(o.apiVersion).group === m.group && inNs(o.metadata.namespace ?? "") && m.inState(o, q.query))
-    .map((o) => Date.parse(o.metadata.creationTimestamp ?? "") / 1000 || -Infinity)
+  const objects = all(cluster, m.kind).filter((o) => parseApiVersion(o.apiVersion).group === m.group && inNs(o.metadata.namespace ?? ""))
+  if (!objects.length) return { resultType: "matrix", result: [] }
+  const created = objects.filter((o) => m.inState(o, q.query)).map((o) => Date.parse(o.metadata.creationTimestamp ?? "") / 1000 || -Infinity)
   return countSeries(q, (t) => created.filter((c) => t >= c).length)
 }
 

@@ -40,7 +40,7 @@ export function StatWidget({ widget }: { widget: StatWidgetSpec }) {
       hint={partial}
       selected={selected}
       onClick={clickable ? () => setWidget(widget.id, selected ? { value: undefined, filter: undefined } : { value: true, filter: { label, where: where! } }) : undefined}
-      trend={widget.trend && <Trend trend={widget.trend} label={label} cluster={widget.query.cluster} />}
+      trend={widget.trend && <Trend trend={widget.trend} label={label} cluster={widget.query.cluster} count={list.isSuccess && !missing.length ? count : undefined} />}
     />
   )
 }
@@ -49,8 +49,14 @@ export function StatWidget({ widget }: { widget: StatWidgetSpec }) {
  * The stat's history: its PromQL over the top bar's time range (which it
  * offers while shown), from one cluster's Prometheus or, for `*`, every
  * monitored cluster's, summed into one series. Nothing while none answers.
+ *
+ * Prometheus answers a count of nothing (`sum` over no series) with no
+ * series at all, the same as a metric it doesn't collect. `count`, what the
+ * stat counts now, tells them apart: none matching draws a flat 0 when the
+ * stat counts none too; otherwise the metric isn't there and nothing is
+ * drawn.
  */
-function Trend({ trend, label, cluster: queryCluster }: { trend: StatTrendSpec; label: string; cluster: string }) {
+function Trend({ trend, label, cluster: queryCluster, count }: { trend: StatTrendSpec; label: string; cluster: string; count?: number }) {
   const range = useTimeRange()
   // A tile holds a few dozen steps, not a chart's hundreds.
   const step = stepFor(range.seconds, 40)
@@ -69,7 +75,14 @@ function Trend({ trend, label, cluster: queryCluster }: { trend: StatTrendSpec; 
       for (const [t, v] of m.values) if (Number.isFinite(Number(v))) sums.set(t, (sums.get(t) ?? 0) + Number(v))
     }
   }
-  if (!sums.size) return null
   const end = Math.floor(Date.now() / 1000 / step) * step
-  return <StatTrend label={label} points={[...sums].sort(([a], [b]) => a - b)} start={end - range.seconds} end={end} step={step} style={trend.style} />
+  const start = end - range.seconds
+  let points = [...sums].sort(([a], [b]) => a - b)
+  if (!points.length) {
+    const answered = targets.length > 0 && !missing.length && results.every((r) => r.isSuccess && !r.isPlaceholderData)
+    if (!answered || count !== 0) return null
+    points = []
+    for (let t = start; t <= end; t += step) points.push([t, 0])
+  }
+  return <StatTrend label={label} points={points} start={start} end={end} step={step} style={trend.style} />
 }
