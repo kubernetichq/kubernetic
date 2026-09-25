@@ -14,7 +14,13 @@ export const Unknown: Story = { args: { usage: undefined } }
 export const NoMetricsServer: Story = { args: { note: "No metrics-server on this cluster" } }
 export const Loading: Story = { args: { loading: true } }
 /** A node: its usage of what it can allocate, as `kubectl top nodes`. */
-export const NodeCpu: Story = { args: { usage: { cpu: 1.83, memory: 5.1 * 2 ** 30, pods: 1, allocatable: { cpu: 3.92, memory: 13.6 * 2 ** 30 } } } }
+export const NodeCpu: Story = { args: { usage: { cpu: 1.83, memory: 5.1 * 2 ** 30, pods: 1, of: { what: "allocatable", cpu: 3.92, memory: 13.6 * 2 ** 30 } } } }
 export const NodeMemory: Story = { args: { ...NodeCpu.args, field: "memory" } }
 /** A node metrics-server doesn't report: one not Ready. */
-export const NodeNotReporting: Story = { args: { usage: { cpu: 0, memory: 0, pods: 0, allocatable: { cpu: 3.92, memory: 13.6 * 2 ** 30 } } } }
+export const NodeNotReporting: Story = { args: { usage: { cpu: 0, memory: 0, pods: 0, of: { what: "allocatable", cpu: 3.92, memory: 13.6 * 2 ** 30 } } } }
+/** A pod: its usage of what its containers request. */
+export const PodOfRequests: Story = { args: { usage: { cpu: 0.184, memory: 612 * 2 ** 20, pods: 1, of: { what: "requested", cpu: 0.25, memory: 512 * 2 ** 20 } } } }
+/** Past its memory request: red, the meter full. */
+export const PodOverRequest: Story = { args: { ...PodOfRequests.args, field: "memory" } }
+/** No container requests CPU: the usage alone. */
+export const PodNoRequests: Story = { args: { usage: { cpu: 0.184, memory: 612 * 2 ** 20, pods: 1, of: { what: "requested" } } } }

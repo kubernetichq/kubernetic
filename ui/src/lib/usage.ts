@@ -5,7 +5,7 @@
 
 import type { K8sObject } from "@/api/types"
 import { parseApiVersion, selectorToString, matchesLabelSelector } from "./k8s"
-import { parseQuantity } from "./quantity"
+import { parseQuantity, sumAndCount } from "./quantity"
 
 export const METRICS_GROUP = "metrics.k8s.io"
 export const METRICS_VERSION = "v1beta1"
@@ -15,8 +15,12 @@ export interface Usage {
   cpu: number
   memory: number
   pods: number
-  /** A node's: what it can give pods (`status.allocatable`), which `kubectl top nodes` gives its share of. */
-  allocatable?: { cpu?: number; memory?: number }
+  /**
+   * What the usage is a share of: a node's `allocatable` (what it can give
+   * pods, as `kubectl top nodes` gives its share of), a pod's `requested`
+   * (its containers' requests, when any sets one).
+   */
+  of?: { what: "allocatable" | "requested"; cpu?: number; memory?: number }
 }
 
 /** Whether a list is of Nodes, whose usage is NodeMetrics rather than their pods'. */
@@ -81,10 +85,20 @@ export function indexMetrics(ms: (K8sObject & { $cluster: string })[]): Map<stri
 
 /** What a node uses now, of what it can allocate: no usage when metrics-server doesn't report it (a node not Ready). */
 function nodeUsageOf(node: K8sObject & { $cluster: string }, index: Map<string, K8sObject[]>): Usage {
-  const allocatable = { cpu: parseQuantity(node.status?.allocatable?.cpu), memory: parseQuantity(node.status?.allocatable?.memory) }
+  const of = { what: "allocatable" as const, cpu: parseQuantity(node.status?.allocatable?.cpu), memory: parseQuantity(node.status?.allocatable?.memory) }
   const m = (index.get(scopeKey(node.$cluster, undefined)) ?? []).find((m) => m.kind === "NodeMetrics" && m.metadata.name === node.metadata.name)
-  if (!m) return { cpu: 0, memory: 0, pods: 0, allocatable }
-  return { cpu: parseQuantity(m.usage?.cpu) ?? 0, memory: parseQuantity(m.usage?.memory) ?? 0, pods: 1, allocatable }
+  if (!m) return { cpu: 0, memory: 0, pods: 0, of }
+  return { cpu: parseQuantity(m.usage?.cpu) ?? 0, memory: parseQuantity(m.usage?.memory) ?? 0, pods: 1, of }
+}
+
+/** A pod's containers' requests: each resource's sum, when any container sets one. */
+function podRequests(pod: K8sObject): Usage["of"] {
+  const containers = pod.spec?.containers?.length ?? 0
+  const sum = (field: "cpu" | "memory") => {
+    const r = sumAndCount([pod], `spec.containers[*].resources.requests.${field}`)
+    return r.unset < containers ? r.sum : undefined
+  }
+  return { what: "requested", cpu: sum("cpu"), memory: sum("memory") }
 }
 
 /**
@@ -93,11 +107,13 @@ function nodeUsageOf(node: K8sObject & { $cluster: string }, index: Map<string, 
  * Undefined when it isn't known which pods are its; zero pods when none of
  * them run (a Deployment scaled to zero, a Service with no endpoints, a pod
  * still pending). A Node's is its NodeMetrics, which `index` holds when the
- * table asked for them.
+ * table asked for them, of what it can allocate; a Pod's of what it requests.
  */
 export function usageOf(obj: K8sObject & { $cluster: string }, index: Map<string, K8sObject[]>, pods?: string): Usage | undefined {
-  if (obj.kind === "Node" && parseApiVersion(obj.apiVersion).group === "") return nodeUsageOf(obj, index)
+  const core = parseApiVersion(obj.apiVersion).group === ""
+  if (core && obj.kind === "Node") return nodeUsageOf(obj, index)
   const match = pods?.trim() ? (m: K8sObject) => matchesLabelSelector(m.metadata.labels, pods) : podMatcher(obj)
   if (!match) return undefined
-  return sumUsage((index.get(scopeKey(obj.$cluster, obj.metadata.namespace)) ?? []).filter(match))
+  const usage = sumUsage((index.get(scopeKey(obj.$cluster, obj.metadata.namespace)) ?? []).filter(match))
+  return core && obj.kind === "Pod" && !pods?.trim() ? { ...usage, of: podRequests(obj) } : usage
 }

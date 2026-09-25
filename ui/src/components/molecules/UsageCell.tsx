@@ -5,8 +5,8 @@ import type { Usage } from "@/lib/usage"
 import { UsedOfCell } from "./UsedOfCell"
 
 /**
- * One row's CPU or memory use, as `kubectl top` gives it; a node's of what
- * it can allocate, over a meter. A dash says why there is none on hover: no
+ * One row's CPU or memory use, as `kubectl top` gives it; over a meter, a
+ * node's of what it can allocate and a pod's of what it requests. A dash says why there is none on hover: no
  * running pods, pods it can't tell, a node not reporting, no metrics-server.
  */
 export function UsageCell({ usage, field, loading, note }: { usage: Usage | undefined; field: "cpu" | "memory"; loading?: boolean; note?: string }) {
@@ -16,7 +16,7 @@ export function UsageCell({ usage, field, loading, note }: { usage: Usage | unde
     (!usage
       ? "Its pods can't be told by a selector: see its page"
       : !usage.pods
-        ? usage.allocatable
+        ? usage.of?.what === "allocatable"
           ? "metrics-server doesn't report it: is it Ready?"
           : "No running pods"
         : undefined)
@@ -35,7 +35,7 @@ export function UsageCell({ usage, field, loading, note }: { usage: Usage | unde
   // As kubectl top writes them, for the exact value on hover.
   const exact = field === "cpu" ? `${Math.round(usage.cpu * 1000)}m` : `${Math.round(usage.memory / 2 ** 20)}Mi`
   const unit = field === "cpu" ? "cpu" : "bytes"
-  const of = usage.allocatable?.[field]
-  if (of) return <UsedOfCell used={usage[field]} total={of} exact={exact} unit={unit} sortsBy="used" />
+  const of = usage.of?.[field]
+  if (of) return <UsedOfCell used={usage[field]} total={of} exact={exact} unit={unit} sortsBy="used" of={usage.of!.what} />
   return <Quantity value={exact} unit={unit} />
 }
