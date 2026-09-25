@@ -74,9 +74,9 @@ export interface Column {
   pods?: string
   /**
    * What is used of the column's value (a capacity), from each row's
-   * cluster's Prometheus, as the user: the cell shows `used / value` with a
-   * meter. Where the cluster has no monitoring set up, or no series matches
-   * the row, the value alone.
+   * cluster's Prometheus, as the user: the cell shows the value over a meter
+   * of how much is used, which it says on hover. Where the cluster has no
+   * monitoring set up, or no series matches the row, the value alone.
    */
   used?: ColumnMetric
 }
