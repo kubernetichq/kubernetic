@@ -164,6 +164,23 @@ export interface StatWidget extends WidgetBase {
   intentWhenNonZero?: Intent
   /** Clicking the stat publishes its `where` as a filter (see TableWidget.filterBy); clicking again clears it. */
   selectable?: boolean
+  /** Its history from Prometheus, drawn behind the number over the top bar's time range. */
+  trend?: StatTrend
+}
+
+/**
+ * What a stat's number was over time, e.g. nodes ready:
+ * `sum(kube_node_status_condition{condition="Ready",status="true"})`. Its
+ * series are summed into one, from each cluster's Prometheus when the
+ * cluster is `*`; clusters without monitoring are left out.
+ */
+export interface StatTrend {
+  /** PromQL, templated like a `timeseries` query (`range.rate`, `range.step`), values escaped for PromQL strings. */
+  query: string
+  /** Whose Prometheus answers, templated. Default: the stat's query's cluster (`*` for every cluster with monitoring). */
+  cluster?: string
+  /** `bars` (one per step, a histogram) or `area`. Default `area`. */
+  style?: "area" | "bars"
 }
 
 /**

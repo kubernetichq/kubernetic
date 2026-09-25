@@ -1,4 +1,5 @@
 import { Filter, TriangleAlert, X } from "lucide-react"
+import type { ReactNode } from "react"
 import type { Intent, MeterThreshold } from "@/api/idp"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { StatusDot } from "@/components/atoms/StatusBadge"
@@ -56,6 +57,7 @@ export function StatCard({
   hint,
   selected,
   onClick,
+  trend,
   className,
 }: {
   label: string
@@ -69,6 +71,8 @@ export function StatCard({
   hint?: string
   selected?: boolean
   onClick?: () => void
+  /** Drawn behind the content: its history (`StatTrend`). */
+  trend?: ReactNode
   className?: string
 }) {
   const pct = total ? Math.round(((value ?? 0) / total) * 100) : undefined
@@ -77,12 +81,13 @@ export function StatCard({
     <Root
       {...(onClick ? { type: "button" as const, onClick, "aria-pressed": !!selected, title: selected ? "Click to clear the filter" : "Click to filter" } : {})}
       className={cn(
-        "flex h-full w-full flex-col gap-2 rounded-xl border bg-card p-4 text-left",
+        "relative isolate flex h-full w-full flex-col gap-2 rounded-xl border bg-card p-4 text-left",
         onClick && "cursor-pointer transition-colors hover:border-primary/40 hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
         selected && "border-primary bg-primary/5 ring-1 ring-primary hover:bg-primary/5",
         className,
       )}
     >
+      {trend && <div className="absolute inset-0 -z-10">{trend}</div>}
       <div className="flex w-full items-center gap-2 text-xs font-medium text-muted-foreground">
         {icon && <DynamicIcon name={icon} className="size-3.5" />}
         <span className="truncate">{label}</span>

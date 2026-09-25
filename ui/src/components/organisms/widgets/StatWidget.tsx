@@ -1,12 +1,20 @@
-import { useResourceList } from "@/api/hooks"
-import type { StatWidget as StatWidgetSpec } from "@/api/idp"
+import { useQueries } from "@tanstack/react-query"
+import { promRangeOptions, useResourceList } from "@/api/hooks"
+import type { StatWidget as StatWidgetSpec, StatTrend as StatTrendSpec } from "@/api/idp"
+import { useClusters } from "@/api/idpHooks"
+import { useTimeRange } from "@/app/timeRange"
 import { StatCard } from "@/components/molecules/StatCard"
+import { StatTrend } from "@/components/molecules/StatTrend"
+import { promString } from "@/lib/promql"
+import { renderString } from "@/lib/template"
+import { stepFor } from "@/lib/timeseries"
 import { matchesWhere } from "@/lib/where"
-import { useBound, useBoundQuery, usePageState } from "./pageState"
+import { useBound, useBoundQuery, usePageState, useTemplateContext } from "./pageState"
 
 /**
  * Counts objects. When `selectable` and it has a `where`, clicking it
  * publishes that `where` as a filter for tables listing it in `filterBy`.
+ * With a `trend`, its history from Prometheus is drawn behind the number.
  */
 export function StatWidget({ widget }: { widget: StatWidgetSpec }) {
   const { value: query, missing } = useBoundQuery(widget.query)
@@ -32,6 +40,36 @@ export function StatWidget({ widget }: { widget: StatWidgetSpec }) {
       hint={partial}
       selected={selected}
       onClick={clickable ? () => setWidget(widget.id, selected ? { value: undefined, filter: undefined } : { value: true, filter: { label, where: where! } }) : undefined}
+      trend={widget.trend && <Trend trend={widget.trend} label={label} cluster={widget.query.cluster} />}
     />
   )
+}
+
+/**
+ * The stat's history: its PromQL over the top bar's time range (which it
+ * offers while shown), from one cluster's Prometheus or, for `*`, every
+ * monitored cluster's, summed into one series. Nothing while none answers.
+ */
+function Trend({ trend, label, cluster: queryCluster }: { trend: StatTrendSpec; label: string; cluster: string }) {
+  const range = useTimeRange()
+  // A tile holds a few dozen steps, not a chart's hundreds.
+  const step = stepFor(range.seconds, 40)
+  const base = useTemplateContext()
+  const cluster = String(useBound(trend.cluster ?? queryCluster).value ?? "")
+  const { clusters } = useClusters()
+  const monitored = clusters.filter((c) => c.spec.metrics).map((c) => c.metadata.name)
+  const targets = cluster === "*" ? monitored : monitored.filter((c) => c === cluster)
+  const missing: string[] = []
+  const query = String(renderString(trend.query, { ...base, range: { rate: `${Math.max(60, 2 * step)}s`, step: `${step}s`, seconds: range.seconds } }, missing, promString))
+  const results = useQueries({ queries: targets.map((c) => promRangeOptions(c, missing.length ? null : query, range.seconds, step)) })
+
+  const sums = new Map<number, number>()
+  for (const r of results) {
+    for (const m of r.data?.result ?? []) {
+      for (const [t, v] of m.values) if (Number.isFinite(Number(v))) sums.set(t, (sums.get(t) ?? 0) + Number(v))
+    }
+  }
+  if (!sums.size) return null
+  const end = Math.floor(Date.now() / 1000 / step) * step
+  return <StatTrend label={label} points={[...sums].sort(([a], [b]) => a - b)} start={end - range.seconds} end={end} step={step} style={trend.style} />
 }

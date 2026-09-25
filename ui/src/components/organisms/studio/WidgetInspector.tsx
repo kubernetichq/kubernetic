@@ -186,6 +186,34 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
         </Section>
       )}
 
+      {widget.type === "stat" && (
+        <Section title="Trend">
+          <AreaField
+            label="PromQL"
+            value={widget.trend?.query ?? ""}
+            rows={3}
+            onChange={(query) => set({ trend: query ? { ...widget.trend, query } : undefined })}
+          />
+          {widget.trend && (
+            <>
+              <TextField label="Cluster" value={widget.trend.cluster} mono placeholder={widget.query.cluster} onChange={(cluster) => set({ trend: { ...widget.trend!, cluster: cluster || undefined } })} hint="Whose Prometheus answers. Default: the query's cluster; * sums every cluster with monitoring." />
+              <SelectField
+                label="Style"
+                value={widget.trend.style ?? "area"}
+                options={[
+                  { value: "area", label: "Area" },
+                  { value: "bars", label: "Bars (a histogram)" },
+                ]}
+                onChange={(style) => set({ trend: { ...widget.trend!, style: style === "area" ? undefined : (style as "bars") } })}
+              />
+            </>
+          )}
+          <p className="text-[11px] text-muted-foreground">
+            Drawn behind the number over the top bar's time range, its series summed. Reads <code>{"{{range.rate}}"}</code> and <code>{"{{range.step}}"}</code>; values are escaped for PromQL strings.
+          </p>
+        </Section>
+      )}
+
       {widget.type === "capacity" && (
         <Section title="Capacity">
           <SelectField label="Resource" value={widget.resource} options={[{ value: "cpu", label: "CPU" }, { value: "memory", label: "Memory" }]} onChange={(resource) => set({ resource: resource as typeof widget.resource })} />

@@ -1409,6 +1409,31 @@ function fakeVolumeStats(cluster: string, ns: string, claim: string, field: "vol
   return { resultType: "matrix", result: values.length ? [{ metric: {}, values }] : [] }
 }
 
+/**
+ * kube-state-metrics' `kube_node_status_condition` for the `Ready`
+ * condition, summed: how many nodes had the query's `status` ("true" unless
+ * it says otherwise) at each step. A node has had its condition's status
+ * since its `lastTransitionTime`, and the other one before, back to its
+ * creation.
+ */
+function fakeNodeCondition(cluster: string, q: RangeQuery): PromMatrix {
+  const want = /status="(\w+)"/.exec(q.query)?.[1] ?? "true"
+  const nodes = all(cluster, "Node").map((n) => {
+    const ready = n.status?.conditions?.find((c: { type: string }) => c.type === "Ready")
+    return {
+      created: Date.parse(n.metadata.creationTimestamp ?? "") / 1000 || -Infinity,
+      since: Date.parse(ready?.lastTransitionTime ?? "") / 1000 || -Infinity,
+      now: String(ready?.status ?? "Unknown").toLowerCase(),
+    }
+  })
+  const values: [number, string][] = []
+  for (let t = q.start; t <= q.end; t += q.step) {
+    const count = nodes.filter((n) => t >= n.created && (t >= n.since ? n.now === want : (n.now === "true" ? "false" : "true") === want)).length
+    values.push([t, String(count)])
+  }
+  return { resultType: "matrix", result: [{ metric: {}, values }] }
+}
+
 /** Which of the metrics the UI queries (`lib/promql.ts`) a PromQL query is about. */
 function fakeMetricOf(query: string): "cpu" | "memory" | "throttled" | "received" | "sent" | "volumeUsed" | "inodes" | undefined {
   if (query.includes("kubelet_volume_stats_inodes_used")) return "inodes"
@@ -1659,7 +1684,7 @@ export const fakeServer = {
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
 
-  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views): CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
+  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
   queryRange: (cluster: string, q: RangeQuery) =>
     respond<PromMatrix>(() => {
       const a = access()
@@ -1673,8 +1698,9 @@ export const fakeServer = {
       if (!can(a, "get", { cluster, group: "", resource: "services", namespace: svc.namespace, namespaced: true })) {
         throw new ApiError(403, "Forbidden", `services "${svc.name}" is forbidden: cannot get resource "services/proxy" in the namespace "${svc.namespace}"`)
       }
+      if (q.query.includes("kube_node_status_condition")) return fakeNodeCondition(cluster, q)
       const field = fakeMetricOf(q.query)
-      const ns = /namespace="([^"]*)"/.exec(q.query)?.[1]
+      const ns =/namespace="([^"]*)"/.exec(q.query)?.[1]
       if (field === "volumeUsed" || field === "inodes") {
         const claim = /persistentvolumeclaim="([^"]*)"/.exec(q.query)?.[1]
         if (claim !== undefined) return fakeVolumeStats(cluster, ns ?? "", claim, field, q)
