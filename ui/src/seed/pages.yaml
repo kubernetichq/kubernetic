@@ -719,6 +719,8 @@ spec:
       meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
       query: { cluster: "{{scope.cluster}}", group: cert-manager.io, version: v1, resource: certificates }
       where: [{ path: "status.conditions[type=Ready].status", op: eq, value: "True" }]
+      trend:
+        query: 'sum(certmanager_certificate_ready_status{condition="True"})'
     - id: failing
       type: stat
       selectable: true
@@ -729,6 +731,8 @@ spec:
       intentWhenNonZero: critical
       query: { cluster: "{{scope.cluster}}", group: cert-manager.io, version: v1, resource: certificates }
       where: [{ path: "status.conditions[type=Ready].status", op: neq, value: "True" }]
+      trend:
+        query: 'sum(certmanager_certificate_ready_status{condition!="True"})'
     - id: renewal-failing
       type: stat
       selectable: true
@@ -885,6 +889,8 @@ spec:
       meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
       query: { cluster: "{{scope.cluster}}", group: external-secrets.io, version: v1, resource: externalsecrets }
       where: [{ path: "status.conditions[type=Ready].status", op: eq, value: "True" }]
+      trend:
+        query: 'sum(externalsecret_status_condition{condition="Ready",status="True"})'
     - id: failing
       type: stat
       selectable: true
@@ -895,6 +901,8 @@ spec:
       intentWhenNonZero: critical
       query: { cluster: "{{scope.cluster}}", group: external-secrets.io, version: v1, resource: externalsecrets }
       where: [{ path: "status.conditions[type=Ready].status", op: neq, value: "True" }]
+      trend:
+        query: 'sum(externalsecret_status_condition{condition="Ready",status!="True"})'
     - id: stores-down
       type: stat
       title: SecretStores not ready
@@ -904,6 +912,8 @@ spec:
       intentWhenNonZero: critical
       query: { cluster: "{{scope.cluster}}", group: external-secrets.io, version: v1, resource: secretstores }
       where: [{ path: "status.conditions[type=Ready].status", op: neq, value: "True" }]
+      trend:
+        query: 'sum(secretstore_status_condition{condition="Ready",status!="True"})'
     - id: by-store
       type: chart
       title: ExternalSecrets per store

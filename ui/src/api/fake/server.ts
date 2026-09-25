@@ -1425,16 +1425,41 @@ function fakeNodeCondition(cluster: string, q: RangeQuery): PromMatrix {
 }
 
 /**
- * A node's Ready status ("true", "false", "unknown") at a time (seconds), or
- * undefined before it existed: its condition's status since its
+ * An object's `type` condition's status ("True", "False", "Unknown") at a
+ * time (seconds), or undefined before it existed: its status since its
  * `lastTransitionTime`, and the other one before.
  */
-function nodeReadiness(n: K8sObject): (t: number) => string | undefined {
-  const ready = n.status?.conditions?.find((c: { type: string }) => c.type === "Ready")
-  const created = Date.parse(n.metadata.creationTimestamp ?? "") / 1000 || -Infinity
-  const since = Date.parse(ready?.lastTransitionTime ?? "") / 1000 || -Infinity
-  const now = String(ready?.status ?? "Unknown").toLowerCase()
-  return (t) => (t < created ? undefined : t >= since ? now : now === "true" ? "false" : "true")
+function conditionHistory(o: K8sObject, type: string): (t: number) => string | undefined {
+  const c = o.status?.conditions?.find((x: { type: string }) => x.type === type)
+  const created = Date.parse(o.metadata.creationTimestamp ?? "") / 1000 || -Infinity
+  const since = Date.parse(c?.lastTransitionTime ?? "") / 1000 || -Infinity
+  const now = String(c?.status ?? "Unknown")
+  return (t) => (t < created ? undefined : t >= since ? now : now === "True" ? "False" : "True")
+}
+
+/** A node's Ready status, as kube-state-metrics labels it ("true", "false", "unknown"). */
+const nodeReadiness = (n: K8sObject) => {
+  const at = conditionHistory(n, "Ready")
+  return (t: number) => at(t)?.toLowerCase()
+}
+
+/**
+ * A tool's own condition metric, summed: how many of its objects' `type`
+ * condition had a status the query's `label` matcher (`="True"`,
+ * `!="True"`) takes at each step. cert-manager's
+ * `certmanager_certificate_ready_status` labels it `condition`; the External
+ * Secrets Operator's `externalsecret_status_condition` and
+ * `secretstore_status_condition`, `status`.
+ */
+function fakeConditionCount(cluster: string, group: string, kind: string, label: string, q: RangeQuery): PromMatrix {
+  const m = new RegExp(`\\b${label}(!?=)"(\\w+)"`).exec(q.query)
+  const takes = (s: string | undefined) => s !== undefined && (!m || (m[1] === "=" ? s === m[2] : s !== m[2]))
+  const objects = all(cluster, kind)
+    .filter((o) => parseApiVersion(o.apiVersion).group === group)
+    .map((o) => conditionHistory(o, "Ready"))
+  const values: [number, string][] = []
+  for (let t = q.start; t <= q.end; t += q.step) values.push([t, String(objects.filter((at) => takes(at(t))).length)])
+  return { resultType: "matrix", result: [{ metric: {}, values }] }
 }
 
 /**
@@ -1731,7 +1756,7 @@ export const fakeServer = {
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
 
-  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready, pods by phase, the IDP's clusters by phase; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
+  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready, pods by phase, the IDP's clusters by phase, cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
   queryRange: (cluster: string, q: RangeQuery) =>
     respond<PromMatrix>(() => {
       const a = access()
@@ -1748,6 +1773,9 @@ export const fakeServer = {
       if (q.query.includes("kube_node_status_condition")) return fakeNodeCondition(cluster, q)
       if (q.query.includes("kube_pod_status_phase")) return fakePodPhase(cluster, q)
       if (q.query.includes("kubernetic_idp_cluster_phase")) return fakeClusterPhase(cluster, q)
+      if (q.query.includes("certmanager_certificate_ready_status")) return fakeConditionCount(cluster, "cert-manager.io", "Certificate", "condition", q)
+      if (q.query.includes("externalsecret_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "ExternalSecret", "status", q)
+      if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)
       const field = fakeMetricOf(q.query)
       const ns =/namespace="([^"]*)"/.exec(q.query)?.[1]
       if (field === "volumeUsed" || field === "inodes") {
