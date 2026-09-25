@@ -29,7 +29,7 @@ the persona's AccessPolicies.
 
 The IDP defines itself with CRDs in `idp.kubernetic.io/v1alpha1`, stored on the
 hub cluster (`mgmt-eu-west`). Seed manifests are plain YAML in
-[`src/api/fake/seed/idp/`](src/api/fake/seed/idp):
+[`src/seed/`](src/seed):
 
 | Kind | What it drives | Seed file |
 |---|---|---|

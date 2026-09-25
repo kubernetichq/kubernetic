@@ -1,7 +1,7 @@
 // Package manifests embeds the IDP's CRDs and its seed: the built-ins it
 // serves itself, and the AccessPolicies `kubernetic-idp install` creates.
 //
-// crds/ lives here. seed/ is copied from ui/src/api/fake/seed/idp at build
+// crds/ lives here. seed/ is copied from ui/src/seed at build
 // time (make seed), so the seed the UI's fake backend runs on and the one the
 // IDP serves and installs are the same files.
 package manifests

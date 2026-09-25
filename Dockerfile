@@ -19,7 +19,7 @@ COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/ ./
 COPY --from=ui /src/ui/dist/ web/dist/
-COPY ui/src/api/fake/seed/idp/*.yaml manifests/seed/
+COPY ui/src/seed/*.yaml manifests/seed/
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/kubernetic-idp ./cmd/kubernetic-idp
 
 FROM gcr.io/distroless/static-debian12:nonroot

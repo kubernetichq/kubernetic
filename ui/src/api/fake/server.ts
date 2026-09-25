@@ -66,7 +66,7 @@ import { bindMonitoring, isGrafanaOperator, isMonitoringConfig, isMonitoringServ
 import { PERSONAS } from "./seed/users"
 import { metricsCandidates } from "./setup"
 
-const idpManifests = import.meta.glob("./seed/idp/*.yaml", { query: "?raw", import: "default", eager: true }) as Record<string, string>
+const idpManifests = import.meta.glob("../../seed/*.yaml", { query: "?raw", import: "default", eager: true }) as Record<string, string>
 
 // ------------------------------------------------------------------ config
 

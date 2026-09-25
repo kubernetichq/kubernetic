@@ -11,7 +11,7 @@ CONFIG  ?= backend/application.yaml
 IMAGE   ?= ghcr.io/harbur/kubernetic-idp:$(VERSION)
 
 UI_DIST   := backend/web/dist
-SEED_SRC  := ui/src/api/fake/seed/idp
+SEED_SRC  := ui/src/seed
 SEED_DST  := backend/manifests/seed
 LDFLAGS   := -s -w -X main.version=$(VERSION)
 DIST      := bin/dist

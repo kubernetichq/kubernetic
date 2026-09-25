@@ -68,9 +68,10 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   resources are upgraded unless edited since install (their `generation` moved past the
   `idp.kubernetic.io/installed-generation` annotation); `--replace` overwrites
   those too. It removes what older installs left for built-ins: the admission
-  policy, and copies nobody edited. The seed is copied from
-  `ui/src/api/fake/seed/idp/` at build time (`make seed`, which `serve` needs
-  too), renaming the fake's hub `mgmt-eu-west` to `hub.name`. Keep the CRD YAML
+  policy, and copies nobody edited. The seed lives in `ui/src/seed/` (real,
+  not the fake's: the fake runs on it too) and is copied at build time
+  (`make seed`, which `serve` needs too), renaming the fake's hub
+  `mgmt-eu-west` to `hub.name`. Keep the CRD YAML
   in step with `IDP_CRDS` in `ui/src/api/fake/seed/crds.ts`.
 - The UI picks its backend at startup (`setBackend` in `ui/src/api/client.ts`):
   HTTP (`ui/src/api/http.ts`) by default, the fake in Storybook and in
@@ -98,7 +99,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   the scope.
 - The only coded screens are generic (page renderer, any-type list/detail, form
   runner, cluster explorer, Studio). New screens are Page CRs in
-  `ui/src/api/fake/seed/idp/pages.yaml`.
+  `ui/src/seed/pages.yaml`.
 - A `table` widget names a type, not its columns: leaving out `columns` takes
   the type's ResourceView's (as its list screen shows them, `used` capacity and
   `$usage` included), so it follows that view. Set `columns` only when the
