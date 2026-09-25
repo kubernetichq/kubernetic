@@ -36,7 +36,7 @@ export const PageViewMonitoring: Story = { render: () => <PageViewPage />, param
 export const PageViewMonitoringAsPayments: Story = { render: () => <PageViewPage />, parameters: { persona: "sam", routePath: "/p/:page", route: "/p/monitoring" } }
 /** Crossplane on the hub: pick an API, then a composite resource to see what it composed and what the cloud said; compositions, packages and credentials below. */
 export const PageViewCrossplane: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/crossplane" } }
-/** As a payments engineer: only the team's own buckets (one fails on a KMS key it can't use), and the platform's APIs to build more. */
+/** As a payments engineer: the platform's APIs to build with, and in each only the team's own composite resources (one bucket fails on a KMS key it can't use). */
 export const PageViewCrossplaneAsPayments: Story = { render: () => <PageViewPage />, parameters: { persona: "sam", routePath: "/p/:page", route: "/p/crossplane" } }
 /** A fleet without Argo CD: Home leaves out its Argo CD stat, whose `requires` no cluster serves. */
 export const PageViewWithoutArgoCD: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/home", fakeBackend: { uninstalled: ["argoproj.io"] } } }

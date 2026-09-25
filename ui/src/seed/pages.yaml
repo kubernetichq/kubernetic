@@ -1278,34 +1278,46 @@ metadata:
   name: crossplane
 spec:
   title: Crossplane
-  description: The cloud infrastructure the platform's own APIs compose with Crossplane, from the fleet's clusters to each team's buckets, and the providers and compositions behind them.
+  description: The platform APIs Crossplane serves, what each composite resource composed and why anything is failing, and the compositions, functions and providers behind them.
   icon: blocks
   requires:
     - { group: pkg.crossplane.io, resource: providers }
   widgets:
-    - id: clusters-ready
+    - id: xrds-established
       type: stat
-      title: Clusters ready
-      colSpan: 4
-      icon: globe
+      title: Platform APIs established
+      description: Composite resource definitions whose API Crossplane serves.
+      colSpan: 3
+      icon: blocks
       showTotal: true
-      meter: [{ atLeast: 100, intent: good }, { atLeast: 75, intent: warning }, { atLeast: 0, intent: critical }]
-      query: { cluster: "{{scope.cluster}}", group: platform.acme.io, version: v1alpha1, resource: kubernetesclusters }
-      where: [{ path: "status.conditions[type=Ready].status", op: eq, value: "True" }]
-    - id: buckets-ready
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", group: apiextensions.crossplane.io, version: v2, resource: compositeresourcedefinitions }
+      where: [{ path: $status, op: eq, value: Established }]
+    - id: functions-healthy
       type: stat
-      title: Buckets ready
-      colSpan: 4
-      icon: cylinder
+      title: Functions healthy
+      description: The functions composition pipelines run.
+      colSpan: 3
+      icon: square-function
       showTotal: true
-      meter: [{ atLeast: 100, intent: good }, { atLeast: 75, intent: warning }, { atLeast: 0, intent: critical }]
-      query: { cluster: "{{scope.cluster}}", group: platform.acme.io, version: v1alpha1, resource: buckets }
-      where: [{ path: "status.conditions[type=Ready].status", op: eq, value: "True" }]
-    - id: cloud-errors
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", group: pkg.crossplane.io, version: v1, resource: functions }
+      where: [{ path: $status, op: eq, value: Healthy }]
+    - id: providers-healthy
       type: stat
-      title: Cloud API errors
-      description: Warnings from the providers and from composition, one per failing resource.
-      colSpan: 4
+      title: Providers healthy
+      description: The providers that reconcile managed resources against an external API. Compositions of plain Kubernetes objects need none.
+      colSpan: 3
+      icon: package
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", group: pkg.crossplane.io, version: v1, resource: providers }
+      where: [{ path: $status, op: eq, value: Healthy }]
+    - id: errors-count
+      type: stat
+      title: Reconcile errors
+      description: Warnings from composition and from providers, one per failing resource.
+      colSpan: 3
       icon: triangle-alert
       intentWhenNonZero: critical
       query:
@@ -1335,7 +1347,7 @@ spec:
     - id: composites
       type: table
       title: Composite resources
-      description: Of the API selected above, Buckets until you pick one. Select one to see what it composed and why anything is failing.
+      description: Of the API selected above. Select one to see what it composed and why anything is failing.
       colSpan: 12
       rowClick: select
       search: true
@@ -1343,10 +1355,10 @@ spec:
       pageSize: 8
       actions: [pause, resume, edit, delete]
       query:
-        cluster: "{{widgets.xrds.selectedRow.$cluster ?? scope.cluster}}"
-        group: "{{widgets.xrds.selectedRow.spec.group ?? 'platform.acme.io'}}"
-        version: "{{widgets.xrds.selectedRow.spec.versions[0].name ?? 'v1alpha1'}}"
-        resource: "{{widgets.xrds.selectedRow.spec.names.plural ?? 'buckets'}}"
+        cluster: "{{widgets.xrds.selectedRow.$cluster}}"
+        group: "{{widgets.xrds.selectedRow.spec.group}}"
+        version: "{{widgets.xrds.selectedRow.spec.versions[0].name}}"
+        resource: "{{widgets.xrds.selectedRow.spec.names.plural}}"
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -1371,12 +1383,11 @@ spec:
         - { header: Synced, path: "status.conditions[type=Synced].message" }
         - { header: Resources, path: "status.conditions[type=ResourcesSynced].message" }
         - { header: Composition, path: spec.crossplane.compositionRef.name, format: mono }
-        - { header: Endpoint, template: "{{status.endpoint ?? status.url ?? ''}}", format: mono }
-        - { header: Owner, path: metadata.labels.team }
+        - { header: Revision, path: spec.crossplane.compositionRevisionRef.name, format: mono }
     - id: composed
       type: tree
       title: Composed resources
-      description: What the selected composite resource composed, with each managed resource's live status. Open one for the cloud's error.
+      description: What the selected composite resource composed, with each resource's live status. Open one for its error.
       colSpan: 8
       source: "{{widgets.composites.selectedRow}}"
       resources: spec.crossplane.resourceRefs
@@ -1387,8 +1398,8 @@ spec:
         - { header: Status, path: $status, format: status }
     - id: errors
       type: table
-      title: Cloud API errors
-      description: What the providers and composition report. Scoped to the selected composite resource's namespace when there is one.
+      title: Reconcile errors
+      description: What composition and the providers report. Scoped to the selected composite resource's namespace when there is one.
       colSpan: 12
       rowClick: details
       pageSize: 6
@@ -1408,7 +1419,7 @@ spec:
         - { header: Reason, path: reason }
         - { header: Message, path: message }
         - { header: Count, path: count, align: right }
-    - { id: compositions-heading, type: markdown, colSpan: 12, content: "### Compositions\nHow each API is built on each cloud. A composite resource picks one by its `provider` label and keeps it; editing a Composition updates every composite resource that uses it." }
+    - { id: compositions-heading, type: markdown, colSpan: 12, content: "### Compositions\nHow each API is built: a pipeline of functions that renders the resources a composite resource composes. Editing a Composition updates every composite resource that uses it, unless it pins a revision." }
     - id: compositions
       type: table
       colSpan: 12
@@ -1419,14 +1430,28 @@ spec:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: API, path: spec.compositeTypeRef.kind }
-        - { header: Cloud, path: metadata.labels.provider }
-        - { header: What it builds, path: 'metadata.annotations["platform.acme.io/description"]' }
+        - { header: API version, path: spec.compositeTypeRef.apiVersion, format: mono }
+        - { header: Mode, path: spec.mode }
         - { header: Age, path: metadata.creationTimestamp, format: age }
-    - { id: packages-heading, type: markdown, colSpan: 12, content: "### Packages and credentials\nProviders reconcile managed resources against a cloud API; functions run the composition pipelines. Each environment has its own GCP project and AWS account, and Crossplane reaches them through Workload Identity." }
+    - { id: packages-heading, type: markdown, colSpan: 12, content: "### Packages\nFunctions run the composition pipelines; providers reconcile managed resources against an external API, such as a cloud's." }
+    - id: functions
+      type: table
+      title: Functions
+      colSpan: 6
+      rowClick: details
+      pageSize: 8
+      query: { cluster: "{{scope.cluster}}", group: pkg.crossplane.io, version: v1, resource: functions }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Package, path: spec.package, format: mono }
+        - { header: CPU, path: $usage.cpu, pods: "pkg.crossplane.io/function={{metadata.name}}" }
+        - { header: Memory, path: $usage.memory, pods: "pkg.crossplane.io/function={{metadata.name}}" }
     - id: providers
       type: table
       title: Providers
-      colSpan: 7
+      colSpan: 6
       rowClick: details
       pageSize: 8
       query: { cluster: "{{scope.cluster}}", group: pkg.crossplane.io, version: v1, resource: providers }
@@ -1437,40 +1462,6 @@ spec:
         - { header: Package, path: spec.package, format: mono }
         - { header: CPU, path: $usage.cpu, pods: "pkg.crossplane.io/provider={{metadata.name}}" }
         - { header: Memory, path: $usage.memory, pods: "pkg.crossplane.io/provider={{metadata.name}}" }
-    - id: functions
-      type: table
-      title: Functions
-      colSpan: 5
-      rowClick: details
-      pageSize: 8
-      query: { cluster: "{{scope.cluster}}", group: pkg.crossplane.io, version: v1, resource: functions }
-      columns:
-        - { header: Name, path: metadata.name, format: link, link: $detail }
-        - { header: Status, path: $status, format: status }
-        - { header: Package, path: spec.package, format: mono }
-        - { header: CPU, path: $usage.cpu, pods: "pkg.crossplane.io/function={{metadata.name}}" }
-        - { header: Memory, path: $usage.memory, pods: "pkg.crossplane.io/function={{metadata.name}}" }
-    - id: gcp-configs
-      type: table
-      title: GCP projects
-      colSpan: 6
-      rowClick: details
-      query: { cluster: "{{scope.cluster}}", group: gcp.m.upbound.io, version: v1beta1, resource: clusterproviderconfigs }
-      columns:
-        - { header: Name, path: metadata.name, format: link, link: $detail }
-        - { header: Project, path: spec.projectID, format: mono }
-        - { header: Credentials, path: spec.credentials.source }
-        - { header: Resources, path: status.users, align: right }
-    - id: aws-configs
-      type: table
-      title: AWS accounts
-      colSpan: 6
-      rowClick: details
-      query: { cluster: "{{scope.cluster}}", group: aws.m.upbound.io, version: v1beta1, resource: clusterproviderconfigs }
-      columns:
-        - { header: Name, path: metadata.name, format: link, link: $detail }
-        - { header: Role, path: spec.credentials.webIdentity.roleARN, format: mono }
-        - { header: Resources, path: status.users, align: right }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: Page
