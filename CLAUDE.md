@@ -99,6 +99,10 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
 - The only coded screens are generic (page renderer, any-type list/detail, form
   runner, cluster explorer, Studio). New screens are Page CRs in
   `ui/src/api/fake/seed/idp/pages.yaml`.
+- A `table` widget names a type, not its columns: leaving out `columns` takes
+  the type's ResourceView's (as its list screen shows them, `used` capacity and
+  `$usage` included), so it follows that view. Set `columns` only when the
+  page needs columns the view doesn't have; add ones every list needs to the view.
 - IDP CRD types live in `ui/src/api/idp.ts`; keep them and the seed YAML in step.
 - `ui/src/api/client.ts` is the backend seam; the fake in `ui/src/api/fake/`
   must keep behaving like the real API (fan-out, 403/404/409/422/503, controllers,

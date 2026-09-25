@@ -55,13 +55,6 @@ export const WIDGET_TEMPLATES: WidgetTemplate[] = [
       search: true,
       actions: ["scale", "restart"],
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "apps", version: "v1", resource: "deployments" },
-      columns: [
-        { header: "Name", path: "metadata.name", format: "link", link: "$detail" },
-        { header: "Cluster", path: "$cluster", format: "cluster" },
-        { header: "Namespace", path: "metadata.namespace" },
-        { header: "Status", path: "$status", format: "status" },
-        { header: "Age", path: "metadata.creationTimestamp", format: "age" },
-      ],
     }),
   },
   {

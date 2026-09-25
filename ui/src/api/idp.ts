@@ -240,7 +240,13 @@ export interface TimeseriesWidget extends WidgetBase {
 export interface TableWidget extends WidgetBase {
   type: "table"
   query: Query
-  columns: Column[]
+  /**
+   * Unset: the columns of the type's ResourceView (else its CRD's printer
+   * columns), as its list screen shows them, so the table follows the view:
+   * its `used` capacity, `$usage` columns and later edits. Set it only for
+   * columns this page needs and the view doesn't have.
+   */
+  columns?: Column[]
   /**
    * Names of actions from the type's ResourceView to offer per row, plus the
    * built-ins `edit` (the type's ResourceForm, else its YAML) and `delete`.

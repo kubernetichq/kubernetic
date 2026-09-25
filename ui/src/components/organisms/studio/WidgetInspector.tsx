@@ -73,11 +73,30 @@ function ActionsPicker({ widget, onChange }: { widget: Extract<Widget, { type: "
           {a.label} <span className="font-mono text-[10px] text-muted-foreground">{a.name}</span>
         </label>
       ))}
-      {view && (
-        <button type="button" className="self-start text-[11px] text-primary hover:underline" onClick={() => onChange({ ...widget, columns: view.spec.columns })}>
-          Reset columns from view “{view.metadata.name}”
+    </div>
+  )
+}
+
+/** A table's columns: its type's ResourceView's, unless customized for the page. */
+function TableColumns({ widget, onChange }: { widget: Extract<Widget, { type: "table" }>; onChange: (w: Widget) => void }) {
+  const view = useResourceView(widget.query.group, widget.query.resource)
+  const source = view ? `view “${view.metadata.name}”` : "type's printer columns"
+  const link = "self-start text-[11px] text-primary hover:underline"
+  if (!widget.columns)
+    return (
+      <div className="flex flex-col gap-1.5">
+        <p className="text-[11px] text-muted-foreground">From the {source}, following its changes.</p>
+        <button type="button" className={link} onClick={() => onChange({ ...widget, columns: view?.spec.columns ?? [{ header: "Name", path: "metadata.name", format: "link", link: "$detail" }] })}>
+          Customize for this page
         </button>
-      )}
+      </div>
+    )
+  return (
+    <div className="flex flex-col gap-2">
+      <ColumnsEditor columns={widget.columns} onChange={(columns) => onChange({ ...widget, columns })} />
+      <button type="button" className={link} onClick={() => onChange({ ...widget, columns: undefined })}>
+        Use the {source}
+      </button>
     </div>
   )
 }
@@ -188,7 +207,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
       {widget.type === "table" && (
         <>
           <Section title="Columns">
-            <ColumnsEditor columns={widget.columns} onChange={(columns) => set({ columns })} />
+            <TableColumns widget={widget} onChange={onChange} />
           </Section>
           <Section title="Behaviour">
             <SelectField

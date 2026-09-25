@@ -525,14 +525,6 @@ spec:
             version: v1
             resource: persistentvolumes
             where: [{ path: spec.storageClassName, op: eq, value: "{{object.metadata.name}}" }]
-          columns:
-            - { header: Name, path: metadata.name, format: link, link: $detail }
-            - { header: Status, path: status.phase, format: status }
-            - { header: Capacity, path: spec.capacity.storage, align: right }
-            - { header: Reclaim, path: spec.persistentVolumeReclaimPolicy }
-            - { header: Claim namespace, path: spec.claimRef.namespace }
-            - { header: Claim, path: spec.claimRef.name }
-            - { header: Age, path: metadata.creationTimestamp, format: age }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceView

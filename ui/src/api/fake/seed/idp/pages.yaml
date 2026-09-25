@@ -174,16 +174,6 @@ spec:
       pageSize: 8
       actions: [scale, restart]
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: apps, version: v1, resource: deployments }
-      columns:
-        - { header: Name, path: metadata.name, format: link, link: $detail }
-        - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
-        - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
-        - { header: Status, path: $status, format: status }
-        - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
-        - { header: CPU, path: $usage.cpu }
-        - { header: Memory, path: $usage.memory }
-        - { header: Age, path: metadata.creationTimestamp, format: age }
     - id: pods
       type: table
       title: Pods of the selected deployment
@@ -666,15 +656,6 @@ spec:
       search: true
       filterBy: [bound, pending, by-class]
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: persistentvolumeclaims }
-      columns:
-        - { header: Name, path: metadata.name, format: link, link: $detail }
-        - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
-        - { header: Status, path: $status, format: status }
-        - { header: Capacity, template: "{{status.capacity.storage ?? spec.resources.requests.storage}}", format: bytes, align: right, used: { query: "sum by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes)", match: { namespace: metadata.namespace, persistentvolumeclaim: metadata.name } } }
-        - { header: Class, path: spec.storageClassName }
-        - { header: Volume, path: spec.volumeName, format: link, link: "/r/{{$cluster}}/core/v1/persistentvolumes/_/{{spec.volumeName}}" }
-        - { header: Age, path: metadata.creationTimestamp, format: age }
     - id: volumes
       type: table
       title: PersistentVolumes
@@ -692,19 +673,6 @@ spec:
           - { path: spec.claimRef.namespace, op: eq, value: "{{scope.namespace ?? ''}}", optional: true }
           - { path: spec.claimRef.namespace, op: eq, value: "{{widgets.claims.selectedRow.metadata.namespace ?? ''}}", optional: true }
           - { path: spec.claimRef.name, op: eq, value: "{{widgets.claims.selectedRow.metadata.name ?? ''}}", optional: true }
-      columns:
-        - { header: Name, path: metadata.name, format: link, link: $detail }
-        - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Status, path: status.phase, format: status }
-        - { header: Capacity, path: spec.capacity.storage, align: right }
-        - { header: Class, path: spec.storageClassName }
-        - { header: Reclaim, path: spec.persistentVolumeReclaimPolicy }
-        - { header: Namespace, path: spec.claimRef.namespace }
-        - header: Claim
-          path: spec.claimRef.name
-          format: link
-          link: "/r/{{$cluster}}/core/v1/persistentvolumeclaims/{{spec.claimRef.namespace}}/{{spec.claimRef.name}}"
-        - { header: Age, path: metadata.creationTimestamp, format: age }
     - id: classes
       type: table
       title: StorageClasses
@@ -712,18 +680,6 @@ spec:
       colSpan: 12
       search: true
       query: { cluster: "{{scope.cluster}}", group: storage.k8s.io, version: v1, resource: storageclasses }
-      columns:
-        - { header: Name, path: metadata.name, format: link, link: $detail }
-        - { header: Cluster, path: $cluster, format: cluster }
-        - header: Default
-          template: '{{metadata.annotations["storageclass.kubernetes.io/is-default-class"] ?? ''false''}}'
-          format: status
-          intents: { "true": good, "false": neutral }
-        - { header: Provisioner, path: provisioner, format: mono }
-        - { header: Reclaim, path: reclaimPolicy }
-        - { header: Binding, path: volumeBindingMode }
-        - { header: Expandable, template: "{{allowVolumeExpansion ?? false}}", format: status, intents: { "true": good, "false": neutral } }
-        - { header: Age, path: metadata.creationTimestamp, format: age }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: Page
@@ -891,15 +847,6 @@ spec:
       colSpan: 12
       rowClick: details
       query: { cluster: "{{scope.cluster}}", group: acme.cert-manager.io, version: v1, resource: challenges }
-      columns:
-        - { header: Name, path: metadata.name, format: link, link: $detail }
-        - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
-        - { header: State, path: $status, format: status }
-        - { header: Type, path: spec.type }
-        - { header: Domain, path: spec.dnsName, format: mono }
-        - { header: Reason, path: status.reason }
-        - { header: Age, path: metadata.creationTimestamp, format: age }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: Page
@@ -1169,15 +1116,6 @@ spec:
       pageSize: 8
       filterBy: [failing, warnings, by-result, by-namespace, by-kind]
       query: { cluster: "{{scope.cluster}}", group: wgpolicyk8s.io, version: v1alpha2, resource: policyreports }
-      columns:
-        - { header: Resource, template: "{{scope.kind}}/{{scope.name}}", format: link, link: $detail }
-        - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
-        - { header: Result, path: $status, format: status }
-        - { header: Pass, path: summary.pass, align: right }
-        - { header: Fail, path: summary.fail, align: right }
-        - { header: Warn, path: summary.warn, align: right }
-        - { header: Skip, path: summary.skip, align: right }
     - id: results
       type: detail
       title: Results
@@ -1270,14 +1208,6 @@ spec:
       search: true
       pageSize: 6
       query: { cluster: "{{scope.cluster}}", group: wgpolicyk8s.io, version: v1alpha2, resource: clusterpolicyreports }
-      columns:
-        - { header: Resource, template: "{{scope.kind}}/{{scope.name}}", format: link, link: $detail }
-        - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Result, path: $status, format: status }
-        - { header: Pass, path: summary.pass, align: right }
-        - { header: Fail, path: summary.fail, align: right }
-        - { header: Warn, path: summary.warn, align: right }
-        - { header: Skip, path: summary.skip, align: right }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: Page
@@ -1793,13 +1723,6 @@ spec:
       pageSize: 6
       requires: [{ group: image.toolkit.fluxcd.io, resource: imagerepositories }]
       query: { cluster: "{{scope.cluster}}", group: image.toolkit.fluxcd.io, version: v1, resource: imagerepositories, namespace: "{{scope.namespace ?? ''}}" }
-      columns:
-        - { header: Name, path: metadata.name, format: link, link: $detail }
-        - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Status, path: $status, format: status }
-        - { header: Image, path: spec.image, format: mono }
-        - { header: Tags, path: status.lastScanResult.tagCount, align: right }
-        - { header: Scanned, path: status.lastScanResult.scanTime, format: age }
     - id: imageupdateautomations
       type: table
       title: Update automations
@@ -2347,14 +2270,6 @@ spec:
       colSpan: 12
       rowClick: select
       query: { cluster: "{{scope.cluster}}", group: gateway.networking.k8s.io, version: v1, resource: gateways }
-      columns:
-        - { header: Name, path: metadata.name, format: link, link: $detail }
-        - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
-        - { header: Class, path: spec.gatewayClassName }
-        - { header: Address, path: "status.addresses[0].value", format: mono }
-        - { header: Programmed, path: "status.conditions[type=Programmed].status", format: status }
-        - { header: Age, path: metadata.creationTimestamp, format: age }
     - id: listeners
       type: detail
       title: Listeners
