@@ -599,6 +599,38 @@ spec:
       where: [{ path: spec.unschedulable, op: eq, value: "true" }]
       trend:
         query: "sum(kube_node_spec_unschedulable)"
+    # What the nodes have, summed, and how it changed as nodes came and went.
+    - id: cpu-capacity
+      type: stat
+      title: CPU capacity
+      colSpan: 4
+      icon: cpu
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: nodes }
+      sum: status.capacity.cpu
+      unit: cpu
+      trend:
+        query: 'sum(kube_node_status_capacity{resource="cpu"})'
+    - id: memory-capacity
+      type: stat
+      title: Memory capacity
+      colSpan: 4
+      icon: memory-stick
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: nodes }
+      sum: status.capacity.memory
+      unit: bytes
+      trend:
+        query: 'sum(kube_node_status_capacity{resource="memory"})'
+    - id: disk-capacity
+      type: stat
+      title: Disk capacity
+      description: The nodes' local disk (ephemeral storage), for images, logs and emptyDir volumes.
+      colSpan: 4
+      icon: hard-drive
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: nodes }
+      sum: 'status.capacity["ephemeral-storage"]'
+      unit: bytes
+      trend:
+        query: 'sum(kube_node_status_capacity{resource="ephemeral_storage"})'
     - id: by-cluster
       type: chart
       title: Nodes per cluster

@@ -160,6 +160,14 @@ export interface StatWidget extends WidgetBase {
   where?: Where[]
   showTotal?: boolean
   /**
+   * Sums this quantity over the items instead of counting them, e.g. the
+   * nodes' `status.capacity.cpu` (`[*]` expands a list); what isn't a
+   * quantity counts as zero. `showTotal` sums over every item the same way.
+   */
+  sum?: string
+  /** How `sum` reads: cpu (cores) or bytes. Default: a plain number. */
+  unit?: "cpu" | "bytes"
+  /**
    * Meter color under "x / y": one intent, or thresholds graded by the
    * percentage (the highest `atLeast` it reaches wins). Defaults to `good`.
    */

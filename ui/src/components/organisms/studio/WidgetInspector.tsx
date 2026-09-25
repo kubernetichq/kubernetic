@@ -176,6 +176,19 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
       {widget.type === "stat" && (
         <Section title="Stat">
           <WhereEditor label="Count only objects where" where={widget.where} onChange={(where) => set({ where })} />
+          <TextField label="Sum" value={widget.sum} mono placeholder="status.capacity.cpu" onChange={(sum) => set({ sum: sum || undefined, unit: sum ? widget.unit : undefined })} hint="A quantity to add up over the objects instead of counting them." />
+          {widget.sum && (
+            <SelectField
+              label="Unit"
+              value={widget.unit ?? ""}
+              options={[
+                { value: "", label: "Number" },
+                { value: "cpu", label: "CPU (cores)" },
+                { value: "bytes", label: "Bytes" },
+              ]}
+              onChange={(unit) => set({ unit: (unit || undefined) as typeof widget.unit })}
+            />
+          )}
           <SwitchField label="Show total (x / y)" checked={widget.showTotal} onChange={(showTotal) => set({ showTotal })} />
           {widget.showTotal && <MeterEditor meter={widget.meter} onChange={(meter) => set({ meter })} />}
           <SelectField label="Icon" value={widget.icon ?? ""} options={[{ value: "", label: "None" }, ...ICON_NAMES.map((n) => ({ value: n, label: n }))]} onChange={(icon) => set({ icon: icon || undefined })} />

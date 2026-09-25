@@ -1,5 +1,5 @@
 import { useId } from "react"
-import { formatTime, formatValue } from "@/lib/timeseries"
+import { formatTime, formatValue, type SeriesUnit } from "@/lib/timeseries"
 import { useWidth } from "./TimeseriesCard"
 
 const GAP = 2
@@ -11,7 +11,7 @@ const GAP = 2
  * tells its time and value on hover. `start` and `end` are the first and
  * last step (seconds).
  */
-export function StatTrend({ label, points, start, end, step, style = "area" }: { label: string; points: [number, number][]; start: number; end: number; step: number; style?: "area" | "bars" }) {
+export function StatTrend({ label, points, start, end, step, style = "area", unit = "number" }: { label: string; points: [number, number][]; start: number; end: number; step: number; style?: "area" | "bars"; unit?: SeriesUnit }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   // Safe in `url(#…)`, which React's ids (`:r1:`, `«r1»`) aren't everywhere.
   const id = `trend${useId().replace(/[^\w-]/g, "")}`
@@ -25,7 +25,7 @@ export function StatTrend({ label, points, start, end, step, style = "area" }: {
   const y = (v: number) => height - (v / max) * (height - 4)
   const values = points.map(([, v]) => v)
   const last = points.at(-1)?.[0]
-  const summary = points.length ? `${label}: ${formatValue(Math.min(...values), "number")} to ${formatValue(Math.max(...values), "number")} over this time range` : undefined
+  const summary = points.length ? `${label}: ${formatValue(Math.min(...values), unit)} to ${formatValue(Math.max(...values), unit)} over this time range` : undefined
 
   return (
     <div ref={ref} className="pointer-events-none absolute inset-x-0 bottom-0 h-12 overflow-hidden rounded-b-xl">
@@ -46,7 +46,7 @@ export function StatTrend({ label, points, start, end, step, style = "area" }: {
               const w = Math.max(1, slot - GAP)
               return (
                 <g key={t}>
-                  <title>{`${formatTime(t)}: ${formatValue(v, "number")}`}</title>
+                  <title>{`${formatTime(t)}: ${formatValue(v, unit)}`}</title>
                   {/* The whole slot answers hover, not only the bar. */}
                   <rect x={x(t)} y={0} width={slot} height={height} fill="transparent" />
                   {v > 0 && <rect x={x(t) + GAP / 2} y={y(v)} width={w} height={height - y(v)} rx={Math.min(2, w / 2)} fill={`url(#${t === last ? now : fill})`} />}

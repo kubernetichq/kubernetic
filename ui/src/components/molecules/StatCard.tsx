@@ -58,6 +58,7 @@ export function StatCard({
   selected,
   onClick,
   trend,
+  format = String,
   className,
 }: {
   label: string
@@ -73,6 +74,8 @@ export function StatCard({
   onClick?: () => void
   /** Drawn behind the content: its history (`StatTrend`). */
   trend?: ReactNode
+  /** How `value` and `total` read, e.g. `6 cores`. Default: the plain number. */
+  format?: (n: number) => string
   className?: string
 }) {
   const pct = total ? Math.round(((value ?? 0) / total) * 100) : undefined
@@ -110,8 +113,8 @@ export function StatCard({
         </p>
       ) : (
         <div className="flex items-baseline gap-1.5">
-          <span className={cn("text-3xl font-semibold tracking-tight tabular-nums", VALUE_TONE[intent])}>{value ?? 0}</span>
-          {total !== undefined && <span className="text-sm text-muted-foreground tabular-nums">/ {total}</span>}
+          <span className={cn("text-3xl font-semibold tracking-tight tabular-nums", VALUE_TONE[intent])}>{format(value ?? 0)}</span>
+          {total !== undefined && <span className="text-sm text-muted-foreground tabular-nums">/ {format(total)}</span>}
         </div>
       )}
       {pct !== undefined && !loading && !error && <Meter label={label} pct={pct} meter={meter} />}

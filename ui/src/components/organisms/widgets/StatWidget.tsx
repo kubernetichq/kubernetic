@@ -6,15 +6,17 @@ import { useTimeRange } from "@/app/timeRange"
 import { StatCard } from "@/components/molecules/StatCard"
 import { StatTrend } from "@/components/molecules/StatTrend"
 import { promString } from "@/lib/promql"
+import { formatQuantity, sumQuantities } from "@/lib/quantity"
 import { renderString } from "@/lib/template"
-import { stepFor } from "@/lib/timeseries"
+import { formatValue, stepFor, type SeriesUnit } from "@/lib/timeseries"
 import { matchesWhere } from "@/lib/where"
 import { useBound, useBoundQuery, usePageState, useTemplateContext } from "./pageState"
 
 /**
- * Counts objects. When `selectable` and it has a `where`, clicking it
- * publishes that `where` as a filter for tables listing it in `filterBy`.
- * With a `trend`, its history from Prometheus is drawn behind the number.
+ * Counts objects, or sums a quantity of theirs (`sum`). When `selectable`
+ * and it has a `where`, clicking it publishes that `where` as a filter for
+ * tables listing it in `filterBy`. With a `trend`, its history from
+ * Prometheus is drawn behind the number.
  */
 export function StatWidget({ widget }: { widget: StatWidgetSpec }) {
   const { value: query, missing } = useBoundQuery(widget.query)
@@ -22,7 +24,9 @@ export function StatWidget({ widget }: { widget: StatWidgetSpec }) {
   const { widgets, setWidget } = usePageState()
   const list = useResourceList(missing.length ? null : query)
   const base = (list.data?.items ?? []).filter((o) => matchesWhere(o, query.where))
-  const count = base.filter((o) => matchesWhere(o, where)).length
+  const measure = (objs: readonly unknown[]) => (widget.sum ? sumQuantities(objs, widget.sum) : objs.length)
+  const count = measure(base.filter((o) => matchesWhere(o, where)))
+  const format = widget.unit ? (n: number) => formatQuantity(n, widget.unit!) : widget.sum ? (n: number) => formatValue(n, "number") : undefined
   const partial = list.data?.errors.length ? `${list.data.errors.length} cluster${list.data.errors.length > 1 ? "s" : ""} unreachable` : undefined
   const label = widget.title ?? widget.id
   const clickable = !!widget.selectable && !!where?.length
@@ -32,7 +36,8 @@ export function StatWidget({ widget }: { widget: StatWidgetSpec }) {
       label={label}
       icon={widget.icon}
       value={count}
-      total={widget.showTotal ? base.length : undefined}
+      total={widget.showTotal ? measure(base) : undefined}
+      format={format}
       meter={widget.meter}
       intent={count > 0 && widget.intentWhenNonZero ? widget.intentWhenNonZero : "neutral"}
       loading={list.isPending && !missing.length}
@@ -40,7 +45,7 @@ export function StatWidget({ widget }: { widget: StatWidgetSpec }) {
       hint={partial}
       selected={selected}
       onClick={clickable ? () => setWidget(widget.id, selected ? { value: undefined, filter: undefined } : { value: true, filter: { label, where: where! } }) : undefined}
-      trend={widget.trend && <Trend trend={widget.trend} label={label} cluster={widget.query.cluster} count={list.isSuccess && !missing.length ? count : undefined} />}
+      trend={widget.trend && <Trend trend={widget.trend} label={label} cluster={widget.query.cluster} count={list.isSuccess && !missing.length ? count : undefined} unit={widget.unit} />}
     />
   )
 }
@@ -56,7 +61,7 @@ export function StatWidget({ widget }: { widget: StatWidgetSpec }) {
  * stat counts none too; otherwise the metric isn't there and nothing is
  * drawn.
  */
-function Trend({ trend, label, cluster: queryCluster, count }: { trend: StatTrendSpec; label: string; cluster: string; count?: number }) {
+function Trend({ trend, label, cluster: queryCluster, count, unit }: { trend: StatTrendSpec; label: string; cluster: string; count?: number; unit?: SeriesUnit }) {
   const range = useTimeRange()
   // A tile holds a few dozen steps, not a chart's hundreds.
   const step = stepFor(range.seconds, 40)
@@ -84,5 +89,5 @@ function Trend({ trend, label, cluster: queryCluster, count }: { trend: StatTren
     points = []
     for (let t = start; t <= end; t += step) points.push([t, 0])
   }
-  return <StatTrend label={label} points={points} start={start} end={end} step={step} style={trend.style} />
+  return <StatTrend label={label} points={points} start={start} end={end} step={step} style={trend.style} unit={unit} />
 }

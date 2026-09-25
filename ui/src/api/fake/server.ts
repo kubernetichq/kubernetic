@@ -1546,6 +1546,23 @@ function fakeStateCount(cluster: string, q: RangeQuery): PromMatrix | undefined 
   return countSeries(q, (t) => created.filter((c) => t >= c).length)
 }
 
+/**
+ * kube-state-metrics' `kube_node_status_capacity`, summed: the capacity of
+ * the resources the query's `resource` matcher takes (labelled as it labels
+ * them: `cpu`, `memory`, `ephemeral_storage`) over the nodes, each node's
+ * since it was created.
+ */
+function fakeNodeCapacity(cluster: string, q: RangeQuery): PromMatrix {
+  const takes = labelMatcher(q.query, "resource") ?? (() => true)
+  const capacities = all(cluster, "Node").flatMap((n) => {
+    const created = Date.parse(n.metadata.creationTimestamp ?? "") / 1000 || -Infinity
+    return Object.entries<string>(n.status?.capacity ?? {})
+      .filter(([resource]) => takes(resource.replace(/[-.\/]/g, "_")))
+      .map(([, value]) => ({ created, value: parseQuantity(value) ?? 0 }))
+  })
+  return countSeries(q, (t) => capacities.filter((c) => t >= c.created).reduce((sum, c) => sum + c.value, 0))
+}
+
 /** Which of the metrics the UI queries (`lib/promql.ts`) a PromQL query is about. */
 function fakeMetricOf(query: string): "cpu" | "memory" | "throttled" | "received" | "sent" | "volumeUsed" | "inodes" | undefined {
   if (query.includes("kubelet_volume_stats_inodes_used")) return "inodes"
@@ -1796,7 +1813,7 @@ export const fakeServer = {
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
 
-  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
+  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
   queryRange: (cluster: string, q: RangeQuery) =>
     respond<PromMatrix>(() => {
       const a = access()
@@ -1811,6 +1828,7 @@ export const fakeServer = {
         throw new ApiError(403, "Forbidden", `services "${svc.name}" is forbidden: cannot get resource "services/proxy" in the namespace "${svc.namespace}"`)
       }
       if (q.query.includes("kube_node_status_condition")) return fakeNodeCondition(cluster, q)
+      if (q.query.includes("kube_node_status_capacity")) return fakeNodeCapacity(cluster, q)
       const state = fakeStateCount(cluster, q)
       if (state) return state
       if (q.query.includes("kubernetic_idp_cluster_phase")) return fakeClusterPhase(cluster, q)
