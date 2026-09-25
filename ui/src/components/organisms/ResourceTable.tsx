@@ -14,7 +14,7 @@ import { defaultColumns } from "@/lib/columns"
 import { getPath } from "@/lib/path"
 import { quantityOf } from "@/lib/quantity"
 import { renderString } from "@/lib/template"
-import { usageField, usageOf, type Usage } from "@/lib/usage"
+import { usageDescription, usageField, usageOf, type Usage } from "@/lib/usage"
 import { matchesWhere } from "@/lib/where"
 import { CellValue, columnText, columnValue, type ObjectHref } from "./CellValue"
 import { ResourceActions } from "./ResourceActions"
@@ -81,7 +81,13 @@ export function ResourceTable({
   const fanOut = query.cluster.includes("*")
 
   const cols = useMemo(() => {
-    const base = columns ?? view?.spec.columns ?? defaultColumns(type, { showCluster: true })
+    // A table's own column that reads what one of the view's does says what that one says.
+    const described = (c: Column): Column => {
+      if (c.description) return c
+      const same = view?.spec.columns?.find((v) => (v.path ?? v.template) === (c.path ?? c.template))
+      return same?.description ? { ...c, description: same.description } : c
+    }
+    const base = columns?.map(described) ?? view?.spec.columns ?? defaultColumns(type, { showCluster: true })
     // A single-cluster list doesn't need a cluster column.
     return fanOut || columns ? base : base.filter((c) => c.path !== "$cluster")
   }, [columns, view, type, fanOut])
@@ -134,6 +140,7 @@ export function ResourceTable({
       return {
         id: `${i}-${c.header}`,
         header: c.header,
+        description: c.description ?? usageDescription(query, field),
         align: c.align ?? "right",
         cell: (o: ClusterObject) => <UsageCell usage={usage.get(c)?.get(rowKey(o))} field={field} loading={metrics.loading} note={metrics.unavailable.get(o.$cluster) ?? metrics.note} />,
         sortValue: (o: ClusterObject) => usage.get(c)?.get(rowKey(o))?.[field],
@@ -142,6 +149,7 @@ export function ResourceTable({
     return {
       id: `${i}-${c.header}`,
       header: c.header,
+      description: c.description,
       align: c.align,
       cell: (o: ClusterObject) => {
         const used = c.used ? usedFor(c, o) : undefined

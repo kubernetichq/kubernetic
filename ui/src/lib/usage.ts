@@ -31,6 +31,14 @@ export const USAGE_PATH = "$usage."
 export const usageField = (path: string | undefined) =>
   path?.startsWith(USAGE_PATH) ? (path.slice(USAGE_PATH.length) as "cpu" | "memory") : undefined
 
+/** What a `$usage` column's header says when its column doesn't: whose use it is, and what its bar is a share of. */
+export function usageDescription(t: { group: string; resource: string }, field: "cpu" | "memory"): string {
+  const what = field === "cpu" ? "CPU" : "Memory"
+  if (isNodes(t)) return `${what} the node uses now, from metrics-server (kubectl top). The bar is its share of what the node can allocate.`
+  if (t.group === "" && t.resource === "pods") return `${what} the pod uses now, from metrics-server (kubectl top). The bar is its share of what its containers request.`
+  return `${what} its running pods use now, together, from metrics-server (kubectl top). The bar is their share of what they request.`
+}
+
 /**
  * How to tell an object's pods among PodMetrics without listing pods: a Pod
  * is its own, a Service picks by its selector, and anything with a pod

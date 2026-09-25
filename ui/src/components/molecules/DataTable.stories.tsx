@@ -22,7 +22,7 @@ const rows: Row[] = Array.from({ length: 27 }, (_, i) => ({
 const columns = [
   { id: "name", header: "Name", cell: (r: Row) => <span className="font-medium">{r.name}</span>, sortValue: (r: Row) => r.name },
   { id: "status", header: "Status", cell: (r: Row) => <StatusBadge value={r.status} />, sortValue: (r: Row) => r.status },
-  { id: "restarts", header: "Restarts", align: "right" as const, cell: (r: Row) => r.restarts, sortValue: (r: Row) => r.restarts },
+  { id: "restarts", header: "Restarts", description: "How many times its first container has restarted since the pod started.", align: "right" as const, cell: (r: Row) => r.restarts, sortValue: (r: Row) => r.restarts },
 ]
 
 const meta = {

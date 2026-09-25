@@ -12,10 +12,10 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Ready, template: "{{status.containerStatuses[0].ready ?? false}}", format: status }
-    - { header: Status, path: $status, format: status }
-    - { header: Restarts, template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
-    - { header: Node, path: spec.nodeName, format: mono }
+    - { header: Ready, description: "Whether its first container passes its readiness probe, so Services send it traffic.", template: "{{status.containerStatuses[0].ready ?? false}}", format: status }
+    - { header: Status, description: "Its phase, or why a container is stuck: CrashLoopBackOff, ImagePullBackOff, OOMKilled, Completed…", path: $status, format: status }
+    - { header: Restarts, description: "How many times its first container has restarted since the pod started.", template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
+    - { header: Node, description: "The node it was scheduled on. Empty while it waits for one.", path: spec.nodeName, format: mono }
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -91,9 +91,9 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
-    - { header: Status, path: $status, format: status }
-    - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+    - { header: Ready, description: "Pods that pass their readiness probe, of the replicas it wants.", template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
+    - { header: Status, description: "Available when every replica is ready, Progressing while some are, Unavailable when none are; ScaledDown at 0 replicas.", path: $status, format: status }
+    - { header: Image, description: "The image of its first container, as its pod template names it.", path: "spec.template.spec.containers[0].image", format: mono }
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -192,10 +192,10 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
-    - { header: Status, path: $status, format: status }
-    - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
-    - { header: Storage, path: "spec.volumeClaimTemplates[0].spec.resources.requests.storage" }
+    - { header: Ready, description: "Pods that pass their readiness probe, of the replicas it wants.", template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
+    - { header: Status, description: "Available when every replica is ready, Progressing while some are, Unavailable when none are; ScaledDown at 0 replicas.", path: $status, format: status }
+    - { header: Image, description: "The image of its first container, as its pod template names it.", path: "spec.template.spec.containers[0].image", format: mono }
+    - { header: Storage, description: "The size of the volume each replica gets from its first volume claim template.", path: "spec.volumeClaimTemplates[0].spec.resources.requests.storage" }
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -230,9 +230,9 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Ready, template: "{{status.numberReady ?? 0}}/{{status.desiredNumberScheduled ?? 0}}", align: right }
-    - { header: Status, path: $status, format: status }
-    - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+    - { header: Ready, description: "Nodes whose pod is ready, of the nodes it should run on.", template: "{{status.numberReady ?? 0}}/{{status.desiredNumberScheduled ?? 0}}", align: right }
+    - { header: Status, description: "Available when its pod is ready on every node it should run on, else Progressing.", path: $status, format: status }
+    - { header: Image, description: "The image of its first container, as its pod template names it.", path: "spec.template.spec.containers[0].image", format: mono }
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -321,10 +321,10 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Type, path: spec.type }
-    - { header: Cluster IP, path: spec.clusterIP, format: mono }
-    - { header: External IP, path: "status.loadBalancer.ingress[0].ip", format: mono }
-    - { header: Ports, template: "{{spec.ports[0].port}}→{{spec.ports[0].targetPort}}/{{spec.ports[0].protocol}}" }
+    - { header: Type, description: "ClusterIP is reachable inside the cluster only; NodePort and LoadBalancer from outside it too.", path: spec.type }
+    - { header: Cluster IP, description: "The stable virtual IP other pods reach it on. None for a headless Service.", path: spec.clusterIP, format: mono }
+    - { header: External IP, description: "The address its cloud load balancer was given, for a LoadBalancer Service.", path: "status.loadBalancer.ingress[0].ip", format: mono }
+    - { header: Ports, description: "Its first port, the container port it forwards to, and the protocol.", template: "{{spec.ports[0].port}}→{{spec.ports[0].targetPort}}/{{spec.ports[0].protocol}}" }
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -395,10 +395,10 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Capacity, template: "{{status.capacity.storage ?? spec.resources.requests.storage}}", format: bytes, align: right, used: { query: "sum by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes)", match: { namespace: metadata.namespace, persistentvolumeclaim: metadata.name } } }
-    - { header: Storage class, path: spec.storageClassName }
-    - { header: Volume, path: spec.volumeName, format: link, link: "/r/{{$cluster}}/core/v1/persistentvolumes/_/{{spec.volumeName}}" }
+    - { header: Status, description: "Bound once a volume is attached to the claim; Pending while none is, often waiting for a pod on WaitForFirstConsumer classes.", path: $status, format: status }
+    - { header: Capacity, description: "The size of the bound volume, else what the claim requests. The bar is how full it is, where the cluster's Prometheus reports it.", template: "{{status.capacity.storage ?? spec.resources.requests.storage}}", format: bytes, align: right, used: { query: "sum by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes)", match: { namespace: metadata.namespace, persistentvolumeclaim: metadata.name } } }
+    - { header: Storage class, description: "The class that provisioned its volume, which sets the disk type and what happens to it later.", path: spec.storageClassName }
+    - { header: Volume, description: "The PersistentVolume bound to it.", path: spec.volumeName, format: link, link: "/r/{{$cluster}}/core/v1/persistentvolumes/_/{{spec.volumeName}}" }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   tabs:
     - id: metrics
@@ -438,12 +438,13 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Status, path: status.phase, format: status }
+    - { header: Status, description: "Available for a claim, Bound to one, or Released: its claim is gone but the data is kept.", path: status.phase, format: status }
     - { header: Capacity, path: spec.capacity.storage, format: bytes, align: right, used: { query: "sum by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes)", match: { namespace: spec.claimRef.namespace, persistentvolumeclaim: spec.claimRef.name } } }
     - { header: Storage class, path: spec.storageClassName }
-    - { header: Reclaim, path: spec.persistentVolumeReclaimPolicy }
-    - { header: Claim namespace, path: spec.claimRef.namespace }
+    - { header: Reclaim, description: "What happens to the disk when its claim is deleted: Delete removes it, Retain keeps it.", path: spec.persistentVolumeReclaimPolicy }
+    - { header: Claim namespace, description: "The namespace of the claim it is bound to.", path: spec.claimRef.namespace }
     - header: Claim
+      description: The PersistentVolumeClaim it is bound to.
       path: spec.claimRef.name
       format: link
       link: "/r/{{$cluster}}/core/v1/persistentvolumeclaims/{{spec.claimRef.namespace}}/{{spec.claimRef.name}}"
@@ -496,13 +497,14 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - header: Default
+      description: Whether claims that name no class get this one.
       template: '{{metadata.annotations["storageclass.kubernetes.io/is-default-class"] ?? ''false''}}'
       format: status
       intents: { "true": good, "false": neutral }
-    - { header: Provisioner, path: provisioner, format: mono }
-    - { header: Reclaim, path: reclaimPolicy }
-    - { header: Binding, path: volumeBindingMode }
-    - { header: Expandable, template: "{{allowVolumeExpansion ?? false}}", format: status, intents: { "true": good, "false": neutral } }
+    - { header: Provisioner, description: "The driver that creates the volumes.", path: provisioner, format: mono }
+    - { header: Reclaim, description: "What happens to a volume when its claim is deleted: Delete removes it, Retain keeps it.", path: reclaimPolicy }
+    - { header: Binding, description: "Immediate provisions a volume as soon as it is claimed; WaitForFirstConsumer waits for a pod, so the volume lands in its zone.", path: volumeBindingMode }
+    - { header: Expandable, description: "Whether a claim of this class can be grown after it is created.", template: "{{allowVolumeExpansion ?? false}}", format: status, intents: { "true": good, "false": neutral } }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Provisioner, path: provisioner, format: mono }
@@ -536,14 +538,14 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Status, path: $status, format: status }
-    - { header: Cordoned, template: "{{spec.unschedulable ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
-    - { header: Pool, path: 'metadata.labels["idp.kubernetic.io/pool"]' }
-    - { header: Instance, path: 'metadata.labels["node.kubernetes.io/instance-type"]', format: mono }
+    - { header: Status, description: "Ready when the kubelet reports it healthy, else NotReady: pods on it may be evicted.", path: $status, format: status }
+    - { header: Cordoned, description: "Cordoned nodes take no new pods; the ones already there keep running.", template: "{{spec.unschedulable ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+    - { header: Pool, description: "The node pool (or group) it belongs to.", path: 'metadata.labels["idp.kubernetic.io/pool"]' }
+    - { header: Instance, description: "The cloud machine type.", path: 'metadata.labels["node.kubernetes.io/instance-type"]', format: mono }
     - { header: Zone, path: 'metadata.labels["topology.kubernetes.io/zone"]' }
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
-    - { header: Version, path: status.nodeInfo.kubeletVersion, format: mono }
+    - { header: Version, description: "The kubelet's Kubernetes version.", path: status.nodeInfo.kubeletVersion, format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -631,12 +633,12 @@ spec:
   target: { group: "", resource: events }
   icon: activity
   columns:
-    - { header: Last seen, path: lastTimestamp, format: age }
-    - { header: Type, path: type, format: status, intents: { Warning: warning, Normal: neutral } }
+    - { header: Last seen, description: "When it last happened. Repeats are folded into one event.", path: lastTimestamp, format: age }
+    - { header: Type, description: "Normal, or Warning for something that went wrong.", path: type, format: status, intents: { Warning: warning, Normal: neutral } }
     - { header: Reason, path: reason }
-    - { header: Object, template: "{{involvedObject.kind}}/{{involvedObject.name}}", format: mono }
+    - { header: Object, description: "What it happened to.", template: "{{involvedObject.kind}}/{{involvedObject.name}}", format: mono }
     - { header: Message, path: message }
-    - { header: Count, path: count, align: right }
+    - { header: Count, description: "How many times it happened.", path: count, align: right }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
 ---
@@ -650,12 +652,12 @@ spec:
   columns:
     - { header: Application, path: metadata.name, format: link, link: $detail }
     - { header: Project, path: spec.project }
-    - { header: Destination, path: spec.destination.name, format: cluster }
+    - { header: Destination, description: "The cluster Argo CD deploys it to.", path: spec.destination.name, format: cluster }
     - { header: Namespace, path: spec.destination.namespace }
-    - { header: Sync, path: status.sync.status, format: status }
-    - { header: Health, path: status.health.status, format: status }
-    - { header: Target, path: spec.source.targetRevision, format: mono }
-    - { header: Last sync, path: status.operationState.finishedAt, format: age }
+    - { header: Sync, description: "Synced when the cluster matches Git; OutOfSync when it differs.", path: status.sync.status, format: status }
+    - { header: Health, description: "The health of what it deployed, as Argo CD assesses it: Healthy, Progressing, Degraded, Missing…", path: status.health.status, format: status }
+    - { header: Target, description: "The Git revision it follows: a branch, tag or commit.", path: spec.source.targetRevision, format: mono }
+    - { header: Last sync, description: "When its last sync operation finished.", path: status.operationState.finishedAt, format: age }
   summary:
     - { header: Sync, path: status.sync.status, format: status }
     - { header: Health, path: status.health.status, format: status }
@@ -712,11 +714,11 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Ready, path: $status, format: status }
-    - { header: Issuing, path: "status.conditions[type=Issuing].reason", format: status, intents: { Failed: critical } }
-    - { header: DNS name, template: "{{spec.dnsNames[0] ?? spec.commonName}}", format: mono }
+    - { header: Ready, description: "Whether a valid certificate is in its Secret.", path: $status, format: status }
+    - { header: Issuing, description: "Why cert-manager is issuing it now, if it is: a first issuance, a renewal, or a changed spec.", path: "status.conditions[type=Issuing].reason", format: status, intents: { Failed: critical } }
+    - { header: DNS name, description: "The first name the certificate covers.", template: "{{spec.dnsNames[0] ?? spec.commonName}}", format: mono }
     - { header: Issuer, path: spec.issuerRef.name }
-    - { header: Expires, path: status.notAfter, format: age }
+    - { header: Expires, description: "When the current certificate stops being valid. cert-manager renews it before.", path: status.notAfter, format: age }
   summary:
     - { header: Ready, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Ready].message" }
@@ -768,9 +770,9 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Approved, path: "status.conditions[type=Approved].status", format: status }
-    - { header: Ready, path: $status, format: status }
-    - { header: Certificate, path: 'metadata.annotations["cert-manager.io/certificate-name"]' }
+    - { header: Approved, description: "Whether the request was approved for its issuer to sign.", path: "status.conditions[type=Approved].status", format: status }
+    - { header: Ready, description: "Whether the issuer signed it.", path: $status, format: status }
+    - { header: Certificate, description: "The Certificate that made this request.", path: 'metadata.annotations["cert-manager.io/certificate-name"]' }
     - { header: Issuer, path: spec.issuerRef.name }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
@@ -819,8 +821,8 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Ready, path: $status, format: status }
-    - { header: Issues from, template: "{{spec.acme.server ?? spec.ca.secretName ?? spec.vault.server ?? 'self-signed'}}", format: mono }
+    - { header: Ready, description: "Whether it can issue certificates: its account is registered, its CA or Vault is reachable.", path: $status, format: status }
+    - { header: Issues from, description: "The ACME server, CA Secret or Vault it signs with.", template: "{{spec.acme.server ?? spec.ca.secretName ?? spec.vault.server ?? 'self-signed'}}", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Ready, path: $status, format: status }
@@ -865,8 +867,8 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Ready, path: $status, format: status }
-    - { header: Issues from, template: "{{spec.acme.server ?? spec.ca.secretName ?? spec.vault.server ?? 'self-signed'}}", format: mono }
+    - { header: Ready, description: "Whether it can issue certificates: its account is registered, its CA or Vault is reachable.", path: $status, format: status }
+    - { header: Issues from, description: "The ACME server, CA Secret or Vault it signs with.", template: "{{spec.acme.server ?? spec.ca.secretName ?? spec.vault.server ?? 'self-signed'}}", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Ready, path: $status, format: status }
@@ -908,8 +910,8 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: State, path: $status, format: status }
-    - { header: DNS names, path: spec.dnsNames }
+    - { header: State, description: "pending while its challenges are solved, valid once the certificate is issued, invalid or errored when it failed.", path: $status, format: status }
+    - { header: DNS names, description: "The names the order asks a certificate for.", path: spec.dnsNames }
     - { header: Issuer, path: spec.issuerRef.name }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
@@ -966,10 +968,10 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: State, path: $status, format: status }
-    - { header: Type, path: spec.type }
-    - { header: Domain, path: spec.dnsName, format: mono }
-    - { header: Reason, path: status.reason }
+    - { header: State, description: "Whether the ACME server has validated that you control the domain.", path: $status, format: status }
+    - { header: Type, description: "How control is proven: HTTP-01 (a file on the site) or DNS-01 (a TXT record).", path: spec.type }
+    - { header: Domain, description: "The domain being validated.", path: spec.dnsName, format: mono }
+    - { header: Reason, description: "Why it is not valid yet, as cert-manager last saw it.", path: status.reason }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: State, path: $status, format: status }
@@ -993,13 +995,13 @@ spec:
   columns:
     - { header: Cluster, path: metadata.name, format: link, link: "/explore/{{metadata.name}}" }
     - { header: Display name, path: spec.displayName }
-    - { header: Environment, path: spec.environment }
+    - { header: Environment, description: "What the cluster is for, which colors its badge everywhere.", path: spec.environment }
     - { header: Provider, path: spec.provider }
     - { header: Region, path: spec.region }
-    - { header: Phase, path: status.phase, format: status }
-    - { header: Version, path: status.kubernetesVersion, format: mono }
-    - { header: Nodes, path: status.nodeCount, align: right }
-    - { header: Heartbeat, path: status.lastHeartbeat, format: age }
+    - { header: Phase, description: "Ready, Degraded or Unreachable, as the IDP's status controller last probed it.", path: status.phase, format: status }
+    - { header: Version, description: "The Kubernetes version its API server reports.", path: status.kubernetesVersion, format: mono }
+    - { header: Nodes, description: "How many nodes it has.", path: status.nodeCount, align: right }
+    - { header: Heartbeat, description: "When the status controller last reached it.", path: status.lastHeartbeat, format: age }
   summary:
     - { header: Display name, path: spec.displayName }
     - { header: Phase, path: status.phase, format: status }
@@ -1022,7 +1024,7 @@ spec:
   columns:
     - { header: Page, path: metadata.name, format: link, link: $detail }
     - { header: Title, path: spec.title }
-    - { header: Widgets, path: spec.widgets.length, align: right }
+    - { header: Widgets, description: "How many widgets the page holds.", path: spec.widgets.length, align: right }
     - { header: Age, path: metadata.creationTimestamp, format: age }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
@@ -1035,8 +1037,8 @@ spec:
   columns:
     - { header: Profile, path: metadata.name, format: link, link: $detail }
     - { header: Display name, path: spec.displayName }
-    - { header: Sections, path: spec.sections.length, align: right }
-    - { header: Order, path: spec.order, align: right }
+    - { header: Sections, description: "How many sidebar sections it arranges.", path: spec.sections.length, align: right }
+    - { header: Order, description: "Which profile applies first when a user matches several.", path: spec.order, align: right }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Display name, path: spec.displayName }
@@ -1079,10 +1081,10 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Schedule, path: spec.schedule, format: mono }
-    - { header: Status, path: $status, format: status }
-    - { header: Last schedule, path: status.lastScheduleTime, format: age }
-    - { header: Last success, path: status.lastSuccessfulTime, format: age }
+    - { header: Schedule, description: "When it runs, in cron syntax.", path: spec.schedule, format: mono }
+    - { header: Status, description: "Scheduled, Running while a run is active, or Suspended: no new runs start.", path: $status, format: status }
+    - { header: Last schedule, description: "When it last started a run.", path: status.lastScheduleTime, format: age }
+    - { header: Last success, description: "When a run last completed successfully.", path: status.lastSuccessfulTime, format: age }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -1132,11 +1134,11 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Completions, template: "{{status.succeeded ?? 0}}/{{spec.completions ?? 1}}", align: right }
-    - { header: Failed pods, template: "{{status.failed ?? 0}}", align: right }
-    - { header: Owner, template: "{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}" }
-    - { header: Started, path: status.startTime, format: age }
+    - { header: Status, description: "Running, Complete, Failed once it used up its backoff limit, or Suspended.", path: $status, format: status }
+    - { header: Completions, description: "Pods that succeeded, of the completions it needs.", template: "{{status.succeeded ?? 0}}/{{spec.completions ?? 1}}", align: right }
+    - { header: Failed pods, description: "Attempts that failed. It retries until its backoff limit.", template: "{{status.failed ?? 0}}", align: right }
+    - { header: Owner, description: "What created it: a CronJob for a scheduled run.", template: "{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}" }
+    - { header: Started, description: "When the Job controller started running it.", path: status.startTime, format: age }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -1169,11 +1171,11 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Source, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}" }
-    - { header: Path, path: spec.path, format: mono }
-    - { header: Revision, path: status.lastAppliedRevision, format: mono }
-    - { header: Reconciled, path: "status.conditions[type=Ready].lastTransitionTime", format: age }
+    - { header: Status, description: "Whether its last reconciliation applied cleanly and what it deployed is healthy.", path: $status, format: status }
+    - { header: Source, description: "The repository it takes its manifests from.", template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}" }
+    - { header: Path, description: "The directory in the source it applies.", path: spec.path, format: mono }
+    - { header: Revision, description: "The source revision it last applied.", path: status.lastAppliedRevision, format: mono }
+    - { header: Reconciled, description: "When its Ready condition last changed.", path: "status.conditions[type=Ready].lastTransitionTime", format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Ready].message" }
@@ -1231,10 +1233,10 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Chart, template: "{{spec.chart.spec.chart}}@{{status.history[0].chartVersion ?? spec.chart.spec.version}}", format: mono }
-    - { header: Target, path: spec.targetNamespace }
-    - { header: Reconciled, path: "status.conditions[type=Ready].lastTransitionTime", format: age }
+    - { header: Status, description: "Whether its last install or upgrade succeeded and the release is healthy.", path: $status, format: status }
+    - { header: Chart, description: "The chart and the version installed.", template: "{{spec.chart.spec.chart}}@{{status.history[0].chartVersion ?? spec.chart.spec.version}}", format: mono }
+    - { header: Target, description: "The namespace the chart is installed into.", path: spec.targetNamespace }
+    - { header: Reconciled, description: "When its Ready condition last changed.", path: "status.conditions[type=Ready].lastTransitionTime", format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Ready].message" }
@@ -1276,11 +1278,11 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
+    - { header: Status, description: "Whether Flux could fetch it on its last try.", path: $status, format: status }
     - { header: URL, path: spec.url, format: mono }
-    - { header: Ref, template: "{{spec.ref.branch ?? spec.ref.tag ?? spec.ref.semver ?? spec.ref.commit}}", format: mono }
-    - { header: Revision, path: status.artifact.revision, format: mono }
-    - { header: Fetched, path: status.artifact.lastUpdateTime, format: age }
+    - { header: Ref, description: "The branch, tag, semver range or commit it follows.", template: "{{spec.ref.branch ?? spec.ref.tag ?? spec.ref.semver ?? spec.ref.commit}}", format: mono }
+    - { header: Revision, description: "The commit it last fetched.", path: status.artifact.revision, format: mono }
+    - { header: Fetched, description: "When it last fetched a new revision.", path: status.artifact.lastUpdateTime, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Ready].message" }
@@ -1309,10 +1311,10 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
+    - { header: Status, description: "Whether Flux could fetch it on its last try.", path: $status, format: status }
     - { header: URL, path: spec.url, format: mono }
-    - { header: Ref, template: "{{spec.ref.tag ?? spec.ref.semver ?? spec.ref.digest}}", format: mono }
-    - { header: Fetched, path: status.artifact.lastUpdateTime, format: age }
+    - { header: Ref, description: "The tag, semver range or digest it follows.", template: "{{spec.ref.tag ?? spec.ref.semver ?? spec.ref.digest}}", format: mono }
+    - { header: Fetched, description: "When it last fetched a new artifact.", path: status.artifact.lastUpdateTime, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Ready].message" }
@@ -1339,9 +1341,9 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
+    - { header: Status, description: "Whether Flux could fetch its index on its last try.", path: $status, format: status }
     - { header: URL, path: spec.url, format: mono }
-    - { header: Fetched, path: status.artifact.lastUpdateTime, format: age }
+    - { header: Fetched, description: "When it last fetched a new index.", path: status.artifact.lastUpdateTime, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Ready].message" }
@@ -1368,12 +1370,12 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Ready, template: "{{status.readyInstances ?? 0}}/{{spec.instances}}", align: right }
-    - { header: Primary, path: status.currentPrimary, format: mono }
-    - { header: Image, path: spec.imageName, format: mono }
-    - { header: Storage, path: spec.storage.size }
-    - { header: Last backup, path: status.lastSuccessfulBackup, format: age }
+    - { header: Status, description: "The operator's view of the cluster: healthy, or what it is doing (failing over, upgrading, creating a replica…).", path: $status, format: status }
+    - { header: Ready, description: "Postgres instances that are ready, of the instances it wants.", template: "{{status.readyInstances ?? 0}}/{{spec.instances}}", align: right }
+    - { header: Primary, description: "The instance that takes writes.", path: status.currentPrimary, format: mono }
+    - { header: Image, description: "The PostgreSQL image, which sets its version.", path: spec.imageName, format: mono }
+    - { header: Storage, description: "The data volume size of each instance.", path: spec.storage.size }
+    - { header: Last backup, description: "When a backup last completed.", path: status.lastSuccessfulBackup, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Instances, template: "{{status.readyInstances ?? 0}} ready / {{spec.instances}} desired" }
@@ -1555,11 +1557,11 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Postgres, path: spec.cluster.name, format: mono }
-    - { header: Phase, path: status.phase, format: status }
-    - { header: Method, path: spec.method }
-    - { header: Started, path: status.startedAt, format: age }
-    - { header: Error, path: status.error }
+    - { header: Postgres, description: "The Postgres cluster it backs up.", path: spec.cluster.name, format: mono }
+    - { header: Phase, description: "Where the backup is: running, completed or failed.", path: status.phase, format: status }
+    - { header: Method, description: "barmanObjectStore uploads to object storage; volumeSnapshot takes disk snapshots.", path: spec.method }
+    - { header: Started, description: "When the backup started.", path: status.startedAt, format: age }
+    - { header: Error, description: "Why it failed, if it did.", path: status.error }
   summary:
     - { header: Phase, path: status.phase, format: status }
     - { header: Error, path: status.error }
@@ -1584,10 +1586,10 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Postgres, path: spec.cluster.name, format: mono }
-    - { header: Schedule, path: spec.schedule, format: mono }
-    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
-    - { header: Last run, path: status.lastScheduleTime, format: age }
+    - { header: Postgres, description: "The Postgres cluster it backs up.", path: spec.cluster.name, format: mono }
+    - { header: Schedule, description: "When it backs up, in cron syntax with seconds.", path: spec.schedule, format: mono }
+    - { header: Suspended, description: "Suspended schedules start no new backups.", template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+    - { header: Last run, description: "When it last started a backup.", path: status.lastScheduleTime, format: age }
   summary:
     - { header: Postgres cluster, path: spec.cluster.name, format: mono }
     - { header: Schedule, path: spec.schedule, format: mono }
@@ -1620,11 +1622,11 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Postgres, path: spec.cluster.name, format: mono }
-    - { header: Database, path: spec.name, format: mono }
-    - { header: Owner, path: spec.owner, format: mono }
-    - { header: Applied, template: "{{status.applied ?? false}}", format: status, intents: { "true": good, "false": critical } }
-    - { header: Message, path: status.message }
+    - { header: Postgres, description: "The Postgres cluster the database is in.", path: spec.cluster.name, format: mono }
+    - { header: Database, description: "The database's name in Postgres.", path: spec.name, format: mono }
+    - { header: Owner, description: "The Postgres role that owns it.", path: spec.owner, format: mono }
+    - { header: Applied, description: "Whether the operator has created or updated it as declared.", template: "{{status.applied ?? false}}", format: status, intents: { "true": good, "false": critical } }
+    - { header: Message, description: "Why it was not applied, if it was not.", path: status.message }
   summary:
     - { header: Applied, template: "{{status.applied ?? false}}", format: status, intents: { "true": good, "false": critical } }
     - { header: Message, path: status.message }
@@ -1645,10 +1647,10 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Postgres, path: spec.cluster.name, format: mono }
-    - { header: Type, path: spec.type }
-    - { header: Instances, template: "{{status.instances ?? 0}}/{{spec.instances}}", align: right }
-    - { header: Pool mode, path: spec.pgbouncer.poolMode }
+    - { header: Postgres, description: "The Postgres cluster it pools connections to.", path: spec.cluster.name, format: mono }
+    - { header: Type, description: "rw sends to the primary; ro to the replicas.", path: spec.type }
+    - { header: Instances, description: "PgBouncer pods that are ready, of those it wants.", template: "{{status.instances ?? 0}}/{{spec.instances}}", align: right }
+    - { header: Pool mode, description: "session keeps a server connection per client; transaction shares them between transactions.", path: spec.pgbouncer.poolMode }
   summary:
     - { header: Postgres cluster, path: spec.cluster.name, format: mono }
     - { header: Type, path: spec.type }
@@ -1668,10 +1670,10 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Store, template: "{{spec.secretStoreRef.kind}}/{{spec.secretStoreRef.name}}" }
-    - { header: Refresh, path: spec.refreshInterval, format: mono }
-    - { header: Last sync, path: status.refreshTime, format: age }
+    - { header: Status, description: "Whether its Secret was last synced from the store without error.", path: $status, format: status }
+    - { header: Store, description: "The SecretStore it reads from.", template: "{{spec.secretStoreRef.kind}}/{{spec.secretStoreRef.name}}" }
+    - { header: Refresh, description: "How often it syncs the Secret from the store.", path: spec.refreshInterval, format: mono }
+    - { header: Last sync, description: "When it last synced.", path: status.refreshTime, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Ready].message" }
@@ -1722,9 +1724,9 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Status, path: $status, format: status }
-    - { header: Store, template: "{{spec.externalSecretSpec.secretStoreRef.kind}}/{{spec.externalSecretSpec.secretStoreRef.name}}" }
-    - { header: Namespaces, path: status.provisionedNamespaces }
+    - { header: Status, description: "Whether it created its ExternalSecret in every namespace it selects.", path: $status, format: status }
+    - { header: Store, description: "The SecretStore its ExternalSecrets read from.", template: "{{spec.externalSecretSpec.secretStoreRef.kind}}/{{spec.externalSecretSpec.secretStoreRef.name}}" }
+    - { header: Namespaces, description: "The namespaces it created an ExternalSecret in.", path: status.provisionedNamespaces }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -1764,9 +1766,9 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Status, path: $status, format: status }
-    - { header: Backend, template: "{{spec.provider.gcpsm.projectID ?? spec.provider.aws.region ?? spec.provider.vault.server ?? ''}}", format: mono }
-    - { header: Capabilities, path: status.capabilities }
+    - { header: Status, description: "Whether it could authenticate to its backend.", path: $status, format: status }
+    - { header: Backend, description: "The GCP project, AWS region or Vault server it reads from.", template: "{{spec.provider.gcpsm.projectID ?? spec.provider.aws.region ?? spec.provider.vault.server ?? ''}}", format: mono }
+    - { header: Capabilities, description: "Whether ExternalSecrets can read from it, PushSecrets write to it, or both.", path: status.capabilities }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -1811,8 +1813,8 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Backend, template: "{{spec.provider.vault.server ?? spec.provider.gcpsm.projectID ?? spec.provider.aws.region ?? ''}}", format: mono }
+    - { header: Status, description: "Whether it could authenticate to its backend.", path: $status, format: status }
+    - { header: Backend, description: "The Vault server, GCP project or AWS region it reads from.", template: "{{spec.provider.vault.server ?? spec.provider.gcpsm.projectID ?? spec.provider.aws.region ?? ''}}", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -1859,10 +1861,10 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Secret, path: spec.selector.secret.name, format: mono }
-    - { header: Store, path: "spec.secretStoreRefs[0].name" }
-    - { header: Last push, path: status.refreshTime, format: age }
+    - { header: Status, description: "Whether it last pushed the Secret without error.", path: $status, format: status }
+    - { header: Secret, description: "The Kubernetes Secret it pushes.", path: spec.selector.secret.name, format: mono }
+    - { header: Store, description: "The store it pushes to.", path: "spec.secretStoreRefs[0].name" }
+    - { header: Last push, description: "When it last pushed.", path: status.refreshTime, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Ready].message" }
@@ -1901,11 +1903,11 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Status, path: $status, format: status }
-    - { header: Category, path: 'metadata.annotations["policies.kyverno.io/category"]' }
-    - { header: Severity, path: 'metadata.annotations["policies.kyverno.io/severity"]', format: status, intents: { high: critical, medium: warning, low: neutral } }
-    - { header: Action, template: "{{spec.rules[0].validate.failureAction ?? spec.rules[0].verifyImages[0].failureAction ?? ''}}", format: status, intents: { Enforce: info, Audit: neutral } }
-    - { header: Background, path: spec.background }
+    - { header: Status, description: "Whether Kyverno has loaded it and is enforcing it.", path: $status, format: status }
+    - { header: Category, description: "The policy's category, from its annotation.", path: 'metadata.annotations["policies.kyverno.io/category"]' }
+    - { header: Severity, description: "How serious a violation is, from its annotation.", path: 'metadata.annotations["policies.kyverno.io/severity"]', format: status, intents: { high: critical, medium: warning, low: neutral } }
+    - { header: Action, description: "Enforce blocks what violates it; Audit only reports it.", template: "{{spec.rules[0].validate.failureAction ?? spec.rules[0].verifyImages[0].failureAction ?? ''}}", format: status, intents: { Enforce: info, Audit: neutral } }
+    - { header: Background, description: "Whether it also scans resources that already exist, not only new ones.", path: spec.background }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -2006,9 +2008,9 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Category, path: 'metadata.annotations["policies.kyverno.io/category"]' }
-    - { header: Action, template: "{{spec.rules[0].validate.failureAction ?? spec.rules[0].verifyImages[0].failureAction ?? ''}}", format: status, intents: { Enforce: info, Audit: neutral } }
+    - { header: Status, description: "Whether Kyverno has loaded it and is enforcing it.", path: $status, format: status }
+    - { header: Category, description: "The policy's category, from its annotation.", path: 'metadata.annotations["policies.kyverno.io/category"]' }
+    - { header: Action, description: "Enforce blocks what violates it; Audit only reports it.", template: "{{spec.rules[0].validate.failureAction ?? spec.rules[0].verifyImages[0].failureAction ?? ''}}", format: status, intents: { Enforce: info, Audit: neutral } }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -2087,14 +2089,14 @@ spec:
   target: { group: wgpolicyk8s.io, resource: policyreports }
   icon: file-check
   columns:
-    - { header: Resource, template: "{{scope.kind}}/{{scope.name}}", format: link, link: $detail }
+    - { header: Resource, description: "The resource the report is about.", template: "{{scope.kind}}/{{scope.name}}", format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Result, path: $status, format: status }
-    - { header: Pass, path: summary.pass, align: right }
-    - { header: Fail, path: summary.fail, align: right }
-    - { header: Warn, path: summary.warn, align: right }
-    - { header: Skip, path: summary.skip, align: right }
+    - { header: Result, description: "Its worst result across the rules that apply to it.", path: $status, format: status }
+    - { header: Pass, description: "Rules it passes.", path: summary.pass, align: right }
+    - { header: Fail, description: "Rules it violates.", path: summary.fail, align: right }
+    - { header: Warn, description: "Rules it violates that only warn.", path: summary.warn, align: right }
+    - { header: Skip, description: "Rules skipped for it, e.g. by an exception.", path: summary.skip, align: right }
   summary:
     - { header: Resource, template: "{{scope.kind}} {{scope.namespace}}/{{scope.name}}" }
     - { header: Result, path: $status, format: status }
@@ -2146,13 +2148,13 @@ spec:
   target: { group: wgpolicyk8s.io, resource: clusterpolicyreports }
   icon: file-check
   columns:
-    - { header: Resource, template: "{{scope.kind}}/{{scope.name}}", format: link, link: $detail }
+    - { header: Resource, description: "The resource the report is about.", template: "{{scope.kind}}/{{scope.name}}", format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Result, path: $status, format: status }
-    - { header: Pass, path: summary.pass, align: right }
-    - { header: Fail, path: summary.fail, align: right }
-    - { header: Warn, path: summary.warn, align: right }
-    - { header: Skip, path: summary.skip, align: right }
+    - { header: Result, description: "Its worst result across the rules that apply to it.", path: $status, format: status }
+    - { header: Pass, description: "Rules it passes.", path: summary.pass, align: right }
+    - { header: Fail, description: "Rules it violates.", path: summary.fail, align: right }
+    - { header: Warn, description: "Rules it violates that only warn.", path: summary.warn, align: right }
+    - { header: Skip, description: "Rules skipped for it, e.g. by an exception.", path: summary.skip, align: right }
   summary:
     - { header: Resource, template: "{{scope.kind}} {{scope.name}}" }
     - { header: Result, path: $status, format: status }
@@ -2185,8 +2187,8 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Policy, path: "spec.exceptions[0].policyName" }
-    - { header: Resources, template: "{{spec.match.any[0].resources.namespaces[0] ?? '*'}}/{{spec.match.any[0].resources.names[0] ?? '*'}}", format: mono }
+    - { header: Policy, description: "The policy it exempts from.", path: "spec.exceptions[0].policyName" }
+    - { header: Resources, description: "The namespace and name it exempts; * is any.", template: "{{spec.match.any[0].resources.namespaces[0] ?? '*'}}/{{spec.match.any[0].resources.names[0] ?? '*'}}", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Why, path: 'metadata.annotations["kyverno.io/description"]' }
@@ -2229,9 +2231,9 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Kind, path: spec.names.kind }
-    - { header: Scope, path: spec.scope }
-    - { header: Status, path: $status, format: status }
+    - { header: Kind, description: "The kind of the API it defines.", path: spec.names.kind }
+    - { header: Scope, description: "Whether its resources are namespaced or cluster-wide.", path: spec.scope }
+    - { header: Status, description: "Whether Crossplane established the API and serves it.", path: $status, format: status }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -2291,9 +2293,9 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: API, path: spec.compositeTypeRef.kind }
-    - { header: Cloud, path: metadata.labels.provider }
-    - { header: Mode, path: spec.mode }
+    - { header: API, description: "The composite kind it implements.", path: spec.compositeTypeRef.kind }
+    - { header: Cloud, description: "The cloud it creates resources in.", path: metadata.labels.provider }
+    - { header: Mode, description: "Pipeline runs composition functions in order.", path: spec.mode }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Composes, template: "{{spec.compositeTypeRef.kind}} ({{spec.compositeTypeRef.apiVersion}})", format: mono }
@@ -2339,8 +2341,8 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Status, path: $status, format: status }
-    - { header: Package, path: spec.package, format: mono }
+    - { header: Status, description: "Whether its package is installed and healthy.", path: $status, format: status }
+    - { header: Package, description: "The package image and version.", path: spec.package, format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -2381,8 +2383,8 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Status, path: $status, format: status }
-    - { header: Package, path: spec.package, format: mono }
+    - { header: Status, description: "Whether its package is installed and healthy.", path: $status, format: status }
+    - { header: Package, description: "The package image and version.", path: spec.package, format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -2400,11 +2402,11 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Cloud, path: spec.crossplane.compositionSelector.matchLabels.provider }
+    - { header: Status, description: "Whether Crossplane has created it and it is ready.", path: $status, format: status }
+    - { header: Cloud, description: "The cloud its composition creates it in.", path: spec.crossplane.compositionSelector.matchLabels.provider }
     - { header: Region, path: spec.region }
-    - { header: Version, path: status.version, format: mono }
-    - { header: Nodes, template: "{{status.nodes ?? '—'}}/{{spec.nodes.count}}", align: right }
+    - { header: Version, description: "The Kubernetes version it runs.", path: status.version, format: mono }
+    - { header: Nodes, description: "Nodes it has, of the nodes it asks for.", template: "{{status.nodes ?? '—'}}/{{spec.nodes.count}}", align: right }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -2458,9 +2460,9 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Cloud, path: spec.crossplane.compositionSelector.matchLabels.provider }
-    - { header: Location, path: spec.location }
+    - { header: Status, description: "Whether Crossplane has created it and it is ready.", path: $status, format: status }
+    - { header: Cloud, description: "The cloud its composition creates it in.", path: spec.crossplane.compositionSelector.matchLabels.provider }
+    - { header: Location, description: "The region or multi-region it is stored in.", path: spec.location }
     - { header: URL, path: status.url, format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
@@ -2513,10 +2515,10 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Ready, template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}", align: right }
+    - { header: Status, description: "Whether the operator reconciled it and its replicas are available.", path: $status, format: status }
+    - { header: Ready, description: "Replicas available, of those it wants.", template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}", align: right }
     - { header: Version, path: spec.version, format: mono }
-    - { header: Retention, path: spec.retention }
+    - { header: Retention, description: "How long it keeps samples.", path: spec.retention }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -2642,8 +2644,8 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Ready, template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}", align: right }
+    - { header: Status, description: "Whether the operator reconciled it and its replicas are available.", path: $status, format: status }
+    - { header: Ready, description: "Replicas available, of those it wants.", template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}", align: right }
     - { header: Version, path: spec.version, format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
@@ -2709,9 +2711,9 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Scraped by, template: "{{status.bindings[0].name ?? '—'}}", format: mono }
-    - { header: Port, path: "spec.endpoints[0].port", format: mono }
+    - { header: Status, description: "Accepted when a Prometheus selects it and loaded it; NotSelected when none does, so nothing scrapes it.", path: $status, format: status }
+    - { header: Scraped by, description: "The Prometheus that selects it.", template: "{{status.bindings[0].name ?? '—'}}", format: mono }
+    - { header: Port, description: "The Service port it scrapes.", path: "spec.endpoints[0].port", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -2749,9 +2751,9 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Scraped by, template: "{{status.bindings[0].name ?? '—'}}", format: mono }
-    - { header: Port, path: "spec.podMetricsEndpoints[0].port", format: mono }
+    - { header: Status, description: "Accepted when a Prometheus selects it and loaded it; NotSelected when none does, so nothing scrapes it.", path: $status, format: status }
+    - { header: Scraped by, description: "The Prometheus that selects it.", template: "{{status.bindings[0].name ?? '—'}}", format: mono }
+    - { header: Port, description: "The pod port it scrapes.", path: "spec.podMetricsEndpoints[0].port", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -2785,8 +2787,8 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Rules, path: "spec.groups[0].rules.length", align: right }
+    - { header: Status, description: "Accepted when a Prometheus selects it and loaded its rules; NotSelected when none does.", path: $status, format: status }
+    - { header: Rules, description: "Rules in its first group.", path: "spec.groups[0].rules.length", align: right }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -2823,8 +2825,8 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Sends to, path: spec.route.receiver, format: mono }
+    - { header: Status, description: "Accepted when an Alertmanager selects it and loaded it.", path: $status, format: status }
+    - { header: Sends to, description: "The receiver its route sends alerts to.", path: spec.route.receiver, format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -2872,7 +2874,7 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
+    - { header: Status, description: "Whether the operator has the Grafana instance running.", path: $status, format: status }
     - { header: Version, path: status.version, format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
@@ -2923,9 +2925,9 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Folder, path: spec.folderRef }
-    - { header: Source, template: "{{spec.grafanaCom.id ?? spec.url ?? 'inline JSON'}}", format: mono }
+    - { header: Status, description: "Whether the operator applied it to every Grafana it selects.", path: $status, format: status }
+    - { header: Folder, description: "The Grafana folder it goes in.", path: spec.folderRef }
+    - { header: Source, description: "Where its JSON comes from: grafana.com, a URL, or inline.", template: "{{spec.grafanaCom.id ?? spec.url ?? 'inline JSON'}}", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -2958,8 +2960,8 @@ spec:
     - { header: Name, path: spec.datasource.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Type, path: spec.datasource.type, format: mono }
-    - { header: Status, path: $status, format: status }
+    - { header: Type, description: "The kind of data source: Prometheus, Loki…", path: spec.datasource.type, format: mono }
+    - { header: Status, description: "Whether the operator applied it to every Grafana it selects.", path: $status, format: status }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -2982,8 +2984,8 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Status, path: $status, format: status }
-    - { header: Rules, path: spec.rules.length, align: right }
+    - { header: Status, description: "Whether the operator applied it to every Grafana it selects.", path: $status, format: status }
+    - { header: Rules, description: "How many alert rules it holds.", path: spec.rules.length, align: right }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -3020,9 +3022,9 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Class, path: spec.gatewayClassName }
-    - { header: Address, path: "status.addresses[0].value", format: mono }
-    - { header: Programmed, path: "status.conditions[type=Programmed].status", format: status }
+    - { header: Class, description: "The GatewayClass, which names the controller that runs it.", path: spec.gatewayClassName }
+    - { header: Address, description: "The address it listens on.", path: "status.addresses[0].value", format: mono }
+    - { header: Programmed, description: "Whether its controller has configured the data plane for it.", path: "status.conditions[type=Programmed].status", format: status }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Programmed, path: "status.conditions[type=Programmed].message" }
@@ -3084,13 +3086,13 @@ spec:
   icon: route
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Host, path: "spec.hostnames[0]", format: link, link: "https://{{spec.hostnames[0]}}" }
+    - { header: Host, description: "The first hostname it matches.", path: "spec.hostnames[0]", format: link, link: "https://{{spec.hostnames[0]}}" }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Listener, path: "spec.parentRefs[0].sectionName", format: mono }
-    - { header: Backend, template: "{{spec.rules[0].backendRefs[0].name ?? '—'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
-    - { header: Accepted, path: "status.parents[0].conditions[type=Accepted].status", format: status }
-    - { header: Refs resolved, path: "status.parents[0].conditions[type=ResolvedRefs].status", format: status }
+    - { header: Listener, description: "The Gateway listener it attaches to.", path: "spec.parentRefs[0].sectionName", format: mono }
+    - { header: Backend, description: "The first Service and port it sends to.", template: "{{spec.rules[0].backendRefs[0].name ?? '—'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
+    - { header: Accepted, description: "Whether the Gateway accepted it.", path: "status.parents[0].conditions[type=Accepted].status", format: status }
+    - { header: Refs resolved, description: "Whether every backend it names exists and may be referenced.", path: "status.parents[0].conditions[type=ResolvedRefs].status", format: status }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Hosts, path: spec.hostnames, format: mono }
@@ -3159,11 +3161,11 @@ spec:
   icon: shield-check
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Host, path: "spec.hostnames[0]", format: mono }
+    - { header: Host, description: "The first hostname (SNI) it matches.", path: "spec.hostnames[0]", format: mono }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
-    - { header: Backend, template: "{{spec.rules[0].backendRefs[0].name ?? '—'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
-    - { header: Accepted, path: "status.parents[0].conditions[type=Accepted].status", format: status }
+    - { header: Backend, description: "The first Service and port it sends to.", template: "{{spec.rules[0].backendRefs[0].name ?? '—'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
+    - { header: Accepted, description: "Whether the Gateway accepted it.", path: "status.parents[0].conditions[type=Accepted].status", format: status }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Hosts, path: spec.hostnames, format: mono }
@@ -3183,9 +3185,9 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Status, path: $status, format: status }
-    - { header: Image, path: status.latestRef.name, format: mono }
-    - { header: Latest tag, path: status.latestRef.tag, format: mono }
+    - { header: Status, description: "Whether it picked a tag from its repository's last scan.", path: $status, format: status }
+    - { header: Image, description: "The image it picks a tag for.", path: status.latestRef.name, format: mono }
+    - { header: Latest tag, description: "The tag its policy picks, which image automation writes to Git.", path: status.latestRef.tag, format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -3206,10 +3208,10 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Status, path: $status, format: status }
+    - { header: Status, description: "Whether its last scan of the registry succeeded.", path: $status, format: status }
     - { header: Image, path: spec.image, format: mono }
-    - { header: Tags, path: status.lastScanResult.tagCount, align: right }
-    - { header: Scanned, path: status.lastScanResult.scanTime, format: age }
+    - { header: Tags, description: "How many tags the last scan found.", path: status.lastScanResult.tagCount, align: right }
+    - { header: Scanned, description: "When it last scanned the registry.", path: status.lastScanResult.scanTime, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Scan, path: "status.conditions[type=Ready].message" }
