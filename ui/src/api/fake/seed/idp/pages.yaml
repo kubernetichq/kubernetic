@@ -574,17 +574,6 @@ spec:
         version: v1
         resource: pods
         where: [{ path: spec.nodeName, op: eq, value: "{{widgets.nodes.selectedRow.metadata.name}}" }]
-      columns:
-        - { header: Pod, path: metadata.name, format: link, link: $detail }
-        - { header: Namespace, path: metadata.namespace }
-        - { header: Status, path: $status, format: status }
-        - { header: Restarts, template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
-        - { header: CPU used, path: $usage.cpu }
-        - { header: CPU request, path: "spec.containers[*].resources.requests.cpu", format: cpu, align: right }
-        - { header: Memory used, path: $usage.memory }
-        - { header: Memory request, path: "spec.containers[*].resources.requests.memory", format: bytes, align: right }
-        - { header: IP, path: status.podIP, format: mono }
-        - { header: Age, path: metadata.creationTimestamp, format: age }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: Page
