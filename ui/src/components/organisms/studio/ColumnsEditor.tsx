@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input"
 
 const FORMATS: ColumnFormat[] = ["text", "mono", "status", "age", "number", "labels", "cluster", "link", "bytes", "cpu"]
 
-/** Columns are `header` + a `path` (or `{{ template }}`) + a format. */
+/** Columns are `header` + a `path` (or `{{ template }}`) + a format, and what they show on hovering the header. */
 export function ColumnsEditor({ columns, onChange }: { columns: Column[]; onChange: (c: Column[]) => void }) {
   const set = (i: number, patch: Partial<Column>) => onChange(columns.map((c, j) => (j === i ? { ...c, ...patch } : c)))
   const move = (i: number, d: number) => {
@@ -36,6 +36,13 @@ export function ColumnsEditor({ columns, onChange }: { columns: Column[]; onChan
             placeholder="metadata.name or {{template}}"
             className="h-7 font-mono text-[11px]"
             aria-label="Path or template"
+          />
+          <Input
+            value={c.description ?? ""}
+            onChange={(e) => set(i, { description: e.target.value || undefined })}
+            placeholder="What it shows, on hovering the header"
+            className="h-7 text-[11px]"
+            aria-label="Description"
           />
         </div>
       ))}

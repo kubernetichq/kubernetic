@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { KeyboardHints, type KeyHint } from "./KeyboardHints"
 import { SearchInput } from "./SearchInput"
@@ -11,6 +12,8 @@ import { focusTable, shouldClaimFocus, useTableRing } from "./tableFocus"
 export interface DataColumn<T> {
   id: string
   header: ReactNode
+  /** What the column shows: on hovering its header, which is underlined dotted to say so. */
+  description?: ReactNode
   cell: (row: T) => ReactNode
   align?: "left" | "right"
   /** Enables sorting on this column. */
@@ -329,14 +332,18 @@ export function DataTable<T>({
                   className={cn("h-8 text-xs font-medium whitespace-nowrap text-muted-foreground", c.align === "right" && "text-right", c.className)}
                   aria-sort={sort?.id === c.id ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
                 >
-                  {c.sortValue ? (
-                    <button type="button" onClick={() => toggleSort(c.id)} className="inline-flex items-center gap-1 hover:text-foreground">
-                      {c.header}
-                      {sort?.id === c.id && (sort.dir === 1 ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
-                    </button>
-                  ) : (
-                    c.header
-                  )}
+                  <HeaderHint description={c.description}>
+                    {c.sortValue ? (
+                      <button type="button" onClick={() => toggleSort(c.id)} className="inline-flex items-center gap-1 hover:text-foreground">
+                        <HeaderLabel described={!!c.description}>{c.header}</HeaderLabel>
+                        {sort?.id === c.id && (sort.dir === 1 ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
+                      </button>
+                    ) : (
+                      <span tabIndex={c.description ? 0 : undefined}>
+                        <HeaderLabel described={!!c.description}>{c.header}</HeaderLabel>
+                      </span>
+                    )}
+                  </HeaderHint>
                 </TableHead>
               ))}
               {rowActions && <TableHead className="h-8 w-px" />}
@@ -429,4 +436,22 @@ export function DataTable<T>({
       ) : null}
     </div>
   )
+}
+
+/** A header that says what its column shows, on hover or focus. Above it, clear of the rows. */
+function HeaderHint({ description, children }: { description?: ReactNode; children: ReactNode }) {
+  if (!description) return children
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="top" className="font-normal whitespace-normal">
+        {description}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** Underlined dotted when its column has a description to hover. */
+function HeaderLabel({ described, children }: { described: boolean; children: ReactNode }) {
+  return <span className={cn(described && "underline decoration-muted-foreground/50 decoration-dotted underline-offset-4")}>{children}</span>
 }
