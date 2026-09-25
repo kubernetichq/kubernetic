@@ -1410,18 +1410,36 @@ function fakeVolumeStats(cluster: string, ns: string, claim: string, field: "vol
 }
 
 /**
+ * What a query's matcher on `label` takes (`="v"`, `!="v"`, `=~"re"`,
+ * `!~"re"`, regexes anchored as PromQL anchors them), or undefined when it
+ * has none.
+ */
+function labelMatcher(query: string, label: string): ((v: string) => boolean) | undefined {
+  const m = new RegExp(`\\b${label}\\s*(=~|!~|!=|=)\\s*"((?:[^"\\\\]|\\\\.)*)"`).exec(query)
+  if (!m) return undefined
+  const value = m[2].replace(/\\"/g, '"').replace(/\\\\/g, "\\")
+  const re = m[1].endsWith("~") ? new RegExp(`^(?:${value})$`) : undefined
+  return (v) => (re ? re.test(v) : v === value) !== m[1].startsWith("!")
+}
+
+/** A single series, summed: `count` at each step. */
+function countSeries(q: RangeQuery, count: (t: number) => number): PromMatrix {
+  const values: [number, string][] = []
+  for (let t = q.start; t <= q.end; t += q.step) values.push([t, String(count(t))])
+  return { resultType: "matrix", result: [{ metric: {}, values }] }
+}
+
+/**
  * kube-state-metrics' `kube_node_status_condition` for the `Ready`
- * condition, summed: how many nodes had the query's `status` ("true" unless
- * it says otherwise) at each step. A node has had its condition's status
- * since its `lastTransitionTime`, and the other one before, back to its
- * creation.
+ * condition, summed: how many nodes had a status the query's `status`
+ * matcher takes ("true" unless it says otherwise) at each step. A node has
+ * had its condition's status since its `lastTransitionTime`, and the other
+ * one before, back to its creation.
  */
 function fakeNodeCondition(cluster: string, q: RangeQuery): PromMatrix {
-  const want = /status="(\w+)"/.exec(q.query)?.[1] ?? "true"
+  const takes = labelMatcher(q.query, "status") ?? ((s) => s === "true")
   const nodes = all(cluster, "Node").map(nodeReadiness)
-  const values: [number, string][] = []
-  for (let t = q.start; t <= q.end; t += q.step) values.push([t, String(nodes.filter((n) => n(t) === want).length)])
-  return { resultType: "matrix", result: [{ metric: {}, values }] }
+  return countSeries(q, (t) => nodes.filter((n) => n(t) !== undefined && takes(n(t)!)).length)
 }
 
 /**
@@ -1452,26 +1470,24 @@ const nodeReadiness = (n: K8sObject) => {
  * `secretstore_status_condition`, `status`.
  */
 function fakeConditionCount(cluster: string, group: string, kind: string, label: string, q: RangeQuery): PromMatrix {
-  const m = new RegExp(`\\b${label}(!?=)"(\\w+)"`).exec(q.query)
-  const takes = (s: string | undefined) => s !== undefined && (!m || (m[1] === "=" ? s === m[2] : s !== m[2]))
+  const takes = labelMatcher(q.query, label) ?? (() => true)
   const objects = all(cluster, kind)
     .filter((o) => parseApiVersion(o.apiVersion).group === group)
     .map((o) => conditionHistory(o, "Ready"))
-  const values: [number, string][] = []
-  for (let t = q.start; t <= q.end; t += q.step) values.push([t, String(objects.filter((at) => takes(at(t))).length)])
-  return { resultType: "matrix", result: [{ metric: {}, values }] }
+  return countSeries(q, (t) => objects.filter((at) => at(t) !== undefined && takes(at(t)!)).length)
 }
 
 /**
  * The IDP's own `kubernetic_idp_cluster_phase`, which the hub's Prometheus
- * scrapes: how many registered clusters were in the query's `phase` at each
- * step, as the status controller would have found them. A cluster that
- * doesn't answer has been Unreachable since its last heartbeat and Ready
- * before; one that does was Degraded while any node wasn't Ready.
+ * scrapes: how many registered clusters were in a phase the query's `phase`
+ * matcher takes at each step, as the status controller would have found
+ * them. A cluster that doesn't answer has been Unreachable since its last
+ * heartbeat and Ready before; one that does was Degraded while any node
+ * wasn't Ready.
  */
 function fakeClusterPhase(cluster: string, q: RangeQuery): PromMatrix {
   if (cluster !== HUB_CLUSTER) return { resultType: "matrix", result: [] }
-  const want = /phase="(\w+)"/.exec(q.query)?.[1] ?? "Ready"
+  const takes = labelMatcher(q.query, "phase") ?? ((p) => p === "Ready")
   const clusters = all(HUB_CLUSTER, "Cluster")
     .filter(isIdpCluster)
     .map((c) => {
@@ -1484,26 +1500,50 @@ function fakeClusterPhase(cluster: string, q: RangeQuery): PromMatrix {
       const nodes = all(name, "Node").map(nodeReadiness)
       return (t: number) => (t < created ? undefined : nodes.some((n) => n(t) !== undefined && n(t) !== "true") ? "Degraded" : "Ready")
     })
-  const values: [number, string][] = []
-  for (let t = q.start; t <= q.end; t += q.step) values.push([t, String(clusters.filter((phaseAt) => phaseAt(t) === want).length)])
-  return { resultType: "matrix", result: [{ metric: {}, values }] }
+  return countSeries(q, (t) => clusters.filter((phaseAt) => phaseAt(t) !== undefined && takes(phaseAt(t)!)).length)
 }
 
 /**
- * kube-state-metrics' `kube_pod_status_phase`, summed: how many pods of the
- * query's namespaces (`namespace="…"` or `=~"…"`) were in its `phase` at
- * each step. A pod has been in its phase since it was created.
+ * Gauges of objects in a state, summed, as kube-state-metrics and Argo CD
+ * publish them: which kind a query is about, and whether one of its objects
+ * is in the state the query counts (read from its label matchers).
  */
-function fakePodPhase(cluster: string, q: RangeQuery): PromMatrix {
-  const phase = /phase="(\w+)"/.exec(q.query)?.[1] ?? "Running"
-  const ns = /namespace(=~?)"((?:[^"\\]|\\.)*)"/.exec(q.query)
-  const inNs = !ns ? () => true : ns[1] === "=" ? (n: string) => n === ns[2] : (n: string) => new RegExp(`^(?:${ns[2].replace(/\\\\/g, "\\")})$`).test(n)
-  const created = all(cluster, "Pod")
-    .filter((p) => p.status?.phase === phase && inNs(p.metadata.namespace ?? ""))
-    .map((p) => Date.parse(p.metadata.creationTimestamp ?? "") / 1000 || -Infinity)
-  const values: [number, string][] = []
-  for (let t = q.start; t <= q.end; t += q.step) values.push([t, String(created.filter((c) => t >= c).length)])
-  return { resultType: "matrix", result: [{ metric: {}, values }] }
+const STATE_METRICS: { metric: string; group: string; kind: string; inState: (o: K8sObject, query: string) => boolean }[] = [
+  { metric: "kube_pod_status_phase", group: "", kind: "Pod", inState: (o, query) => (labelMatcher(query, "phase") ?? ((p) => p === "Running"))(o.status?.phase ?? "") },
+  // `ready >= bool desired`: Available, or scaled down.
+  { metric: "kube_deployment_status_replicas_ready", group: "apps", kind: "Deployment", inState: (o) => (o.status?.readyReplicas ?? 0) >= (o.spec?.replicas ?? 1) },
+  { metric: "kube_statefulset_status_replicas_ready", group: "apps", kind: "StatefulSet", inState: (o) => (o.status?.readyReplicas ?? 0) >= (o.spec?.replicas ?? 1) },
+  { metric: "kube_daemonset_status_number_ready", group: "apps", kind: "DaemonSet", inState: (o) => (o.status?.numberReady ?? 0) >= (o.status?.desiredNumberScheduled ?? 0) },
+  // `kube_job_info` less `kube_job_failed`: the Jobs that haven't failed.
+  { metric: "kube_job_info", group: "batch", kind: "Job", inState: (o) => !o.status?.conditions?.some((c: { type: string; status: string }) => c.type === "Failed" && c.status === "True") },
+  // `1 - kube_cronjob_spec_suspend`: the CronJobs that aren't suspended.
+  { metric: "kube_cronjob_spec_suspend", group: "batch", kind: "CronJob", inState: (o) => !o.spec?.suspend },
+  { metric: "kube_node_spec_unschedulable", group: "", kind: "Node", inState: (o) => o.spec?.unschedulable === true },
+  { metric: "kube_persistentvolumeclaim_status_phase", group: "", kind: "PersistentVolumeClaim", inState: (o, query) => (labelMatcher(query, "phase") ?? (() => true))(o.status?.phase ?? "") },
+  { metric: "kube_persistentvolume_status_phase", group: "", kind: "PersistentVolume", inState: (o, query) => (labelMatcher(query, "phase") ?? (() => true))(o.status?.phase ?? "") },
+  {
+    metric: "argocd_app_info",
+    group: "argoproj.io",
+    kind: "Application",
+    inState: (o, query) => (labelMatcher(query, "health_status") ?? (() => true))(o.status?.health?.status ?? "") && (labelMatcher(query, "sync_status") ?? (() => true))(o.status?.sync?.status ?? ""),
+  },
+]
+
+/**
+ * One of `STATE_METRICS`: how many of the kind's objects in the query's
+ * namespaces are in the state it counts, each since it was created. The fake
+ * keeps no history of other changes, so the rest is as things are now.
+ * With no objects of the kind there at all, there are no series to sum,
+ * and like Prometheus it answers none rather than 0.
+ */
+function fakeStateCount(cluster: string, q: RangeQuery): PromMatrix | undefined {
+  const m = STATE_METRICS.find((s) => new RegExp(`\\b${s.metric}\\b`).test(q.query))
+  if (!m) return undefined
+  const inNs = labelMatcher(q.query, "namespace") ?? (() => true)
+  const objects = all(cluster, m.kind).filter((o) => parseApiVersion(o.apiVersion).group === m.group && inNs(o.metadata.namespace ?? ""))
+  if (!objects.length) return { resultType: "matrix", result: [] }
+  const created = objects.filter((o) => m.inState(o, q.query)).map((o) => Date.parse(o.metadata.creationTimestamp ?? "") / 1000 || -Infinity)
+  return countSeries(q, (t) => created.filter((c) => t >= c).length)
 }
 
 /** Which of the metrics the UI queries (`lib/promql.ts`) a PromQL query is about. */
@@ -1756,7 +1796,7 @@ export const fakeServer = {
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
 
-  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready, pods by phase, the IDP's clusters by phase, cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
+  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
   queryRange: (cluster: string, q: RangeQuery) =>
     respond<PromMatrix>(() => {
       const a = access()
@@ -1771,7 +1811,8 @@ export const fakeServer = {
         throw new ApiError(403, "Forbidden", `services "${svc.name}" is forbidden: cannot get resource "services/proxy" in the namespace "${svc.namespace}"`)
       }
       if (q.query.includes("kube_node_status_condition")) return fakeNodeCondition(cluster, q)
-      if (q.query.includes("kube_pod_status_phase")) return fakePodPhase(cluster, q)
+      const state = fakeStateCount(cluster, q)
+      if (state) return state
       if (q.query.includes("kubernetic_idp_cluster_phase")) return fakeClusterPhase(cluster, q)
       if (q.query.includes("certmanager_certificate_ready_status")) return fakeConditionCount(cluster, "cert-manager.io", "Certificate", "condition", q)
       if (q.query.includes("externalsecret_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "ExternalSecret", "status", q)
