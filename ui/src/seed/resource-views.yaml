@@ -1080,8 +1080,35 @@ spec:
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
     - { header: Schedule, path: spec.schedule, format: mono }
-    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+    - { header: Status, path: $status, format: status }
     - { header: Last schedule, path: status.lastScheduleTime, format: age }
+    - { header: Last success, path: status.lastSuccessfulTime, format: age }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Schedule, path: spec.schedule, format: mono }
+    - { header: Concurrency, path: spec.concurrencyPolicy }
+    - { header: Image, path: "spec.jobTemplate.spec.template.spec.containers[0].image", format: mono }
+    - { header: Last schedule, path: status.lastScheduleTime, format: age }
+    - { header: Last success, path: status.lastSuccessfulTime, format: age }
+    - { header: History kept, template: "{{spec.successfulJobsHistoryLimit ?? 3}} successful, {{spec.failedJobsHistoryLimit ?? 1}} failed" }
+  tabs:
+    - id: runs
+      label: Runs
+      placement: afterOverview
+      widgets:
+        - id: jobs
+          type: table
+          colSpan: 12
+          description: Each run is a Job. The CronJob keeps the latest ones, as many as its history limits say.
+          actions: [delete]
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: batch
+            version: v1
+            resource: jobs
+            where: [{ path: "metadata.ownerReferences[0].name", op: eq, value: "{{object.metadata.name}}" }]
   actions:
     - name: suspend
       label: Suspend
@@ -1093,6 +1120,43 @@ spec:
       icon: play
       when: [{ path: spec.suspend, op: eq, value: "true" }]
       patch: { spec: { suspend: false } }
+---
+apiVersion: idp.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: jobs
+spec:
+  target: { group: batch, resource: jobs }
+  icon: play
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Completions, template: "{{status.succeeded ?? 0}}/{{spec.completions ?? 1}}", align: right }
+    - { header: Failed pods, template: "{{status.failed ?? 0}}", align: right }
+    - { header: Owner, template: "{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}" }
+    - { header: Started, path: status.startTime, format: age }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Failed].message" }
+    - { header: Completions, template: "{{status.succeeded ?? 0}} of {{spec.completions ?? 1}} ({{spec.parallelism ?? 1}} in parallel)" }
+    - { header: Failed pods, template: "{{status.failed ?? 0}} of a backoff limit of {{spec.backoffLimit ?? 6}}" }
+    - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+    - { header: Started, path: status.startTime, format: age }
+    - { header: Completed, path: status.completionTime, format: age }
+    - { header: Controlled by, template: "{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}" }
+  tabs:
+    - id: pods
+      label: Pods
+      placement: afterOverview
+      widgets:
+        - id: pods
+          type: table
+          colSpan: 12
+          description: One pod per attempt. A failed run is retried until its backoff limit.
+          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceView

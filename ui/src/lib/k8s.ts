@@ -81,6 +81,17 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
     }
     case "DaemonSet":
       return (obj.status?.numberReady ?? 0) >= (obj.status?.desiredNumberScheduled ?? 0) ? "Available" : "Progressing"
+    case "Job": {
+      if (parseApiVersion(obj.apiVersion).group !== "batch") break
+      if (condition(obj, "Complete")?.status === "True") return "Complete"
+      if (condition(obj, "Failed")?.status === "True") return "Failed"
+      if (obj.spec?.suspend) return "Suspended"
+      return "Running"
+    }
+    case "CronJob":
+      if (parseApiVersion(obj.apiVersion).group !== "batch") break
+      if (obj.spec?.suspend) return "Suspended"
+      return obj.status?.active?.length ? "Running" : "Scheduled"
     case "ReplicaSet":
       return (obj.spec?.replicas ?? 0) === 0 ? "ScaledDown" : (obj.status?.readyReplicas ?? 0) >= obj.spec.replicas ? "Available" : "Progressing"
     case "Namespace":

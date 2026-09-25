@@ -11,6 +11,7 @@ import {
   makeService,
   makeWorkload,
   meta,
+  ownerRef,
   podStateForReplica,
   templateHash,
   workloadStatus,
@@ -269,19 +270,8 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
         })
       }
     }
-    if (ns.name === "payments") {
-      out.push({
-        apiVersion: "batch/v1",
-        kind: "CronJob",
-        metadata: meta(ctx, "ledger-reconcile", ns.name, nsAge, { labels: { app: "ledger-reconcile", team: "team-payments" } }),
-        spec: {
-          schedule: "15 2 * * *",
-          concurrencyPolicy: "Forbid",
-          jobTemplate: { spec: { template: { spec: { restartPolicy: "OnFailure", containers: [{ name: "reconcile", image: "ghcr.io/acme/payments-worker:3.8.2", args: ["reconcile-ledger"] }] } } } },
-        },
-        status: { lastScheduleTime: ago(r.int(6, 20) * HOUR), lastSuccessfulTime: ago(r.int(6, 20) * HOUR) },
-      })
-    }
+    // On staging the last run failed, so the fleet has a failed Job to show.
+    if (ns.name === "payments") out.push(...cronJobRuns(ctx, ns.name, nsAge, c.spec.environment === "staging"))
   }
 
   out.push(...certManagerObjects(c, ctx, out))
@@ -296,6 +286,77 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   out.push(...kyvernoObjects(c, ctx, out))
   out.push(...fluxObjects(c, ctx, out))
   out.push(...retainedVolumes(c, ctx))
+  return out
+}
+
+/**
+ * A nightly CronJob and the Jobs it keeps (its last three successful runs, and
+ * the failed one when `failLatest`), each with its pods. Its own random stream,
+ * so it doesn't reshuffle what the cluster draws after it.
+ */
+function cronJobRuns(clusterCtx: BuildCtx, ns: string, nsAge: number, failLatest: boolean): K8sObject[] {
+  const ctx: BuildCtx = { ...clusterCtx, r: rng(`${clusterCtx.cluster}/${ns}/jobs`) }
+  const r = ctx.r
+  const name = "ledger-reconcile"
+  const labels = { app: name, team: "team-payments" }
+  const podSpec = { restartPolicy: "Never", containers: [{ name: "reconcile", image: "ghcr.io/acme/payments-worker:3.8.2", args: ["reconcile-ledger"] }] }
+  const cron: K8sObject = {
+    apiVersion: "batch/v1",
+    kind: "CronJob",
+    metadata: meta(ctx, name, ns, nsAge, { labels }),
+    spec: {
+      schedule: "15 2 * * *",
+      concurrencyPolicy: "Forbid",
+      successfulJobsHistoryLimit: 3,
+      failedJobsHistoryLimit: 1,
+      jobTemplate: { spec: { backoffLimit: 2, template: { metadata: { labels }, spec: podSpec } } },
+    },
+    status: {},
+  }
+  const out: K8sObject[] = [cron]
+  // Daily at 02:15: the latest run was some hours ago, the ones before a day apart each.
+  const latest = r.int(6, 20) * HOUR
+  const runs = [0, 1, 2, 3].map((k) => ({ age: latest + k * DAY, ok: !(failLatest && k === 0) })).slice(0, failLatest ? 4 : 3)
+  for (const run of runs) {
+    const jobName = `${name}-${Math.floor((Date.now() - run.age) / MIN)}`
+    const job: K8sObject = {
+      apiVersion: "batch/v1",
+      kind: "Job",
+      metadata: meta(ctx, jobName, ns, run.age, { labels: { ...labels, "batch.kubernetes.io/job-name": jobName }, ownerReferences: [ownerRef(cron)] }),
+      spec: { backoffLimit: 2, completions: 1, parallelism: 1, template: { metadata: { labels: { ...labels, "batch.kubernetes.io/job-name": jobName } }, spec: podSpec } },
+      status: {},
+    }
+    const uidLabel = { "batch.kubernetes.io/controller-uid": job.metadata.uid! }
+    job.spec.selector = { matchLabels: uidLabel }
+    Object.assign(job.spec.template.metadata.labels, uidLabel)
+    const duration = r.int(2, 9) * MIN
+    const started = ago(run.age)
+    // A failed run is retried until its backoff limit: one pod per attempt.
+    const attempts = run.ok ? 1 : job.spec.backoffLimit + 1
+    for (let i = 0; i < attempts; i++) {
+      const pod = makePod(ctx, job, job.spec.template, `${jobName}-${r.hash(5)}`, "Running", run.age - i * 2 * MIN)
+      pod.spec.restartPolicy = "Never"
+      const terminated = run.ok
+        ? { exitCode: 0, reason: "Completed", startedAt: pod.metadata.creationTimestamp, finishedAt: ago(run.age - duration) }
+        : { exitCode: 1, reason: "Error", startedAt: pod.metadata.creationTimestamp, finishedAt: ago(run.age - i * 2 * MIN - 40 * 1000) }
+      pod.status.phase = run.ok ? "Succeeded" : "Failed"
+      pod.status.conditions = pod.status.conditions.map((c: { type: string }) => (c.type === "Ready" || c.type === "ContainersReady" ? { ...c, status: "False", reason: "PodCompleted" } : c))
+      pod.status.containerStatuses = pod.status.containerStatuses.map((s: object) => ({ ...s, ready: false, started: false, restartCount: 0, state: { terminated } }))
+      out.push(pod)
+    }
+    job.status = run.ok
+      ? { startTime: started, completionTime: ago(run.age - duration), succeeded: 1, conditions: [{ type: "Complete", status: "True", lastTransitionTime: ago(run.age - duration) }] }
+      : {
+          startTime: started,
+          failed: attempts,
+          conditions: [{ type: "Failed", status: "True", reason: "BackoffLimitExceeded", message: "Job has reached the specified backoff limit", lastTransitionTime: ago(run.age - attempts * 2 * MIN) }],
+        }
+    out.push(job)
+    out.push(makeEvent(ctx, cron, "Normal", "SuccessfulCreate", `Created job ${jobName}`, { ageMs: run.age, source: "cronjob-controller" }))
+    if (!run.ok) out.push(makeEvent(ctx, job, "Warning", "BackoffLimitExceeded", "Job has reached the specified backoff limit", { ageMs: run.age - attempts * 2 * MIN, source: "job-controller" }))
+  }
+  const succeeded = runs.find((x) => x.ok)
+  cron.status = { active: [], lastScheduleTime: ago(latest), ...(succeeded ? { lastSuccessfulTime: ago(succeeded.age - 5 * MIN) } : {}) }
   return out
 }
 
