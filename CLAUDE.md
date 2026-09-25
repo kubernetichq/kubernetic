@@ -106,7 +106,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   The first column is the one that opens the object (its name, `link: $detail`),
   in views and in tables alike: Enter on a row follows it.
 - On a Page, tables drill in under it: `/p/<page>/<widget>` is the table
-  full screen (`PageTablePage`, with the filters it binds to; V opens the
+  full screen (`PageTablePage`, with the filters it binds to, its rows
+  opening the details panel whatever its `rowClick`; V opens the
   table last focused), and a row's name opens
   `/p/<page>/<widget>/<name>?cluster=&namespace=` (`PageObjectPage`), whose
   type comes from the widget's query, with breadcrumbs back through the table

@@ -154,12 +154,15 @@ export function PageCanvas({ widgets: all, editing, context, only }: { widgets: 
 /** Rows a table shows per page full screen, at least. */
 const FULL_SCREEN_PAGE_SIZE = 50
 
-/** One widget at full width, after the filters it reads (`widgets.<id>.value`). */
+/**
+ * One widget at full width, after the filters it reads (`widgets.<id>.value`).
+ * A table's rows open the details panel: no other widget is there to follow a selection.
+ */
 function alone(widgets: Widget[], id: string): Widget[] {
   const w = widgets.find((x) => x.id === id)
   if (!w) return []
   const spec = JSON.stringify(w)
   const filters = widgets.filter((f) => f.type === "filter" && spec.includes(`widgets.${f.id}.`))
-  const full = { ...w, colSpan: 12, ...(w.type === "table" ? { pageSize: Math.max(w.pageSize ?? 10, FULL_SCREEN_PAGE_SIZE) } : {}) } as Widget
+  const full = { ...w, colSpan: 12, ...(w.type === "table" ? { pageSize: Math.max(w.pageSize ?? 10, FULL_SCREEN_PAGE_SIZE), rowClick: "details" } : {}) } as Widget
   return [...filters, full]
 }
