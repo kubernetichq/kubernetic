@@ -91,12 +91,15 @@ function nodeUsageOf(node: K8sObject & { $cluster: string }, index: Map<string, 
   return { cpu: parseQuantity(m.usage?.cpu) ?? 0, memory: parseQuantity(m.usage?.memory) ?? 0, pods: 1, of }
 }
 
-/** A pod's containers' requests: each resource's sum, when any container sets one. */
-function podRequests(pod: K8sObject): Usage["of"] {
-  const containers = pod.spec?.containers?.length ?? 0
+/**
+ * What `pods` pods of this spec (a Pod's, or a workload's template) request:
+ * each resource's sum over its containers, when any sets one.
+ */
+function requestsOf(podSpec: { containers?: unknown[] } | undefined, pods: number): Usage["of"] {
+  const containers = podSpec?.containers?.length ?? 0
   const sum = (field: "cpu" | "memory") => {
-    const r = sumAndCount([pod], `spec.containers[*].resources.requests.${field}`)
-    return r.unset < containers ? r.sum : undefined
+    const r = sumAndCount([podSpec], `containers[*].resources.requests.${field}`)
+    return r.unset < containers ? r.sum * pods : undefined
   }
   return { what: "requested", cpu: sum("cpu"), memory: sum("memory") }
 }
@@ -107,7 +110,9 @@ function podRequests(pod: K8sObject): Usage["of"] {
  * Undefined when it isn't known which pods are its; zero pods when none of
  * them run (a Deployment scaled to zero, a Service with no endpoints, a pod
  * still pending). A Node's is its NodeMetrics, which `index` holds when the
- * table asked for them, of what it can allocate; a Pod's of what it requests.
+ * table asked for them, of what it can allocate; a Pod's of what it
+ * requests, a workload's (anything with a pod template) of what its running
+ * pods request by that template.
  */
 export function usageOf(obj: K8sObject & { $cluster: string }, index: Map<string, K8sObject[]>, pods?: string): Usage | undefined {
   const core = parseApiVersion(obj.apiVersion).group === ""
@@ -115,5 +120,9 @@ export function usageOf(obj: K8sObject & { $cluster: string }, index: Map<string
   const match = pods?.trim() ? (m: K8sObject) => matchesLabelSelector(m.metadata.labels, pods) : podMatcher(obj)
   if (!match) return undefined
   const usage = sumUsage((index.get(scopeKey(obj.$cluster, obj.metadata.namespace)) ?? []).filter(match))
-  return core && obj.kind === "Pod" && !pods?.trim() ? { ...usage, of: podRequests(obj) } : usage
+  // Pods `pods` picks are an operator's, not the object's own spec.
+  if (pods?.trim()) return usage
+  if (core && obj.kind === "Pod") return { ...usage, of: requestsOf(obj.spec, 1) }
+  if (obj.spec?.template?.spec) return { ...usage, of: requestsOf(obj.spec.template.spec, usage.pods) }
+  return usage
 }

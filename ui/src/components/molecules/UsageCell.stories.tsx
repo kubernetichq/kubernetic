@@ -22,5 +22,7 @@ export const NodeNotReporting: Story = { args: { usage: { cpu: 0, memory: 0, pod
 export const PodOfRequests: Story = { args: { usage: { cpu: 0.184, memory: 612 * 2 ** 20, pods: 1, of: { what: "requested", cpu: 0.25, memory: 512 * 2 ** 20 } } } }
 /** Past its memory request: red, the meter full. */
 export const PodOverRequest: Story = { args: { ...PodOfRequests.args, field: "memory" } }
+/** A workload: its running pods' usage, of what they request by its template (here 2 pods of 250m). */
+export const WorkloadOfRequests: Story = { args: { usage: { cpu: 0.385, memory: 431 * 2 ** 20, pods: 2, of: { what: "requested", cpu: 0.5, memory: 512 * 2 ** 20 } } } }
 /** No container requests CPU: the usage alone. */
 export const PodNoRequests: Story = { args: { usage: { cpu: 0.184, memory: 612 * 2 ** 20, pods: 1, of: { what: "requested" } } } }

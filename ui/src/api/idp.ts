@@ -49,7 +49,7 @@ export interface Column {
   header: string
   /**
    * Path into the object: `spec.replicas`, `status.conditions[type=Ready].status`, `$status`, `$cluster`; `[*]` reads a list (`spec.containers[*].image`), summed by the `bytes` and `cpu` formats.
-   * In a table, `$usage.cpu` and `$usage.memory` are what the row's running pods use now, from metrics-server (`kubectl top`): a Pod's own, a Service's or a workload's by their pod selector, else those `pods` picks; a Node's own (NodeMetrics). A Pod's shows as a share of its containers' requests, a Node's of its allocatable.
+   * In a table, `$usage.cpu` and `$usage.memory` are what the row's running pods use now, from metrics-server (`kubectl top`): a Pod's own, a Service's or a workload's by their pod selector, else those `pods` picks; a Node's own (NodeMetrics). A Pod's shows as a share of its containers' requests, a workload's of its running pods' (by its template), a Node's of its allocatable.
    */
   path?: string
   /** Alternative to `path`: a string template, e.g. `{{status.readyReplicas ?? 0}}/{{spec.replicas}}`. */
