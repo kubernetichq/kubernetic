@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ProfileProvider } from "./profile"
 import { ScopeProvider, type Scope } from "./scope"
+import { TimeRangeProvider } from "./timeRange"
 import { SignInProvider } from "./signIn"
 import { TerminalsProvider } from "./terminals"
 import { ThemeProvider } from "./theme"
@@ -25,7 +26,22 @@ export function makeQueryClient() {
  * pins the sidebar's Profile the same way. `scope` starts the top bar's cluster and
  * namespace there instead of where this browser left them.
  */
-export function AppProviders({ user, theme, profile, scope, children }: { user: User; theme?: string; profile?: string; scope?: Partial<Scope>; children: ReactNode }) {
+export function AppProviders({
+  user,
+  theme,
+  profile,
+  scope,
+  timeRange,
+  children,
+}: {
+  user: User
+  theme?: string
+  profile?: string
+  scope?: Partial<Scope>
+  /** A `TIME_RANGES` key to start the time range at, instead of where this browser left it. */
+  timeRange?: string
+  children: ReactNode
+}) {
   const [client] = useState(makeQueryClient)
   // Lists and objects on screen are watched; their watches end with the cache.
   useEffect(() => connectWatches(client), [client])
@@ -37,12 +53,14 @@ export function AppProviders({ user, theme, profile, scope, children }: { user: 
         <ThemeProvider name={theme}>
           <ProfileProvider user={user} name={profile}>
             <ScopeProvider initial={scope}>
-              <TerminalsProvider>
-                <TooltipProvider delayDuration={300}>
-                  {children}
-                  <Toaster position="bottom-right" />
-                </TooltipProvider>
-              </TerminalsProvider>
+              <TimeRangeProvider initial={timeRange}>
+                <TerminalsProvider>
+                  <TooltipProvider delayDuration={300}>
+                    {children}
+                    <Toaster position="bottom-right" />
+                  </TooltipProvider>
+                </TerminalsProvider>
+              </TimeRangeProvider>
             </ScopeProvider>
           </ProfileProvider>
         </ThemeProvider>

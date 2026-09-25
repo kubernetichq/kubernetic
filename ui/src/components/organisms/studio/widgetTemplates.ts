@@ -20,6 +20,21 @@ export const WIDGET_TEMPLATES: WidgetTemplate[] = [
     create: (id) => ({ id, type: "stat", title: "Pods running", colSpan: 3, icon: "box", showTotal: true, query: pods, where: [{ path: "$status", op: "eq", value: "Running" }] }),
   },
   {
+    type: "timeseries",
+    label: "Time series",
+    icon: "activity",
+    description: "PromQL over the top bar's time range, from a cluster's Prometheus.",
+    create: (id) => ({
+      id,
+      type: "timeseries",
+      title: "CPU by namespace",
+      colSpan: 6,
+      cluster: "{{scope.cluster}}",
+      unit: "cpu",
+      series: [{ query: 'sum by (namespace) (rate(container_cpu_usage_seconds_total{container!="",container!="POD"}[{{range.rate}}]))', legend: "{{metric.namespace}}" }],
+    }),
+  },
+  {
     type: "capacity",
     label: "Capacity",
     icon: "gauge",

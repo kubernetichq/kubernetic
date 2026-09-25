@@ -176,8 +176,8 @@ function ViewTab({ tab, obj }: { tab: DetailTab; obj: ClusterObject }) {
  * Tabs before Overview: those the type's ResourceView defines, and for the
  * IDP's own resources a preview of what they define.
  */
-function extensionTabs(obj: ClusterObject, isIdp: boolean, view: ResourceView | undefined): { id: string; label: string; content: ReactNode }[] {
-  const own = (view?.spec.tabs ?? []).map((t) => ({ id: `view:${t.id}`, label: t.label, content: <ViewTab tab={t} obj={obj} /> }))
+function extensionTabs(obj: ClusterObject, isIdp: boolean, view: ResourceView | undefined): { id: string; label: string; content: ReactNode; placement?: DetailTab["placement"] }[] {
+  const own = (view?.spec.tabs ?? []).map((t) => ({ id: `view:${t.id}`, label: t.label, content: <ViewTab tab={t} obj={obj} />, placement: t.placement }))
   return isIdp ? [...idpTabs(obj), ...own] : own
 }
 
@@ -247,9 +247,12 @@ export function ResourceDetail({
   // The pods behind the Logs tab, also for a shell in one of them.
   const podsOf: PodSets = obj.kind === "Pod" ? { applies: true, loading: false, error: undefined, groups: [{ key: obj.metadata.uid ?? obj.metadata.name, kind: "Pod", name: obj.metadata.name, pods: [obj] }] } : podSets
   // A tab kept from another object may not exist on this one (Logs, Preview, Related).
-  const tabIds = [...extra.map((t) => t.id), "overview", "yaml", "events", ...(hasLogs ? ["logs"] : []), ...(hasRelated ? ["related"] : [])]
+  // The view's tabs go before Overview, or after it (`placement: afterOverview`, such as Metrics).
+  const first = extra.filter((t) => t.placement !== "afterOverview")
+  const after = extra.filter((t) => t.placement === "afterOverview")
+  const tabIds = [...first.map((t) => t.id), "overview", ...after.map((t) => t.id), "yaml", "events", ...(hasLogs ? ["logs"] : []), ...(hasRelated ? ["related"] : [])]
   const wanted = tab ?? ownTab
-  const selectedTab = wanted && tabIds.includes(wanted) ? wanted : (extra[0]?.id ?? "overview")
+  const selectedTab = wanted && tabIds.includes(wanted) ? wanted : (first[0]?.id ?? "overview")
 
   return (
     <div className="flex flex-col gap-5">
@@ -309,12 +312,17 @@ export function ResourceDetail({
       </header>
       <Tabs value={selectedTab} onValueChange={onTabChange ?? setOwnTab} className="gap-4">
         <TabsList>
-          {extra.map((t) => (
+          {first.map((t) => (
             <TabsTrigger key={t.id} value={t.id}>
               {t.label}
             </TabsTrigger>
           ))}
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          {after.map((t) => (
+            <TabsTrigger key={t.id} value={t.id}>
+              {t.label}
+            </TabsTrigger>
+          ))}
           <TabsTrigger value="yaml">YAML</TabsTrigger>
           <TabsTrigger value="events">Events</TabsTrigger>
           {hasLogs && <TabsTrigger value="logs">Logs</TabsTrigger>}

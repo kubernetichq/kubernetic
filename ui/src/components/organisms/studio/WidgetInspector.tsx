@@ -253,6 +253,33 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
         </Section>
       )}
 
+      {widget.type === "timeseries" && (
+        <Section title="Time series">
+          <TextField label="Cluster" value={widget.cluster} onChange={(cluster) => set({ cluster })} mono hint="Whose Prometheus answers, e.g. {{object.$cluster}} on a detail tab." />
+          <SelectField
+            label="Unit"
+            value={widget.unit}
+            options={[
+              { value: "cpu", label: "CPU (cores)" },
+              { value: "bytes", label: "Bytes" },
+              { value: "bytesPerSecond", label: "Bytes a second" },
+              { value: "ratio", label: "Ratio (as %)" },
+              { value: "number", label: "Number" },
+            ]}
+            onChange={(unit) => set({ unit: unit as typeof widget.unit })}
+          />
+          {widget.series.map((s, i) => (
+            <div key={i} className="flex flex-col gap-2 rounded-md border p-2">
+              <AreaField label={`Query ${i + 1}`} value={s.query} rows={4} onChange={(query) => set({ series: widget.series.map((x, j) => (j === i ? { ...x, query } : x)) })} />
+              <TextField label="Legend" value={s.legend} mono placeholder="{{metric.container}}" onChange={(legend) => set({ series: widget.series.map((x, j) => (j === i ? { ...x, legend: legend || undefined } : x)) })} />
+            </div>
+          ))}
+          <p className="text-[11px] text-muted-foreground">
+            Queries read <code>{"{{range.rate}}"}</code>, <code>{"{{range.step}}"}</code> and, with a pods query (in the YAML), <code>{"{{pods}}"}</code>. Values are escaped for PromQL strings. References and more queries: the YAML.
+          </p>
+        </Section>
+      )}
+
       {widget.type === "markdown" && (
         <Section title="Text">
           <AreaField label="Markdown" value={widget.content} onChange={(content) => set({ content })} rows={10} />

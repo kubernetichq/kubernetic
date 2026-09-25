@@ -67,6 +67,21 @@ export interface Column {
    * cluster-scoped row (a Crossplane Provider's, in crossplane-system).
    */
   pods?: string
+  /**
+   * What is used of the column's value (a capacity), from each row's
+   * cluster's Prometheus, as the user: the cell shows `used / value` with a
+   * meter. Where the cluster has no monitoring set up, or no series matches
+   * the row, the value alone.
+   */
+  used?: ColumnMetric
+}
+
+/** An instant PromQL query joined to a table's rows by labels, one query a cluster. */
+export interface ColumnMetric {
+  /** Not templated: it covers every row, e.g. `sum by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes)`. */
+  query: string
+  /** Each label that picks a row's series, and the path of the row it must equal: `{ namespace: metadata.namespace }`. */
+  match: Record<string, string>
 }
 
 export type WhereOp = "eq" | "neq" | "in" | "notin" | "exists" | "missing"
@@ -114,6 +129,7 @@ export type WidgetType =
   | "detail"
   | "tree"
   | "capacity"
+  | "timeseries"
 
 interface WidgetBase {
   id: string
@@ -175,6 +191,50 @@ export interface CapacityWidget extends WidgetBase {
    * a nodes table's `{{widgets.<id>.selectedRow}}`. Nothing selected: every node.
    */
   node?: string
+}
+
+/** One line (or one per label set) of a `timeseries` widget. */
+export interface TimeseriesQuery {
+  /**
+   * A PromQL range query, templated. Besides the page's context (`object` on
+   * a detail tab), it reads `range.rate` (a rate window for the step, `60s`),
+   * `range.step` and `pods` (see `TimeseriesWidget.pods`). Every value
+   * interpolated is escaped for a PromQL string literal.
+   */
+  query: string
+  /** The legend of each series it returns, templated with its labels as `metric`: `{{metric.container}}`. Default: the labels, joined. */
+  legend?: string
+}
+
+/** A value the series are judged by, on their axis: a request, a limit, a volume's capacity. */
+export interface TimeseriesReference {
+  label: string
+  /** A path into the page's context; a `[*]` list is summed: `object.spec.containers[*].resources.requests.cpu`. Quantities are parsed. */
+  path: string
+}
+
+/**
+ * How values moved over the top bar's time range, from a cluster's Prometheus
+ * (`Cluster.spec.metrics`), as the user. Showing one offers the time range in
+ * the top bar.
+ */
+export interface TimeseriesWidget extends WidgetBase {
+  type: "timeseries"
+  /** The cluster whose Prometheus answers; templated: `{{object.$cluster}}`. */
+  cluster: string
+  /** cpu (cores), bytes, bytesPerSecond, ratio (0–1, shown as percent) or number. */
+  unit: "cpu" | "bytes" | "bytesPerSecond" | "ratio" | "number"
+  series: TimeseriesQuery[]
+  references?: TimeseriesReference[]
+  /**
+   * Pods whose metrics the queries read, e.g. a Deployment's or a Service's
+   * by their label selector. They become `{{pods}}`: an RE2 alternation for
+   * `pod=~"{{pods}}"` matching each one's workload by the names its
+   * controller gives pods, so the pods a rollout replaced count too.
+   */
+  pods?: Query
+  /** Of the plot, in pixels. Default 180. */
+  height?: number
 }
 
 export interface TableWidget extends WidgetBase {
@@ -331,6 +391,7 @@ export type Widget =
   | DetailWidget
   | TreeWidget
   | CapacityWidget
+  | TimeseriesWidget
 
 export interface PageSpec {
   title: string
@@ -415,6 +476,12 @@ export interface ActionSpec {
 export interface DetailTab {
   id: string
   label: string
+  /**
+   * Where it goes: `first`, before Overview, the first of those opening by
+   * default (a resource's own view of itself); `afterOverview`, after it, never
+   * opening by default (more about it, such as its metrics). Default `first`.
+   */
+  placement?: "first" | "afterOverview"
   widgets: Widget[]
 }
 

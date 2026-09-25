@@ -4,6 +4,7 @@ import { AppSidebar } from "@/components/organisms/AppSidebar"
 import { CommandPalette } from "@/components/organisms/CommandPalette"
 import { ScopePicker } from "@/components/organisms/ScopePicker"
 import { TerminalDock } from "@/components/organisms/TerminalDock"
+import { TimeRangePicker } from "@/components/organisms/TimeRangePicker"
 import { HistoryButtons, TOP_BAR_TOOLTIP } from "@/components/molecules/HistoryButtons"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
@@ -28,6 +29,7 @@ export function AppShell({ children, toolbar }: { children: ReactNode; toolbar?:
           </Tooltip>
           <HistoryButtons />
           <ScopePicker />
+          <TimeRangePicker />
           <div className="flex min-w-0 flex-1 items-center gap-2">{toolbar}</div>
         </div>
         <div className="min-w-0 flex-1 p-4 md:p-6">{children}</div>

@@ -15,7 +15,7 @@ export function UsageCell({ usage, field, loading, note }: { usage: Usage | unde
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          <span tabIndex={0} className="cursor-default text-muted-foreground">
+          <span tabIndex={0} className="text-muted-foreground">
             —
           </span>
         </TooltipTrigger>

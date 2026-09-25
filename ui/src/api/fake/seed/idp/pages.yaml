@@ -671,7 +671,7 @@ spec:
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Namespace, path: metadata.namespace }
         - { header: Status, path: $status, format: status }
-        - { header: Capacity, path: spec.resources.requests.storage, align: right }
+        - { header: Capacity, template: "{{status.capacity.storage ?? spec.resources.requests.storage}}", format: bytes, align: right, used: { query: "sum by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes)", match: { namespace: metadata.namespace, persistentvolumeclaim: metadata.name } } }
         - { header: Class, path: spec.storageClassName }
         - { header: Volume, path: spec.volumeName, format: link, link: "/r/{{$cluster}}/core/v1/persistentvolumes/_/{{spec.volumeName}}" }
         - { header: Age, path: metadata.creationTimestamp, format: age }

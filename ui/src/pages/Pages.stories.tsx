@@ -43,12 +43,39 @@ export const PageViewNotInstalled: Story = { render: () => <PageViewPage />, par
 export const PageViewLoading: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/home", fakeBackend: { latency: Infinity } } }
 export const PageViewMissing: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/does-not-exist" } }
 export const ResourceList: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource", route: "/r/*/apps/v1/deployments" } }
+/** Claims of a cluster: how much of each is used, from the kubelet's volume stats in Prometheus. */
+export const ResourceListClaims: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource", route: "/r/staging-eu-west-1/core/v1/persistentvolumeclaims" } }
+/** Volumes of a cluster, bound to their claims. */
+export const ResourceListVolumes: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource", route: "/r/staging-eu-west-1/core/v1/persistentvolumes" } }
 export const ResourceListNamespaced: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource", route: "/r/prod-eu-west-1/core/v1/pods?namespace=payments" } }
 export const ResourceDetail: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource/:namespace/:name", route: "/r/staging-eu-west-1/apps/v1/statefulsets/search/elasticsearch" } }
 /** A Deployment: its pods' usage now, and the last hour behind it. Restart it: the history keeps the pods the rollout replaced. */
 export const ResourceDetailDeployment: Story = {
   render: () => <ResourceDetailPage />,
   parameters: { routePath: "/r/:cluster/:group/:version/:resource/:namespace/:name", route: "/r/prod-eu-west-1/apps/v1/deployments/storefront/storefront-web?tab=overview" },
+}
+const DETAIL = "/r/:cluster/:group/:version/:resource/:namespace/:name"
+/**
+ * Metrics tabs: `timeseries` widgets in each type's ResourceView, over the top
+ * bar's time range, from the cluster's Prometheus. A Deployment's by pod, past
+ * pods included.
+ */
+export const MetricsDeployment: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/prod-eu-west-1/apps/v1/deployments/storefront/storefront-web?tab=view:metrics" } }
+/** A pod's, by container, against the pod's requests and limits. */
+export const MetricsPod: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/prod-eu-west-1/core/v1/pods/storefront/storefront-web-cbhp24b998-88dhj?tab=view:metrics" } }
+/** A DaemonSet's: a pod a node. */
+export const MetricsDaemonSet: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/prod-eu-west-1/apps/v1/daemonsets/kube-system/kube-proxy?tab=view:metrics" } }
+/** A Service's: the pods behind its selector. */
+export const MetricsService: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/prod-eu-west-1/core/v1/services/storefront/storefront-web?tab=view:metrics" } }
+/** A claim's volume, as the kubelet reports it: used against capacity, and inodes. */
+export const MetricsPersistentVolumeClaim: Story = {
+  render: () => <ResourceDetailPage />,
+  parameters: { routePath: DETAIL, route: "/r/staging-eu-west-1/core/v1/persistentvolumeclaims/search/data-elasticsearch-0?tab=view:metrics" },
+}
+/** A volume's: those of the claim bound to it. */
+export const MetricsPersistentVolume: Story = {
+  render: () => <ResourceDetailPage />,
+  parameters: { routePath: DETAIL, route: "/r/staging-eu-west-1/core/v1/persistentvolumes/_/pvc-34a08810-9958-4056-acd9-f33fb8eb0795?tab=view:metrics" },
 }
 export const ResourceDetailForbidden: Story = {
   render: () => <ResourceDetailPage />,

@@ -1387,7 +1387,40 @@ function metricsMeta(name: string, namespace: string | undefined, labels: Record
   }
 }
 
-type ContainerSpec = { name: string; resources?: { requests?: { cpu?: string; memory?: string } } }
+/**
+ * The kubelet's stats of a bound claim's volume: used bytes filling slowly
+ * from where the claim started, and the share of inodes in use. Unbound
+ * claims report nothing, as no kubelet mounts them.
+ */
+function fakeVolumeStats(cluster: string, ns: string, claim: string, field: "volumeUsed" | "inodes", q: RangeQuery): PromMatrix {
+  const pvc = all(cluster, "PersistentVolumeClaim", ns).find((c) => c.metadata.name === claim)
+  if (!pvc || pvc.status?.phase !== "Bound") return { resultType: "matrix", result: [] }
+  const capacity = parseQuantity(pvc.status?.capacity?.storage ?? pvc.spec?.resources?.requests?.storage) ?? 10 * 2 ** 30
+  const key = `${cluster}/${ns}/${claim}`
+  const created = Date.parse(pvc.metadata.creationTimestamp ?? "") / 1000
+  const base = 0.2 + 0.45 * noise(`${key}/fill`)
+  const values: [number, string][] = []
+  for (let t = q.start; t <= q.end; t += q.step) {
+    if (t < created) continue
+    const days = (t - created) / 86400
+    const fill = Math.min(0.97, base + 0.01 * days + 0.02 * noise(`${key}/${Math.floor(t / 3600)}`))
+    values.push([t, String(field === "volumeUsed" ? fill * capacity : fill * (0.3 + 0.4 * noise(`${key}/inodes`)))])
+  }
+  return { resultType: "matrix", result: values.length ? [{ metric: {}, values }] : [] }
+}
+
+/** Which of the metrics the UI queries (`lib/promql.ts`) a PromQL query is about. */
+function fakeMetricOf(query: string): "cpu" | "memory" | "throttled" | "received" | "sent" | "volumeUsed" | "inodes" | undefined {
+  if (query.includes("kubelet_volume_stats_inodes_used")) return "inodes"
+  if (query.includes("kubelet_volume_stats_used_bytes")) return "volumeUsed"
+  if (query.includes("container_cpu_cfs_throttled_periods_total")) return "throttled"
+  if (query.includes("container_cpu_usage_seconds_total")) return "cpu"
+  if (query.includes("container_memory_working_set_bytes")) return "memory"
+  if (query.includes("container_network_receive_bytes_total")) return "received"
+  if (query.includes("container_network_transmit_bytes_total")) return "sent"
+}
+
+type ContainerSpec = { name: string; resources?: { requests?: { cpu?: string; memory?: string }; limits?: { cpu?: string; memory?: string } } }
 
 /**
  * What a container uses in `minute` (since the epoch): what it asked for,
@@ -1396,10 +1429,14 @@ type ContainerSpec = { name: string; resources?: { requests?: { cpu?: string; me
  * where metrics-server's now is.
  */
 function containerUsage(podKey: string, c: ContainerSpec, minute: number): { cpu: number; memory: number } {
-  return {
-    cpu: (parseQuantity(c.resources?.requests?.cpu) ?? 0.01) * (0.3 + 0.6 * noise(`${podKey}/${c.name}/cpu/${minute}`)),
-    memory: (parseQuantity(c.resources?.requests?.memory) ?? 32 * 2 ** 20) * (0.55 + 0.5 * noise(`${podKey}/${c.name}/memory/${minute}`)),
-  }
+  // Between whole minutes, the way there: history at a 15s step is a curve, not stairs.
+  const m = Math.floor(minute)
+  const f = minute - m
+  const at = (what: string) => noise(`${podKey}/${c.name}/${what}/${m}`) * (1 - f) + (f ? noise(`${podKey}/${c.name}/${what}/${m + 1}`) * f : 0)
+  const cpu = (parseQuantity(c.resources?.requests?.cpu) ?? 0.01) * (0.3 + 0.6 * at("cpu"))
+  const memory = (parseQuantity(c.resources?.requests?.memory) ?? 32 * 2 ** 20) * (0.55 + 0.5 * at("memory"))
+  // Nothing runs past its limits: CPU is throttled at it, memory OOM-killed.
+  return { cpu: Math.min(cpu, parseQuantity(c.resources?.limits?.cpu) ?? Infinity), memory: Math.min(memory, 0.97 * (parseQuantity(c.resources?.limits?.memory) ?? Infinity)) }
 }
 
 /** PodMetrics of every running pod on a Ready node, and NodeMetrics of those nodes. */
@@ -1618,7 +1655,7 @@ export const fakeServer = {
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
 
-  // Only the queries the UI writes (`lib/promql.ts`): a sum of CPU or memory over pods of a namespace.
+  // Only the queries the UI writes (`lib/promql.ts`): CPU, memory, throttling or network of pods of a namespace, summed or by container.
   queryRange: (cluster: string, q: RangeQuery) =>
     respond<PromMatrix>(() => {
       const a = access()
@@ -1632,32 +1669,68 @@ export const fakeServer = {
       if (!can(a, "get", { cluster, group: "", resource: "services", namespace: svc.namespace, namespaced: true })) {
         throw new ApiError(403, "Forbidden", `services "${svc.name}" is forbidden: cannot get resource "services/proxy" in the namespace "${svc.namespace}"`)
       }
-      const field = q.query.includes("container_cpu_usage_seconds_total") ? "cpu" : q.query.includes("container_memory_working_set_bytes") ? "memory" : undefined
+      const field = fakeMetricOf(q.query)
       const ns = /namespace="([^"]*)"/.exec(q.query)?.[1]
-      // Undo PromQL's string escaping: what is left is the RE2 alternation.
-      const podRe = /pod=~"((?:[^"\\]|\\.)*)"/.exec(q.query)?.[1]?.replace(/\\\\/g, "\\")
-      if (!field || !ns || podRe === undefined) return { resultType: "matrix", result: [] }
-      const matches = new RegExp(`^(?:${podRe})$`)
+      if (field === "volumeUsed" || field === "inodes") {
+        const claim = /persistentvolumeclaim="([^"]*)"/.exec(q.query)?.[1]
+        if (claim !== undefined) return fakeVolumeStats(cluster, ns ?? "", claim, field, q)
+        // Every mounted claim, a series each, by the labels the query keeps.
+        return {
+          resultType: "matrix",
+          result: all(cluster, "PersistentVolumeClaim", ns).flatMap((c) =>
+            fakeVolumeStats(cluster, c.metadata.namespace ?? "", c.metadata.name, field, q).result.map((r) => ({
+              ...r,
+              metric: { namespace: c.metadata.namespace ?? "", persistentvolumeclaim: c.metadata.name },
+            })),
+          ),
+        }
+      }
+      // Undo PromQL's string escaping: what is left is a name, or an RE2 alternation.
+      const unescape = (v: string | undefined) => v?.replace(/\\\\/g, "\\").replace(/\\"/g, '"')
+      const podRe = unescape(/pod=~"((?:[^"\\]|\\.)*)"/.exec(q.query)?.[1])
+      const podName = unescape(/pod="((?:[^"\\]|\\.)*)"/.exec(q.query)?.[1])
+      if (!field) return { resultType: "matrix", result: [] }
+      // Without a namespace or pod matcher, every pod: a fleet-wide or namespace-wide query.
+      const matches = (name: string) => (podName !== undefined ? name === podName : podRe !== undefined ? new RegExp(`^(?:${podRe})$`).test(name) : true)
+      // The label a `sum by (…)` keeps: a series each.
+      const groupBy = /sum by \((container|pod|namespace)\)/.exec(q.query)?.[1]
       // Pods that ran and are gone too, until they went, as Prometheus keeps them.
       const pods = [
         ...all(cluster, "Pod", ns)
           .filter((p) => p.status?.phase === "Running")
           .map((pod) => ({ pod, until: Infinity })),
-        ...getDb().gonePods.filter((g) => g.cluster === cluster && g.pod.metadata.namespace === ns),
-      ].filter(({ pod }) => matches.test(pod.metadata.name))
-      const values: [number, string][] = []
+        ...getDb().gonePods.filter((g) => g.cluster === cluster && (!ns || g.pod.metadata.namespace === ns)),
+      ].filter(({ pod }) => matches(pod.metadata.name))
+      const series = new Map<string, [number, string][]>()
       for (let t = q.start; t <= q.end; t += q.step) {
-        let sum = 0
-        let any = false
+        const sums = new Map<string, number>()
         for (const { pod: p, until } of pods) {
           if (Date.parse(p.metadata.creationTimestamp ?? "") / 1000 > t || t > until) continue
-          any = true
           const key = `${cluster}/${p.metadata.namespace}/${p.metadata.name}`
-          for (const c of p.spec?.containers ?? []) sum += containerUsage(key, c, Math.floor(t / 60))[field]
+          const minute = t / 60
+          if (field === "received" || field === "sent") {
+            // The pod's interfaces: about 4 MB/s a requested core, busier as its CPU is.
+            const cpu = (p.spec?.containers ?? []).reduce((n: number, c: ContainerSpec) => n + containerUsage(key, c, minute).cpu, 0)
+            const v = cpu * 4e6 * (field === "received" ? 1 : 0.35) * (0.7 + 0.6 * noise(`${key}/${field}/${Math.floor(minute)}`))
+            const k = groupBy === "pod" ? p.metadata.name : groupBy === "namespace" ? (p.metadata.namespace ?? "") : ""
+            sums.set(k, (sums.get(k) ?? 0) + v)
+            continue
+          }
+          for (const c of (p.spec?.containers ?? []) as (ContainerSpec & { resources?: { limits?: { cpu?: string } } })[]) {
+            const u = containerUsage(key, c, minute)
+            let v: number
+            if (field === "throttled") {
+              // Only a CPU limit throttles, and more the nearer usage runs to it.
+              const limit = parseQuantity(c.resources?.limits?.cpu)
+              v = limit ? Math.min(1, Math.max(0, (u.cpu / limit - 0.45) * 1.4)) * (0.6 + 0.8 * noise(`${key}/${c.name}/throttle/${Math.floor(minute)}`)) : 0
+            } else v = u[field]
+            const k = groupBy === "container" ? c.name : groupBy === "pod" ? p.metadata.name : groupBy === "namespace" ? (p.metadata.namespace ?? "") : ""
+            sums.set(k, (sums.get(k) ?? 0) + v)
+          }
         }
-        if (any) values.push([t, String(sum)])
+        for (const [k, v] of sums) series.set(k, [...(series.get(k) ?? []), [t, String(v)]])
       }
-      return { resultType: "matrix", result: values.length ? [{ metric: {}, values }] : [] }
+      return { resultType: "matrix", result: [...series].map(([k, values]) => ({ metric: (groupBy ? { [groupBy]: k } : {}) as Record<string, string>, values })) }
     }),
 
   discoverMetrics: (cluster: string) =>

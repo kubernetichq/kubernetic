@@ -32,14 +32,16 @@ export function hasTemplate(s: string): boolean {
 /**
  * Renders `{{ expr }}` placeholders. A string that is a single placeholder
  * keeps the value's type (number, object, …); otherwise values are
- * interpolated as text.
+ * interpolated as text, through `escape` when given (for the language the
+ * template is written in, such as a PromQL string literal).
  */
-export function renderString(tpl: string, ctx: unknown, missing: string[] = []): unknown {
-  const whole = tpl.match(WHOLE)
+export function renderString(tpl: string, ctx: unknown, missing: string[] = [], escape?: (s: string) => string): unknown {
+  const whole = escape ? null : tpl.match(WHOLE)
   if (whole) return evaluate(whole[1], ctx, missing)
   return tpl.replace(ANY, (_, expr: string) => {
     const v = evaluate(expr, ctx, missing)
-    return v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v)
+    const text = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v)
+    return escape ? escape(text) : text
   })
 }
 

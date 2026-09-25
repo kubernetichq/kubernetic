@@ -1,4 +1,4 @@
-import { useMutation, useQueries, useQuery, useQueryClient, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query"
 import { can, type AccessTarget } from "@/lib/access"
 import { isCustomized, parseApiVersion } from "@/lib/k8s"
 import { api } from "./client"
@@ -61,6 +61,33 @@ export function useDiscovery(cluster: string | undefined) {
     enabled: !!cluster && !cluster.includes("*"),
     staleTime: DISCOVERY_STALE_MS,
   })
+}
+
+/**
+ * A PromQL range query on a cluster's Prometheus, as the user, over the
+ * `seconds` ending now, a point every `step`. Keyed by range, not by time: a
+ * refetch (every step, at most every 30s) slides the window, and a new range
+ * keeps the last answer on screen until its own arrives. `null` asks nothing.
+ */
+export function usePromRange(cluster: string | undefined, query: string | null, seconds: number, step: number) {
+  return useQuery(promRangeOptions(cluster, query, seconds, step))
+}
+
+/** `usePromRange`'s query, for `useQueries` over several. */
+export function promRangeOptions(cluster: string | undefined, query: string | null, seconds: number, step: number) {
+  return {
+    queryKey: queryKeys.promRange(cluster ?? "", query ?? "", seconds, step),
+    queryFn: () => {
+      // Step-aligned, so a refetch shifts the points by whole steps.
+      const end = Math.floor(Date.now() / 1000 / step) * step
+      return api.queryRange(cluster!, { query: query!, start: end - seconds, end, step })
+    },
+    enabled: !!cluster && !!query,
+    staleTime: Math.max(step, 30) * 1000,
+    refetchInterval: Math.max(step, 30) * 1000,
+    placeholderData: keepPreviousData,
+    retry: false,
+  }
 }
 
 /** The clusters a `Cluster` could register (see `Backend.clusterCandidates`). */

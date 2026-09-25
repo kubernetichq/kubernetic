@@ -26,6 +26,59 @@ spec:
     - { header: QoS class, path: status.qosClass }
     - { header: Image, path: "spec.containers[0].image", format: mono }
     - { header: Controlled by, template: "{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}" }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: cpu
+          type: timeseries
+          title: CPU
+          description: Cores used, per container
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: cpu
+          series:
+            - query: 'sum by (container) (rate(container_cpu_usage_seconds_total{namespace="{{object.metadata.namespace}}",pod="{{object.metadata.name}}",container!="",container!="POD"}[{{range.rate}}]))'
+              legend: "{{metric.container}}"
+          references:
+            - { label: pod requests, path: "object.spec.containers[*].resources.requests.cpu" }
+            - { label: pod limits, path: "object.spec.containers[*].resources.limits.cpu" }
+        - id: memory
+          type: timeseries
+          title: Memory
+          description: "Working set, per container: what the OOM killer counts"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          series:
+            - query: 'sum by (container) (container_memory_working_set_bytes{namespace="{{object.metadata.namespace}}",pod="{{object.metadata.name}}",container!="",container!="POD"})'
+              legend: "{{metric.container}}"
+          references:
+            - { label: pod requests, path: "object.spec.containers[*].resources.requests.memory" }
+            - { label: pod limits, path: "object.spec.containers[*].resources.limits.memory" }
+        - id: throttling
+          type: timeseries
+          title: CPU throttling
+          description: Share of CPU periods its CPU limit held a container back; none without a limit
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: ratio
+          series:
+            - query: 'sum by (container) (rate(container_cpu_cfs_throttled_periods_total{namespace="{{object.metadata.namespace}}",pod="{{object.metadata.name}}",container!="",container!="POD"}[{{range.rate}}])) / sum by (container) (rate(container_cpu_cfs_periods_total{namespace="{{object.metadata.namespace}}",pod="{{object.metadata.name}}",container!="",container!="POD"}[{{range.rate}}]))'
+              legend: "{{metric.container}}"
+        - id: network
+          type: timeseries
+          title: Network
+          description: Bytes a second through the pod's interfaces
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytesPerSecond
+          series:
+            - query: 'sum(rate(container_network_receive_bytes_total{namespace="{{object.metadata.namespace}}",pod="{{object.metadata.name}}"}[{{range.rate}}]))'
+              legend: "Received"
+            - query: 'sum(rate(container_network_transmit_bytes_total{namespace="{{object.metadata.namespace}}",pod="{{object.metadata.name}}"}[{{range.rate}}]))'
+              legend: "Sent"
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceView
@@ -70,6 +123,63 @@ spec:
             metadata:
               annotations:
                 kubectl.kubernetes.io/restartedAt: "{{now}}"
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: cpu
+          type: timeseries
+          title: CPU
+          description: Cores used, per pod (pods a rollout replaced included)
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: cpu
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"}[{{range.rate}}]))'
+              legend: "{{metric.pod}}"
+          references:
+            - { label: requests per pod, path: "object.spec.template.spec.containers[*].resources.requests.cpu" }
+            - { label: limits per pod, path: "object.spec.template.spec.containers[*].resources.limits.cpu" }
+        - id: memory
+          type: timeseries
+          title: Memory
+          description: Working set, per pod (pods a rollout replaced included)
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum by (pod) (container_memory_working_set_bytes{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"})'
+              legend: "{{metric.pod}}"
+          references:
+            - { label: requests per pod, path: "object.spec.template.spec.containers[*].resources.requests.memory" }
+            - { label: limits per pod, path: "object.spec.template.spec.containers[*].resources.limits.memory" }
+        - id: throttling
+          type: timeseries
+          title: CPU throttling
+          description: Share of CPU periods a pod's CPU limit held it back; none without a limit
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: ratio
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum by (pod) (rate(container_cpu_cfs_throttled_periods_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"}[{{range.rate}}])) / sum by (pod) (rate(container_cpu_cfs_periods_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"}[{{range.rate}}]))'
+              legend: "{{metric.pod}}"
+        - id: network
+          type: timeseries
+          title: Network
+          description: Bytes a second through its pods' interfaces, together
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytesPerSecond
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum(rate(container_network_receive_bytes_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: "Received"
+            - query: 'sum(rate(container_network_transmit_bytes_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: "Sent"
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceView
@@ -142,6 +252,63 @@ spec:
             metadata:
               annotations:
                 kubectl.kubernetes.io/restartedAt: "{{now}}"
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: cpu
+          type: timeseries
+          title: CPU
+          description: Cores used, per pod (one a node)
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: cpu
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"}[{{range.rate}}]))'
+              legend: "{{metric.pod}}"
+          references:
+            - { label: requests per pod, path: "object.spec.template.spec.containers[*].resources.requests.cpu" }
+            - { label: limits per pod, path: "object.spec.template.spec.containers[*].resources.limits.cpu" }
+        - id: memory
+          type: timeseries
+          title: Memory
+          description: Working set, per pod (one a node)
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum by (pod) (container_memory_working_set_bytes{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"})'
+              legend: "{{metric.pod}}"
+          references:
+            - { label: requests per pod, path: "object.spec.template.spec.containers[*].resources.requests.memory" }
+            - { label: limits per pod, path: "object.spec.template.spec.containers[*].resources.limits.memory" }
+        - id: throttling
+          type: timeseries
+          title: CPU throttling
+          description: Share of CPU periods a pod's CPU limit held it back; none without a limit
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: ratio
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum by (pod) (rate(container_cpu_cfs_throttled_periods_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"}[{{range.rate}}])) / sum by (pod) (rate(container_cpu_cfs_periods_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"}[{{range.rate}}]))'
+              legend: "{{metric.pod}}"
+        - id: network
+          type: timeseries
+          title: Network
+          description: Bytes a second through its pods' interfaces, together
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytesPerSecond
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum(rate(container_network_receive_bytes_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: "Received"
+            - query: 'sum(rate(container_network_transmit_bytes_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: "Sent"
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceView
@@ -165,6 +332,57 @@ spec:
     - { header: Type, path: spec.type }
     - { header: Cluster IP, path: spec.clusterIP, format: mono }
     - { header: Selector, path: spec.selector, format: labels }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: cpu
+          type: timeseries
+          title: CPU
+          description: Cores used, per pod behind it
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: cpu
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector}}", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"}[{{range.rate}}]))'
+              legend: "{{metric.pod}}"
+        - id: memory
+          type: timeseries
+          title: Memory
+          description: Working set, per pod behind it
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector}}", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum by (pod) (container_memory_working_set_bytes{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"})'
+              legend: "{{metric.pod}}"
+        - id: throttling
+          type: timeseries
+          title: CPU throttling
+          description: Share of CPU periods a pod's CPU limit held it back; none without a limit
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: ratio
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector}}", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum by (pod) (rate(container_cpu_cfs_throttled_periods_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"}[{{range.rate}}])) / sum by (pod) (rate(container_cpu_cfs_periods_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"}[{{range.rate}}]))'
+              legend: "{{metric.pod}}"
+        - id: network
+          type: timeseries
+          title: Network
+          description: Bytes a second through its pods' interfaces, together
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytesPerSecond
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector}}", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum(rate(container_network_receive_bytes_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: "Received"
+            - query: 'sum(rate(container_network_transmit_bytes_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: "Sent"
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceView
@@ -178,10 +396,37 @@ spec:
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
     - { header: Status, path: $status, format: status }
-    - { header: Capacity, path: spec.resources.requests.storage, align: right }
+    - { header: Capacity, template: "{{status.capacity.storage ?? spec.resources.requests.storage}}", format: bytes, align: right, used: { query: "sum by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes)", match: { namespace: metadata.namespace, persistentvolumeclaim: metadata.name } } }
     - { header: Storage class, path: spec.storageClassName }
     - { header: Volume, path: spec.volumeName, format: link, link: "/r/{{$cluster}}/core/v1/persistentvolumes/_/{{spec.volumeName}}" }
     - { header: Age, path: metadata.creationTimestamp, format: age }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: used
+          type: timeseries
+          title: Used space
+          description: What the filesystem holds, as the kubelet of the node mounting it reports
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          series:
+            - query: 'sum(kubelet_volume_stats_used_bytes{namespace="{{object.metadata.namespace}}",persistentvolumeclaim="{{object.metadata.name}}"})'
+              legend: "used"
+          references:
+            - { label: capacity, path: "object.status.capacity.storage" }
+        - id: inodes
+          type: timeseries
+          title: Inodes used
+          description: "Share of the filesystem's inodes in use: running out stops writes with space to spare"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: ratio
+          series:
+            - query: 'sum(kubelet_volume_stats_inodes_used{namespace="{{object.metadata.namespace}}",persistentvolumeclaim="{{object.metadata.name}}"}) / sum(kubelet_volume_stats_inodes{namespace="{{object.metadata.namespace}}",persistentvolumeclaim="{{object.metadata.name}}"})'
+              legend: "inodes"
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceView
@@ -194,7 +439,7 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Status, path: status.phase, format: status }
-    - { header: Capacity, path: spec.capacity.storage, align: right }
+    - { header: Capacity, path: spec.capacity.storage, format: bytes, align: right, used: { query: "sum by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes)", match: { namespace: spec.claimRef.namespace, persistentvolumeclaim: spec.claimRef.name } } }
     - { header: Storage class, path: spec.storageClassName }
     - { header: Reclaim, path: spec.persistentVolumeReclaimPolicy }
     - { header: Claim namespace, path: spec.claimRef.namespace }
@@ -212,6 +457,33 @@ spec:
     - { header: Storage class, path: spec.storageClassName }
     - { header: CSI driver, path: spec.csi.driver, format: mono }
     - { header: Volume handle, path: spec.csi.volumeHandle, format: mono }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: used
+          type: timeseries
+          title: Used space
+          description: What the filesystem holds, as the kubelet of the node mounting it reports
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          series:
+            - query: 'sum(kubelet_volume_stats_used_bytes{namespace="{{object.spec.claimRef.namespace}}",persistentvolumeclaim="{{object.spec.claimRef.name}}"})'
+              legend: "used"
+          references:
+            - { label: capacity, path: "object.spec.capacity.storage" }
+        - id: inodes
+          type: timeseries
+          title: Inodes used
+          description: "Share of the filesystem's inodes in use: running out stops writes with space to spare"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: ratio
+          series:
+            - query: 'sum(kubelet_volume_stats_inodes_used{namespace="{{object.spec.claimRef.namespace}}",persistentvolumeclaim="{{object.spec.claimRef.name}}"}) / sum(kubelet_volume_stats_inodes{namespace="{{object.spec.claimRef.namespace}}",persistentvolumeclaim="{{object.spec.claimRef.name}}"})'
+              legend: "inodes"
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceView

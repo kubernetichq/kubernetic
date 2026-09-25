@@ -58,6 +58,20 @@ export const ChartBars: Story = w({ id: "c", type: "chart", title: "Nodes per cl
 export const ChartStacked: Story = w({ id: "c", type: "chart", title: "Argo CD health", colSpan: 6, chart: "stacked", groupBy: "status.health.status", query: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications" } })
 export const Cards: Story = w({ id: "k", type: "cards", title: "Forms", colSpan: 12, query: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "resourceforms" }, card: { title: "spec.title", subtitle: "spec.description", icon: "spec.icon", status: "spec.category", link: "/create/{{metadata.name}}" } })
 export const Markdown: Story = w({ id: "m", type: "markdown", colSpan: 12, content: "### Hello {{user.displayName}}\nBindings work in text too." })
+/** PromQL over the top bar's time range: CPU by namespace on one cluster, as the Studio's template starts it. */
+export const Timeseries: Story = {
+  ...w({
+    id: "ts",
+    type: "timeseries",
+    title: "CPU by namespace",
+    description: "Cores used by each namespace's containers",
+    colSpan: 12,
+    cluster: "{{scope.cluster}}",
+    unit: "cpu",
+    series: [{ query: 'sum by (namespace) (rate(container_cpu_usage_seconds_total{container!="",container!="POD"}[{{range.rate}}]))', legend: "{{metric.namespace}}" }],
+  }),
+  parameters: { scope: { cluster: "prod-eu-west-1" } },
+}
 export const Form: Story = w({ id: "f", type: "form", colSpan: 6, form: "persistent-volume" })
 /** The top bar's scope drives a table; selecting a row drives a detail pane. */
 export const Bindings: Story = {

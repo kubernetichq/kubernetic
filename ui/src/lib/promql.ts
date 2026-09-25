@@ -2,7 +2,11 @@
 // container's CPU and working-set memory, labelled with its namespace and
 // pod. Values are escaped for a PromQL string and, for `=~`, for RE2.
 
-const str = (s: string) => s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')
+import type { K8sObject } from "@/api/types"
+
+/** Escapes a value for a PromQL string literal: what a template interpolates into a query. */
+export const promString = (s: string) => s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')
+const str = promString
 const re = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
 /** The alphabet of the random suffixes Kubernetes gives names (`utilrand.String`) and of `pod-template-hash`. */
@@ -50,4 +54,23 @@ export function podUsageQueries(namespace: string, pods: string[]): { cpu: strin
     cpu: `sum(rate(container_cpu_usage_seconds_total{${sel}}[5m]))`,
     memory: `sum(container_memory_working_set_bytes{${sel}})`,
   }
+}
+
+/**
+ * An RE2 alternation matching `pods` and every other pod their workloads ran:
+ * each pod stands for its controller's pods by name (`workloadPods`), a
+ * ReplicaSet's for its Deployment's when it has a `pod-template-hash`. A pod
+ * without a known controller matches by its own name. Empty for no pods.
+ */
+export function podsPattern(pods: K8sObject[]): string {
+  const out = new Set<string>()
+  for (const p of pods) {
+    const ref = p.metadata.ownerReferences?.find((r) => r.controller) ?? p.metadata.ownerReferences?.[0]
+    const hash = p.metadata.labels?.["pod-template-hash"]
+    let pattern: string | undefined
+    if (ref?.kind === "ReplicaSet" && hash && ref.name.endsWith(`-${hash}`)) pattern = workloadPods("Deployment", ref.name.slice(0, -hash.length - 1))
+    else if (ref) pattern = workloadPods(ref.kind, ref.name)
+    out.add(pattern ?? podNamed(p.metadata.name))
+  }
+  return [...out].sort().join("|")
 }

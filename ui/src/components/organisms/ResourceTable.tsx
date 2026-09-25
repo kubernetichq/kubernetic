@@ -1,17 +1,20 @@
+import { useQueries } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, type ReactNode } from "react"
-import { useDiscovery, useResourceList } from "@/api/hooks"
-import { useResourceView } from "@/api/idpHooks"
+import { promRangeOptions, useDiscovery, useResourceList } from "@/api/hooks"
+import { useClusters, useResourceView } from "@/api/idpHooks"
 import { HUB_CLUSTER, type Column, type Where } from "@/api/idp"
 import type { ClusterObject, ListQuery } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { DataTable, type DataColumn, type SelectReason } from "@/components/molecules/DataTable"
 import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorState"
+import { UsageCell } from "@/components/molecules/UsageCell"
+import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
 import { defaultColumns } from "@/lib/columns"
+import { getPath } from "@/lib/path"
 import { quantityOf } from "@/lib/quantity"
 import { renderString } from "@/lib/template"
 import { usageField, usageOf, type Usage } from "@/lib/usage"
-import { UsageCell } from "@/components/molecules/UsageCell"
 import { matchesWhere } from "@/lib/where"
 import { CellValue, columnText, columnValue } from "./CellValue"
 import { ResourceActions } from "./ResourceActions"
@@ -95,6 +98,33 @@ export function ResourceTable({
     return byColumn
   }, [wantsUsage, cols, rows, metrics.index])
 
+  // `used` columns: an instant query on each monitored cluster the rows are in, joined to them by labels.
+  const { clusters } = useClusters()
+  const usedCols = cols.filter((c) => c.used)
+  const monitored = useMemo(() => {
+    const on = new Set(clusters.filter((c) => c.spec.metrics).map((c) => c.metadata.name))
+    return [...new Set(rows.map((o) => o.$cluster))].filter((c) => on.has(c)).sort()
+  }, [clusters, rows])
+  const asks = usedCols.flatMap((c) => monitored.map((cluster) => ({ column: c, cluster })))
+  const answers = useQueries({ queries: asks.map((a) => promRangeOptions(a.cluster, a.column.used!.query, 0, 60)) })
+  const usedOf = useMemo(() => {
+    const by = new Map<Column, Map<string, number>>()
+    asks.forEach((a, i) => {
+      const m = by.get(a.column) ?? new Map<string, number>()
+      for (const s of answers[i].data?.result ?? []) {
+        const last = s.values[s.values.length - 1]
+        const v = last && Number(last[1])
+        if (v === undefined || !Number.isFinite(v)) continue
+        m.set(`${a.cluster}\n${Object.keys(a.column.used!.match).map((l) => s.metric[l] ?? "").join("\n")}`, v)
+      }
+      by.set(a.column, m)
+    })
+    return by
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answers.map((a) => a.dataUpdatedAt).join(), asks.length])
+  const usedFor = (c: Column, o: ClusterObject) =>
+    usedOf.get(c)?.get(`${o.$cluster}\n${Object.values(c.used!.match).map((p) => String(getPath(o, p) ?? "")).join("\n")}`)
+
   const dataColumns = useMemo<DataColumn<ClusterObject>[]>(() => cols.map((c, i) => {
     const field = usageField(c.path)
     if (field) {
@@ -110,7 +140,13 @@ export function ResourceTable({
       id: `${i}-${c.header}`,
       header: c.header,
       align: c.align,
-      cell: (o: ClusterObject) => <CellValue column={c} obj={o} type={query} />,
+      cell: (o: ClusterObject) => {
+        const used = c.used ? usedFor(c, o) : undefined
+        const total = used !== undefined ? quantityOf(columnValue(c, o)) : undefined
+        if (used !== undefined && total) return <UsedOfCell used={used} total={total} exact={String(columnValue(c, o))} />
+        // Bold as beside a figure used, so the column reads alike either way.
+        return c.used ? <span className="font-semibold"><CellValue column={c} obj={o} type={query} /></span> : <CellValue column={c} obj={o} type={query} />
+      },
       sortValue: (o: ClusterObject) => {
         const v = columnValue(c, o)
         // `16Gi` sorts after `8Gi`, and `512Mi` before both.
@@ -118,7 +154,9 @@ export function ResourceTable({
         return typeof v === "number" ? v : v == null ? undefined : String(v)
       },
     }
-  }), [cols, query, usage, metrics])
+  }),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [cols, query, usage, metrics, usedOf])
 
   const target = { ...query, namespaced: type?.namespaced ?? true }
   const actionSpecs = view?.spec.actions

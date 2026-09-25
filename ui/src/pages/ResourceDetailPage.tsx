@@ -1,4 +1,4 @@
-import { Navigate, useNavigate, useParams } from "react-router"
+import { Navigate, useNavigate, useParams, useSearchParams } from "react-router"
 import { useScreenScope } from "@/app/scope"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { DetailsPanelProvider } from "@/components/organisms/detailsPanel"
@@ -9,6 +9,18 @@ import { typeKey } from "@/lib/k8s"
 export function ResourceDetailPage() {
   const p = useParams()
   const navigate = useNavigate()
+  // The open tab is in the URL (`?tab=view:metrics`), to link to and to come back to.
+  const [params, setParams] = useSearchParams()
+  const tab = params.get("tab") ?? undefined
+  const setTab = (next: string) =>
+    setParams(
+      (prev) => {
+        const p = new URLSearchParams(prev)
+        p.set("tab", next)
+        return p
+      },
+      { replace: true },
+    )
   const ref = {
     cluster: p.cluster!,
     group: segmentToGroup(p.group!),
@@ -37,7 +49,7 @@ export function ResourceDetailPage() {
         ]}
       />
       <DetailsPanelProvider>
-        <ResourceDetail key={paths.object(ref)} objRef={ref} />
+        <ResourceDetail key={paths.object(ref)} objRef={ref} tab={tab} onTabChange={setTab} />
       </DetailsPanelProvider>
     </div>
   )

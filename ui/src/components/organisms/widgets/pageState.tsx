@@ -64,13 +64,18 @@ export function usePageState() {
  * top bar's `scope`, and the page's context).
  */
 export function useBound<T>(value: T): { value: T; missing: string[] } {
+  const ctx = useTemplateContext()
+  const key = JSON.stringify(value)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => renderStrict(value, ctx), [key, ctx])
+}
+
+/** What templates on the page read: `widgets`, `user`, `scope`, `now` and the page's context (`object` on a detail tab). */
+export function useTemplateContext(): Record<string, unknown> {
   const { widgets, context } = usePageState()
   const user = useWhoami().data?.user
   const { scope } = useScope()
-  const key = JSON.stringify(value)
-  return useMemo(() => renderStrict(value, { ...context, widgets, user, scope, now: new Date().toISOString() }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [key, widgets, context, user, scope])
+  return useMemo(() => ({ ...context, widgets, user, scope, now: new Date().toISOString() }), [widgets, context, user, scope])
 }
 
 /**
