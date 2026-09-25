@@ -142,90 +142,119 @@ metadata:
   name: workloads
 spec:
   title: Workloads
-  description: Deployments and StatefulSets across the fleet.
+  description: Pods and what runs them across the fleet — Deployments, StatefulSets, DaemonSets, Jobs and CronJobs.
   icon: boxes
   widgets:
-    - id: available
+    - id: pods-running
       type: stat
-      selectable: true
+      title: Pods healthy
+      colSpan: 4
+      icon: box
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: pods }
+      where: [{ path: $status, op: in, value: [Running, Completed] }]
+    - id: deployments-available
+      type: stat
       title: Deployments available
-      colSpan: 6
+      colSpan: 4
       icon: layers
       showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: apps, version: v1, resource: deployments }
-      where: [{ path: $status, op: eq, value: Available }]
-    - id: unavailable
+      where: [{ path: $status, op: in, value: [Available, ScaledDown] }]
+    - id: statefulsets-available
       type: stat
-      selectable: true
-      title: Not available
-      colSpan: 6
-      icon: triangle-alert
-      intentWhenNonZero: critical
-      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: apps, version: v1, resource: deployments }
-      where: [{ path: $status, op: notin, value: [Available, ScaledDown] }]
+      title: StatefulSets available
+      colSpan: 4
+      icon: database
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: apps, version: v1, resource: statefulsets }
+      where: [{ path: $status, op: in, value: [Available, ScaledDown] }]
+    - id: daemonsets-available
+      type: stat
+      title: DaemonSets available
+      colSpan: 4
+      icon: server
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: apps, version: v1, resource: daemonsets }
+      where: [{ path: $status, op: eq, value: Available }]
+    - id: jobs-not-failed
+      type: stat
+      title: Jobs not failed
+      colSpan: 4
+      icon: play
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: batch, version: v1, resource: jobs }
+      where: [{ path: $status, op: neq, value: Failed }]
+    - id: cronjobs-scheduled
+      type: stat
+      title: CronJobs scheduled
+      colSpan: 4
+      icon: clock
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: batch, version: v1, resource: cronjobs }
+      where: [{ path: $status, op: neq, value: Suspended }]
+    - id: pods
+      type: table
+      title: Pods
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      actions: [delete]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: pods }
     - id: deployments
       type: table
       title: Deployments
-      description: Select a deployment to see its pods.
-      filterBy: [available, unavailable]
       colSpan: 12
-      rowClick: select
+      rowClick: details
       search: true
       pageSize: 8
       actions: [scale, restart]
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: apps, version: v1, resource: deployments }
-    - id: pods
-      type: table
-      title: Pods of the selected deployment
-      colSpan: 7
-      query:
-        cluster: "{{widgets.deployments.selectedRow.$cluster}}"
-        namespace: "{{widgets.deployments.selectedRow.metadata.namespace}}"
-        labelSelector: "{{widgets.deployments.selectedRow.spec.selector.matchLabels}}"
-        group: ""
-        version: v1
-        resource: pods
-      columns:
-        - { header: Pod, path: metadata.name, format: link, link: $detail }
-        - { header: Status, path: $status, format: status }
-        - { header: Restarts, template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
-        - { header: Node, path: spec.nodeName, format: mono }
-        - { header: CPU, path: $usage.cpu }
-        - { header: Memory, path: $usage.memory }
-        - { header: Age, path: metadata.creationTimestamp, format: age }
-    - id: selected
-      type: detail
-      title: Selected deployment
-      colSpan: 5
-      source: "{{widgets.deployments.selectedRow}}"
-      emptyText: Select a deployment in the table above.
-      fields:
-        - { header: Name, path: metadata.name, format: link, link: $detail }
-        - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Strategy, path: spec.strategy.type }
-        - { header: Replicas, template: "{{status.readyReplicas ?? 0}} ready / {{spec.replicas}} desired" }
-        - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
-        - { header: CPU request, path: "spec.template.spec.containers[0].resources.requests.cpu" }
-        - { header: Memory, path: "spec.template.spec.containers[0].resources.requests.memory" }
-        - { header: Labels, path: metadata.labels, format: labels }
     - id: statefulsets
       type: table
       title: StatefulSets
       colSpan: 12
-      pageSize: 6
       rowClick: details
+      search: true
+      pageSize: 6
       actions: [scale, restart]
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: apps, version: v1, resource: statefulsets }
-      columns:
-        - { header: Name, path: metadata.name, format: link, link: $detail }
-        - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
-        - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
-        - { header: Status, path: $status, format: status }
-        - { header: Storage, path: "spec.volumeClaimTemplates[0].spec.resources.requests.storage" }
-        - { header: CPU, path: $usage.cpu }
-        - { header: Memory, path: $usage.memory }
-        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: daemonsets
+      type: table
+      title: DaemonSets
+      description: One pod on every node they select.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      actions: [restart]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: apps, version: v1, resource: daemonsets }
+    - id: jobs
+      type: table
+      title: Jobs
+      description: Each runs to completion, retried up to its backoff limit. A CronJob's Jobs are its recent runs.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      actions: [delete]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: batch, version: v1, resource: jobs }
+    - id: cronjobs
+      type: table
+      title: CronJobs
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      actions: [suspend, resume]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: batch, version: v1, resource: cronjobs }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: Page

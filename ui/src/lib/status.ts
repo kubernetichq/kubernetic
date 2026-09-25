@@ -1,7 +1,7 @@
 import type { Intent } from "@/api/idp"
 
 const GOOD = new Set([
-  "running", "ready", "true", "healthy", "synced", "bound", "active", "succeeded", "completed",
+  "running", "ready", "true", "healthy", "synced", "bound", "active", "succeeded", "completed", "complete",
   "available", "normal", "established", "issued", "connected",
   // CloudNativePG
   "cluster in healthy state",
