@@ -697,15 +697,16 @@ spec:
       query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
       trend:
         query: 'sum(kube_namespace_status_phase{phase="Active"})'
-    - id: by-status
-      type: chart
-      title: By status
-      description: Active, or Terminating while what it holds is deleted. One stuck terminating is usually waiting on a finalizer of something it holds.
-      colSpan: 4
-      chart: stacked
+    - id: terminating
+      type: stat
       selectable: true
-      groupBy: $status
+      title: Terminating
+      description: Namespaces being deleted. One stuck here is usually waiting on a finalizer of something it holds.
+      colSpan: 4
+      icon: hourglass
+      intentWhenNonZero: warning
       query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
+      where: [{ path: $status, op: eq, value: Terminating }]
     - id: quotas-count
       type: stat
       title: ResourceQuotas
@@ -723,7 +724,7 @@ spec:
       rowClick: select
       search: true
       create: true
-      filterBy: [by-status]
+      filterBy: [terminating]
       query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
     - id: quotas
       type: table

@@ -8,13 +8,13 @@ import { PermissionGate } from "@/components/molecules/PermissionGate"
 import { Button } from "@/components/ui/button"
 import { can, canSomewhere } from "@/lib/access"
 import { CreateFromYamlDialog } from "./CreateFromYamlDialog"
-import { ResourceFormSheet } from "./ResourceFormSheet"
+import { ResourceFormDialog } from "./ResourceFormDialog"
 
 /** `x` when the template is exactly `{{values.x}}`. */
 const valueRef = (tpl: unknown) => (typeof tpl === "string" ? /^\s*\{\{\s*values\.([\w-]+)\s*\}\}\s*$/.exec(tpl)?.[1] : undefined)
 
 /**
- * "New" for a list of any type: its ResourceForm in a sheet when one targets
+ * "New" for a list of any type: its ResourceForm in a dialog when one targets
  * the type, else (or additionally, with `yaml`) a YAML editor. Disabled, with
  * the reason, when the user's AccessPolicies allow no create for the type.
  */
@@ -48,7 +48,7 @@ export function CreateResourceButton({ list, namespace, yaml = false }: { list: 
               <Plus /> New {form.spec.title}
             </Button>
           </PermissionGate>
-          <ResourceFormSheet form={form} initialValues={initialValues} open={open} onOpenChange={setOpen} />
+          <ResourceFormDialog form={form} initialValues={initialValues} open={open} onOpenChange={setOpen} />
         </>
       )}
       {type && (!form || yaml) && (

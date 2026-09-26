@@ -18,7 +18,7 @@ import { BUILT_IN_REASON, CUSTOMIZED_REASON, isBuiltIn, isCustomized, refOf } fr
 import { renderDeep, renderString } from "@/lib/template"
 import { matchesWhere } from "@/lib/where"
 import { EditYamlDialog } from "./EditYamlDialog"
-import { ResourceFormSheet } from "./ResourceFormSheet"
+import { ResourceFormDialog } from "./ResourceFormDialog"
 
 export interface ActionTarget extends TypeRef {
   namespaced: boolean
@@ -129,7 +129,7 @@ export function ResourceActions({
     <>
       {allowEdit &&
         (form ? (
-          <ResourceFormSheet form={form} edit={obj} editRef={ref} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />
+          <ResourceFormDialog form={form} edit={obj} editRef={ref} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />
         ) : (
           <EditYamlDialog obj={obj} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />
         ))}
