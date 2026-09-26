@@ -1,5 +1,5 @@
-import { Ellipsis, FileCode, Pencil, RotateCcw, Trash2 } from "lucide-react"
-import { useRef, useState } from "react"
+import { ChevronDown, Ellipsis, Pencil, RotateCcw, Trash2 } from "lucide-react"
+import { Fragment, useRef, useState, type ReactNode, type RefObject } from "react"
 import { toast } from "sonner"
 import { useAccess, useDeleteResource, usePatchResource, useWhoami } from "@/api/hooks"
 import { useFormOf } from "@/api/idpHooks"
@@ -8,12 +8,13 @@ import type { ClusterObject, TypeRef } from "@/api/types"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
 import { FieldControl, validateField } from "@/components/molecules/FieldControl"
-import { PermissionGate } from "@/components/molecules/PermissionGate"
+import { SplitButton } from "@/components/molecules/SplitButton"
 import { focusOwningRow } from "@/components/molecules/tableFocus"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { can } from "@/lib/access"
+import { useKeyShortcuts, type KeyShortcut } from "@/lib/useKeyShortcut"
 import { BUILT_IN_REASON, CUSTOMIZED_REASON, isBuiltIn, isCustomized, refOf } from "@/lib/k8s"
 import { renderDeep, renderString } from "@/lib/template"
 import { matchesWhere } from "@/lib/where"
@@ -24,7 +25,19 @@ export interface ActionTarget extends TypeRef {
   namespaced: boolean
 }
 
-type Pending = { kind: "action"; action: ActionSpec } | { kind: "delete" } | { kind: "edit" } | { kind: "yaml" }
+type Pending = { kind: "action"; action: ActionSpec } | { kind: "delete" } | { kind: "edit" }
+
+/** A menu item a page adds to an object's actions: `node`, and the key that runs it, if any. */
+export interface MoreAction {
+  node: ReactNode
+  shortcut?: KeyShortcut
+}
+
+/** How a key reads beside what it runs: letters as capitals, as on the keyboard. */
+export const keyLabel = (key: string) => key.toUpperCase()
+
+const EDIT_KEY = "e"
+const DELETE_KEY = "#"
 
 function describeError(err: unknown) {
   return (err as Error)?.message ?? String(err)
@@ -33,10 +46,14 @@ function describeError(err: unknown) {
 /**
  * The actions a ResourceView offers for an object, plus the built-in edit and
  * delete. Edit opens the ResourceForm that created the object, or the one
- * creating its type (patching what the user changes, so it needs `patch`),
- * else the object's YAML (replaced, so it needs `update`); with a form, the
- * menu offers the YAML too. Actions the user's
- * AccessPolicies don't allow are shown disabled, with the reason.
+ * creating its type (patching what the user changes, so it needs `patch`;
+ * its manifest can be edited too), else the object's YAML (replaced, so it
+ * needs `update`). Actions the user's AccessPolicies don't allow are shown
+ * disabled, with the reason.
+ *
+ * `buttons`, on an object's page: Edit, with the rest behind its chevron,
+ * each with its key (`E`, `#`, an action's own `key`, what `more` binds),
+ * bound while shown, also with the focus inside `keysWithin`.
  */
 export function ResourceActions({
   target,
@@ -46,6 +63,8 @@ export function ResourceActions({
   allowDelete = true,
   allowEdit = true,
   variant = "menu",
+  more,
+  keysWithin,
   onDeleted,
 }: {
   target: ActionTarget
@@ -56,6 +75,10 @@ export function ResourceActions({
   allowDelete?: boolean
   allowEdit?: boolean
   variant?: "menu" | "buttons"
+  /** With `buttons`: menu items the page adds to the actions (links, a terminal, …), listed first. */
+  more?: MoreAction[]
+  /** With `buttons`: where the focus may be, even in a dialog (the details panel), for the keys to work. */
+  keysWithin?: RefObject<Element | null>
   onDeleted?: () => void
 }) {
   const access = useAccess()
@@ -118,20 +141,32 @@ export function ResourceActions({
   // One "Edit", two ways in: a form patches only what the user changes in it; without
   // one, the object opens as YAML, and saving that replaces the object (an update).
   const canEdit = canWrite(form ? "patch" : "update")
-  const canEditYaml = canWrite("update")
   const editReason = builtIn
     ? `Editing a built-in saves a customized copy on the hub, which needs create on ${target.resource}; your access policies don't allow it.`
     : form
       ? `Editing with the “${form.spec.title}” form needs patch on ${target.resource}, which your access policies don't allow.`
-      : `Not created through a form, so it is edited as YAML, which replaces it: that needs update on ${target.resource}, which your access policies don't allow.`
-  const deniedReason = builtIn ? BUILT_IN_REASON : undefined
+      : `No form edits it, so it is edited as YAML, which replaces it: that needs update on ${target.resource}, which your access policies don't allow.`
   const deleteLabel = customized ? "Reset to built-in" : "Delete"
   const DeleteIcon = customized ? RotateCcw : Trash2
+
+  // The object page's keys: only while nothing else is pending, so a key never runs behind a dialog.
+  const keys = variant === "buttons" && !pending
+  useKeyShortcuts(
+    keys
+      ? [
+          { key: EDIT_KEY, run: () => setPending({ kind: "edit" }), enabled: allowEdit && canEdit },
+          { key: DELETE_KEY, run: () => setPending({ kind: "delete" }), enabled: allowDelete && canDelete && !del.isPending },
+          ...visible.flatMap((a) => (a.key ? [{ key: a.key, run: () => start(a), enabled: canPatch && !patch.isPending }] : [])),
+          ...(more ?? []).flatMap((m) => (m.shortcut ? [m.shortcut] : [])),
+        ]
+      : [],
+    keysWithin,
+  )
 
   const dialogs = (
     <>
       {allowEdit && form && <ResourceFormDialog form={form} edit={obj} editRef={ref} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />}
-      {allowEdit && <EditYamlDialog obj={obj} open={pending?.kind === "yaml" || (!form && pending?.kind === "edit")} onOpenChange={(o) => !o && setPending(undefined)} />}
+      {allowEdit && !form && <EditYamlDialog obj={obj} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />}
       {pending?.kind === "action" && pending.action.inputs?.length ? (
         <Dialog open onOpenChange={(o) => !o && setPending(undefined)}>
           <DialogContent className="sm:max-w-sm">
@@ -207,31 +242,68 @@ export function ResourceActions({
   )
 
   if (variant === "buttons") {
-    return (
-      <div className="flex flex-wrap items-center gap-1.5">
-        {visible.map((a) => (
-          <PermissionGate key={a.name} allowed={canPatch}>
-            <Button size="sm" variant="outline" disabled={!canPatch || patch.isPending} onClick={() => start(a)}>
+    // One main action, Edit, and the rest behind its chevron, in groups: what the page adds
+    // (`more`), the view's actions, the other way to edit, then delete.
+    const groups = [
+      more?.length ? more.map((m, i) => <Fragment key={i}>{m.node}</Fragment>) : undefined,
+      visible.length
+        ? visible.map((a) => (
+            <DropdownMenuItem key={a.name} disabled={!canPatch || patch.isPending} onSelect={() => start(a)}>
               <DynamicIcon name={a.icon} /> {a.label}
-            </Button>
-          </PermissionGate>
+              {a.key && <DropdownMenuShortcut>{keyLabel(a.key)}</DropdownMenuShortcut>}
+            </DropdownMenuItem>
+          ))
+        : undefined,
+      allowDelete ? (
+        <DropdownMenuItem key="delete" variant="destructive" disabled={!canDelete || del.isPending} onSelect={() => setPending({ kind: "delete" })}>
+          <DeleteIcon /> {deleteLabel}
+          <DropdownMenuShortcut>{DELETE_KEY}</DropdownMenuShortcut>
+        </DropdownMenuItem>
+      ) : undefined,
+    ].filter((g) => g !== undefined)
+    const notes = [
+      allowEdit && !canEdit ? editReason : undefined,
+      builtIn ? (allowDelete ? BUILT_IN_REASON : undefined) : (visible.length > 0 && !canPatch) || (allowDelete && !canDelete) ? "Some actions are disabled by your access policies." : undefined,
+    ].filter(Boolean)
+    const menu = (
+      <>
+        {groups.map((g, i) => (
+          <Fragment key={i}>
+            {i > 0 && <DropdownMenuSeparator />}
+            {g}
+          </Fragment>
         ))}
-        {allowEdit && (
-          <PermissionGate allowed={canEdit} reason={editReason}>
-            <Button size="sm" variant="outline" disabled={!canEdit} onClick={() => setPending({ kind: "edit" })}>
+        {notes.map((n) => (
+          <p key={n} className="max-w-64 px-2 py-1.5 text-[11px] text-muted-foreground">
+            {n}
+          </p>
+        ))}
+      </>
+    )
+    return (
+      <>
+        {allowEdit ? (
+          <SplitButton menu={menu} menuLabel={`More actions for ${obj.metadata.name}`} tooltip={canEdit ? { children: "Edit", shortcut: keyLabel(EDIT_KEY) } : editReason}>
+            <button type="button" disabled={!canEdit} onClick={() => setPending({ kind: "edit" })}>
               <Pencil /> Edit
-            </Button>
-          </PermissionGate>
-        )}
-        {allowDelete && (
-          <PermissionGate allowed={canDelete} reason={deniedReason}>
-            <Button size="sm" variant="outline" className="text-destructive" disabled={!canDelete || del.isPending} onClick={() => setPending({ kind: "delete" })}>
-              <DeleteIcon /> {deleteLabel}
-            </Button>
-          </PermissionGate>
+            </button>
+          </SplitButton>
+        ) : (
+          groups.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="outline">
+                  Actions <ChevronDown />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-48">
+                {menu}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )
         )}
         {dialogs}
-      </div>
+      </>
     )
   }
 
@@ -265,11 +337,6 @@ export function ResourceActions({
               <DropdownMenuItem disabled={!canEdit} onSelect={() => setPending({ kind: "edit" })}>
                 <Pencil /> Edit
               </DropdownMenuItem>
-              {form && (
-                <DropdownMenuItem disabled={!canEditYaml} onSelect={() => setPending({ kind: "yaml" })}>
-                  <FileCode /> Edit YAML
-                </DropdownMenuItem>
-              )}
             </>
           )}
           {allowDelete && (

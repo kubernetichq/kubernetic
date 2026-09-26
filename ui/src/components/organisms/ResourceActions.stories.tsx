@@ -18,16 +18,16 @@ const meta = { title: "Organisms/ResourceActions", component: ActionsFor, args: 
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Scale opens an input dialog; Restart asks for confirmation. Both are ResourceView actions. */
+/** Edit, with the rest behind its chevron: Scale opens an input dialog, Restart asks for confirmation (both ResourceView actions), then Delete. */
 export const DeploymentButtons: Story = {}
 export const DeploymentMenu: Story = { args: { variant: "menu" } }
 const argoApp: ObjectRef = { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "payments-staging" }
 const pod: ObjectRef = { cluster: "mgmt-eu-west", group: "", version: "v1", resource: "pods", namespace: "argocd", name: "argocd-application-controller-0" }
 
-/** Created by the Argo CD application form, so Edit opens that form in a sheet, prefilled from the object. */
+/** Created by the Argo CD application form, so Edit opens that form in a dialog, prefilled from the object. */
 export const ArgoEditWithForm: Story = { args: { objRef: argoApp } }
-/** Bootstrapped by hand, not through the form: Edit is its YAML, even though the form targets Applications. */
-export const ArgoNotFromFormEditsYaml: Story = { args: { objRef: { ...argoApp, name: "kubernetic-idp" }, variant: "menu" } }
+/** Bootstrapped by hand, not through the form: Edit still opens the form for Applications, which patches only what changes, and whose manifest can be edited too. */
+export const ArgoNotFromForm: Story = { args: { objRef: { ...argoApp, name: "kubernetic-idp" }, variant: "menu" } }
 /** Sam may create and patch applications but not delete them. */
 export const ArgoNoDeleteForSam: Story = { args: { objRef: argoApp, variant: "menu" }, parameters: { persona: "sam" } }
 /** No ResourceForm targets pods, so a row's Edit is the object's YAML (the detail page has its YAML tab instead). */

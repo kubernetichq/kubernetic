@@ -1,11 +1,11 @@
-import { LayoutTemplate, Save, Undo2 } from "lucide-react"
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { ExternalLink, LayoutTemplate, Save, Undo2 } from "lucide-react"
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { Link, useNavigate } from "react-router"
 import { toast } from "sonner"
 import { parse } from "yaml"
 import { useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
 import { useResourceView } from "@/api/idpHooks"
-import { HUB_CLUSTER, IDP_GROUP, type Cluster, type DetailTab, type Page, type ResourceForm, type ResourceView } from "@/api/idp"
+import { HUB_CLUSTER, IDP_GROUP, type ActionSpec, type Cluster, type DetailTab, type Page, type ResourceForm, type ResourceView } from "@/api/idp"
 import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
@@ -19,6 +19,7 @@ import { KeyValueList } from "@/components/molecules/KeyValueList"
 import { YamlEditor } from "@/components/molecules/YamlEditor"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { DropdownMenuItem, DropdownMenuShortcut } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { displayStatus, isBuiltIn, parseApiVersion } from "@/lib/k8s"
@@ -28,17 +29,89 @@ import { ClusterResources } from "./ClusterResources"
 import { objectYaml } from "./EditYamlDialog"
 import { EventsPanel } from "./EventsPanel"
 import { LogsPanel, PodSetLogsPanel } from "./LogsPanel"
-import { MonitoringSetupDialog } from "./MonitoringSetupDialog"
+import { MonitoringMenuItem, MonitoringSetupDialog } from "./MonitoringSetupDialog"
 import { PodUsagePanel } from "./PodUsagePanel"
-import { TerminalButton } from "./TerminalButton"
+import { TerminalMenuItem, useTerminal } from "./TerminalMenuItem"
 import { RelatedPanel, relatedOf } from "./RelatedPanel"
-import { ResourceActions } from "./ResourceActions"
+import { keyLabel, ResourceActions, type MoreAction } from "./ResourceActions"
 import { ResourceFormRunner } from "./ResourceFormRunner"
 import { ResourceTable } from "./ResourceTable"
 import { useClusterEnvironments } from "./useClusterEnvironments"
 import { usePodSets, type PodSets } from "./usePodSets"
 import { DrillProvider } from "./widgets/drill"
 import { PageCanvas } from "./widgets/PageCanvas"
+
+const NO_PODS: PodSets = { applies: false, loading: false, error: undefined, groups: [] }
+const STUDIO_KEY = "s"
+const PAGE_KEY = "p"
+const TERMINAL_KEY = "t"
+
+/**
+ * An object's actions, on its page: `ResourceActions`' Edit and menu, with
+ * what this object offers on top, each with its key: a Page's Studio (S) and
+ * page (P), a cluster's monitoring, a shell in what it runs (T).
+ */
+function DetailActions({
+  objRef,
+  obj,
+  namespaced,
+  actions,
+  terminal,
+  keysWithin,
+  onDeleted,
+}: {
+  objRef: ObjectRef
+  obj: ClusterObject
+  namespaced: boolean
+  actions: ActionSpec[] | undefined
+  /** The pods to open a shell in, when the object runs any. */
+  terminal?: PodSets
+  keysWithin: RefObject<HTMLDivElement | null>
+  onDeleted: () => void
+}) {
+  const navigate = useNavigate()
+  const [monitoring, setMonitoring] = useState(false)
+  const shell = useTerminal(terminal ?? NO_PODS)
+  const isPage = objRef.group === IDP_GROUP && obj.kind === "Page"
+  // A registered cluster's monitoring; the hub's built-in stand-in has none to set up.
+  const isCluster = objRef.group === IDP_GROUP && obj.kind === "Cluster" && obj.$builtIn !== "original"
+  const more: MoreAction[] = [
+    ...(isPage
+      ? [
+          {
+            node: (
+              <DropdownMenuItem asChild>
+                <Link to={paths.studio(obj.metadata.name)}>
+                  <LayoutTemplate /> Open in Studio <DropdownMenuShortcut>{keyLabel(STUDIO_KEY)}</DropdownMenuShortcut>
+                </Link>
+              </DropdownMenuItem>
+            ),
+            shortcut: { key: STUDIO_KEY, run: () => navigate(paths.studio(obj.metadata.name)) },
+          },
+          {
+            node: (
+              <DropdownMenuItem asChild>
+                <Link to={paths.page(obj.metadata.name)}>
+                  <ExternalLink /> View page <DropdownMenuShortcut>{keyLabel(PAGE_KEY)}</DropdownMenuShortcut>
+                </Link>
+              </DropdownMenuItem>
+            ),
+            shortcut: { key: PAGE_KEY, run: () => navigate(paths.page(obj.metadata.name)) },
+          },
+        ]
+      : []),
+    ...(isCluster ? [{ node: <MonitoringMenuItem cluster={obj as ClusterObject<Cluster>} onSelect={() => setMonitoring(true)} /> }] : []),
+    ...(terminal
+      ? [{ node: <TerminalMenuItem sets={terminal} shortcut={keyLabel(TERMINAL_KEY)} />, shortcut: { key: TERMINAL_KEY, run: shell.openFirst, enabled: !!shell.first } }]
+      : []),
+  ]
+  return (
+    <>
+      <ResourceActions variant="buttons" target={{ ...objRef, namespaced }} obj={obj} actions={actions} more={more} keysWithin={keysWithin} onDeleted={onDeleted} />
+      {isCluster && <MonitoringSetupDialog cluster={obj as ClusterObject<Cluster>} open={monitoring} onOpenChange={setMonitoring} />}
+    </>
+  )
+}
 
 function YamlTab({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: ClusterObject; namespaced: boolean }) {
   // Saving a built-in creates the hub's customized copy of it.
@@ -221,6 +294,8 @@ export function ResourceDetail({
 }) {
   const navigate = useNavigate()
   const [ownTab, setOwnTab] = useState<string>()
+  // The object's keys work with the focus in here too, even inside the details panel.
+  const root = useRef<HTMLDivElement>(null)
   const q = useResource(objRef)
   const discovery = useDiscovery(objRef.cluster)
   const type = discovery.data?.find((t) => t.group === objRef.group && t.resource === objRef.resource)
@@ -258,7 +333,7 @@ export function ResourceDetail({
   return (
     // Tables in its tabs link to objects' own pages, not under a Page this detail is shown on.
     <DrillProvider page={undefined}>
-    <div className="flex flex-col gap-5">
+    <div ref={root} className="flex flex-col gap-5">
       <header className="flex flex-wrap items-start gap-4">
         <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border bg-muted/50">
           <DynamicIcon name={view?.spec.icon ?? iconForKind(obj.kind, parseApiVersion(obj.apiVersion).group)} className="size-5" />
@@ -289,25 +364,14 @@ export function ResourceDetail({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          {isIdp && obj.kind === "Page" && (
-            <Button size="sm" asChild>
-              <Link to={paths.studio(obj.metadata.name)}>
-                <LayoutTemplate /> Open in Studio
-              </Link>
-            </Button>
-          )}
-          {isIdp && obj.kind === "Page" && (
-            <Button size="sm" variant="outline" asChild>
-              <Link to={paths.page(obj.metadata.name)}>View page</Link>
-            </Button>
-          )}
-          {isIdp && obj.kind === "Cluster" && obj.$builtIn !== "original" && <MonitoringSetupDialog cluster={obj as ClusterObject<Cluster>} />}
-          {hasLogs && <TerminalButton sets={podsOf} />}
-          <ResourceActions
-            variant="buttons"
-            target={{ ...objRef, namespaced: type?.namespaced ?? !!objRef.namespace }}
+          {/* Edit, and everything else this object offers behind its chevron. */}
+          <DetailActions
+            objRef={objRef}
             obj={obj}
+            namespaced={type?.namespaced ?? !!objRef.namespace}
             actions={view?.spec.actions}
+            terminal={hasLogs ? podsOf : undefined}
+            keysWithin={root}
             onDeleted={onDeleted ?? (() => navigate(paths.list(objRef, objRef.namespace)))}
           />
         </div>

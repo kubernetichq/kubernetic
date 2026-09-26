@@ -98,8 +98,24 @@ export function planEdit(next: K8sObject[], base: (K8sObject | undefined)[], liv
     if (!obj) return [{ op: "create", result: n }]
     const current = own(obj)
     const result = rebase(current, base[i] ?? {}, n) as K8sObject
-    const patch = mergePatchOf(current, result)
-    // Made on the object as it was read: if it changed since, the save fails rather than overwrite that.
-    return [{ op: "patch", live: obj, result, patch: patch && { ...patch, metadata: { ...(patch.metadata as Obj), resourceVersion: obj.metadata.resourceVersion } } }]
+    return [{ op: "patch", live: obj, result, patch: atVersion(mergePatchOf(current, result), obj) }]
+  })
+}
+
+/** Made on the object as it was read: if it changed since, the save fails rather than overwrite that. */
+const atVersion = (patch: Obj | undefined, live: K8sObject) => patch && { ...patch, metadata: { ...(patch.metadata as Obj), resourceVersion: live.metadata.resourceVersion } }
+
+const identity = (o: K8sObject) => `${o.apiVersion?.split("/").slice(0, -1).join("/")}/${o.kind}/${o.metadata?.namespace ?? ""}/${o.metadata?.name}`
+
+/**
+ * An edit's manifest, edited by hand: each object patched from what it is
+ * live to what the text says (a key taken out is removed), or created when
+ * it is none of the edit's objects. `steps` is the form's plan for the edit.
+ */
+export function planYamlEdit(edited: K8sObject[], steps: EditStep[]): EditStep[] {
+  return edited.map((o): EditStep => {
+    const step = steps.find((s) => s.op === "patch" && identity(s.live) === identity(o))
+    if (step?.op !== "patch") return { op: "create", result: o }
+    return { op: "patch", live: step.live, result: o, patch: atVersion(mergePatchOf(own(step.live), own(o)), step.live) }
   })
 }

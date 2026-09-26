@@ -503,6 +503,13 @@ export interface ActionSpec {
   name: string
   label: string
   icon?: string
+  /**
+   * The key that runs it on the object's page, shown beside it in the actions
+   * menu: a lowercase letter or a symbol. `e`, `#`, `t`, `s` and `p` are the
+   * page's own (Edit, Delete, Terminal, Studio, View page); `a` opens a table
+   * row's menu, and `c`, `n`, `m`, `v`, `f` are the whole screen's.
+   */
+  key?: string
   destructive?: boolean
   /** Confirmation prompt (templated against the object). */
   confirm?: string

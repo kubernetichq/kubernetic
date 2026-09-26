@@ -1,28 +1,76 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, type RefObject } from "react"
 
 /** A key typed into a field or an editor belongs to it. */
 const editing = (el: Element | null) => !!el?.closest("input,textarea,select,[contenteditable='true'],.cm-editor")
 /** A dialog or menu owns the keyboard while it is open. */
 const layered = (el: Element | null) => !!el?.closest("[role='dialog'],[role='alertdialog'],[role='menu']")
 
+interface Binding {
+  key: string
+  run: () => void
+  /** Where the focus may be, even inside a dialog (the details panel), for the key to work. */
+  within?: RefObject<Element | null>
+}
+
+// Every bound key on the screen, the latest mounted last: when two claim a key
+// (the details panel's Edit over the page's Studio), the latest wins. One
+// keydown listener serves them all.
+const bindings: Binding[] = []
+
+/** A letter is typed without Shift (⇧ is its own binding), Caps Lock or not; a symbol (`#`) with whatever it takes. */
+const matches = (e: KeyboardEvent, key: string) => (/^[a-z]$/.test(key) ? e.key.toLowerCase() === key && !e.shiftKey : e.key === key)
+
+function onKeyDown(e: KeyboardEvent) {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
+  const active = document.activeElement
+  if (editing(active)) return
+  for (let i = bindings.length - 1; i >= 0; i--) {
+    const b = bindings[i]
+    if (!matches(e, b.key)) continue
+    if (layered(active) && !(active && b.within?.current?.contains(active))) continue
+    e.preventDefault()
+    b.run()
+    return
+  }
+}
+
+/** Whether a bound key is what `e` types, so other key handlers (table stepping) leave it be. */
+export const isBound = (e: KeyboardEvent) => bindings.some((b) => matches(e, b.key))
+
+function bind(b: Binding) {
+  if (!bindings.length) window.addEventListener("keydown", onKeyDown)
+  bindings.push(b)
+  return () => {
+    bindings.splice(bindings.indexOf(b), 1)
+    if (!bindings.length) window.removeEventListener("keydown", onKeyDown)
+  }
+}
+
+export interface KeyShortcut {
+  /** A lowercase letter, or a symbol such as `#`. */
+  key: string
+  run: () => void
+  enabled?: boolean
+}
+
 /**
- * Binds a bare letter key (no modifiers) on the whole screen while mounted,
- * unless the focus is in a field, an editor, a dialog or a menu. `enabled: false`
- * leaves the key free.
+ * Binds keys (no modifiers; a letter without Shift) on the whole screen while
+ * mounted, unless the focus is in a field or an editor, or in a dialog or a
+ * menu other than `within`. Of two bindings of a key, the latest mounted wins.
  */
-export function useKeyShortcut(key: string, onKey: () => void, enabled = true) {
-  const latest = useRef(onKey)
-  latest.current = onKey
+export function useKeyShortcuts(shortcuts: KeyShortcut[], within?: RefObject<Element | null>) {
+  const latest = useRef(shortcuts)
+  latest.current = shortcuts
+  const keys = shortcuts.filter((s) => s.enabled !== false).map((s) => s.key)
+  const signature = keys.join("\u0000")
   useEffect(() => {
-    if (!enabled) return
-    const handler = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== key || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return
-      const active = document.activeElement
-      if (editing(active) || layered(active)) return
-      e.preventDefault()
-      latest.current()
-    }
-    window.addEventListener("keydown", handler)
-    return () => window.removeEventListener("keydown", handler)
-  }, [key, enabled])
+    if (!signature) return
+    const unbind = signature.split("\u0000").map((key) => bind({ key, within, run: () => latest.current.find((s) => s.key === key && s.enabled !== false)?.run() }))
+    return () => unbind.forEach((u) => u())
+  }, [signature, within])
+}
+
+/** One key: `useKeyShortcuts` for a single binding. */
+export function useKeyShortcut(key: string, onKey: () => void, enabled = true) {
+  useKeyShortcuts([{ key, run: onKey, enabled }])
 }

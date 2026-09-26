@@ -106,6 +106,7 @@ spec:
     - { header: Selector, path: spec.selector.matchLabels, format: labels }
   actions:
     - name: scale
+      key: "s"
       label: Scale
       icon: scaling
       inputs:
@@ -114,6 +115,7 @@ spec:
         spec:
           replicas: "{{inputs.replicas}}"
     - name: restart
+      key: "r"
       label: Restart
       icon: rotate-ccw
       confirm: "Restart all pods of {{metadata.name}} in {{$cluster}}? Pods are replaced with a rolling update."
@@ -201,6 +203,7 @@ spec:
     - { header: Age, path: metadata.creationTimestamp, format: age }
   actions:
     - name: scale
+      key: "s"
       label: Scale
       icon: scaling
       inputs:
@@ -209,6 +212,7 @@ spec:
         spec:
           replicas: "{{inputs.replicas}}"
     - name: restart
+      key: "r"
       label: Restart
       icon: rotate-ccw
       confirm: "Restart {{metadata.name}}? Pods are replaced one at a time, highest ordinal first."
@@ -243,6 +247,7 @@ spec:
     - { header: Selector, path: spec.selector.matchLabels, format: labels }
   actions:
     - name: restart
+      key: "r"
       label: Restart
       icon: rotate-ccw
       confirm: "Restart {{metadata.name}} on every node of {{$cluster}}? Pods are replaced one node at a time."
@@ -750,6 +755,7 @@ spec:
               legend: "{{metric.namespace}}"
   actions:
     - name: cordon
+      key: "o"
       label: Cordon
       icon: ban
       confirm: "Cordon {{metadata.name}}? No new pods will be scheduled on it."
@@ -758,6 +764,7 @@ spec:
         spec:
           unschedulable: true
     - name: uncordon
+      key: "u"
       label: Uncordon
       icon: circle-check
       when: [{ path: spec.unschedulable, op: eq, value: "true" }]
@@ -826,6 +833,7 @@ spec:
           emptyText: Argo CD hasn't reported any resources for this application yet.
   actions:
     - name: sync
+      key: "y"
       label: Sync
       icon: refresh-cw
       confirm: "Sync {{metadata.name}} to {{spec.source.targetRevision}}?"
@@ -836,6 +844,7 @@ spec:
             revision: "{{spec.source.targetRevision}}"
             syncOptions: [CreateNamespace=true]
     - name: refresh
+      key: "h"
       label: Hard refresh
       icon: rotate-ccw
       patch:
@@ -1253,11 +1262,13 @@ spec:
             where: [{ path: "metadata.ownerReferences[0].name", op: eq, value: "{{object.metadata.name}}" }]
   actions:
     - name: suspend
+      key: "z"
       label: Suspend
       icon: pause
       when: [{ path: spec.suspend, op: neq, value: "true" }]
       patch: { spec: { suspend: true } }
     - name: resume
+      key: "z"
       label: Resume
       icon: play
       when: [{ path: spec.suspend, op: eq, value: "true" }]
@@ -1343,6 +1354,7 @@ spec:
           emptyText: This Kustomization hasn't applied anything yet.
   actions:
     - name: reconcile
+      key: "r"
       label: Reconcile
       icon: refresh-cw
       when: [{ path: spec.suspend, op: neq, value: "true" }]
@@ -1351,12 +1363,14 @@ spec:
           annotations:
             reconcile.fluxcd.io/requestedAt: "{{now}}"
     - name: suspend
+      key: "z"
       label: Suspend
       icon: pause
       confirm: "Suspend {{metadata.name}}? Flux stops applying it until it is resumed."
       when: [{ path: spec.suspend, op: neq, value: "true" }]
       patch: { spec: { suspend: true } }
     - name: resume
+      key: "z"
       label: Resume
       icon: play
       when: [{ path: spec.suspend, op: eq, value: "true" }]
@@ -1388,6 +1402,7 @@ spec:
     - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
   actions:
     - name: reconcile
+      key: "r"
       label: Reconcile
       icon: refresh-cw
       when: [{ path: spec.suspend, op: neq, value: "true" }]
@@ -1396,12 +1411,14 @@ spec:
           annotations:
             reconcile.fluxcd.io/requestedAt: "{{now}}"
     - name: suspend
+      key: "z"
       label: Suspend
       icon: pause
       confirm: "Suspend {{metadata.name}}? Flux stops upgrading it until it is resumed."
       when: [{ path: spec.suspend, op: neq, value: "true" }]
       patch: { spec: { suspend: true } }
     - name: resume
+      key: "z"
       label: Resume
       icon: play
       when: [{ path: spec.suspend, op: eq, value: "true" }]
@@ -1432,6 +1449,7 @@ spec:
     - { header: Interval, path: spec.interval, format: mono }
   actions:
     - name: reconcile
+      key: "r"
       label: Reconcile
       icon: refresh-cw
       when: [{ path: spec.suspend, op: neq, value: "true" }]
@@ -1462,6 +1480,7 @@ spec:
     - { header: Revision, path: status.artifact.revision, format: mono }
   actions:
     - name: reconcile
+      key: "r"
       label: Reconcile
       icon: refresh-cw
       when: [{ path: spec.suspend, op: neq, value: "true" }]
@@ -1491,6 +1510,7 @@ spec:
     - { header: Interval, path: spec.interval, format: mono }
   actions:
     - name: reconcile
+      key: "r"
       label: Reconcile
       icon: refresh-cw
       when: [{ path: spec.suspend, op: neq, value: "true" }]
@@ -1649,6 +1669,7 @@ spec:
             - { header: Message, path: status.message }
   actions:
     - name: scale
+      key: "s"
       label: Scale
       icon: scaling
       inputs:
@@ -1657,6 +1678,7 @@ spec:
         spec:
           instances: "{{inputs.instances}}"
     - name: restart
+      key: "r"
       label: Restart
       icon: rotate-ccw
       confirm: "Restart {{metadata.name}} in {{$cluster}}? Replicas restart one at a time, then the primary."
@@ -1665,6 +1687,7 @@ spec:
           annotations:
             kubectl.kubernetes.io/restartedAt: "{{now}}"
     - name: add-role
+      key: "l"
       label: Add role
       icon: user
       inputs:
@@ -1740,12 +1763,14 @@ spec:
     - { header: Next run, path: status.nextScheduleTime, format: mono }
   actions:
     - name: suspend
+      key: "z"
       label: Suspend
       icon: pause
       confirm: "Suspend {{metadata.name}}? No new backups are taken until it is resumed; WAL archiving continues."
       when: [{ path: spec.suspend, op: neq, value: "true" }]
       patch: { spec: { suspend: true } }
     - name: resume
+      key: "z"
       label: Resume
       icon: play
       when: [{ path: spec.suspend, op: eq, value: "true" }]
@@ -1847,6 +1872,7 @@ spec:
             - { header: Property, path: remoteRef.property, format: mono }
   actions:
     - name: sync
+      key: "y"
       label: Sync now
       icon: refresh-cw
       patch:
@@ -2579,12 +2605,14 @@ spec:
             - { header: Status, path: $status, format: status }
   actions:
     - name: pause
+      key: "z"
       label: Pause reconciliation
       icon: pause
       confirm: "Crossplane stops reconciling {{metadata.name}} until it's resumed: changes to it, and drift in the cloud, are ignored."
       when: [{ path: 'metadata.annotations["crossplane.io/paused"]', op: neq, value: "true" }]
       patch: { metadata: { annotations: { crossplane.io/paused: "true" } } }
     - name: resume
+      key: "z"
       label: Resume reconciliation
       icon: play
       when: [{ path: 'metadata.annotations["crossplane.io/paused"]', op: eq, value: "true" }]
@@ -2633,12 +2661,14 @@ spec:
             - { header: Status, path: $status, format: status }
   actions:
     - name: pause
+      key: "z"
       label: Pause reconciliation
       icon: pause
       confirm: "Crossplane stops reconciling {{metadata.name}} until it's resumed: changes to it, and drift in the cloud, are ignored."
       when: [{ path: 'metadata.annotations["crossplane.io/paused"]', op: neq, value: "true" }]
       patch: { metadata: { annotations: { crossplane.io/paused: "true" } } }
     - name: resume
+      key: "z"
       label: Resume reconciliation
       icon: play
       when: [{ path: 'metadata.annotations["crossplane.io/paused"]', op: eq, value: "true" }]
@@ -2754,6 +2784,7 @@ spec:
             - { header: Problem, template: "{{status.bindings[0].conditions[status=False].message ?? ''}}" }
   actions:
     - name: scale
+      key: "s"
       label: Scale
       icon: scaling
       inputs:
@@ -2762,12 +2793,14 @@ spec:
         spec:
           replicas: "{{inputs.replicas}}"
     - name: pause
+      key: "z"
       label: Pause reconciliation
       icon: pause
       confirm: "Prometheus Operator stops managing {{metadata.name}}'s StatefulSet until it's resumed: changes to it and to what it selects aren't applied."
       when: [{ path: spec.paused, op: neq, value: "true" }]
       patch: { spec: { paused: true } }
     - name: resume
+      key: "z"
       label: Resume reconciliation
       icon: play
       when: [{ path: spec.paused, op: eq, value: "true" }]
@@ -2821,6 +2854,7 @@ spec:
             - { header: Problem, template: "{{status.bindings[0].conditions[status=False].message ?? ''}}" }
   actions:
     - name: scale
+      key: "s"
       label: Scale
       icon: scaling
       inputs:
@@ -2829,12 +2863,14 @@ spec:
         spec:
           replicas: "{{inputs.replicas}}"
     - name: pause
+      key: "z"
       label: Pause reconciliation
       icon: pause
       confirm: "Prometheus Operator stops managing {{metadata.name}} until it's resumed: configuration changes aren't applied."
       when: [{ path: spec.paused, op: neq, value: "true" }]
       patch: { spec: { paused: true } }
     - name: resume
+      key: "z"
       label: Resume reconciliation
       icon: play
       when: [{ path: spec.paused, op: eq, value: "true" }]
@@ -3081,6 +3117,7 @@ spec:
     - { header: Last applied, path: status.lastResync, format: age }
   actions:
     - name: allow-cross-namespace
+      key: "x"
       label: Allow import into other namespaces
       icon: globe
       confirm: "{{metadata.name}} can then be applied to Grafana instances in other namespaces, such as the platform's in monitoring."

@@ -1,8 +1,8 @@
-import { ChevronDown, CircleCheck, Lock, TriangleAlert } from "lucide-react"
+import { ChevronDown, CircleCheck, FilePen, Lock, RotateCcw, TriangleAlert } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Link } from "react-router"
 import { toast } from "sonner"
-import { stringify } from "yaml"
+import { parseAllDocuments, stringify } from "yaml"
 import { useAccess, useCreateResources, useDiscovery, useEditResources, useResourceList, useWhoami } from "@/api/hooks"
 import { useClusters } from "@/api/idpHooks"
 import { useScopeControls } from "@/app/scope"
@@ -15,7 +15,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { can } from "@/lib/access"
-import { planEdit } from "@/lib/formEdit"
+import { planEdit, planYamlEdit } from "@/lib/formEdit"
 import { FORM_ANNOTATION, isEnabled, placementFields, prunable } from "@/lib/formValues"
 import { parseApiVersion, typeOfObject } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
@@ -27,6 +27,14 @@ type Values = Record<string, unknown>
 /** Renders each of a form's manifest templates, `$when` included. */
 function renderTemplates(form: ResourceForm, ctx: Record<string, unknown>): K8sObject[] {
   return form.spec.resources.map((tpl) => renderDeep(tpl, ctx))
+}
+
+/** A manifest edited by hand: its documents, or why it doesn't parse. */
+function parseManifests(text: string): { objects: K8sObject[]; error?: string } {
+  const docs = parseAllDocuments(text)
+  const error = docs.flatMap((d) => d.errors)[0]?.message
+  if (error) return { objects: [], error }
+  return { objects: docs.map((d) => d.toJS() as unknown).filter((o): o is K8sObject => !!o && typeof o === "object") }
 }
 
 /** A rendered template as it is applied: stamped with the form's name, so the object can be edited with it later. */
@@ -48,7 +56,7 @@ export function renderManifests(form: ResourceForm, ctx: Record<string, unknown>
  * With `edit` (an object this form created), submitting patches the objects
  * with only what the user changed (`planEdit`), so fields the form doesn't
  * manage, and changes made by hand since, survive; the preview shows the
- * objects as saving leaves them. It creates what the edit switches on and
+ * objects as saving leaves them, and can be edited itself (`planYamlEdit`). It creates what the edit switches on and
  * deletes the objects it created that are now switched off. `initialValues`
  * and `live` come from `useFormEditValues`.
  */
@@ -110,7 +118,7 @@ export function ResourceFormRunner({
   const targetCluster = String(renderString(form.spec.cluster, ctx) ?? "")
   const discovery = useDiscovery(targetCluster || undefined)
   // Editing: each template rendered now and as the form opened, against the objects it created.
-  const steps = useMemo(() => {
+  const formSteps = useMemo(() => {
     if (!edit) return undefined
     const now = renderTemplates(form, { values, user })
     const base = renderTemplates(form, { values: initial, user })
@@ -121,6 +129,11 @@ export function ResourceFormRunner({
       on.map((i) => live?.[i]),
     )
   }, [edit, form, values, initial, user, live])
+  // Editing: the manifest edited by hand, which is then what's saved (still as patches of the
+  // live objects). The fields lock, as changing them would render over it; Reset drops it.
+  const [customYaml, setCustomYaml] = useState<string>()
+  const custom = useMemo(() => (customYaml === undefined ? undefined : parseManifests(customYaml)), [customYaml])
+  const steps = useMemo(() => (formSteps && custom ? planYamlEdit(custom.objects, formSteps) : formSteps), [formSteps, custom])
   // What the preview shows and access is checked on: in an edit, the objects as saving leaves them.
   const manifests = useMemo(() => steps?.map((s) => s.result) ?? renderManifests(form, { values, user }), [steps, form, values, user])
   // Editing: what the form created that the new values switch off, e.g. the Service once "expose" is off.
@@ -131,7 +144,7 @@ export function ResourceFormRunner({
   })
 
   const errors = Object.fromEntries(form.spec.fields.map((f) => [f.name, validateField(f, values[f.name])]))
-  const invalid = Object.values(errors).some(Boolean)
+  const invalid = custom ? !!custom.error || !custom.objects.length : Object.values(errors).some(Boolean)
 
   // What the user's AccessPolicies won't let them create, checked once the placement is known.
   const denied = useMemo(() => {
@@ -185,7 +198,21 @@ export function ResourceFormRunner({
   }
 
   const sections = [...new Set(form.spec.fields.map((f) => f.section ?? ""))]
-  const yamlText = manifests.map((m) => stringify(m, { lineWidth: 0 })).join("---\n")
+  const yamlText = customYaml ?? manifests.map((m) => stringify(m, { lineWidth: 0 })).join("---\n")
+  // Only an edit's manifest takes typing; the Studio's preview shows what the form renders.
+  const onYamlChange = edit && !preview ? (v: string) => (setCustomYaml(v), setCreated(undefined)) : undefined
+  const yamlNotice = custom && (
+    <Alert variant={custom.error ? "destructive" : "default"}>
+      <FilePen />
+      <AlertTitle>{custom.error ? "The manifest isn't valid YAML" : "Manifest edited by hand"}</AlertTitle>
+      <AlertDescription>
+        <span className={cn(custom.error && "font-mono text-xs break-words")}>{custom.error ?? "Saving patches the objects to what it says; the fields no longer change it."}</span>
+        <Button type="button" variant="outline" size="xs" className="mt-1" onClick={() => setCustomYaml(undefined)}>
+          <RotateCcw /> Reset to the form
+        </Button>
+      </AlertDescription>
+    </Alert>
+  )
 
   const fields = (
     <div className="flex flex-col gap-5">
@@ -202,7 +229,7 @@ export function ResourceFormRunner({
                     value={values[f.name]}
                     onChange={(v) => set(f.name, v)}
                     error={submitted ? errors[f.name] : undefined}
-                    disabled={create.isPending || locked.has(f.name)}
+                    disabled={create.isPending || locked.has(f.name) || !!custom}
                     // Not in the Studio's preview, where focus belongs to the editor.
                     autoFocus={f.name === focused && !preview}
                     options={{
@@ -285,7 +312,7 @@ export function ResourceFormRunner({
         {edit ? (create.isPending ? "Saving…" : "Save changes") : create.isPending ? "Creating…" : `Create${targetCluster ? ` in ${targetCluster}` : ""}`}
       </Button>
       {preview && <span className="text-xs text-muted-foreground">Preview — submitting is disabled.</span>}
-      {submitted && invalid && <span className="text-xs text-status-critical">Fix the fields marked above.</span>}
+      {submitted && invalid && !custom && <span className="text-xs text-status-critical">Fix the fields marked above.</span>}
     </div>
   )
 
@@ -299,7 +326,8 @@ export function ResourceFormRunner({
             <ChevronDown className="size-3.5 transition-transform group-data-[state=closed]:-rotate-90" /> Preview YAML ({manifests.length})
           </CollapsibleTrigger>
           <CollapsibleContent className="pt-2">
-            <YamlEditor value={yamlText} height="260px" />
+            <YamlEditor value={yamlText} onChange={onYamlChange} height="260px" />
+            {yamlNotice}
           </CollapsibleContent>
         </Collapsible>
         {submitBar}
@@ -319,7 +347,7 @@ export function ResourceFormRunner({
           <DynamicIcon name="file-code" className="size-3.5" />
           {edit ? (
             <span>
-              {manifests.length} object{manifests.length === 1 ? "" : "s"} in <span className="font-mono text-foreground">{targetCluster}</span> as saving leaves them: only what you change is patched, the rest is kept.
+              {manifests.length} object{manifests.length === 1 ? "" : "s"} in <span className="font-mono text-foreground">{targetCluster}</span> as saving leaves them: only what changes is patched, the rest is kept. Edit it here too.
             </span>
           ) : (
             <>
@@ -327,7 +355,8 @@ export function ResourceFormRunner({
             </>
           )}
         </div>
-        <YamlEditor value={yamlText} height="560px" />
+        <YamlEditor value={yamlText} onChange={onYamlChange} height="560px" />
+        {yamlNotice}
       </aside>
     </div>
   )

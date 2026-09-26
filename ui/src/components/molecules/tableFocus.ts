@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react"
+import { isBound } from "@/lib/useKeyShortcut"
 
 /** Marks a table that takes part in keyboard navigation. */
 export const TABLE_SELECTOR = "[data-keyboard-table]"
@@ -47,9 +48,9 @@ const editing = (el: Element | null) => !!el?.closest("input,textarea,select,[co
 /** A dialog or menu owns the keyboard while it is open. */
 const layered = (el: Element | null) => !!el?.closest("[role='dialog'],[role='alertdialog'],[role='menu']")
 
-/** T steps to the next table on the page (⇧T the previous), from anywhere. */
+/** T steps to the next table on the page (⇧T the previous), from anywhere, unless something on screen binds T (an object's Terminal). */
 function onKeyDown(e: KeyboardEvent) {
-  if ((e.key !== "t" && e.key !== "T") || e.metaKey || e.ctrlKey || e.altKey) return
+  if ((e.key !== "t" && e.key !== "T") || e.metaKey || e.ctrlKey || e.altKey || isBound(e)) return
   const active = document.activeElement
   if (editing(active) || layered(active)) return
   const all = focusableTables()

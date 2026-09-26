@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react"
 import { api } from "@/api/client"
 import { useTerminals } from "@/app/terminals"
 import { TerminalDock } from "./TerminalDock"
-import { SHELL } from "./TerminalButton"
+import { SHELL } from "./TerminalMenuItem"
 import { podRef } from "./usePodSets"
 
 /** Opens a shell in each named pod's first container, as "Open in panel" would. */
