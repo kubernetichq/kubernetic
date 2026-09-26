@@ -33,7 +33,7 @@ export function StatTrend({ label, points, start, end, step, style = "area", uni
         <svg width={width} height={height} role="img" aria-label={summary} className="pointer-events-auto block">
           <defs>
             <linearGradient id={fill} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--primary)" stopOpacity={style === "bars" ? 0.32 : 0.28} />
+              <stop offset="0%" stopColor="var(--primary)" stopOpacity={style === "bars" ? 0.12 : 0.08} />
               <stop offset="100%" stopColor="var(--primary)" stopOpacity={0.02} />
             </linearGradient>
             <linearGradient id={now} x1="0" y1="0" x2="0" y2="1">
