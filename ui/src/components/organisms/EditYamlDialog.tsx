@@ -1,12 +1,13 @@
+import { FileCode } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 import { parse, stringify } from "yaml"
 import { useUpdateResource } from "@/api/hooks"
 import type { ClusterObject, K8sObject } from "@/api/types"
+import { LargeDialog } from "@/components/molecules/LargeDialog"
 import { YamlEditor } from "@/components/molecules/YamlEditor"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
 /** The object as a user would `kubectl get -o yaml` it: no client-side fields. */
 export function objectYaml(obj: ClusterObject): string {
@@ -40,41 +41,50 @@ function Editor({ obj, onClose }: { obj: ClusterObject; onClose: () => void }) {
       },
     )
   return (
-    <>
-      <YamlEditor value={draft} onChange={setDraft} height="420px" />
+    <div className="flex h-full flex-col gap-3">
+      {/* Fills the dialog, however large it is. */}
+      <YamlEditor value={draft} onChange={setDraft} height="100%" className="min-h-0 flex-1" />
       {(parseError || update.isError) && (
         <Alert variant="destructive">
-          <AlertDescription className="font-mono text-xs break-words">{parseError ?? (update.error as Error).message}</AlertDescription>
+          <AlertDescription className="max-h-24 overflow-y-auto font-mono text-xs break-words">{parseError ?? (update.error as Error).message}</AlertDescription>
         </Alert>
       )}
-      <DialogFooter>
+      <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
           Cancel
         </Button>
         <Button disabled={!!parseError || update.isPending} onClick={save}>
           {update.isPending ? "Saving…" : "Save"}
         </Button>
-      </DialogFooter>
-    </>
+      </div>
+    </div>
   )
 }
 
-/** Edits any object as YAML: the escape hatch for objects no ResourceForm created. */
+/**
+ * Edits any object as YAML, in the same large dialog as a form: the way to
+ * edit objects no ResourceForm created.
+ */
 export function EditYamlDialog({ obj, open, onOpenChange }: { obj: ClusterObject; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>
-            Edit {obj.kind.toLowerCase()} {obj.metadata.name} as YAML
-          </DialogTitle>
-          <DialogDescription>
-            Replaces the object in <span className="font-mono">{obj.$cluster}</span>
-            {obj.metadata.namespace && <> / <span className="font-mono">{obj.metadata.namespace}</span></>}. Fails if it changed since you opened it.
-          </DialogDescription>
-        </DialogHeader>
-        {open && <Editor obj={obj} onClose={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+    <LargeDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={
+        <>
+          <FileCode className="size-4" />
+          Edit {obj.metadata.name}
+        </>
+      }
+      description={
+        <>
+          {obj.kind} in <span className="font-mono">{obj.$cluster}</span>
+          {obj.metadata.namespace && <> / <span className="font-mono">{obj.metadata.namespace}</span></>}, as YAML. Saving replaces it, and fails if it changed since you opened it.
+        </>
+      }
+      bodyClassName="overflow-hidden"
+    >
+      {open && <Editor obj={obj} onClose={() => onOpenChange(false)} />}
+    </LargeDialog>
   )
 }

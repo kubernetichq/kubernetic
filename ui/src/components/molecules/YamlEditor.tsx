@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 
 const extensions = [yaml(), EditorView.lineWrapping]
 
-/** A YAML editor. Read-only when no `onChange` is given. */
+/** A YAML editor. Read-only when no `onChange` is given. `height="100%"` fills a sized parent. */
 export function YamlEditor({
   value,
   onChange,
@@ -20,7 +20,9 @@ export function YamlEditor({
   const dark = useDarkMode()
   return (
     <div className={cn("overflow-hidden rounded-lg border text-[12.5px] [&_.cm-editor]:outline-none", className)}>
+      {/* Its wrapper fills this box, so a `height` of 100% fills it too. */}
       <CodeMirror
+        className="h-full"
         value={value}
         height={height}
         theme={dark ? "dark" : "light"}
