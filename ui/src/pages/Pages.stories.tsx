@@ -90,7 +90,7 @@ export const ResourceDetailForbidden: Story = {
   render: () => <ResourceDetailPage />,
   parameters: { persona: "sam", routePath: "/r/:cluster/:group/:version/:resource/:namespace/:name", route: "/r/prod-eu-west-1/apps/v1/deployments/storefront/storefront-web" },
 }
-export const Create: Story = { render: () => <CreatePage />, parameters: { routePath: "/create/:form", route: "/create/team-namespace" } }
+export const Create: Story = { render: () => <CreatePage />, parameters: { routePath: "/create/:form", route: "/create/namespace" } }
 /** The Postgres cluster template: a CloudNativePG Cluster and, optionally, its daily backup schedule. */
 export const CreatePostgresCluster: Story = { render: () => <CreatePage />, parameters: { routePath: "/create/:form", route: "/create/postgres-cluster" } }
 export const Explore: Story = { render: () => <ExplorePage />, parameters: { routePath: "/explore/:cluster", route: "/explore/prod-eu-west-1" } }

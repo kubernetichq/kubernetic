@@ -96,7 +96,7 @@ export function StatCard({
         <span className="truncate">{label}</span>
         <span className="ml-auto flex items-center gap-1.5">
           {selected ? (
-            <span className="flex items-center gap-1 rounded-full border bg-muted px-1.5 py-px text-[10px] font-medium text-foreground">
+            <span className="flex h-4 items-center gap-1 rounded-full border bg-muted px-1.5 text-[10px] leading-none font-medium text-foreground">
               <Filter className="size-2.5" /> Filtering <X className="size-2.5" />
             </span>
           ) : (

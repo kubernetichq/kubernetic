@@ -26,13 +26,13 @@ const meta = {
   args: { name: "web-service" },
   // Forms default their cluster to the top bar's.
   parameters: { scope: { cluster: "staging-eu-west-1" } },
-  argTypes: { name: { control: "select", options: ["web-service", "team-namespace", "persistent-volume", "argocd-application", "payments-preview", "page"] } },
+  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "payments-preview", "page"] } },
 } satisfies Meta<typeof FormByName>
 export default meta
 type Story = StoryObj<typeof meta>
 
 export const WebService: Story = {}
-export const TeamNamespace: Story = { args: { name: "team-namespace" } }
+export const Namespace: Story = { args: { name: "namespace" } }
 export const ArgoCDApplication: Story = { args: { name: "argocd-application" } }
 export const NewPage: Story = { args: { name: "page" } }
 export const Compact: Story = { args: { name: "payments-preview", layout: "compact" }, decorators: [(S) => <div className="max-w-md"><S /></div>] }

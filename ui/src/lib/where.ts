@@ -23,10 +23,11 @@ export function matchesWhere(obj: unknown, where: Where[] | undefined): boolean 
         return s !== undefined && asList(w.value).includes(s)
       case "notin":
         return s === undefined || !asList(w.value).includes(s)
+      // An empty value, like a label set to "", is as good as none.
       case "exists":
-        return v !== undefined && v !== null
+        return v !== undefined && v !== null && v !== ""
       case "missing":
-        return v === undefined || v === null
+        return v === undefined || v === null || v === ""
     }
   })
 }

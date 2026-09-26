@@ -13,6 +13,9 @@ import { matchesWhere } from "@/lib/where"
 import { useBoundQuery, usePageState } from "./pageState"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
 
+/** The group of objects without a value, which filters as `missing`. */
+const NONE = "(none)"
+
 /**
  * Counts objects per value of `groupBy`. Status-like groups are colored by
  * intent. When `selectable`, the clicked group is published as
@@ -24,7 +27,10 @@ export function ChartWidget({ widget }: { widget: ChartWidgetSpec }) {
   const selected = widget.selectable ? (widgets[widget.id]?.value as string | undefined) || undefined : undefined
   const onSelect = widget.selectable
     ? (label: string | undefined) =>
-        setWidget(widget.id, { value: label, filter: label ? { label, where: [{ path: widget.groupBy, op: "eq", value: label }] } : undefined })
+        setWidget(widget.id, {
+          value: label,
+          filter: label ? { label, where: [label === NONE ? { path: widget.groupBy, op: "missing" } : { path: widget.groupBy, op: "eq", value: label }] } : undefined,
+        })
     : undefined
   const list = useResourceList(missing.length ? null : query)
   const data = useMemo<ChartDatum[]>(() => {
@@ -32,7 +38,7 @@ export function ChartWidget({ widget }: { widget: ChartWidgetSpec }) {
     for (const o of list.data?.items ?? []) {
       if (!matchesWhere(o, query.where)) continue
       const v = getPath(o, widget.groupBy)
-      const k = v === undefined || v === null || v === "" ? "(none)" : String(v)
+      const k = v === undefined || v === null || v === "" ? NONE : String(v)
       counts.set(k, (counts.get(k) ?? 0) + 1)
     }
     return [...counts].map(([label, value]) => ({ label, value, intent: intentOf(label, widget.intents) }))
@@ -47,7 +53,7 @@ export function ChartWidget({ widget }: { widget: ChartWidgetSpec }) {
           <button
             type="button"
             onClick={() => onSelect?.(undefined)}
-            className="flex items-center gap-1 rounded-full border bg-muted px-2 py-0.5 text-[11px] font-medium hover:bg-accent"
+            className="flex h-5 items-center gap-1 rounded-full border bg-muted px-2 text-[11px] leading-none font-medium hover:bg-accent"
             aria-label={`Clear filter ${selected}`}
           >
             {selected} <X className="size-3" />

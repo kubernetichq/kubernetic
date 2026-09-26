@@ -75,10 +75,10 @@ spec:
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceForm
 metadata:
-  name: team-namespace
+  name: namespace
 spec:
-  title: Team namespace
-  description: A namespace with a resource quota, owned by a team.
+  title: Namespace
+  description: An empty namespace to start deploying into.
   icon: folder
   category: Platform
   target: { group: "", resource: namespaces }
@@ -86,24 +86,13 @@ spec:
   fields:
     - { name: cluster, label: Cluster, type: cluster, required: true }
     - { name: name, label: Namespace, type: text, required: true, pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true }
-    - { name: team, label: Owning team, type: select, required: true, options: [team-payments, team-storefront, team-search, platform] }
-    - { name: cpu, label: CPU quota (cores), type: number, default: 8, min: 1, max: 64 }
-    - { name: memory, label: Memory quota (GiB), type: number, default: 16, min: 1, max: 256 }
   resources:
     - apiVersion: v1
       kind: Namespace
       metadata:
         name: "{{values.name}}"
-        labels: { team: "{{values.team}}", app.kubernetes.io/managed-by: kubernetic-idp }
-    - apiVersion: v1
-      kind: ResourceQuota
-      metadata:
-        name: default
-        namespace: "{{values.name}}"
-      spec:
-        hard:
-          requests.cpu: "{{values.cpu}}"
-          requests.memory: "{{values.memory}}Gi"
+        labels: { app.kubernetes.io/managed-by: kubernetic-idp }
+        annotations: { idp.kubernetic.io/created-by: "{{user.email}}" }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
 kind: ResourceForm
