@@ -686,44 +686,35 @@ metadata:
   name: namespaces
 spec:
   title: Namespaces
-  description: The namespaces of the top bar's cluster, the teams that own them, and the quotas that cap what they may request.
+  description: The namespaces of the top bar's cluster, and the quotas that cap what they may request.
   icon: folder
   widgets:
     - id: namespaces-count
       type: stat
       title: Namespaces
-      colSpan: 3
+      colSpan: 4
       icon: folder
       query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
       trend:
         query: 'sum(kube_namespace_status_phase{phase="Active"})'
-    - id: terminating
-      type: stat
-      selectable: true
-      title: Terminating
-      description: Namespaces being deleted. One stuck here is usually waiting on a finalizer of something it holds.
-      colSpan: 3
-      icon: hourglass
-      intentWhenNonZero: warning
-      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
-      where: [{ path: $status, op: eq, value: Terminating }]
-    - id: unowned
-      type: stat
-      selectable: true
-      title: Without a team
-      description: Namespaces with no team label, so nobody is named to ask about what runs there.
-      colSpan: 3
-      icon: circle-help
-      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
-      where: [{ path: metadata.labels.team, op: missing }]
-    - id: by-team
+    - id: by-status
       type: chart
-      title: By team
-      colSpan: 3
+      title: By status
+      description: Active, or Terminating while what it holds is deleted. One stuck terminating is usually waiting on a finalizer of something it holds.
+      colSpan: 4
       chart: stacked
       selectable: true
-      groupBy: metadata.labels.team
+      groupBy: $status
       query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
+    - id: quotas-count
+      type: stat
+      title: ResourceQuotas
+      description: Quotas capping what a namespace's pods may request, in all.
+      colSpan: 4
+      icon: gauge
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: resourcequotas }
+      trend:
+        query: "count(kube_resourcequota_created{namespace=~\"{{scope.namespace ?? '.+'}}\"})"
     - id: namespaces
       type: table
       title: Namespaces
@@ -732,7 +723,7 @@ spec:
       rowClick: select
       search: true
       create: true
-      filterBy: [terminating, unowned, by-team]
+      filterBy: [by-status]
       query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
     - id: quotas
       type: table

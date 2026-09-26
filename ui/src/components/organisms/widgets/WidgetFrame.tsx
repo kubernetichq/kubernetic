@@ -48,12 +48,12 @@ export function WidgetFrame({
   return (
     <section data-slot="widget" className={cn("flex h-full min-w-0 flex-col rounded-xl border bg-card", className)}>
       {(title || actions) && (
-        <header className="flex items-start gap-3 px-4 pt-3.5 pb-2">
-          <div className="min-w-0">
-            {title && <h3 className="truncate text-sm font-semibold">{title}</h3>}
-            {description && <p className="text-xs text-muted-foreground">{description}</p>}
-          </div>
-          {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
+        <header className="flow-root px-4 pt-3.5 pb-2">
+          {/* Floated: the text flows around the actions only as far down as they reach, so a
+              chip no taller than the title (a chart's filter) never rewraps the description. */}
+          {actions && <div className="float-right ml-3 flex items-center gap-2">{actions}</div>}
+          {title && <h3 className="truncate text-sm font-semibold">{title}</h3>}
+          {description && <p className="text-xs text-muted-foreground">{description}</p>}
         </header>
       )}
       <div className={cn("min-w-0 flex-1 px-4 pb-4", !title && !actions && "pt-4")}>{children}</div>

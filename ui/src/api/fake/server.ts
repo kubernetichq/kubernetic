@@ -1521,6 +1521,8 @@ const STATE_METRICS: { metric: string; group: string; kind: string; inState: (o:
   { metric: "kube_node_spec_unschedulable", group: "", kind: "Node", inState: (o) => o.spec?.unschedulable === true },
   { metric: "kube_persistentvolumeclaim_status_phase", group: "", kind: "PersistentVolumeClaim", inState: (o, query) => (labelMatcher(query, "phase") ?? (() => true))(o.status?.phase ?? "") },
   { metric: "kube_namespace_status_phase", group: "", kind: "Namespace", inState: (o, query) => (labelMatcher(query, "phase") ?? (() => true))(o.status?.phase ?? "") },
+  // `count(kube_resourcequota_created)`: one series per quota.
+  { metric: "kube_resourcequota_created", group: "", kind: "ResourceQuota", inState: () => true },
   { metric: "kube_service_info", group: "", kind: "Service", inState: () => true },
   { metric: "kube_ingress_info", group: "networking.k8s.io", kind: "Ingress", inState: () => true },
   { metric: "kube_configmap_info", group: "", kind: "ConfigMap", inState: () => true },

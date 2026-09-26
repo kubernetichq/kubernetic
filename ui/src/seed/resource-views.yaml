@@ -391,15 +391,8 @@ metadata:
 spec:
   target: { group: "", resource: namespaces }
   icon: folder
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Status, description: "Active, or Terminating while what it holds is deleted: nothing new can be created in it then.", path: $status, format: status }
-    - { header: Team, description: "Who owns it, from its team label.", path: metadata.labels.team }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
-    - { header: Team, path: metadata.labels.team }
     - { header: Labels, path: metadata.labels, format: labels }
 ---
 apiVersion: idp.kubernetic.io/v1alpha1
