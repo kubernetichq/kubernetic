@@ -2,7 +2,7 @@ import { Plus, X } from "lucide-react"
 import { useDiscovery } from "@/api/hooks"
 import { useClusters } from "@/api/idpHooks"
 import { HUB_CLUSTER, type Query, type Where, type WhereOp } from "@/api/idp"
-import { SelectField } from "@/components/molecules/SelectField"
+import { SelectField, type SelectOption } from "@/components/molecules/SelectField"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -66,7 +66,7 @@ export function QueryEditor({ query, onChange, fixedType }: { query: Query; onCh
   if (!clusterOptions.some((o) => o.value === query.cluster)) clusterOptions.push({ value: query.cluster, label: query.cluster })
 
   const typeValue = `${query.group}/${query.version}/${query.resource}`
-  const typeOptions = (discovery.data ?? []).map((t) => ({ value: `${t.group}/${t.version}/${t.resource}`, label: <span className="flex gap-2"><span>{t.kind}</span><span className="font-mono text-[10px] text-muted-foreground">{typeKey(t)}</span></span> }))
+  const typeOptions: SelectOption[] = (discovery.data ?? []).map((t) => ({ value: `${t.group}/${t.version}/${t.resource}`, keywords: [t.kind], label: <span className="flex gap-2"><span>{t.kind}</span><span className="font-mono text-[10px] text-muted-foreground">{typeKey(t)}</span></span> }))
   if (!typeOptions.some((o) => o.value === typeValue)) typeOptions.unshift({ value: typeValue, label: <span className="font-mono text-xs">{typeKey(query)}</span> })
 
   return (

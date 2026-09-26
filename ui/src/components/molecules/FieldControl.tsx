@@ -53,7 +53,7 @@ function QuerySelect({ id, describedBy, field, value, onChange, disabled }: { id
       value={value as string | undefined}
       disabled={disabled || list.isPending}
       placeholder={list.isPending ? "Loading…" : "Select…"}
-      options={options.map((o) => ({ value: o.value, label: o.label === o.value ? o.value : <span className="flex items-baseline gap-2">{o.label}<span className="font-mono text-[11px] text-muted-foreground">{o.value}</span></span> }))}
+      options={options.map((o) => ({ value: o.value, keywords: [o.label], label: o.label === o.value ? o.value : <span className="flex items-baseline gap-2">{o.label}<span className="font-mono text-[11px] text-muted-foreground">{o.value}</span></span> }))}
       onChange={onChange}
     />
   )
