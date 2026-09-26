@@ -1,4 +1,4 @@
-import { Ellipsis, Pencil, RotateCcw, Trash2 } from "lucide-react"
+import { Ellipsis, FileCode, Pencil, RotateCcw, Trash2 } from "lucide-react"
 import { useRef, useState } from "react"
 import { toast } from "sonner"
 import { useAccess, useDeleteResource, usePatchResource, useWhoami } from "@/api/hooks"
@@ -24,7 +24,7 @@ export interface ActionTarget extends TypeRef {
   namespaced: boolean
 }
 
-type Pending = { kind: "action"; action: ActionSpec } | { kind: "delete" } | { kind: "edit" }
+type Pending = { kind: "action"; action: ActionSpec } | { kind: "delete" } | { kind: "edit" } | { kind: "yaml" }
 
 function describeError(err: unknown) {
   return (err as Error)?.message ?? String(err)
@@ -32,8 +32,10 @@ function describeError(err: unknown) {
 
 /**
  * The actions a ResourceView offers for an object, plus the built-in edit and
- * delete. Edit opens the ResourceForm that created the object (applied, so it
- * needs `patch`), else the object's YAML (replaced, so it needs `update`). Actions the user's
+ * delete. Edit opens the ResourceForm that created the object, or the one
+ * creating its type (patching what the user changes, so it needs `patch`),
+ * else the object's YAML (replaced, so it needs `update`); with a form, the
+ * menu offers the YAML too. Actions the user's
  * AccessPolicies don't allow are shown disabled, with the reason.
  */
 export function ResourceActions({
@@ -113,13 +115,14 @@ export function ResourceActions({
   const canWrite = (verb: Verb) => allowed(builtIn ? "create" : verb)
   const canPatch = canWrite("patch")
   const canDelete = !builtIn && allowed("delete")
-  // One "Edit", two ways in: the form that created the object applies only the fields it
-  // manages (a patch); anything else opens as YAML, and saving that replaces the object (an update).
+  // One "Edit", two ways in: a form patches only what the user changes in it; without
+  // one, the object opens as YAML, and saving that replaces the object (an update).
   const canEdit = canWrite(form ? "patch" : "update")
+  const canEditYaml = canWrite("update")
   const editReason = builtIn
     ? `Editing a built-in saves a customized copy on the hub, which needs create on ${target.resource}; your access policies don't allow it.`
     : form
-      ? `Editing through the “${form.spec.title}” form needs patch on ${target.resource}, which your access policies don't allow.`
+      ? `Editing with the “${form.spec.title}” form needs patch on ${target.resource}, which your access policies don't allow.`
       : `Not created through a form, so it is edited as YAML, which replaces it: that needs update on ${target.resource}, which your access policies don't allow.`
   const deniedReason = builtIn ? BUILT_IN_REASON : undefined
   const deleteLabel = customized ? "Reset to built-in" : "Delete"
@@ -127,12 +130,8 @@ export function ResourceActions({
 
   const dialogs = (
     <>
-      {allowEdit &&
-        (form ? (
-          <ResourceFormDialog form={form} edit={obj} editRef={ref} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />
-        ) : (
-          <EditYamlDialog obj={obj} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />
-        ))}
+      {allowEdit && form && <ResourceFormDialog form={form} edit={obj} editRef={ref} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />}
+      {allowEdit && <EditYamlDialog obj={obj} open={pending?.kind === "yaml" || (!form && pending?.kind === "edit")} onOpenChange={(o) => !o && setPending(undefined)} />}
       {pending?.kind === "action" && pending.action.inputs?.length ? (
         <Dialog open onOpenChange={(o) => !o && setPending(undefined)}>
           <DialogContent className="sm:max-w-sm">
@@ -266,6 +265,11 @@ export function ResourceActions({
               <DropdownMenuItem disabled={!canEdit} onSelect={() => setPending({ kind: "edit" })}>
                 <Pencil /> Edit
               </DropdownMenuItem>
+              {form && (
+                <DropdownMenuItem disabled={!canEditYaml} onSelect={() => setPending({ kind: "yaml" })}>
+                  <FileCode /> Edit YAML
+                </DropdownMenuItem>
+              )}
             </>
           )}
           {allowDelete && (

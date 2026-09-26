@@ -3,11 +3,11 @@ import { useMemo, useState } from "react"
 import { Link } from "react-router"
 import { toast } from "sonner"
 import { stringify } from "yaml"
-import { useAccess, useApplyResources, useCreateResources, useDiscovery, useResourceList, useWhoami } from "@/api/hooks"
+import { useAccess, useCreateResources, useDiscovery, useEditResources, useResourceList, useWhoami } from "@/api/hooks"
 import { useClusters } from "@/api/idpHooks"
 import { useScopeControls } from "@/app/scope"
 import type { ResourceForm } from "@/api/idp"
-import type { ClusterObject, K8sObject } from "@/api/types"
+import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { FieldControl, validateField, WIDE } from "@/components/molecules/FieldControl"
 import { YamlEditor } from "@/components/molecules/YamlEditor"
@@ -15,6 +15,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { can } from "@/lib/access"
+import { planEdit } from "@/lib/formEdit"
 import { FORM_ANNOTATION, isEnabled, placementFields, prunable } from "@/lib/formValues"
 import { parseApiVersion, typeOfObject } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
@@ -28,22 +29,26 @@ function renderTemplates(form: ResourceForm, ctx: Record<string, unknown>): K8sO
   return form.spec.resources.map((tpl) => renderDeep(tpl, ctx))
 }
 
-/**
- * The manifests a form applies: templates whose `$when` is falsy dropped,
- * each stamped with the form's name so the objects can be edited with it later.
- */
+/** A rendered template as it is applied: stamped with the form's name, so the object can be edited with it later. */
+function stamp(form: ResourceForm, { $when: _w, ...rest }: K8sObject): K8sObject {
+  return { ...rest, metadata: { ...rest.metadata, annotations: { ...rest.metadata?.annotations, [FORM_ANNOTATION]: form.metadata.name } } } as K8sObject
+}
+
+/** The manifests a form applies: templates whose `$when` is falsy dropped, each stamped. */
 export function renderManifests(form: ResourceForm, ctx: Record<string, unknown>): K8sObject[] {
   return renderTemplates(form, ctx)
     .filter(isEnabled)
-    .map(({ $when: _w, ...rest }) => ({ ...rest, metadata: { ...rest.metadata, annotations: { ...rest.metadata?.annotations, [FORM_ANNOTATION]: form.metadata.name } } }) as K8sObject)
+    .map((m) => stamp(form, m))
 }
 
 /**
  * Runs a ResourceForm: fields → validated values → rendered manifests →
  * created in the target cluster. The YAML preview is exactly what is applied.
  *
- * With `edit` (an object this form created), submitting server-side applies
- * the manifests instead, so fields the form doesn't manage survive, and
+ * With `edit` (an object this form created), submitting patches the objects
+ * with only what the user changed (`planEdit`), so fields the form doesn't
+ * manage, and changes made by hand since, survive; the preview shows the
+ * objects as saving leaves them. It creates what the edit switches on and
  * deletes the objects it created that are now switched off. `initialValues`
  * and `live` come from `useFormEditValues`.
  */
@@ -72,7 +77,8 @@ export function ResourceFormRunner({
   const access = useAccess()
   const { clusters, isPending: clustersLoading } = useClusters()
   const { shown } = useScopeControls()
-  const [values, setValues] = useState<Values>(() => {
+  // What the form opened with: in an edit, the values read back from the live objects.
+  const [initial] = useState<Values>(() => {
     // Where things are created starts at what the top bar looks at, as the screen
     // shows it ("all" leaves it to pick), never at a default the form names.
     const placement = { cluster: shown.cluster === "*" ? undefined : shown.cluster, namespace: shown.namespace || undefined }
@@ -84,14 +90,15 @@ export function ResourceFormRunner({
       }),
     )
   })
+  const [values, setValues] = useState<Values>(initial)
   const locked = useMemo(() => (edit ? placementFields(form) : new Set<string>()), [form, edit])
   // The first field marked autofocus that can take typing; a locked one (editing) can't.
   const focused = form.spec.fields.find((f) => f.autofocus && !locked.has(f.name))?.name
   const [submitted, setSubmitted] = useState(false)
   const [created, setCreated] = useState<{ cluster: string; objects: K8sObject[] }>()
   const createMutation = useCreateResources()
-  const applyMutation = useApplyResources()
-  const create = edit ? applyMutation : createMutation
+  const editMutation = useEditResources()
+  const create = edit ? editMutation : createMutation
   // Applying an existing object is a patch; RBAC checks it as one.
   const verb = edit ? "patch" : "create"
 
@@ -101,8 +108,21 @@ export function ResourceFormRunner({
 
   const ctx = { values, user }
   const targetCluster = String(renderString(form.spec.cluster, ctx) ?? "")
-  const manifests = useMemo(() => renderManifests(form, { values, user }), [form, values, user])
   const discovery = useDiscovery(targetCluster || undefined)
+  // Editing: each template rendered now and as the form opened, against the objects it created.
+  const steps = useMemo(() => {
+    if (!edit) return undefined
+    const now = renderTemplates(form, { values, user })
+    const base = renderTemplates(form, { values: initial, user })
+    const on = now.flatMap((m, i) => (isEnabled(m) ? [i] : []))
+    return planEdit(
+      on.map((i) => stamp(form, now[i])),
+      on.map((i) => (isEnabled(base[i]) ? stamp(form, base[i]) : undefined)),
+      on.map((i) => live?.[i]),
+    )
+  }, [edit, form, values, initial, user, live])
+  // What the preview shows and access is checked on: in an edit, the objects as saving leaves them.
+  const manifests = useMemo(() => steps?.map((s) => s.result) ?? renderManifests(form, { values, user }), [steps, form, values, user])
   // Editing: what the form created that the new values switch off, e.g. the Service once "expose" is off.
   const toDelete = useMemo(() => (edit && live ? prunable(form, renderTemplates(form, { values, user }), live) : []), [form, values, user, edit, live])
   const deleteRefs = toDelete.flatMap((o) => {
@@ -121,8 +141,10 @@ export function ResourceFormRunner({
       if (!t) return false
       return !can(access, v, { cluster: targetCluster, group: t.group, resource: t.resource, namespace: t.namespaced ? m.metadata?.namespace || "default" : undefined, namespaced: t.namespaced })
     }
-    return [...manifests.filter((m) => check(m, verb)), ...toDelete.filter((m) => check(m, "delete"))]
-  }, [manifests, toDelete, discovery.data, access, targetCluster, invalid, verb])
+    // Objects an edit switches on are created, not patched.
+    const verbOf = (i: number) => (steps?.[i].op === "create" ? "create" : verb)
+    return [...manifests.filter((m, i) => check(m, verbOf(i))), ...toDelete.filter((m) => check(m, "delete"))]
+  }, [manifests, steps, toDelete, discovery.data, access, targetCluster, invalid, verb])
 
   const set = (name: string, v: unknown) => {
     setValues((s) => {
@@ -137,15 +159,28 @@ export function ResourceFormRunner({
   const submit = () => {
     setSubmitted(true)
     if (invalid || preview || denied.length) return
-    create.mutate(
-      { cluster: targetCluster, objects: manifests, prune: deleteRefs },
+    const onSuccess = (objs: K8sObject[]) => {
+      setCreated({ cluster: targetCluster, objects: objs })
+      toast.success(`${form.spec.title} ${edit ? "updated" : "created"}`, { description: `${objs.length} object${objs.length > 1 ? "s" : ""} in ${targetCluster}` })
+      onCreated?.(objs, targetCluster)
+    }
+    if (!steps) return createMutation.mutate({ cluster: targetCluster, objects: manifests }, { onSuccess })
+    const patches: { ref: ObjectRef; patch: Record<string, unknown> }[] = []
+    for (const s of steps) {
+      if (s.op !== "patch" || !s.patch) continue
+      const t = typeOfObject(discovery.data, s.live)
+      if (!t) return toast.error(`Saving failed: ${targetCluster} doesn't serve ${s.live.kind}`)
+      patches.push({ ref: { cluster: targetCluster, group: t.group, version: t.version, resource: t.resource, namespace: t.namespaced ? s.live.metadata.namespace : undefined, name: s.live.metadata.name }, patch: s.patch })
+    }
+    editMutation.mutate(
       {
-        onSuccess: (objs) => {
-          setCreated({ cluster: targetCluster, objects: objs })
-          toast.success(`${form.spec.title} ${edit ? "updated" : "created"}`, { description: `${objs.length} object${objs.length > 1 ? "s" : ""} in ${targetCluster}` })
-          onCreated?.(objs, targetCluster)
-        },
+        cluster: targetCluster,
+        patches,
+        creates: steps.flatMap((s) => (s.op === "create" ? [s.result] : [])),
+        unchanged: steps.flatMap((s) => (s.op === "patch" && !s.patch ? [s.live] : [])),
+        prune: deleteRefs,
       },
+      { onSuccess },
     )
   }
 
@@ -282,7 +317,15 @@ export function ResourceFormRunner({
       <aside className="flex min-w-0 flex-col gap-2">
         <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
           <DynamicIcon name="file-code" className="size-3.5" />
-          {manifests.length} manifest{manifests.length === 1 ? "" : "s"} for <span className="font-mono text-foreground">{targetCluster || "—"}</span>
+          {edit ? (
+            <span>
+              {manifests.length} object{manifests.length === 1 ? "" : "s"} in <span className="font-mono text-foreground">{targetCluster}</span> as saving leaves them: only what you change is patched, the rest is kept.
+            </span>
+          ) : (
+            <>
+              {manifests.length} manifest{manifests.length === 1 ? "" : "s"} for <span className="font-mono text-foreground">{targetCluster || "—"}</span>
+            </>
+          )}
         </div>
         <YamlEditor value={yamlText} height="560px" />
       </aside>

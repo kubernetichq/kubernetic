@@ -11,7 +11,7 @@ import { ResourceFormRunner } from "./ResourceFormRunner"
  * A ResourceForm in a large dialog over the page, so creating or editing an
  * object doesn't leave the page listing it; it can cover the whole window,
  * and Escape closes it. Closes once the objects are applied.
- * Editing takes an object the form created (see `useFormOf`), and `editRef`
+ * Editing takes an object the form edits (see `useFormOf`), and `editRef`
  * (its type) to read back the objects created with it.
  */
 export function ResourceFormDialog({

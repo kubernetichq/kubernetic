@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { can, canSeePage } from "@/lib/access"
 import { formOf, isPrimaryOf, valuesFromObjects } from "@/lib/formValues"
-import { typeOfObject } from "@/lib/k8s"
+import { parseApiVersion, typeOfObject } from "@/lib/k8s"
 import { servedTypes, unmetRequirements, type ServedTypes } from "@/lib/requires"
 import { paths } from "@/lib/routing"
 import { renderDeep } from "@/lib/template"
@@ -97,15 +97,23 @@ export function useFormForType(group: string, resource: string): ResourceForm | 
 
 /**
  * The form that edits `obj`: the one that created it, if `obj` is that
- * form's primary object. Not the form targeting its type — a Deployment
- * made by hand or by a pipeline doesn't fit the "Web service" form just
- * because that form also makes Deployments.
+ * form's primary object (none for its other objects), else the form creating its type (whose first
+ * manifest is of its kind). Editing only patches what the user changes, so a
+ * Deployment made by hand or by a pipeline keeps everything the form doesn't
+ * touch.
  */
 export function useFormOf(obj: ClusterObject | undefined): ResourceForm | undefined {
   const { forms } = useResourceForms()
+  if (!obj) return undefined
   const name = formOf(obj)
-  const form = name ? forms.find((f) => f.metadata.name === name) : undefined
-  return form && obj && isPrimaryOf(form, obj) ? form : undefined
+  const creator = name ? forms.find((f) => f.metadata.name === name) : undefined
+  // What a form created alongside its primary object (a Deployment's Service) is edited through that.
+  if (creator) return isPrimaryOf(creator, obj) ? creator : undefined
+  const { group } = parseApiVersion(obj.apiVersion)
+  return forms.find((f) => {
+    const tpl = f.spec.resources[0]
+    return tpl && tpl.kind === obj.kind && parseApiVersion(tpl.apiVersion).group === group
+  })
 }
 
 /**

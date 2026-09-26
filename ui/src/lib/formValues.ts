@@ -1,6 +1,7 @@
-// Editing an existing object with a ResourceForm. Only objects the form
-// created are edited with it: every manifest a form renders carries
-// FORM_ANNOTATION, and the first manifest is the form's primary object.
+// Editing an existing object with a ResourceForm: the form that created it
+// (every manifest a form renders carries FORM_ANNOTATION, and the first
+// manifest is the form's primary object), else the one creating its type.
+// Saving patches only what the user changes (`formEdit.ts`).
 //
 // The form's fields are read
 // back from the live objects it renders, by following the manifest templates
@@ -91,7 +92,7 @@ function coerce(field: FieldSpec, v: unknown): unknown {
     case "keyvalue": {
       if (typeof v !== "object") return undefined
       // Keys Kubernetes or the IDP set (the form's own stamp, `deployment.kubernetes.io/revision`, …)
-      // aren't the user's to edit. Leaving them out is safe: applying merges maps, it never drops keys.
+      // aren't the user's to edit. Leaving them out is safe: saving patches only the keys the user changed.
       return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([k]) => !SYSTEM_KEY.test(k)))
     }
     case "list":

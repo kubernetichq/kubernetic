@@ -2056,6 +2056,11 @@ export const fakeServer = {
     return respond(() => {
       const { obj } = findObject(ref)
       authorize(access(), "patch", ref.cluster, t, ref.namespace)
+      // A patch naming a resourceVersion is made only on that version, as the API server does.
+      const rv = (patch.metadata as { resourceVersion?: string } | undefined)?.resourceVersion
+      if (rv && rv !== obj.metadata.resourceVersion) {
+        throw new ApiError(409, "Conflict", `Operation cannot be fulfilled on ${t.resource} "${ref.name}": the object has been modified; please apply your changes to the latest version and try again`)
+      }
       const next = mergePatch(structuredClone(obj), patch) as K8sObject
       next.metadata.uid = obj.metadata.uid
       next.metadata.name = obj.metadata.name

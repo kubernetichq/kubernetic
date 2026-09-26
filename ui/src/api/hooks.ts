@@ -190,9 +190,14 @@ function invalidateType(qc: QueryClient, group: string, resource: string) {
 
 /** Creates and updates can touch any type (forms render several kinds), so they refresh everything. */
 function invalidateAll(qc: QueryClient, objs: K8sObject[]) {
+  invalidateGroups(qc, objs.map((o) => parseApiVersion(o.apiVersion).group))
+}
+
+/** `invalidateAll`, for writes to objects of these API groups. */
+function invalidateGroups(qc: QueryClient, groups: string[]) {
   qc.invalidateQueries({ queryKey: queryKeys.all, predicate: unwatched })
   setTimeout(() => qc.invalidateQueries({ queryKey: queryKeys.all, predicate: unwatched }), SETTLE_MS)
-  if (objs.some((o) => parseApiVersion(o.apiVersion).group === IDP_GROUP)) qc.invalidateQueries({ queryKey: queryKeys.whoami() })
+  if (groups.includes(IDP_GROUP)) qc.invalidateQueries({ queryKey: queryKeys.whoami() })
 }
 
 export function useCreateResources() {
@@ -208,19 +213,21 @@ export function useCreateResources() {
 }
 
 /**
- * Server-side applies each object in order: creates what is missing, merges
- * what exists. Then deletes `prune`, the objects the caller no longer wants.
+ * Saves an edit made through a form: merge-patches each object with only what
+ * changed, creates what the edit switches on, then deletes `prune`. Returns
+ * the objects as they are after it, `unchanged` included.
  */
-export function useApplyResources() {
+export function useEditResources() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ cluster, objects, prune = [] }: { cluster: string; objects: K8sObject[]; prune?: ObjectRef[] }) => {
-      const applied: K8sObject[] = []
-      for (const obj of objects) applied.push(await api.apply(cluster, obj))
+    mutationFn: async ({ cluster, patches, creates, unchanged, prune }: { cluster: string; patches: { ref: ObjectRef; patch: Record<string, unknown> }[]; creates: K8sObject[]; unchanged: K8sObject[]; prune: ObjectRef[] }) => {
+      const saved: K8sObject[] = []
+      for (const p of patches) saved.push(await api.patch(p.ref, p.patch))
+      for (const obj of creates) saved.push(await api.create(cluster, obj))
       for (const ref of prune) await api.remove(ref)
-      return applied
+      return [...saved, ...unchanged]
     },
-    onSettled: (_d, _e, v) => invalidateAll(qc, v.objects),
+    onSettled: (_d, _e, v) => invalidateGroups(qc, [...v.creates.map((o) => parseApiVersion(o.apiVersion).group), ...v.patches.map((p) => p.ref.group), ...v.prune.map((r) => r.group)]),
   })
 }
 
