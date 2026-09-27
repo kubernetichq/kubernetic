@@ -8,7 +8,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 BIN     := bin/kubernetic-idp
 CONFIG  ?= backend/application.yaml
-IMAGE   ?= ghcr.io/harbur/kubernetic-idp:$(VERSION)
+IMAGE   ?= ghcr.io/harbur/kubernetic-portal:$(VERSION)
 
 UI_DIST   := backend/web/dist
 SEED_SRC  := ui/src/seed
