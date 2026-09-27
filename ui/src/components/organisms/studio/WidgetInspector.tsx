@@ -393,6 +393,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
               onChange={(v) => set({ entries: v === "flux" ? "flux" : undefined })}
             />
             <SwitchField label="Show each resource's live status" checked={widget.liveStatus} onChange={(liveStatus) => set({ liveStatus: liveStatus || undefined })} />
+            <SwitchField label="Stretch to the bottom of the screen" checked={widget.fill} onChange={(fill) => set({ fill: fill || undefined })} />
             <TextField label="Cluster (path in the root)" value={widget.cluster} onChange={(v) => set({ cluster: v || undefined })} mono hint="e.g. spec.destination.name. Empty: the root's own cluster." />
             <ListField
               label="Children listed (group/version/resource)"

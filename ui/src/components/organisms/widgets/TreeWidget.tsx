@@ -6,6 +6,7 @@ import { iconForKind } from "@/components/atoms/DynamicIcon"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { ResourceGraph, type GraphBadge, type GraphNode } from "@/components/molecules/ResourceGraph"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { useFillHeight } from "@/hooks/use-fill-height"
 import { displayStatus, parseApiVersion } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
 import { paths } from "@/lib/routing"
@@ -73,12 +74,11 @@ const byKindThenName = (a: GraphNode, b: GraphNode) => a.kind.localeCompare(b.ki
 export function TreeWidget({ widget }: { widget: TreeWidgetSpec }) {
   const { value, missing } = useBound(widget.source)
   const source = !missing.length && value && typeof value === "object" ? (value as ClusterObject) : undefined
+  if (source && !missing.length) return <ResourceTree widget={widget} source={source} />
   return (
     <WidgetFrame title={widget.title} description={widget.description}>
       {missing.length ? (
         <WaitingForInput missing={missing} />
-      ) : source ? (
-        <ResourceTree widget={widget} source={source} />
       ) : (
         <EmptyState icon="waypoints" title="Nothing to show" description={widget.emptyText ?? "The source object is empty."} />
       )}
@@ -88,6 +88,8 @@ export function TreeWidget({ widget }: { widget: TreeWidgetSpec }) {
 
 function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: ClusterObject }) {
   const panel = useDetailsPanel()
+  // Down to the bottom of the screen, less the card's padding and border and the page's.
+  const [graphRef, toBottom] = useFillHeight<HTMLDivElement>({ gap: 44 })
   const cluster = widget.cluster ? String(getPath(source, widget.cluster) ?? "") : source.$cluster
   const hidden = useMemo(() => new Set(widget.hideKinds ?? []), [widget.hideKinds])
   const listed = getPath(source, widget.resources)
@@ -188,22 +190,24 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
     : undefined
 
   return (
-    <div className="flex flex-col gap-3">
-      {failures.length > 0 && (
-        <Alert>
-          <AlertDescription className="text-xs">
-            Some of this could not be read from <span className="font-mono">{cluster}</span>, so the graph may be incomplete:
-            <ul className="mt-1 list-disc pl-4 font-mono">
-              {failures.slice(0, 3).map((f) => (
-                <li key={f} className="break-words">{f}</li>
-              ))}
-            </ul>
-          </AlertDescription>
-        </Alert>
-      )}
-      {lists.some((l) => l.isPending) && <p className="text-xs text-muted-foreground">Looking up the resources in {cluster}…</p>}
-      <ResourceGraph root={root} selectedId={selectedId} onOpen={onOpen} className="max-h-[min(420px,50vh)]" />
-      {!entries.length && <p className="text-xs text-muted-foreground">{widget.emptyText ?? `${source.kind} ${source.metadata.name} lists no resources.`}</p>}
-    </div>
+    <WidgetFrame title={widget.title} description={widget.description}>
+      <div className="flex flex-col gap-3">
+        {failures.length > 0 && (
+          <Alert>
+            <AlertDescription className="text-xs">
+              Some of this could not be read from <span className="font-mono">{cluster}</span>, so the graph may be incomplete:
+              <ul className="mt-1 list-disc pl-4 font-mono">
+                {failures.slice(0, 3).map((f) => (
+                  <li key={f} className="break-words">{f}</li>
+                ))}
+              </ul>
+            </AlertDescription>
+          </Alert>
+        )}
+        {/* Past the bottom of the screen it scrolls inside; `fill` reaches it however small the tree. */}
+        <ResourceGraph ref={graphRef} root={root} selectedId={selectedId} onOpen={onOpen} style={widget.fill ? { height: toBottom } : { maxHeight: toBottom ?? 420 }} />
+        {!entries.length && <p className="text-xs text-muted-foreground">{widget.emptyText ?? `${source.kind} ${source.metadata.name} lists no resources.`}</p>}
+      </div>
+    </WidgetFrame>
   )
 }

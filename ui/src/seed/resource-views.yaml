@@ -819,6 +819,7 @@ spec:
       widgets:
         - id: resources
           type: tree
+          fill: true
           colSpan: 12
           description: What the application applied to its destination, and what those own in turn. Click a resource for its details.
           source: "{{object}}"
@@ -1343,6 +1344,7 @@ spec:
       widgets:
         - id: resources
           type: tree
+          fill: true
           colSpan: 12
           description: What the Kustomization applied (its inventory), each with its live status, and what those own in turn.
           source: "{{object}}"
@@ -2595,6 +2597,7 @@ spec:
       widgets:
         - id: tree
           type: tree
+          fill: true
           colSpan: 12
           description: What Crossplane composed for this cluster, with each resource's live status. Open one for the cloud's error.
           source: "{{object}}"
@@ -2651,6 +2654,7 @@ spec:
       widgets:
         - id: tree
           type: tree
+          fill: true
           colSpan: 12
           description: What Crossplane composed for this bucket, with each resource's live status. Open one for the cloud's error.
           source: "{{object}}"

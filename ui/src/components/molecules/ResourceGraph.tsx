@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useMemo, useState, type CSSProperties, type Ref } from "react"
 import { Link } from "react-router"
 import type { Intent } from "@/api/idp"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
@@ -125,11 +125,15 @@ export function ResourceGraph({
   selectedId,
   onOpen,
   className,
+  style,
+  ref,
 }: {
   root: GraphNode
   selectedId?: string
   onOpen?: (node: GraphNode) => void
   className?: string
+  style?: CSSProperties
+  ref?: Ref<HTMLDivElement>
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const { placed, edges, width, height } = useMemo(() => layout(root, collapsed), [root, collapsed])
@@ -141,7 +145,8 @@ export function ResourceGraph({
     })
 
   return (
-    <div className={cn("overflow-auto", className)}>
+    // The padding keeps the rings of nodes on the edge (focus, selection) clear of the scroll clip.
+    <div ref={ref} className={cn("-m-1 overflow-auto p-1", className)} style={style}>
       <div className="relative" style={{ width, height }}>
         <svg aria-hidden width={width} height={height} className="absolute inset-0 overflow-visible">
           {edges.map((e, i) => {

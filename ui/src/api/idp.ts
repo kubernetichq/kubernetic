@@ -401,6 +401,12 @@ export interface TreeWidget extends WidgetBase {
   liveStatus?: boolean
   /** Path in `source` to the cluster those resources live in. Omitted: the source's own cluster. */
   cluster?: string
+  /**
+   * Stretches down to the bottom of the screen however small the tree, which
+   * past that scrolls inside: for a tree nothing follows, as on a detail tab.
+   * Otherwise it is as tall as the tree, up to the bottom of the screen.
+   */
+  fill?: boolean
   /** State shown on the root node, read from `source`. */
   rootBadges?: Column[]
   /** State shown on each listed resource, read from its entry in `resources`. */
