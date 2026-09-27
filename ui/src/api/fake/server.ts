@@ -1478,7 +1478,7 @@ function fakeConditionCount(cluster: string, group: string, kind: string, label:
 }
 
 /**
- * The IDP's own `kubernetic_idp_cluster_phase`, which the hub's Prometheus
+ * The IDP's own `kubernetic_portal_cluster_phase`, which the hub's Prometheus
  * scrapes: how many registered clusters were in a phase the query's `phase`
  * matcher takes at each step, as the status controller would have found
  * them. A cluster that doesn't answer has been Unreachable since its last
@@ -1838,7 +1838,7 @@ export const fakeServer = {
       if (q.query.includes("kube_node_status_capacity")) return fakeNodeCapacity(cluster, q)
       const state = fakeStateCount(cluster, q)
       if (state) return state
-      if (q.query.includes("kubernetic_idp_cluster_phase")) return fakeClusterPhase(cluster, q)
+      if (q.query.includes("kubernetic_portal_cluster_phase")) return fakeClusterPhase(cluster, q)
       if (q.query.includes("certmanager_certificate_ready_status")) return fakeConditionCount(cluster, "cert-manager.io", "Certificate", "condition", q)
       if (q.query.includes("externalsecret_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "ExternalSecret", "status", q)
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)

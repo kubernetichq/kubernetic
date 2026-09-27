@@ -49,15 +49,15 @@ func (r *Registry) text() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var b strings.Builder
-	b.WriteString("# HELP kubernetic_idp_cluster_phase Phase the cluster status controller last found each registered Cluster in: 1 for its phase, 0 for the others.\n")
-	b.WriteString("# TYPE kubernetic_idp_cluster_phase gauge\n")
+	b.WriteString("# HELP kubernetic_portal_cluster_phase Phase the cluster status controller last found each registered Cluster in: 1 for its phase, 0 for the others.\n")
+	b.WriteString("# TYPE kubernetic_portal_cluster_phase gauge\n")
 	for _, cluster := range slices.Sorted(maps.Keys(r.phases)) {
 		for _, phase := range domain.ClusterPhases {
 			v := 0
 			if r.phases[cluster] == phase {
 				v = 1
 			}
-			fmt.Fprintf(&b, "kubernetic_idp_cluster_phase{cluster=\"%s\",phase=\"%s\"} %d\n", label(cluster), phase, v)
+			fmt.Fprintf(&b, "kubernetic_portal_cluster_phase{cluster=\"%s\",phase=\"%s\"} %d\n", label(cluster), phase, v)
 		}
 	}
 	return b.String()

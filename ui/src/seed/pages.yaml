@@ -21,7 +21,7 @@ spec:
       # The IDP's own metric (metrics.address), which the hub's Prometheus
       # scrapes: max by cluster, so replicas of the IDP count once.
       trend:
-        query: 'sum(max by (cluster) (kubernetic_idp_cluster_phase{phase="Ready"}))'
+        query: 'sum(max by (cluster) (kubernetic_portal_cluster_phase{phase="Ready"}))'
     - id: nodes-ready
       type: stat
       title: Nodes ready

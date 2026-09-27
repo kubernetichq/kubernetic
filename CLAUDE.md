@@ -60,7 +60,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   Rendering AccessPolicies into RBAC is not built yet.
 - The IDP's own metrics (`adapters/metrics`) are what its controllers last
   found, never what a user's request returned: so far
-  `kubernetic_idp_cluster_phase{cluster,phase}`, reported by the status
+  `kubernetic_portal_cluster_phase{cluster,phase}`, reported by the status
   controller each pass (`app.ClusterPhases`). They're served at `/metrics`
   on `metrics.address`, a listener apart from `server.address`: it needs no
   session, the route to users never exposes it, and in kubeconfig mode it
