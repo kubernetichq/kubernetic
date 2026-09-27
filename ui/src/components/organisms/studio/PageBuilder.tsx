@@ -193,19 +193,23 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
 
   const toolbar = (
     <>
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2 overflow-hidden">
         <DynamicIcon name={draft.icon} />
         <span className="truncate text-sm font-semibold">{draft.title}</span>
-        <span className="hidden font-mono text-xs text-muted-foreground sm:inline">pages/{page.metadata.name}</span>
-        <BuiltInBadge obj={base} />
+        <span className="hidden shrink-0 font-mono text-xs text-muted-foreground @6xl:inline">pages/{page.metadata.name}</span>
+        {/* The notice under the toolbar says it too, where there's no room for both. */}
+        <span className="hidden shrink-0 @6xl:inline-flex">
+          <BuiltInBadge obj={base} />
+        </span>
         {dirty && <span className="rounded-full bg-status-warning/20 px-2 text-[11px] font-medium">Unsaved</span>}
       </div>
-      <ToggleGroup type="single" variant="outline" size="sm" value={mode} onValueChange={(m) => m && switchMode(m as Mode)} className="md:mx-auto">
+      <ToggleGroup type="single" variant="outline" size="sm" value={mode} onValueChange={(m) => m && switchMode(m as Mode)} className="shrink-0 md:mx-auto">
         <ToggleGroupItem value="design" className="gap-1.5 px-3 text-xs"><PencilRuler className="size-3.5" /> Design</ToggleGroupItem>
         <ToggleGroupItem value="preview" className="gap-1.5 px-3 text-xs"><Eye className="size-3.5" /> Preview</ToggleGroupItem>
         <ToggleGroupItem value="yaml" className="gap-1.5 px-3 text-xs"><Code2 className="size-3.5" /> YAML</ToggleGroupItem>
       </ToggleGroup>
-      <div className="flex flex-wrap items-center gap-1.5">
+      {/* Where the toolbar is one row, the actions keep it: the title truncates first. */}
+      <div className="flex flex-wrap items-center gap-1.5 md:shrink-0 md:flex-nowrap">
         <Button size="sm" variant="ghost" asChild>
           <Link to={paths.page(page.metadata.name)}>Open page</Link>
         </Button>

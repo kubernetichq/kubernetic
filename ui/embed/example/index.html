@@ -29,7 +29,8 @@
     </section>
     <script type="module">
       import { mount } from "../dist/index.js"
-      window.unmountDemo = mount(document.getElementById("demo"))
+      // demo.navigate("/p/argocd", { user: "sam" }), demo.unmount(), from the console.
+      window.demo = mount(document.getElementById("demo"))
     </script>
   </body>
 </html>

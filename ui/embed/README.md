@@ -26,26 +26,30 @@ npm install @harbur/kubernetic-portal-demo
 
 ```tsx
 import { useEffect, useRef } from "react"
+import type { Demo } from "@harbur/kubernetic-portal-demo"
 
 export function PortalDemo() {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    let unmount: (() => void) | undefined
+    let demo: Demo | undefined
     let cancelled = false
     // Imported on the client only: the module touches the DOM when mounted.
     import("@harbur/kubernetic-portal-demo").then(({ mount }) => {
-      if (!cancelled && box.current) unmount = mount(box.current, { path: "/" })
+      if (!cancelled && box.current) demo = mount(box.current, { path: "/" })
     })
     return () => {
       cancelled = true
-      unmount?.()
+      demo?.unmount()
     }
   }, [])
   return <div ref={box} style={{ height: 720 }} />
 }
 ```
 
-`mount(box, { path, user, theme })` returns what unmounts it.
+`mount(box, { path, user, theme, zoom })` returns the demo (`zoom: 0.8` draws
+it at 80%, to fit more of the app in the box):
+`demo.navigate(path, { user })` opens a screen in it, as a persona (the page's
+own tabs for features, say), and `demo.unmount()` removes it.
 
 - **The box is the app's screen.** Give it a height (720px if it has none).
   The sidebar, dialogs, sheets, menus and toasts are placed in it, as they

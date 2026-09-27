@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client"
 import "./index.css"
 import { setBackend } from "./api/client"
 import { fakeServer } from "./api/fake/server"
-import { App } from "./app/App"
+import { App, type AppControl } from "./app/App"
 import { BOX_CLASS, ROOT_CLASS, setFrame, setFrameActive } from "./lib/frame"
 
 /**
@@ -24,6 +24,21 @@ export interface DemoOptions {
   user?: string
   /** Dark (the default) or light. */
   theme?: "dark" | "light"
+  /** How big the app is drawn, as a browser's zoom: 1 (the default), or 0.8 to fit more of it in the box. */
+  zoom?: number
+}
+
+export interface NavigateOptions {
+  /** The persona to see it as (alex, sam, jordan or morgan): the current one unless given. */
+  user?: string
+}
+
+/** The mounted demo, for the page to drive it (its own tabs for features, say). */
+export interface Demo {
+  /** Opens a path in the demo (`/p/argocd`, `/create/web-service`), at its top. */
+  navigate(path: string, options?: NavigateOptions): void
+  /** Removes the demo, leaving the box as it was. */
+  unmount(): void
 }
 
 const STYLE_ID = "kubernetic-portal-demo-css"
@@ -34,10 +49,10 @@ let mounted = false
  * app's screen is the box. Everything the app would put on the page (dialogs,
  * menus, the sidebar) stays inside it, and its keyboard shortcuts work while
  * the focus is in it. It takes the scroll wheel only once clicked (the page
- * scrolls past it until then), as an embedded map does. Returns what unmounts
- * it. One demo per page.
+ * scrolls past it until then), as an embedded map does. Returns the `Demo`, to
+ * navigate it and unmount it. One demo per page.
  */
-export function mount(box: HTMLElement, { path = "/", user, theme = "dark" }: DemoOptions = {}): () => void {
+export function mount(box: HTMLElement, { path = "/", user, theme = "dark", zoom = 1 }: DemoOptions = {}): Demo {
   if (mounted) throw new Error("kubernetic-portal-demo: already mounted on this page")
   mounted = true
 
@@ -66,33 +81,59 @@ export function mount(box: HTMLElement, { path = "/", user, theme = "dark" }: De
   const root = document.createElement("div")
   root.className = `${ROOT_CLASS} ${theme === "dark" ? "dark " : ""}h-full overflow-auto bg-background text-foreground font-sans`
   const content = document.createElement("div")
+  // Zoomed, the app is drawn smaller and has more of its own pixels in the box.
+  if (zoom !== 1) root.style.zoom = String(zoom)
   root.appendChild(content)
   box.appendChild(root)
-  setFrame({ box, root })
+  setFrame({ box, root, zoom })
 
-  // The screen is the box: what the app sizes by the viewport follows it.
+  // The screen is the box: what the app sizes by the viewport follows it, in its own pixels.
   const fit = () => {
-    const h = `${box.clientHeight}px`
+    const h = `${box.clientHeight / zoom}px`
     for (const v of ["--screen-vh", "--screen-svh", "--screen-dvh"]) box.style.setProperty(v, h)
-    box.style.setProperty("--screen-vw", `${box.clientWidth}px`)
+    box.style.setProperty("--screen-vw", `${box.clientWidth / zoom}px`)
   }
   fit()
   const size = new ResizeObserver(fit)
   size.observe(box)
 
   const releaseWheel = holdWheelUntilClicked(box, root)
+  const releaseBody = keepBodyScrolling()
+  const releaseScroll = keepPageInPlace(box)
+
+  // What the page asks before the app is up waits for it: only the latest counts.
+  let control: AppControl | undefined
+  let queued: (() => void) | undefined
+  const whenReady = (run: () => void) => {
+    if (control) run()
+    else queued = run
+  }
+  const onControl = (c: AppControl) => {
+    control = c
+    queued?.()
+    queued = undefined
+  }
 
   setBackend(fakeServer)
   const app = createRoot(content)
   app.render(
     <StrictMode>
-      <App initialPath={path} initialUser={user} />
+      <App initialPath={path} initialUser={user} control={onControl} />
     </StrictMode>,
   )
 
-  return () => {
+  const navigate = (to: string, { user: as }: NavigateOptions = {}) =>
+    whenReady(() => {
+      if (as) control!.switchUser(as)
+      control!.navigate(to)
+      root.scrollTop = 0
+    })
+
+  const unmount = () => {
     app.unmount()
     releaseWheel()
+    releaseBody()
+    releaseScroll()
     size.disconnect()
     setFrame(undefined)
     root.remove()
@@ -103,6 +144,7 @@ export function mount(box: HTMLElement, { path = "/", user, theme = "dark" }: De
     else box.setAttribute("tabindex", before.tabIndex)
     mounted = false
   }
+  return { navigate, unmount }
 }
 
 /** Pixels per wheel `deltaMode`: pixels, lines, pages. */
@@ -172,5 +214,54 @@ function holdWheelUntilClicked(box: HTMLElement, root: HTMLElement): () => void 
     document.removeEventListener("click", onClick, true)
     hint.remove()
     delete box.dataset.active
+  }
+}
+
+/**
+ * Dialogs and menus lock the page's scroll while open (react-remove-scroll,
+ * under Radix): `data-scroll-locked` on the body, which a stylesheet it adds
+ * turns into no overflow and a new margin. On the page around the box, that
+ * moves the page. The attribute is taken off as it's set, so the stylesheet
+ * never applies; the lock counts from it, and counts from nothing as well.
+ */
+function keepBodyScrolling(): () => void {
+  const attribute = "data-scroll-locked"
+  const strip = () => document.body.hasAttribute(attribute) && document.body.removeAttribute(attribute)
+  const observer = new MutationObserver(strip)
+  observer.observe(document.body, { attributes: true, attributeFilter: [attribute] })
+  return () => observer.disconnect()
+}
+
+/**
+ * What the app scrolls into view (a menu's selected item, a control focus goes
+ * back to) scrolls everything around it, the page too: `scrollIntoView` and
+ * `focus` on an element in the box leave the page where it was. The panes in
+ * the box still scroll; the page's scrollers are put back before it's drawn.
+ */
+function keepPageInPlace(box: HTMLElement): () => void {
+  // The page's scrollers around the box: its ancestors, and the document.
+  const around = () => {
+    const els: Element[] = []
+    for (let el = box.parentElement; el; el = el.parentElement) if (el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth) els.push(el)
+    if (document.scrollingElement && !els.includes(document.scrollingElement)) els.push(document.scrollingElement)
+    return els
+  }
+  const inPlace = <A extends unknown[], R>(original: (this: Element, ...args: A) => R) =>
+    function (this: Element, ...args: A): R {
+      if (!box.contains(this)) return original.apply(this, args)
+      const kept = around().map((el) => [el, el.scrollTop, el.scrollLeft] as const)
+      try {
+        return original.apply(this, args)
+      } finally {
+        for (const [el, top, left] of kept) if (el.scrollTop !== top || el.scrollLeft !== left) el.scrollTo({ top, left, behavior: "instant" })
+      }
+    }
+  const { focus } = HTMLElement.prototype
+  const { scrollIntoView } = Element.prototype
+  HTMLElement.prototype.focus = inPlace(focus) as typeof focus
+  Element.prototype.scrollIntoView = inPlace(scrollIntoView) as typeof scrollIntoView
+  return () => {
+    HTMLElement.prototype.focus = focus
+    Element.prototype.scrollIntoView = scrollIntoView
   }
 }

@@ -13,7 +13,8 @@ import { paths } from "@/lib/routing"
 export function StudioLayout({ toolbar, left, right, notice, children }: { toolbar: ReactNode; left?: ReactNode; right?: ReactNode; notice?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex h-(--screen-svh) flex-col bg-background">
-      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2 md:h-12 md:flex-nowrap md:py-0">
+      {/* A container, so the toolbar fits by its own width (in the embedded demo, the box's, not the window's). */}
+      <header className="@container flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2 md:h-12 md:flex-nowrap md:py-0">
         <Button variant="ghost" size="icon-sm" asChild aria-label="Back to Studio">
           <Link to={paths.page("studio")}>
             <ChevronLeft />
