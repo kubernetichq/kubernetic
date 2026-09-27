@@ -63,6 +63,7 @@ export function renderManifests(form: ResourceForm, ctx: Record<string, unknown>
 export function ResourceFormRunner({
   form,
   layout = "full",
+  fill = false,
   preview = false,
   initialValues,
   edit,
@@ -71,6 +72,11 @@ export function ResourceFormRunner({
 }: {
   form: ResourceForm
   layout?: "full" | "compact"
+  /**
+   * Fills a parent of fixed height (a dialog's body, which then mustn't scroll):
+   * side by side, the fields and the YAML each scroll on their own.
+   */
+  fill?: boolean
   /** Renders the form without allowing submission (Studio previews). */
   preview?: boolean
   /** Prefills fields, e.g. from a deep link's query string. */
@@ -336,13 +342,14 @@ export function ResourceFormRunner({
   }
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <form className="flex flex-col gap-6" onSubmit={(e) => (e.preventDefault(), submit())} noValidate>
+    <div className={cn("grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", fill && "xl:h-full xl:grid-rows-[minmax(0,1fr)]")}>
+      {/* Filling, the fields scroll alone; the padding keeps focus rings clear of its edge. */}
+      <form className={cn("flex flex-col gap-6", fill && "xl:-m-1 xl:overflow-y-auto xl:p-1")} onSubmit={(e) => (e.preventDefault(), submit())} noValidate>
         {fields}
         {feedback}
         {submitBar}
       </form>
-      <aside className="flex min-w-0 flex-col gap-2">
+      <aside className={cn("flex min-w-0 flex-col gap-2", fill && "xl:min-h-0")}>
         <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
           <DynamicIcon name="file-code" className="size-3.5" />
           {edit ? (
@@ -355,7 +362,13 @@ export function ResourceFormRunner({
             </>
           )}
         </div>
-        <YamlEditor value={yamlText} onChange={onYamlChange} height="560px" />
+        {fill ? (
+          <div className="h-[560px] xl:h-auto xl:min-h-0 xl:flex-1">
+            <YamlEditor value={yamlText} onChange={onYamlChange} height="100%" className="h-full" />
+          </div>
+        ) : (
+          <YamlEditor value={yamlText} onChange={onYamlChange} height="560px" />
+        )}
         {yamlNotice}
       </aside>
     </div>

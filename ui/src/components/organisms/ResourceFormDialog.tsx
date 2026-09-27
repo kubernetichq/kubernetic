@@ -43,6 +43,8 @@ export function ResourceFormDialog({
           {edit ? `Edit ${edit.metadata.name}` : `New ${form.spec.title}`}
         </>
       }
+      // Side by side, the form's columns scroll on their own (`fill`), not the body.
+      bodyClassName="xl:overflow-hidden"
       description={edit ? <>{edit.kind} in <span className="font-mono">{edit.$cluster}</span>{edit.metadata.namespace && <> / <span className="font-mono">{edit.metadata.namespace}</span></>}, through the “{form.spec.title}” form.</> : form.spec.description}
     >
       {/* Mounted only while open: reopening starts from the object as it is now, not an old draft. */}
@@ -57,6 +59,7 @@ export function ResourceFormDialog({
       {open && !loading && !(edit && editValues.isError) && (
         <ResourceFormRunner
           form={form}
+          fill
           edit={edit}
           initialValues={edit ? editValues.data?.values : initialValues}
           live={editValues.data?.live}
