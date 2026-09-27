@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { DOCK_HEIGHT_VAR } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import { ExecTerminal, execTitle } from "./ExecTerminal"
+import { themeRoot } from "@/lib/frame"
 
 const DOT: Record<ExecStatus["status"], string> = {
   connecting: "bg-amber-400",
@@ -67,7 +68,7 @@ export function TerminalDock() {
   // Docked, the panel takes the bottom of the screen: what fills the viewport (a log) leaves it room.
   useLayoutEffect(() => {
     const el = ref.current
-    const root = document.documentElement
+    const root = themeRoot()
     if (!docked || !el) return
     const ro = new ResizeObserver(() => root.style.setProperty(DOCK_HEIGHT_VAR, `${el.offsetHeight}px`))
     ro.observe(el)

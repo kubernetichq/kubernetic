@@ -6,6 +6,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { paths } from "@/lib/routing"
 import { ResourceDetail } from "./ResourceDetail"
+import { onWindowKey, pageScrollers, screenRight, screenWidth } from "@/lib/frame"
 
 /** Where the shown object sits in the list it was opened from. */
 export interface SheetNavigation {
@@ -25,7 +26,7 @@ const KEYBOARD_STEP = 32
 /** Toggles full screen from anywhere while the panel is open. */
 const FULLSCREEN_KEY = "f"
 
-const maxWidth = () => Math.max(MIN_WIDTH, window.innerWidth - PAGE_GUTTER)
+const maxWidth = () => Math.max(MIN_WIDTH, screenWidth() - PAGE_GUTTER)
 const clampWidth = (w: number) => Math.min(Math.max(w, MIN_WIDTH), maxWidth())
 
 function storedWidth(): number {
@@ -96,14 +97,10 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
   // Filling the window means owning the scroll: the page behind must not move.
   useEffect(() => {
     if (!current || !fullScreen) return
-    const { documentElement: root, body } = document
-    const before = [root.style.overflow, body.style.overflow] as const
-    root.style.overflow = "hidden"
-    body.style.overflow = "hidden"
-    return () => {
-      root.style.overflow = before[0]
-      body.style.overflow = before[1]
-    }
+    const scrollers = pageScrollers()
+    const before = scrollers.map((el) => el.style.overflow)
+    for (const el of scrollers) el.style.overflow = "hidden"
+    return () => scrollers.forEach((el, i) => (el.style.overflow = before[i]))
   }, [current, fullScreen])
 
   // F works wherever the focus is — on the row the panel was opened from, or inside it.
@@ -115,8 +112,7 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
       e.preventDefault()
       setFullScreen((v) => !v)
     }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    return onWindowKey(onKey)
   }, [current])
 
   /** The panel's own keys, for when the focus has moved into it. */
@@ -138,7 +134,7 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
     e.currentTarget.setPointerCapture(e.pointerId)
   }, [])
   const onHandleMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (dragging.current) setWidth(clampWidth(window.innerWidth - e.clientX))
+    if (dragging.current) setWidth(clampWidth(screenRight() - e.clientX))
   }, [])
   const onHandleUp = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
@@ -168,7 +164,7 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
         showCloseButton={false}
         // The panel takes the focus itself while stepping, and its tabs are reached by key: neither wants a ring.
         className="w-full gap-0 outline-none [&_[role=tab]]:focus-visible:border-transparent [&_[role=tab]]:focus-visible:ring-0 [&_[role=tab]]:focus-visible:outline-none"
-        style={{ width: fullScreen ? "100vw" : width, maxWidth: "100vw" }}
+        style={{ width: fullScreen ? "var(--screen-vw)" : width, maxWidth: "var(--screen-vw)" }}
         // Clicks on the page (e.g. another row) must not close the panel, and opening it must not steal focus.
         onInteractOutside={(e) => e.preventDefault()}
         onOpenAutoFocus={(e) => e.preventDefault()}

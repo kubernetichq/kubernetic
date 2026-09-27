@@ -2,6 +2,7 @@
 // surfaces stay neutral so every preset works in light and dark mode.
 
 import { THEME_PRESETS, type ThemeColors, type ThemePreset, type ThemeSpec } from "@/api/idp"
+import { themeSelector } from "@/lib/frame"
 
 export type ColorMode = "light" | "dark"
 type Palette = Record<ColorMode, Required<ThemeColors>>
@@ -85,8 +86,8 @@ function vars({ primary, primaryForeground }: Required<ThemeColors>) {
   ].join(" ")
 }
 
-/** A stylesheet applying the theme; the doubled selectors outrank `index.css`. */
-export function themeCss(spec: ThemeSpec | undefined): string {
+/** A stylesheet applying the theme to `root` (the page's, or the embedded app's). */
+export function themeCss(spec: ThemeSpec | undefined, root = themeSelector()): string {
   const radius = spec?.radius ? ` --radius: ${spec.radius};` : ""
-  return `:root:root { ${vars(themeColors(spec, "light"))}${radius} }\n:root:root.dark { ${vars(themeColors(spec, "dark"))} }`
+  return `${root} { ${vars(themeColors(spec, "light"))}${radius} }\n${root}.dark { ${vars(themeColors(spec, "dark"))} }`
 }

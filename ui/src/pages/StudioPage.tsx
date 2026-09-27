@@ -11,7 +11,7 @@ export function StudioPage() {
   const { page: name } = useParams()
   const access = useAccess()
   const page = usePage(name)
-  if (page.isPending || !access) return <Skeleton className="m-6 h-[80vh]" />
+  if (page.isPending || !access) return <Skeleton className="m-6 h-[calc(var(--screen-vh)*0.8)]" />
   if (page.isError) return <ErrorState error={page.error} className="mt-20" />
   if (!access.studio) return <EmptyState className="mt-20" icon="palette" title="The Studio isn't enabled for you" description="Ask a platform admin for an AccessPolicy with ui.studio: true." />
   return <PageBuilder key={page.data.metadata.uid} page={page.data} />

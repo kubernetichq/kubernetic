@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { Outlet, useLocation, useNavigate, useNavigationType } from "react-router"
+import { embedded, onWindowKey } from "@/lib/frame"
 
 /** A session history entry this page load has seen. */
 export type NavEntry = { key: string; path: string; title?: string; icon?: string }
@@ -34,7 +35,8 @@ export function useNavTitle(title: string | undefined, icon: string | undefined)
   const { key } = useLocation()
   useEffect(() => {
     setTitle?.(key, title, icon)
-    if (title) document.title = `${title} · Kubernetic Portal`
+    // A box on another page leaves that page its title.
+    if (title && !embedded()) document.title = `${title} · Kubernetic Portal`
   }, [setTitle, key, title, icon])
 }
 
@@ -43,6 +45,7 @@ export function useNavTitle(title: string | undefined, icon: string | undefined)
  * Absent under a memory router, which is what Storybook uses.
  */
 function browserIndex(): number | undefined {
+  if (embedded()) return undefined
   const state = window.history.state as { idx?: unknown; key?: unknown } | null
   return state && typeof state.idx === "number" && typeof state.key === "string" ? state.idx : undefined
 }
@@ -139,8 +142,7 @@ export function NavHistoryRoot() {
       if (e.key === "[" && nav.canGoBack) nav.back()
       if (e.key === "]" && nav.canGoForward) nav.forward()
     }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    return onWindowKey(onKey)
   }, [])
 
   return (

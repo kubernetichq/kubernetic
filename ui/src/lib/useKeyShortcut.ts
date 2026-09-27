@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react"
+import { onWindowKey } from "@/lib/frame"
 
 /** A key typed into a field or an editor belongs to it. */
 const editing = (el: Element | null) => !!el?.closest("input,textarea,select,[contenteditable='true'],.cm-editor")
@@ -16,6 +17,7 @@ interface Binding {
 // (the details panel's Edit over the page's Studio), the latest wins. One
 // keydown listener serves them all.
 const bindings: Binding[] = []
+let unlisten: (() => void) | undefined
 
 /** A letter is typed without Shift (⇧ is its own binding), Caps Lock or not; a symbol (`#`) with whatever it takes. */
 const matches = (e: KeyboardEvent, key: string) => (/^[a-z]$/.test(key) ? e.key.toLowerCase() === key && !e.shiftKey : e.key === key)
@@ -38,11 +40,11 @@ function onKeyDown(e: KeyboardEvent) {
 export const isBound = (e: KeyboardEvent) => bindings.some((b) => matches(e, b.key))
 
 function bind(b: Binding) {
-  if (!bindings.length) window.addEventListener("keydown", onKeyDown)
+  if (!bindings.length) unlisten = onWindowKey(onKeyDown)
   bindings.push(b)
   return () => {
     bindings.splice(bindings.indexOf(b), 1)
-    if (!bindings.length) window.removeEventListener("keydown", onKeyDown)
+    if (!bindings.length) unlisten?.()
   }
 }
 

@@ -1,5 +1,6 @@
 # One workflow: test on every PR and push; build the image on main and v* tags;
-# on v* tags also publish the CLI binaries as a GitHub Release.
+# on v* tags also publish the CLI binaries as a GitHub Release and the demo
+# package (@harbur/kubernetic-portal-demo) to GitHub Packages.
 name: CI
 
 on:
@@ -42,6 +43,8 @@ jobs:
         run: pnpm -C ui build-storybook
       - name: Binary builds with the UI embedded
         run: make build && bin/kubernetic-portal version
+      - name: Demo package builds
+        run: make embed
 
   image:
     needs: test
@@ -106,3 +109,33 @@ jobs:
           prerelease=; [[ "$GITHUB_REF_NAME" == *-* ]] && prerelease=--prerelease
           gh release create "$GITHUB_REF_NAME" bin/dist/* \
             --verify-tag --generate-notes --title "$GITHUB_REF_NAME" $prerelease
+
+  demo-package:
+    needs: test
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: ui/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+          registry-url: https://npm.pkg.github.com
+          scope: "@harbur"
+      - run: make embed
+      - name: Publish to GitHub Packages
+        working-directory: ui/embed
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          npm version --no-git-tag-version "${GITHUB_REF_NAME#v}"
+          # A tag with a suffix (v1.2.0-rc.1) is a prerelease: `next`, never `latest`.
+          dist_tag=latest; [[ "$GITHUB_REF_NAME" == *-* ]] && dist_tag=next
+          npm publish --tag "$dist_tag"

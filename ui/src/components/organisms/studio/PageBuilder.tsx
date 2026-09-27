@@ -321,7 +321,7 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
               <AlertDescription className="font-mono text-xs">{yamlError}</AlertDescription>
             </Alert>
           )}
-          <YamlEditor value={yamlText} onChange={onYaml} height="calc(100vh - 12rem)" />
+          <YamlEditor value={yamlText} onChange={onYaml} height="calc(var(--screen-vh) - 12rem)" />
         </div>
       ) : (
         <div onClick={(e) => e.target === e.currentTarget && setSelected(undefined)} className="min-h-full p-3 md:p-6">

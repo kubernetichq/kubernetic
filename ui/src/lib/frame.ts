@@ -1,0 +1,70 @@
+/**
+ * Where the app runs: the whole page (the portal, the demo site, Storybook), or
+ * a box on someone else's page (`embed.tsx`, the demo on the landing page).
+ * Everything page-wide goes through here: the element that carries the theme,
+ * where overlays render, how big the screen is, which keys are the app's.
+ * On the whole page each answer is the document's, as it always was.
+ */
+
+/** The classes on the box and on the root inside it, which the embedded stylesheet is scoped to. */
+export const BOX_CLASS = "kp-demo"
+export const ROOT_CLASS = "kp-root"
+
+type Frame = {
+  /** The box: fixed elements (sidebar, sheets, dialogs) are positioned in it. */
+  box: HTMLElement
+  /** Inside the box: carries `dark` and the theme's variables, scrolls as the page would, holds overlays. */
+  root: HTMLElement
+}
+
+let frame: Frame | undefined
+
+export function setFrame(f: Frame | undefined) {
+  frame = f
+}
+
+/** Whether the app is a box on another page, so the document (title, URL) isn't its own. */
+export const embedded = () => frame !== undefined
+
+/** The element the `dark` class and theme variables go on. */
+export const themeRoot = (): HTMLElement => frame?.root ?? document.documentElement
+
+/**
+ * What a Theme's stylesheet selects, doubled to outrank `index.css`: in a box,
+ * under the scope `vite.embed.config.ts` gives its rules (`.kp-demo:not(#kp)`).
+ */
+export const themeSelector = () => (frame ? `.${BOX_CLASS}:not(#kp) .${ROOT_CLASS}.${ROOT_CLASS}` : ":root:root")
+
+/** The elements that scroll as the page: locked while something fills the screen. */
+export const pageScrollers = (): HTMLElement[] => (frame ? [frame.root] : [document.documentElement, document.body])
+
+/** Where portals render (dialogs, menus, tooltips): undefined is Radix's default, the body. */
+export const portalContainer = (): HTMLElement | undefined => frame?.root
+
+/** The screen's height and width: the window's, or the box's. */
+export const screenHeight = () => frame?.box.clientHeight ?? window.innerHeight
+export const screenWidth = () => frame?.box.clientWidth ?? window.innerWidth
+/** The screen's right edge, in the coordinates pointer events carry. */
+export const screenRight = () => frame?.box.getBoundingClientRect().right ?? window.innerWidth
+
+/** What holds the page's content, which grows with it: the body, or the app's element in the root. */
+export const pageContent = (): HTMLElement => (frame?.root.firstElementChild as HTMLElement | null) ?? document.body
+
+/** Where `el` starts on the page, as the page scrolled to its top. */
+export function pageTop(el: HTMLElement) {
+  if (!frame) return el.getBoundingClientRect().top + window.scrollY
+  return el.getBoundingClientRect().top - frame.root.getBoundingClientRect().top + frame.root.scrollTop
+}
+
+/**
+ * Listens to keys on the window, as the app's shortcuts do, but in a box only
+ * to those typed while the focus is in it: the page around it keeps its own.
+ */
+export function onWindowKey(handler: (e: KeyboardEvent) => void) {
+  const listener = (e: KeyboardEvent) => {
+    if (frame && !(e.target instanceof Node && frame.box.contains(e.target))) return
+    handler(e)
+  }
+  window.addEventListener("keydown", listener)
+  return () => window.removeEventListener("keydown", listener)
+}

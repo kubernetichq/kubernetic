@@ -20,13 +20,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { SidebarMenuButton } from "@/components/ui/sidebar"
+import { themeRoot } from "@/lib/frame"
 
 const initials = (name: string) => name.split(" ").map((p) => p[0]).join("").slice(0, 2)
 
 function useTheme() {
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"))
+  const [dark, setDark] = useState(() => themeRoot().classList.contains("dark"))
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark)
+    themeRoot().classList.toggle("dark", dark)
   }, [dark])
   return [dark, setDark] as const
 }

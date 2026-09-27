@@ -91,7 +91,20 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
 - The UI picks its backend at startup (`setBackend` in `ui/src/api/client.ts`):
   HTTP (`ui/src/api/http.ts`) by default, the fake in Storybook and in
   `--mode demo`. Keep the fake out of the standalone bundle: only `App.tsx`,
-  Storybook and the demo branch of `main.tsx` may import `api/fake`.
+  Storybook, the demo branch of `main.tsx` and `embed.tsx` may import `api/fake`.
+- The demo also ships as a package, `@harbur/kubernetic-portal-demo`
+  (`ui/src/embed.tsx`, built by `make embed` from `ui/vite.embed.config.ts`,
+  published to GitHub Packages on `v*` tags): `mount(box)` runs the app in a box
+  on another page (the landing page), no iframe, with its own React and a
+  stylesheet scoped to the box at build time. So the app never assumes it owns
+  the page: what's page-wide goes through `lib/frame.ts`. Keys through
+  `onWindowKey`, never `window.addEventListener("keydown")`; the `dark` class
+  and theme variables on `themeRoot()`, never `document.documentElement`;
+  Radix portals get `container={portalContainer()}`; sizes by the screen use
+  `--screen-vh`/`-svh`/`-dvh`/`-vw` (`h-(--screen-svh)`), `screenHeight()`
+  and `pageTop()`, never `vh`, `vw` or `window.innerHeight`; the document's
+  title and URL are left alone when `embedded()`. `ui/embed/example/` is a
+  hostile page to try it on.
 - `HUB_CLUSTER` comes from `GET /api/config` after modules load: read it at
   call time, never in module-level constants (hence the getters on
   `IDP_TYPES`), and never use the literal `mgmt-eu-west` outside the fake.

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Landing page</title>
+    <!-- A page with opinions about global styles, which the demo must not take or change. -->
+    <style>
+      * { box-sizing: content-box; }
+      html { font-size: 16px; }
+      body { margin: 0; font-family: Georgia, serif; color: #222; background: #f4efe6; line-height: 1.8; }
+      h1, h2, p { margin: 1.5rem 0; }
+      a { color: crimson; text-decoration: underline wavy; }
+      button { background: gold; border: 3px solid black; padding: 1rem; font-size: 20px; }
+      table td { padding: 2rem; border: 2px dashed red; }
+      .flex { display: block; }
+      .hidden { display: block !important; }
+      section { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+      #demo { height: 720px; border-radius: 12px; box-shadow: 0 20px 60px rgb(0 0 0 / 25%); }
+    </style>
+  </head>
+  <body>
+    <section>
+      <h1>Kubernetic Portal</h1>
+      <p>The page's own text, links (<a href="#">like this</a>) and <button>buttons</button> keep their styles. Press C or N out here: nothing happens.</p>
+      <div id="demo"></div>
+      <p>More of the page below the demo, which scrolls as usual.</p>
+      <div style="height: 800px"></div>
+    </section>
+    <script type="module">
+      import { mount } from "../dist/index.js"
+      window.unmountDemo = mount(document.getElementById("demo"))
+    </script>
+  </body>
+</html>

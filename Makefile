@@ -57,13 +57,17 @@ dist: ui seed ## Cross-compile the release binaries for PLATFORMS into bin/dist,
 	done
 	cd $(DIST) && shasum -a 256 kubernetic-portal-* > checksums.txt
 
+.PHONY: embed
+embed: ui-deps ## Build the demo package (@harbur/kubernetic-portal-demo) into ui/embed/dist
+	pnpm -C ui build:embed
+
 .PHONY: docker
 docker: ## Build the container image
 	docker build --build-arg VERSION=$(VERSION) -t $(IMAGE) .
 
 .PHONY: clean
 clean: ## Remove build outputs
-	rm -rf bin ui/dist ui/dist-demo
+	rm -rf bin ui/dist ui/dist-demo ui/embed/dist
 	find $(UI_DIST) $(SEED_DST) -mindepth 1 ! -name .gitkeep -delete
 
 ##@ Run

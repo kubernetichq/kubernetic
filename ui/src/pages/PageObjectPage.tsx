@@ -16,6 +16,7 @@ import { paths } from "@/lib/routing"
 import { useKeyShortcut } from "@/lib/useKeyShortcut"
 import { matchesWhere } from "@/lib/where"
 import { PageTableGate, tableLabel } from "./pageTable"
+import { onWindowKey } from "@/lib/frame"
 
 /**
  * An object drilled into from a Page's table (`/p/<page>/<widget>/<name>`):
@@ -137,8 +138,7 @@ function useArrowSteps(onPrev: () => void, onNext: () => void) {
       e.preventDefault()
       ;(e.key === "ArrowUp" ? latest.current.onPrev : latest.current.onNext)()
     }
-    window.addEventListener("keydown", handler)
-    return () => window.removeEventListener("keydown", handler)
+    return onWindowKey(handler)
   }, [])
 }
 

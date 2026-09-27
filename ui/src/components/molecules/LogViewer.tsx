@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { DOCK_HEIGHT_VAR } from "@/lib/layout"
 import { cn } from "@/lib/utils"
+import { pageContent, pageTop, screenHeight, themeRoot } from "@/lib/frame"
 
 /** A line of output, or one tagged with where it came from (a pod, when several are merged). */
 export type LogLine = string | { text: string; source: string }
@@ -42,13 +43,13 @@ function useViewportFill(el: HTMLElement | null, enabled: boolean): number | und
   useLayoutEffect(() => {
     if (!enabled || !el) return
     const measure = () => {
-      const top = el.getBoundingClientRect().top + window.scrollY
-      const dock = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(DOCK_HEIGHT_VAR)) || 0
-      setHeight(Math.max(MIN_FILL_HEIGHT, Math.floor(window.innerHeight - top - dock - FILL_GAP)))
+      const top = pageTop(el)
+      const dock = parseFloat(getComputedStyle(themeRoot()).getPropertyValue(DOCK_HEIGHT_VAR)) || 0
+      setHeight(Math.max(MIN_FILL_HEIGHT, Math.floor(screenHeight() - top - dock - FILL_GAP)))
     }
     measure()
     const ro = new ResizeObserver(measure)
-    ro.observe(document.body)
+    ro.observe(pageContent())
     window.addEventListener("resize", measure)
     return () => {
       ro.disconnect()
@@ -180,7 +181,7 @@ export function LogViewer({
       <Dialog open={fullscreen} onOpenChange={setFullscreen}>
         <DialogContent
           showCloseButton={false}
-          className="top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-3 rounded-none p-4 ring-0 sm:max-w-none"
+          className="top-0 left-0 flex h-(--screen-dvh) w-(--screen-vw) max-w-none translate-x-0 translate-y-0 flex-col gap-3 rounded-none p-4 ring-0 sm:max-w-none"
         >
           <DialogTitle className="text-sm">{title}</DialogTitle>
           <DialogDescription className="sr-only">The log in full screen. Press Escape to leave.</DialogDescription>

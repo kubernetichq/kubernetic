@@ -4,6 +4,7 @@ import * as React from "react"
 import { Kbd } from "@/components/atoms/Kbd"
 import { cn } from "@/lib/utils"
 import { Tooltip as TooltipPrimitive } from "radix-ui"
+import { portalContainer } from "@/lib/frame"
 
 /**
  * Tooltips are labels, not surfaces: they close as soon as the pointer leaves the
@@ -65,7 +66,7 @@ function TooltipContent({
 }: React.ComponentProps<typeof TooltipPrimitive.Content> & { shortcut?: string }) {
   const hoverable = React.useContext(HoverableContext)
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal container={portalContainer()}>
       <TooltipPrimitive.Content
         data-slot="tooltip-content"
         side={side ?? (hoverable ? "right" : undefined)}

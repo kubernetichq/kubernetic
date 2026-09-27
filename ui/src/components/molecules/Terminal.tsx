@@ -4,6 +4,7 @@ import "@xterm/xterm/css/xterm.css"
 import { useEffect, useRef } from "react"
 import type { ExecSession } from "@/api/types"
 import { cn } from "@/lib/utils"
+import { themeRoot } from "@/lib/frame"
 
 /** Zinc, like LogViewer. */
 const THEME = {
@@ -41,7 +42,7 @@ export function Terminal({
   useEffect(() => {
     const t = new XTerm({
       theme: THEME,
-      fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() || "monospace",
+      fontFamily: getComputedStyle(themeRoot()).getPropertyValue("--font-mono").trim() || "monospace",
       fontSize: 12,
       lineHeight: 1.25,
       cursorBlink: true,

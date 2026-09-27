@@ -11,6 +11,7 @@ import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, C
 import { typeKey } from "@/lib/k8s"
 import { navSections } from "@/lib/profile"
 import { paths } from "@/lib/routing"
+import { onWindowKey } from "@/lib/frame"
 
 /** ⌘K: jump to any page, form, cluster, or resource type across the fleet. */
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -32,8 +33,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         onOpenChange(!open)
       }
     }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    return onWindowKey(onKey)
   }, [open, onOpenChange])
 
   const go = (to: string) => {

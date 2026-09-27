@@ -53,11 +53,11 @@ export function StandaloneApp() {
       .catch((error) => setBoot({ status: "error", error }))
   }, [attempt])
 
-  if (boot.status === "loading") return <div className="flex h-svh items-center justify-center text-sm text-muted-foreground">Connecting…</div>
+  if (boot.status === "loading") return <div className="flex h-(--screen-svh) items-center justify-center text-sm text-muted-foreground">Connecting…</div>
   if (boot.status === "error")
     return (
       <SignInProvider onSignedIn={retry}>
-        <ErrorState className="h-svh justify-center" error={boot.error} />
+        <ErrorState className="h-(--screen-svh) justify-center" error={boot.error} />
       </SignInProvider>
     )
   return (

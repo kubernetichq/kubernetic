@@ -50,6 +50,11 @@
 
 :root {
     color-scheme: light;
+    /* The screen, which a box on another page stands in for (lib/frame.ts): use these, never vh and vw. */
+    --screen-vh: 100vh;
+    --screen-svh: 100svh;
+    --screen-dvh: 100dvh;
+    --screen-vw: 100vw;
     --scrollbar-thumb: oklch(0.145 0 0 / 15%);
     --scrollbar-thumb-hover: oklch(0.145 0 0 / 28%);
     --background: oklch(1 0 0);
