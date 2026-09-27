@@ -56,6 +56,15 @@ function scopeToBox(): PostcssPlugin {
   };
 }
 
+/**
+ * First in the stylesheet: every element in the box starts from the browser's
+ * defaults, whatever the page styles it with (its headings' colour, its links'
+ * underline), since an element's own rule beats what it inherits from ours.
+ * Ours all come after, at this specificity or more. Not SVG and media, whose
+ * size and fill are attributes that reverting would drop.
+ */
+const RESET = `${BOX} :where(:not(svg, svg *, img, video, canvas, iframe)){all:revert}`;
+
 /** Moves the built stylesheet into the module, where `mount` adds it to the page: one file to import. */
 function cssIntoModule(): Plugin {
   return {
@@ -63,7 +72,7 @@ function cssIntoModule(): Plugin {
     apply: "build",
     enforce: "post",
     generateBundle(_, bundle) {
-      let css = "";
+      let css = RESET;
       for (const [name, file] of Object.entries(bundle)) {
         if (file.type === "asset" && name.endsWith(".css")) {
           css += String(file.source);
