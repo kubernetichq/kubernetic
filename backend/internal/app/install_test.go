@@ -25,7 +25,7 @@ func TestInstall(t *testing.T) {
 			"Page": {
 				seedObj("Page", "home", "1", 1, v1, nil),   // Installed, never edited.
 				seedObj("Page", "edited", "1", 2, v1, nil), // Installed, then edited.
-				seedObj("Page", "mine", "", 1, v1, nil),    // Customized in the IDP: no install wrote it.
+				seedObj("Page", "mine", "", 1, v1, nil),    // Customized in the portal: no install wrote it.
 			},
 			"ValidatingAdmissionPolicy":        {obj("ValidatingAdmissionPolicy", "", "kubernetic-idp-built-ins")},
 			"ValidatingAdmissionPolicyBinding": {obj("ValidatingAdmissionPolicyBinding", "", "kubernetic-idp-built-ins")},
@@ -60,9 +60,9 @@ func TestInstall(t *testing.T) {
 		deleted []string
 	}{
 		{"default", false, []string{
-			"ValidatingAdmissionPolicyBinding/kubernetic-idp-built-ins: removed: built-ins are served by the IDP now",
-			"ValidatingAdmissionPolicy/kubernetic-idp-built-ins: removed: built-ins are served by the IDP now",
-			"Page/home: removed: the IDP serves it",
+			"ValidatingAdmissionPolicyBinding/kubernetic-idp-built-ins: removed: built-ins are served by the portal now",
+			"ValidatingAdmissionPolicy/kubernetic-idp-built-ins: removed: built-ins are served by the portal now",
+			"Page/home: removed: the portal serves it",
 			"Page/edited: edited since install, kept as a customization (--replace removes it)",
 			"Page/mine: customized, kept",
 			"AccessPolicy/platform-admins: edited since install, kept (--replace overwrites it)",
@@ -71,10 +71,10 @@ func TestInstall(t *testing.T) {
 			"AccessPolicy/developers: created",
 		}, []string{"ValidatingAdmissionPolicyBinding/kubernetic-idp-built-ins", "ValidatingAdmissionPolicy/kubernetic-idp-built-ins", "Page/home"}},
 		{"replace", true, []string{
-			"ValidatingAdmissionPolicyBinding/kubernetic-idp-built-ins: removed: built-ins are served by the IDP now",
-			"ValidatingAdmissionPolicy/kubernetic-idp-built-ins: removed: built-ins are served by the IDP now",
-			"Page/home: removed: the IDP serves it",
-			"Page/edited: removed, edits discarded: the IDP serves it",
+			"ValidatingAdmissionPolicyBinding/kubernetic-idp-built-ins: removed: built-ins are served by the portal now",
+			"ValidatingAdmissionPolicy/kubernetic-idp-built-ins: removed: built-ins are served by the portal now",
+			"Page/home: removed: the portal serves it",
+			"Page/edited: removed, edits discarded: the portal serves it",
 			"Page/mine: customized, kept",
 			"AccessPolicy/platform-admins: replaced, edits discarded",
 			"AccessPolicy/old: updated",

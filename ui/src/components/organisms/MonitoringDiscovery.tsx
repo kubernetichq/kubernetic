@@ -44,7 +44,7 @@ export function MonitoringDiscovery({
     return (
       <div className="flex flex-col items-start gap-3 rounded-md border border-dashed p-4">
         <p className="text-sm text-muted-foreground">
-          Find a Prometheus or Thanos Querier on <span className="font-mono">{cluster}</span>: the IDP lists its Services and asks each likely one for its version
+          Find a Prometheus or Thanos Querier on <span className="font-mono">{cluster}</span>: the portal lists its Services and asks each likely one for its version
           through the API server, as you. Nothing is saved until you register your choice.
         </p>
         <div className="flex gap-2">

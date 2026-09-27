@@ -34,7 +34,7 @@ export function useNavTitle(title: string | undefined, icon: string | undefined)
   const { key } = useLocation()
   useEffect(() => {
     setTitle?.(key, title, icon)
-    if (title) document.title = `${title} · Kubernetic IDP`
+    if (title) document.title = `${title} · Kubernetic Portal`
   }, [setTitle, key, title, icon])
 }
 

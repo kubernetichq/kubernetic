@@ -58,7 +58,7 @@ export function ClusterSetupForm({ candidates, onRegistered }: { candidates: Clu
   const create = useCreateResources()
   const allowed = useCan("create", { cluster: HUB_CLUSTER, group: IDP_GROUP, resource: "clusters", namespaced: false })
 
-  if (!candidate) return <p className="text-sm text-muted-foreground">Every cluster the IDP can reach is registered.</p>
+  if (!candidate) return <p className="text-sm text-muted-foreground">Every cluster the portal can reach is registered.</p>
 
   const pick = (next: string) => {
     setName(next)

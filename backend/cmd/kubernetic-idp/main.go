@@ -38,8 +38,8 @@ var version = "dev"
 const usage = `Usage: kubernetic-idp [command] [flags]
 
 Commands:
-  serve     Serve the IDP: the API, its docs at /docs, and the UI (default)
-  install   Install the IDP's CRDs and starting AccessPolicies on the hub
+  serve     Serve the portal: the API, its docs at /docs, and the UI (default)
+  install   Install the portal's CRDs and starting AccessPolicies on the hub
   version   Print the version
 
 Configuration is read from application.yaml, or the file $CONFIG_FILE names.
@@ -247,11 +247,11 @@ func install(ctx context.Context, args []string) error {
 	yes := fs.Bool("yes", false, "don't ask for confirmation")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), "Usage: kubernetic-idp install [flags]\n\n"+
-			"Applies the IDP's CRDs on the hub, so it can hold your own Pages, views, forms,\n"+
+			"Applies the portal's CRDs on the hub, so it can hold your own Pages, views, forms,\n"+
 			"Profiles and Themes and your customizations of the built-in ones, and creates\n"+
 			"the starting AccessPolicies and the hub's own Cluster. Ones that exist are\n"+
 			"updated to this version's seed unless someone has edited them since; --replace\n"+
-			"overwrites those too. The built-ins themselves are served by the IDP and not\n"+
+			"overwrites those too. The built-ins themselves are served by the portal and not\n"+
 			"installed: copies an older install created are removed unless edited, and\n"+
 			"its admission policy goes. Safe to run again.\n\n")
 		fs.PrintDefaults()

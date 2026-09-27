@@ -1,7 +1,12 @@
 # kubernetic-idp
 
-Kubernetes-native IDP ("Retool for infrastructure"). `ui/` is the React app;
-`backend/` is the Go server (Huma, client-go, hexagonal) that embeds the built
+Kubernetic Portal: a Kubernetes-native Internal Developer Portal ("Retool for
+infrastructure"). Its user-facing name is always "Kubernetic Portal" (or "the
+portal"), never "IDP", which readers also take for identity provider or
+Internal Developer Platform; `idp` stays in code, paths, the binary and the
+`idp.kubernetic.io` API group.
+
+`ui/` is the React app; `backend/` is the Go server (Huma, client-go, hexagonal) that embeds the built
 UI and seed. `make build` builds `bin/kubernetic-idp`; `make` lists the rest
 (`run`, `dev`, `demo`, `install-hub`, `test`). Every Makefile target carries a
 `## description` under a `##@ Section`, which `make help` prints.

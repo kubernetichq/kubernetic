@@ -16,7 +16,7 @@ func (KubeObject) Schema(huma.Registry) *huma.Schema {
 	one := 1
 	return &huma.Schema{
 		Type:                 huma.TypeObject,
-		Description:          "A Kubernetes object. Objects the API returns carry `$cluster`, the cluster they live in, and the IDP's own built-ins on the hub `$builtIn`: `original` when the IDP serves the copy it ships with, `customized` when an object on the hub replaces it. Both are ignored on input.",
+		Description:          "A Kubernetes object. Objects the API returns carry `$cluster`, the cluster they live in, and the portal's own built-ins on the hub `$builtIn`: `original` when the portal serves the copy it ships with, `customized` when an object on the hub replaces it. Both are ignored on input.",
 		Required:             []string{"apiVersion", "kind", "metadata"},
 		AdditionalProperties: true,
 		Properties: map[string]*huma.Schema{
@@ -36,8 +36,8 @@ func (KubeObject) Schema(huma.Registry) *huma.Schema {
 }
 
 type ConfigModel struct {
-	Hub  string `json:"hub" doc:"Name of the hub cluster, which holds the IDP's own resources."`
-	Auth string `json:"auth" enum:"kubeconfig,oidc" doc:"How users are known: kubeconfig (whoever runs the IDP, on their machine) or oidc (signed in with the IdP, with a session to sign out of)."`
+	Hub  string `json:"hub" doc:"Name of the hub cluster, which holds the portal's own resources."`
+	Auth string `json:"auth" enum:"kubeconfig,oidc" doc:"How users are known: kubeconfig (whoever runs the portal, on their machine) or oidc (signed in with the IdP, with a session to sign out of)."`
 }
 
 type UserModel struct {

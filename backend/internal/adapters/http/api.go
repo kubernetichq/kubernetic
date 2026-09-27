@@ -38,10 +38,10 @@ func NewHandler(svc *app.Service, opts Options) http.Handler {
 	huma.NewError = newHumaError
 
 	mux := http.NewServeMux()
-	config := huma.DefaultConfig("Kubernetic IDP", opts.Version)
+	config := huma.DefaultConfig("Kubernetic Portal", opts.Version)
 	// No `$schema` link in responses: objects go back to clusters as they came.
 	config.CreateHooks = nil
-	config.Info.Description = "A multi-cluster proxy over the Kubernetes API. Every call acts as the caller, " +
+	config.Info.Description = "The API of Kubernetic Portal, an internal developer portal: a multi-cluster proxy over the Kubernetes API. Every call acts as the caller, " +
 		"on the cluster it names; a list may name a glob (`prod-*`) or `*` to fan out across the fleet. " +
 		"In paths, `core` stands for the core API group."
 	api := humago.New(mux, config)
@@ -107,11 +107,11 @@ type ObjectInput struct {
 
 func register(api huma.API, svc *app.Service, authMode string) {
 	const objects = "/api/clusters/{cluster}/resources/{group}/{version}/{resource}"
-	tagIDP, tagObjects, tagPods := []string{"IDP"}, []string{"Objects"}, []string{"Pods"}
+	tagIDP, tagObjects, tagPods := []string{"Portal"}, []string{"Objects"}, []string{"Pods"}
 
 	huma.Register(api, huma.Operation{
 		OperationID: "get-config", Method: http.MethodGet, Path: "/api/config", Tags: tagIDP,
-		Summary: "Get the IDP's configuration", Description: "What the UI needs to know before it starts.",
+		Summary: "Get the portal's configuration", Description: "What the UI needs to know before it starts.",
 	}, func(ctx context.Context, _ *struct{}) (*body[ConfigModel], error) {
 		return &body[ConfigModel]{Body: ConfigModel{Hub: svc.Hub(), Auth: authMode}}, nil
 	})
@@ -141,8 +141,8 @@ func register(api huma.API, svc *app.Service, authMode string) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-cluster-candidates", Method: http.MethodGet, Path: "/api/setup/clusters", Tags: tagIDP,
 		Summary: "List the clusters you could register",
-		Description: "The clusters the IDP reaches by name, before a `Cluster` registers them: the hub first, then, in kubeconfig mode, every other kubeconfig context. " +
-			"A cluster reached through a `Cluster`'s `spec.server` is never among them: the IDP dials a server only once a `Cluster` on the hub names it.",
+		Description: "The clusters the portal reaches by name, before a `Cluster` registers them: the hub first, then, in kubeconfig mode, every other kubeconfig context. " +
+			"A cluster reached through a `Cluster`'s `spec.server` is never among them: the portal dials a server only once a `Cluster` on the hub names it.",
 	}, func(ctx context.Context, _ *struct{}) (*body[[]ClusterCandidateModel], error) {
 		cs, err := svc.ClusterCandidates(ctx)
 		if err != nil {

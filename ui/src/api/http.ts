@@ -29,7 +29,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch (err) {
-    throw new ApiError(503, "ServiceUnavailable", `the IDP backend is unreachable: ${(err as Error).message}`)
+    throw new ApiError(503, "ServiceUnavailable", `the portal's backend is unreachable: ${(err as Error).message}`)
   }
   if (res.status === 204) return undefined as T
   const text = await res.text()

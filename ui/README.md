@@ -1,9 +1,11 @@
-# Kubernetic IDP — UI
+# Kubernetic Portal — UI
 
-A Kubernetes-native internal developer platform, in the spirit of Retool but for
-infrastructure. **Everything is a Kubernetes resource**: the fleet, the workloads,
-third-party CRs like Argo CD Applications — and the IDP's own screens, lists,
-actions, forms and permissions.
+Kubernetic Portal is a Kubernetes-native internal developer portal, in the spirit
+of Retool but for infrastructure. (In the code it is `idp`, for Internal
+Developer Portal, not Platform or identity provider.) **Everything is a
+Kubernetes resource**: the fleet, the workloads, third-party CRs like Argo CD
+Applications — and the portal's own screens, lists, actions, forms and
+permissions.
 
 This package is the frontend. The Go backend in [`../backend`](../backend)
 embeds its build; Storybook and the demo mode run it on an in-memory fake.

@@ -48,7 +48,7 @@ func registerAuth(api huma.API, sessions *app.Sessions, secure bool) {
 	huma.Register(api, huma.Operation{
 		OperationID: "sign-in", Method: http.MethodGet, Path: loginPath + "/login", Tags: tags,
 		Summary:     "Sign in",
-		Description: "Sends the browser to the IdP to sign in, and back to `redirect` (a path on the IDP) once signed in. oidc mode only.",
+		Description: "Sends the browser to the IdP to sign in, and back to `redirect` (a path on the portal) once signed in. oidc mode only.",
 	}, func(ctx context.Context, in *struct {
 		Redirect string `query:"redirect" doc:"Path to return to." example:"/clusters/hub"`
 	}) (*redirect, error) {

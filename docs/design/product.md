@@ -32,8 +32,8 @@ The IDP is a separate product, not a major version of Kubernetic.
   Headlamp. An IDP competes with Backstage, Port and Cortex. Shipped as
   "Kubernetic 3", it would be judged as a better Lens, and existing users
   would get an upgrade they didn't ask for.
-- **Reuse what exists:** the name (e.g. "Kubernetic Platform"), the domain and
-  the community.
+- **Reuse what exists:** the name ("Kubernetic Portal": an internal developer
+  portal, not a platform), the domain and the community.
 - Later, the desktop app could become a client for the hub: open a cluster and
   see that team's pages.
 

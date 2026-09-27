@@ -25,9 +25,9 @@ export function isCustomized(obj: MaybeBuiltIn): boolean {
   return obj?.$builtIn === "customized"
 }
 
-export const BUILT_IN_REASON = "Ships with Kubernetic IDP, so it can't be deleted. Changing it saves a customized copy on the hub, which you can reset to this one at any time."
+export const BUILT_IN_REASON = "Ships with Kubernetic Portal, so it can't be deleted. Changing it saves a customized copy on the hub, which you can reset to this one at any time."
 
-export const CUSTOMIZED_REASON = "Customizes one that ships with Kubernetic IDP. Resetting deletes this copy from the hub and brings back the built-in."
+export const CUSTOMIZED_REASON = "Customizes one that ships with Kubernetic Portal. Resetting deletes this copy from the hub and brings back the built-in."
 
 export function typeKey(t: { group: string; resource: string }): string {
   return t.group ? `${t.resource}.${t.group}` : t.resource

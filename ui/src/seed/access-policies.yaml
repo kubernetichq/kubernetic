@@ -6,7 +6,7 @@ kind: AccessPolicy
 metadata:
   name: platform-admins
 spec:
-  description: Full control of the fleet and of the IDP itself.
+  description: Full control of the fleet and of the portal itself.
   subjects:
     - kind: Group
       name: platform-admins

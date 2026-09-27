@@ -55,7 +55,7 @@ function connect(): WebSocket {
     // Every stream on it is over; their owners fall back and start again.
     const lost = [...streams.values()]
     streams.clear()
-    lost.forEach((s) => s.onError(new ApiError(503, "ServiceUnavailable", "the connection to the IDP backend closed")))
+    lost.forEach((s) => s.onError(new ApiError(503, "ServiceUnavailable", "the connection to the portal's backend closed")))
   }
   return socket
 }

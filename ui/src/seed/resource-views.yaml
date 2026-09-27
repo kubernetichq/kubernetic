@@ -1148,7 +1148,7 @@ spec:
     - { header: Environment, description: "What the cluster is for, which colors its badge everywhere.", path: spec.environment }
     - { header: Provider, path: spec.provider }
     - { header: Region, path: spec.region }
-    - { header: Phase, description: "Ready, Degraded or Unreachable, as the IDP's status controller last probed it.", path: status.phase, format: status }
+    - { header: Phase, description: "Ready, Degraded or Unreachable, as the portal's status controller last probed it.", path: status.phase, format: status }
     - { header: Version, description: "The Kubernetes version its API server reports.", path: status.kubernetesVersion, format: mono }
     - { header: Nodes, description: "How many nodes it has.", path: status.nodeCount, align: right }
     - { header: Heartbeat, description: "When the status controller last reached it.", path: status.lastHeartbeat, format: age }
@@ -2587,7 +2587,7 @@ spec:
     - { header: Endpoint, path: status.endpoint, format: mono }
     - { header: Nodes, template: "{{status.nodes ?? '—'}} of {{spec.nodes.count}} × {{spec.nodes.instanceType}} in {{spec.nodes.pool}}" }
     - { header: Composition, path: spec.crossplane.compositionRef.name, format: mono }
-    - header: In the IDP
+    - header: In the portal
       template: "{{metadata.name}}"
       format: link
       link: "/r/mgmt-eu-west/idp.kubernetic.io/v1alpha1/clusters/{{metadata.name}}"

@@ -22,7 +22,7 @@ function Brand({ subtitle, trailing }: { subtitle?: ReactNode; trailing?: ReactN
         </svg>
       </div>
       <div className="grid flex-1 text-left text-sm leading-tight">
-        <span className="truncate font-semibold">Kubernetic IDP</span>
+        <span className="truncate font-semibold">Kubernetic Portal</span>
         {subtitle && <div className="truncate text-xs text-muted-foreground">{subtitle}</div>}
       </div>
       {trailing}

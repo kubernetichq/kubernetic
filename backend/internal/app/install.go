@@ -101,7 +101,7 @@ func (i *Installer) Install(ctx context.Context, b Bundle, opts InstallOptions, 
 		err := hub.Delete(ctx, l.ref)
 		switch domain.StatusOf(err) {
 		case 0:
-			report(InstallStep{Kind: l.kind, Name: l.ref.Name, Action: "removed: built-ins are served by the IDP now"})
+			report(InstallStep{Kind: l.kind, Name: l.ref.Name, Action: "removed: built-ins are served by the portal now"})
 		case 404:
 		default:
 			return fmt.Errorf("remove %s %s: %w", l.kind, l.ref.Name, err)
@@ -171,9 +171,9 @@ func retireCopy(ctx context.Context, hub ClusterAPI, types map[string]domain.Typ
 		return "", err
 	}
 	if edited {
-		return "removed, edits discarded: the IDP serves it", nil
+		return "removed, edits discarded: the portal serves it", nil
 	}
-	return "removed: the IDP serves it", nil
+	return "removed: the portal serves it", nil
 }
 
 // installSeed creates obj, or updates it as described on Install. It returns

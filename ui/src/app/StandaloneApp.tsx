@@ -46,7 +46,7 @@ export function StandaloneApp() {
       })
       .then(async ({ user }) => {
         if (!(await installed())) {
-          throw new ApiError(404, "NotFound", `The IDP is not installed on the hub cluster ${HUB_CLUSTER}: run \`kubernetic-idp install\` (or \`make install-hub\`), then reload.`)
+          throw new ApiError(404, "NotFound", `The portal is not installed on the hub cluster ${HUB_CLUSTER}: run \`kubernetic-idp install\` (or \`make install-hub\`), then reload.`)
         }
         setBoot({ status: "ready", user })
       })

@@ -36,7 +36,7 @@ export function NewClusterPage() {
           <ClusterSetupForm key={open.map((c) => c.name).join()} candidates={open} onRegistered={(name) => navigate(paths.explore(name))} />
         ) : (
           <p className="text-sm text-muted-foreground">
-            Every cluster the IDP reaches by name is registered. To add one by its API server, create its Cluster from YAML on the{" "}
+            Every cluster the portal reaches by name is registered. To add one by its API server, create its Cluster from YAML on the{" "}
             <Link className="underline underline-offset-2" to={paths.list(IDP_TYPES.clusters)}>
               Clusters
             </Link>{" "}

@@ -309,7 +309,7 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
           </Alert>
         ) : builtIn ? (
           <Alert className="py-2">
-            <AlertDescription className="text-xs">This page ships with Kubernetic IDP. Saving makes a customized copy on the hub, which you can reset to the built-in from here at any time.</AlertDescription>
+            <AlertDescription className="text-xs">This page ships with Kubernetic Portal. Saving makes a customized copy on the hub, which you can reset to the built-in from here at any time.</AlertDescription>
           </Alert>
         ) : undefined
       }

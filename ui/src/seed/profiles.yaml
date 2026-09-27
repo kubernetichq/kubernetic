@@ -14,7 +14,7 @@ metadata:
   annotations: { idp.kubernetic.io/form: profile }
 spec:
   displayName: Platform
-  description: Running the fleet and the IDP itself.
+  description: Running the fleet and the portal itself.
   icon: server
   order: 10
   subjects:
@@ -42,7 +42,7 @@ spec:
         - page: certificates
         - page: external-secrets
         - page: kyverno
-    - title: IDP
+    - title: Portal
       items:
         - page: studio
         - page: access

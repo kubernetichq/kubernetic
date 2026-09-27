@@ -191,9 +191,9 @@ metadata:
   name: page
 spec:
   title: Page
-  description: A new, empty page in the IDP. Build it in the Studio, then add it to a profile to put it in the sidebar.
+  description: A new, empty page in the portal. Build it in the Studio, then add it to a profile to put it in the sidebar.
   icon: layout-dashboard
-  category: IDP
+  category: Portal
   target: { group: idp.kubernetic.io, resource: pages }
   cluster: mgmt-eu-west
   fields:
@@ -225,7 +225,7 @@ spec:
   title: Sidebar profile
   description: A sidebar for a role, with its own sections and pages, for the groups you pick.
   icon: user
-  category: IDP
+  category: Portal
   target: { group: idp.kubernetic.io, resource: profiles }
   cluster: mgmt-eu-west
   fields:

@@ -173,7 +173,7 @@ export function resetFakeBackend() {
 
 function store(cluster: string): Store {
   const s = getDb().stores.get(cluster)
-  if (!s) throw new ApiError(404, "NotFound", `cluster "${cluster}" is not registered with the IDP`)
+  if (!s) throw new ApiError(404, "NotFound", `cluster "${cluster}" is not registered with the portal`)
   if (getDb().unreachable.has(cluster)) {
     const c = FLEET.find((x) => x.name === cluster)
     throw new ApiError(503, "ServiceUnavailable", `cluster ${cluster} is unreachable: Get "${c?.spec.server ?? cluster}/api": dial tcp: i/o timeout`)
@@ -262,7 +262,7 @@ function customization(obj: K8sObject): K8sObject {
 }
 
 function refusedDelete(t: ResourceType, name: string): ApiError {
-  return new ApiError(405, "MethodNotAllowed", `${t.kind} "${name}" ships with Kubernetic IDP and can't be deleted. Editing it saves a customized copy on the hub; deleting that brings this one back.`)
+  return new ApiError(405, "MethodNotAllowed", `${t.kind} "${name}" ships with Kubernetic Portal and can't be deleted. Editing it saves a customized copy on the hub; deleting that brings this one back.`)
 }
 
 function authorize(a: EffectiveAccess, verb: Parameters<typeof can>[1], cluster: string, t: ResourceType, namespace?: string) {
@@ -2084,7 +2084,7 @@ export const fakeServer = {
       if (isOriginal(ref.cluster, t, ref.name)) throw refusedDelete(t, ref.name)
       cascadeDelete(ref.cluster, obj)
       if (t.namespaced && obj.kind !== "Event") {
-        put(ref.cluster, makeEvent(ctxFor(ref.cluster), obj, "Normal", "Deleted", `Deleted by ${currentUser.email} via Kubernetic IDP`, { ageMs: 0, source: "kubernetic-idp" }))
+        put(ref.cluster, makeEvent(ctxFor(ref.cluster), obj, "Normal", "Deleted", `Deleted by ${currentUser.email} via Kubernetic Portal`, { ageMs: 0, source: "kubernetic-idp" }))
       }
     }),
 
