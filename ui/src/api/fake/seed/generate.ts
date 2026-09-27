@@ -456,7 +456,7 @@ function clusterObjects(generated: Map<string, K8sObject[]>): K8sObject[] {
         uid: `cluster-${c.name}`,
         resourceVersion: String(r.int(1000, 99999)),
         creationTimestamp: ago(c.ageDays * DAY),
-        labels: { "idp.kubernetic.io/environment": c.spec.environment, "idp.kubernetic.io/provider": c.spec.provider, "topology.kubernetes.io/region": c.spec.region },
+        labels: { "portal.kubernetic.io/environment": c.spec.environment, "portal.kubernetic.io/provider": c.spec.provider, "topology.kubernetes.io/region": c.spec.region },
       },
       // Where monitoring is, set up as onboarding would: kube-prometheus' Prometheus.
       spec: objs.some((o) => o.kind === "Service" && o.metadata.namespace === "monitoring" && o.metadata.name === "prometheus-k8s")
@@ -563,9 +563,9 @@ function argoApplications(generated: Map<string, K8sObject[]>): K8sObject[] {
         uid: `argo-${name}`,
         resourceVersion: String(r.int(1000, 999999)),
         creationTimestamp: ago(r.int(20, 200) * DAY),
-        labels: { "app.kubernetes.io/part-of": project(ns), "idp.kubernetic.io/cluster": cluster, "idp.kubernetic.io/environment": seed.spec.environment },
+        labels: { "app.kubernetes.io/part-of": project(ns), "portal.kubernetic.io/cluster": cluster, "portal.kubernetic.io/environment": seed.spec.environment },
         // Team apps were created through the IDP's Argo CD form; the platform's own were bootstrapped by hand.
-        ...(project(ns) !== "platform" ? { annotations: { "idp.kubernetic.io/form": "argocd-application" } } : {}),
+        ...(project(ns) !== "platform" ? { annotations: { "portal.kubernetic.io/form": "argocd-application" } } : {}),
         finalizers: ["resources-finalizer.argocd.argoproj.io"],
       },
       spec: {

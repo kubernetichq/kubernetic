@@ -1,7 +1,7 @@
 # ResourceViews describe how a resource type is listed, what its detail page
 # summarises, and which actions it offers. Types without a view fall back to
 # name/namespace/age plus the CRD's additionalPrinterColumns.
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: pods
@@ -80,7 +80,7 @@ spec:
             - query: 'sum(rate(container_network_transmit_bytes_total{namespace="{{object.metadata.namespace}}",pod="{{object.metadata.name}}"}[{{range.rate}}]))'
               legend: "Sent"
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: deployments
@@ -183,7 +183,7 @@ spec:
             - query: 'sum(rate(container_network_transmit_bytes_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
               legend: "Sent"
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: statefulsets
@@ -223,7 +223,7 @@ spec:
               annotations:
                 kubectl.kubernetes.io/restartedAt: "{{now}}"
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: daemonsets
@@ -315,7 +315,7 @@ spec:
             - query: 'sum(rate(container_network_transmit_bytes_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
               legend: "Sent"
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: services
@@ -389,7 +389,7 @@ spec:
             - query: 'sum(rate(container_network_transmit_bytes_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
               legend: "Sent"
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: namespaces
@@ -400,7 +400,7 @@ spec:
     - { header: Status, path: $status, format: status }
     - { header: Labels, path: metadata.labels, format: labels }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: resourcequotas
@@ -419,7 +419,7 @@ spec:
     - { header: Hard, path: status.hard, format: labels }
     - { header: Used, path: status.used, format: labels }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: ingresses
@@ -443,7 +443,7 @@ spec:
     - { header: TLS secrets, path: "spec.tls[*].secretName" }
     - { header: Issuer, description: "The cert-manager ClusterIssuer issuing its certificates.", path: 'metadata.annotations["cert-manager.io/cluster-issuer"]' }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: endpointslices
@@ -464,7 +464,7 @@ spec:
     - { header: Ports, path: "ports[*].port" }
     - { header: Age, path: metadata.creationTimestamp, format: age }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: networkpolicies
@@ -487,7 +487,7 @@ spec:
     - { header: Ingress ports, path: "spec.ingress[*].ports[*].port" }
     - { header: Egress ports, path: "spec.egress[*].ports[*].port" }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: configmaps
@@ -507,7 +507,7 @@ spec:
     - { header: Immutable, description: "Its data can't change: a new value takes a new ConfigMap.", path: immutable }
     - { header: Owner, path: "metadata.ownerReferences[*].kind" }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: secrets
@@ -529,7 +529,7 @@ spec:
     - { header: Owner, path: "metadata.ownerReferences[*].kind" }
     - { header: Certificate, description: "The cert-manager Certificate issuing into it.", path: 'metadata.annotations["cert-manager.io/certificate-name"]' }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: persistentvolumeclaims
@@ -573,7 +573,7 @@ spec:
             - query: 'sum(kubelet_volume_stats_inodes_used{namespace="{{object.metadata.namespace}}",persistentvolumeclaim="{{object.metadata.name}}"}) / sum(kubelet_volume_stats_inodes{namespace="{{object.metadata.namespace}}",persistentvolumeclaim="{{object.metadata.name}}"})'
               legend: "inodes"
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: persistentvolumes
@@ -631,7 +631,7 @@ spec:
             - query: 'sum(kubelet_volume_stats_inodes_used{namespace="{{object.spec.claimRef.namespace}}",persistentvolumeclaim="{{object.spec.claimRef.name}}"}) / sum(kubelet_volume_stats_inodes{namespace="{{object.spec.claimRef.namespace}}",persistentvolumeclaim="{{object.spec.claimRef.name}}"})'
               legend: "inodes"
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: storageclasses
@@ -673,7 +673,7 @@ spec:
             resource: persistentvolumes
             where: [{ path: spec.storageClassName, op: eq, value: "{{object.metadata.name}}" }]
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: nodes
@@ -685,7 +685,7 @@ spec:
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Status, description: "Ready when the kubelet reports it healthy, else NotReady: pods on it may be evicted.", path: $status, format: status }
     - { header: Cordoned, description: "Cordoned nodes take no new pods; the ones already there keep running.", template: "{{spec.unschedulable ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
-    - { header: Pool, description: "The node pool (or group) it belongs to.", path: 'metadata.labels["idp.kubernetic.io/pool"]' }
+    - { header: Pool, description: "The node pool (or group) it belongs to.", path: 'metadata.labels["portal.kubernetic.io/pool"]' }
     - { header: Instance, description: "The cloud machine type.", path: 'metadata.labels["node.kubernetes.io/instance-type"]', format: mono }
     - { header: Zone, path: 'metadata.labels["topology.kubernetes.io/zone"]' }
     - { header: CPU, path: $usage.cpu }
@@ -772,7 +772,7 @@ spec:
         spec:
           unschedulable: null
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: events
@@ -789,7 +789,7 @@ spec:
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: argocd-applications
@@ -853,7 +853,7 @@ spec:
           annotations:
             argocd.argoproj.io/refresh: hard
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: certificates
@@ -909,7 +909,7 @@ spec:
             - { header: Message, path: "status.conditions[type=Ready].message" }
             - { header: Age, path: metadata.creationTimestamp, format: age }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: certificaterequests
@@ -961,7 +961,7 @@ spec:
             - { header: Reason, path: status.reason }
             - { header: Age, path: metadata.creationTimestamp, format: age }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: clusterissuers
@@ -1006,7 +1006,7 @@ spec:
             - { header: DNS name, template: "{{spec.dnsNames[0] ?? spec.commonName}}", format: mono }
             - { header: Expires, path: status.notAfter, format: age }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: issuers
@@ -1049,7 +1049,7 @@ spec:
             - { header: DNS name, template: "{{spec.dnsNames[0] ?? spec.commonName}}", format: mono }
             - { header: Expires, path: status.notAfter, format: age }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: acme-orders
@@ -1107,7 +1107,7 @@ spec:
             - { header: State, path: $status, format: status }
             - { header: Reason, path: status.reason }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: acme-challenges
@@ -1135,12 +1135,12 @@ spec:
     - { header: Token, path: spec.token, format: mono }
     - { header: Authorization, path: spec.authorizationURL, format: mono }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: clusters
 spec:
-  target: { group: idp.kubernetic.io, resource: clusters }
+  target: { group: portal.kubernetic.io, resource: clusters }
   icon: globe
   columns:
     - { header: Cluster, path: metadata.name, format: link, link: "/explore/{{metadata.name}}" }
@@ -1164,12 +1164,12 @@ spec:
     - { header: Nodes, path: status.nodeCount }
     - { header: Heartbeat, path: status.lastHeartbeat, format: age }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: pages
 spec:
-  target: { group: idp.kubernetic.io, resource: pages }
+  target: { group: portal.kubernetic.io, resource: pages }
   icon: layout-dashboard
   columns:
     - { header: Page, path: metadata.name, format: link, link: $detail }
@@ -1177,12 +1177,12 @@ spec:
     - { header: Widgets, description: "How many widgets the page holds.", path: spec.widgets.length, align: right }
     - { header: Age, path: metadata.creationTimestamp, format: age }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: profiles
 spec:
-  target: { group: idp.kubernetic.io, resource: profiles }
+  target: { group: portal.kubernetic.io, resource: profiles }
   icon: user
   columns:
     - { header: Profile, path: metadata.name, format: link, link: $detail }
@@ -1220,7 +1220,7 @@ spec:
             - { header: Kind, path: kind }
             - { header: Name, path: name, format: mono }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: cronjobs
@@ -1275,7 +1275,7 @@ spec:
       when: [{ path: spec.suspend, op: eq, value: "true" }]
       patch: { spec: { suspend: false } }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: jobs
@@ -1312,7 +1312,7 @@ spec:
           description: One pod per attempt. A failed run is retried until its backoff limit.
           query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: flux-kustomizations
@@ -1378,7 +1378,7 @@ spec:
       when: [{ path: spec.suspend, op: eq, value: "true" }]
       patch: { spec: { suspend: false } }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: flux-helmreleases
@@ -1426,7 +1426,7 @@ spec:
       when: [{ path: spec.suspend, op: eq, value: "true" }]
       patch: { spec: { suspend: false } }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: flux-gitrepositories
@@ -1460,7 +1460,7 @@ spec:
           annotations:
             reconcile.fluxcd.io/requestedAt: "{{now}}"
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: flux-ocirepositories
@@ -1491,7 +1491,7 @@ spec:
           annotations:
             reconcile.fluxcd.io/requestedAt: "{{now}}"
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: flux-helmrepositories
@@ -1521,7 +1521,7 @@ spec:
           annotations:
             reconcile.fluxcd.io/requestedAt: "{{now}}"
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: cnpg-clusters
@@ -1711,7 +1711,7 @@ spec:
                 comment: "{{inputs.comment ?? ''}}"
                 passwordSecret: { name: "{{metadata.name}}-{{inputs.name}}" }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: cnpg-backups
@@ -1740,7 +1740,7 @@ spec:
     - { header: Destination, path: status.destinationPath, format: mono }
     - { header: Scheduled by, path: 'metadata.labels["cnpg.io/scheduled-backup"]' }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: cnpg-scheduledbackups
@@ -1778,7 +1778,7 @@ spec:
       when: [{ path: spec.suspend, op: eq, value: "true" }]
       patch: { spec: { suspend: false } }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: cnpg-databases
@@ -1803,7 +1803,7 @@ spec:
     - { header: Ensure, path: spec.ensure }
     - { header: On delete, path: spec.databaseReclaimPolicy }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: cnpg-poolers
@@ -1826,7 +1826,7 @@ spec:
     - { header: Parameters, path: spec.pgbouncer.parameters, format: labels }
     - { header: Service, template: "{{metadata.name}}.{{metadata.namespace}}.svc:5432", format: mono }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: externalsecrets
@@ -1882,7 +1882,7 @@ spec:
           annotations:
             force-sync: "{{now}}"
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: clusterexternalsecrets
@@ -1924,7 +1924,7 @@ spec:
             - { header: Status, path: $status, format: status }
             - { header: Last sync, path: status.refreshTime, format: age }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: clustersecretstores
@@ -1970,7 +1970,7 @@ spec:
             - { header: Status, path: $status, format: status }
             - { header: Last sync, path: status.refreshTime, format: age }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: secretstores
@@ -2018,7 +2018,7 @@ spec:
             - { header: Refresh, path: spec.refreshInterval, format: mono }
             - { header: Last sync, path: status.refreshTime, format: age }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: pushsecrets
@@ -2061,7 +2061,7 @@ spec:
             - { header: Remote key, path: match.remoteRef.remoteKey, format: mono }
             - { header: Property, path: match.remoteRef.property, format: mono }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: clusterpolicies
@@ -2165,7 +2165,7 @@ spec:
             - { header: Message, path: validate.message }
             - { header: Images, path: "verifyImages[0].imageReferences" }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: kyverno-policies
@@ -2249,7 +2249,7 @@ spec:
             - { header: Images, path: "verifyImages[0].imageReferences" }
             - { header: Signed by, path: "verifyImages[0].attestors[0].entries[0].keyless.subject", format: mono }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: policyreports
@@ -2308,7 +2308,7 @@ spec:
             - { header: Message, path: message }
             - { header: Count, path: count, align: right }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: clusterpolicyreports
@@ -2344,7 +2344,7 @@ spec:
             - { header: Severity, path: severity, format: status, intents: { high: critical, medium: warning, low: neutral } }
             - { header: Message, path: message }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: policyexceptions
@@ -2389,7 +2389,7 @@ spec:
             - { header: Namespaces, path: resources.namespaces }
             - { header: Names, path: resources.names }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: crossplane-xrds
@@ -2451,7 +2451,7 @@ spec:
             - { header: Cloud, path: metadata.labels.provider }
             - { header: What it builds, path: 'metadata.annotations["platform.acme.io/description"]' }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: crossplane-compositions
@@ -2499,7 +2499,7 @@ spec:
             - { header: Function, path: functionRef.name, format: mono }
             - { header: Input, path: input.kind }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: crossplane-providers
@@ -2541,7 +2541,7 @@ spec:
             - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}" }
             - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: crossplane-functions
@@ -2560,7 +2560,7 @@ spec:
     - { header: Active revision, path: status.currentRevision, format: mono }
     - { header: Installed, path: "status.conditions[type=Installed].reason" }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: platform-kubernetesclusters
@@ -2590,7 +2590,7 @@ spec:
     - header: In the portal
       template: "{{metadata.name}}"
       format: link
-      link: "/r/mgmt-eu-west/idp.kubernetic.io/v1alpha1/clusters/{{metadata.name}}"
+      link: "/r/mgmt-eu-west/portal.kubernetic.io/v1alpha1/clusters/{{metadata.name}}"
   tabs:
     - id: resources
       label: Resources
@@ -2621,7 +2621,7 @@ spec:
       when: [{ path: 'metadata.annotations["crossplane.io/paused"]', op: eq, value: "true" }]
       patch: { metadata: { annotations: { crossplane.io/paused: null } } }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: platform-buckets
@@ -2678,7 +2678,7 @@ spec:
       when: [{ path: 'metadata.annotations["crossplane.io/paused"]', op: eq, value: "true" }]
       patch: { metadata: { annotations: { crossplane.io/paused: null } } }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: prometheuses
@@ -2810,7 +2810,7 @@ spec:
       when: [{ path: spec.paused, op: eq, value: "true" }]
       patch: { spec: { paused: null } }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: alertmanagers
@@ -2880,7 +2880,7 @@ spec:
       when: [{ path: spec.paused, op: eq, value: "true" }]
       patch: { spec: { paused: null } }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: servicemonitors
@@ -2920,7 +2920,7 @@ spec:
             - { header: Interval, template: "{{interval ?? 'default'}}" }
             - { header: Keeps target labels, template: "{{honorLabels ?? false}}" }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: podmonitors
@@ -2956,7 +2956,7 @@ spec:
             - { header: Path, template: "{{path ?? '/metrics'}}", format: mono }
             - { header: Interval, template: "{{interval ?? 'default'}}" }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: prometheusrules
@@ -2994,7 +2994,7 @@ spec:
             - { header: Summary, path: annotations.summary }
             - { header: Expression, path: expr, format: mono }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: alertmanagerconfigs
@@ -3043,7 +3043,7 @@ spec:
             - { header: Slack webhook from, path: "slackConfigs[0].apiURL.name", format: mono }
             - { header: PagerDuty key from, path: "pagerdutyConfigs[0].routingKey.name", format: mono }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: grafanas
@@ -3094,7 +3094,7 @@ spec:
             - { header: URL, path: spec.datasource.url, format: mono }
             - { header: Status, path: $status, format: status }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: grafanadashboards
@@ -3130,7 +3130,7 @@ spec:
         - { path: metadata.namespace, op: neq, value: monitoring }
       patch: { spec: { allowCrossNamespaceImport: true } }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: grafanadatasources
@@ -3154,7 +3154,7 @@ spec:
     - { header: Credentials from, path: "spec.valuesFrom[0].valueFrom.secretKeyRef.name", format: mono }
     - { header: Instances with, path: spec.instanceSelector.matchLabels, format: labels }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: grafanaalertrulegroups
@@ -3192,7 +3192,7 @@ spec:
             - { header: Query, template: "{{data[0].model.expr ?? data[0].model.rawSql}}", format: mono }
             - { header: Without data, path: noDataState }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: gateways
@@ -3258,7 +3258,7 @@ spec:
             resource: httproutes
             where: [{ path: "spec.parentRefs[0].name", op: eq, value: "{{object.metadata.name}}" }]
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: httproutes
@@ -3333,7 +3333,7 @@ spec:
             - { header: Name, path: metadata.name, format: link, link: $detail }
             - { header: Accepted, path: "status.ancestors[0].conditions[type=Accepted].status", format: status }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: tlsroutes
@@ -3356,7 +3356,7 @@ spec:
     - { header: Accepted, path: "status.parents[0].conditions[type=Accepted].message" }
     - { header: References, path: "status.parents[0].conditions[type=ResolvedRefs].message" }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: imagepolicies
@@ -3379,7 +3379,7 @@ spec:
     - { header: Latest tag, path: status.latestRef.tag, format: mono }
     - { header: Previous tag, path: status.observedPreviousRef.tag, format: mono }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: imagerepositories

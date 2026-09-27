@@ -403,8 +403,8 @@ export const CROSSPLANE_CRDS = [
 ]
 
 export const IDP_CRDS = [
-  crd("idp.kubernetic.io", "v1alpha1", "Cluster", "clusters", "Cluster", {
-    categories: ["idp"],
+  crd("portal.kubernetic.io", "v1alpha1", "Cluster", "clusters", "Cluster", {
+    categories: ["portal"],
     columns: [
       { name: "Environment", type: "string", jsonPath: ".spec.environment" },
       { name: "Provider", type: "string", jsonPath: ".spec.provider" },
@@ -412,38 +412,38 @@ export const IDP_CRDS = [
       age,
     ],
   }),
-  crd("idp.kubernetic.io", "v1alpha1", "Page", "pages", "Cluster", {
-    categories: ["idp"],
+  crd("portal.kubernetic.io", "v1alpha1", "Page", "pages", "Cluster", {
+    categories: ["portal"],
     columns: [
       { name: "Title", type: "string", jsonPath: ".spec.title" },
       age,
     ],
   }),
-  crd("idp.kubernetic.io", "v1alpha1", "ResourceView", "resourceviews", "Cluster", {
-    categories: ["idp"],
+  crd("portal.kubernetic.io", "v1alpha1", "ResourceView", "resourceviews", "Cluster", {
+    categories: ["portal"],
     columns: [
       { name: "Group", type: "string", jsonPath: ".spec.target.group" },
       { name: "Resource", type: "string", jsonPath: ".spec.target.resource" },
     ],
   }),
-  crd("idp.kubernetic.io", "v1alpha1", "ResourceForm", "resourceforms", "Cluster", {
-    categories: ["idp"],
+  crd("portal.kubernetic.io", "v1alpha1", "ResourceForm", "resourceforms", "Cluster", {
+    categories: ["portal"],
     columns: [{ name: "Title", type: "string", jsonPath: ".spec.title" }],
   }),
-  crd("idp.kubernetic.io", "v1alpha1", "AccessPolicy", "accesspolicies", "Cluster", {
-    categories: ["idp"],
+  crd("portal.kubernetic.io", "v1alpha1", "AccessPolicy", "accesspolicies", "Cluster", {
+    categories: ["portal"],
     shortNames: ["ap"],
   }),
-  crd("idp.kubernetic.io", "v1alpha1", "Theme", "themes", "Cluster", {
-    categories: ["idp"],
+  crd("portal.kubernetic.io", "v1alpha1", "Theme", "themes", "Cluster", {
+    categories: ["portal"],
     columns: [
       { name: "Display Name", type: "string", jsonPath: ".spec.displayName" },
       { name: "Preset", type: "string", jsonPath: ".spec.preset" },
       { name: "Default", type: "boolean", jsonPath: ".spec.default" },
     ],
   }),
-  crd("idp.kubernetic.io", "v1alpha1", "Profile", "profiles", "Cluster", {
-    categories: ["idp"],
+  crd("portal.kubernetic.io", "v1alpha1", "Profile", "profiles", "Cluster", {
+    categories: ["portal"],
     columns: [
       { name: "Display Name", type: "string", jsonPath: ".spec.displayName" },
       { name: "Order", type: "integer", jsonPath: ".spec.order" },

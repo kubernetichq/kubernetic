@@ -18,7 +18,7 @@ import { getPath } from "./path"
 type Values = Record<string, unknown>
 
 /** Names the ResourceForm that created an object. Stamped on every manifest a form renders. */
-export const FORM_ANNOTATION = "idp.kubernetic.io/form"
+export const FORM_ANNOTATION = "portal.kubernetic.io/form"
 
 export function formOf(obj: K8sObject | undefined): string | undefined {
   return obj?.metadata?.annotations?.[FORM_ANNOTATION]

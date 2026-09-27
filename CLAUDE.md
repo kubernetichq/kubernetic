@@ -3,8 +3,9 @@
 Kubernetic Portal: a Kubernetes-native Internal Developer Portal ("Retool for
 infrastructure"). Its user-facing name is always "Kubernetic Portal" (or "the
 portal"), never "IDP", which readers also take for identity provider or
-Internal Developer Platform; `idp` stays in code, paths, the binary and the
-`idp.kubernetic.io` API group.
+Internal Developer Platform. `idp` stays in code, paths and the binary; the API
+group (and label and annotation prefix) is `portal.kubernetic.io`, the kubectl
+category `portal`.
 
 `ui/` is the React app; `backend/` is the Go server (Huma, client-go, hexagonal) that embeds the built
 UI and seed. `make build` builds `bin/kubernetic-idp`; `make` lists the rest
@@ -79,7 +80,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   holds none, the UI sends everyone to `/welcome` (`app/onboarding.tsx`),
   where an admin creates the hub's `Cluster` as themselves. Existing seed
   resources are upgraded unless edited since install (their `generation` moved past the
-  `idp.kubernetic.io/installed-generation` annotation); `--replace` overwrites
+  `portal.kubernetic.io/installed-generation` annotation); `--replace` overwrites
   those too. It removes what older installs left for built-ins: the admission
   policy, and copies nobody edited. The seed lives in `ui/src/seed/` (real,
   not the fake's: the fake runs on it too) and is copied at build time
@@ -95,7 +96,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `IDP_TYPES`), and never use the literal `mgmt-eu-west` outside the fake.
 
 - **Everything is a Kubernetes resource.** The IDP's own screens, list views,
-  actions, forms and permissions are CRs in `idp.kubernetic.io/v1alpha1`
+  actions, forms and permissions are CRs in `portal.kubernetic.io/v1alpha1`
   (`Page`, `ResourceView`, `ResourceForm`, `AccessPolicy`, `Profile`, `Cluster`, `Theme`) on the hub
   cluster. Do not hard-code per-resource-type UI; extend the CRDs instead.
 - The sidebar is a `Profile` (sections of Pages) assigned by IdP group subjects,
@@ -188,7 +189,7 @@ only enforcer; the IDP never decides on its own whether a user may do something.
   Rancher model). Hub compromise must not mean every cluster is compromised.
 - User requests never fall back to a ServiceAccount. The only IDP-owned identity
   is a narrow ServiceAccount for the IDP's own controllers, limited to
-  `idp.kubernetic.io` resources on the hub.
+  `portal.kubernetic.io` resources on the hub.
 - `AccessPolicy` grants nothing at request time: a controller renders its
   `rules` into `Role`/`RoleBinding`s on each cluster. `ui.pages`/`ui.studio`
   only gate the IDP's own screens. The UI shows or hides actions based on

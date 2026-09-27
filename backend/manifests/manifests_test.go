@@ -23,7 +23,7 @@ func TestLoad(t *testing.T) {
 	kinds := map[string]int{}
 	for _, o := range slices.Concat(b.BuiltIns, b.Seed) {
 		kinds[o.Kind()]++
-		if o.Group() != "idp.kubernetic.io" {
+		if o.Group() != "portal.kubernetic.io" {
 			t.Errorf("seed %s %s is not an IDP resource", o.Kind(), o.Name())
 		}
 	}

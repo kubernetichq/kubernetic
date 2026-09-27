@@ -43,7 +43,7 @@ export const SelectFromQuery: Story = {
       name: "page",
       label: "Page",
       type: "select",
-      optionsFrom: { query: { cluster: "mgmt-eu-west", group: "idp.kubernetic.io", version: "v1alpha1", resource: "pages" }, value: "metadata.name", label: "spec.title" },
+      optionsFrom: { query: { cluster: "mgmt-eu-west", group: "portal.kubernetic.io", version: "v1alpha1", resource: "pages" }, value: "metadata.name", label: "spec.title" },
     },
     initial: "home",
   },

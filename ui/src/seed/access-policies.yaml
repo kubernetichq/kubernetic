@@ -1,7 +1,7 @@
 # AccessPolicies decide what each group can do in which clusters, and which
 # Pages they see. The backend enforces the rules on every request; the UI
 # evaluates the same rules to hide what a user cannot do.
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: AccessPolicy
 metadata:
   name: platform-admins
@@ -19,7 +19,7 @@ spec:
     pages: ["*"]
     studio: true
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: AccessPolicy
 metadata:
   name: developers
@@ -30,7 +30,7 @@ spec:
       name: developers
   rules:
     - clusters: [mgmt-eu-west]
-      apiGroups: [idp.kubernetic.io]
+      apiGroups: [portal.kubernetic.io]
       resources: [clusters, pages, resourceviews, resourceforms, themes, profiles]
       verbs: [get, list]
     - clusters: ["*"]
@@ -64,7 +64,7 @@ spec:
   ui:
     pages: [home, self-service, argocd, flux]
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: AccessPolicy
 metadata:
   name: team-payments
@@ -109,7 +109,7 @@ spec:
   ui:
     pages: [payments, workloads, events, monitoring, cnpg, kyverno, crossplane]
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: AccessPolicy
 metadata:
   name: sre-oncall
@@ -167,7 +167,7 @@ spec:
   ui:
     pages: [home, workloads, events, monitoring, nodes, storage, gateway, certificates, argocd, flux, cnpg, kyverno, crossplane, payments, access]
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: AccessPolicy
 metadata:
   name: qa
@@ -178,7 +178,7 @@ spec:
       name: qa
   rules:
     - clusters: [mgmt-eu-west]
-      apiGroups: [idp.kubernetic.io]
+      apiGroups: [portal.kubernetic.io]
       resources: [clusters, pages, resourceviews, resourceforms, themes, profiles]
       verbs: [get, list]
     - clusters: ["staging-*"]

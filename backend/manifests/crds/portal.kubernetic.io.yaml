@@ -1,4 +1,4 @@
-# The IDP's own resource types, in idp.kubernetic.io/v1alpha1, all cluster-scoped
+# The IDP's own resource types, in portal.kubernetic.io/v1alpha1, all cluster-scoped
 # on the hub. Keep in step with ui/src/api/idp.ts and IDP_CRDS in
 # ui/src/api/fake/seed/crds.ts. Schemas stay open while the types settle; the
 # backend and UI validate what they need.
@@ -6,18 +6,18 @@
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: clusters.idp.kubernetic.io
+  name: clusters.portal.kubernetic.io
   labels:
-    app.kubernetes.io/part-of: idp.kubernetic.io
+    app.kubernetes.io/part-of: portal.kubernetic.io
 spec:
-  group: idp.kubernetic.io
+  group: portal.kubernetic.io
   scope: Cluster
   names:
     kind: Cluster
     listKind: ClusterList
     plural: clusters
     singular: cluster
-    categories: [idp]
+    categories: [portal]
   versions:
     - name: v1alpha1
       served: true
@@ -38,18 +38,18 @@ spec:
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: pages.idp.kubernetic.io
+  name: pages.portal.kubernetic.io
   labels:
-    app.kubernetes.io/part-of: idp.kubernetic.io
+    app.kubernetes.io/part-of: portal.kubernetic.io
 spec:
-  group: idp.kubernetic.io
+  group: portal.kubernetic.io
   scope: Cluster
   names:
     kind: Page
     listKind: PageList
     plural: pages
     singular: page
-    categories: [idp]
+    categories: [portal]
   versions:
     - name: v1alpha1
       served: true
@@ -65,18 +65,18 @@ spec:
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: resourceviews.idp.kubernetic.io
+  name: resourceviews.portal.kubernetic.io
   labels:
-    app.kubernetes.io/part-of: idp.kubernetic.io
+    app.kubernetes.io/part-of: portal.kubernetic.io
 spec:
-  group: idp.kubernetic.io
+  group: portal.kubernetic.io
   scope: Cluster
   names:
     kind: ResourceView
     listKind: ResourceViewList
     plural: resourceviews
     singular: resourceview
-    categories: [idp]
+    categories: [portal]
   versions:
     - name: v1alpha1
       served: true
@@ -92,18 +92,18 @@ spec:
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: resourceforms.idp.kubernetic.io
+  name: resourceforms.portal.kubernetic.io
   labels:
-    app.kubernetes.io/part-of: idp.kubernetic.io
+    app.kubernetes.io/part-of: portal.kubernetic.io
 spec:
-  group: idp.kubernetic.io
+  group: portal.kubernetic.io
   scope: Cluster
   names:
     kind: ResourceForm
     listKind: ResourceFormList
     plural: resourceforms
     singular: resourceform
-    categories: [idp]
+    categories: [portal]
   versions:
     - name: v1alpha1
       served: true
@@ -118,18 +118,18 @@ spec:
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: accesspolicies.idp.kubernetic.io
+  name: accesspolicies.portal.kubernetic.io
   labels:
-    app.kubernetes.io/part-of: idp.kubernetic.io
+    app.kubernetes.io/part-of: portal.kubernetic.io
 spec:
-  group: idp.kubernetic.io
+  group: portal.kubernetic.io
   scope: Cluster
   names:
     kind: AccessPolicy
     listKind: AccessPolicyList
     plural: accesspolicies
     singular: accesspolicy
-    categories: [idp]
+    categories: [portal]
     shortNames: [ap]
   versions:
     - name: v1alpha1
@@ -143,18 +143,18 @@ spec:
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: themes.idp.kubernetic.io
+  name: themes.portal.kubernetic.io
   labels:
-    app.kubernetes.io/part-of: idp.kubernetic.io
+    app.kubernetes.io/part-of: portal.kubernetic.io
 spec:
-  group: idp.kubernetic.io
+  group: portal.kubernetic.io
   scope: Cluster
   names:
     kind: Theme
     listKind: ThemeList
     plural: themes
     singular: theme
-    categories: [idp]
+    categories: [portal]
   versions:
     - name: v1alpha1
       served: true
@@ -171,18 +171,18 @@ spec:
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
-  name: profiles.idp.kubernetic.io
+  name: profiles.portal.kubernetic.io
   labels:
-    app.kubernetes.io/part-of: idp.kubernetic.io
+    app.kubernetes.io/part-of: portal.kubernetic.io
 spec:
-  group: idp.kubernetic.io
+  group: portal.kubernetic.io
   scope: Cluster
   names:
     kind: Profile
     listKind: ProfileList
     plural: profiles
     singular: profile
-    categories: [idp]
+    categories: [portal]
   versions:
     - name: v1alpha1
       served: true

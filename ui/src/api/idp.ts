@@ -1,5 +1,5 @@
 // The IDP describes itself with Kubernetes custom resources in the
-// `idp.kubernetic.io` group, stored on the hub cluster:
+// `portal.kubernetic.io` group, stored on the hub cluster:
 //
 //   Cluster        a connected cluster (the fleet)
 //   Page           a screen: a grid of widgets bound to queries
@@ -14,7 +14,7 @@
 
 import type { K8sObject, ServiceRef, Typed } from "./types"
 
-export const IDP_GROUP = "idp.kubernetic.io"
+export const IDP_GROUP = "portal.kubernetic.io"
 export const IDP_VERSION = "v1alpha1"
 /**
  * The cluster holding the IDP's own resources. The backend names it (see
@@ -570,7 +570,7 @@ export interface ResourceFormSpec {
   cluster: string
   /**
    * Manifest templates, rendered against `values` and `user`. Each object
-   * created is annotated `idp.kubernetic.io/form: <this form>`; the first is
+   * created is annotated `portal.kubernetic.io/form: <this form>`; the first is
    * the primary object. Primary objects this form created (and only those)
    * offer "Edit" through it: fields are read back from them and the objects
    * created with them, fields that place the object (cluster, namespace, name)

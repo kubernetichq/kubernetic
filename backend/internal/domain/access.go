@@ -8,7 +8,7 @@ import (
 
 // IDP API group and version of the IDP's own custom resources.
 const (
-	IDPGroup   = "idp.kubernetic.io"
+	IDPGroup   = "portal.kubernetic.io"
 	IDPVersion = "v1alpha1"
 )
 

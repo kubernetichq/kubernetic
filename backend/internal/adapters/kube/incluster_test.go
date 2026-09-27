@@ -35,14 +35,14 @@ func fakeAPIServer(t *testing.T, seen *atomic.Value, clusterJSON string) *httpte
 		case "/api/v1":
 			_, _ = w.Write([]byte(`{"kind":"APIResourceList","groupVersion":"v1","resources":[{"name":"nodes","kind":"Node","namespaced":false,"verbs":["list"]},{"name":"pods","kind":"Pod","namespaced":true,"verbs":["list"]}]}`))
 		case "/apis":
-			_, _ = w.Write([]byte(`{"kind":"APIGroupList","groups":[{"name":"idp.kubernetic.io","versions":[{"groupVersion":"idp.kubernetic.io/v1alpha1","version":"v1alpha1"}],"preferredVersion":{"groupVersion":"idp.kubernetic.io/v1alpha1","version":"v1alpha1"}}]}`))
-		case "/apis/idp.kubernetic.io/v1alpha1":
-			_, _ = w.Write([]byte(`{"kind":"APIResourceList","groupVersion":"idp.kubernetic.io/v1alpha1","resources":[{"name":"clusters","kind":"Cluster","namespaced":false,"verbs":["get","list"]}]}`))
+			_, _ = w.Write([]byte(`{"kind":"APIGroupList","groups":[{"name":"portal.kubernetic.io","versions":[{"groupVersion":"portal.kubernetic.io/v1alpha1","version":"v1alpha1"}],"preferredVersion":{"groupVersion":"portal.kubernetic.io/v1alpha1","version":"v1alpha1"}}]}`))
+		case "/apis/portal.kubernetic.io/v1alpha1":
+			_, _ = w.Write([]byte(`{"kind":"APIResourceList","groupVersion":"portal.kubernetic.io/v1alpha1","resources":[{"name":"clusters","kind":"Cluster","namespaced":false,"verbs":["get","list"]}]}`))
 		case "/api/v1/nodes":
 			_, _ = w.Write([]byte(`{"kind":"NodeList","apiVersion":"v1","metadata":{},"items":[]}`))
 		case "/api/v1/pods":
 			_, _ = w.Write([]byte(`{"kind":"PodList","apiVersion":"v1","metadata":{},"items":[]}`))
-		case "/apis/idp.kubernetic.io/v1alpha1/clusters/prod-eu":
+		case "/apis/portal.kubernetic.io/v1alpha1/clusters/prod-eu":
 			_, _ = w.Write([]byte(clusterJSON))
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -56,7 +56,7 @@ func fakeAPIServer(t *testing.T, seen *atomic.Value, clusterJSON string) *httpte
 func TestOIDCClustersSendTheCallersToken(t *testing.T) {
 	var hubSeen, remoteSeen atomic.Value
 	remote := fakeAPIServer(t, &remoteSeen, "")
-	hub := fakeAPIServer(t, &hubSeen, `{"apiVersion":"idp.kubernetic.io/v1alpha1","kind":"Cluster","metadata":{"name":"prod-eu"},"spec":{"server":"`+remote.URL+`"}}`)
+	hub := fakeAPIServer(t, &hubSeen, `{"apiVersion":"portal.kubernetic.io/v1alpha1","kind":"Cluster","metadata":{"name":"prod-eu"},"spec":{"server":"`+remote.URL+`"}}`)
 	// The pod's own ServiceAccount token must never reach a cluster for a user.
 	o := NewOIDCClusters("hub", &rest.Config{Host: hub.URL, BearerToken: "service-account"}, Limits{QPS: 50, Burst: 100})
 
@@ -108,7 +108,7 @@ func TestOIDCClustersRevokedToken(t *testing.T) {
 func TestServiceAccountClustersProbeOthersAnonymously(t *testing.T) {
 	var hubSeen, remoteSeen atomic.Value
 	remote := fakeAPIServer(t, &remoteSeen, "")
-	hub := fakeAPIServer(t, &hubSeen, `{"apiVersion":"idp.kubernetic.io/v1alpha1","kind":"Cluster","metadata":{"name":"prod-eu"},"spec":{"server":"`+remote.URL+`"}}`)
+	hub := fakeAPIServer(t, &hubSeen, `{"apiVersion":"portal.kubernetic.io/v1alpha1","kind":"Cluster","metadata":{"name":"prod-eu"},"spec":{"server":"`+remote.URL+`"}}`)
 	s := NewServiceAccountClusters("hub", &rest.Config{Host: hub.URL, BearerToken: "service-account"}, Limits{QPS: 50, Burst: 100})
 	ctx := context.Background()
 
@@ -129,7 +129,7 @@ func TestServiceAccountClustersProbeOthersAnonymously(t *testing.T) {
 
 func TestEndpointsRefuseOtherAccessModes(t *testing.T) {
 	var seen atomic.Value
-	hub := fakeAPIServer(t, &seen, `{"apiVersion":"idp.kubernetic.io/v1alpha1","kind":"Cluster","metadata":{"name":"prod-eu"},"spec":{"server":"https://x","access":{"mode":"agent"}}}`)
+	hub := fakeAPIServer(t, &seen, `{"apiVersion":"portal.kubernetic.io/v1alpha1","kind":"Cluster","metadata":{"name":"prod-eu"},"spec":{"server":"https://x","access":{"mode":"agent"}}}`)
 	s := NewServiceAccountClusters("hub", &rest.Config{Host: hub.URL}, Limits{QPS: 50, Burst: 100})
 	if _, err := s.Client(context.Background(), "prod-eu"); domain.StatusOf(err) != 503 {
 		t.Fatalf("agent mode: %v", err)

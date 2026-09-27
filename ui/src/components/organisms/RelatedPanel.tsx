@@ -55,7 +55,7 @@ export function relatedOf(obj: ClusterObject): Related[] {
       ]
     }
     case "Cluster":
-      return parseApiVersion(obj.apiVersion).group === "idp.kubernetic.io"
+      return parseApiVersion(obj.apiVersion).group === "portal.kubernetic.io"
         ? [
             { title: "Nodes", query: q(obj.metadata.name, "", "v1", "nodes") },
             { title: "Namespaces", query: q(obj.metadata.name, "", "v1", "namespaces") },

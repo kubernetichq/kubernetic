@@ -1826,7 +1826,7 @@ export const fakeServer = {
       const a = access()
       const obj = all(HUB_CLUSTER, "Cluster").find((c) => isIdpCluster(c) && c.metadata.name === cluster)
       if (!obj || !can(a, "get", { cluster: HUB_CLUSTER, group: IDP_GROUP, resource: "clusters", namespaced: false })) {
-        throw new ApiError(404, "NotFound", `clusters.idp.kubernetic.io "${cluster}" not found`)
+        throw new ApiError(404, "NotFound", `clusters.portal.kubernetic.io "${cluster}" not found`)
       }
       const svc = obj.spec?.metrics?.service
       if (!svc) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's spec.metrics names no Service`)
@@ -1986,7 +1986,7 @@ export const fakeServer = {
       }
       const r = getDb().r
       obj.metadata = { ...obj.metadata, uid: uid(r), resourceVersion: String(r.int(10_000, 9_999_999)), generation: 1, creationTimestamp: new Date().toISOString() }
-      obj.metadata.annotations = { ...obj.metadata.annotations, "idp.kubernetic.io/created-by": currentUser.email }
+      obj.metadata.annotations = { ...obj.metadata.annotations, "portal.kubernetic.io/created-by": currentUser.email }
       put(cluster, obj)
       onCreate(cluster, obj)
       notifyMonitoring(cluster, obj)

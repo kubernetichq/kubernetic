@@ -151,7 +151,7 @@ func (f hubOnly) Client(context.Context, string) (ClusterAPI, error) {
 }
 
 func idpObj(kind, name string, spec map[string]any) domain.Object {
-	return domain.Object{"apiVersion": "idp.kubernetic.io/v1alpha1", "kind": kind, "metadata": map[string]any{"name": name}, "spec": spec}
+	return domain.Object{"apiVersion": "portal.kubernetic.io/v1alpha1", "kind": kind, "metadata": map[string]any{"name": name}, "spec": spec}
 }
 
 func builtInsService(t *testing.T, hub *hubFake) *Service {
@@ -311,7 +311,7 @@ func TestBuiltInsRBACStands(t *testing.T) {
 type forbiddenHub struct{ *hubFake }
 
 func (f *forbiddenHub) List(context.Context, domain.ListQuery) (domain.ObjectList, error) {
-	return domain.ObjectList{}, domain.Forbidden("pages.idp.kubernetic.io is forbidden")
+	return domain.ObjectList{}, domain.Forbidden("pages.portal.kubernetic.io is forbidden")
 }
 
 type forbiddenFleet struct{ hub *forbiddenHub }

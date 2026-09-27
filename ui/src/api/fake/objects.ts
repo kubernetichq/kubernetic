@@ -505,7 +505,7 @@ export function makeNode(
         "kubernetes.io/arch": "amd64",
         "node.kubernetes.io/instance-type": opts.instanceType,
         "topology.kubernetes.io/zone": opts.zone,
-        "idp.kubernetic.io/pool": opts.pool,
+        "portal.kubernetic.io/pool": opts.pool,
         ...(opts.role ? { [`node-role.kubernetes.io/${opts.role}`]: "" } : {}),
       },
     }),

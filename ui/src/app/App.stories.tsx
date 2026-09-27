@@ -27,7 +27,7 @@ export const ArgoApplicationsCRD: Story = { name: "Explore › Argo CD Applicati
 export const GrafanaFoldersNoView: Story = { name: "Explore › CRD without a view", args: { initialPath: "/r/*/grafana.integreatly.org/v1beta1/grafanafolders" } }
 export const DeploymentDetail: Story = { name: "Detail › Crash-looping deployment", args: { initialPath: "/r/staging-eu-west-1/apps/v1/deployments/payments/payments-worker" } }
 export const ArgoAppDetail: Story = { name: "Detail › Argo CD app (follows into cluster)", args: { initialPath: "/r/mgmt-eu-west/argoproj.io/v1alpha1/applications/argocd/payments-staging" } }
-export const PageCRDetail: Story = { name: "Detail › A Page is a CR too", args: { initialPath: "/r/mgmt-eu-west/idp.kubernetic.io/v1alpha1/pages/_/payments" } }
+export const PageCRDetail: Story = { name: "Detail › A Page is a CR too", args: { initialPath: "/r/mgmt-eu-west/portal.kubernetic.io/v1alpha1/pages/_/payments" } }
 export const CreateWebService: Story = { name: "Create › Web service", args: { initialPath: "/create/web-service" } }
 export const ExploreHub: Story = { name: "Explore › Hub cluster API", args: { initialPath: "/explore/mgmt-eu-west" } }
 export const ExploreUnreachable: Story = { name: "Explore › Unreachable cluster", args: { initialPath: "/explore/edge-ap-south-1" } }
@@ -44,7 +44,7 @@ export const ThemeDefaultLight: Story = { name: "Theme › Default, light mode",
 export const ThemeCustom: Story = { name: "Theme › Custom brand colors (acme)", args: { initialPath: "/create/web-service", theme: "acme" } }
 export const ThemeCustomLight: Story = { name: "Theme › Custom brand colors, light", args: { initialPath: "/create/web-service", theme: "acme" }, globals: { theme: "light" } }
 export const ThemeMonochrome: Story = { name: "Theme › Monochrome preset", args: { initialPath: "/create/web-service", theme: "monochrome" } }
-export const ThemeCR: Story = { name: "Detail › A Theme is a CR too", args: { initialPath: "/r/mgmt-eu-west/idp.kubernetic.io/v1alpha1/themes/_/acme" } }
+export const ThemeCR: Story = { name: "Detail › A Theme is a CR too", args: { initialPath: "/r/mgmt-eu-west/portal.kubernetic.io/v1alpha1/themes/_/acme" } }
 
 // On a phone: the sidebar is a sheet, headers wrap their actions, the Studio stacks its panes.
 const phone = { viewport: { value: "mobile2", isRotated: false } }

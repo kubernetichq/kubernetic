@@ -1,7 +1,7 @@
 # Pages are the IDP's screens. Each is a 12-column grid of widgets bound to
 # Kubernetes queries. Widgets publish state (a filter's `value`, a table's
 # `selectedRow`) that other widgets reference with {{ widgets.<id>.… }}.
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: home
@@ -16,7 +16,7 @@ spec:
       colSpan: 3
       icon: globe
       showTotal: true
-      query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: clusters }
+      query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: clusters }
       where: [{ path: status.phase, op: eq, value: Ready }]
       # The IDP's own metric (metrics.address), which the hub's Prometheus
       # scrapes: max by cluster, so replicas of the IDP count once.
@@ -54,7 +54,7 @@ spec:
       type: cards
       title: Clusters
       colSpan: 12
-      query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: clusters }
+      query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: clusters }
       card:
         title: spec.displayName
         subtitle: metadata.name
@@ -117,7 +117,7 @@ spec:
         - { header: Message, path: message }
         - { header: Count, path: count, align: right }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: self-service
@@ -135,7 +135,7 @@ spec:
     - id: catalog
       type: cards
       colSpan: 12
-      query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: resourceforms }
+      query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: resourceforms }
       card:
         title: spec.title
         subtitle: spec.description
@@ -143,7 +143,7 @@ spec:
         status: spec.category
         link: "/create/{{metadata.name}}"
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: workloads
@@ -275,7 +275,7 @@ spec:
       actions: [suspend, resume]
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: batch, version: v1, resource: cronjobs }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: events
@@ -321,7 +321,7 @@ spec:
         - { header: Message, path: message }
         - { header: Count, path: count, align: right }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: argocd
@@ -446,7 +446,7 @@ spec:
         - { header: Health, path: health.status, format: status }
         - { header: Sync, path: status, format: status }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: payments
@@ -555,7 +555,7 @@ spec:
         - { header: Path, path: spec.source.path, format: mono }
         - { header: Last sync, path: status.operationState.finishedAt, format: age }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: nodes
@@ -677,7 +677,7 @@ spec:
         resource: pods
         where: [{ path: spec.nodeName, op: eq, value: "{{widgets.nodes.selectedRow.metadata.name}}" }]
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: namespaces
@@ -736,7 +736,7 @@ spec:
         version: v1
         resource: resourcequotas
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: networking
@@ -822,7 +822,7 @@ spec:
       search: true
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.k8s.io, version: v1, resource: networkpolicies }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: configuration
@@ -884,7 +884,7 @@ spec:
       filterBy: [tokens, by-type]
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: secrets }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: storage
@@ -974,7 +974,7 @@ spec:
       search: true
       query: { cluster: "{{scope.cluster}}", group: storage.k8s.io, version: v1, resource: storageclasses }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: certificates
@@ -1145,7 +1145,7 @@ spec:
       rowClick: details
       query: { cluster: "{{scope.cluster}}", group: acme.cert-manager.io, version: v1, resource: challenges }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: external-secrets
@@ -1336,7 +1336,7 @@ spec:
         - { header: Status, path: $status, format: status }
         - { header: Secret, path: spec.selector.secret.name, format: mono }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: kyverno
@@ -1512,7 +1512,7 @@ spec:
       pageSize: 6
       query: { cluster: "{{scope.cluster}}", group: wgpolicyk8s.io, version: v1alpha2, resource: clusterpolicyreports }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: crossplane
@@ -1703,7 +1703,7 @@ spec:
         - { header: CPU, path: $usage.cpu, pods: "pkg.crossplane.io/provider={{metadata.name}}" }
         - { header: Memory, path: $usage.memory, pods: "pkg.crossplane.io/provider={{metadata.name}}" }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: studio
@@ -1716,7 +1716,7 @@ spec:
       type: markdown
       colSpan: 12
       content: |
-        Every screen, list, action, form and permission in this portal is a Kubernetes custom resource in `idp.kubernetic.io/v1alpha1` on **mgmt-eu-west**.
+        Every screen, list, action, form and permission in this portal is a Kubernetes custom resource in `portal.kubernetic.io/v1alpha1` on **mgmt-eu-west**.
         Open a Page to edit it visually, or open any resource to edit its YAML. Changes apply immediately to everyone.
         **Built-in** pages, views, forms, profiles and themes ship with Kubernetic Portal, which serves them itself. Changing one saves a **customized** copy on the hub in its place; resetting it deletes the copy and brings the built-in back, so nothing you change can lock you out.
     - id: pages
@@ -1724,7 +1724,7 @@ spec:
       title: Pages
       colSpan: 12
       search: true
-      query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: pages }
+      query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: pages }
       columns:
         - { header: Page, path: metadata.name, format: link, link: "/studio/{{metadata.name}}" }
         - { header: Title, path: spec.title }
@@ -1735,7 +1735,7 @@ spec:
       type: table
       title: Forms
       colSpan: 6
-      query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: resourceforms }
+      query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: resourceforms }
       columns:
         - { header: Form, path: metadata.name, format: link, link: $detail }
         - { header: Title, path: spec.title }
@@ -1745,14 +1745,14 @@ spec:
       type: table
       title: Resource views
       colSpan: 6
-      query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: resourceviews }
+      query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: resourceviews }
       columns:
         - { header: View, path: metadata.name, format: link, link: $detail }
         - { header: Resource, template: "{{spec.target.resource}}.{{spec.target.group ?? ''}}", format: mono }
         - { header: Columns, path: spec.columns.length, align: right }
         - { header: Actions, template: "{{spec.actions.length ?? 0}}", align: right }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: profiles
@@ -1774,7 +1774,7 @@ spec:
       rowClick: details
       create: true
       actions: [edit, delete]
-      query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: profiles }
+      query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: profiles }
       columns:
         - { header: Profile, path: spec.displayName, format: link, link: $detail }
         - { header: Name, path: metadata.name, format: mono }
@@ -1784,7 +1784,7 @@ spec:
         - { header: Default, template: "{{spec.default ?? false}}", format: status, intents: { "true": info, "false": neutral } }
         - { header: Explore, template: "{{spec.explore ?? true}}", format: status, intents: { "true": good, "false": neutral } }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: access
@@ -1798,7 +1798,7 @@ spec:
       title: Access policies
       colSpan: 12
       rowClick: details
-      query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: accesspolicies }
+      query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: accesspolicies }
       columns:
         - { header: Policy, path: metadata.name, format: link, link: $detail }
         - { header: Subject, template: "{{spec.subjects[0].kind}}: {{spec.subjects[0].name}}", format: mono }
@@ -1809,7 +1809,7 @@ spec:
       type: table
       title: Registered clusters
       colSpan: 12
-      query: { cluster: mgmt-eu-west, group: idp.kubernetic.io, version: v1alpha1, resource: clusters }
+      query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: clusters }
       columns:
         - { header: Cluster, path: metadata.name, format: link, link: $detail }
         - { header: Environment, path: spec.environment }
@@ -1817,7 +1817,7 @@ spec:
         - { header: API server, path: spec.server, format: mono }
         - { header: Phase, path: status.phase, format: status }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: flux
@@ -2068,7 +2068,7 @@ spec:
         - { header: Type, path: spec.type }
         - { header: Status, path: $status, format: status }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: cnpg
@@ -2271,7 +2271,7 @@ spec:
       colSpan: 12
       query:
         cluster: mgmt-eu-west
-        group: idp.kubernetic.io
+        group: portal.kubernetic.io
         version: v1alpha1
         resource: resourceforms
         where: [{ path: spec.category, op: eq, value: Databases }]
@@ -2281,7 +2281,7 @@ spec:
         icon: spec.icon
         link: "/create/{{metadata.name}}"
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: monitoring
@@ -2509,7 +2509,7 @@ spec:
         - { header: Rules, path: spec.rules.length, align: right }
         - { header: Status, path: $status, format: status }
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
 metadata:
   name: gateway

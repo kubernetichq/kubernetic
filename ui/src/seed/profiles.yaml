@@ -7,11 +7,11 @@
 # AccessPolicy of its role, so whoever that policy is for (including the admin
 # `install` adds to platform-admins) gets it. Each is stamped as
 # made by the `profile` ResourceForm, so "Edit" opens that form.
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Profile
 metadata:
   name: platform
-  annotations: { idp.kubernetic.io/form: profile }
+  annotations: { portal.kubernetic.io/form: profile }
 spec:
   displayName: Platform
   description: Running the fleet and the portal itself.
@@ -49,11 +49,11 @@ spec:
         - page: profiles
         - page: self-service
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Profile
 metadata:
   name: on-call
-  annotations: { idp.kubernetic.io/form: profile }
+  annotations: { portal.kubernetic.io/form: profile }
 spec:
   displayName: On-call
   description: Triage first; everything needed during an incident.
@@ -88,11 +88,11 @@ spec:
         - page: certificates
         - page: crossplane
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Profile
 metadata:
   name: payments
-  annotations: { idp.kubernetic.io/form: profile }
+  annotations: { portal.kubernetic.io/form: profile }
 spec:
   displayName: Payments
   description: The payments team's services, databases and cloud resources.
@@ -121,11 +121,11 @@ spec:
         - page: argocd
         - page: flux
 ---
-apiVersion: idp.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.io/v1alpha1
 kind: Profile
 metadata:
   name: developer
-  annotations: { idp.kubernetic.io/form: profile }
+  annotations: { portal.kubernetic.io/form: profile }
 spec:
   displayName: Developer
   description: The baseline every engineer gets.
