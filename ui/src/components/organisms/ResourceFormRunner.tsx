@@ -364,10 +364,10 @@ export function ResourceFormRunner({
         </div>
         {fill ? (
           <div className="h-[560px] xl:h-auto xl:min-h-0 xl:flex-1">
-            <YamlEditor value={yamlText} onChange={onYamlChange} height="100%" className="h-full" />
+            <YamlEditor value={yamlText} onChange={onYamlChange} height="100%" revealChanges className="h-full" />
           </div>
         ) : (
-          <YamlEditor value={yamlText} onChange={onYamlChange} height="560px" />
+          <YamlEditor value={yamlText} onChange={onYamlChange} height="560px" revealChanges />
         )}
         {yamlNotice}
       </aside>
