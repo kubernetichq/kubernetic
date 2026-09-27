@@ -9,8 +9,8 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/harbur/kubernetic-idp/backend/internal/app"
-	"github.com/harbur/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-portal/backend/internal/app"
+	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 )
 
 // execHandler runs a shell in a container over a WebSocket. The process's

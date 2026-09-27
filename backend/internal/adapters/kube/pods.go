@@ -17,7 +17,7 @@ import (
 	"k8s.io/client-go/tools/remotecommand"
 	utilexec "k8s.io/client-go/util/exec"
 
-	"github.com/harbur/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 )
 
 func (c *Cluster) Logs(ctx context.Context, ref domain.ObjectRef, container string, tail int) ([]string, error) {

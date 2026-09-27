@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/harbur/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 )
 
 // Registry holds the latest of each metric and serves them in Prometheus'

@@ -11,8 +11,8 @@ import (
 	gooidc "github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
-	"github.com/harbur/kubernetic-idp/backend/internal/app"
-	"github.com/harbur/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-portal/backend/internal/app"
+	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 )
 
 const googleIssuer = "https://accounts.google.com"

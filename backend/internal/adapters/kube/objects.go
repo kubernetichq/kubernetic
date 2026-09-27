@@ -22,7 +22,7 @@ import (
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/dynamic"
 
-	"github.com/harbur/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 )
 
 var crdGVR = schema.GroupVersionResource{Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions"}

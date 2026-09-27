@@ -41,7 +41,7 @@ jobs:
       - name: Storybook builds
         run: pnpm -C ui build-storybook
       - name: Binary builds with the UI embedded
-        run: make build && bin/kubernetic-idp version
+        run: make build && bin/kubernetic-portal version
 
   image:
     needs: test

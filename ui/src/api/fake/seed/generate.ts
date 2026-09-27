@@ -592,7 +592,7 @@ function argoApplications(generated: Map<string, K8sObject[]>): K8sObject[] {
     const short = shortName(c.name)
     for (const ns of c.namespaces) {
       if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "external-secrets", "kyverno", "crossplane-system"].includes(ns.name)) continue
-      if (ns.name === "kubernetic-system") add("kubernetic-idp", c.name, ns.name, "platform/kubernetic-idp")
+      if (ns.name === "kubernetic-system") add("kubernetic-portal", c.name, ns.name, "platform/kubernetic-portal")
       // Each team's composite resources, from its folder in the deploy repo.
       else if (ns.name.startsWith("infra-")) add(ns.name, c.name, ns.name, `infra/${ns.name.slice("infra-".length)}`)
       else add(`${ns.name}-${short}`, c.name, ns.name, `apps/${ns.name}/overlays/${short}`)

@@ -1,5 +1,5 @@
 // Package manifests embeds the IDP's CRDs and its seed: the built-ins it
-// serves itself, and the AccessPolicies `kubernetic-idp install` creates.
+// serves itself, and the AccessPolicies `kubernetic-portal install` creates.
 //
 // crds/ lives here. seed/ is copied from ui/src/seed at build
 // time (make seed), so the seed the UI's fake backend runs on and the one the
@@ -18,8 +18,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/harbur/kubernetic-idp/backend/internal/app"
-	"github.com/harbur/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-portal/backend/internal/app"
+	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 )
 
 //go:embed crds/*.yaml all:seed

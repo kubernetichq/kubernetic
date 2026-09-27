@@ -2084,7 +2084,7 @@ export const fakeServer = {
       if (isOriginal(ref.cluster, t, ref.name)) throw refusedDelete(t, ref.name)
       cascadeDelete(ref.cluster, obj)
       if (t.namespaced && obj.kind !== "Event") {
-        put(ref.cluster, makeEvent(ctxFor(ref.cluster), obj, "Normal", "Deleted", `Deleted by ${currentUser.email} via Kubernetic Portal`, { ageMs: 0, source: "kubernetic-idp" }))
+        put(ref.cluster, makeEvent(ctxFor(ref.cluster), obj, "Normal", "Deleted", `Deleted by ${currentUser.email} via Kubernetic Portal`, { ageMs: 0, source: "kubernetic-portal" }))
       }
     }),
 

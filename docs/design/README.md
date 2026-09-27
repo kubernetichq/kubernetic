@@ -1,6 +1,6 @@
 # Design docs
 
-Decisions about how Kubernetic Portal (`kubernetic-idp`, IDP for Internal
+Decisions about how Kubernetic Portal (`kubernetic-portal`, IDP for Internal
 Developer Portal) is built and sold. Each doc has a status:
 **Accepted** decisions are reflected in `CLAUDE.md` and should be followed;
 **Proposed** ones are the current recommendation, not yet committed to.

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/harbur/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 )
 
 // IdentityProvider signs users in (oidc mode): the authorization code flow

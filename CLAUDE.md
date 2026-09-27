@@ -1,14 +1,15 @@
-# kubernetic-idp
+# kubernetic-portal
 
 Kubernetic Portal: a Kubernetes-native Internal Developer Portal ("Retool for
 infrastructure"). Its user-facing name is always "Kubernetic Portal" (or "the
 portal"), never "IDP", which readers also take for identity provider or
-Internal Developer Platform. `idp` stays in code, paths and the binary; the API
-group (and label and annotation prefix) is `portal.kubernetic.io`, the kubectl
+Internal Developer Platform. The repo, Go module, binary, image and metrics
+are `kubernetic-portal` (`kubernetic_portal_*`); `idp` stays only in code
+identifiers and paths inside it. The API group (and label and annotation prefix) is `portal.kubernetic.io`, the kubectl
 category `portal`.
 
 `ui/` is the React app; `backend/` is the Go server (Huma, client-go, hexagonal) that embeds the built
-UI and seed. `make build` builds `bin/kubernetic-idp`; `make` lists the rest
+UI and seed. `make build` builds `bin/kubernetic-portal`; `make` lists the rest
 (`run`, `dev`, `demo`, `install-hub`, `test`). Every Makefile target carries a
 `## description` under a `##@ Section`, which `make help` prints.
 CI is `.github/workflows/ci.yml`: tests on every PR and push, an image on
@@ -74,7 +75,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   deleted. Built-ins fill 404s only, never 403s. With no AccessPolicies on the
   hub, `whoami` is `unconfigured`: nothing hidden, RBAC alone answers. See
   `docs/design/built-ins.md`.
-- `kubernetic-idp install` applies the CRDs (`backend/manifests/crds/`) and
+- `kubernetic-portal install` applies the CRDs (`backend/manifests/crds/`) and
   creates the seed AccessPolicies, making the installer a `platform-admins`
   subject. It doesn't register the hub: while the hub serves Clusters but
   holds none, the UI sends everyone to `/welcome` (`app/onboarding.tsx`),

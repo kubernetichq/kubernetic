@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/harbur/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 )
 
 // proxyCluster lists its Services, and answers the service proxy from

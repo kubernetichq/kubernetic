@@ -281,7 +281,7 @@ export const FLEET: ClusterSeed[] = [
       {
         name: "kubernetic-system",
         team: "platform",
-        workloads: [{ name: "kubernetic-idp", kind: "Deployment", image: "ghcr.io/kubernetic/idp:0.9.0", replicas: 2, port: 8080, host: "idp.acme.io", component: "server" }],
+        workloads: [{ name: "kubernetic-portal", kind: "Deployment", image: "ghcr.io/kubernetic/idp:0.9.0", replicas: 2, port: 8080, host: "idp.acme.io", component: "server" }],
       },
       certManager,
       externalSecrets,

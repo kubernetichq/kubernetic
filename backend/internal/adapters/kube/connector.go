@@ -18,12 +18,12 @@ import (
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 	"k8s.io/client-go/util/flowcontrol"
 
-	"github.com/harbur/kubernetic-idp/backend/internal/app"
-	"github.com/harbur/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-portal/backend/internal/app"
+	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 )
 
 // FieldManager is who the IDP's writes are recorded as in managedFields.
-const FieldManager = "kubernetic-idp"
+const FieldManager = "kubernetic-portal"
 
 // KubeconfigClusters reaches clusters with the credentials of a kubeconfig: the
 // hub through one context, every other cluster through the context named like

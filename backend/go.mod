@@ -1,4 +1,4 @@
-module github.com/harbur/kubernetic-idp/backend
+module github.com/harbur/kubernetic-portal/backend
 
 go 1.26.0
 

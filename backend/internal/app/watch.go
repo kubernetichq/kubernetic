@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/harbur/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 )
 
 // watchResumeDelay spaces out resuming a watch the API server keeps closing

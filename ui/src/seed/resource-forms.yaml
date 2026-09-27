@@ -44,7 +44,7 @@ spec:
         namespace: "{{values.namespace}}"
         labels:
           app: "{{values.name}}"
-          app.kubernetes.io/managed-by: kubernetic-idp
+          app.kubernetes.io/managed-by: kubernetic-portal
         annotations: "{{values.annotations}}"
       spec:
         replicas: "{{values.replicas}}"
@@ -91,7 +91,7 @@ spec:
       kind: Namespace
       metadata:
         name: "{{values.name}}"
-        labels: { app.kubernetes.io/managed-by: kubernetic-idp }
+        labels: { app.kubernetes.io/managed-by: kubernetic-portal }
         annotations: { portal.kubernetic.io/created-by: "{{user.email}}" }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
@@ -336,7 +336,7 @@ spec:
       metadata:
         name: "{{values.name}}"
         namespace: "{{values.namespace}}"
-        labels: { app.kubernetes.io/managed-by: kubernetic-idp }
+        labels: { app.kubernetes.io/managed-by: kubernetic-portal }
         annotations: { portal.kubernetic.io/requested-by: "{{user.email}}" }
       spec:
         instances: "{{values.instances}}"

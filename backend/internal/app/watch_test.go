@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/harbur/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 )
 
 // watchStep is one call to Watch: the events it streams, then how it ends.

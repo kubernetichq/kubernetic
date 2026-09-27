@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"strconv"
 
-	"github.com/harbur/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 )
 
 // Bundle is what the IDP ships: its CRDs, the built-ins it serves itself, and
@@ -138,8 +138,8 @@ var legacyAdmission = []struct {
 	kind string
 	ref  domain.ObjectRef
 }{
-	{"ValidatingAdmissionPolicyBinding", domain.ObjectRef{TypeRef: domain.TypeRef{Group: "admissionregistration.k8s.io", Version: "v1", Resource: "validatingadmissionpolicybindings"}, Name: "kubernetic-idp-built-ins"}},
-	{"ValidatingAdmissionPolicy", domain.ObjectRef{TypeRef: domain.TypeRef{Group: "admissionregistration.k8s.io", Version: "v1", Resource: "validatingadmissionpolicies"}, Name: "kubernetic-idp-built-ins"}},
+	{"ValidatingAdmissionPolicyBinding", domain.ObjectRef{TypeRef: domain.TypeRef{Group: "admissionregistration.k8s.io", Version: "v1", Resource: "validatingadmissionpolicybindings"}, Name: "kubernetic-portal-built-ins"}},
+	{"ValidatingAdmissionPolicy", domain.ObjectRef{TypeRef: domain.TypeRef{Group: "admissionregistration.k8s.io", Version: "v1", Resource: "validatingadmissionpolicies"}, Name: "kubernetic-portal-built-ins"}},
 }
 
 // retireCopy removes the hub's copy of a built-in when an older install

@@ -68,7 +68,7 @@ trials and emails.
 
   ```json
   {
-    "product": "kubernetic-idp",
+    "product": "kubernetic-portal",
     "licenseId": "lic_...",
     "customer": "acme",
     "tier": "team",

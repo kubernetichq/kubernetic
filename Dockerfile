@@ -20,11 +20,11 @@ RUN go mod download
 COPY backend/ ./
 COPY --from=ui /src/ui/dist/ web/dist/
 COPY ui/src/seed/*.yaml manifests/seed/
-RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/kubernetic-idp ./cmd/kubernetic-idp
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/kubernetic-portal ./cmd/kubernetic-portal
 
 FROM gcr.io/distroless/static-debian12:nonroot
-COPY --from=backend /out/kubernetic-idp /kubernetic-idp
-ENV CONFIG_FILE=/etc/kubernetic-idp/application.yaml
+COPY --from=backend /out/kubernetic-portal /kubernetic-portal
+ENV CONFIG_FILE=/etc/kubernetic-portal/application.yaml
 EXPOSE 8080
-ENTRYPOINT ["/kubernetic-idp"]
+ENTRYPOINT ["/kubernetic-portal"]
 CMD ["serve"]

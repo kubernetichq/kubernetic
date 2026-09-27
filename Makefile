@@ -6,7 +6,7 @@
 .DEFAULT_GOAL := help
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-BIN     := bin/kubernetic-idp
+BIN     := bin/kubernetic-portal
 CONFIG  ?= backend/application.yaml
 IMAGE   ?= ghcr.io/harbur/kubernetic-portal:$(VERSION)
 
@@ -26,7 +26,7 @@ help: ## Display this help
 ##@ Build
 
 .PHONY: build
-build: ui seed backend ## Build bin/kubernetic-idp: the UI and seed embedded in the Go binary
+build: ui seed backend ## Build bin/kubernetic-portal: the UI and seed embedded in the Go binary
 
 .PHONY: ui-deps
 ui-deps: ## Install the UI's dependencies
@@ -45,7 +45,7 @@ seed: ## Copy the seed the fake backend runs on: built-ins to serve, AccessPolic
 
 .PHONY: backend
 backend: ## Build the Go binary with whatever UI and seed are in place
-	cd backend && CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o ../$(BIN) ./cmd/kubernetic-idp
+	cd backend && CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o ../$(BIN) ./cmd/kubernetic-portal
 
 .PHONY: dist
 dist: ui seed ## Cross-compile the release binaries for PLATFORMS into bin/dist, with checksums
@@ -53,9 +53,9 @@ dist: ui seed ## Cross-compile the release binaries for PLATFORMS into bin/dist,
 	cd backend && for p in $(PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; ext=; if [ $$os = windows ]; then ext=.exe; fi; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" \
-			-o ../$(DIST)/kubernetic-idp-$$os-$$arch$$ext ./cmd/kubernetic-idp || exit 1; \
+			-o ../$(DIST)/kubernetic-portal-$$os-$$arch$$ext ./cmd/kubernetic-portal || exit 1; \
 	done
-	cd $(DIST) && shasum -a 256 kubernetic-idp-* > checksums.txt
+	cd $(DIST) && shasum -a 256 kubernetic-portal-* > checksums.txt
 
 .PHONY: docker
 docker: ## Build the container image
@@ -81,12 +81,12 @@ install-hub: seed backend ## Install the CRDs and starting AccessPolicies on the
 .PHONY: dev
 dev: seed ## Backend from source, plus the UI with hot reload on :5173
 	@trap 'kill 0' INT TERM EXIT; \
-	(cd backend && CONFIG_FILE=application.yaml go run ./cmd/kubernetic-idp serve) & \
+	(cd backend && CONFIG_FILE=application.yaml go run ./cmd/kubernetic-portal serve) & \
 	pnpm -C ui dev
 
 .PHONY: dev-backend
 dev-backend: seed ## Backend from source only (API on :8080)
-	cd backend && CONFIG_FILE=application.yaml go run ./cmd/kubernetic-idp serve
+	cd backend && CONFIG_FILE=application.yaml go run ./cmd/kubernetic-portal serve
 
 .PHONY: demo
 demo: ui-deps ## The UI alone, on the in-memory fake, on :5173

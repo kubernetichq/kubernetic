@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harbur/kubernetic-idp/backend/internal/domain"
+	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 )
 
 func TestInstall(t *testing.T) {
@@ -27,8 +27,8 @@ func TestInstall(t *testing.T) {
 				seedObj("Page", "edited", "1", 2, v1, nil), // Installed, then edited.
 				seedObj("Page", "mine", "", 1, v1, nil),    // Customized in the portal: no install wrote it.
 			},
-			"ValidatingAdmissionPolicy":        {obj("ValidatingAdmissionPolicy", "", "kubernetic-idp-built-ins")},
-			"ValidatingAdmissionPolicyBinding": {obj("ValidatingAdmissionPolicyBinding", "", "kubernetic-idp-built-ins")},
+			"ValidatingAdmissionPolicy":        {obj("ValidatingAdmissionPolicy", "", "kubernetic-portal-built-ins")},
+			"ValidatingAdmissionPolicyBinding": {obj("ValidatingAdmissionPolicyBinding", "", "kubernetic-portal-built-ins")},
 			"AccessPolicy": {
 				seedObj("AccessPolicy", AdminPolicy, "", 4, subjects("sam@example.com"), nil), // Edited after install.
 				seedObj("AccessPolicy", "old", "1", 1, v1, nil),                               // Installed by an older version, never edited.
@@ -60,8 +60,8 @@ func TestInstall(t *testing.T) {
 		deleted []string
 	}{
 		{"default", false, []string{
-			"ValidatingAdmissionPolicyBinding/kubernetic-idp-built-ins: removed: built-ins are served by the portal now",
-			"ValidatingAdmissionPolicy/kubernetic-idp-built-ins: removed: built-ins are served by the portal now",
+			"ValidatingAdmissionPolicyBinding/kubernetic-portal-built-ins: removed: built-ins are served by the portal now",
+			"ValidatingAdmissionPolicy/kubernetic-portal-built-ins: removed: built-ins are served by the portal now",
 			"Page/home: removed: the portal serves it",
 			"Page/edited: edited since install, kept as a customization (--replace removes it)",
 			"Page/mine: customized, kept",
@@ -69,10 +69,10 @@ func TestInstall(t *testing.T) {
 			"AccessPolicy/old: updated",
 			"AccessPolicy/upgraded: updated",
 			"AccessPolicy/developers: created",
-		}, []string{"ValidatingAdmissionPolicyBinding/kubernetic-idp-built-ins", "ValidatingAdmissionPolicy/kubernetic-idp-built-ins", "Page/home"}},
+		}, []string{"ValidatingAdmissionPolicyBinding/kubernetic-portal-built-ins", "ValidatingAdmissionPolicy/kubernetic-portal-built-ins", "Page/home"}},
 		{"replace", true, []string{
-			"ValidatingAdmissionPolicyBinding/kubernetic-idp-built-ins: removed: built-ins are served by the portal now",
-			"ValidatingAdmissionPolicy/kubernetic-idp-built-ins: removed: built-ins are served by the portal now",
+			"ValidatingAdmissionPolicyBinding/kubernetic-portal-built-ins: removed: built-ins are served by the portal now",
+			"ValidatingAdmissionPolicy/kubernetic-portal-built-ins: removed: built-ins are served by the portal now",
 			"Page/home: removed: the portal serves it",
 			"Page/edited: removed, edits discarded: the portal serves it",
 			"Page/mine: customized, kept",
@@ -80,7 +80,7 @@ func TestInstall(t *testing.T) {
 			"AccessPolicy/old: updated",
 			"AccessPolicy/upgraded: updated",
 			"AccessPolicy/developers: created",
-		}, []string{"ValidatingAdmissionPolicyBinding/kubernetic-idp-built-ins", "ValidatingAdmissionPolicy/kubernetic-idp-built-ins", "Page/home", "Page/edited"}},
+		}, []string{"ValidatingAdmissionPolicyBinding/kubernetic-portal-built-ins", "ValidatingAdmissionPolicy/kubernetic-portal-built-ins", "Page/home", "Page/edited"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
