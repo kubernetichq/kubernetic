@@ -6,7 +6,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { paths } from "@/lib/routing"
 import { ResourceDetail } from "./ResourceDetail"
-import { onWindowKey, pageScrollers, screenRight, screenWidth } from "@/lib/frame"
+import { onWindowKey, pageScrollers, screenWidth, widthFromRight } from "@/lib/frame"
 
 /** Where the shown object sits in the list it was opened from. */
 export interface SheetNavigation {
@@ -134,7 +134,7 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
     e.currentTarget.setPointerCapture(e.pointerId)
   }, [])
   const onHandleMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (dragging.current) setWidth(clampWidth(screenRight() - e.clientX))
+    if (dragging.current) setWidth(clampWidth(widthFromRight(e.clientX)))
   }, [])
   const onHandleUp = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {

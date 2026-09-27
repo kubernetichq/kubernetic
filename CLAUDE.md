@@ -101,10 +101,14 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `onWindowKey`, never `window.addEventListener("keydown")`; the `dark` class
   and theme variables on `themeRoot()`, never `document.documentElement`;
   Radix portals get `container={portalContainer()}`; sizes by the screen use
-  `--screen-vh`/`-svh`/`-dvh`/`-vw` (`h-(--screen-svh)`), `screenHeight()`
-  and `pageTop()`, never `vh`, `vw` or `window.innerHeight`; the document's
-  title and URL are left alone when `embedded()`. `ui/embed/example/` is a
-  hostile page to try it on.
+  `--screen-vh`/`-svh`/`-dvh`/`-vw` (`h-(--screen-svh)`), `screenHeight()`,
+  `pageTop()` and `widthFromRight()`, never `vh`, `vw`, `window.innerHeight`
+  or raw `clientX` (the box may be zoomed: `mount`'s `zoom`, so the app's
+  pixels aren't the page's); the document's title and URL are left alone when
+  `embedded()`. Mounted, the demo keeps the page where it is: the wheel is the
+  page's until the box is clicked, dialogs don't lock the page's scroll, and
+  `focus`/`scrollIntoView` inside the box scroll only the box.
+  `ui/embed/example/` is a hostile page to try it on.
 - `HUB_CLUSTER` comes from `GET /api/config` after modules load: read it at
   call time, never in module-level constants (hence the getters on
   `IDP_TYPES`), and never use the literal `mgmt-eu-west` outside the fake.

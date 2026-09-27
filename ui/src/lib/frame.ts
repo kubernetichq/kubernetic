@@ -15,6 +15,11 @@ type Frame = {
   box: HTMLElement
   /** Inside the box: carries `dark` and the theme's variables, scrolls as the page would, holds overlays. */
   root: HTMLElement
+  /**
+   * The root's CSS `zoom` (1 unless the page shrinks the demo to fit): the app's
+   * lengths are its own pixels, the box's and the pointer's are the page's.
+   */
+  zoom: number
 }
 
 let frame: Frame | undefined
@@ -60,11 +65,12 @@ export const pageScrollers = (): HTMLElement[] => (frame ? [frame.root] : [docum
 /** Where portals render (dialogs, menus, tooltips): undefined is Radix's default, the body. */
 export const portalContainer = (): HTMLElement | undefined => frame?.root
 
-/** The screen's height and width: the window's, or the box's. */
-export const screenHeight = () => frame?.box.clientHeight ?? window.innerHeight
-export const screenWidth = () => frame?.box.clientWidth ?? window.innerWidth
-/** The screen's right edge, in the coordinates pointer events carry. */
-export const screenRight = () => frame?.box.getBoundingClientRect().right ?? window.innerWidth
+/** The screen's height and width, in the app's pixels: the window's, or the box's. */
+export const screenHeight = () => (frame ? frame.box.clientHeight / frame.zoom : window.innerHeight)
+export const screenWidth = () => (frame ? frame.box.clientWidth / frame.zoom : window.innerWidth)
+/** From a pointer's `clientX` to the screen's right edge, in the app's pixels (a panel dragged wider). */
+export const widthFromRight = (clientX: number) =>
+  frame ? (frame.box.getBoundingClientRect().right - clientX) / frame.zoom : window.innerWidth - clientX
 
 /** What holds the page's content, which grows with it: the body, or the app's element in the root. */
 export const pageContent = (): HTMLElement => (frame?.root.firstElementChild as HTMLElement | null) ?? document.body
@@ -72,7 +78,7 @@ export const pageContent = (): HTMLElement => (frame?.root.firstElementChild as 
 /** Where `el` starts on the page, as the page scrolled to its top. */
 export function pageTop(el: HTMLElement) {
   if (!frame) return el.getBoundingClientRect().top + window.scrollY
-  return el.getBoundingClientRect().top - frame.root.getBoundingClientRect().top + frame.root.scrollTop
+  return (el.getBoundingClientRect().top - frame.root.getBoundingClientRect().top) / frame.zoom + frame.root.scrollTop
 }
 
 /** Whether the focus is the app's to move: always on the whole page, in a box only while it's ours. */
