@@ -99,6 +99,10 @@ export function ResourceFormRunner({
     return Object.fromEntries(
       form.spec.fields.map((f) => {
         const given = initialValues?.[f.name]
+        // Editing, a field read back from the objects starts as they have it, empty when they
+        // don't set it: a default there would be what the edit compares against, so picking
+        // the default would change nothing. Defaults fill only what the objects don't place.
+        if (edit && initialValues && f.name in initialValues && given === undefined) return [f.name, undefined]
         if (given === undefined) return [f.name, f.type === "cluster" || f.type === "namespace" ? placement[f.type] : renderDeep(f.default, { user })]
         return [f.name, f.type === "number" ? Number(given) : f.type === "boolean" ? given === true || given === "true" : given]
       }),
