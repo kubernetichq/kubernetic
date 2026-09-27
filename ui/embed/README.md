@@ -50,8 +50,11 @@ export function PortalDemo() {
 - **The box is the app's screen.** Give it a height (720px if it has none).
   The sidebar, dialogs, sheets, menus and toasts are placed in it, as they
   would be in the window.
-- **Keyboard shortcuts** (C, N, ⌘K, …) work while the focus is in the box,
-  which a click inside gives it; the page keeps its own otherwise.
+- **It takes the scroll wheel and keyboard once clicked.** Until then, the
+  wheel over it scrolls the page (a hint says to click), and the page keeps
+  its keys. Clicking outside gives both back. `data-active` on the box says
+  which it is. Keyboard shortcuts (C, N, ⌘K, …) are the demo's while the
+  focus is in it.
 - **The URL and title stay the page's.** The demo navigates in memory.
 - One demo per page.
 

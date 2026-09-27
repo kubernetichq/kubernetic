@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react"
-import { onWindowKey } from "@/lib/frame"
+import { focusIsOurs, onWindowKey } from "@/lib/frame"
 import { isBound } from "@/lib/useKeyShortcut"
 
 /** Marks a table that takes part in keyboard navigation. */
@@ -104,7 +104,7 @@ export function useTableRing(joined: boolean) {
  * focused" would be too strict a test.
  */
 export function shouldClaimFocus(el: HTMLElement | null) {
-  if (!el || tables()[0] !== el) return false
+  if (!el || tables()[0] !== el || !focusIsOurs()) return false
   const active = document.activeElement
   return !editing(active) && !layered(active) && !active?.closest(TABLE_SELECTOR)
 }

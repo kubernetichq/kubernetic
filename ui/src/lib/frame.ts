@@ -18,9 +18,28 @@ type Frame = {
 }
 
 let frame: Frame | undefined
+/** Whether the box was clicked (or tabbed into) since the last click outside it. */
+let active = false
 
 export function setFrame(f: Frame | undefined) {
   frame = f
+  active = false
+}
+
+/** Set by `embed.tsx` as the box is clicked into and out of. */
+export function setFrameActive(a: boolean) {
+  active = a
+}
+
+/**
+ * Whether what has the focus (`el`, or an event's target) is the app's. In a
+ * box: inside it, or nothing (the body) while the box is active, as after a
+ * link it followed unmounted and the focus fell to the body.
+ */
+function ours(el: EventTarget | null) {
+  if (!frame) return true
+  if (el instanceof Node && frame.box.contains(el)) return true
+  return active && (el === document.body || el === document.documentElement || el === null)
 }
 
 /** Whether the app is a box on another page, so the document (title, URL) isn't its own. */
@@ -56,13 +75,16 @@ export function pageTop(el: HTMLElement) {
   return el.getBoundingClientRect().top - frame.root.getBoundingClientRect().top + frame.root.scrollTop
 }
 
+/** Whether the focus is the app's to move: always on the whole page, in a box only while it's ours. */
+export const focusIsOurs = () => ours(document.activeElement)
+
 /**
  * Listens to keys on the window, as the app's shortcuts do, but in a box only
  * to those typed while the focus is in it: the page around it keeps its own.
  */
 export function onWindowKey(handler: (e: KeyboardEvent) => void) {
   const listener = (e: KeyboardEvent) => {
-    if (frame && !(e.target instanceof Node && frame.box.contains(e.target))) return
+    if (!ours(e.target)) return
     handler(e)
   }
   window.addEventListener("keydown", listener)
