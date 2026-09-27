@@ -2,7 +2,7 @@
 // on the hub cluster — the same hooks any other resource uses.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useMemo } from "react"
+import { useEffect, useMemo } from "react"
 import { can, canSeePage } from "@/lib/access"
 import { formOf, isPrimaryOf, valuesFromObjects } from "@/lib/formValues"
 import { parseApiVersion, typeOfObject } from "@/lib/k8s"
@@ -125,16 +125,25 @@ export function useFormOf(obj: ClusterObject | undefined): ResourceForm | undefi
 export function useFormEditValues(form: ClusterObject<ResourceForm> | ResourceForm | undefined, obj: ClusterObject | undefined, ref: ObjectRef | undefined) {
   const user = useWhoami().data?.user
   const qc = useQueryClient()
+  const key = form && ref ? queryKeys.formEdit(form.metadata.name, ref) : undefined
+  // Closed (no `obj`), the snapshot goes, so the next open reads the objects again,
+  // however soon after a save: one kept would show them as they were.
+  useEffect(() => {
+    if (!obj && key) qc.removeQueries({ queryKey: key, exact: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [obj, qc, JSON.stringify(key)])
   return useQuery({
-    queryKey: form && ref ? queryKeys.formEdit(form.metadata.name, ref) : ["form-edit", "disabled"],
+    queryKey: key ?? ["form-edit", "disabled"],
     enabled: !!form && !!obj && !!ref && !!user,
-    // A snapshot for the draft: refetched on every open, never under the user's typing.
+    // A snapshot for the draft: taken on every open, never under the user's typing.
     staleTime: Infinity,
     gcTime: 0,
     queryFn: async () => {
       const f = form!
       const cluster = obj!.$cluster
-      const live: (K8sObject | undefined)[] = f.spec.resources.map((_, i) => (i === 0 ? obj : undefined))
+      // Read from the cluster, not the cached object, which a watch may not have caught up with yet.
+      const primary = await api.get(ref!)
+      const live: (K8sObject | undefined)[] = f.spec.resources.map((_, i) => (i === 0 ? primary : undefined))
       const known = valuesFromObjects(f, live, cluster).values
       const others = f.spec.resources.map((_, i) => i).slice(1)
       if (others.length) {
