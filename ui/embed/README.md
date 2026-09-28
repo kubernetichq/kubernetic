@@ -48,8 +48,10 @@ export function PortalDemo() {
 
 `mount(box, { path, user, theme, zoom })` returns the demo (`zoom: 0.8` draws
 it at 80%, to fit more of the app in the box):
-`demo.navigate(path, { user })` opens a screen in it, as a persona (the page's
-own tabs for features, say), and `demo.unmount()` removes it.
+`demo.navigate(path, { user, press })` opens a screen in it, as a persona, and
+can press one of its shortcuts once it's up (`t`, a terminal; `mod+k`, the
+command palette): the page's own tabs for features, say. `demo.unmount()`
+removes it.
 
 - **The box is the app's screen.** Give it a height (720px if it has none).
   The sidebar, dialogs, sheets, menus and toasts are placed in it, as they
