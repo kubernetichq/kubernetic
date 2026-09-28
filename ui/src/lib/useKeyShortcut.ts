@@ -36,6 +36,9 @@ function onKeyDown(e: KeyboardEvent) {
   }
 }
 
+/** Whether a screen on show binds `key` (as the embedded demo waits to press it, once its page is up). */
+export const hasBinding = (key: string) => bindings.some((b) => b.key === key)
+
 /** Whether a bound key is what `e` types, so other key handlers (table stepping) leave it be. */
 export const isBound = (e: KeyboardEvent) => bindings.some((b) => matches(e, b.key))
 

@@ -5,6 +5,7 @@ import { setBackend } from "./api/client"
 import { fakeServer } from "./api/fake/server"
 import { App, type AppControl } from "./app/App"
 import { BOX_CLASS, ROOT_CLASS, setFrame, setFrameActive } from "./lib/frame"
+import { hasBinding } from "./lib/useKeyShortcut"
 
 /**
  * The demo as a package (`@harbur/kubernetic-portal-demo`, built by
@@ -31,11 +32,17 @@ export interface DemoOptions {
 export interface NavigateOptions {
   /** The persona to see it as (alex, sam, jordan or morgan): the current one unless given. */
   user?: string
+  /**
+   * A shortcut to press once the screen is up, to show what it does: a key it
+   * binds (`t` opens a terminal on a workload), pressed as soon as the screen
+   * binds it, or `mod+k`, the command palette.
+   */
+  press?: string
 }
 
 /** The mounted demo, for the page to drive it (its own tabs for features, say). */
 export interface Demo {
-  /** Opens a path in the demo (`/p/argocd`, `/create/web-service`), at its top. */
+  /** Opens a path in the demo (`/p/argocd`, `/create/web-service`), at its top, closing any menu or terminal open. */
   navigate(path: string, options?: NavigateOptions): void
   /** Removes the demo, leaving the box as it was. */
   unmount(): void
@@ -122,14 +129,40 @@ export function mount(box: HTMLElement, { path = "/", user, theme = "dark", zoom
     </StrictMode>,
   )
 
-  const navigate = (to: string, { user: as }: NavigateOptions = {}) =>
+  // A press waits for its screen: only the latest navigation's counts.
+  let pressing: ReturnType<typeof setTimeout> | undefined
+  const press = (key: string) => {
+    const mod = key.startsWith("mod+")
+    const k = mod ? key.slice(4) : key
+    const fire = () => root.dispatchEvent(new KeyboardEvent("keydown", { key: k, metaKey: mod, ctrlKey: mod, bubbles: true }))
+    const deadline = Date.now() + 8000
+    const attempt = () => {
+      if (mod || hasBinding(k)) fire()
+      else if (Date.now() < deadline) pressing = setTimeout(attempt, 100)
+    }
+    // After the new screen has replaced the old one, which may bind the same key.
+    pressing = setTimeout(attempt, 300)
+  }
+
+  // Menus, dialogs and the palette close on Escape, one at a time, the top one first.
+  const closeLayers = () => {
+    const open = () => root.querySelector("[role=dialog], [role=alertdialog], [role=menu], [role=listbox], [data-radix-popper-content-wrapper]")
+    for (let i = 0; i < 5 && open(); i++) root.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+  }
+
+  const navigate = (to: string, { user: as, press: key }: NavigateOptions = {}) =>
     whenReady(() => {
+      clearTimeout(pressing)
+      closeLayers()
+      control!.closeTerminals()
       if (as) control!.switchUser(as)
       control!.navigate(to)
       root.scrollTop = 0
+      if (key) press(key)
     })
 
   const unmount = () => {
+    clearTimeout(pressing)
     app.unmount()
     releaseWheel()
     releaseBody()

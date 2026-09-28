@@ -12,11 +12,17 @@ export interface DemoOptions {
 export interface NavigateOptions {
   /** The persona to see it as (alex, sam, jordan or morgan): the current one unless given. */
   user?: string
+  /**
+   * A shortcut to press once the screen is up, to show what it does: a key it
+   * binds (`t` opens a terminal on a workload), pressed as soon as the screen
+   * binds it, or `mod+k`, the command palette.
+   */
+  press?: string
 }
 
 /** The mounted demo, for the page to drive it (its own tabs for features, say). */
 export interface Demo {
-  /** Opens a path in the demo (`/p/argocd`, `/create/web-service`), at its top. */
+  /** Opens a path in the demo (`/p/argocd`, `/create/web-service`), at its top, closing any menu or terminal open. */
   navigate(path: string, options?: NavigateOptions): void
   /** Removes the demo, leaving the box as it was. */
   unmount(): void
