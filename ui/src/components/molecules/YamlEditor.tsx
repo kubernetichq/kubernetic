@@ -44,9 +44,21 @@ function changedLines(prev: Text, next: Text): { from: number; to: number } | un
 }
 
 /**
+ * Scrolls the editor's own scroller so line `n` is in its middle. Only that one:
+ * CodeMirror's `scrollIntoView` scrolls every scroller around it too, the page's
+ * (and, in the embedded demo, the page around the box), moving what the user is
+ * looking at, the form, to show the YAML.
+ */
+function centerLine(v: EditorView, n: number) {
+  const block = v.lineBlockAt(v.state.doc.line(n).from)
+  const scroller = v.scrollDOM
+  scroller.scrollTop = Math.max(0, block.top + block.height / 2 - scroller.clientHeight / 2)
+}
+
+/**
  * A YAML editor. Read-only when no `onChange` is given. `height="100%"` fills a sized parent.
  * `revealChanges`: when `value` changes from outside (not typed here), the editor scrolls to
- * the lines that changed and briefly highlights them, without taking focus.
+ * the lines that changed and briefly highlights them, without taking focus or moving the page.
  */
 export function YamlEditor({
   value,
@@ -75,7 +87,8 @@ export function YamlEditor({
     if (!revealChanges || !prev || value === typed.current) return
     const lines = changedLines(prev, v.state.doc)
     if (!lines) return
-    v.dispatch({ effects: [flash.of(lines), EditorView.scrollIntoView(v.state.doc.line(lines.from).from, { y: "center" })] })
+    v.dispatch({ effects: flash.of(lines) })
+    centerLine(v, lines.from)
     const t = setTimeout(() => view.current?.dispatch({ effects: flash.of(null) }), 1500)
     return () => clearTimeout(t)
   }, [value, revealChanges])

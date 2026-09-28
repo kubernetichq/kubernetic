@@ -106,8 +106,11 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   or raw `clientX` (the box may be zoomed: `mount`'s `zoom`, so the app's
   pixels aren't the page's); the document's title and URL are left alone when
   `embedded()`. Mounted, the demo keeps the page where it is: the wheel is the
-  page's until the box is clicked, dialogs don't lock the page's scroll, and
-  `focus`/`scrollIntoView` inside the box scroll only the box.
+  page's until the box is clicked, dialogs don't lock the page's scroll,
+  `focus`/`scrollIntoView` inside the box scroll only the box, and neither do
+  the keys that scroll. Never scroll the window from app code, nor let a
+  library do it (CodeMirror's `scrollIntoView` does: `YamlEditor` scrolls its
+  own scroller).
   `ui/embed/example/` is a hostile page to try it on.
 - `HUB_CLUSTER` comes from `GET /api/config` after modules load: read it at
   call time, never in module-level constants (hence the getters on
