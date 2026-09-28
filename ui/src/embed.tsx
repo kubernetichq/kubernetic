@@ -87,6 +87,9 @@ export function mount(box: HTMLElement, { path = "/", user, theme = "dark", zoom
   // The root scrolls as the page would, and carries the theme; overlays render into it.
   const root = document.createElement("div")
   root.className = `${ROOT_CLASS} ${theme === "dark" ? "dark " : ""}h-full overflow-auto bg-background text-foreground font-sans`
+  // A click on nothing focusable focuses the root, the scroller: arrows, Space and Page Down scroll the app, not the page.
+  root.tabIndex = -1
+  root.style.outline = "none"
   const content = document.createElement("div")
   // Zoomed, the app is drawn smaller and has more of its own pixels in the box.
   if (zoom !== 1) root.style.zoom = String(zoom)
@@ -233,16 +236,29 @@ function holdWheelUntilClicked(box: HTMLElement, root: HTMLElement): () => void 
   }
   const onClick = (e: MouseEvent) => e.target instanceof Node && box.contains(e.target) && setActive(true)
   const onFocusIn = () => setActive(true)
+  // The keys that scroll, and which way. What the app didn't take (its own arrows, a field's keys)
+  // scrolls the root; where the root can't go that way, nothing moves, rather than the page.
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!active || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
+    if (!(e.target === root || e.target === box)) return
+    const down = ["ArrowDown", "PageDown", "End"].includes(e.key) || (e.key === " " && !e.shiftKey)
+    const up = ["ArrowUp", "PageUp", "Home"].includes(e.key) || (e.key === " " && e.shiftKey)
+    if (!down && !up) return
+    const canScroll = down ? root.scrollTop + root.clientHeight < root.scrollHeight - 1 : root.scrollTop > 0
+    if (!canScroll) e.preventDefault()
+  }
 
   setActive(false)
   box.addEventListener("wheel", onWheel, { passive: false, capture: true })
   box.addEventListener("focusin", onFocusIn)
+  box.addEventListener("keydown", onKeyDown)
   document.addEventListener("pointerdown", onPointerDown, true)
   document.addEventListener("click", onClick, true)
   return () => {
     clearTimeout(hideHint)
     box.removeEventListener("wheel", onWheel, { capture: true })
     box.removeEventListener("focusin", onFocusIn)
+    box.removeEventListener("keydown", onKeyDown)
     document.removeEventListener("pointerdown", onPointerDown, true)
     document.removeEventListener("click", onClick, true)
     hint.remove()
