@@ -41,6 +41,41 @@ type fakeCluster struct {
 	statuses   map[string]map[string]any
 	updated    []domain.Object
 	deleted    []string
+
+	canI          bool
+	canIErr       error
+	lastVerb      string
+	lastLogTail   int
+	logLines      []string
+	followedSince time.Time
+	followTail    int
+	execCalled    bool
+	execExit      int
+	execErr       error
+}
+
+func (c *fakeCluster) CanI(_ context.Context, verb string, _ domain.ObjectRef, _ string) (bool, error) {
+	c.lastVerb = verb
+	return c.canI, c.canIErr
+}
+
+func (c *fakeCluster) Logs(_ context.Context, _ domain.ObjectRef, _ string, tail int) ([]string, error) {
+	c.lastLogTail = tail
+	return c.logLines, nil
+}
+
+func (c *fakeCluster) FollowLogs(_ context.Context, _ domain.ObjectRef, _ string, since time.Time, tail int, fn func(string)) error {
+	c.followedSince = since
+	c.followTail = tail
+	for _, l := range c.logLines {
+		fn(l)
+	}
+	return nil
+}
+
+func (c *fakeCluster) Exec(context.Context, domain.ObjectRef, string, []string, domain.ExecStreams) (int, error) {
+	c.execCalled = true
+	return c.execExit, c.execErr
 }
 
 func (c *fakeCluster) List(_ context.Context, q domain.ListQuery) (domain.ObjectList, error) {
@@ -303,3 +338,171 @@ func TestClusterStatusControllerBeforeInstall(t *testing.T) {
 type recordedPhases struct{ got map[string]string }
 
 func (r *recordedPhases) SetClusterPhases(p map[string]string) { r.got = p }
+
+func TestLoginNotSupported(t *testing.T) {
+	svc := NewService(fleet(), time.Second, nil)
+	err := svc.Login(context.Background(), "prod-eu")
+	if domain.StatusOf(err) != 405 {
+		t.Fatalf("got %v", err)
+	}
+}
+
+type loginClusters struct {
+	*fakeClusters
+	calledWith string
+}
+
+func (l *loginClusters) Login(_ context.Context, cluster string) error {
+	l.calledWith = cluster
+	return nil
+}
+
+func TestLoginDelegatesToTheClusters(t *testing.T) {
+	lc := &loginClusters{fakeClusters: fleet()}
+	svc := NewService(lc, time.Second, nil)
+	if err := svc.Login(context.Background(), "prod-eu"); err != nil {
+		t.Fatal(err)
+	}
+	if lc.calledWith != "prod-eu" {
+		t.Fatalf("Login called with %q, want prod-eu", lc.calledWith)
+	}
+}
+
+func TestCreateTagsTheCluster(t *testing.T) {
+	svc := NewService(fleet(), time.Second, nil)
+	created, err := svc.Create(context.Background(), "dev", obj("Deployment", "a", "new-web"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created[domain.ClusterField] != "dev" {
+		t.Fatalf("got %+v, want $cluster=dev", created)
+	}
+	if len(created) == 0 {
+		t.Fatalf("nothing created")
+	}
+}
+
+func TestApplyStripsStatusAndTagsTheCluster(t *testing.T) {
+	f := fleet()
+	svc := NewService(f, time.Second, nil)
+	toApply := obj("Deployment", "a", "web")
+	toApply["status"] = map[string]any{"readyReplicas": 3}
+	applied, err := svc.Apply(context.Background(), "prod-eu", toApply)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if applied[domain.ClusterField] != "prod-eu" {
+		t.Fatalf("got %+v", applied)
+	}
+	got := f.clusters["prod-eu"].applied
+	if len(got) != 1 {
+		t.Fatalf("got %d applied objects, want 1", len(got))
+	}
+	if _, ok := got[0]["status"]; ok {
+		t.Fatalf("status was not stripped: %+v", got[0])
+	}
+}
+
+func TestLogsUsesTheStandardTail(t *testing.T) {
+	f := fleet()
+	f.clusters["prod-eu"].logLines = []string{"a", "b"}
+	svc := NewService(f, time.Second, nil)
+	got, err := svc.Logs(context.Background(), domain.ObjectRef{TypeRef: domain.TypeRef{Cluster: "prod-eu"}, Name: "web"}, "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, []string{"a", "b"}) {
+		t.Fatalf("got %q", got)
+	}
+	if f.clusters["prod-eu"].lastLogTail != LogTail {
+		t.Fatalf("tail = %d, want %d", f.clusters["prod-eu"].lastLogTail, LogTail)
+	}
+}
+
+func TestFollowLogsRequiresAContainer(t *testing.T) {
+	svc := NewService(fleet(), time.Second, nil)
+	err := svc.FollowLogs(context.Background(), domain.ObjectRef{TypeRef: domain.TypeRef{Cluster: "prod-eu"}}, "", time.Time{}, func(string) {})
+	if domain.StatusOf(err) != 400 {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestFollowLogsUsesTheFollowTailAndEmits(t *testing.T) {
+	f := fleet()
+	f.clusters["prod-eu"].logLines = []string{"x", "y"}
+	svc := NewService(f, time.Second, nil)
+	since := time.Now().Add(-time.Hour)
+	var got []string
+	err := svc.FollowLogs(context.Background(), domain.ObjectRef{TypeRef: domain.TypeRef{Cluster: "prod-eu"}}, "app", since, func(l string) { got = append(got, l) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, []string{"x", "y"}) {
+		t.Fatalf("got %q", got)
+	}
+	c := f.clusters["prod-eu"]
+	if c.followTail != LogFollowTail || !c.followedSince.Equal(since) {
+		t.Fatalf("tail=%d since=%v", c.followTail, c.followedSince)
+	}
+}
+
+func runningPod(container string) domain.Object {
+	return domain.Object{
+		"metadata": map[string]any{"name": "p", "namespace": "a"},
+		"spec":     map[string]any{"containers": []any{map[string]any{"name": container}}},
+		"status":   map[string]any{"containerStatuses": []any{map[string]any{"name": container, "state": map[string]any{"running": map[string]any{}}}}},
+	}
+}
+
+func TestExecRequiresACommand(t *testing.T) {
+	svc := NewService(fleet(), time.Second, nil)
+	_, err := svc.Exec(context.Background(), domain.ObjectRef{TypeRef: domain.TypeRef{Cluster: "prod-eu"}}, "app", nil, domain.ExecStreams{}, func() {})
+	if domain.StatusOf(err) != 400 {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestExecChecksAccessBeforeOpening(t *testing.T) {
+	f := fleet()
+	c := f.clusters["prod-eu"]
+	c.objects["pods"] = []domain.Object{runningPod("app")}
+	c.canI = false
+	svc := NewService(f, time.Second, nil)
+	opened := false
+	_, err := svc.Exec(context.Background(), domain.ObjectRef{TypeRef: domain.TypeRef{Cluster: "prod-eu"}, Name: "p"}, "app", []string{"sh"}, domain.ExecStreams{}, func() { opened = true })
+	if domain.StatusOf(err) != 403 {
+		t.Fatalf("got %v", err)
+	}
+	if opened {
+		t.Fatalf("onOpen was called despite being forbidden")
+	}
+	if c.lastVerb != "create" {
+		t.Fatalf("CanI verb = %q, want create", c.lastVerb)
+	}
+	if c.execCalled {
+		t.Fatalf("Exec was called despite being forbidden")
+	}
+}
+
+func TestExecOpensAndRunsWhenAllowed(t *testing.T) {
+	f := fleet()
+	c := f.clusters["prod-eu"]
+	c.objects["pods"] = []domain.Object{runningPod("app")}
+	c.canI = true
+	c.execExit = 2
+	svc := NewService(f, time.Second, nil)
+	opened := false
+	exit, err := svc.Exec(context.Background(), domain.ObjectRef{TypeRef: domain.TypeRef{Cluster: "prod-eu"}, Name: "p"}, "app", []string{"sh"}, domain.ExecStreams{}, func() { opened = true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !opened {
+		t.Fatalf("onOpen was not called")
+	}
+	if !c.execCalled {
+		t.Fatalf("Exec was not called")
+	}
+	if exit != 2 {
+		t.Fatalf("exit = %d, want 2", exit)
+	}
+}
