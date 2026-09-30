@@ -4,7 +4,7 @@
   "proposed": [
     {
       "gap": "storybook-missing-stories",
-      "pr": null,
+      "pr": 9,
       "status": "open",
       "date": "2026-09-30"
     }
