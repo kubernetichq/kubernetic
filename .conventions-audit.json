@@ -1,0 +1,16 @@
+{
+  "last_audited": "2026-09-30",
+  "skill_commit": "ba74b0c744f8ddfddc40ff91311f0cf2ec0fe696",
+  "proposed": [
+    {
+      "gap": "storybook-missing-stories",
+      "pr": null,
+      "status": "open",
+      "date": "2026-09-30"
+    }
+  ],
+  "open_gaps": [
+    "atom-domain-vocabulary: components/atoms/BuiltInBadge.tsx and components/atoms/ClusterBadge.tsx are named after business concepts (BuiltIn, Cluster) while living in atoms/, where skills/frontend-react/SKILL.md's Structure section says atoms carry 'no domain knowledge' and 'Domain vocabulary starts at organisms. If an atom is named after a business concept, it belongs one level up.' Both are still pure presentation (no data fetching), so this is a naming/layout consistency gap only, not a correctness issue - left for a future round since it also touches every import site."
+  ],
+  "clean": false
+}
