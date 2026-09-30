@@ -2,6 +2,7 @@ package domain
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -57,6 +58,75 @@ func TestMetricsCandidates(t *testing.T) {
 			}
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func cluster(spec map[string]any) Object {
+	return Object{"metadata": map[string]any{"name": "prod-eu"}, "spec": spec}
+}
+
+func TestClusterMetricsOf(t *testing.T) {
+	tests := []struct {
+		name       string
+		cluster    Object
+		want       ServiceRef
+		wantErr    string
+		wantStatus int
+	}{
+		{
+			"full spec, default scheme",
+			cluster(map[string]any{"metrics": map[string]any{"service": map[string]any{"namespace": "monitoring", "name": "prometheus-k8s", "port": "web"}}}),
+			ServiceRef{Namespace: "monitoring", Name: "prometheus-k8s", Port: "web", Scheme: "http"},
+			"", 0,
+		},
+		{
+			"explicit https scheme",
+			cluster(map[string]any{"metrics": map[string]any{"service": map[string]any{"namespace": "monitoring", "name": "thanos", "port": "web", "scheme": "https"}}}),
+			ServiceRef{Namespace: "monitoring", Name: "thanos", Port: "web", Scheme: "https"},
+			"", 0,
+		},
+		{
+			"numeric port",
+			cluster(map[string]any{"metrics": map[string]any{"service": map[string]any{"namespace": "monitoring", "name": "prometheus", "port": float64(9090)}}}),
+			ServiceRef{Namespace: "monitoring", Name: "prometheus", Port: "9090", Scheme: "http"},
+			"", 0,
+		},
+		{
+			"no spec.metrics at all",
+			cluster(nil),
+			ServiceRef{},
+			"cluster prod-eu has no monitoring set up", 404,
+		},
+		{
+			"missing service name",
+			cluster(map[string]any{"metrics": map[string]any{"service": map[string]any{"namespace": "monitoring", "port": "web"}}}),
+			ServiceRef{},
+			"cluster prod-eu has no monitoring set up", 404,
+		},
+		{
+			"invalid scheme",
+			cluster(map[string]any{"metrics": map[string]any{"service": map[string]any{"namespace": "monitoring", "name": "prometheus", "port": "web", "scheme": "ftp"}}}),
+			ServiceRef{},
+			`spec.metrics.service.scheme "ftp" is neither http nor https`, 400,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ClusterMetricsOf(tt.cluster)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				if got != tt.want {
+					t.Fatalf("got %+v, want %+v", got, tt.want)
+				}
+				return
+			}
+			e := AsError(err)
+			if e.Status != tt.wantStatus || !strings.Contains(e.Message, tt.wantErr) {
+				t.Fatalf("got status=%d message=%q, want status=%d containing %q", e.Status, e.Message, tt.wantStatus, tt.wantErr)
 			}
 		})
 	}
