@@ -62,6 +62,15 @@ export const themeSelector = () => (frame ? `.${BOX_CLASS}:not(#kp) .${ROOT_CLAS
 /** The elements that scroll as the page: locked while something fills the screen. */
 export const pageScrollers = (): HTMLElement[] => (frame ? [frame.root] : [document.documentElement, document.body])
 
+/**
+ * Scrolls the page by `dy`, in the page's pixels (as rects are measured): the
+ * window, or in a box its root, never the page the box is on.
+ */
+export function scrollPageBy(dy: number) {
+  if (frame) frame.root.scrollTop += dy / frame.zoom
+  else window.scrollBy({ top: dy, behavior: "instant" })
+}
+
 /** Where portals render (dialogs, menus, tooltips): undefined is Radix's default, the body. */
 export const portalContainer = (): HTMLElement | undefined => frame?.root
 

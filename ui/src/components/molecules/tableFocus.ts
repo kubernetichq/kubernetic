@@ -31,10 +31,13 @@ export function focusOwningRow(el: Element | null | undefined) {
  * still marked. Other tables on the page may hold a selection of their own
  * (`rowClick: select`), so the table showing its row in the panel goes first.
  */
-export function focusSelectedRow() {
+export function selectedRow() {
   const selected = '[data-row-index][data-state="selected"]'
-  const row =
-    document.querySelector<HTMLElement>(`[data-details-open] ${selected}`) ?? document.querySelector<HTMLElement>(selected)
+  return document.querySelector<HTMLElement>(`[data-details-open] ${selected}`) ?? document.querySelector<HTMLElement>(selected)
+}
+
+export function focusSelectedRow() {
+  const row = selectedRow()
   row?.focus()
   return !!row
 }

@@ -6,7 +6,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { paths } from "@/lib/routing"
 import { ResourceDetail } from "./ResourceDetail"
-import { onWindowKey, pageScrollers, screenWidth, themeRoot, widthFromRight } from "@/lib/frame"
+import { onWindowKey, pageScrollers, screenWidth, scrollPageBy, themeRoot, widthFromRight } from "@/lib/frame"
+import { selectedRow } from "@/components/molecules/tableFocus"
 
 /** Where the shown object sits in the list it was opened from. */
 export interface SheetNavigation {
@@ -30,6 +31,25 @@ const MIN_PAGE = 480
 /** Read by `AppShell`: the room the page makes on its right, and how long it takes to. */
 const PUSH_VAR = "--details-panel-width"
 const SLIDE_VAR = "--details-panel-slide"
+/** The slide, and a little more for the page to settle. */
+const HOLD_MS = 350
+
+/**
+ * Keeps `el` where it is on the screen while the page around it reflows: a
+ * Page pushed narrow stacks its widgets, and the table would leave the view.
+ */
+function holdInPlace(el: HTMLElement | null) {
+  if (!el) return
+  const top = el.getBoundingClientRect().top
+  const until = performance.now() + HOLD_MS
+  const step = () => {
+    if (!el.isConnected) return
+    const moved = el.getBoundingClientRect().top - top
+    if (Math.abs(moved) >= 1) scrollPageBy(moved)
+    if (performance.now() < until) requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
+}
 /** Toggles full screen from anywhere while the panel is open. */
 const FULLSCREEN_KEY = "f"
 
@@ -104,6 +124,12 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
 
   // The page makes room as the panel slides in, and takes it back as it leaves.
   const open = !!current
+  // Before the push below, each way: the row it was opened from stays under the pointer.
+  useEffect(() => {
+    if (!open) return
+    holdInPlace(selectedRow())
+    return () => holdInPlace(selectedRow())
+  }, [open])
   useEffect(() => {
     if (!open) return
     const root = themeRoot()

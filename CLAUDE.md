@@ -229,7 +229,9 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   covers it: while open it sets `--details-panel-width` on `themeRoot()`, and
   `AppShell` leaves that much free on its right (a screen under 768px is
   covered instead). So what a panel or a squeezed page shows lays out by its
-  own width (`@container`, `@3xl:`), never the window's (`lg:`).
+  own width (`@container`, `@3xl:`), never the window's (`lg:`). The row it
+  was opened from stays where it is on the screen while the page reflows
+  (`holdInPlace`, scrolling through `scrollPageBy`, in a box only its root).
 - IDP CRD types live in `ui/src/api/idp.ts`; keep them and the seed YAML in step.
 - `ui/src/api/client.ts` is the backend seam; the fake in `ui/src/api/fake/`
   must keep behaving like the real API (fan-out, 403/404/409/422/503, controllers,
