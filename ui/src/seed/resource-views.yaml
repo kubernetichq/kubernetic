@@ -3418,3 +3418,80 @@ spec:
             - { header: Name, path: metadata.name, format: link, link: $detail }
             - { header: Status, path: $status, format: status }
             - { header: Latest tag, path: status.latestRef.tag, format: mono }
+---
+# GitHub, as `kubernetic-portal github` serves it (see the `github` Page):
+# everything GitHub says is under `spec`, and nothing here can be changed.
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: github-repositories
+spec:
+  target: { group: github.portal.kubernetic.io, resource: repositories }
+  icon: git-branch
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Repository, description: "Opens it on GitHub.", path: spec.fullName, format: link, link: "{{spec.url}}" }
+    - { header: Visibility, path: spec.visibility, format: status, intents: { public: info, private: neutral, internal: neutral } }
+    - { header: Language, path: spec.language }
+    - { header: Open PRs, description: "Its open pull requests.", path: spec.openPullRequests, align: right }
+    - { header: Pushed, description: "When it was last pushed to.", path: spec.pushedAt, format: age }
+    - { header: Description, path: spec.description }
+  summary:
+    - { header: Repository, path: spec.fullName, format: link, link: "{{spec.url}}" }
+    - { header: Description, path: spec.description }
+    - { header: Visibility, path: spec.visibility }
+    - { header: Language, path: spec.language }
+    - { header: Default branch, path: spec.defaultBranch, format: mono }
+    - { header: Topics, path: spec.topics }
+    - { header: Open pull requests, path: spec.openPullRequests }
+    - { header: Pushed, path: spec.pushedAt, format: age }
+    - { header: Created, path: metadata.creationTimestamp, format: age }
+  tabs:
+    - id: pull-requests
+      label: Pull requests
+      placement: afterOverview
+      widgets:
+        - id: pull-requests
+          type: table
+          colSpan: 12
+          description: Its open pull requests.
+          rowClick: details
+          search: true
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: github.portal.kubernetic.io
+            version: v1alpha1
+            resource: pullrequests
+            labelSelector: "github.portal.kubernetic.io/repository={{object.metadata.name}}"
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: github-pullrequests
+spec:
+  target: { group: github.portal.kubernetic.io, resource: pullrequests }
+  icon: git-pull-request
+  columns:
+    - { header: Title, path: spec.title, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Pull request, description: "Opens it on GitHub.", template: "{{spec.repository}}#{{spec.number}}", format: link, link: "{{spec.url}}" }
+    - { header: Author, path: spec.author }
+    - { header: Review, description: "What its reviews add up to, where the repository requires them.", path: spec.reviewDecision, format: status, intents: { approved: good, changesRequested: critical, reviewRequired: warning } }
+    - { header: Draft, path: spec.draft }
+    - { header: Into, description: "The branch it merges into.", path: spec.baseRef, format: mono }
+    - { header: Opened, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Title, path: spec.title }
+    - { header: Pull request, template: "{{spec.repository}}#{{spec.number}}", format: link, link: "{{spec.url}}" }
+    - { header: Review, path: spec.reviewDecision, format: status, intents: { approved: good, changesRequested: critical, reviewRequired: warning } }
+    - { header: Draft, path: spec.draft }
+    - { header: Author, path: spec.author }
+    - { header: Assignees, path: "spec.assignees[*].login" }
+    - { header: Reviewers, description: "Whose review it requests.", path: "spec.reviewers[*].login" }
+    - { header: From, path: spec.headRef, format: mono }
+    - { header: Into, path: spec.baseRef, format: mono }
+    - { header: Labels, path: spec.labels }
+    - { header: Opened, path: metadata.creationTimestamp, format: age }
+    - { header: Updated, path: spec.updatedAt, format: age }

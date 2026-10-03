@@ -3,6 +3,7 @@
 //
 //	kubernetic-portal [serve]    serve on server.address
 //	kubernetic-portal install    install the CRDs and starting AccessPolicies on the hub
+//	kubernetic-portal github     serve GitHub's repositories and pull requests as a Kubernetes API
 //
 // Configuration comes from application.yaml, or the file $CONFIG_FILE names.
 package main
@@ -40,6 +41,8 @@ const usage = `Usage: kubernetic-portal [command] [flags]
 Commands:
   serve     Serve the portal: the API, its docs at /docs, and the UI (default)
   install   Install the portal's CRDs and starting AccessPolicies on the hub
+  github    Serve GitHub's repositories and open pull requests as a Kubernetes
+            API, in the cluster, behind an APIService (a config of its own)
   version   Print the version
 
 Configuration is read from application.yaml, or the file $CONFIG_FILE names.
@@ -64,6 +67,8 @@ func run(ctx context.Context, args []string) error {
 		return serve(ctx, args)
 	case "install":
 		return install(ctx, args)
+	case "github":
+		return github(ctx, args)
 	case "version":
 		fmt.Println(version)
 		return nil

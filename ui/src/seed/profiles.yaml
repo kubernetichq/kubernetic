@@ -30,6 +30,7 @@ spec:
       items:
         - page: argocd
         - page: flux
+        - page: github
     - title: Infrastructure
       items:
         - page: nodes
@@ -156,3 +157,4 @@ spec:
       items:
         - page: argocd
         - page: flux
+        - page: github

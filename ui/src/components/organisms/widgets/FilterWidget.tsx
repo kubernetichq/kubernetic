@@ -2,7 +2,7 @@ import type { FilterWidget as FilterWidgetSpec } from "@/api/idp"
 import { SelectField } from "@/components/molecules/SelectField"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { usePageState } from "./pageState"
+import { remember, usePageState } from "./pageState"
 
 /**
  * An input whose value other widgets bind to as `{{ widgets.<id>.value }}`.
@@ -11,7 +11,10 @@ import { usePageState } from "./pageState"
 export function FilterWidget({ widget }: { widget: FilterWidgetSpec }) {
   const { widgets, setWidget } = usePageState()
   const value = widgets[widget.id]?.value as string | undefined
-  const set = (v: string) => setWidget(widget.id, { value: v })
+  const set = (v: string) => {
+    setWidget(widget.id, { value: v })
+    if (widget.remember) remember(widget.id, v)
+  }
 
   const id = `filter-${widget.id}`
   if (widget.control === "text") {

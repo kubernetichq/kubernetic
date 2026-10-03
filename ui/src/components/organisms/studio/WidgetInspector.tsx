@@ -306,6 +306,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
           <TextField label="Label" value={widget.label} onChange={(label) => set({ label })} />
           <TextField label="Default" value={widget.default} onChange={(v) => set({ default: v })} mono />
           <SwitchField label="Offer “All”" checked={widget.allowAll} onChange={(allowAll) => set({ allowAll })} />
+          <SwitchField label="Remember in this browser" checked={widget.remember} onChange={(remember) => set({ remember })} />
           {widget.control === "select" && <TextField label="Options (comma-separated)" value={widget.options?.join(", ")} onChange={(v) => set({ options: v.split(",").map((s) => s.trim()).filter(Boolean) })} />}
           <p className="text-[11px] text-muted-foreground">
             Other widgets read it as <code className="font-mono">{`{{widgets.${widget.id}.value}}`}</code>. Cluster and namespace are the top bar's: <code className="font-mono">{"{{scope.cluster}}"}</code>, <code className="font-mono">{"{{scope.namespace ?? ''}}"}</code>.

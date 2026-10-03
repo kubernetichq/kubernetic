@@ -23,8 +23,30 @@ interface PageStateValue {
 
 const PageStateContext = createContext<PageStateValue>({ widgets: {}, setWidget: () => {} })
 
+const rememberedKey = (id: string) => `idp.filter.${id}`
+
+/** What a `remember` filter was last set to in this browser. */
+function remembered(id: string): string | undefined {
+  try {
+    return localStorage.getItem(rememberedKey(id)) ?? undefined
+  } catch {
+    // Unreadable or unavailable storage: start at the default.
+    return undefined
+  }
+}
+
+export function remember(id: string, value: string) {
+  try {
+    localStorage.setItem(rememberedKey(id), value)
+  } catch {
+    // Storage unavailable: the value lasts for this visit only.
+  }
+}
+
 export function initialValue(w: Widget): unknown {
   if (w.type !== "filter") return undefined
+  const stored = w.remember ? remembered(w.id) : undefined
+  if (stored !== undefined) return stored
   if (w.default !== undefined) return w.default
   if (w.allowAll) return ""
   return w.options?.[0]
