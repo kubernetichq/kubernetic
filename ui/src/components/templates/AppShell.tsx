@@ -17,7 +17,11 @@ export function AppShell({ children, toolbar }: { children: ReactNode; toolbar?:
   return (
     <SidebarProvider>
       <AppSidebar onSearch={() => setSearch(true)} />
-      <SidebarInset className="min-w-0 bg-muted/30">
+      {/* The details panel (`ResourceDetailSheet`) pushes the page aside: it says how much room it takes. */}
+      <SidebarInset
+        className="min-w-0 bg-muted/30"
+        style={{ paddingRight: "var(--details-panel-width, 0px)", transition: "padding-right var(--details-panel-slide, 200ms) ease-in-out" }}
+      >
         <div className="sticky top-0 z-20 flex h-11 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur">
           <Tooltip>
             <TooltipTrigger asChild>

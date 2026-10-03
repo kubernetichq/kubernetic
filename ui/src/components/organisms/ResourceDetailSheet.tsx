@@ -6,7 +6,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { paths } from "@/lib/routing"
 import { ResourceDetail } from "./ResourceDetail"
-import { onWindowKey, pageScrollers, screenWidth, widthFromRight } from "@/lib/frame"
+import { onWindowKey, pageScrollers, screenWidth, themeRoot, widthFromRight } from "@/lib/frame"
 
 /** Where the shown object sits in the list it was opened from. */
 export interface SheetNavigation {
@@ -23,6 +23,13 @@ const MIN_WIDTH = 360
 /** How much of the page behind stays visible while dragging. */
 const PAGE_GUTTER = 160
 const KEYBOARD_STEP = 32
+/** A screen narrower than this is covered, as a phone's is by a sheet. */
+const PUSH_FROM = 768
+/** What the panel always leaves of the page it pushes; one wider than the rest covers that much of it. */
+const MIN_PAGE = 480
+/** Read by `AppShell`: the room the page makes on its right, and how long it takes to. */
+const PUSH_VAR = "--details-panel-width"
+const SLIDE_VAR = "--details-panel-slide"
 /** Toggles full screen from anywhere while the panel is open. */
 const FULLSCREEN_KEY = "f"
 
@@ -66,7 +73,8 @@ function HeaderButton({ label, shortcut, icon, ...props }: { label: string; shor
 /**
  * An object's detail page, slid in from the right. Non-modal: the page stays
  * visible and clickable, and swapping `objRef` while open replaces the content
- * without animating the panel again.
+ * without animating the panel again. It pushes the page aside rather than
+ * covering it: `AppShell` leaves the panel's width free on its right.
  *
  * The width is dragged from the left edge and remembered across sessions. The
  * open tab is kept while stepping through the list — so the YAML of every pod
@@ -93,6 +101,23 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
       setFullScreen(false)
     }
   }
+
+  // The page makes room as the panel slides in, and takes it back as it leaves.
+  const open = !!current
+  useEffect(() => {
+    if (!open) return
+    const root = themeRoot()
+    const push = () => {
+      const screen = screenWidth()
+      root.style.setProperty(PUSH_VAR, `${screen < PUSH_FROM ? 0 : Math.max(0, Math.min(width, screen - MIN_PAGE))}px`)
+    }
+    push()
+    window.addEventListener("resize", push)
+    return () => {
+      window.removeEventListener("resize", push)
+      root.style.removeProperty(PUSH_VAR)
+    }
+  }, [open, width])
 
   // Filling the window means owning the scroll: the page behind must not move.
   useEffect(() => {
@@ -131,6 +156,8 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
   const onHandleDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault()
     dragging.current = true
+    // The page follows the handle, not 200ms behind it.
+    themeRoot().style.setProperty(SLIDE_VAR, "0ms")
     e.currentTarget.setPointerCapture(e.pointerId)
   }, [])
   const onHandleMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
@@ -140,6 +167,7 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (!dragging.current) return
       dragging.current = false
+      themeRoot().style.removeProperty(SLIDE_VAR)
       e.currentTarget.releasePointerCapture(e.pointerId)
       storeWidth(width)
     },

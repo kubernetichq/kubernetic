@@ -188,45 +188,48 @@ function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: Re
   const envs = useClusterEnvironments()
   const summary = view?.spec.summary ?? []
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <section className="flex flex-col gap-4 rounded-xl border p-4">
-        <h3 className="text-sm font-semibold">Summary</h3>
-        <KeyValueList
-          items={[
-            ...summary.map((c) => ({ label: c.header, value: <CellValue column={c} obj={obj} type={objRef} /> })),
-            ...(summary.length ? [] : [{ label: "Status", value: <StatusBadge value={displayStatus(obj)} /> }]),
-            { label: "Cluster", value: <ClusterBadge name={obj.$cluster} environment={envs[obj.$cluster]} /> },
-            ...(obj.metadata.namespace ? [{ label: "Namespace", value: <span className="font-mono text-xs">{obj.metadata.namespace}</span> }] : []),
-            { label: "Created", value: <Age timestamp={obj.metadata.creationTimestamp} /> },
-            { label: "UID", value: <span className="font-mono text-xs text-muted-foreground">{obj.metadata.uid}</span> },
-          ]}
-        />
-      </section>
-      <section className="flex flex-col gap-4 rounded-xl border p-4">
-        <h3 className="text-sm font-semibold">Metadata</h3>
-        <KeyValueList
-          items={[
-            { label: "Labels", value: <LabelChips labels={obj.metadata.labels} max={8} /> },
-            { label: "Annotations", value: <LabelChips labels={obj.metadata.annotations} max={4} /> },
-            { label: "Resource version", value: <span className="font-mono text-xs">{obj.metadata.resourceVersion}</span> },
-            { label: "Generation", value: obj.metadata.generation },
-          ]}
-        />
-      </section>
-      {pods?.applies && (
-        <section className="flex flex-col gap-3 rounded-xl border p-4 lg:col-span-2">
-          <h3 className="text-sm font-semibold">
-            Usage <span className="font-normal text-muted-foreground">· now, from metrics-server</span>
-          </h3>
-          <PodUsagePanel sets={pods.groups} pod={obj.kind === "Pod"} />
+    // By its own width, not the window's: in the details panel the two columns would be squeezed side by side.
+    <div className="@container">
+      <div className="grid grid-cols-1 gap-6 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <section className="flex flex-col gap-4 rounded-xl border p-4">
+          <h3 className="text-sm font-semibold">Summary</h3>
+          <KeyValueList
+            items={[
+              ...summary.map((c) => ({ label: c.header, value: <CellValue column={c} obj={obj} type={objRef} /> })),
+              ...(summary.length ? [] : [{ label: "Status", value: <StatusBadge value={displayStatus(obj)} /> }]),
+              { label: "Cluster", value: <ClusterBadge name={obj.$cluster} environment={envs[obj.$cluster]} /> },
+              ...(obj.metadata.namespace ? [{ label: "Namespace", value: <span className="font-mono text-xs">{obj.metadata.namespace}</span> }] : []),
+              { label: "Created", value: <Age timestamp={obj.metadata.creationTimestamp} /> },
+              { label: "UID", value: <span className="font-mono text-xs text-muted-foreground">{obj.metadata.uid}</span> },
+            ]}
+          />
         </section>
-      )}
-      {Array.isArray(obj.status?.conditions) && (
-        <section className="flex flex-col gap-3 lg:col-span-2">
-          <h3 className="text-sm font-semibold">Conditions</h3>
-          <ConditionsTable conditions={obj.status.conditions} />
+        <section className="flex flex-col gap-4 rounded-xl border p-4">
+          <h3 className="text-sm font-semibold">Metadata</h3>
+          <KeyValueList
+            items={[
+              { label: "Labels", value: <LabelChips labels={obj.metadata.labels} max={8} /> },
+              { label: "Annotations", value: <LabelChips labels={obj.metadata.annotations} max={4} /> },
+              { label: "Resource version", value: <span className="font-mono text-xs">{obj.metadata.resourceVersion}</span> },
+              { label: "Generation", value: obj.metadata.generation },
+            ]}
+          />
         </section>
-      )}
+        {pods?.applies && (
+          <section className="flex flex-col gap-3 rounded-xl border p-4 @3xl:col-span-2">
+            <h3 className="text-sm font-semibold">
+              Usage <span className="font-normal text-muted-foreground">· now, from metrics-server</span>
+            </h3>
+            <PodUsagePanel sets={pods.groups} pod={obj.kind === "Pod"} />
+          </section>
+        )}
+        {Array.isArray(obj.status?.conditions) && (
+          <section className="flex flex-col gap-3 @3xl:col-span-2">
+            <h3 className="text-sm font-semibold">Conditions</h3>
+            <ConditionsTable conditions={obj.status.conditions} />
+          </section>
+        )}
+      </div>
     </div>
   )
 }
