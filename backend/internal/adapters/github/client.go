@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/harbur/kubernetic-portal/backend/internal/domain"
@@ -130,13 +132,21 @@ func (c *Client) Organization(ctx context.Context, owner string) (domain.GitHubS
 				} `json:"repositories"`
 			} `json:"organization"`
 		}
-		if err := c.query(ctx, repositoriesQuery, map[string]any{"owner": owner, "after": cursor(after)}, &data); err != nil {
+		refused, err := c.query(ctx, repositoriesQuery, map[string]any{"owner": owner, "after": cursor(after)}, &data)
+		if err != nil {
 			return out, err
 		}
 		if data.Organization == nil {
+			if refused != nil {
+				return out, domain.Unavailable("GitHub: organization %q: %s", owner, refused)
+			}
 			return out, domain.Unavailable("GitHub has no organization %q the token can read", owner)
 		}
 		for _, n := range data.Organization.Repositories.Nodes {
+			// A repository the token can't read comes back empty.
+			if n.ID == "" {
+				continue
+			}
 			r := domain.GitHubRepository{
 				ID: n.ID, Owner: owner, Name: n.Name, Description: n.Description, URL: n.URL, Visibility: n.Visibility,
 				CreatedAt: n.CreatedAt, PushedAt: n.PushedAt,
@@ -162,14 +172,21 @@ func (c *Client) Organization(ctx context.Context, owner string) (domain.GitHubS
 	after = ""
 	for {
 		var data struct {
-			Search struct {
+			Search *struct {
 				PageInfo pageInfo          `json:"pageInfo"`
 				Nodes    []pullRequestNode `json:"nodes"`
 			} `json:"search"`
 		}
 		search := fmt.Sprintf("org:%s is:pr is:open archived:false", owner)
-		if err := c.query(ctx, pullRequestsQuery, map[string]any{"query": search, "after": cursor(after)}, &data); err != nil {
+		refused, err := c.query(ctx, pullRequestsQuery, map[string]any{"query": search, "after": cursor(after)}, &data)
+		if err != nil {
 			return out, err
+		}
+		if data.Search == nil {
+			if refused != nil {
+				return out, domain.Unavailable("GitHub: pull requests of %q: %s", owner, refused)
+			}
+			return out, domain.Unavailable("GitHub answered no pull requests of %q", owner)
 		}
 		for _, n := range data.Search.Nodes {
 			// A pull request the token can't read comes back empty.
@@ -220,51 +237,104 @@ func cursor(after string) any {
 	return after
 }
 
+// refusal is one thing GitHub left out of an answer, and where: a field the
+// token may not read, on one repository or on all of them.
+type refusal struct {
+	Message string `json:"message"`
+	Type    string `json:"type"`
+	// Path into the answer: field names, and indexes into lists.
+	Path []any `json:"path"`
+}
+
+// String is the message and where it applies: `Resource not accessible by
+// personal access token (FORBIDDEN at organization.repositories.nodes[3].repositoryTopics)`.
+func (r *refusal) String() string {
+	var path strings.Builder
+	for _, p := range r.Path {
+		switch v := p.(type) {
+		case string:
+			if path.Len() > 0 {
+				path.WriteByte('.')
+			}
+			path.WriteString(v)
+		default:
+			fmt.Fprintf(&path, "[%v]", v)
+		}
+	}
+	var where []string
+	if r.Type != "" {
+		where = append(where, r.Type)
+	}
+	if path.Len() > 0 {
+		where = append(where, "at "+path.String())
+	}
+	if len(where) == 0 {
+		return r.Message
+	}
+	return r.Message + " (" + strings.Join(where, " ") + ")"
+}
+
 // query fails with a 503 domain error whatever went wrong: to a caller of the
 // GitHub API server, GitHub is what is unavailable. The message never holds
 // the token.
-func (c *Client) query(ctx context.Context, query string, variables map[string]any, into any) error {
+//
+// GitHub answers what it can and names the rest: fields the token may not
+// read come back empty, each with a refusal. Those don't fail the query (one
+// repository out of reach must not hide the others). They are logged, and the
+// first is returned for the caller to blame when what it needed is missing.
+func (c *Client) query(ctx context.Context, query string, variables map[string]any, into any) (*refusal, error) {
 	token, err := c.token()
 	if err != nil {
-		return domain.Unavailable("GitHub token: %s", err)
+		return nil, domain.Unavailable("GitHub token: %s", err)
 	}
 	body, err := json.Marshal(map[string]any{"query": query, "variables": variables})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "kubernetic-portal")
 	res, err := c.http.Do(req)
 	if err != nil {
-		return domain.Unavailable("GitHub: %s", err)
+		return nil, domain.Unavailable("GitHub: %s", err)
 	}
 	defer res.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, 32<<20))
 	if err != nil {
-		return domain.Unavailable("GitHub: %s", err)
+		return nil, domain.Unavailable("GitHub: %s", err)
+	}
+	if res.StatusCode == http.StatusUnauthorized {
+		return nil, domain.Unavailable("GitHub answered %s: the token is wrong, expired or revoked", res.Status)
 	}
 	if res.StatusCode != http.StatusOK {
-		return domain.Unavailable("GitHub answered %s", res.Status)
+		return nil, domain.Unavailable("GitHub answered %s", res.Status)
 	}
 	var envelope struct {
 		Data   json.RawMessage `json:"data"`
-		Errors []struct {
-			Message string `json:"message"`
-		} `json:"errors"`
+		Errors []refusal       `json:"errors"`
 	}
 	if err := json.Unmarshal(raw, &envelope); err != nil {
-		return domain.Unavailable("GitHub: %s", err)
+		return nil, domain.Unavailable("GitHub: %s", err)
 	}
+	var first *refusal
 	if len(envelope.Errors) > 0 {
-		return domain.Unavailable("GitHub: %s", envelope.Errors[0].Message)
+		first = &envelope.Errors[0]
+	}
+	if len(envelope.Data) == 0 || string(envelope.Data) == "null" {
+		if first != nil {
+			return nil, domain.Unavailable("GitHub: %s", first)
+		}
+		return nil, domain.Unavailable("GitHub answered nothing")
+	}
+	if first != nil {
+		slog.Warn("GitHub left part of its answer out", "refusals", len(envelope.Errors), "first", first.String())
 	}
 	if err := json.Unmarshal(envelope.Data, into); err != nil {
-		return domain.Unavailable("GitHub: %s", err)
+		return nil, domain.Unavailable("GitHub: %s", err)
 	}
-	return nil
+	return first, nil
 }
