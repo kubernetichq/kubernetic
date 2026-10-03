@@ -3438,6 +3438,8 @@ spec:
     - { header: Open PRs, description: "Its open pull requests.", path: spec.openPullRequests, align: right }
     - { header: Pushed, description: "When it was last pushed to.", path: spec.pushedAt, format: age }
     - { header: Description, path: spec.description }
+    - { header: Default branch, path: spec.defaultBranch, format: mono, priority: 1 }
+    - { header: Created, path: metadata.creationTimestamp, format: age, priority: 1 }
   summary:
     - { header: Repository, path: spec.fullName, format: link, link: "{{spec.url}}" }
     - { header: Description, path: spec.description }
@@ -3484,6 +3486,8 @@ spec:
     - { header: Draft, path: spec.draft }
     - { header: Into, description: "The branch it merges into.", path: spec.baseRef, format: mono }
     - { header: Opened, path: metadata.creationTimestamp, format: age }
+    - { header: From, description: "The branch it merges.", path: spec.headRef, format: mono, priority: 1 }
+    - { header: Updated, path: spec.updatedAt, format: age, priority: 1 }
   summary:
     - { header: Title, path: spec.title }
     - { header: Pull request, template: "{{spec.repository}}#{{spec.number}}", format: link, link: "{{spec.url}}" }

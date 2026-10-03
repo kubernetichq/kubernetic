@@ -158,6 +158,12 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   conditions, declared on the widget, not a `filter` widget and not code.
   The first column is the one that opens the object (its name, `link: $detail`),
   in views and in tables alike: Enter on a row follows it.
+  A column with a `priority` is optional, as a CRD's printer column is
+  (`kubectl get -o wide`): left out until the viewer turns it on from the
+  table's columns menu (`ColumnPicker`), which also hides any column but the
+  first and resets to the defaults. What they changed is remembered per
+  browser (`lib/columnPrefs.ts`), by type for tables that follow the view.
+  Add a field few need as an optional column rather than leaving it out.
 - On a Page, tables drill in under it: `/p/<page>/<widget>` is the table
   full screen (`PageTablePage`, with the filters it binds to, its rows
   opening the details panel whatever its `rowClick`; V opens the
