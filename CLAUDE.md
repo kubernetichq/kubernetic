@@ -225,6 +225,22 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   type comes from the widget's query, with breadcrumbs back through the table
   and ↑/↓ through the rows it last showed (`widgets/drill.tsx`), else its
   query's. Elsewhere (and inside an object's detail) links go to `/r/...`.
+- The details panel (`ResourceDetailSheet`) is a column of the layout, never
+  over the page: it renders in `AppShell`'s `data-slot="details-panel"`, a
+  flex item beside the page, and only says how wide it would be
+  (`--details-panel-width` on `themeRoot()`). The layout does the rest: the
+  page keeps 360px (`lg:min-w-[360px]`) and the column gives way, so the
+  panel narrows with the window and is dragged no wider. Don't size the page
+  from script to make room for it, nor follow the window: that lags behind a
+  resize. A screen under 1024px is covered instead, as by a sheet. So what a panel or a squeezed page shows lays out by its
+  own width (`@container`, `@3xl:`), never the window's (`lg:`).
+- A page that changes width keeps what the reader was looking at where it is
+  on the screen (`lib/scrollHold.ts`): the row the details panel shows while
+  it is in view, else what is at the top of the view. `AppShell` runs
+  `keepTopSteady` for the sidebar hidden or shown and the window or the panel
+  resized; the panel opening and closing holds its row (`holdInPlace`). Both
+  scroll through `scrollPageBy`, in a box only its root, never the window's
+  page. A new thing that changes the page's width needs nothing more.
 - IDP CRD types live in `ui/src/api/idp.ts`; keep them and the seed YAML in step.
 - `ui/src/api/client.ts` is the backend seam; the fake in `ui/src/api/fake/`
   must keep behaving like the real API (fan-out, 403/404/409/422/503, controllers,

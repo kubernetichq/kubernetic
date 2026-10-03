@@ -1,12 +1,15 @@
 import { ChevronDown, ChevronUp, Maximize2, Minimize2, X } from "lucide-react"
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { cn } from "@/lib/utils"
 import type { ObjectRef } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { paths } from "@/lib/routing"
 import { ResourceDetail } from "./ResourceDetail"
-import { onWindowKey, pageScrollers, screenWidth, widthFromRight } from "@/lib/frame"
+import { onWindowKey, pageScrollers, screenWidth, themeRoot, widthFromRight } from "@/lib/frame"
+import { holdInPlace } from "@/lib/scrollHold"
+import { selectedRow } from "@/components/molecules/tableFocus"
 
 /** Where the shown object sits in the list it was opened from. */
 export interface SheetNavigation {
@@ -20,13 +23,32 @@ const WIDTH_KEY = "idp.detailsPanel.width"
 /** Matches the old `sm:max-w-2xl`. */
 const DEFAULT_WIDTH = 672
 const MIN_WIDTH = 360
-/** How much of the page behind stays visible while dragging. */
+/** How much of the page behind stays visible while dragging, on a screen the panel covers. */
 const PAGE_GUTTER = 160
 const KEYBOARD_STEP = 32
+/** A screen narrower than this (`lg`) is covered, as a phone's is by a sheet. */
+const PUSH_FROM = 1024
+/** What `AppShell` keeps of the page beside the panel (its `lg:min-w-[360px]`): it is dragged no wider. */
+const MIN_MAIN = 360
+/** Read by `AppShell`'s column for the panel: how wide it would be, and how long it takes to get there. */
+const PUSH_VAR = "--details-panel-width"
+const SLIDE_VAR = "--details-panel-slide"
 /** Toggles full screen from anywhere while the panel is open. */
 const FULLSCREEN_KEY = "f"
 
-const maxWidth = () => Math.max(MIN_WIDTH, screenWidth() - PAGE_GUTTER)
+/**
+ * `AppShell`'s column for the panel, beside the page: the panel renders in it
+ * and the layout does the rest. None where the screen is covered instead, or
+ * outside the shell (a story of a table alone).
+ */
+const panelColumn = () => (screenWidth() < PUSH_FROM ? null : themeRoot().querySelector<HTMLElement>('[data-slot="details-panel"]'))
+
+/** The widest the panel gets: what the page beside it can give and keep `MIN_MAIN`. */
+function maxWidth() {
+  const column = panelColumn()
+  const page = column?.previousElementSibling as HTMLElement | null | undefined
+  return Math.max(MIN_WIDTH, column && page ? page.offsetWidth + column.offsetWidth - MIN_MAIN : screenWidth() - PAGE_GUTTER)
+}
 const clampWidth = (w: number) => Math.min(Math.max(w, MIN_WIDTH), maxWidth())
 
 function storedWidth(): number {
@@ -66,12 +88,14 @@ function HeaderButton({ label, shortcut, icon, ...props }: { label: string; shor
 /**
  * An object's detail page, slid in from the right. Non-modal: the page stays
  * visible and clickable, and swapping `objRef` while open replaces the content
- * without animating the panel again.
+ * without animating the panel again. It doesn't cover the page: it renders
+ * in `AppShell`'s column beside it, so the two share the screen as any two
+ * columns do. Only a screen too narrow for both is covered, as by a sheet.
  *
  * The width is dragged from the left edge and remembered across sessions. The
- * open tab is kept while stepping through the list — so the YAML of every pod
- * can be read in turn — and starts again at the default the next time the panel
- * is opened. ↑/↓ step through the list and F fills the window, from the list
+ * open tab and how far it is scrolled are kept while stepping through the list
+ * — so the YAML of every pod, or the same part of each, can be read in turn —
+ * and start again at the default and the top the next time the panel is opened. ↑/↓ step through the list and F fills the window, from the list
  * and from inside the panel alike.
  */
 export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }: { objRef: ObjectRef | undefined; pageHref?: string; nav?: SheetNavigation; onClose: () => void }) {
@@ -93,6 +117,63 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
       setFullScreen(false)
     }
   }
+
+  // The page makes room as the panel slides in, and takes it back as it leaves.
+  const open = !!current
+  // Before the push below, each way: the row it was opened from stays under the pointer.
+  useEffect(() => {
+    if (!open) return
+    holdInPlace(selectedRow())
+    return () => holdInPlace(selectedRow())
+  }, [open])
+  // The column it renders in, known before it first opens: finding it only then would show it over the page first.
+  const [column, setColumn] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const find = () => setColumn(panelColumn())
+    find()
+    window.addEventListener("resize", find)
+    return () => window.removeEventListener("resize", find)
+  }, [])
+  // All the panel says is how wide it would be. The layout gives it that, or what the page can spare,
+  // as the window and the sidebar change: nothing here follows them.
+  useEffect(() => {
+    if (!open || !column) return
+    const root = themeRoot()
+    root.style.setProperty(PUSH_VAR, `${width}px`)
+    return () => void root.style.removeProperty(PUSH_VAR)
+  }, [open, width, column])
+  const inColumn = !!column && !fullScreen
+
+  // Stepping to another object keeps the panel scrolled where it was, as it keeps the tab: the
+  // same part of each can be compared in turn. The next one arrives empty and fills in, so
+  // where the reader left it (`wanted`) is put back as it grows, until it is reached.
+  const scroller = useRef<HTMLDivElement>(null)
+  const [body, setBody] = useState<HTMLDivElement | null>(null)
+  const wanted = useRef(0)
+  const restoring = useRef(false)
+  const restore = useCallback(() => {
+    const el = scroller.current
+    if (!el || !restoring.current) return
+    el.scrollTop = wanted.current
+    if (Math.abs(el.scrollTop - wanted.current) < 1) restoring.current = false
+  }, [])
+  // A fresh open starts from the top.
+  useLayoutEffect(() => {
+    if (!open) return
+    wanted.current = 0
+    restoring.current = false
+  }, [open])
+  const shown = objRef && paths.object(objRef)
+  useLayoutEffect(() => {
+    restoring.current = wanted.current > 0
+    restore()
+  }, [shown, restore])
+  useEffect(() => {
+    if (!body) return
+    const observer = new ResizeObserver(restore)
+    observer.observe(body)
+    return () => observer.disconnect()
+  }, [body, restore])
 
   // Filling the window means owning the scroll: the page behind must not move.
   useEffect(() => {
@@ -131,6 +212,8 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
   const onHandleDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault()
     dragging.current = true
+    // The page follows the handle, not 200ms behind it.
+    themeRoot().style.setProperty(SLIDE_VAR, "0ms")
     e.currentTarget.setPointerCapture(e.pointerId)
   }, [])
   const onHandleMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
@@ -140,6 +223,7 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (!dragging.current) return
       dragging.current = false
+      themeRoot().style.removeProperty(SLIDE_VAR)
       e.currentTarget.releasePointerCapture(e.pointerId)
       storeWidth(width)
     },
@@ -163,8 +247,13 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
         overlay={false}
         showCloseButton={false}
         // The panel takes the focus itself while stepping, and its tabs are reached by key: neither wants a ring.
-        className="w-full gap-0 outline-none [&_[role=tab]]:focus-visible:border-transparent [&_[role=tab]]:focus-visible:ring-0 [&_[role=tab]]:focus-visible:outline-none"
-        style={{ width: fullScreen ? "var(--screen-vw)" : width, maxWidth: "var(--screen-vw)" }}
+        container={column}
+        className={cn(
+          "w-full gap-0 outline-none [&_[role=tab]]:focus-visible:border-transparent [&_[role=tab]]:focus-visible:ring-0 [&_[role=tab]]:focus-visible:outline-none",
+          // In its column it is part of the page, not over it: as wide as the column, with no shadow to cast.
+          inColumn && "relative z-auto shadow-none",
+        )}
+        style={inColumn ? { width: "100%", maxWidth: "none", minWidth: MIN_WIDTH } : { width: fullScreen ? "var(--screen-vw)" : width, maxWidth: "var(--screen-vw)" }}
         // Clicks on the page (e.g. another row) must not close the panel, and opening it must not steal focus.
         onInteractOutside={(e) => e.preventDefault()}
         onOpenAutoFocus={(e) => e.preventDefault()}
@@ -225,8 +314,20 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
                 <HeaderButton label="Close" shortcut="Esc" icon={<X />} onClick={onClose} />
               </div>
             </SheetHeader>
-            <div key={paths.object(objRef)} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">
-              <ResourceDetail objRef={objRef} onDeleted={onClose} linkTitle={pageHref ?? true} tab={tab} onTabChange={setTab} />
+            <div
+              ref={scroller}
+              className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5"
+              onScroll={(e) => {
+                if (!restoring.current) wanted.current = e.currentTarget.scrollTop
+              }}
+              // The reader scrolling is the reader's: nothing puts it back after that.
+              onWheel={() => (restoring.current = false)}
+              onTouchStart={() => (restoring.current = false)}
+              onPointerDown={() => (restoring.current = false)}
+            >
+              <div ref={setBody}>
+                <ResourceDetail key={paths.object(objRef)} objRef={objRef} onDeleted={onClose} linkTitle={pageHref ?? true} tab={tab} onTabChange={setTab} />
+              </div>
             </div>
           </>
         )}
