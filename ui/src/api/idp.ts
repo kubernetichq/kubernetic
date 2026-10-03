@@ -86,6 +86,16 @@ export interface Column {
    * changed, and the menu resets it. The first column always shows.
    */
   priority?: number
+  /**
+   * In a table, whether the column is offered as a filter beside the search
+   * box: its values to tick, any number of them, narrowing the rows in the
+   * browser. Unset, it is when it reads a field whose values are few and
+   * repeat (a visibility, a phase, true or false), and never for the first
+   * column, links, cluster and namespace (the top bar's scope), dates,
+   * numbers, quantities or templates. `true` offers it whatever its values
+   * (a language, where most rows may differ); `false` never does.
+   */
+  filter?: boolean
 }
 
 /** An instant PromQL query joined to a table's rows by labels, one query a cluster. */
@@ -274,33 +284,9 @@ export interface TimeseriesWidget extends WidgetBase {
   height?: number
 }
 
-/** One choice of a `TableFilter`. */
-export interface TableFilterOption {
-  /** What the choice reads, and what a filter's `default` names: `Archived`. */
-  label: string
-  /** Conditions a row must meet while this is chosen, on top of the table's query. Left out: every row ("All"). */
-  where?: Where[]
-}
-
-/**
- * A choice offered beside a table's search box that narrows its rows:
- * `All / Active / Archived`. A table may have several; a row must pass each
- * one's chosen option. Its conditions are templated like the query's.
- */
-export interface TableFilter {
-  id: string
-  /** What the choice is about, for screen readers: `State`. */
-  label: string
-  options: TableFilterOption[]
-  /** The label of the option chosen at first. Default: the first. */
-  default?: string
-}
-
 export interface TableWidget extends WidgetBase {
   type: "table"
   query: Query
-  /** Choices beside the search box, each narrowing the rows. */
-  filters?: TableFilter[]
   /**
    * Unset: the columns of the type's ResourceView (else its CRD's printer
    * columns), as its list screen shows them, so the table follows the view:

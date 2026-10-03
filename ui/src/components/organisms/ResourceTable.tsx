@@ -1,16 +1,20 @@
 import { useQueries } from "@tanstack/react-query"
+import { X } from "lucide-react"
 import { useCallback, useMemo, useState, type ReactNode } from "react"
 import { promRangeOptions, useDiscovery, useResourceList } from "@/api/hooks"
 import { useClusters, useResourceView } from "@/api/idpHooks"
 import { HUB_CLUSTER, type Column, type Where } from "@/api/idp"
 import type { ClusterObject, ListQuery } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
+import { ColumnFilter } from "@/components/molecules/ColumnFilter"
 import { ColumnPicker } from "@/components/molecules/ColumnPicker"
 import { DataTable, type DataColumn, type SelectReason } from "@/components/molecules/DataTable"
 import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorState"
 import { UsageCell } from "@/components/molecules/UsageCell"
 import { UsedOfCell } from "@/components/molecules/UsedOfCell"
+import { Button } from "@/components/ui/button"
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
+import { columnFilterOptions, matchesColumnFilter } from "@/lib/columnFilters"
 import { columnsKey, useColumnPrefs } from "@/lib/columnPrefs"
 import { defaultColumns } from "@/lib/columns"
 import { getPath } from "@/lib/path"
@@ -30,6 +34,8 @@ export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespac
  * come from the type's ResourceView, else from the CRD's printer columns.
  * Those with a `priority` are optional, as `kubectl get -o wide`'s are: the
  * viewer turns columns on and off, which their browser remembers.
+ * Beside the search box, the columns whose values are a choice among a few
+ * (`lib/columnFilters.ts`) each offer them as a filter, in the browser.
  */
 export function ResourceTable({
   query,
@@ -48,7 +54,6 @@ export function ResourceTable({
   pageSize = 10,
   search = true,
   toolbar,
-  filters,
   emptyText,
   objectHref,
 }: {
@@ -72,10 +77,9 @@ export function ResourceTable({
   /** Rows in display order, for navigating them from outside the table. */
   onRowsChange?: (rows: ClusterObject[]) => void
   pageSize?: number
+  /** The search box, and the column filters beside it. */
   search?: boolean
   toolbar?: ReactNode
-  /** Controls that narrow the rows, beside the search box. */
-  filters?: ReactNode
   emptyText?: string
   /** Where a row's name links to, instead of the object's own page. */
   objectHref?: ObjectHref
@@ -101,7 +105,23 @@ export function ResourceTable({
   const picks = useColumnPrefs(columnsKey(query, columns), allCols)
   const cols = picks.shown
 
-  const rows = useMemo(() => (list.data?.items ?? []).filter((o) => matchesWhere(o, where)), [list.data, where])
+  const matched = useMemo(() => (list.data?.items ?? []).filter((o) => matchesWhere(o, where)), [list.data, where])
+
+  // Column filters: the values picked in each, by the column's header. What a column offers comes from every row, not those left.
+  const [picked, setPicked] = useState<Record<string, string[]>>({})
+  const columnFilters = useMemo(() => {
+    if (!search) return []
+    return cols.flatMap((c) => {
+      const selected = picked[c.header] ?? []
+      const options = columnFilterOptions(c, matched.map((o) => columnValue(c, o)), { first: c === allCols[0], selected })
+      return options ? [{ column: c, options, selected }] : []
+    })
+  }, [search, cols, allCols, matched, picked])
+  const filtering = columnFilters.some((f) => f.selected.length)
+  const rows = useMemo(() => {
+    const on = columnFilters.filter((f) => f.selected.length)
+    return on.length ? matched.filter((o) => on.every((f) => matchesColumnFilter(columnValue(f.column, o), f.selected))) : matched
+  }, [matched, columnFilters])
 
   // `$usage.cpu` and `$usage.memory` columns: what each row's pods use now, from one PodMetrics list.
   const wantsUsage = cols.some((c) => usageField(c.path))
@@ -230,7 +250,7 @@ export function ResourceTable({
             <ErrorState error={list.error} />
           )
         }
-        empty={<EmptyState icon="search" title={emptyText ?? "Nothing here"} description={query.namespace ? `No ${query.resource} in ${query.namespace}.` : `No ${query.resource} match.`} />}
+        empty={<EmptyState icon="search" title={filtering ? "Nothing matches the active filters" : (emptyText ?? "Nothing here")} description={query.namespace ? `No ${query.resource} in ${query.namespace}.` : `No ${query.resource} match.`} />}
         pageSize={pageSize}
         searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.filter((c) => !usageField(c.path)).map((c) => columnText(c, o))].join(" ") : undefined}
         selectedId={details ? (opened && rowKey(opened)) : selectedKey}
@@ -252,7 +272,20 @@ export function ResourceTable({
             )}
           </>
         }
-        filters={filters}
+        filters={
+          columnFilters.length ? (
+            <>
+              {columnFilters.map((f) => (
+                <ColumnFilter key={f.column.header} label={f.column.header} options={f.options} selected={f.selected} onChange={(selected) => setPicked((p) => ({ ...p, [f.column.header]: selected }))} />
+              ))}
+              {filtering && (
+                <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => setPicked({})}>
+                  Reset <X />
+                </Button>
+              )}
+            </>
+          ) : undefined
+        }
         rowActions={
           withActions
             ? (o) => (

@@ -2735,12 +2735,4 @@ spec:
       rowClick: details
       search: true
       pageSize: 10
-      filters:
-        - id: state
-          label: State
-          default: Active
-          options:
-            - { label: All }
-            - { label: Active, where: [{ path: spec.archived, op: neq, value: "true" }] }
-            - { label: Archived, where: [{ path: spec.archived, op: eq, value: "true" }] }
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: github.portal.kubernetic.io, version: v1alpha1, resource: repositories }
