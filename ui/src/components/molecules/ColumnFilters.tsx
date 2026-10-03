@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { useQuietRefocus } from "@/hooks/use-quiet-refocus"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
@@ -46,10 +47,11 @@ const text = (value: string) => value || "None"
  */
 export function ColumnFilterMenu({ filters, changed, onChange, onReset }: { filters: ColumnFilterSpec[]; /** The picks differ from what the table starts with. */ changed: boolean; onChange: (id: string, selected: string[]) => void; onReset: () => void }) {
   const active = filters.some((f) => f.selected.length)
+  const quiet = useQuietRefocus()
   return (
     <DropdownMenu>
       <Tooltip>
-        <TooltipTrigger asChild>
+        <TooltipTrigger asChild onFocus={quiet.onFocus}>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="icon-sm" className="relative" aria-label={active ? "Filters (on)" : "Filters"}>
               <ListFilter />
@@ -59,7 +61,7 @@ export function ColumnFilterMenu({ filters, changed, onChange, onReset }: { filt
         </TooltipTrigger>
         <TooltipContent>Filters</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className="min-w-48">
+      <DropdownMenuContent align="end" className="min-w-48" onCloseAutoFocus={quiet.onCloseAutoFocus}>
         <DropdownMenuLabel>Filter by</DropdownMenuLabel>
         {filters.map((f) => (
           <DropdownMenuSub key={f.id}>
