@@ -81,6 +81,20 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   Never narrow it per caller in the server: split organizations or teams
   into namespaces instead. Requests come only from the API server (its
   front-proxy client certificate).
+- The GitHub API server's own metrics (`metrics.GitHubHandler`, at
+  `/metrics` on its `metrics.address`, off unless set) are GitHub's counts
+  per repository, read with the rest and stored nowhere:
+  `kubernetic_portal_github_pull_requests_open{organization,repository}`,
+  `…_merged_total` and `…_closed_total` (closed without merging), and
+  `kubernetic_portal_github_read_timestamp_seconds{organization}`. The
+  totals are GitHub's since the repository was created, so they are counters
+  a restart doesn't reset: never count merges in the server. Graph them as
+  `max(increase(…[{{range.rate}}]))` (max: replicas count once), as a
+  repository's Activity tab does. A scrape gets what was last read
+  (`GitHubCatalog.Latest`), never waits on GitHub, and counts as a request,
+  so reads don't go idle while Prometheus scrapes. They are opt-in because
+  Prometheus isn't scoped by the organizations' namespaces: whoever may
+  query it reads every repository's name and counts.
 - **Built-ins need no install.** Every seed Page, ResourceView, ResourceForm,
   Profile and Theme is embedded in the binary and served on the hub under
   whatever the hub holds (`app.BuiltIns`): a hub object of the same name

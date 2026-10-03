@@ -28,6 +28,9 @@ type GitHubAPI struct {
 	Server        GitHubServer         `yaml:"server"`
 	Organizations []GitHubOrganization `yaml:"organizations"`
 	Cache         GitHubCache          `yaml:"cache"`
+	// Metrics is where Prometheus scrapes each repository's pull request
+	// counts, on a listener apart from Server's; no address serves none.
+	Metrics Metrics `yaml:"metrics"`
 	// Token reads the token: from the environment, never from the file.
 	Token func() (string, error) `yaml:"-"`
 }
@@ -117,6 +120,16 @@ func (c GitHubAPI) Validate() error {
 	}
 	if c.Server.CertFile == "" || c.Server.KeyFile == "" {
 		errs = append(errs, errors.New("server.certFile and server.keyFile: required, the serving certificate the APIService's caBundle verifies"))
+	}
+	if a := c.Metrics.Address; a != "" {
+		mhost, mport, err := net.SplitHostPort(a)
+		host, port, _ := net.SplitHostPort(c.Server.Address)
+		switch {
+		case err != nil || mport == "":
+			errs = append(errs, fmt.Errorf("metrics.address: %q is not host:port", a))
+		case mport == port && (mhost == host || isWildcard(mhost) || isWildcard(host)):
+			errs = append(errs, fmt.Errorf("metrics.address: %q must not be server.address's port: metrics are served apart from the API, which only the API server may call", a))
+		}
 	}
 	if len(c.Organizations) == 0 {
 		errs = append(errs, errors.New("organizations: at least one is required, such as [{owner: acme, namespace: github}]"))

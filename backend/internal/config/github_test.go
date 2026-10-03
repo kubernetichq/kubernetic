@@ -29,6 +29,11 @@ func TestParseGitHubAPI(t *testing.T) {
 	if token, _ := c.Token(); token != "t0ken" || c.Organizations[0].Namespace != "github" {
 		t.Fatalf("config = %+v", c)
 	}
+	// Metrics are served only where asked for.
+	c, err = ParseGitHubAPI([]byte(validGitHubAPI + "metrics:\n  address: 0.0.0.0:9090\n"))
+	if err != nil || c.Metrics.Address != "0.0.0.0:9090" {
+		t.Fatalf("with metrics: %+v, %v", c.Metrics, err)
+	}
 }
 
 func TestGitHubAPIExampleIsValid(t *testing.T) {
@@ -55,6 +60,8 @@ func TestParseGitHubAPIRejects(t *testing.T) {
 		{"an answer too old before the reads pause", "maxAge: 24h", "maxAge: 2m", "t", "cache.maxAge"},
 		{"no serving certificate", "  certFile: /tls/tls.crt\n", "", "t", "server.certFile"},
 		{"an unknown field", "cache:", "token: abc\ncache:", "t", "field token not found"},
+		{"metrics that aren't host:port", "cache:", "metrics: { address: \"9090\" }\ncache:", "t", "metrics.address"},
+		{"metrics on the API's port", "cache:", "metrics: { address: \"127.0.0.1:8443\" }\ncache:", "t", "metrics.address"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(EnvGitHubToken, tc.token)

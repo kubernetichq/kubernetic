@@ -104,6 +104,37 @@ func TestGitHubCatalogReadsOnlyWhileAsked(t *testing.T) {
 	}
 }
 
+// A scrape of the metrics gets what was last read, never reads GitHub
+// itself, and keeps Run reading as a request does.
+func TestGitHubCatalogLatest(t *testing.T) {
+	gh := &fakeGitHub{reads: map[string]int{}}
+	c, now := newTestCatalog(gh, GitHubOrganization{Owner: "acme", Namespace: "github"}, GitHubOrganization{Owner: "labs", Namespace: "labs"})
+	if got := c.Latest(); len(got) != 0 {
+		t.Fatalf("before any read: %v, want nothing", got)
+	}
+	c.Refresh(context.Background())
+
+	*now = now.Add(3 * time.Hour)
+	if !c.idle() {
+		t.Fatal("nobody asked for three hours: want idle")
+	}
+	got := c.Latest()
+	if len(got) != 2 || got["acme"].Repositories[0].Owner != "acme" || got["labs"].ReadAt.IsZero() {
+		t.Fatalf("after three quiet hours: %v, want both organizations as they were left", got)
+	}
+	if gh.count("acme") != 1 || gh.count("labs") != 1 {
+		t.Fatalf("reads = %v: a scrape must not read GitHub", gh.reads)
+	}
+	if c.idle() {
+		t.Fatal("just scraped: want Run to keep reading")
+	}
+
+	*now = now.Add(25 * time.Hour)
+	if got := c.Latest(); len(got) != 0 {
+		t.Fatalf("read over a day ago: %v, want nothing that old", got)
+	}
+}
+
 // A pod whose first read fails isn't ready, so no request reaches it to start
 // the reads again: Run has to keep trying by itself.
 func TestGitHubCatalogKeepsTryingUntilFirstRead(t *testing.T) {

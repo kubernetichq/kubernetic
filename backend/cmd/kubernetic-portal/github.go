@@ -18,6 +18,7 @@ import (
 	"github.com/harbur/kubernetic-portal/backend/internal/adapters/aggregated"
 	githubadapter "github.com/harbur/kubernetic-portal/backend/internal/adapters/github"
 	"github.com/harbur/kubernetic-portal/backend/internal/adapters/kube"
+	"github.com/harbur/kubernetic-portal/backend/internal/adapters/metrics"
 	"github.com/harbur/kubernetic-portal/backend/internal/app"
 	"github.com/harbur/kubernetic-portal/backend/internal/config"
 )
@@ -94,10 +95,20 @@ func github(ctx context.Context, args []string) error {
 		// The certificate is asked for, and verified per request: the kubelet's probes carry none.
 		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, ClientAuth: tls.RequestClientCert, GetCertificate: cert.get},
 	}
-	slog.Info("serving GitHub", "address", cfg.Server.Address, "api", aggregated.GroupVersion, "organizations", logged, "ttl", cfg.Cache.TTL.String(), "idleAfter", cfg.Cache.IdleAfter.String(), "maxAge", cfg.Cache.MaxAge.String(), "version", version)
+	logArgs := []any{"address", cfg.Server.Address, "api", aggregated.GroupVersion, "organizations", logged, "ttl", cfg.Cache.TTL.String(), "idleAfter", cfg.Cache.IdleAfter.String(), "maxAge", cfg.Cache.MaxAge.String(), "version", version}
 
-	errc := make(chan error, 1)
+	servers := []*http.Server{srv}
+	errc := make(chan error, 2)
 	go func() { errc <- srv.ListenAndServeTLS("", "") }()
+	if cfg.Metrics.Address != "" {
+		// Plain HTTP, apart from the API: Prometheus scrapes it, with no
+		// front-proxy certificate to show.
+		m := &http.Server{Addr: cfg.Metrics.Address, Handler: metrics.GitHubHandler(catalog), ReadHeaderTimeout: 10 * time.Second}
+		servers = append(servers, m)
+		logArgs = append(logArgs, "metrics", cfg.Metrics.Address)
+		go func() { errc <- m.ListenAndServe() }()
+	}
+	slog.Info("serving GitHub", logArgs...)
 	select {
 	case err := <-errc:
 		return err
@@ -105,8 +116,10 @@ func github(ctx context.Context, args []string) error {
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return err
+	for _, s := range servers {
+		if err := s.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
 	}
 	return nil
 }

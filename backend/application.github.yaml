@@ -28,3 +28,14 @@ cache:
   idleAfter: 5m
   # Unless what was left is older than this: then the request waits for GitHub.
   maxAge: 24h
+# Prometheus metrics at /metrics, on a listener of their own (plain HTTP, no
+# client certificate): each repository's pull requests, open now and merged
+# or closed since it was created, as GitHub counts them. Scrape it with a
+# ServiceMonitor or PodMonitor in this namespace.
+#
+# Off unless set, for two reasons. Whoever may query that Prometheus reads
+# every repository's name and counts, private ones too, whatever RBAC on the
+# organizations' namespaces says. And a scrape counts as a request: while
+# Prometheus scrapes, GitHub is read every cache.ttl, around the clock.
+# metrics:
+#   address: 0.0.0.0:9090

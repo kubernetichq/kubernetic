@@ -7,7 +7,7 @@
 
 import type { K8sObject } from "../../types"
 import { meta, type BuildCtx } from "../objects"
-import { ago, DAY, HOUR, MIN } from "../rand"
+import { ago, DAY, HOUR, MIN, rng } from "../rand"
 import { crd } from "./crds"
 import { HUB_CLUSTER } from "../../idp"
 import type { ClusterSeed } from "./fleet"
@@ -45,17 +45,19 @@ interface RepoSeed {
   archived?: boolean
   ageMs: number
   pushedMs: number
+  /** Pull requests it merges on a working day; none when it is archived. */
+  mergedPerDay?: number
 }
 
 const REPOS: RepoSeed[] = [
-  { name: "storefront", description: "The shop: web and API.", language: "TypeScript", topics: ["storefront"], ageMs: 900 * DAY, pushedMs: 40 * MIN },
-  { name: "payments", description: "Payments API and ledger.", language: "Go", topics: ["payments"], ageMs: 820 * DAY, pushedMs: 3 * HOUR },
-  { name: "search", description: "Product search and indexing.", language: "Go", topics: ["search"], ageMs: 610 * DAY, pushedMs: 2 * DAY },
-  { name: "deploy", description: "What Argo CD and Flux deploy to every cluster.", language: "YAML", topics: ["gitops"], ageMs: 700 * DAY, pushedMs: 25 * MIN },
-  { name: "platform-apis", description: "Crossplane XRDs and compositions behind the platform's APIs.", language: "YAML", topics: ["crossplane", "platform"], ageMs: 360 * DAY, pushedMs: 30 * HOUR },
+  { name: "storefront", description: "The shop: web and API.", language: "TypeScript", topics: ["storefront"], ageMs: 900 * DAY, pushedMs: 40 * MIN, mergedPerDay: 6 },
+  { name: "payments", description: "Payments API and ledger.", language: "Go", topics: ["payments"], ageMs: 820 * DAY, pushedMs: 3 * HOUR, mergedPerDay: 4 },
+  { name: "search", description: "Product search and indexing.", language: "Go", topics: ["search"], ageMs: 610 * DAY, pushedMs: 2 * DAY, mergedPerDay: 1.5 },
+  { name: "deploy", description: "What Argo CD and Flux deploy to every cluster.", language: "YAML", topics: ["gitops"], ageMs: 700 * DAY, pushedMs: 25 * MIN, mergedPerDay: 9 },
+  { name: "platform-apis", description: "Crossplane XRDs and compositions behind the platform's APIs.", language: "YAML", topics: ["crossplane", "platform"], ageMs: 360 * DAY, pushedMs: 30 * HOUR, mergedPerDay: 1 },
   { name: "terraform-modules", description: "Modules from before Crossplane.", language: "HCL", archived: true, ageMs: 1200 * DAY, pushedMs: 400 * DAY },
   { name: "storefront-php", description: "The shop before the rewrite.", language: "PHP", archived: true, ageMs: 1500 * DAY, pushedMs: 800 * DAY },
-  { name: "docs", description: "Engineering handbook.", language: "MDX", visibility: "public", ageMs: 500 * DAY, pushedMs: 6 * DAY },
+  { name: "docs", description: "Engineering handbook.", language: "MDX", visibility: "public", ageMs: 500 * DAY, pushedMs: 6 * DAY, mergedPerDay: 0.5 },
 ]
 
 interface PullSeed {
@@ -86,6 +88,42 @@ const PULLS: PullSeed[] = [
   { repo: "platform-apis", number: 76, title: "Bucket: let teams pick an encryption key", author: "alex", head: "bucket-kms", assignees: ["alex"], reviewers: ["sam", "jordan"], review: "reviewRequired", ageMs: 30 * HOUR },
   { repo: "docs", number: 158, title: "Runbook: restoring a Postgres cluster from backup", author: "jordan", head: "pg-restore-runbook", labels: ["documentation"], assignees: ["jordan"], reviewers: ["sam"], review: "approved", ageMs: 7 * DAY },
 ]
+
+/** A number in [0, 1) that is always the same for `seed` and `n`. */
+function unit(seed: number, n: number): number {
+  let t = ((seed ^ Math.imul(n, 0x9e3779b1)) + 0x6d2b79f5) | 0
+  t = Math.imul(t ^ (t >>> 15), 1 | t)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+}
+
+/**
+ * How many of a repository's pull requests were merged, or closed without
+ * merging (one for every ten merged), after `from` and up to `to` (Unix
+ * seconds): what `increase()` of the GitHub API server's
+ * `kubernetic_portal_github_pull_requests_merged_total` and `_closed_total`
+ * comes to. Made up, but the same at every load: a repository merges
+ * `mergedPerDay` over the twelve working hours (UTC) of a weekday, and a
+ * quarter as often in every other hour.
+ */
+export function githubClosedBetween(repo: string, how: "merged" | "closed", from: number, to: number): number {
+  const perDay = (REPOS.find((r) => r.name === repo)?.mergedPerDay ?? 0) * (how === "merged" ? 1 : 0.1)
+  if (!perDay || to <= from) return 0
+  const seed = Math.floor(rng(`${repo}/${how}`).next() * 2 ** 32)
+  let n = 0
+  for (let hour = Math.floor(from / 3600); hour * 3600 < to; hour++) {
+    const at = new Date(hour * 3_600_000)
+    const day = at.getUTCDay()
+    const working = day !== 0 && day !== 6 && at.getUTCHours() >= 7 && at.getUTCHours() < 19
+    const expected = working ? perDay / 12 : perDay / 48
+    const inHour = Math.floor(expected) + (unit(seed, hour * 8) < expected % 1 ? 1 : 0)
+    for (let k = 0; k < inHour; k++) {
+      const t = (hour + unit(seed, hour * 8 + k + 1)) * 3600
+      if (t > from && t <= to) n++
+    }
+  }
+  return n
+}
 
 const logins = (names: string[] | undefined) => (names ?? []).map((login) => ({ login }))
 

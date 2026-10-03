@@ -19,6 +19,17 @@ type GitHubRepository struct {
 	PushedAt      time.Time
 	// OpenPullRequests counts its open pull requests.
 	OpenPullRequests int
+	// PullRequestTotals counts every pull request it ever closed; nil where
+	// GitHub wouldn't say (a token that may not read its pull requests).
+	PullRequestTotals *GitHubPullRequestTotals
+}
+
+// GitHubPullRequestTotals are a repository's pull requests that are no longer
+// open, since it was created: counts that only grow.
+type GitHubPullRequestTotals struct {
+	Merged int
+	// Closed are those closed without merging.
+	Closed int
 }
 
 // GitHubPullRequest is an open pull request.

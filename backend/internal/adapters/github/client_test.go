@@ -36,7 +36,7 @@ func serve(t *testing.T, status int, repositories, pullRequests string) *Client 
 
 const (
 	twoRepositories = `{"data":{"organization":{"repositories":{"pageInfo":{"hasNextPage":false},"nodes":[
-		{"id":"R_1","name":"web","visibility":"PRIVATE","defaultBranchRef":{"name":"main"},"repositoryTopics":{"nodes":[{"topic":{"name":"shop"}}]}},
+		{"id":"R_1","name":"web","visibility":"PRIVATE","defaultBranchRef":{"name":"main"},"repositoryTopics":{"nodes":[{"topic":{"name":"shop"}}]},"merged":{"totalCount":41},"closed":{"totalCount":3}},
 		{"id":"R_2","name":"api","visibility":"PUBLIC","isArchived":true}]}}}}`
 	onePullRequest = `{"data":{"search":{"pageInfo":{"hasNextPage":false},"nodes":[
 		{"id":"PR_1","number":7,"title":"Fix","repository":{"name":"web"},"author":{"login":"sam"},
@@ -50,6 +50,10 @@ func TestOrganization(t *testing.T) {
 	}
 	if len(s.Repositories) != 2 || s.Repositories[0].DefaultBranch != "main" || s.Repositories[0].Topics[0] != "shop" || s.Repositories[0].OpenPullRequests != 1 || s.Repositories[1].OpenPullRequests != 0 || s.Repositories[0].Archived || !s.Repositories[1].Archived {
 		t.Fatalf("repositories = %+v", s.Repositories)
+	}
+	// GitHub's own counts; none where it left them out.
+	if totals := s.Repositories[0].PullRequestTotals; totals == nil || totals.Merged != 41 || totals.Closed != 3 || s.Repositories[1].PullRequestTotals != nil {
+		t.Fatalf("pull request totals = %+v, %+v", totals, s.Repositories[1].PullRequestTotals)
 	}
 	pr := s.PullRequests[0]
 	// A review requested from a team has no login.
