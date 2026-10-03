@@ -3419,37 +3419,34 @@ spec:
             - { header: Status, path: $status, format: status }
             - { header: Latest tag, path: status.latestRef.tag, format: mono }
 ---
-# GitHub, through provider-upjet-github's managed resources. What the
-# provider observes is under `status.atProvider`; the labels and the
-# annotations come from whatever creates them (see the `github` Page).
+# GitHub, as `kubernetic-portal github` serves it (see the `github` Page):
+# everything GitHub says is under `spec`, and nothing here can be changed.
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: github-repositories
 spec:
-  target: { group: repo.github.m.upbound.io, resource: repositories }
+  target: { group: github.portal.kubernetic.io, resource: repositories }
   icon: git-branch
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Repository, description: "Opens it on GitHub.", path: status.atProvider.fullName, format: link, link: "{{status.atProvider.htmlUrl}}" }
-    - { header: Visibility, path: status.atProvider.visibility, format: status, intents: { public: info, private: neutral, internal: neutral } }
-    - { header: Language, path: status.atProvider.primaryLanguage }
-    - { header: Default branch, path: status.atProvider.defaultBranch, format: mono }
-    - { header: Description, path: status.atProvider.description }
-    - { header: Status, description: "Whether the provider reads it from GitHub.", path: $status, format: status }
+    - { header: Repository, description: "Opens it on GitHub.", path: spec.fullName, format: link, link: "{{spec.url}}" }
+    - { header: Visibility, path: spec.visibility, format: status, intents: { public: info, private: neutral, internal: neutral } }
+    - { header: Language, path: spec.language }
+    - { header: Open PRs, description: "Its open pull requests.", path: spec.openPullRequests, align: right }
+    - { header: Pushed, description: "When it was last pushed to.", path: spec.pushedAt, format: age }
+    - { header: Description, path: spec.description }
   summary:
-    - { header: Status, path: $status, format: status }
-    - { header: Synced, path: "status.conditions[type=Synced].message" }
-    - { header: Repository, path: status.atProvider.fullName, format: link, link: "{{status.atProvider.htmlUrl}}" }
-    - { header: Description, path: status.atProvider.description }
-    - { header: Visibility, path: status.atProvider.visibility }
-    - { header: Archived, path: status.atProvider.archived }
-    - { header: Language, path: status.atProvider.primaryLanguage }
-    - { header: Default branch, path: status.atProvider.defaultBranch, format: mono }
-    - { header: Topics, path: status.atProvider.topics }
-    - { header: Clone, path: status.atProvider.sshCloneUrl, format: mono }
-    - { header: Managed, description: "What Crossplane may do to it. Observe: read only.", path: spec.managementPolicies }
+    - { header: Repository, path: spec.fullName, format: link, link: "{{spec.url}}" }
+    - { header: Description, path: spec.description }
+    - { header: Visibility, path: spec.visibility }
+    - { header: Language, path: spec.language }
+    - { header: Default branch, path: spec.defaultBranch, format: mono }
+    - { header: Topics, path: spec.topics }
+    - { header: Open pull requests, path: spec.openPullRequests }
+    - { header: Pushed, path: spec.pushedAt, format: age }
+    - { header: Created, path: metadata.creationTimestamp, format: age }
   tabs:
     - id: pull-requests
       label: Pull requests
@@ -3464,40 +3461,37 @@ spec:
           query:
             cluster: "{{object.$cluster}}"
             namespace: "{{object.metadata.namespace}}"
-            group: repo.github.m.upbound.io
+            group: github.portal.kubernetic.io
             version: v1alpha1
             resource: pullrequests
-            where:
-              - { path: status.atProvider.baseRepository, op: eq, value: "{{object.status.atProvider.name}}" }
-              - { path: status.atProvider.state, op: eq, value: open }
+            labelSelector: "github.portal.kubernetic.io/repository={{object.metadata.name}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
   name: github-pullrequests
 spec:
-  target: { group: repo.github.m.upbound.io, resource: pullrequests }
+  target: { group: github.portal.kubernetic.io, resource: pullrequests }
   icon: git-pull-request
   columns:
-    - { header: Title, path: status.atProvider.title, format: link, link: $detail }
+    - { header: Title, path: spec.title, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Pull request, description: "Opens it on GitHub.", template: "{{status.atProvider.baseRepository}}#{{status.atProvider.number}}", format: link, link: "https://github.com/{{status.atProvider.owner}}/{{status.atProvider.baseRepository}}/pull/{{status.atProvider.number}}" }
-    - { header: Author, path: status.atProvider.openedBy }
-    - { header: State, description: "Closed covers merged: the provider doesn't tell them apart.", path: status.atProvider.state, format: status, intents: { open: good, closed: neutral } }
-    - { header: Draft, path: status.atProvider.draft }
-    - { header: Into, description: "The branch it merges into.", path: status.atProvider.baseRef, format: mono }
-    - { header: Opened, path: 'metadata.annotations["github.portal.kubernetic.io/opened-at"]', format: age }
+    - { header: Pull request, description: "Opens it on GitHub.", template: "{{spec.repository}}#{{spec.number}}", format: link, link: "{{spec.url}}" }
+    - { header: Author, path: spec.author }
+    - { header: Review, description: "What its reviews add up to, where the repository requires them.", path: spec.reviewDecision, format: status, intents: { approved: good, changesRequested: critical, reviewRequired: warning } }
+    - { header: Draft, path: spec.draft }
+    - { header: Into, description: "The branch it merges into.", path: spec.baseRef, format: mono }
+    - { header: Opened, path: metadata.creationTimestamp, format: age }
   summary:
-    - { header: Title, path: status.atProvider.title }
-    - { header: Pull request, template: "{{status.atProvider.baseRepository}}#{{status.atProvider.number}}", format: link, link: "https://github.com/{{status.atProvider.owner}}/{{status.atProvider.baseRepository}}/pull/{{status.atProvider.number}}" }
-    - { header: State, path: status.atProvider.state, format: status, intents: { open: good, closed: neutral } }
-    - { header: Draft, path: status.atProvider.draft }
-    - { header: Author, path: status.atProvider.openedBy }
-    - { header: From, path: status.atProvider.headRef, format: mono }
-    - { header: Into, path: status.atProvider.baseRef, format: mono }
-    - { header: Labels, path: status.atProvider.labels }
-    - { header: Opened, path: 'metadata.annotations["github.portal.kubernetic.io/opened-at"]', format: age }
-    - { header: Assignees, path: 'metadata.annotations["github.portal.kubernetic.io/assignees"]' }
-    - { header: Reviewers, description: "Whose review it requests.", path: 'metadata.annotations["github.portal.kubernetic.io/reviewers"]' }
-    - { header: Status, description: "Whether the provider reads it from GitHub.", path: $status, format: status }
-    - { header: Synced, path: "status.conditions[type=Synced].message" }
+    - { header: Title, path: spec.title }
+    - { header: Pull request, template: "{{spec.repository}}#{{spec.number}}", format: link, link: "{{spec.url}}" }
+    - { header: Review, path: spec.reviewDecision, format: status, intents: { approved: good, changesRequested: critical, reviewRequired: warning } }
+    - { header: Draft, path: spec.draft }
+    - { header: Author, path: spec.author }
+    - { header: Assignees, path: "spec.assignees[*].login" }
+    - { header: Reviewers, description: "Whose review it requests.", path: "spec.reviewers[*].login" }
+    - { header: From, path: spec.headRef, format: mono }
+    - { header: Into, path: spec.baseRef, format: mono }
+    - { header: Labels, path: spec.labels }
+    - { header: Opened, path: metadata.creationTimestamp, format: age }
+    - { header: Updated, path: spec.updatedAt, format: age }

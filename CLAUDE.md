@@ -67,6 +67,18 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   session, the route to users never exposes it, and in kubeconfig mode it
   is loopback too. The hub's Prometheus scrapes it through a ServiceMonitor
   in the IDP's namespace. "Clusters ready" draws its trend from it.
+- GitHub is an aggregated API, not CRs: `kubernetic-portal github` (its own
+  Deployment and config, `backend/application.github.yaml`, behind an
+  APIService) serves `repositories` and `pullrequests` in
+  `github.portal.kubernetic.io`, each organization in a namespace. Nothing is
+  stored, written or watched (the `github` Page's lists poll). It is apart
+  from `serve` because it holds a GitHub token, which `serve` must not. The
+  one answer it keeps (`app.GitHubCatalog`, read in the background every
+  `cache.ttl`) is the same for every caller, so it is shared; RBAC on the
+  namespace decides who gets it, by a SubjectAccessReview on every request.
+  Never narrow it per caller in the server: split organizations or teams
+  into namespaces instead. Requests come only from the API server (its
+  front-proxy client certificate).
 - **Built-ins need no install.** Every seed Page, ResourceView, ResourceForm,
   Profile and Theme is embedded in the binary and served on the hub under
   whatever the hub holds (`app.BuiltIns`): a hub object of the same name

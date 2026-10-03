@@ -363,8 +363,8 @@ const pkgColumns: PrinterColumn[] = [
   age,
 ]
 /** A managed resource type served by one of the Upbound providers (Crossplane v2's namespaced `.m.` groups). */
-const managed = (group: string, kind: string, plural: string, cloud: "gcp" | "aws" | "github", version = "v1beta1") =>
-  crd(group, version, kind, plural, "Namespaced", {
+const managed = (group: string, kind: string, plural: string, cloud: "gcp" | "aws") =>
+  crd(group, "v1beta1", kind, plural, "Namespaced", {
     categories: ["crossplane", "managed", cloud],
     columns: [...xpConditions, { name: "External-Name", type: "string", jsonPath: ".metadata.annotations.crossplane\\.io/external-name" }, age],
   })
@@ -389,7 +389,6 @@ export const CROSSPLANE_CRDS = [
   crd("pkg.crossplane.io", "v1", "Function", "functions", "Cluster", { categories: ["crossplane", "pkg"], columns: pkgColumns }),
   crd("gcp.m.upbound.io", "v1beta1", "ClusterProviderConfig", "clusterproviderconfigs", "Cluster", { categories: ["crossplane", "providerconfig", "gcp"], columns: [age] }),
   crd("aws.m.upbound.io", "v1beta1", "ClusterProviderConfig", "clusterproviderconfigs", "Cluster", { categories: ["crossplane", "providerconfig", "aws"], columns: [age] }),
-  crd("github.m.upbound.io", "v1beta1", "ClusterProviderConfig", "clusterproviderconfigs", "Cluster", { categories: ["crossplane", "providerconfig", "github"], columns: [age] }),
   managed("container.gcp.m.upbound.io", "Cluster", "clusters", "gcp"),
   managed("container.gcp.m.upbound.io", "NodePool", "nodepools", "gcp"),
   managed("storage.gcp.m.upbound.io", "Bucket", "buckets", "gcp"),
@@ -401,8 +400,6 @@ export const CROSSPLANE_CRDS = [
   managed("s3.aws.m.upbound.io", "BucketVersioning", "bucketversionings", "aws"),
   managed("s3.aws.m.upbound.io", "BucketPublicAccessBlock", "bucketpublicaccessblocks", "aws"),
   managed("s3.aws.m.upbound.io", "BucketServerSideEncryptionConfiguration", "bucketserversideencryptionconfigurations", "aws"),
-  managed("repo.github.m.upbound.io", "Repository", "repositories", "github", "v1alpha1"),
-  managed("repo.github.m.upbound.io", "PullRequest", "pullrequests", "github", "v1alpha1"),
 ]
 
 export const IDP_CRDS = [

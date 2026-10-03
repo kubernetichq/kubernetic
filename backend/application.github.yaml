@@ -1,0 +1,23 @@
+# `kubernetic-portal github`: GitHub's repositories and open pull requests as
+# a Kubernetes API (github.portal.kubernetic.io/v1alpha1), served in the
+# cluster behind an APIService. A config of its own, apart from `serve`'s:
+# point $CONFIG_FILE at it.
+#
+# The GitHub token is never in this file: it is in $GITHUB_TOKEN, or in the
+# file $GITHUB_TOKEN_FILE names (a mounted Secret). Read-only access to the
+# organizations' repository metadata and pull requests is all it needs.
+server:
+  address: 0.0.0.0:8443
+  # The serving certificate, which the APIService's caBundle must verify
+  # (cert-manager can issue it and inject the CA). Read again when it changes.
+  certFile: /tls/tls.crt
+  keyFile: /tls/tls.key
+# Each organization appears in a namespace: who may `get` and `list`
+# repositories and pullrequests there is plain RBAC, asked on every request.
+organizations:
+  - owner: acme
+    namespace: github
+cache:
+  # How old GitHub's answer may get: each organization is read again this
+  # often, in the background, so no request waits on GitHub.
+  ttl: 1m

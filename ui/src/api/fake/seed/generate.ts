@@ -25,7 +25,7 @@ import { crossplaneObjects, isManaged } from "./crossplane"
 import { ARGO_CRDS, CERT_MANAGER_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEWAY_CRDS, IDP_CRDS, KYVERNO_CRDS, MONITORING_CRDS } from "./crds"
 import { esoObjects } from "./eso"
 import { appliedIn, fluxObjects } from "./flux"
-import { githubObjects } from "./github"
+import { GITHUB_CRDS, githubObjects } from "./github"
 import { GATEWAY_NS, gatewayObjects } from "./gateway"
 import { FLEET, shortName, type ClusterSeed } from "./fleet"
 import { kyvernoObjects } from "./kyverno"
@@ -106,7 +106,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (nsNames.has("kyverno")) out.push(...structuredClone(KYVERNO_CRDS))
   if (nsNames.has("crossplane-system")) out.push(...structuredClone(CROSSPLANE_CRDS))
   if (nsNames.has(GATEWAY_NS)) out.push(...structuredClone(GATEWAY_CRDS))
-  if (c.name === HUB_CLUSTER) out.push(...structuredClone(ARGO_CRDS), ...structuredClone(IDP_CRDS))
+  if (c.name === HUB_CLUSTER) out.push(...structuredClone(ARGO_CRDS), ...structuredClone(IDP_CRDS), ...structuredClone(GITHUB_CRDS))
   out.push({
     apiVersion: "storage.k8s.io/v1",
     kind: "StorageClass",

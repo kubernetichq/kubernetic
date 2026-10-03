@@ -61,10 +61,10 @@ spec:
       apiGroups: [apiextensions.crossplane.io, pkg.crossplane.io]
       resources: [compositeresourcedefinitions, compositions, providers, functions]
       verbs: [get, list]
-    # GitHub, as Crossplane observes it: the repositories and their pull requests.
+    # GitHub's repositories and open pull requests, as `kubernetic-portal github` serves them.
     - clusters: [mgmt-eu-west]
       namespaces: [github]
-      apiGroups: [repo.github.m.upbound.io]
+      apiGroups: [github.portal.kubernetic.io]
       resources: [repositories, pullrequests]
       verbs: [get, list]
   ui:
