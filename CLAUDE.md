@@ -150,8 +150,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   runner, cluster explorer, Studio). New screens are Page CRs in
   `ui/src/seed/pages.yaml`.
 - A `table` widget names a type, not its columns: leaving out `columns` takes
-  the type's ResourceView's (as its list screen shows them, `used` capacity and
-  `$usage` included), so it follows that view. Set `columns` only when the
+  the type's own as its list screen shows them (its ResourceView's `columns`
+  or `extraColumns`, `used` capacity and `$usage` included), so it follows that view. Set `columns` only when the
   page needs columns the view doesn't have; add ones every list needs to the view.
   A choice that narrows one table's rows (All / Active / Archived) is that
   table's `filters`, shown beside its search box: options with `where`
@@ -164,6 +164,22 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   first and resets to the defaults. What they changed is remembered per
   browser (`lib/columnPrefs.ts`), by type for tables that follow the view.
   Add a field few need as an optional column rather than leaving it out.
+- **A type's columns are its own, as `kubectl get` prints it**
+  (`lib/columns.ts`): lists and watches ask each API server for a Table
+  (`adapters/kube/tables.go`, `includeObject=Object`), so a list answers with
+  the table's `columns` and each object with its row in `$cells`, by column
+  name; a CRD's printer columns are read by their JSONPath instead. Those
+  `-o wide` shows are optional. The portal adds only what a fleet needs: the
+  name opens the object, Cluster and Namespace follow it (each only when the
+  list spans more than one), and Age counts on. So ResourceViews of
+  Kubernetes' own types set no `columns`: only `extraColumns`, for what the
+  server can't print (`$usage.cpu`, `$usage.memory`, a capacity with its
+  `used` meter, which takes the place of the column of the same header).
+  Don't write a built-in type's columns by hand; a view sets `columns` (which
+  replace the type's) only where its table says too little, as tools' CRDs
+  and Events do. Cells are printed as of the object's last change: a
+  duration in one ("Last Schedule") doesn't count on. The fake prints the
+  same tables (`api/fake/printers.ts`): keep it in step with kubectl's.
 - On a Page, tables drill in under it: `/p/<page>/<widget>` is the table
   full screen (`PageTablePage`, with the filters it binds to, its rows
   opening the details panel whatever its `rowClick`; V opens the

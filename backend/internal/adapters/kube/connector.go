@@ -4,6 +4,7 @@ package kube
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -123,9 +124,12 @@ func (k *KubeconfigClusters) Client(_ context.Context, cluster string) (app.Clus
 
 // Cluster is one cluster's API, acting as whoever its rest.Config authenticates.
 type Cluster struct {
-	name      string
-	config    *rest.Config
-	dynamic   dynamic.Interface
+	name    string
+	config  *rest.Config
+	dynamic dynamic.Interface
+	// tables is dynamic asking for Tables (see tableTransport): what lists and
+	// watches go through. Nil in tests, which use dynamic.
+	tables    dynamic.Interface
 	typed     kubernetes.Interface
 	discovery discovery.CachedDiscoveryInterface
 	mapper    *restmapper.DeferredDiscoveryRESTMapper
@@ -148,6 +152,12 @@ func NewCluster(name string, cfg *rest.Config, limits Limits) (*Cluster, error) 
 	if err != nil {
 		return nil, err
 	}
+	tcfg := rest.CopyConfig(cfg)
+	tcfg.Wrap(func(rt http.RoundTripper) http.RoundTripper { return tableTransport{rt} })
+	tables, err := dynamic.NewForConfig(tcfg)
+	if err != nil {
+		return nil, err
+	}
 	typed, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
 		return nil, err
@@ -157,10 +167,19 @@ func NewCluster(name string, cfg *rest.Config, limits Limits) (*Cluster, error) 
 		name:      name,
 		config:    cfg,
 		dynamic:   dyn,
+		tables:    tables,
 		typed:     typed,
 		discovery: disc,
 		mapper:    restmapper.NewDeferredDiscoveryRESTMapper(disc),
 	}, nil
+}
+
+// tabled is the client lists and watches go through.
+func (c *Cluster) tabled() dynamic.Interface {
+	if c.tables != nil {
+		return c.tables
+	}
+	return c.dynamic
 }
 
 func (c *Cluster) Server() string { return c.config.Host }

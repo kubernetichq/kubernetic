@@ -583,7 +583,21 @@ export interface DetailTab {
 export interface ResourceViewSpec {
   target: { group: string; resource: string }
   icon?: string
-  columns: Column[]
+  /**
+   * The list's columns, replacing the type's own. Unset, as for Kubernetes'
+   * own types: what `kubectl get` prints, from the table the type's API
+   * server defines (a CRD's printer columns), those it keeps for `-o wide`
+   * optional, with Cluster and Namespace added. Set it for a type whose
+   * table says too little.
+   */
+  columns?: Column[]
+  /**
+   * Columns added to the type's own, where `columns` is unset: what the
+   * server can't print, such as `$usage.cpu` and `$usage.memory`. One with
+   * the header of a column of the type's takes its place (a capacity with
+   * its `used` meter).
+   */
+  extraColumns?: Column[]
   /** Fields shown on the Overview tab of the detail page. */
   summary?: Column[]
   /** Extra tabs on the detail page, placed before Overview; the first one opens by default. */

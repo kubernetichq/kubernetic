@@ -33,14 +33,16 @@ func (f *fakeClusters) Client(_ context.Context, name string) (ClusterAPI, error
 type fakeCluster struct {
 	ClusterAPI // Calls a test doesn't expect panic.
 	objects    map[string][]domain.Object
-	err        error
-	created    []domain.Object
-	applied    []domain.Object
-	user       domain.User
-	mu         sync.Mutex
-	statuses   map[string]map[string]any
-	updated    []domain.Object
-	deleted    []string
+	// columns is the table the cluster prints every type in.
+	columns  []domain.TableColumn
+	err      error
+	created  []domain.Object
+	applied  []domain.Object
+	user     domain.User
+	mu       sync.Mutex
+	statuses map[string]map[string]any
+	updated  []domain.Object
+	deleted  []string
 
 	canI          bool
 	canIErr       error
@@ -90,7 +92,7 @@ func (c *fakeCluster) List(_ context.Context, q domain.ListQuery) (domain.Object
 	for i, o := range objs {
 		out[i] = domain.Object{"metadata": o.Metadata(), "kind": o.Kind()}
 	}
-	return domain.ObjectList{Items: out, ResourceVersion: "100"}, nil
+	return domain.ObjectList{Items: out, Columns: c.columns, ResourceVersion: "100"}, nil
 }
 
 func (c *fakeCluster) WhoAmI(context.Context) (domain.User, error)   { return c.user, nil }
@@ -526,5 +528,31 @@ func TestExecOpensAndRunsWhenAllowed(t *testing.T) {
 	}
 	if exit != 2 {
 		t.Fatalf("exit = %d, want 2", exit)
+	}
+}
+
+// Clusters of different versions print a type with different columns: a
+// fan-out names them all once, in the clusters' order.
+func TestListFanOutMergesTableColumns(t *testing.T) {
+	f := fleet()
+	f.clusters["prod-eu"].columns = []domain.TableColumn{{Name: "Name"}, {Name: "Ready"}, {Name: "Age"}}
+	f.clusters["dev"].columns = []domain.TableColumn{{Name: "Name"}, {Name: "Ready"}, {Name: "Paused", Priority: 1}}
+	svc := NewService(f, time.Second, nil)
+	q := domain.ListQuery{TypeRef: domain.TypeRef{Cluster: "*", Group: "apps", Version: "v1", Resource: "deployments"}}
+	res, err := svc.List(context.Background(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, c := range res.Columns {
+		names = append(names, c.Name)
+	}
+	if len(names) != 4 || !slices.Contains(names, "Age") || !slices.Contains(names, "Paused") {
+		t.Fatalf("columns %v", names)
+	}
+
+	q.Cluster = "prod-eu"
+	if res, err = svc.List(context.Background(), q); err != nil || len(res.Columns) != 3 {
+		t.Fatalf("one cluster's columns %v, %v", res.Columns, err)
 	}
 }

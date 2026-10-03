@@ -142,14 +142,16 @@ func kindOf(resource string) (kind, bool) {
 	return kind{}, false
 }
 
-// table is items as kubectl prints them.
-func (k kind) table(items []object, version string) map[string]any {
+// table is items as kubectl prints them. Each row carries its object's
+// metadata, or the object whole when whole is set (includeObject=Object).
+func (k kind) table(items []object, version string, whole bool) map[string]any {
 	rows := make([]any, 0, len(items))
 	for _, o := range items {
-		rows = append(rows, map[string]any{
-			"cells":  o.cells,
-			"object": map[string]any{"kind": "PartialObjectMetadata", "apiVersion": "meta.k8s.io/v1", "metadata": o.Metadata},
-		})
+		var obj any = map[string]any{"kind": "PartialObjectMetadata", "apiVersion": "meta.k8s.io/v1", "metadata": o.Metadata}
+		if whole {
+			obj = o
+		}
+		rows = append(rows, map[string]any{"cells": o.cells, "object": obj})
 	}
 	return map[string]any{
 		"kind": "Table", "apiVersion": "meta.k8s.io/v1",

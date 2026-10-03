@@ -161,6 +161,7 @@ func (s *Server) objects(w http.ResponseWriter, r *http.Request, user domain.For
 		return
 	}
 	table := wantsTable(r)
+	whole := q.Get("includeObject") == "Object"
 	if name != "" {
 		i := slices.IndexFunc(items, func(o object) bool { return o.Metadata.Name == name })
 		if i < 0 {
@@ -168,7 +169,7 @@ func (s *Server) objects(w http.ResponseWriter, r *http.Request, user domain.For
 			return
 		}
 		if table {
-			writeJSON(w, http.StatusOK, k.table(items[i:i+1], version))
+			writeJSON(w, http.StatusOK, k.table(items[i:i+1], version, whole))
 			return
 		}
 		writeJSON(w, http.StatusOK, items[i])
@@ -186,7 +187,7 @@ func (s *Server) objects(w http.ResponseWriter, r *http.Request, user domain.For
 	}
 	items = slices.DeleteFunc(items, func(o object) bool { return !selector.Matches(labels.Set(o.Metadata.Labels)) })
 	if table {
-		writeJSON(w, http.StatusOK, k.table(items, version))
+		writeJSON(w, http.StatusOK, k.table(items, version, whole))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
