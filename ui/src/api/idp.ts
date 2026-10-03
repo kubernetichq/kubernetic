@@ -79,6 +79,13 @@ export interface Column {
    * monitoring set up, or no series matches the row, the value alone.
    */
   used?: ColumnMetric
+  /**
+   * In a table, as a CRD's printer column: above zero the column is optional,
+   * left out until the viewer turns it on from the table's columns menu (what
+   * `kubectl get` leaves to `-o wide`). Their browser remembers what they
+   * changed, and the menu resets it. The first column always shows.
+   */
+  priority?: number
 }
 
 /** An instant PromQL query joined to a table's rows by labels, one query a cluster. */

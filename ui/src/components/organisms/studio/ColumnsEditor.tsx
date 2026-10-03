@@ -1,12 +1,13 @@
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react"
 import type { Column, ColumnFormat } from "@/api/idp"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 
 const FORMATS: ColumnFormat[] = ["text", "mono", "status", "age", "number", "labels", "cluster", "link", "bytes", "cpu"]
 
 /** Columns are `header` + a `path` (or `{{ template }}`) + a format, and what they show on hovering the header. */
-export function ColumnsEditor({ columns, onChange }: { columns: Column[]; onChange: (c: Column[]) => void }) {
+export function ColumnsEditor({ columns, onChange, optional }: { columns: Column[]; onChange: (c: Column[]) => void; /** A table's columns: any but the first can be optional, off until the viewer turns it on. */ optional?: boolean }) {
   const set = (i: number, patch: Partial<Column>) => onChange(columns.map((c, j) => (j === i ? { ...c, ...patch } : c)))
   const move = (i: number, d: number) => {
     const next = [...columns]
@@ -44,6 +45,12 @@ export function ColumnsEditor({ columns, onChange }: { columns: Column[]; onChan
             className="h-7 text-[11px]"
             aria-label="Description"
           />
+          {optional && i > 0 && (
+            <label className="flex items-center gap-1.5 px-0.5 text-[11px] text-muted-foreground">
+              <Checkbox checked={!!c.priority} onCheckedChange={(on) => set(i, { priority: on === true ? 1 : undefined })} />
+              Optional: hidden until turned on from the table's columns menu
+            </label>
+          )}
         </div>
       ))}
       <Button variant="outline" size="xs" className="self-start" onClick={() => onChange([...columns, { header: "Column", path: "metadata.name" }])}>

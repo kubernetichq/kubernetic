@@ -5,11 +5,13 @@ import { useClusters, useResourceView } from "@/api/idpHooks"
 import { HUB_CLUSTER, type Column, type Where } from "@/api/idp"
 import type { ClusterObject, ListQuery } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
+import { ColumnPicker } from "@/components/molecules/ColumnPicker"
 import { DataTable, type DataColumn, type SelectReason } from "@/components/molecules/DataTable"
 import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorState"
 import { UsageCell } from "@/components/molecules/UsageCell"
 import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
+import { columnsKey, useColumnPrefs } from "@/lib/columnPrefs"
 import { defaultColumns } from "@/lib/columns"
 import { getPath } from "@/lib/path"
 import { quantityOf } from "@/lib/quantity"
@@ -26,6 +28,8 @@ export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespac
 /**
  * Lists any resource type, in one cluster or across many. Columns and actions
  * come from the type's ResourceView, else from the CRD's printer columns.
+ * Those with a `priority` are optional, as `kubectl get -o wide`'s are: the
+ * viewer turns columns on and off, which their browser remembers.
  */
 export function ResourceTable({
   query,
@@ -83,7 +87,7 @@ export function ResourceTable({
   const view = useResourceView(query.group, query.resource)
   const fanOut = query.cluster.includes("*")
 
-  const cols = useMemo(() => {
+  const allCols = useMemo(() => {
     // A table's own column that reads what one of the view's does says what that one says.
     const described = (c: Column): Column => {
       if (c.description) return c
@@ -94,6 +98,8 @@ export function ResourceTable({
     // A single-cluster list doesn't need a cluster column.
     return fanOut || columns ? base : base.filter((c) => c.path !== "$cluster")
   }, [columns, view, type, fanOut])
+  const picks = useColumnPrefs(columnsKey(query, columns), allCols)
+  const cols = picks.shown
 
   const rows = useMemo(() => (list.data?.items ?? []).filter((o) => matchesWhere(o, where)), [list.data, where])
 
@@ -137,7 +143,9 @@ export function ResourceTable({
   const usedFor = (c: Column, o: ClusterObject) =>
     usedOf.get(c)?.get(`${o.$cluster}\n${Object.values(c.used!.match).map((p) => String(getPath(o, p) ?? "")).join("\n")}`)
 
-  const dataColumns = useMemo<DataColumn<ClusterObject>[]>(() => cols.map((c, i) => {
+  const dataColumns = useMemo<DataColumn<ClusterObject>[]>(() => cols.map((c) => {
+    // Its place among all the columns, so a sort survives showing or hiding another.
+    const i = allCols.indexOf(c)
     const field = usageField(c.path)
     if (field) {
       return {
@@ -170,7 +178,7 @@ export function ResourceTable({
     }
   }),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [cols, query, usage, metrics, usedOf, objectHref])
+  [cols, allCols, query, usage, metrics, usedOf, objectHref])
 
   const target = { ...query, namespaced: type?.namespaced ?? true }
   const actionSpecs = view?.spec.actions
@@ -231,7 +239,19 @@ export function ResourceTable({
         keyboardNav
         detailsOpen={details ? showPanel && !!opened : detailsOpen}
         onCloseDetails={details ? closePanel : onCloseDetails}
-        toolbar={toolbar}
+        toolbar={
+          <>
+            {toolbar}
+            {allCols.length > 1 && (
+              <ColumnPicker
+                columns={allCols.map((c, i) => ({ id: String(i), label: c.header, shown: picks.isShown(c), locked: i === 0 }))}
+                changed={picks.changed}
+                onToggle={(id) => picks.toggle(allCols[Number(id)])}
+                onReset={picks.reset}
+              />
+            )}
+          </>
+        }
         filters={filters}
         rowActions={
           withActions

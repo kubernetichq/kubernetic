@@ -93,7 +93,7 @@ function TableColumns({ widget, onChange }: { widget: Extract<Widget, { type: "t
     )
   return (
     <div className="flex flex-col gap-2">
-      <ColumnsEditor columns={widget.columns} onChange={(columns) => onChange({ ...widget, columns })} />
+      <ColumnsEditor columns={widget.columns} onChange={(columns) => onChange({ ...widget, columns })} optional />
       <button type="button" className={link} onClick={() => onChange({ ...widget, columns: undefined })}>
         Use the {source}
       </button>

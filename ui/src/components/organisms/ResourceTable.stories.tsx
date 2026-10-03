@@ -20,6 +20,8 @@ export const ArgoApplications: Story = { args: { query: { cluster: "mgmt-eu-west
 /** One cluster that doesn't serve the type: not an error, as a fan-out skips it too. */
 export const NotInstalled: Story = { args: { query: { cluster: "dev-kind", group: "argoproj.io", version: "v1alpha1", resource: "applications" } } }
 export const CrdWithoutView: Story = { args: { query: { cluster: "*", group: "grafana.integreatly.org", version: "v1beta1", resource: "grafanafolders" } } }
+/** Optional columns (`priority`) start off, as `kubectl get` leaves them to `-o wide`: "Default branch" and "Created" are turned on from the columns menu, which the browser remembers and "Reset to default" undoes. */
+export const OptionalColumns: Story = { args: { query: { cluster: "mgmt-eu-west", group: "github.portal.kubernetic.io", version: "v1alpha1", resource: "repositories" } } }
 export const WithWhereFilter: Story = { args: { query: { cluster: "*", group: "", version: "v1", resource: "pods" }, where: [{ path: "$status", op: "notin", value: ["Running"] }] } }
 export const Empty: Story = { args: { query: { cluster: "dev-kind", group: "apps", version: "v1", resource: "statefulsets", namespace: "default" } } }
 export const Loading: Story = { parameters: { fakeBackend: { latency: Infinity } } }
