@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useState } from "react"
-import { ColumnFilterChips, ColumnFilterMenu, type ColumnFilterSpec } from "./ColumnFilters"
+import { ColumnFilterChips, ColumnFilterMenu, PageFilterChips, type ColumnFilterSpec } from "./ColumnFilters"
 
 const FILTERS: ColumnFilterSpec[] = [
   { id: "visibility", label: "Visibility", options: [{ value: "private", count: 22 }, { value: "public", count: 4 }], selected: [] },
@@ -28,11 +28,14 @@ const meta = {
   // The picks are the story's own state, so ticking, removing and resetting work.
   render: function Render(args) {
     const [filters, setFilters] = useState(args.filters)
+    const [page, setPage] = useState(args.page ?? [])
+    const clearPage = (id: string) => setPage((ps) => ps.filter((p) => p.id !== id))
     const change = (id: string, selected: string[]) => setFilters((fs) => fs.map((f) => (f.id === id ? { ...f, selected } : f)))
     return (
       <div className="flex flex-wrap items-center gap-2">
+        <PageFilterChips filters={page} onClear={clearPage} />
         <ColumnFilterChips filters={filters} onChange={change} />
-        <ColumnFilterMenu filters={filters} changed={filters.some((f, i) => f.selected.join() !== args.filters[i].selected.join())} onChange={change} onReset={() => setFilters(args.filters)} />
+        <ColumnFilterMenu page={page} onClearPage={clearPage} filters={filters} changed={filters.some((f, i) => f.selected.join() !== args.filters[i].selected.join())} onChange={change} onReset={() => setFilters(args.filters)} />
       </div>
     )
   },
@@ -52,3 +55,5 @@ export const ManyValues: Story = {
     filters: [...FILTERS, { id: "name", label: "Name", options: Array.from({ length: 140 }, (_, i) => ({ value: `service-${String(i + 1).padStart(3, "0")}`, count: 1 })), selected: [] }],
   },
 }
+/** A stat or chart clicked elsewhere on the page narrows the table too: it shows as a chip like the columns', and in the menu under "From this page". */
+export const WithPageFilters: Story = { args: { filters: pick({ language: ["Go"] }), page: [{ id: "out-of-sync", label: "Out of sync" }] } }

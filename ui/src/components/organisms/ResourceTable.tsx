@@ -5,7 +5,7 @@ import { useClusters, useResourceView } from "@/api/idpHooks"
 import { HUB_CLUSTER, type Column, type Where } from "@/api/idp"
 import type { ClusterObject, ListQuery } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
-import { ColumnFilterChips, ColumnFilterMenu } from "@/components/molecules/ColumnFilters"
+import { ColumnFilterChips, ColumnFilterMenu, PageFilterChips, type PageFilter } from "@/components/molecules/ColumnFilters"
 import { ColumnPicker } from "@/components/molecules/ColumnPicker"
 import { DataTable, type DataColumn, type SelectReason } from "@/components/molecules/DataTable"
 import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorState"
@@ -55,6 +55,8 @@ export function ResourceTable({
   toolbar,
   emptyText,
   objectHref,
+  pageFilters,
+  onClearPageFilter,
 }: {
   query: ListQuery
   where?: Where[]
@@ -82,6 +84,9 @@ export function ResourceTable({
   emptyText?: string
   /** Where a row's name links to, instead of the object's own page. */
   objectHref?: ObjectHref
+  /** Filters set elsewhere on the page whose conditions are in `where`: shown with the table's own, beside the search box and in its filters menu. */
+  pageFilters?: PageFilter[]
+  onClearPageFilter?: (id: string) => void
 }) {
   const list = useResourceList(query)
   const discoveryCluster = query.cluster.includes("*") ? HUB_CLUSTER : query.cluster
@@ -263,7 +268,9 @@ export function ResourceTable({
         toolbar={
           <>
             {toolbar}
-            {columnFilters.length > 0 && <ColumnFilterMenu filters={columnFilters} changed={Object.keys(picked).length > 0} onChange={pick} onReset={() => setPicked({})} />}
+            {(columnFilters.length > 0 || !!pageFilters?.length) && (
+              <ColumnFilterMenu filters={columnFilters} changed={Object.keys(picked).length > 0} onChange={pick} onReset={() => setPicked({})} page={pageFilters} onClearPage={onClearPageFilter} />
+            )}
             {allCols.length > 1 && (
               <ColumnPicker
                 columns={allCols.map((c, i) => ({ id: String(i), label: c.header, shown: picks.isShown(c), locked: i === 0 }))}
@@ -274,7 +281,14 @@ export function ResourceTable({
             )}
           </>
         }
-        filters={filtering ? <ColumnFilterChips filters={columnFilters} onChange={pick} /> : undefined}
+        filters={
+          filtering || pageFilters?.length ? (
+            <>
+              {!!pageFilters?.length && <PageFilterChips filters={pageFilters} onClear={(id) => onClearPageFilter?.(id)} />}
+              <ColumnFilterChips filters={columnFilters} onChange={pick} />
+            </>
+          ) : undefined
+        }
         rowActions={
           withActions
             ? (o) => (

@@ -11,7 +11,6 @@ import { useDetailsPanel } from "../detailsPanel"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { noteCurrentTable, rememberRows, TABLE_KEY, useDrillPage, useDrillTable } from "./drill"
-import { FilterChips } from "./FilterChips"
 import { useActiveFilters, useBoundQuery, usePageState } from "./pageState"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
 
@@ -55,9 +54,8 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   const fullScreen = useDrillTable() === widget.id
   const expand = drillPage && !fullScreen ? paths.pageTable(drillPage, widget.id) : undefined
   const header =
-    filters.active.length || (widget.create && !missing.length) || expand ? (
+    (widget.create && !missing.length) || expand ? (
       <div className="flex items-center gap-2">
-        {filters.active.length > 0 && <FilterChips active={filters.active} onClear={filters.clear} />}
         {widget.create && !missing.length && <CreateResourceButton list={query} namespace={query.namespace} />}
         {expand && (
           <Tooltip>
@@ -97,6 +95,8 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
           onSelect={onSelect}
           onRowsChange={details || drillPage ? onRowsChange : undefined}
           objectHref={objectHref}
+          pageFilters={filters.active}
+          onClearPageFilter={filters.clear}
           emptyText={filters.active.length ? "Nothing matches the active filters" : undefined}
         />
       )}

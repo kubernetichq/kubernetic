@@ -37,16 +37,39 @@ export interface ColumnFilterSpec {
 /** Values listed at once: past it, the box narrows them down. */
 const LISTED = 100
 
+/** A filter set elsewhere on the page (a stat or a chart that was clicked) that narrows this table too. */
+export interface PageFilter {
+  id: string
+  label: string
+}
+
 const text = (value: string) => value || "None"
 
 /**
- * A table's column filters: a menu of the columns that can be filtered, each
+ * A table's filters: a menu of the columns that can be filtered, each
  * opening its values to tick. Any number can be picked, and a row passes with
- * any one of them. The button carries a dot while a filter is on; the menus
- * stay open between picks. "Reset to default" undoes every change.
+ * any one of them. Filters set elsewhere on the page (`page`) are listed
+ * under them, to untick. The button carries a dot while a filter is on; the
+ * menus stay open between picks. "Reset to default" undoes every change to
+ * the columns'.
  */
-export function ColumnFilterMenu({ filters, changed, onChange, onReset }: { filters: ColumnFilterSpec[]; /** The picks differ from what the table starts with. */ changed: boolean; onChange: (id: string, selected: string[]) => void; onReset: () => void }) {
-  const active = filters.some((f) => f.selected.length)
+export function ColumnFilterMenu({
+  filters,
+  changed,
+  onChange,
+  onReset,
+  page = [],
+  onClearPage,
+}: {
+  filters: ColumnFilterSpec[]
+  /** The picks differ from what the table starts with. */
+  changed: boolean
+  onChange: (id: string, selected: string[]) => void
+  onReset: () => void
+  page?: PageFilter[]
+  onClearPage?: (id: string) => void
+}) {
+  const active = page.length > 0 || filters.some((f) => f.selected.length)
   const quiet = useQuietRefocus()
   return (
     <DropdownMenu>
@@ -62,7 +85,7 @@ export function ColumnFilterMenu({ filters, changed, onChange, onReset }: { filt
         <TooltipContent>Filters</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" className="min-w-48" onCloseAutoFocus={quiet.onCloseAutoFocus}>
-        <DropdownMenuLabel>Filter by</DropdownMenuLabel>
+        {filters.length > 0 && <DropdownMenuLabel>Filter by</DropdownMenuLabel>}
         {filters.map((f) => (
           <DropdownMenuSub key={f.id}>
             <DropdownMenuSubTrigger>
@@ -74,6 +97,17 @@ export function ColumnFilterMenu({ filters, changed, onChange, onReset }: { filt
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         ))}
+        {page.length > 0 && (
+          <>
+            {filters.length > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuLabel>From this page</DropdownMenuLabel>
+            {page.map((f) => (
+              <DropdownMenuCheckboxItem key={f.id} checked onCheckedChange={() => onClearPage?.(f.id)} onSelect={(e) => e.preventDefault()}>
+                <span className="min-w-0 flex-1 truncate">{f.label}</span>
+              </DropdownMenuCheckboxItem>
+            ))}
+          </>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={!changed} onSelect={(e) => {
           e.preventDefault()
@@ -128,6 +162,16 @@ function FilterValues({ filter, onChange }: { filter: ColumnFilterSpec; onChange
   )
 }
 
+const CHIP = "flex h-7 shrink-0 items-center gap-1 rounded-full border border-primary/30 bg-primary/5 pr-1 text-xs leading-none whitespace-nowrap"
+
+function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" aria-label={label} onClick={onClick} className="flex size-4 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-primary/20 hover:text-foreground">
+      <X className="size-3" />
+    </button>
+  )
+}
+
 /**
  * The values picked in a table's column filters, beside its search box: a
  * chip for each column that has any, naming it once and then its values,
@@ -139,23 +183,32 @@ export function ColumnFilterChips({ filters, onChange }: { filters: ColumnFilter
       {filters
         .filter((f) => f.selected.length)
         .map((f) => (
-          <span key={f.id} role="group" aria-label={`${f.label} filter`} className="flex h-7 shrink-0 items-center gap-1 rounded-full border border-primary/30 bg-primary/5 pr-1 pl-2.5 text-xs leading-none whitespace-nowrap">
+          <span key={f.id} role="group" aria-label={`${f.label} filter`} className={cn(CHIP, "pl-2.5")}>
             <span className="text-muted-foreground">{f.label}:</span>
             {f.selected.map((v) => (
               <span key={v} className="flex h-5 items-center gap-0.5 rounded-full bg-primary/10 pr-0.5 pl-2">
                 <span className={cn("max-w-40 truncate font-medium", !v && "italic")}>{text(v)}</span>
-                <button
-                  type="button"
-                  aria-label={`Remove filter ${f.label}: ${text(v)}`}
-                  onClick={() => onChange(f.id, f.selected.filter((s) => s !== v))}
-                  className="flex size-4 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-primary/20 hover:text-foreground"
-                >
-                  <X className="size-3" />
-                </button>
+                <RemoveButton label={`Remove filter ${f.label}: ${text(v)}`} onClick={() => onChange(f.id, f.selected.filter((s) => s !== v))} />
               </span>
             ))}
           </span>
         ))}
+    </>
+  )
+}
+
+/** The filters set elsewhere on the page that narrow a widget, as chips like a column's: each with an × that takes it off. */
+export function PageFilterChips({ filters, onClear }: { filters: PageFilter[]; onClear: (id: string) => void }) {
+  return (
+    <>
+      {filters.map((f) => (
+        <span key={f.id} className={cn(CHIP, "pl-1")}>
+          <span className="flex h-5 items-center gap-0.5 rounded-full bg-primary/10 pr-0.5 pl-2">
+            <span className="max-w-48 truncate font-medium">{f.label}</span>
+            <RemoveButton label={`Remove filter ${f.label}`} onClick={() => onClear(f.id)} />
+          </span>
+        </span>
+      ))}
     </>
   )
 }

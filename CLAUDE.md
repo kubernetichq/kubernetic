@@ -168,7 +168,9 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   search box, a chip per column with each value's × to take it off, scrolling
   sideways rather than wrapping. Nothing declares a column filterable and
   it may have any number of values, one included: only ages, `$usage` and
-  objects (labels) have nothing to tick. A column's `filterDefault` is what
+  objects (labels) have nothing to tick. A stat or chart the table lists in `filterBy` shows there too, in
+  the same chips and in the menu's "From this page", not in the card's header.
+  A column's `filterDefault` is what
   starts ticked (repositories: Archived `false`); set it in the view rather
   than adding filter options to a Page.
 - On a Page, tables drill in under it: `/p/<page>/<widget>` is the table
