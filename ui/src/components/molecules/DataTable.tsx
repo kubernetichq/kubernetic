@@ -425,9 +425,10 @@ export function DataTable<T>({
       </div>
       {(navigable && showHints) || (!error && !loading && filtered.length > pageSize) ? (
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          {navigable && showHints && <KeyboardHints hints={hints} />}
+          {/* One line of them: a hint the table is too narrow for wraps to a second, which is cut off. */}
+          {navigable && showHints && <KeyboardHints hints={hints} className="h-5 min-w-0 flex-1 overflow-hidden" />}
           {!error && !loading && filtered.length > pageSize && (
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex shrink-0 items-center gap-2 whitespace-nowrap">
               <span className="tabular-nums">
                 {current * pageSize + 1}–{Math.min(filtered.length, (current + 1) * pageSize)} of {filtered.length}
               </span>
