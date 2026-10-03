@@ -32,8 +32,8 @@ export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespac
  * come from the type's ResourceView, else from the CRD's printer columns.
  * Those with a `priority` are optional, as `kubectl get -o wide`'s are: the
  * viewer turns columns on and off, which their browser remembers.
- * The columns whose values are a choice among a few (`lib/columnFilters.ts`)
- * can be filtered by them, in the browser: from the filters menu, with what
+ * Every column whose rows differ (`lib/columnFilters.ts`) can be filtered
+ * by its values, in the browser: from the filters menu, with what
  * is picked beside the search box. A column's `filterDefault` starts picked.
  */
 export function ResourceTable({
@@ -114,10 +114,10 @@ export function ResourceTable({
     if (!search) return []
     return cols.flatMap((c) => {
       const selected = picked[c.header] ?? c.filterDefault?.map(String) ?? []
-      const options = columnFilterOptions(c, matched.map((o) => columnValue(c, o)), { first: c === allCols[0], selected })
+      const options = columnFilterOptions(c, matched.map((o) => columnValue(c, o)), { selected })
       return options ? [{ id: c.header, label: c.header, column: c, options, selected }] : []
     })
-  }, [search, cols, allCols, matched, picked])
+  }, [search, cols, matched, picked])
   const filtering = columnFilters.some((f) => f.selected.length)
   const rows = useMemo(() => {
     const on = columnFilters.filter((f) => f.selected.length)

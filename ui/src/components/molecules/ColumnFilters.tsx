@@ -1,4 +1,5 @@
 import { ListFilter, RotateCcw, X } from "lucide-react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -13,6 +14,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { Input } from "@/components/ui/input"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
@@ -30,6 +32,9 @@ export interface ColumnFilterSpec {
   options: ColumnFilterOption[]
   selected: string[]
 }
+
+/** Values listed at once: past it, the box narrows them down. */
+const LISTED = 100
 
 const text = (value: string) => value || "None"
 
@@ -63,17 +68,7 @@ export function ColumnFilterMenu({ filters, changed, onChange, onReset }: { filt
               {f.selected.length > 0 && <DropdownMenuShortcut className="ml-0 tracking-normal tabular-nums">{f.selected.length}</DropdownMenuShortcut>}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="max-h-80 w-auto max-w-xs min-w-40 overflow-y-auto">
-              {f.options.map((o) => (
-                <DropdownMenuCheckboxItem
-                  key={o.value}
-                  checked={f.selected.includes(o.value)}
-                  onCheckedChange={(on) => onChange(f.id, on ? [...f.selected, o.value] : f.selected.filter((v) => v !== o.value))}
-                  onSelect={(e) => e.preventDefault()}
-                >
-                  <span className={cn("min-w-0 flex-1 truncate", !o.value && "text-muted-foreground italic")}>{text(o.value)}</span>
-                  {o.count !== undefined && <span className="pl-3 text-xs text-muted-foreground tabular-nums">{o.count}</span>}
-                </DropdownMenuCheckboxItem>
-              ))}
+              <FilterValues filter={f} onChange={(selected) => onChange(f.id, selected)} />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         ))}
@@ -87,6 +82,44 @@ export function ColumnFilterMenu({ filters, changed, onChange, onReset }: { filt
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/** A column's values to tick, under a box to find one in. Only so many are listed at once. */
+function FilterValues({ filter, onChange }: { filter: ColumnFilterSpec; onChange: (selected: string[]) => void }) {
+  const [find, setFind] = useState("")
+  const q = find.trim().toLowerCase()
+  const matches = q ? filter.options.filter((o) => text(o.value).toLowerCase().includes(q)) : filter.options
+  const listed = matches.slice(0, LISTED)
+  return (
+    <>
+      <div className="sticky top-0 z-10 -mx-1 -mt-1 mb-1 border-b bg-popover p-1">
+        <Input
+          // Typing finds a value as soon as the list opens.
+          autoFocus
+          value={find}
+          onChange={(e) => setFind(e.target.value)}
+          // The menu would take the keys for its own typeahead; the arrows still move through the values.
+          onKeyDown={(e) => !["Escape", "ArrowDown", "ArrowUp"].includes(e.key) && e.stopPropagation()}
+          placeholder={`Find ${filter.label.toLowerCase()}…`}
+          aria-label={`Find ${filter.label}`}
+          className="h-7 text-xs md:text-xs"
+        />
+      </div>
+      {listed.map((o) => (
+        <DropdownMenuCheckboxItem
+          key={o.value}
+          checked={filter.selected.includes(o.value)}
+          onCheckedChange={(on) => onChange(on ? [...filter.selected, o.value] : filter.selected.filter((v) => v !== o.value))}
+          onSelect={(e) => e.preventDefault()}
+        >
+          <span className={cn("min-w-0 flex-1 truncate", !o.value && "text-muted-foreground italic")}>{text(o.value)}</span>
+          {o.count !== undefined && <span className="pl-3 text-xs text-muted-foreground tabular-nums">{o.count}</span>}
+        </DropdownMenuCheckboxItem>
+      ))}
+      {!listed.length && <p className="px-2 py-3 text-center text-xs text-muted-foreground">No match.</p>}
+      {matches.length > listed.length && <p className="px-2 py-1.5 text-xs text-muted-foreground">{matches.length - listed.length} more: type to find one.</p>}
+    </>
   )
 }
 

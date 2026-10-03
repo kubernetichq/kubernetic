@@ -51,22 +51,7 @@ export function ColumnsEditor({ columns, onChange, optional }: { columns: Column
               Optional: hidden until turned on from the table's columns menu
             </label>
           )}
-          {optional && i > 0 && (
-            <label className="flex items-center gap-1.5 px-0.5 text-[11px] text-muted-foreground">
-              Filter
-              <select
-                value={c.filter === undefined ? "auto" : c.filter ? "always" : "never"}
-                onChange={(e) => set(i, { filter: e.target.value === "auto" ? undefined : e.target.value === "always" })}
-                className="h-6 rounded-md border bg-background px-1 text-[11px]"
-                aria-label="Filter"
-              >
-                <option value="auto">when its values are few and repeat</option>
-                <option value="always">always</option>
-                <option value="never">never</option>
-              </select>
-            </label>
-          )}
-          {optional && i > 0 && c.filter !== false && (
+          {optional && (
             <Input
               value={c.filterDefault?.join(", ") ?? ""}
               onChange={(e) => {

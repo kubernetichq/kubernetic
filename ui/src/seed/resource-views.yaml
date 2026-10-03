@@ -3434,7 +3434,7 @@ spec:
     - { header: Repository, description: "Opens it on GitHub.", path: spec.fullName, format: link, link: "{{spec.url}}" }
     - { header: Visibility, path: spec.visibility, format: status, intents: { public: info, private: neutral, internal: neutral } }
     - { header: Archived, description: "Read-only on GitHub: no pushes, issues or pull requests.", path: spec.archived, filterDefault: ["false"] }
-    - { header: Language, path: spec.language, filter: true }
+    - { header: Language, path: spec.language }
     - { header: Open PRs, description: "Its open pull requests.", path: spec.openPullRequests, align: right }
     - { header: Pushed, description: "When it was last pushed to.", path: spec.pushedAt, format: age }
     - { header: Description, path: spec.description }

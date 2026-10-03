@@ -87,18 +87,10 @@ export interface Column {
    */
   priority?: number
   /**
-   * In a table, whether the column is offered in its filters menu: its values
-   * to tick, any number of them, narrowing the rows in the browser. What is
-   * ticked shows beside the search box, each value with an × to take it off. Unset, it is when it reads a field whose values are few and
-   * repeat (a visibility, a phase, true or false), and never for the first
-   * column, links, cluster and namespace (the top bar's scope), dates,
-   * numbers, quantities or templates. `true` offers it whatever its values
-   * (a language, where most rows may differ); `false` never does.
-   */
-  filter?: boolean
-  /**
-   * In a table, the values of the column's filter ticked at first, as they
-   * read in its cells: `["false"]` on an `Archived` column starts a list on
+   * A table's filters menu offers every column whose rows differ, with
+   * nothing to declare: its values to tick, any number of them, narrowing
+   * the rows in the browser (ages, `$usage` and labels have none to tick).
+   * This is the values ticked at first, as they read in the column's cells: `["false"]` on an `Archived` column starts a list on
    * what isn't archived. The viewer can take them off, and the filters menu
    * resets to them.
    */

@@ -162,16 +162,15 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   browser (`lib/columnPrefs.ts`), by type for tables that follow the view.
   Add a field few need as an optional column rather than leaving it out.
 - Tables filter by column in the browser, not by a widget's own list of
-  options: the filters menu (left of the columns menu) lists each shown column
-  whose values are a choice among a few, opening them to tick, any number
+  options: the filters menu (left of the columns menu) lists every shown
+  column whose rows differ, opening its values to tick, any number
   (`lib/columnFilters.ts`, `ColumnFilters`); what is ticked shows beside the
   search box, a chip per column with each value's × to take it off, scrolling
-  sideways rather than wrapping. Which columns is read off
-  the rows: a field whose values are few and repeat, never the first column or
-  a link (searched), cluster or namespace (the scope), dates, numbers,
-  quantities or templates. A column's `filter: true`/`false` overrides that,
-  and its `filterDefault` is what starts ticked (repositories: Archived
-  `false`); set them in the view rather than adding filter options to a Page.
+  sideways rather than wrapping. Nothing declares a column filterable and
+  there is no limit on how many values it has: only ages, `$usage` and
+  objects (labels) have nothing to tick. A column's `filterDefault` is what
+  starts ticked (repositories: Archived `false`); set it in the view rather
+  than adding filter options to a Page.
 - On a Page, tables drill in under it: `/p/<page>/<widget>` is the table
   full screen (`PageTablePage`, with the filters it binds to, its rows
   opening the details panel whatever its `rowClick`; V opens the

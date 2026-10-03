@@ -40,9 +40,15 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Nothing picked: every row passes. Each column opens its values; "None" is the rows without one. */
+/** Nothing picked: every row passes. Each column opens its values, under a box to find one in; "None" is the rows without one. */
 export const Default: Story = {}
 /** What is picked shows as a chip per column, its values together, each with an × that takes it off; the button carries a dot. */
 export const Selected: Story = { args: { filters: pick({ language: ["Go", "TypeScript"], visibility: ["public"] }) } }
 /** A filter the table starts with (a column's `filterDefault`): taking it off is a change "Reset to default" undoes. */
 export const StartsFiltered: Story = { args: { filters: pick({ archived: ["false"] }) } }
+/** A column with many values is filtered like any other: the box on top of its list finds one. */
+export const ManyValues: Story = {
+  args: {
+    filters: [...FILTERS, { id: "name", label: "Name", options: Array.from({ length: 140 }, (_, i) => ({ value: `service-${String(i + 1).padStart(3, "0")}`, count: 1 })), selected: [] }],
+  },
+}
