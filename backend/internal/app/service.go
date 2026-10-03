@@ -90,6 +90,11 @@ func (s *Service) Discovery(ctx context.Context, cluster string) ([]domain.Resou
 // List lists one cluster, or fans out when q.Cluster is a glob. A fan-out skips
 // clusters the caller can't read or that don't serve the type, and reports the
 // ones that failed alongside a partial result.
+//
+// Unless no cluster answered and one refused the caller: then nothing was
+// skipped for the sake of the rest, and an empty list would pass a 403 off as
+// "there are none". The fan-out fails with that 403, as listing the one
+// cluster would.
 func (s *Service) List(ctx context.Context, q domain.ListQuery) (domain.ListResult, error) {
 	if !strings.Contains(q.Cluster, "*") {
 		l, err := s.listOne(ctx, q)
@@ -107,6 +112,9 @@ func (s *Service) List(ctx context.Context, q domain.ListQuery) (domain.ListResu
 		mu     sync.Mutex
 		wg     sync.WaitGroup
 		result = domain.ListResult{Items: []domain.Object{}, Errors: []domain.ClusterError{}, ResourceVersions: map[string]string{}}
+		// forbidden is the 403 of the first cluster, by name, that refused the caller.
+		forbidden        *domain.Error
+		forbiddenCluster string
 	)
 	for _, cluster := range clusters {
 		if !domain.Glob(q.Cluster, cluster) {
@@ -125,6 +133,9 @@ func (s *Service) List(ctx context.Context, q domain.ListQuery) (domain.ListResu
 				result.Items = append(result.Items, l.Items...)
 				result.ResourceVersions[cluster] = l.ResourceVersion
 			case skippable(err):
+				if e := domain.AsError(err); e.Status == 403 && (forbidden == nil || cluster < forbiddenCluster) {
+					forbidden, forbiddenCluster = e, cluster
+				}
 			default:
 				e := domain.AsError(err)
 				if cctx.Err() != nil && ctx.Err() == nil {
@@ -135,6 +146,9 @@ func (s *Service) List(ctx context.Context, q domain.ListQuery) (domain.ListResu
 		})
 	}
 	wg.Wait()
+	if forbidden != nil && len(result.ResourceVersions) == 0 && len(result.Errors) == 0 {
+		return domain.ListResult{}, forbidden
+	}
 	sortObjects(result.Items)
 	slices.SortFunc(result.Errors, func(a, b domain.ClusterError) int { return strings.Compare(a.Cluster, b.Cluster) })
 	return result, nil

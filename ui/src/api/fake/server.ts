@@ -1941,6 +1941,7 @@ export const fakeServer = {
       const items: ClusterObject[] = []
       const errors: ClusterError[] = []
       const resourceVersions: Record<string, string> = {}
+      let forbidden: ApiError | undefined
       for (const cluster of clusters) {
         try {
           const got = listCluster(a, "list", cluster, q)
@@ -1950,10 +1951,13 @@ export const fakeServer = {
           if (!fanOut) throw err
           const e = err as ApiError
           // A fan-out skips clusters the user can't see or that don't serve the type.
+          if (e.status === 403) forbidden ??= e
           if (e.status === 403 || e.status === 404) continue
           errors.push({ cluster, status: e.status, reason: e.reason, message: e.message })
         }
       }
+      // Unless none answered and one refused: an empty list would pass its 403 off as "there are none".
+      if (forbidden && !Object.keys(resourceVersions).length && !errors.length) throw forbidden
       items.sort((x, y) => (x.metadata.namespace ?? "").localeCompare(y.metadata.namespace ?? "") || x.metadata.name.localeCompare(y.metadata.name))
       return { items, errors, resourceVersions }
     }),
