@@ -1,0 +1,48 @@
+import type { Meta, StoryObj } from "@storybook/react-vite"
+import { useState } from "react"
+import { ColumnFilterChips, ColumnFilterMenu, type ColumnFilterSpec } from "./ColumnFilters"
+
+const FILTERS: ColumnFilterSpec[] = [
+  { id: "visibility", label: "Visibility", options: [{ value: "private", count: 22 }, { value: "public", count: 4 }], selected: [] },
+  { id: "archived", label: "Archived", options: [{ value: "false", count: 21 }, { value: "true", count: 5 }], selected: [] },
+  {
+    id: "language",
+    label: "Language",
+    options: [
+      { value: "Go", count: 12 },
+      { value: "HCL", count: 2 },
+      { value: "TypeScript", count: 7 },
+      { value: "YAML", count: 4 },
+      { value: "", count: 1 },
+    ],
+    selected: [],
+  },
+]
+
+const pick = (picks: Record<string, string[]>) => FILTERS.map((f) => ({ ...f, selected: picks[f.id] ?? [] }))
+
+const meta = {
+  title: "Molecules/ColumnFilters",
+  component: ColumnFilterMenu,
+  args: { filters: FILTERS, changed: false, onChange: () => {}, onReset: () => {} },
+  // The picks are the story's own state, so ticking, removing and resetting work.
+  render: function Render(args) {
+    const [filters, setFilters] = useState(args.filters)
+    const change = (id: string, selected: string[]) => setFilters((fs) => fs.map((f) => (f.id === id ? { ...f, selected } : f)))
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <ColumnFilterChips filters={filters} onChange={change} />
+        <ColumnFilterMenu filters={filters} changed={filters.some((f, i) => f.selected.join() !== args.filters[i].selected.join())} onChange={change} onReset={() => setFilters(args.filters)} />
+      </div>
+    )
+  },
+} satisfies Meta<typeof ColumnFilterMenu>
+export default meta
+type Story = StoryObj<typeof meta>
+
+/** Nothing picked: every row passes. Each column opens its values; "None" is the rows without one. */
+export const Default: Story = {}
+/** What is picked shows as chips, each with an × that takes it off; the button carries a dot. */
+export const Selected: Story = { args: { filters: pick({ language: ["Go", "TypeScript"], visibility: ["public"] }) } }
+/** A filter the table starts with (a column's `filterDefault`): taking it off is a change "Reset to default" undoes. */
+export const StartsFiltered: Story = { args: { filters: pick({ archived: ["false"] }) } }

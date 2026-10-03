@@ -87,15 +87,22 @@ export interface Column {
    */
   priority?: number
   /**
-   * In a table, whether the column is offered as a filter beside the search
-   * box: its values to tick, any number of them, narrowing the rows in the
-   * browser. Unset, it is when it reads a field whose values are few and
+   * In a table, whether the column is offered in its filters menu: its values
+   * to tick, any number of them, narrowing the rows in the browser. What is
+   * ticked shows beside the search box, each value with an × to take it off. Unset, it is when it reads a field whose values are few and
    * repeat (a visibility, a phase, true or false), and never for the first
    * column, links, cluster and namespace (the top bar's scope), dates,
    * numbers, quantities or templates. `true` offers it whatever its values
    * (a language, where most rows may differ); `false` never does.
    */
   filter?: boolean
+  /**
+   * In a table, the values of the column's filter ticked at first, as they
+   * read in its cells: `["false"]` on an `Archived` column starts a list on
+   * what isn't archived. The viewer can take them off, and the filters menu
+   * resets to them.
+   */
+  filterDefault?: string[]
 }
 
 /** An instant PromQL query joined to a table's rows by labels, one query a cluster. */

@@ -1,18 +1,16 @@
 import { useQueries } from "@tanstack/react-query"
-import { X } from "lucide-react"
 import { useCallback, useMemo, useState, type ReactNode } from "react"
 import { promRangeOptions, useDiscovery, useResourceList } from "@/api/hooks"
 import { useClusters, useResourceView } from "@/api/idpHooks"
 import { HUB_CLUSTER, type Column, type Where } from "@/api/idp"
 import type { ClusterObject, ListQuery } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
-import { ColumnFilter } from "@/components/molecules/ColumnFilter"
+import { ColumnFilterChips, ColumnFilterMenu } from "@/components/molecules/ColumnFilters"
 import { ColumnPicker } from "@/components/molecules/ColumnPicker"
 import { DataTable, type DataColumn, type SelectReason } from "@/components/molecules/DataTable"
 import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorState"
 import { UsageCell } from "@/components/molecules/UsageCell"
 import { UsedOfCell } from "@/components/molecules/UsedOfCell"
-import { Button } from "@/components/ui/button"
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
 import { columnFilterOptions, matchesColumnFilter } from "@/lib/columnFilters"
 import { columnsKey, useColumnPrefs } from "@/lib/columnPrefs"
@@ -34,8 +32,9 @@ export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespac
  * come from the type's ResourceView, else from the CRD's printer columns.
  * Those with a `priority` are optional, as `kubectl get -o wide`'s are: the
  * viewer turns columns on and off, which their browser remembers.
- * Beside the search box, the columns whose values are a choice among a few
- * (`lib/columnFilters.ts`) each offer them as a filter, in the browser.
+ * The columns whose values are a choice among a few (`lib/columnFilters.ts`)
+ * can be filtered by them, in the browser: from the filters menu, with what
+ * is picked beside the search box. A column's `filterDefault` starts picked.
  */
 export function ResourceTable({
   query,
@@ -107,14 +106,16 @@ export function ResourceTable({
 
   const matched = useMemo(() => (list.data?.items ?? []).filter((o) => matchesWhere(o, where)), [list.data, where])
 
-  // Column filters: the values picked in each, by the column's header. What a column offers comes from every row, not those left.
+  // Column filters: the values picked in each, by the column's header, where they differ from
+  // the column's `filterDefault`. What a column offers comes from every row, not those left.
   const [picked, setPicked] = useState<Record<string, string[]>>({})
+  const pick = (id: string, selected: string[]) => setPicked((p) => ({ ...p, [id]: selected }))
   const columnFilters = useMemo(() => {
     if (!search) return []
     return cols.flatMap((c) => {
-      const selected = picked[c.header] ?? []
+      const selected = picked[c.header] ?? c.filterDefault?.map(String) ?? []
       const options = columnFilterOptions(c, matched.map((o) => columnValue(c, o)), { first: c === allCols[0], selected })
-      return options ? [{ column: c, options, selected }] : []
+      return options ? [{ id: c.header, label: c.header, column: c, options, selected }] : []
     })
   }, [search, cols, allCols, matched, picked])
   const filtering = columnFilters.some((f) => f.selected.length)
@@ -262,6 +263,7 @@ export function ResourceTable({
         toolbar={
           <>
             {toolbar}
+            {columnFilters.length > 0 && <ColumnFilterMenu filters={columnFilters} changed={Object.keys(picked).length > 0} onChange={pick} onReset={() => setPicked({})} />}
             {allCols.length > 1 && (
               <ColumnPicker
                 columns={allCols.map((c, i) => ({ id: String(i), label: c.header, shown: picks.isShown(c), locked: i === 0 }))}
@@ -272,20 +274,7 @@ export function ResourceTable({
             )}
           </>
         }
-        filters={
-          columnFilters.length ? (
-            <>
-              {columnFilters.map((f) => (
-                <ColumnFilter key={f.column.header} label={f.column.header} options={f.options} selected={f.selected} onChange={(selected) => setPicked((p) => ({ ...p, [f.column.header]: selected }))} />
-              ))}
-              {filtering && (
-                <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => setPicked({})}>
-                  Reset <X />
-                </Button>
-              )}
-            </>
-          ) : undefined
-        }
+        filters={filtering ? <ColumnFilterChips filters={columnFilters} onChange={pick} /> : undefined}
         rowActions={
           withActions
             ? (o) => (

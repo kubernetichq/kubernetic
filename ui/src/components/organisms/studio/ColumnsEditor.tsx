@@ -66,6 +66,18 @@ export function ColumnsEditor({ columns, onChange, optional }: { columns: Column
               </select>
             </label>
           )}
+          {optional && i > 0 && c.filter !== false && (
+            <Input
+              value={c.filterDefault?.join(", ") ?? ""}
+              onChange={(e) => {
+                const values = e.target.value.split(",").map((v) => v.trim()).filter(Boolean)
+                set(i, { filterDefault: values.length ? values : undefined })
+              }}
+              placeholder="Filtered at first by: values, comma-separated"
+              className="h-7 text-[11px]"
+              aria-label="Default filter values"
+            />
+          )}
         </div>
       ))}
       <Button variant="outline" size="xs" className="self-start" onClick={() => onChange([...columns, { header: "Column", path: "metadata.name" }])}>

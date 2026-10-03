@@ -1,0 +1,115 @@
+import { ListFilter, RotateCcw, X } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { cn } from "@/lib/utils"
+
+export interface ColumnFilterOption {
+  /** `""` stands for rows without a value. */
+  value: string
+  /** Rows that have it. */
+  count?: number
+}
+
+/** One of a table's columns as a filter: its values, and those picked. */
+export interface ColumnFilterSpec {
+  id: string
+  label: string
+  options: ColumnFilterOption[]
+  selected: string[]
+}
+
+const text = (value: string) => value || "None"
+
+/**
+ * A table's column filters: a menu of the columns that can be filtered, each
+ * opening its values to tick. Any number can be picked, and a row passes with
+ * any one of them. The button carries a dot while a filter is on; the menus
+ * stay open between picks. "Reset to default" undoes every change.
+ */
+export function ColumnFilterMenu({ filters, changed, onChange, onReset }: { filters: ColumnFilterSpec[]; /** The picks differ from what the table starts with. */ changed: boolean; onChange: (id: string, selected: string[]) => void; onReset: () => void }) {
+  const active = filters.some((f) => f.selected.length)
+  return (
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="icon-sm" className="relative" aria-label={active ? "Filters (on)" : "Filters"}>
+              <ListFilter />
+              {active && <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-background" />}
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent>Filters</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="end" className="min-w-48">
+        <DropdownMenuLabel>Filter by</DropdownMenuLabel>
+        {filters.map((f) => (
+          <DropdownMenuSub key={f.id}>
+            <DropdownMenuSubTrigger>
+              <span className="flex-1">{f.label}</span>
+              {f.selected.length > 0 && <DropdownMenuShortcut className="ml-0 tracking-normal tabular-nums">{f.selected.length}</DropdownMenuShortcut>}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="max-h-80 w-auto max-w-xs min-w-40 overflow-y-auto">
+              {f.options.map((o) => (
+                <DropdownMenuCheckboxItem
+                  key={o.value}
+                  checked={f.selected.includes(o.value)}
+                  onCheckedChange={(on) => onChange(f.id, on ? [...f.selected, o.value] : f.selected.filter((v) => v !== o.value))}
+                  onSelect={(e) => e.preventDefault()}
+                >
+                  <span className={cn("min-w-0 flex-1 truncate", !o.value && "text-muted-foreground italic")}>{text(o.value)}</span>
+                  {o.count !== undefined && <span className="pl-3 text-xs text-muted-foreground tabular-nums">{o.count}</span>}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={!changed} onSelect={(e) => {
+          e.preventDefault()
+          onReset()
+        }}>
+          <RotateCcw />
+          Reset to default
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** The values picked in a table's column filters, beside its search box: each one a chip whose × takes it off. */
+export function ColumnFilterChips({ filters, onChange }: { filters: ColumnFilterSpec[]; onChange: (id: string, selected: string[]) => void }) {
+  return (
+    <>
+      {filters.flatMap((f) =>
+        f.selected.map((v) => (
+          <span key={`${f.id}\n${v}`} className="flex h-6 max-w-64 items-center gap-1 rounded-full border border-primary/30 bg-primary/5 pr-1 pl-2 text-xs leading-none">
+            <span className="text-muted-foreground">{f.label}:</span>
+            <span className={cn("truncate font-medium", !v && "italic")}>{text(v)}</span>
+            <button
+              type="button"
+              aria-label={`Remove filter ${f.label}: ${text(v)}`}
+              onClick={() => onChange(f.id, f.selected.filter((s) => s !== v))}
+              className="flex size-4 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-primary/15 hover:text-foreground"
+            >
+              <X className="size-3" />
+            </button>
+          </span>
+        )),
+      )}
+    </>
+  )
+}

@@ -22,7 +22,7 @@ export const NotInstalled: Story = { args: { query: { cluster: "dev-kind", group
 export const CrdWithoutView: Story = { args: { query: { cluster: "*", group: "grafana.integreatly.org", version: "v1beta1", resource: "grafanafolders" } } }
 /** Optional columns (`priority`) start off, as `kubectl get` leaves them to `-o wide`: "Default branch" and "Created" are turned on from the columns menu, which the browser remembers and "Reset to default" undoes. */
 export const OptionalColumns: Story = { args: { query: { cluster: "mgmt-eu-west", group: "github.portal.kubernetic.io", version: "v1alpha1", resource: "repositories" } } }
-/** Columns whose values are a choice among a few are filters beside the search box: Visibility and Archived by what the rows hold, Language because its column says `filter: true`. Any number of values can be ticked. */
+/** Columns whose values are a choice among a few are in the filters menu: Visibility and Archived by what the rows hold, Language because its column says `filter: true`. Any number of values can be ticked; what is ticked shows beside the search box, each with an × to take it off. Archived starts on `false` (its `filterDefault`). */
 export const ColumnFilters: Story = { args: { query: { cluster: "mgmt-eu-west", group: "github.portal.kubernetic.io", version: "v1alpha1", resource: "repositories" } } }
 export const WithWhereFilter: Story = { args: { query: { cluster: "*", group: "", version: "v1", resource: "pods" }, where: [{ path: "$status", op: "notin", value: ["Running"] }] } }
 export const Empty: Story = { args: { query: { cluster: "dev-kind", group: "apps", version: "v1", resource: "statefulsets", namespace: "default" } } }
