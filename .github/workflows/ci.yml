@@ -5,9 +5,7 @@ name: CI
 
 on:
   push:
-    # Renovate automerges from the branch, with no PR: without a run on its
-    # branches nothing ever goes green and nothing merges.
-    branches: [main, "renovate/**"]
+    branches: [main]
     tags: ["v*"]
   pull_request:
 
