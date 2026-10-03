@@ -55,7 +55,15 @@ export const ManyValues: Story = {
     filters: [...FILTERS, { id: "name", label: "Name", options: Array.from({ length: 140 }, (_, i) => ({ value: `service-${String(i + 1).padStart(3, "0")}`, count: 1 })), selected: [] }],
   },
 }
-/** Labels and annotations are filtered like a column, with none to show: each value is a `key=value` the rows hold, or a key alone where its value is too long to tick. */
+/** A key's options, as `metadataFilterOptions` gives them: that it exists, that it doesn't, and its values. */
+const key = (name: string, rows: number, values: Record<string, number>) => [
+  { group: name, value: name, label: "Exists", count: rows },
+  { group: name, value: `!${name}`, label: "Does not exist", count: 5 - rows },
+  ...Object.entries(values).map(([v, count]) => ({ group: name, value: `${name}=${v}`, label: v, count })),
+]
+const term = (v: string) => (v.startsWith("!") ? `${v.slice(1)} does not exist` : v.includes("=") ? v : `${v} exists`)
+
+/** Labels and annotations are filtered with no column to show, by key: each opens "Exists", "Does not exist" and the values the rows hold for it (none where they are too long to tick, as a manifest is). The picks of one key widen, another key narrows. */
 export const LabelsAndAnnotations: Story = {
   args: {
     filters: [
@@ -63,10 +71,11 @@ export const LabelsAndAnnotations: Story = {
       {
         id: "$labels",
         label: "Labels",
-        options: [{ value: "app.kubernetes.io/name=checkout", count: 3 }, { value: "app.kubernetes.io/name=payments", count: 2 }, { value: "tier=backend", count: 4 }, { value: "tier=frontend", count: 1 }],
-        selected: ["tier=backend"],
+        options: [...key("app.kubernetes.io/name", 5, { checkout: 3, payments: 2 }), ...key("tier", 4, { backend: 3, frontend: 1 })],
+        selected: ["tier=backend", "!app.kubernetes.io/name"],
+        format: term,
       },
-      { id: "$annotations", label: "Annotations", options: [{ value: "kubectl.kubernetes.io/last-applied-configuration", count: 5 }, { value: "owner=team-payments", count: 2 }], selected: [] },
+      { id: "$annotations", label: "Annotations", options: [...key("kubectl.kubernetes.io/last-applied-configuration", 5, {}), ...key("owner", 2, { "team-payments": 2 })], selected: [], format: term },
     ],
   },
 }

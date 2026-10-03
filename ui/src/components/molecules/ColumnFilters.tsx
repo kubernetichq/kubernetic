@@ -24,14 +24,20 @@ export interface ColumnFilterOption {
   value: string
   /** Rows that have it. */
   count?: number
+  /** What it reads as in the menu, when not its value. */
+  label?: string
+  /** Options with a group are listed under it: the menu lists the groups, each opening its own. */
+  group?: string
 }
 
-/** One of a table's columns as a filter: its values, and those picked. So are its rows' labels and annotations, each value a `key=value`. */
+/** One of a table's columns as a filter: its values, and those picked. So are its rows' labels and annotations, grouped by key. */
 export interface ColumnFilterSpec {
   id: string
   label: string
   options: ColumnFilterOption[]
   selected: string[]
+  /** What a picked value reads as in its chip, when not the value. */
+  format?: (value: string) => string
 }
 
 /** Values listed at once: past it, the box narrows them down. */
@@ -94,7 +100,7 @@ export function ColumnFilterMenu({
               <span className="flex-1">{f.label}</span>
               {f.selected.length > 0 && <DropdownMenuShortcut className="ml-0 tracking-normal tabular-nums">{f.selected.length}</DropdownMenuShortcut>}
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="flex max-h-80 w-auto max-w-xs min-w-40 flex-col overflow-hidden p-0">
+            <DropdownMenuSubContent className={SUB_CONTENT}>
               <FilterValues filter={f} onChange={(selected) => onChange(f.id, selected)} />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
@@ -124,12 +130,30 @@ export function ColumnFilterMenu({
   )
 }
 
-/** A column's values to tick, under a box to find one in. Only so many are listed at once. */
+const SUB_CONTENT = "flex max-h-80 w-auto max-w-xs min-w-40 flex-col overflow-hidden p-0"
+
+const optionText = (o: ColumnFilterOption) => o.label ?? text(o.value)
+
+/**
+ * A column's values to tick, under a box to find one in. Only so many are
+ * listed at once. Options in groups (a label's key) are listed by group
+ * instead, each opening its own to tick, with how many of them are picked.
+ */
 function FilterValues({ filter, onChange }: { filter: ColumnFilterSpec; onChange: (selected: string[]) => void }) {
   const [find, setFind] = useState("")
   const q = find.trim().toLowerCase()
-  const matches = q ? filter.options.filter((o) => text(o.value).toLowerCase().includes(q)) : filter.options
+  const groups = new Map<string, ColumnFilterOption[]>()
+  for (const o of filter.options) {
+    if (o.group === undefined) continue
+    const g = groups.get(o.group)
+    if (g) g.push({ ...o, group: undefined })
+    else groups.set(o.group, [{ ...o, group: undefined }])
+  }
+  const groupNames = [...groups.keys()].filter((g) => !q || g.toLowerCase().includes(q))
+  const matches = groups.size ? [] : q ? filter.options.filter((o) => optionText(o).toLowerCase().includes(q)) : filter.options
   const listed = matches.slice(0, LISTED)
+  const total = groups.size ? groupNames.length : matches.length
+  const shown = groups.size ? Math.min(groupNames.length, LISTED) : listed.length
   return (
     <>
       {/* Above the values, not among them: they scroll under nothing. */}
@@ -147,6 +171,21 @@ function FilterValues({ filter, onChange }: { filter: ColumnFilterSpec; onChange
         />
       </div>
       <div className="min-h-0 overflow-y-auto overscroll-contain p-1">
+      {groupNames.slice(0, LISTED).map((g) => {
+        const options = groups.get(g)!
+        const picked = options.filter((o) => filter.selected.includes(o.value)).length
+        return (
+          <DropdownMenuSub key={g}>
+            <DropdownMenuSubTrigger>
+              <span title={g} className="min-w-0 flex-1 truncate">{g}</span>
+              {picked > 0 && <DropdownMenuShortcut className="ml-0 tracking-normal tabular-nums">{picked}</DropdownMenuShortcut>}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className={SUB_CONTENT}>
+              <FilterValues filter={{ ...filter, label: g, options }} onChange={onChange} />
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        )
+      })}
       {listed.map((o) => (
         <DropdownMenuCheckboxItem
           key={o.value}
@@ -154,12 +193,12 @@ function FilterValues({ filter, onChange }: { filter: ColumnFilterSpec; onChange
           onCheckedChange={(on) => onChange(on ? [...filter.selected, o.value] : filter.selected.filter((v) => v !== o.value))}
           onSelect={(e) => e.preventDefault()}
         >
-          <span title={text(o.value)} className={cn("min-w-0 flex-1 truncate", !o.value && "text-muted-foreground italic")}>{text(o.value)}</span>
+          <span title={optionText(o)} className={cn("min-w-0 flex-1 truncate", !o.value && "text-muted-foreground italic")}>{optionText(o)}</span>
           {o.count !== undefined && <span className="pl-3 text-xs text-muted-foreground tabular-nums">{o.count}</span>}
         </DropdownMenuCheckboxItem>
       ))}
-      {!listed.length && <p className="px-2 py-3 text-center text-xs text-muted-foreground">No match.</p>}
-      {matches.length > listed.length && <p className="px-2 py-1.5 text-xs text-muted-foreground">{matches.length - listed.length} more: type to find one.</p>}
+      {!shown && <p className="px-2 py-3 text-center text-xs text-muted-foreground">No match.</p>}
+      {total > shown && <p className="px-2 py-1.5 text-xs text-muted-foreground">{total - shown} more: type to find one.</p>}
       </div>
     </>
   )
@@ -188,12 +227,15 @@ export function ColumnFilterChips({ filters, onChange }: { filters: ColumnFilter
         .map((f) => (
           <span key={f.id} role="group" aria-label={`${f.label} filter`} className={cn(CHIP, "pl-2.5")}>
             <span className="text-muted-foreground">{f.label}:</span>
-            {f.selected.map((v) => (
-              <span key={v} className="flex h-5 items-center gap-0.5 rounded-full bg-primary/10 pr-0.5 pl-2">
-                <span title={text(v)} className={cn("max-w-40 truncate font-medium", !v && "italic")}>{text(v)}</span>
-                <RemoveButton label={`Remove filter ${f.label}: ${text(v)}`} onClick={() => onChange(f.id, f.selected.filter((s) => s !== v))} />
-              </span>
-            ))}
+            {f.selected.map((v) => {
+              const shown = f.format?.(v) ?? text(v)
+              return (
+                <span key={v} className="flex h-5 items-center gap-0.5 rounded-full bg-primary/10 pr-0.5 pl-2">
+                  <span title={shown} className={cn("max-w-40 truncate font-medium", !v && "italic")}>{shown}</span>
+                  <RemoveButton label={`Remove filter ${f.label}: ${shown}`} onClick={() => onChange(f.id, f.selected.filter((s) => s !== v))} />
+                </span>
+              )
+            })}
           </span>
         ))}
     </>

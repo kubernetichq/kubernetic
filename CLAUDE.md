@@ -183,10 +183,11 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   sideways rather than wrapping. Nothing declares a column filterable and
   it may have any number of values, one included: only ages, `$usage` and
   objects have nothing to tick. Labels and Annotations close the menu,
-  whatever columns are shown: each `key=value` the rows hold (the key alone
-  where an annotation's value is longer than a label's may be), read as a
-  label selector is: values of one key widen, another key narrows
-  (`metadataFilterOptions`). Don't add a labels column to filter by one. A stat or chart the table lists in `filterBy` shows there too, in
+  whatever columns are shown: by key, each opening "Exists", "Does not
+  exist" and the values the rows hold for it (none where an annotation's is
+  longer than a label's may be), read as a label selector is and picked as
+  its terms (`key=value`, `key`, `!key`): the picks of one key widen,
+  another key narrows (`metadataFilterOptions`). Don't add a labels column to filter by one. A stat or chart the table lists in `filterBy` shows there too, in
   the same chips and in the menu's "From this page", not in the card's header; "Reset to default"
   takes it off too.
   The menu's button carries a dot only while the filters differ from the

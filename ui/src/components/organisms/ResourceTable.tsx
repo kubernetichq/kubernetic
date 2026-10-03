@@ -12,7 +12,7 @@ import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorStat
 import { UsageCell } from "@/components/molecules/UsageCell"
 import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
-import { columnFilterOptions, matchesColumnFilter, matchesMetadataFilter, metadataFilterOptions } from "@/lib/columnFilters"
+import { columnFilterOptions, matchesColumnFilter, matchesMetadataFilter, metadataFilterOptions, metadataFilterText } from "@/lib/columnFilters"
 import { columnsKey, useColumnPrefs } from "@/lib/columnPrefs"
 import { typeColumns } from "@/lib/columns"
 import { getPath } from "@/lib/path"
@@ -36,7 +36,8 @@ export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespac
  * Every column (`lib/columnFilters.ts`) can be filtered by its values, in
  * the browser: from the filters menu, with what is picked beside the search
  * box. A column's `filterDefault` starts picked. Labels and annotations are
- * in the menu too, with no column to show: each `key=value` the rows hold.
+ * in the menu too, with no column to show: by key, each offering that it
+ * exists, that it doesn't, and the values the rows hold for it.
  */
 export function ResourceTable({
   query,
@@ -134,7 +135,7 @@ export function ResourceTable({
       const selected = picked[id] ?? []
       const options = metadataFilterOptions(matched.map((o) => o.metadata[field]), { selected })
       const label = field === "labels" ? "Labels" : "Annotations"
-      return options ? [{ id, label, options, selected, changed: selected.length > 0, matches: (o: ClusterObject) => matchesMetadataFilter(o.metadata[field], selected) }] : []
+      return options ? [{ id, label, options, selected, format: metadataFilterText, changed: selected.length > 0, matches: (o: ClusterObject) => matchesMetadataFilter(o.metadata[field], selected) }] : []
     })
     return [...ofColumns, ...ofMetadata]
   }, [search, cols, matched, picked])
