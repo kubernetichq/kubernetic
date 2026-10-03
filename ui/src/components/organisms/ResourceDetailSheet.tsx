@@ -93,9 +93,9 @@ function HeaderButton({ label, shortcut, icon, ...props }: { label: string; shor
  * columns do. Only a screen too narrow for both is covered, as by a sheet.
  *
  * The width is dragged from the left edge and remembered across sessions. The
- * open tab is kept while stepping through the list — so the YAML of every pod
- * can be read in turn — and starts again at the default the next time the panel
- * is opened. ↑/↓ step through the list and F fills the window, from the list
+ * open tab and how far it is scrolled are kept while stepping through the list
+ * — so the YAML of every pod, or the same part of each, can be read in turn —
+ * and start again at the default and the top the next time the panel is opened. ↑/↓ step through the list and F fills the window, from the list
  * and from inside the panel alike.
  */
 export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }: { objRef: ObjectRef | undefined; pageHref?: string; nav?: SheetNavigation; onClose: () => void }) {
@@ -143,6 +143,37 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
     return () => void root.style.removeProperty(PUSH_VAR)
   }, [open, width, column])
   const inColumn = !!column && !fullScreen
+
+  // Stepping to another object keeps the panel scrolled where it was, as it keeps the tab: the
+  // same part of each can be compared in turn. The next one arrives empty and fills in, so
+  // where the reader left it (`wanted`) is put back as it grows, until it is reached.
+  const scroller = useRef<HTMLDivElement>(null)
+  const [body, setBody] = useState<HTMLDivElement | null>(null)
+  const wanted = useRef(0)
+  const restoring = useRef(false)
+  const restore = useCallback(() => {
+    const el = scroller.current
+    if (!el || !restoring.current) return
+    el.scrollTop = wanted.current
+    if (Math.abs(el.scrollTop - wanted.current) < 1) restoring.current = false
+  }, [])
+  // A fresh open starts from the top.
+  useLayoutEffect(() => {
+    if (!open) return
+    wanted.current = 0
+    restoring.current = false
+  }, [open])
+  const shown = objRef && paths.object(objRef)
+  useLayoutEffect(() => {
+    restoring.current = wanted.current > 0
+    restore()
+  }, [shown, restore])
+  useEffect(() => {
+    if (!body) return
+    const observer = new ResizeObserver(restore)
+    observer.observe(body)
+    return () => observer.disconnect()
+  }, [body, restore])
 
   // Filling the window means owning the scroll: the page behind must not move.
   useEffect(() => {
@@ -283,8 +314,20 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
                 <HeaderButton label="Close" shortcut="Esc" icon={<X />} onClick={onClose} />
               </div>
             </SheetHeader>
-            <div key={paths.object(objRef)} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">
-              <ResourceDetail objRef={objRef} onDeleted={onClose} linkTitle={pageHref ?? true} tab={tab} onTabChange={setTab} />
+            <div
+              ref={scroller}
+              className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5"
+              onScroll={(e) => {
+                if (!restoring.current) wanted.current = e.currentTarget.scrollTop
+              }}
+              // The reader scrolling is the reader's: nothing puts it back after that.
+              onWheel={() => (restoring.current = false)}
+              onTouchStart={() => (restoring.current = false)}
+              onPointerDown={() => (restoring.current = false)}
+            >
+              <div ref={setBody}>
+                <ResourceDetail key={paths.object(objRef)} objRef={objRef} onDeleted={onClose} linkTitle={pageHref ?? true} tab={tab} onTabChange={setTab} />
+              </div>
             </div>
           </>
         )}
