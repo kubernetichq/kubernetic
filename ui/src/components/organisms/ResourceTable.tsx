@@ -32,8 +32,8 @@ export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespac
  * come from the type's ResourceView, else from the CRD's printer columns.
  * Those with a `priority` are optional, as `kubectl get -o wide`'s are: the
  * viewer turns columns on and off, which their browser remembers.
- * Every column whose rows differ (`lib/columnFilters.ts`) can be filtered
- * by its values, in the browser: from the filters menu, with what
+ * Every column (`lib/columnFilters.ts`) can be filtered by its values, in
+ * the browser: from the filters menu, with what
  * is picked beside the search box. A column's `filterDefault` starts picked.
  */
 export function ResourceTable({

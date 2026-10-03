@@ -163,11 +163,11 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   Add a field few need as an optional column rather than leaving it out.
 - Tables filter by column in the browser, not by a widget's own list of
   options: the filters menu (left of the columns menu) lists every shown
-  column whose rows differ, opening its values to tick, any number
+  column, opening its values to tick, any number
   (`lib/columnFilters.ts`, `ColumnFilters`); what is ticked shows beside the
   search box, a chip per column with each value's × to take it off, scrolling
   sideways rather than wrapping. Nothing declares a column filterable and
-  there is no limit on how many values it has: only ages, `$usage` and
+  it may have any number of values, one included: only ages, `$usage` and
   objects (labels) have nothing to tick. A column's `filterDefault` is what
   starts ticked (repositories: Archived `false`); set it in the view rather
   than adding filter options to a Page.

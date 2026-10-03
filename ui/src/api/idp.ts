@@ -87,8 +87,8 @@ export interface Column {
    */
   priority?: number
   /**
-   * A table's filters menu offers every column whose rows differ, with
-   * nothing to declare: its values to tick, any number of them, narrowing
+   * A table's filters menu offers every column, with nothing to
+   * declare: its values to tick, any number of them, narrowing
    * the rows in the browser (ages, `$usage` and labels have none to tick).
    * This is the values ticked at first, as they read in the column's cells: `["false"]` on an `Archived` column starts a list on
    * what isn't archived. The viewer can take them off, and the filters menu

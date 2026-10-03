@@ -28,12 +28,12 @@ export function filterValues(value: unknown): string[] | undefined {
 /**
  * The values a table's column can be filtered by, from what its rows hold,
  * or undefined when there is nothing to pick. Every column is one to filter,
- * however many values it has, with nothing to declare, but for those with
- * no value to tick: an age (a moment, different on every row), current usage
- * (not the row's own, and it moves), and objects (labels). A column whose
- * rows all read alike is left out too, as ticking its one value changes
- * nothing; with values `selected` it stays, and keeps offering them, so a
- * filter can always be taken off.
+ * however many values it has or few (one is enough: a list that is all
+ * `Active` says so, and narrows once a row isn't), with nothing to declare,
+ * but for those with no value to tick: an age (a moment, different on every
+ * row), current usage (not the row's own, and it moves), and objects
+ * (labels). Values `selected` are always offered, whatever the rows hold
+ * now, so a filter can always be taken off.
  */
 export function columnFilterOptions(column: Column, values: unknown[], opts: { selected?: string[] } = {}): FilterOption[] | undefined {
   if (usageField(column.path) || column.format === "age" || column.format === "labels") return undefined
@@ -45,8 +45,8 @@ export function columnFilterOptions(column: Column, values: unknown[], opts: { s
     for (const t of new Set(texts)) counts.set(t, (counts.get(t) ?? 0) + 1)
   }
   const selected = opts.selected ?? []
-  // Nothing to choose between.
-  if (!selected.length && counts.size < 2) return undefined
+  // No rows, so no values.
+  if (!selected.length && !counts.size) return undefined
   for (const s of selected) if (!counts.has(s)) counts.set(s, 0)
   return [...counts]
     .map(([value, count]) => ({ value, count }))
