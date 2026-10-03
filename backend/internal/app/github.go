@@ -168,6 +168,26 @@ func (c *GitHubCatalog) Snapshots(ctx context.Context, namespace string) (map[st
 	return out, nil
 }
 
+// Latest is each organization as it was last read, by owner, without reading
+// GitHub: what a scrape of the metrics gets, which never waits. An
+// organization never read, or read longer ago than MaxAge, is left out.
+//
+// It counts as asking: while Prometheus scrapes, Run keeps reading, so the
+// metrics are never older than TTL plus a scrape.
+func (c *GitHubCatalog) Latest() map[string]domain.GitHubSnapshot {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := c.now()
+	c.lastAsked = now
+	out := map[string]domain.GitHubSnapshot{}
+	for owner, s := range c.snapshots {
+		if now.Sub(s.ReadAt) <= c.cache.MaxAge {
+			out[owner] = s
+		}
+	}
+	return out
+}
+
 func (c *GitHubCatalog) organization(ctx context.Context, owner string) (domain.GitHubSnapshot, error) {
 	c.mu.Lock()
 	c.lastAsked = c.now()

@@ -86,6 +86,11 @@ export const MetricsPersistentVolume: Story = {
   render: () => <ResourceDetailPage />,
   parameters: { routePath: DETAIL, route: "/r/staging-eu-west-1/core/v1/persistentvolumes/_/pvc-34a08810-9958-4056-acd9-f33fb8eb0795?tab=view:metrics" },
 }
+/** A GitHub repository's pull requests over time, from the GitHub API server's own metrics: merged and closed in each stretch, and how many were open. */
+export const ActivityRepository: Story = {
+  render: () => <ResourceDetailPage />,
+  parameters: { routePath: DETAIL, route: "/r/mgmt-eu-west/github.portal.kubernetic.io/v1alpha1/repositories/github/payments?tab=view:activity" },
+}
 export const ResourceDetailForbidden: Story = {
   render: () => <ResourceDetailPage />,
   parameters: { persona: "sam", routePath: "/r/:cluster/:group/:version/:resource/:namespace/:name", route: "/r/prod-eu-west-1/apps/v1/deployments/storefront/storefront-web" },

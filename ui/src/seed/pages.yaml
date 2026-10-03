@@ -2670,6 +2670,11 @@ spec:
       colSpan: 3
       icon: git-pull-request
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: github.portal.kubernetic.io, version: v1alpha1, resource: pullrequests }
+      # The GitHub API server's own metric (its metrics.address), where the
+      # cluster's Prometheus scrapes it: max by repository, so its replicas
+      # count once. Every organization it serves, whatever the namespace.
+      trend:
+        query: 'sum(max by (organization, repository) (kubernetic_portal_github_pull_requests_open))'
     - id: review-count
       type: stat
       title: Waiting for your review

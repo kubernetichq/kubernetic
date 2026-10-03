@@ -63,6 +63,7 @@ import {
 import { FLEET } from "./seed/fleet"
 import { blockedEvent, evaluate, EVALUATED_KINDS, isKyvernoPolicy, KYVERNO_NS, policyReport, policyStatus, violationEvent } from "./seed/kyverno"
 import { generateFleet } from "./seed/generate"
+import { githubClosedBetween } from "./seed/github"
 import { bindMonitoring, isGrafanaOperator, isMonitoringConfig, isMonitoringServer, serverStatus, syncGrafana } from "./seed/monitoring"
 import { PERSONAS } from "./seed/users"
 import { metricsCandidates } from "./setup"
@@ -1506,6 +1507,34 @@ function fakeClusterPhase(cluster: string, q: RangeQuery): PromMatrix {
 }
 
 /**
+ * The GitHub API server's `kubernetic_portal_github_pull_requests_*`, which
+ * the hub's Prometheus scrapes, summed over the repositories the query's
+ * `organization` and `repository` matchers take. `_open` is the pull
+ * requests open now, each since it was opened. `_merged_total` and
+ * `_closed_total` are answered only as an `increase(…[<n>s])`: how many
+ * were merged, or closed without merging, in each window.
+ */
+function fakeGitHubPullRequests(cluster: string, q: RangeQuery): PromMatrix {
+  if (cluster !== HUB_CLUSTER) return { resultType: "matrix", result: [] }
+  const github = (o: K8sObject) => parseApiVersion(o.apiVersion).group === "github.portal.kubernetic.io"
+  const inOrg = labelMatcher(q.query, "organization") ?? (() => true)
+  const inRepo = labelMatcher(q.query, "repository") ?? (() => true)
+  const repos = all(HUB_CLUSTER, "Repository").filter((o) => github(o) && inOrg(o.spec?.owner ?? "") && inRepo(o.spec?.name ?? ""))
+  if (!repos.length) return { resultType: "matrix", result: [] }
+  const total = /kubernetic_portal_github_pull_requests_(merged|closed)_total/.exec(q.query)?.[1] as "merged" | "closed" | undefined
+  if (total) {
+    const window = Number(/increase\([^[]*\[(\d+)s\]/.exec(q.query)?.[1])
+    if (!window) return { resultType: "matrix", result: [] }
+    return countSeries(q, (t) => repos.reduce((n, r) => n + githubClosedBetween(r.spec.name, total, t - window, t), 0))
+  }
+  const names = new Set(repos.map((r) => `${r.spec.owner}/${r.spec.name}`))
+  const opened = all(HUB_CLUSTER, "PullRequest")
+    .filter((o) => github(o) && names.has(`${o.spec?.owner}/${o.spec?.repository}`))
+    .map((o) => Date.parse(o.metadata.creationTimestamp ?? "") / 1000 || -Infinity)
+  return countSeries(q, (t) => opened.filter((at) => t >= at).length)
+}
+
+/**
  * Gauges of objects in a state, summed, as kube-state-metrics and Argo CD
  * publish them: which kind a query is about, and whether one of its objects
  * is in the state the query counts (read from its label matchers).
@@ -1832,7 +1861,7 @@ export const fakeServer = {
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
 
-  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
+  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
   queryRange: (cluster: string, q: RangeQuery) =>
     respond<PromMatrix>(() => {
       const a = access()
@@ -1851,6 +1880,7 @@ export const fakeServer = {
       const state = fakeStateCount(cluster, q)
       if (state) return state
       if (q.query.includes("kubernetic_portal_cluster_phase")) return fakeClusterPhase(cluster, q)
+      if (q.query.includes("kubernetic_portal_github_pull_requests_")) return fakeGitHubPullRequests(cluster, q)
       if (q.query.includes("certmanager_certificate_ready_status")) return fakeConditionCount(cluster, "cert-manager.io", "Certificate", "condition", q)
       if (q.query.includes("externalsecret_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "ExternalSecret", "status", q)
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)

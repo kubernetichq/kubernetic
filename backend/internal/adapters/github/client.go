@@ -50,6 +50,8 @@ query($owner: String!, $after: String) {
         defaultBranchRef { name }
         primaryLanguage { name }
         repositoryTopics(first: 20) { nodes { topic { name } } }
+        merged: pullRequests(states: MERGED) { totalCount }
+        closed: pullRequests(states: CLOSED) { totalCount }
       }
     }
   }
@@ -85,6 +87,10 @@ type login struct {
 	Login string `json:"login"`
 }
 
+type total struct {
+	TotalCount int `json:"totalCount"`
+}
+
 type repositoryNode struct {
 	ID               string    `json:"id"`
 	Name             string    `json:"name"`
@@ -101,6 +107,9 @@ type repositoryNode struct {
 			Topic named `json:"topic"`
 		} `json:"nodes"`
 	} `json:"repositoryTopics"`
+	// Merged and Closed are null where the token may not read pull requests.
+	Merged *total `json:"merged"`
+	Closed *total `json:"closed"`
 }
 
 type pullRequestNode struct {
@@ -169,6 +178,9 @@ func (c *Client) Organization(ctx context.Context, owner string) (domain.GitHubS
 			}
 			for _, t := range n.RepositoryTopics.Nodes {
 				r.Topics = append(r.Topics, t.Topic.Name)
+			}
+			if n.Merged != nil && n.Closed != nil {
+				r.PullRequestTotals = &domain.GitHubPullRequestTotals{Merged: n.Merged.TotalCount, Closed: n.Closed.TotalCount}
 			}
 			out.Repositories = append(out.Repositories, r)
 		}

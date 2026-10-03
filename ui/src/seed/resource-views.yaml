@@ -3321,6 +3321,36 @@ spec:
             version: v1alpha1
             resource: pullrequests
             labelSelector: "github.portal.kubernetic.io/repository={{object.metadata.name}}"
+    # From the GitHub API server's own metrics (its metrics.address), where
+    # the cluster's Prometheus scrapes them: GitHub's counts of the
+    # repository's pull requests, which only grow, so what was merged in a
+    # stretch of time is how much they grew. max, so its replicas count once.
+    - id: activity
+      label: Activity
+      placement: afterOverview
+      widgets:
+        - id: merged
+          type: timeseries
+          title: Pull requests closed
+          description: Merged, and closed without merging, in each stretch of the time range
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'max(increase(kubernetic_portal_github_pull_requests_merged_total{organization="{{object.spec.owner}}",repository="{{object.spec.name}}"}[{{range.rate}}]))'
+              legend: Merged
+            - query: 'max(increase(kubernetic_portal_github_pull_requests_closed_total{organization="{{object.spec.owner}}",repository="{{object.spec.name}}"}[{{range.rate}}]))'
+              legend: Closed without merging
+        - id: open
+          type: timeseries
+          title: Open pull requests
+          description: How many were open
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'max(kubernetic_portal_github_pull_requests_open{organization="{{object.spec.owner}}",repository="{{object.spec.name}}"})'
+              legend: Open
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
