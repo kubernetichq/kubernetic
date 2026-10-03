@@ -9,14 +9,23 @@ export interface PickableColumn {
   shown: boolean
   /** Always shown: it can't be turned off. */
   locked?: boolean
+  /** Off by default: listed apart, under "Optional". */
+  optional?: boolean
 }
 
 /**
- * Which of a table's columns show: a menu of them all, each a checkbox, and
+ * Which of a table's columns show: a menu of them all, each a checkbox, those
+ * shown by default first and the optional ones under their own heading, and
  * "Reset to default" to undo every change. The button carries a dot while
  * the columns differ from their defaults. The menu stays open between picks.
  */
 export function ColumnPicker({ columns, changed, onToggle, onReset }: { columns: PickableColumn[]; changed: boolean; onToggle: (id: string) => void; onReset: () => void }) {
+  const optional = columns.filter((c) => c.optional)
+  const item = (c: PickableColumn) => (
+    <DropdownMenuCheckboxItem key={c.id} checked={c.shown} disabled={c.locked} onCheckedChange={() => onToggle(c.id)} onSelect={(e) => e.preventDefault()}>
+      {c.label}
+    </DropdownMenuCheckboxItem>
+  )
   return (
     <DropdownMenu>
       <Tooltip>
@@ -32,11 +41,14 @@ export function ColumnPicker({ columns, changed, onToggle, onReset }: { columns:
       </Tooltip>
       <DropdownMenuContent align="end" className="max-h-96 min-w-48 overflow-y-auto">
         <DropdownMenuLabel>Columns</DropdownMenuLabel>
-        {columns.map((c) => (
-          <DropdownMenuCheckboxItem key={c.id} checked={c.shown} disabled={c.locked} onCheckedChange={() => onToggle(c.id)} onSelect={(e) => e.preventDefault()}>
-            {c.label}
-          </DropdownMenuCheckboxItem>
-        ))}
+        {columns.filter((c) => !c.optional).map(item)}
+        {optional.length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Optional</DropdownMenuLabel>
+            {optional.map(item)}
+          </>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={!changed} onSelect={(e) => {
           e.preventDefault()
