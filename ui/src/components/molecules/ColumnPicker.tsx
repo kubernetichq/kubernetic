@@ -9,23 +9,14 @@ export interface PickableColumn {
   shown: boolean
   /** Always shown: it can't be turned off. */
   locked?: boolean
-  /** Off by default: listed apart, below a separator. */
-  optional?: boolean
 }
 
 /**
- * Which of a table's columns show: a menu of them all, each a checkbox, those
- * shown by default first and the optional ones below a separator, and
+ * Which of a table's columns show: a menu of them all, each a checkbox, and
  * "Reset to default" to undo every change. The button carries a dot while
  * the columns differ from their defaults. The menu stays open between picks.
  */
 export function ColumnPicker({ columns, changed, onToggle, onReset }: { columns: PickableColumn[]; changed: boolean; onToggle: (id: string) => void; onReset: () => void }) {
-  const optional = columns.filter((c) => c.optional)
-  const item = (c: PickableColumn) => (
-    <DropdownMenuCheckboxItem key={c.id} checked={c.shown} disabled={c.locked} onCheckedChange={() => onToggle(c.id)} onSelect={(e) => e.preventDefault()}>
-      {c.label}
-    </DropdownMenuCheckboxItem>
-  )
   return (
     <DropdownMenu>
       <Tooltip>
@@ -41,13 +32,11 @@ export function ColumnPicker({ columns, changed, onToggle, onReset }: { columns:
       </Tooltip>
       <DropdownMenuContent align="end" className="max-h-96 min-w-48 overflow-y-auto">
         <DropdownMenuLabel>Columns</DropdownMenuLabel>
-        {columns.filter((c) => !c.optional).map(item)}
-        {optional.length > 0 && (
-          <>
-            <DropdownMenuSeparator />
-            {optional.map(item)}
-          </>
-        )}
+        {columns.map((c) => (
+          <DropdownMenuCheckboxItem key={c.id} checked={c.shown} disabled={c.locked} onCheckedChange={() => onToggle(c.id)} onSelect={(e) => e.preventDefault()}>
+            {c.label}
+          </DropdownMenuCheckboxItem>
+        ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={!changed} onSelect={(e) => {
           e.preventDefault()

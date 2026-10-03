@@ -11,7 +11,7 @@ import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorStat
 import { UsageCell } from "@/components/molecules/UsageCell"
 import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
-import { columnsKey, isOptional, useColumnPrefs } from "@/lib/columnPrefs"
+import { columnsKey, useColumnPrefs } from "@/lib/columnPrefs"
 import { defaultColumns } from "@/lib/columns"
 import { getPath } from "@/lib/path"
 import { quantityOf } from "@/lib/quantity"
@@ -244,7 +244,7 @@ export function ResourceTable({
             {toolbar}
             {allCols.length > 1 && (
               <ColumnPicker
-                columns={allCols.map((c, i) => ({ id: String(i), label: c.header, shown: picks.isShown(c), locked: i === 0, optional: i > 0 && isOptional(c) }))}
+                columns={allCols.map((c, i) => ({ id: String(i), label: c.header, shown: picks.isShown(c), locked: i === 0 }))}
                 changed={picks.changed}
                 onToggle={(id) => picks.toggle(allCols[Number(id)])}
                 onReset={picks.reset}
