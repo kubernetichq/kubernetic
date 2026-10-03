@@ -179,6 +179,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   annotations: ticking one adds a column of its values (`kubectl get -L`),
   before Age, remembered with the rest as `$labels/<key>`
   (`useColumnPrefs`'s `setAdded`). So a view needs no column for a label.
+  A column added so is not in the filters menu: its label is filtered under
+  Labels, as every label is.
 - Tables filter by column in the browser, not by a widget's own list of
   options: the filters menu (left of the columns menu) lists every shown
   column, opening its values to tick, any number

@@ -14,7 +14,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { useQuietRefocus } from "@/hooks/use-quiet-refocus"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { FilterValues, SUB_CONTENT, type ColumnFilterOption } from "./ColumnFilters"
+import { cn } from "@/lib/utils"
+import { FilterValues, MENU, MENU_FOOT, MENU_OPTIONS, SUB_CONTENT, type ColumnFilterOption } from "./ColumnFilters"
 
 export interface PickableColumn {
   id: string
@@ -35,7 +36,8 @@ export interface AddableColumns {
 
 /**
  * Which of a table's columns show: a menu of them all, each a checkbox, and
- * "Reset to default" to undo every change. The button carries a dot while
+ * "Reset to default" to undo every change, which stays in view under the
+ * columns as they scroll. The button carries a dot while
  * the columns differ from their defaults. The menu stays open between picks.
  * Under the columns, `add` opens the labels and annotations to add as
  * columns, by key: one added stays ticked there, where unticking it takes
@@ -70,7 +72,8 @@ export function ColumnPicker({
         </TooltipTrigger>
         <TooltipContent>Columns</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className="max-h-96 min-w-48 overflow-y-auto" onCloseAutoFocus={quiet.onCloseAutoFocus}>
+      <DropdownMenuContent align="end" className={cn(MENU, "min-w-48")} onCloseAutoFocus={quiet.onCloseAutoFocus}>
+        <div className={MENU_OPTIONS}>
         <DropdownMenuLabel>Columns</DropdownMenuLabel>
         {columns.map((c) => (
           <DropdownMenuCheckboxItem key={c.id} checked={c.shown} disabled={c.locked} onCheckedChange={() => onToggle(c.id)} onSelect={(e) => e.preventDefault()}>
@@ -94,7 +97,8 @@ export function ColumnPicker({
             ))}
           </>
         )}
-        <DropdownMenuSeparator />
+        </div>
+        <div className={MENU_FOOT}>
         <DropdownMenuItem disabled={!changed} onSelect={(e) => {
           e.preventDefault()
           onReset()
@@ -102,6 +106,7 @@ export function ColumnPicker({
           <RotateCcw />
           Reset to default
         </DropdownMenuItem>
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   )

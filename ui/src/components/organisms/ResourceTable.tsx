@@ -115,6 +115,7 @@ export function ResourceTable({
   // With the labels and annotations the viewer added as columns.
   const allCols = picks.columns
   const cols = picks.shown
+  const isAdded = picks.isAdded
 
   const matched = useMemo(() => (list.data?.items ?? []).filter((o) => matchesWhere(o, where)), [list.data, where])
 
@@ -136,6 +137,8 @@ export function ResourceTable({
   const columnFilters = useMemo(() => {
     if (!search) return []
     const ofColumns = cols.flatMap((c) => {
+      // A label or annotation added as a column is filtered where every one is: under Labels and Annotations.
+      if (isAdded(c)) return []
       const initial = c.filterDefault?.map(String) ?? []
       const selected = picked[c.header] ?? initial
       const options = columnFilterOptions(c, matched.map((o) => columnValue(c, o)), { selected })
@@ -152,7 +155,7 @@ export function ResourceTable({
       return options ? [{ id, label, options, groupCounts: metadataKeyCounts(options), selected, format: metadataFilterText, changed: selected.length > 0, matches: (o: ClusterObject) => matchesMetadataFilter(o.metadata[field], selected) }] : []
     })
     return [...ofColumns, ...ofMetadata]
-  }, [search, cols, matched, picked])
+  }, [search, cols, isAdded, matched, picked])
   const filtering = columnFilters.some((f) => f.selected.length)
   const rows = useMemo(() => {
     const on = columnFilters.filter((f) => f.selected.length)

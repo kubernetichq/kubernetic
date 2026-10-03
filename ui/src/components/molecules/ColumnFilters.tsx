@@ -54,6 +54,11 @@ export interface PageFilter {
 
 const text = (value: string) => value || "None"
 
+// A toolbar menu (this one, and the columns menu): its options scroll, over a foot that stays put ("Reset to default").
+export const MENU = "flex max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] flex-col overflow-hidden p-0"
+export const MENU_OPTIONS = "min-h-0 overflow-y-auto overscroll-contain p-1"
+export const MENU_FOOT = "shrink-0 border-t p-1"
+
 /**
  * A table's filters: a menu of the columns that can be filtered, each
  * opening its values to tick. Any number can be picked, and a row passes with
@@ -61,7 +66,8 @@ const text = (value: string) => value || "None"
  * under them, to untick. The button carries a dot while the filters differ
  * from what the table starts with (as the columns menu's does), so not for a
  * filter it starts on; the menus stay open between picks. "Reset to default" undoes every change to
- * the columns' and takes the page's off.
+ * the columns' and takes the page's off: it stays in view under the
+ * filters, which scroll.
  */
 export function ColumnFilterMenu({
   filters,
@@ -95,7 +101,8 @@ export function ColumnFilterMenu({
         </TooltipTrigger>
         <TooltipContent>Filters</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className="max-w-64 min-w-48" onCloseAutoFocus={quiet.onCloseAutoFocus}>
+      <DropdownMenuContent align="end" className={cn(MENU, "max-w-64 min-w-48")} onCloseAutoFocus={quiet.onCloseAutoFocus}>
+        <div className={MENU_OPTIONS}>
         {filters.length > 0 && <DropdownMenuLabel>Filter by</DropdownMenuLabel>}
         {filters.map((f) => (
           <DropdownMenuSub key={f.id}>
@@ -120,7 +127,8 @@ export function ColumnFilterMenu({
             ))}
           </>
         )}
-        <DropdownMenuSeparator />
+        </div>
+        <div className={MENU_FOOT}>
         <DropdownMenuItem disabled={!differs} onSelect={(e) => {
           e.preventDefault()
           onReset()
@@ -129,6 +137,7 @@ export function ColumnFilterMenu({
           <RotateCcw />
           Reset to default
         </DropdownMenuItem>
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   )
