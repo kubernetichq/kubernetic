@@ -55,7 +55,7 @@ function EditableWidget({ widget: w, index: i, count, editing }: { widget: Widge
       ref={setNodeRef}
       {...listeners}
       className={cn(
-        "group/widget relative min-w-0 cursor-grab rounded-xl outline-offset-4 select-none active:cursor-grabbing md:[grid-column:var(--span)]",
+        "group/widget relative min-w-0 cursor-grab rounded-xl outline-offset-4 select-none active:cursor-grabbing @3xl:[grid-column:var(--span)]",
         selected ? "outline-2 outline-primary" : "outline-1 outline-transparent hover:outline-dashed hover:outline-primary/40",
         isDragging && "z-20 bg-background shadow-xl",
       )}
@@ -130,20 +130,25 @@ export function PageCanvas({ widgets: all, editing, context, only }: { widgets: 
             onDragEnd={({ active, over }) => over && active.id !== over.id && editing.onMove(ids.indexOf(String(active.id)), ids.indexOf(String(over.id)))}
           >
             <SortableContext items={ids} strategy={rectSortingStrategy}>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
-                {widgets.map((w, i) => (
-                  <EditableWidget key={w.id} widget={w} index={i} count={widgets.length} editing={editing} />
-                ))}
+              <div className="@container">
+                <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-12">
+                  {widgets.map((w, i) => (
+                    <EditableWidget key={w.id} widget={w} index={i} count={widgets.length} editing={editing} />
+                  ))}
+                </div>
               </div>
             </SortableContext>
           </DndContext>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
-            {shown.map((w) => (
-              <div key={w.id} className="min-w-0 md:[grid-column:var(--span)]" style={{ "--span": span(w.colSpan).gridColumn } as CSSProperties}>
-                <WidgetRenderer widget={w} />
-              </div>
-            ))}
+          // By the page's own width, not the window's: the sidebar (or the box the demo is mounted in) may leave it far less.
+          <div className="@container">
+            <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-12">
+              {shown.map((w) => (
+                <div key={w.id} className="min-w-0 @3xl:[grid-column:var(--span)]" style={{ "--span": span(w.colSpan).gridColumn } as CSSProperties}>
+                  <WidgetRenderer widget={w} />
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </DetailsPanelProvider>
