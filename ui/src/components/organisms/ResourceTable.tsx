@@ -12,8 +12,8 @@ import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorStat
 import { UsageCell } from "@/components/molecules/UsageCell"
 import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
-import { columnFilterOptions, matchesColumnFilter } from "@/lib/columnFilters"
-import { columnsKey, useColumnPrefs } from "@/lib/columnPrefs"
+import { columnFilterOptions, matchesColumnFilter, matchesMetadataFilter, metadataFilterOptions, metadataFilterText, metadataKeyCounts, metadataKeyOptions } from "@/lib/columnFilters"
+import { columnsKey, useColumnPrefs, type MetadataField } from "@/lib/columnPrefs"
 import { typeColumns } from "@/lib/columns"
 import { getPath } from "@/lib/path"
 import { quantityOf } from "@/lib/quantity"
@@ -32,10 +32,13 @@ export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespac
  * the type's ResourceView. So do columns where it sets them; else they are
  * the type's own, as `kubectl get` prints it (`typeColumns`). Those with a
  * `priority` are optional, as `-o wide`'s are: the viewer turns columns on
- * and off, which their browser remembers.
+ * and off, which their browser remembers, and adds a label or an annotation
+ * as a column, by its key, from the same menu.
  * Every column (`lib/columnFilters.ts`) can be filtered by its values, in
  * the browser: from the filters menu, with what is picked beside the search
- * box. A column's `filterDefault` starts picked.
+ * box. A column's `filterDefault` starts picked. Labels and annotations are
+ * in the menu too, with no column to show: by key, each offering that it
+ * exists, that it doesn't, and the values the rows hold for it.
  */
 export function ResourceTable({
   query,
@@ -96,7 +99,7 @@ export function ResourceTable({
   const view = useResourceView(query.group, query.resource)
   const fanOut = query.cluster.includes("*")
 
-  const allCols = useMemo(() => {
+  const ownCols = useMemo(() => {
     // A table's own column that reads what one of the view's does says what that one says.
     const described = (c: Column): Column => {
       if (c.description) return c
@@ -108,10 +111,24 @@ export function ResourceTable({
     // A list of one cluster doesn't need a cluster column, nor one of a single namespace a namespace column: as `kubectl get` without -A.
     return base.filter((c) => (fanOut || c.path !== "$cluster") && (!query.namespace || c.path !== "metadata.namespace"))
   }, [columns, view, type, fanOut, query.namespace, list.data?.columns])
-  const picks = useColumnPrefs(columnsKey(query, columns), allCols)
+  const picks = useColumnPrefs(columnsKey(query, columns), ownCols)
+  // With the labels and annotations the viewer added as columns.
+  const allCols = picks.columns
   const cols = picks.shown
+  const isAdded = picks.isAdded
 
   const matched = useMemo(() => (list.data?.items ?? []).filter((o) => matchesWhere(o, where)), [list.data, where])
+
+  // The labels and annotations to add as columns: the keys the rows hold.
+  const addable = useMemo(
+    () =>
+      (["labels", "annotations"] as const).flatMap((field) => {
+        const selected = picks.addedKeys[field]
+        const options = metadataKeyOptions(matched.map((o) => o.metadata[field]), selected)
+        return options.length ? [{ id: field, label: field === "labels" ? "Labels" : "Annotations", options, selected }] : []
+      }),
+    [matched, picks.addedKeys],
+  )
 
   // Column filters: the values picked in each, by the column's header, where they differ from
   // the column's `filterDefault`. What a column offers comes from every row, not those left.
@@ -119,19 +136,30 @@ export function ResourceTable({
   const pick = (id: string, selected: string[]) => setPicked((p) => ({ ...p, [id]: selected }))
   const columnFilters = useMemo(() => {
     if (!search) return []
-    return cols.flatMap((c) => {
+    const ofColumns = cols.flatMap((c) => {
+      // A label or annotation added as a column is filtered where every one is: under Labels and Annotations.
+      if (isAdded(c)) return []
       const initial = c.filterDefault?.map(String) ?? []
       const selected = picked[c.header] ?? initial
       const options = columnFilterOptions(c, matched.map((o) => columnValue(c, o)), { selected })
       // Ticking back what was unticked is no change.
       const changed = selected.length !== initial.length || selected.some((v) => !initial.includes(v))
-      return options ? [{ id: c.header, label: c.header, column: c, options, selected, changed }] : []
+      return options ? [{ id: c.header, label: c.header, options, selected, changed, matches: (o: ClusterObject) => matchesColumnFilter(columnValue(c, o), selected) }] : []
     })
-  }, [search, cols, matched, picked])
+    // Labels and annotations, whatever columns are shown: `$` keeps their ids apart from a column's header.
+    const ofMetadata = (["labels", "annotations"] as const).flatMap((field) => {
+      const id = `$${field}`
+      const selected = picked[id] ?? []
+      const options = metadataFilterOptions(matched.map((o) => o.metadata[field]), { selected })
+      const label = field === "labels" ? "Labels" : "Annotations"
+      return options ? [{ id, label, options, groupCounts: metadataKeyCounts(options), selected, format: metadataFilterText, changed: selected.length > 0, matches: (o: ClusterObject) => matchesMetadataFilter(o.metadata[field], selected) }] : []
+    })
+    return [...ofColumns, ...ofMetadata]
+  }, [search, cols, isAdded, matched, picked])
   const filtering = columnFilters.some((f) => f.selected.length)
   const rows = useMemo(() => {
     const on = columnFilters.filter((f) => f.selected.length)
-    return on.length ? matched.filter((o) => on.every((f) => matchesColumnFilter(columnValue(f.column, o), f.selected))) : matched
+    return on.length ? matched.filter((o) => on.every((f) => f.matches(o))) : matched
   }, [matched, columnFilters])
 
   // `$usage.cpu` and `$usage.memory` columns: what each row's pods use now, from one PodMetrics list.
@@ -278,10 +306,13 @@ export function ResourceTable({
             )}
             {allCols.length > 1 && (
               <ColumnPicker
-                columns={allCols.map((c, i) => ({ id: String(i), label: c.header, shown: picks.isShown(c), locked: i === 0 }))}
+                // Those added are ticked where they were added, so the menu doesn't move under the pointer adding one.
+                columns={allCols.flatMap((c, i) => (picks.isAdded(c) ? [] : [{ id: String(i), label: c.header, shown: picks.isShown(c), locked: i === 0 }]))}
                 changed={picks.changed}
                 onToggle={(id) => picks.toggle(allCols[Number(id)])}
                 onReset={picks.reset}
+                add={addable}
+                onAdd={(field, keys) => picks.setAdded(field as MetadataField, keys)}
               />
             )}
           </>

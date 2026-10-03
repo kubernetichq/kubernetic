@@ -29,6 +29,8 @@ export const CrdWithoutView: Story = { args: { query: { cluster: "*", group: "gr
 export const OptionalColumns: Story = { args: { query: { cluster: "mgmt-eu-west", group: "github.portal.kubernetic.io", version: "v1alpha1", resource: "repositories" } } }
 /** Every column is in the filters menu, however many values it has or few (the box on top of its list finds one). Any number of values can be ticked; what is ticked shows beside the search box, a chip per column, each value with an × to take it off. Archived starts on `false` (its `filterDefault`). */
 export const ColumnFilters: Story = { args: { query: { cluster: "mgmt-eu-west", group: "github.portal.kubernetic.io", version: "v1alpha1", resource: "repositories" } } }
+/** Labels and Annotations close the filters menu, with no column to show: by key, each opening "Exists", "Does not exist" and the values the rows hold for it. The picks of one key widen (`app in (a, b)`), another key narrows, as a label selector reads. The columns menu's "Add a column" lists the same keys: ticking one adds a column of its values (`kubectl get -L`), which the browser remembers with the rest. */
+export const LabelFilters: Story = { args: { query: { cluster: "prod-eu-west-1", group: "apps", version: "v1", resource: "deployments" } } }
 export const WithWhereFilter: Story = { args: { query: { cluster: "*", group: "", version: "v1", resource: "pods" }, where: [{ path: "$status", op: "notin", value: ["Running"] }] } }
 export const Empty: Story = { args: { query: { cluster: "dev-kind", group: "apps", version: "v1", resource: "statefulsets", namespace: "default" } } }
 export const Loading: Story = { parameters: { fakeBackend: { latency: Infinity } } }
