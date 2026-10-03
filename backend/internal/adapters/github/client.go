@@ -34,10 +34,10 @@ func New(url string, token func() (string, error)) *Client {
 const repositoriesQuery = `
 query($owner: String!, $after: String) {
   organization(login: $owner) {
-    repositories(first: 100, after: $after, isArchived: false, orderBy: {field: NAME, direction: ASC}) {
+    repositories(first: 100, after: $after, orderBy: {field: NAME, direction: ASC}) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        id name description url visibility createdAt pushedAt
+        id name description url visibility isArchived createdAt pushedAt
         defaultBranchRef { name }
         primaryLanguage { name }
         repositoryTopics(first: 20) { nodes { topic { name } } }
@@ -82,6 +82,7 @@ type repositoryNode struct {
 	Description      string    `json:"description"`
 	URL              string    `json:"url"`
 	Visibility       string    `json:"visibility"`
+	IsArchived       bool      `json:"isArchived"`
 	CreatedAt        time.Time `json:"createdAt"`
 	PushedAt         time.Time `json:"pushedAt"`
 	DefaultBranchRef *named    `json:"defaultBranchRef"`
@@ -148,7 +149,7 @@ func (c *Client) Organization(ctx context.Context, owner string) (domain.GitHubS
 				continue
 			}
 			r := domain.GitHubRepository{
-				ID: n.ID, Owner: owner, Name: n.Name, Description: n.Description, URL: n.URL, Visibility: n.Visibility,
+				ID: n.ID, Owner: owner, Name: n.Name, Description: n.Description, URL: n.URL, Visibility: n.Visibility, Archived: n.IsArchived,
 				CreatedAt: n.CreatedAt, PushedAt: n.PushedAt,
 			}
 			if n.DefaultBranchRef != nil {

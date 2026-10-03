@@ -27,6 +27,7 @@ func (fakeGitHub) Organization(_ context.Context, owner string) (domain.GitHubSn
 		Repositories: []domain.GitHubRepository{
 			{ID: "R_1", Owner: owner, Name: "Storefront_Web", Visibility: "PRIVATE", URL: "https://github.com/acme/Storefront_Web", CreatedAt: at, OpenPullRequests: 1},
 			{ID: "R_2", Owner: owner, Name: "payments", Visibility: "PUBLIC", CreatedAt: at},
+			{ID: "R_3", Owner: owner, Name: "legacy", Visibility: "PRIVATE", Archived: true, CreatedAt: at},
 		},
 		PullRequests: []domain.GitHubPullRequest{
 			{ID: "PR_1", Owner: owner, Repository: "Storefront_Web", Number: 12, Title: "Fix checkout", Author: "morgan", Assignees: []string{"alex"}, Reviewers: []string{"sam", "alex"}, ReviewDecision: "REVIEW_REQUIRED", CreatedAt: at},
@@ -107,6 +108,10 @@ func TestListAndGet(t *testing.T) {
 	status, got := do(t, h, "GET", base+"/namespaces/github/repositories/storefront-web", "alex")
 	if status != 200 || got["kind"] != "Repository" || got["spec"].(map[string]any)["fullName"] != "acme/Storefront_Web" {
 		t.Fatalf("get: %d %v", status, got)
+	}
+	// Archived repositories are served too, and say so: what to show is the reader's choice.
+	if status, got := do(t, h, "GET", base+"/namespaces/github/repositories/legacy", "alex"); status != 200 || got["spec"].(map[string]any)["archived"] != true {
+		t.Fatalf("get an archived repository: %d %v", status, got)
 	}
 	if status, body := do(t, h, "GET", base+"/namespaces/github/repositories/nope", "alex"); status != 404 || body["reason"] != "NotFound" {
 		t.Fatalf("get a repository GitHub doesn't have: %d %v", status, body)

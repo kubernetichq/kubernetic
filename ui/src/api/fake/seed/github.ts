@@ -42,6 +42,7 @@ interface RepoSeed {
   language?: string
   visibility?: "public" | "private"
   topics?: string[]
+  archived?: boolean
   ageMs: number
   pushedMs: number
 }
@@ -52,6 +53,8 @@ const REPOS: RepoSeed[] = [
   { name: "search", description: "Product search and indexing.", language: "Go", topics: ["search"], ageMs: 610 * DAY, pushedMs: 2 * DAY },
   { name: "deploy", description: "What Argo CD and Flux deploy to every cluster.", language: "YAML", topics: ["gitops"], ageMs: 700 * DAY, pushedMs: 25 * MIN },
   { name: "platform-apis", description: "Crossplane XRDs and compositions behind the platform's APIs.", language: "YAML", topics: ["crossplane", "platform"], ageMs: 360 * DAY, pushedMs: 30 * HOUR },
+  { name: "terraform-modules", description: "Modules from before Crossplane.", language: "HCL", archived: true, ageMs: 1200 * DAY, pushedMs: 400 * DAY },
+  { name: "storefront-php", description: "The shop before the rewrite.", language: "PHP", archived: true, ageMs: 1500 * DAY, pushedMs: 800 * DAY },
   { name: "docs", description: "Engineering handbook.", language: "MDX", visibility: "public", ageMs: 500 * DAY, pushedMs: 6 * DAY },
 ]
 
@@ -109,6 +112,7 @@ export function githubObjects(c: ClusterSeed, ctx: BuildCtx): K8sObject[] {
         description: repo.description,
         url: `https://github.com/${OWNER}/${repo.name}`,
         visibility: repo.visibility ?? "private",
+        archived: !!repo.archived,
         defaultBranch: "main",
         language: repo.language,
         topics: repo.topics,
