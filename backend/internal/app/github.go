@@ -82,7 +82,8 @@ func NewGitHubCatalog(github GitHub, orgs []GitHubOrganization, cache GitHubCach
 }
 
 // Run reads every organization once, so the first request finds an answer,
-// and then again every TTL while requests keep coming, until ctx ends.
+// and then again every TTL while requests keep coming, until ctx ends. While
+// an organization has never been read (a token GitHub refuses), it keeps trying.
 func (c *GitHubCatalog) Run(ctx context.Context) {
 	c.Refresh(ctx)
 	t := time.NewTicker(c.cache.TTL)
@@ -92,7 +93,9 @@ func (c *GitHubCatalog) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			if !c.idle() {
+			// Until the first read succeeds nobody can ask: the pod isn't
+			// ready, so the API server sends it nothing.
+			if !c.Ready() || !c.idle() {
 				c.Refresh(ctx)
 			}
 		}
