@@ -15,7 +15,7 @@ import {
 import { useQuietRefocus } from "@/hooks/use-quiet-refocus"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
-import { FilterValues, MENU, MENU_FOOT, MENU_OPTIONS, SUB_CONTENT, type ColumnFilterOption } from "./ColumnFilters"
+import { FilterValues, MENU, MENU_FOOT, MENU_OPTIONS, MENU_WIDTH, SUB_CONTENT, type ColumnFilterOption } from "./ColumnFilters"
 
 export interface PickableColumn {
   id: string
@@ -72,12 +72,12 @@ export function ColumnPicker({
         </TooltipTrigger>
         <TooltipContent>Columns</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className={cn(MENU, "min-w-48")} onCloseAutoFocus={quiet.onCloseAutoFocus}>
+      <DropdownMenuContent align="end" className={cn(MENU, MENU_WIDTH)} onCloseAutoFocus={quiet.onCloseAutoFocus}>
         <div className={MENU_OPTIONS}>
         <DropdownMenuLabel>Columns</DropdownMenuLabel>
         {columns.map((c) => (
           <DropdownMenuCheckboxItem key={c.id} checked={c.shown} disabled={c.locked} onCheckedChange={() => onToggle(c.id)} onSelect={(e) => e.preventDefault()}>
-            {c.label}
+            <span title={c.label} className="min-w-0 truncate">{c.label}</span>
           </DropdownMenuCheckboxItem>
         ))}
         {add.length > 0 && (

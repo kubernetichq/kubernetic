@@ -56,6 +56,8 @@ const text = (value: string) => value || "None"
 
 // A toolbar menu (this one, and the columns menu): its options scroll, over a foot that stays put ("Reset to default").
 export const MENU = "flex max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] flex-col overflow-hidden p-0"
+/** As wide as its longest name, not its button: one longer than the most it grows to is cut short, its arrow or tick still showing. */
+export const MENU_WIDTH = "w-auto max-w-sm min-w-48"
 export const MENU_OPTIONS = "min-h-0 overflow-y-auto overscroll-contain p-1"
 export const MENU_FOOT = "shrink-0 border-t p-1"
 
@@ -101,13 +103,12 @@ export function ColumnFilterMenu({
         </TooltipTrigger>
         <TooltipContent>Filters</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className={cn(MENU, "max-w-64 min-w-48")} onCloseAutoFocus={quiet.onCloseAutoFocus}>
+      <DropdownMenuContent align="end" className={cn(MENU, MENU_WIDTH)} onCloseAutoFocus={quiet.onCloseAutoFocus}>
         <div className={MENU_OPTIONS}>
         {filters.length > 0 && <DropdownMenuLabel>Filter by</DropdownMenuLabel>}
         {filters.map((f) => (
           <DropdownMenuSub key={f.id}>
             <DropdownMenuSubTrigger>
-              {/* A label added as a column is as long as its key. */}
               <span title={f.label} className="min-w-0 flex-1 truncate">{f.label}</span>
               {f.selected.length > 0 && <DropdownMenuShortcut className="ml-0 tracking-normal tabular-nums">{f.selected.length}</DropdownMenuShortcut>}
             </DropdownMenuSubTrigger>
