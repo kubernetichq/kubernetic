@@ -3444,7 +3444,6 @@ spec:
     - { header: Visibility, path: spec.visibility }
     - { header: Archived, path: spec.archived }
     - { header: Language, path: spec.language }
-    - { header: Default branch, path: spec.defaultBranch, format: mono }
     - { header: Topics, path: spec.topics }
     - { header: Open pull requests, path: spec.openPullRequests }
     - { header: Pushed, path: spec.pushedAt, format: age }

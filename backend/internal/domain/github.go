@@ -5,18 +5,17 @@ import "time"
 // GitHubRepository is a repository of an organization, as GitHub has it now.
 type GitHubRepository struct {
 	// ID is GitHub's node ID, stable across renames.
-	ID            string
-	Owner         string
-	Name          string
-	Description   string
-	URL           string
-	Visibility    string
-	Archived      bool
-	DefaultBranch string
-	Language      string
-	Topics        []string
-	CreatedAt     time.Time
-	PushedAt      time.Time
+	ID          string
+	Owner       string
+	Name        string
+	Description string
+	URL         string
+	Visibility  string
+	Archived    bool
+	Language    string
+	Topics      []string
+	CreatedAt   time.Time
+	PushedAt    time.Time
 	// OpenPullRequests counts its open pull requests.
 	OpenPullRequests int
 }
