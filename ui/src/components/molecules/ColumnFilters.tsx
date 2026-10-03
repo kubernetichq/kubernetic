@@ -67,7 +67,7 @@ export function ColumnFilterMenu({ filters, changed, onChange, onReset }: { filt
               <span className="flex-1">{f.label}</span>
               {f.selected.length > 0 && <DropdownMenuShortcut className="ml-0 tracking-normal tabular-nums">{f.selected.length}</DropdownMenuShortcut>}
             </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="max-h-80 w-auto max-w-xs min-w-40 overflow-y-auto">
+            <DropdownMenuSubContent className="flex max-h-80 w-auto max-w-xs min-w-40 flex-col overflow-hidden p-0">
               <FilterValues filter={f} onChange={(selected) => onChange(f.id, selected)} />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
@@ -93,7 +93,8 @@ function FilterValues({ filter, onChange }: { filter: ColumnFilterSpec; onChange
   const listed = matches.slice(0, LISTED)
   return (
     <>
-      <div className="sticky top-0 z-10 -mx-1 -mt-1 mb-1 border-b bg-popover p-1">
+      {/* Above the values, not among them: they scroll under nothing. */}
+      <div className="shrink-0 border-b p-1">
         <Input
           // Typing finds a value as soon as the list opens.
           autoFocus
@@ -106,6 +107,7 @@ function FilterValues({ filter, onChange }: { filter: ColumnFilterSpec; onChange
           className="h-7 text-xs md:text-xs"
         />
       </div>
+      <div className="min-h-0 overflow-y-auto overscroll-contain p-1">
       {listed.map((o) => (
         <DropdownMenuCheckboxItem
           key={o.value}
@@ -119,6 +121,7 @@ function FilterValues({ filter, onChange }: { filter: ColumnFilterSpec; onChange
       ))}
       {!listed.length && <p className="px-2 py-3 text-center text-xs text-muted-foreground">No match.</p>}
       {matches.length > listed.length && <p className="px-2 py-1.5 text-xs text-muted-foreground">{matches.length - listed.length} more: type to find one.</p>}
+      </div>
     </>
   )
 }
