@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronUp, Maximize2, Minimize2, X } from "lucide-react"
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { cn } from "@/lib/utils"
 import type { ObjectRef } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -25,25 +26,28 @@ const MIN_WIDTH = 360
 /** How much of the page behind stays visible while dragging, on a screen the panel covers. */
 const PAGE_GUTTER = 160
 const KEYBOARD_STEP = 32
-/** A screen narrower than this is covered, as a phone's is by a sheet. */
-const PUSH_FROM = 768
-/** What the panel always leaves of the page it pushes, beside the sidebar: it is dragged no wider. */
+/** A screen narrower than this (`lg`) is covered, as a phone's is by a sheet. */
+const PUSH_FROM = 1024
+/** What `AppShell` keeps of the page beside the panel (its `lg:min-w-[360px]`): it is dragged no wider. */
 const MIN_MAIN = 360
-/** Read by `AppShell`: the room the page makes on its right, and how long it takes to. */
+/** Read by `AppShell`'s column for the panel: how wide it would be, and how long it takes to get there. */
 const PUSH_VAR = "--details-panel-width"
-/** The panel's own limit, kept as the window and the sidebar change the room. */
-const MAX_VAR = "--details-panel-max"
 const SLIDE_VAR = "--details-panel-slide"
 /** Toggles full screen from anywhere while the panel is open. */
 const FULLSCREEN_KEY = "f"
 
-/** The page the panel pushes (`AppShell`'s, the panel's room included), where there is one and the screen isn't covered. */
-const pushedPage = () => (screenWidth() < PUSH_FROM ? null : themeRoot().querySelector<HTMLElement>('[data-slot="sidebar-inset"]'))
+/**
+ * `AppShell`'s column for the panel, beside the page: the panel renders in it
+ * and the layout does the rest. None where the screen is covered instead, or
+ * outside the shell (a story of a table alone).
+ */
+const panelColumn = () => (screenWidth() < PUSH_FROM ? null : themeRoot().querySelector<HTMLElement>('[data-slot="details-panel"]'))
 
-/** The widest the panel gets: never over the page it pushes, which keeps `MIN_MAIN` beside it. */
+/** The widest the panel gets: what the page beside it can give and keep `MIN_MAIN`. */
 function maxWidth() {
-  const page = pushedPage()
-  return Math.max(MIN_WIDTH, page ? page.offsetWidth - MIN_MAIN : screenWidth() - PAGE_GUTTER)
+  const column = panelColumn()
+  const page = column?.previousElementSibling as HTMLElement | null | undefined
+  return Math.max(MIN_WIDTH, column && page ? page.offsetWidth + column.offsetWidth - MIN_MAIN : screenWidth() - PAGE_GUTTER)
 }
 const clampWidth = (w: number) => Math.min(Math.max(w, MIN_WIDTH), maxWidth())
 
@@ -84,8 +88,9 @@ function HeaderButton({ label, shortcut, icon, ...props }: { label: string; shor
 /**
  * An object's detail page, slid in from the right. Non-modal: the page stays
  * visible and clickable, and swapping `objRef` while open replaces the content
- * without animating the panel again. It pushes the page aside rather than
- * covering it: `AppShell` leaves the panel's width free on its right.
+ * without animating the panel again. It doesn't cover the page: it renders
+ * in `AppShell`'s column beside it, so the two share the screen as any two
+ * columns do. Only a screen too narrow for both is covered, as by a sheet.
  *
  * The width is dragged from the left edge and remembered across sessions. The
  * open tab is kept while stepping through the list — so the YAML of every pod
@@ -121,27 +126,23 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
     holdInPlace(selectedRow())
     return () => holdInPlace(selectedRow())
   }, [open])
+  // The column it renders in, known before it first opens: finding it only then would show it over the page first.
+  const [column, setColumn] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const find = () => setColumn(panelColumn())
+    find()
+    window.addEventListener("resize", find)
+    return () => window.removeEventListener("resize", find)
+  }, [])
+  // All the panel says is how wide it would be. The layout gives it that, or what the page can spare,
+  // as the window and the sidebar change: nothing here follows them.
   useEffect(() => {
-    if (!open) return
+    if (!open || !column) return
     const root = themeRoot()
-    const page = pushedPage()
-    const push = () => {
-      const limit = maxWidth()
-      root.style.setProperty(MAX_VAR, `${limit}px`)
-      root.style.setProperty(PUSH_VAR, `${pushedPage() ? Math.min(width, limit) : 0}px`)
-    }
-    push()
-    // The window resized, the sidebar hidden or shown: the room changes, and the panel with it.
-    window.addEventListener("resize", push)
-    const observer = page && new ResizeObserver(push)
-    if (page) observer?.observe(page)
-    return () => {
-      window.removeEventListener("resize", push)
-      observer?.disconnect()
-      root.style.removeProperty(MAX_VAR)
-      root.style.removeProperty(PUSH_VAR)
-    }
-  }, [open, width])
+    root.style.setProperty(PUSH_VAR, `${width}px`)
+    return () => void root.style.removeProperty(PUSH_VAR)
+  }, [open, width, column])
+  const inColumn = !!column && !fullScreen
 
   // Filling the window means owning the scroll: the page behind must not move.
   useEffect(() => {
@@ -215,8 +216,13 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
         overlay={false}
         showCloseButton={false}
         // The panel takes the focus itself while stepping, and its tabs are reached by key: neither wants a ring.
-        className="w-full gap-0 outline-none [&_[role=tab]]:focus-visible:border-transparent [&_[role=tab]]:focus-visible:ring-0 [&_[role=tab]]:focus-visible:outline-none"
-        style={{ width: fullScreen ? "var(--screen-vw)" : width, maxWidth: fullScreen ? "var(--screen-vw)" : `var(${MAX_VAR}, var(--screen-vw))` }}
+        container={column}
+        className={cn(
+          "w-full gap-0 outline-none [&_[role=tab]]:focus-visible:border-transparent [&_[role=tab]]:focus-visible:ring-0 [&_[role=tab]]:focus-visible:outline-none",
+          // In its column it is part of the page, not over it: as wide as the column, with no shadow to cast.
+          inColumn && "relative z-auto shadow-none",
+        )}
+        style={inColumn ? { width: "100%", maxWidth: "none", minWidth: MIN_WIDTH } : { width: fullScreen ? "var(--screen-vw)" : width, maxWidth: "var(--screen-vw)" }}
         // Clicks on the page (e.g. another row) must not close the panel, and opening it must not steal focus.
         onInteractOutside={(e) => e.preventDefault()}
         onOpenAutoFocus={(e) => e.preventDefault()}

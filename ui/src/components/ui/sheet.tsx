@@ -50,15 +50,18 @@ function SheetContent({
   side = "right",
   showCloseButton = true,
   overlay = true,
+  container,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
+  /** Where it renders, when not over the page: a panel that is a column of the layout. */
+  container?: HTMLElement | null
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
   /** Dim the page behind; turn off for a non-modal side panel. */
   overlay?: boolean
 }) {
   return (
-    <SheetPortal>
+    <SheetPortal {...(container ? { container } : {})}>
       {overlay && <SheetOverlay />}
       <SheetPrimitive.Content
         data-slot="sheet-content"

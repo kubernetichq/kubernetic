@@ -26,11 +26,8 @@ export function AppShell({ children, toolbar }: { children: ReactNode; toolbar?:
   return (
     <SidebarProvider>
       <AppSidebar onSearch={() => setSearch(true)} />
-      {/* The details panel (`ResourceDetailSheet`) pushes the page aside: it says how much room it takes. */}
-      <SidebarInset
-        className="min-w-0 bg-muted/30"
-        style={{ paddingRight: "var(--details-panel-width, 0px)", transition: "padding-right var(--details-panel-slide, 200ms) ease-in-out" }}
-      >
+      {/* Beside the details panel's column the page keeps this much, and the panel gives way. */}
+      <SidebarInset className="min-w-0 bg-muted/30 lg:min-w-[360px]">
         <div ref={bar} className="sticky top-0 z-20 flex h-11 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur">
           <Tooltip>
             <TooltipTrigger asChild>
@@ -51,6 +48,17 @@ export function AppShell({ children, toolbar }: { children: ReactNode; toolbar?:
         <div ref={content} className="min-w-0 flex-1 p-4 md:p-6">{children}</div>
         <TerminalDock />
       </SidebarInset>
+      {/*
+        The details panel's column (`ResourceDetailSheet` renders in it): as wide as the panel asks
+        while it is open, less when the page beside it is at its least, nothing otherwise. It stays
+        on screen as the page scrolls. Only opening, closing and the keys slide it: a window resized
+        changes no width here, so nothing lags behind it.
+      */}
+      <aside
+        data-slot="details-panel"
+        className="sticky top-0 h-(--screen-svh) min-w-0 shrink self-start overflow-hidden"
+        style={{ flexBasis: "var(--details-panel-width, 0px)", transition: "flex-basis var(--details-panel-slide, 200ms) ease-in-out" }}
+      />
       <CommandPalette open={search} onOpenChange={setSearch} />
     </SidebarProvider>
   )

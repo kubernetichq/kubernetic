@@ -225,11 +225,14 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   type comes from the widget's query, with breadcrumbs back through the table
   and ↑/↓ through the rows it last showed (`widgets/drill.tsx`), else its
   query's. Elsewhere (and inside an object's detail) links go to `/r/...`.
-- The details panel (`ResourceDetailSheet`) pushes the page aside, never
-  covers it: while open it sets `--details-panel-width` on `themeRoot()`, and
-  `AppShell` leaves that much free on its right (a screen under 768px is
-  covered instead). It is dragged no wider than leaves the page 360px beside
-  the sidebar, and narrows when the window does. So what a panel or a squeezed page shows lays out by its
+- The details panel (`ResourceDetailSheet`) is a column of the layout, never
+  over the page: it renders in `AppShell`'s `data-slot="details-panel"`, a
+  flex item beside the page, and only says how wide it would be
+  (`--details-panel-width` on `themeRoot()`). The layout does the rest: the
+  page keeps 360px (`lg:min-w-[360px]`) and the column gives way, so the
+  panel narrows with the window and is dragged no wider. Don't size the page
+  from script to make room for it, nor follow the window: that lags behind a
+  resize. A screen under 1024px is covered instead, as by a sheet. So what a panel or a squeezed page shows lays out by its
   own width (`@container`, `@3xl:`), never the window's (`lg:`).
 - A page that changes width keeps what the reader was looking at where it is
   on the screen (`lib/scrollHold.ts`): the row the details panel shows while
