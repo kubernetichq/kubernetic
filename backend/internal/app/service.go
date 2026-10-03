@@ -102,7 +102,7 @@ func (s *Service) List(ctx context.Context, q domain.ListQuery) (domain.ListResu
 			return domain.ListResult{}, err
 		}
 		sortObjects(l.Items)
-		return domain.ListResult{Items: l.Items, Errors: []domain.ClusterError{}, ResourceVersions: map[string]string{q.Cluster: l.ResourceVersion}}, nil
+		return domain.ListResult{Items: l.Items, Columns: l.Columns, Errors: []domain.ClusterError{}, ResourceVersions: map[string]string{q.Cluster: l.ResourceVersion}}, nil
 	}
 	clusters, err := s.registered(ctx)
 	if err != nil {
@@ -115,6 +115,8 @@ func (s *Service) List(ctx context.Context, q domain.ListQuery) (domain.ListResu
 		// forbidden is the 403 of the first cluster, by name, that refused the caller.
 		forbidden        *domain.Error
 		forbiddenCluster string
+		// columns is each cluster's table columns, merged in the clusters' order once all answered.
+		columns = map[string][]domain.TableColumn{}
 	)
 	for _, cluster := range clusters {
 		if !domain.Glob(q.Cluster, cluster) {
@@ -132,6 +134,7 @@ func (s *Service) List(ctx context.Context, q domain.ListQuery) (domain.ListResu
 			case err == nil:
 				result.Items = append(result.Items, l.Items...)
 				result.ResourceVersions[cluster] = l.ResourceVersion
+				columns[cluster] = l.Columns
 			case skippable(err):
 				if e := domain.AsError(err); e.Status == 403 && (forbidden == nil || cluster < forbiddenCluster) {
 					forbidden, forbiddenCluster = e, cluster
@@ -148,6 +151,9 @@ func (s *Service) List(ctx context.Context, q domain.ListQuery) (domain.ListResu
 	wg.Wait()
 	if forbidden != nil && len(result.ResourceVersions) == 0 && len(result.Errors) == 0 {
 		return domain.ListResult{}, forbidden
+	}
+	for _, cluster := range clusters {
+		result.Columns = domain.MergeColumns(result.Columns, columns[cluster])
 	}
 	sortObjects(result.Items)
 	slices.SortFunc(result.Errors, func(a, b domain.ClusterError) int { return strings.Compare(a.Cluster, b.Cluster) })

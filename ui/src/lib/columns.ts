@@ -1,5 +1,5 @@
-import type { Column } from "@/api/idp"
-import type { PrinterColumn, ResourceType } from "@/api/types"
+import type { Column, ResourceView } from "@/api/idp"
+import type { PrinterColumn, ResourceType, TableColumn } from "@/api/types"
 
 /** Converts a kubectl JSONPath (`.status.conditions[?(@.type=="Ready")].status`) to our path syntax. */
 export function jsonPathToPath(jsonPath: string): string {
@@ -19,14 +19,55 @@ function printerColumn(c: PrinterColumn): Column {
   return { header: c.name, path, format: statusy ? "status" : c.type === "integer" || c.type === "number" ? "number" : "text", ...priority }
 }
 
-/** Columns for types without a ResourceView: kubectl's defaults plus the CRD's printer columns, those with a priority optional. */
-export function defaultColumns(type: ResourceType | undefined, opts: { showCluster: boolean }): Column[] {
+/** A column of the table the API server prints the type in: its cell, read from the row's `$cells`. */
+function tableColumn(c: TableColumn): Column {
+  const col: Column = { header: c.name, path: `$cells[${JSON.stringify(c.name)}]` }
+  if (c.description) col.description = c.description
+  if (c.priority) col.priority = c.priority
+  if (/^(status|phase)$/i.test(c.name)) col.format = "status"
+  else if (c.type === "integer" || c.type === "number") col.align = "right"
+  return col
+}
+
+const AGE: Column = { header: "Age", path: "metadata.creationTimestamp", format: "age" }
+const isAge = (c: Column) => c === AGE
+
+/**
+ * A type's own columns, as `kubectl get` prints it: the table its API server
+ * defines (Kubernetes' own for its types), or its CRD's printer columns, those
+ * with a priority (`-o wide`) optional. The portal adds what a fleet needs:
+ * the name opens the object, Cluster and Namespace follow it, and Age counts
+ * on rather than standing where the server printed it.
+ */
+export function defaultColumns(type: ResourceType | undefined, opts: { showCluster: boolean; table?: TableColumn[] }): Column[] {
   const cols: Column[] = [{ header: "Name", path: "metadata.name", format: "link", link: "$detail" }]
   if (opts.showCluster) cols.push({ header: "Cluster", path: "$cluster", format: "cluster" })
   if (type?.namespaced !== false) cols.push({ header: "Namespace", path: "metadata.namespace" })
-  const printer = (type?.printerColumns ?? []).filter((c) => c.jsonPath !== ".metadata.creationTimestamp")
-  cols.push(...printer.map(printerColumn))
-  if (!printer.some((c) => !c.priority)) cols.push({ header: "Status", path: "$status", format: "status" })
-  cols.push({ header: "Age", path: "metadata.creationTimestamp", format: "age" })
+  const own = type?.printerColumns?.length
+    ? type.printerColumns.map((c) => (c.jsonPath === ".metadata.creationTimestamp" ? AGE : printerColumn(c)))
+    : (opts.table ?? []).filter((c) => c.format !== "name" && c.name !== "Name").map((c) => (c.name === "Age" ? AGE : tableColumn(c)))
+  if (!own.some((c) => !c.priority && !isAge(c))) cols.push({ header: "Status", path: "$status", format: "status" })
+  cols.push(...own)
+  if (!own.some(isAge)) cols.push(AGE)
+  return cols
+}
+
+/**
+ * The columns a type is listed with: its ResourceView's `columns`, else its
+ * own (`defaultColumns`) with the view's `extraColumns`. An extra column with
+ * the header of one of the type's takes its place; the others go before Age
+ * when it closes the columns shown by default, else after the last of those.
+ */
+export function typeColumns(view: ResourceView | undefined, type: ResourceType | undefined, opts: { showCluster: boolean; table?: TableColumn[] }): Column[] {
+  if (view?.spec.columns) return view.spec.columns
+  const cols = defaultColumns(type, opts)
+  const added: Column[] = []
+  for (const extra of view?.spec.extraColumns ?? []) {
+    const i = cols.findIndex((c) => c.header === extra.header)
+    if (i >= 0) cols[i] = extra
+    else added.push(extra)
+  }
+  const last = cols.findLastIndex((c) => !c.priority)
+  cols.splice(isAge(cols[last]) ? last : last + 1, 0, ...added)
   return cols
 }

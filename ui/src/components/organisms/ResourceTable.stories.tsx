@@ -9,10 +9,15 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Columns and actions come from the `deployments` ResourceView. */
+/** Columns are the type's own, as `kubectl get deployments` prints it, with Cluster and Namespace; CPU and Memory are the `deployments` ResourceView's `extraColumns`, as its actions are. */
 export const DeploymentsAcrossFleet: Story = {}
+/** `kubectl get nodes`: Status, Roles, Age and Version, and `-o wide`'s addresses, OS, kernel and runtime in the columns menu. */
+export const Nodes: Story = { args: { query: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "nodes" } } }
+/** The view's Capacity, with how full the volume is, takes the place of the type's own. */
+export const PersistentVolumeClaims: Story = { args: { query: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "persistentvolumeclaims" } } }
 /** Rows open in a details panel the table owns; ↑/↓ or Tab then browse through it. Its left edge drags to resize, and the open tab follows the browsing. */
 export const WithDetailsPanel: Story = { args: { details: true } }
+/** `kubectl get pods -n payments`: no Namespace column, and IP, Node, Nominated Node and Readiness Gates (`-o wide`) in the columns menu. */
 export const PodsInOneNamespace: Story = { args: { query: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "pods", namespace: "payments" } } }
 /** A CRD with a ResourceView (Argo CD). */
 export const ArgoApplications: Story = { args: { query: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications" } } }

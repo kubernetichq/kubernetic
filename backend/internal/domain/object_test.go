@@ -95,10 +95,20 @@ func TestObjectLookup(t *testing.T) {
 }
 
 func TestIsClientField(t *testing.T) {
-	if !IsClientField(ClusterField) || !IsClientField(BuiltInField) {
-		t.Fatalf("ClusterField and BuiltInField should be client fields")
+	if !IsClientField(ClusterField) || !IsClientField(BuiltInField) || !IsClientField(CellsField) {
+		t.Fatalf("ClusterField, BuiltInField and CellsField should be client fields")
 	}
 	if IsClientField("metadata") || IsClientField("spec") {
 		t.Fatalf("ordinary Kubernetes fields should not be client fields")
+	}
+}
+
+func TestMergeColumns(t *testing.T) {
+	got := MergeColumns([]TableColumn{{Name: "Name"}, {Name: "Ready", Description: "first"}}, []TableColumn{{Name: "Ready", Description: "second"}, {Name: "IP", Priority: 1}})
+	if len(got) != 3 || got[1].Description != "first" || got[2].Name != "IP" || got[2].Priority != 1 {
+		t.Fatalf("MergeColumns = %+v", got)
+	}
+	if got := MergeColumns(nil, nil); len(got) != 0 {
+		t.Fatalf("MergeColumns(nil, nil) = %+v", got)
 	}
 }
