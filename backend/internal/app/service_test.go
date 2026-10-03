@@ -232,6 +232,28 @@ func TestListFansOut(t *testing.T) {
 	}
 }
 
+// A fan-out skips a cluster that refuses the caller for the sake of the ones
+// that answer. When none does, an empty list would say "there are none".
+func TestListFanOutNobodyAnswersButOneRefuses(t *testing.T) {
+	svc := NewService(fleet(), time.Second, nil)
+	list := func(cluster, resource string) (domain.ListResult, error) {
+		return svc.List(context.Background(), domain.ListQuery{TypeRef: domain.TypeRef{Cluster: cluster, Group: "apps", Version: "v1", Resource: resource}})
+	}
+	// prod-us is the only cluster the glob matches, and it refuses.
+	if _, err := list("prod-u*", "deployments"); domain.StatusOf(err) != 403 {
+		t.Fatalf("every matched cluster refuses: want its 403, got %v", err)
+	}
+	// One refuses and one is unreachable: that one is reported, on a partial (empty) result.
+	svc = NewService(&fakeClusters{hub: "hub", clusters: map[string]*fakeCluster{
+		"hub":       {objects: map[string][]domain.Object{"clusters": {obj("Cluster", "", "x-refuses"), obj("Cluster", "", "x-gone")}}},
+		"x-refuses": {err: domain.Forbidden("no")},
+	}}, time.Second, nil)
+	res, err := list("x-*", "deployments")
+	if err != nil || len(res.Errors) != 1 || res.Errors[0].Cluster != "x-gone" {
+		t.Fatalf("one refuses, one is unreachable: %v, %v, want the unreachable one reported", res, err)
+	}
+}
+
 func TestListOneClusterFailsWithItsError(t *testing.T) {
 	svc := NewService(fleet(), time.Second, nil)
 	_, err := svc.List(context.Background(), domain.ListQuery{TypeRef: domain.TypeRef{Cluster: "prod-us", Resource: "deployments"}})
