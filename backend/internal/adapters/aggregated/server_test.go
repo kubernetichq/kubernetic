@@ -38,17 +38,17 @@ func (fakeGitHub) Organization(_ context.Context, owner string) (domain.GitHubSn
 // header names the user, as a caller already verified to be the API server.
 type headerCaller struct{}
 
-func (headerCaller) Caller(r *http.Request) (domain.User, error) {
+func (headerCaller) Caller(r *http.Request) (domain.ForwardedUser, error) {
 	if u := r.Header.Get("X-Remote-User"); u != "" {
-		return domain.User{Username: u}, nil
+		return domain.ForwardedUser{User: domain.User{Username: u}}, nil
 	}
-	return domain.User{}, domain.Unauthorized("no user")
+	return domain.ForwardedUser{}, domain.Unauthorized("no user")
 }
 
 // namespaceAccess allows alex get and list in the github namespace only.
 type namespaceAccess struct{ asked []string }
 
-func (a *namespaceAccess) Allowed(_ context.Context, user domain.User, verb string, ref domain.ObjectRef) (bool, error) {
+func (a *namespaceAccess) Allowed(_ context.Context, user domain.ForwardedUser, verb string, ref domain.ObjectRef) (bool, error) {
 	a.asked = append(a.asked, user.Username+" "+verb+" "+ref.Resource+" in "+ref.Namespace)
 	return user.Username == "alex" && ref.Namespace == "github" && ref.Group == Group, nil
 }
@@ -226,13 +226,16 @@ func TestFrontProxyCaller(t *testing.T) {
 	pool := x509.NewCertPool()
 	pool.AddCert(ca.cert)
 	caller := FrontProxyCaller{Current: func() FrontProxy {
-		return FrontProxy{CAs: pool, AllowedNames: []string{"aggregator"}, UserHeaders: []string{"X-Remote-User"}, GroupHeaders: []string{"X-Remote-Group"}}
+		return FrontProxy{CAs: pool, AllowedNames: []string{"aggregator"}, UserHeaders: []string{"X-Remote-User"}, GroupHeaders: []string{"X-Remote-Group"}, ExtraPrefixes: []string{"X-Remote-Extra-"}}
 	}}
 	request := func(cert *x509.Certificate) *http.Request {
 		r := httptest.NewRequest("GET", base+"/pullrequests", nil)
 		r.Header.Set("X-Remote-User", "alex")
 		r.Header.Add("X-Remote-Group", "developers")
 		r.Header.Add("X-Remote-Group", "system:authenticated")
+		// As GKE names a Google user: what its IAM authorizer knows them by.
+		r.Header.Set("X-Remote-Extra-User-Assertion.cloud.google.com", "assertion")
+		r.Header.Set("X-Remote-Extra-Iam.gke.io%2fuser-Assertion", "gke")
 		if cert != nil {
 			r.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{cert}}
 		}
@@ -242,6 +245,10 @@ func TestFrontProxyCaller(t *testing.T) {
 	user, err := caller.Caller(request(ca.client(t, "aggregator")))
 	if err != nil || user.Username != "alex" || len(user.Groups) != 2 {
 		t.Fatalf("the API server's front proxy: %v, %v", user, err)
+	}
+	// The access review needs the whole identity, or an authorizer that goes by the extra denies the user.
+	if len(user.Extra) != 2 || user.Extra["user-assertion.cloud.google.com"][0] != "assertion" || user.Extra["iam.gke.io/user-assertion"][0] != "gke" {
+		t.Fatalf("extra = %v, want both keys, unescaped and lowercase", user.Extra)
 	}
 	// Anyone else who reaches the pod and names a user in the headers is refused.
 	for name, cert := range map[string]*x509.Certificate{

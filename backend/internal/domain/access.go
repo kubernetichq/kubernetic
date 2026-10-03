@@ -20,6 +20,16 @@ type User struct {
 	Groups      []string `json:"groups"`
 }
 
+// ForwardedUser is a user the Kubernetes API server forwarded a request for,
+// to an aggregated API server, as its authenticator knows them.
+type ForwardedUser struct {
+	User
+	// Extra is what else the authenticator said of the user, which the
+	// cluster's authorizers may need to recognise them: GKE's IAM authorizer
+	// reads `user-assertion.cloud.google.com`.
+	Extra map[string][]string
+}
+
 // Subject names who an AccessPolicy applies to.
 type Subject struct {
 	Kind string `json:"kind"`

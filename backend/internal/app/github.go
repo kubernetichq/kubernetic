@@ -20,7 +20,7 @@ type GitHub interface {
 // AccessReviewer asks Kubernetes whether a user may do something
 // (SubjectAccessReview): RBAC answers every request to the GitHub API server.
 type AccessReviewer interface {
-	Allowed(ctx context.Context, user domain.User, verb string, ref domain.ObjectRef) (bool, error)
+	Allowed(ctx context.Context, user domain.ForwardedUser, verb string, ref domain.ObjectRef) (bool, error)
 }
 
 // GitHubOrganization is an organization and the namespace its repositories

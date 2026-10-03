@@ -45,6 +45,8 @@ type FrontProxy struct {
 	// UserHeaders and GroupHeaders name the user, once the certificate is verified.
 	UserHeaders  []string
 	GroupHeaders []string
+	// ExtraPrefixes start the headers carrying the rest of the user's identity.
+	ExtraPrefixes []string
 }
 
 // FrontProxy reads kube-system/extension-apiserver-authentication, which the
@@ -59,9 +61,10 @@ func (d *Delegated) FrontProxy(ctx context.Context) (FrontProxy, error) {
 		return FrontProxy{}, errors.New("kube-system/extension-apiserver-authentication: no requestheader-client-ca-file: the API server has no front proxy set up")
 	}
 	for key, into := range map[string]*[]string{
-		"requestheader-allowed-names":    &fp.AllowedNames,
-		"requestheader-username-headers": &fp.UserHeaders,
-		"requestheader-group-headers":    &fp.GroupHeaders,
+		"requestheader-allowed-names":        &fp.AllowedNames,
+		"requestheader-username-headers":     &fp.UserHeaders,
+		"requestheader-group-headers":        &fp.GroupHeaders,
+		"requestheader-extra-headers-prefix": &fp.ExtraPrefixes,
 	} {
 		if raw := cm.Data[key]; raw != "" {
 			if err := json.Unmarshal([]byte(raw), into); err != nil {
@@ -75,12 +78,19 @@ func (d *Delegated) FrontProxy(ctx context.Context) (FrontProxy, error) {
 	return fp, nil
 }
 
-// Allowed implements app.AccessReviewer with a SubjectAccessReview.
-func (d *Delegated) Allowed(ctx context.Context, user domain.User, verb string, ref domain.ObjectRef) (bool, error) {
+// Allowed implements app.AccessReviewer with a SubjectAccessReview. The whole
+// identity goes in it, extra included: an authorizer that knows the user by
+// more than their name (GKE's IAM) denies them without it.
+func (d *Delegated) Allowed(ctx context.Context, user domain.ForwardedUser, verb string, ref domain.ObjectRef) (bool, error) {
+	extra := make(map[string]authzv1.ExtraValue, len(user.Extra))
+	for k, v := range user.Extra {
+		extra[k] = v
+	}
 	r, err := d.typed.AuthorizationV1().SubjectAccessReviews().Create(ctx, &authzv1.SubjectAccessReview{
 		Spec: authzv1.SubjectAccessReviewSpec{
 			User:   user.Username,
 			Groups: user.Groups,
+			Extra:  extra,
 			ResourceAttributes: &authzv1.ResourceAttributes{
 				Namespace: ref.Namespace, Verb: verb, Group: ref.Group, Version: ref.Version, Resource: ref.Resource, Name: ref.Name,
 			},
