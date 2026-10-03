@@ -176,7 +176,11 @@ func (c *Cluster) mappingForKind(apiVersion, kind string) (*meta.RESTMapping, er
 }
 
 func (c *Cluster) resource(m *meta.RESTMapping, namespace string) dynamic.ResourceInterface {
-	r := c.dynamic.Resource(m.Resource)
+	return resourceOf(c.dynamic, m, namespace)
+}
+
+func resourceOf(d dynamic.Interface, m *meta.RESTMapping, namespace string) dynamic.ResourceInterface {
+	r := d.Resource(m.Resource)
 	if m.Scope.Name() == meta.RESTScopeNameNamespace && namespace != "" {
 		return r.Namespace(namespace)
 	}
@@ -220,9 +224,20 @@ func (c *Cluster) List(ctx context.Context, q domain.ListQuery) (domain.ObjectLi
 	if err != nil {
 		return domain.ObjectList{}, err
 	}
-	list, err := c.resource(m, q.Namespace).List(ctx, metav1.ListOptions{LabelSelector: q.LabelSelector})
+	opts := metav1.ListOptions{LabelSelector: q.LabelSelector}
+	keep := func(u *unstructured.Unstructured) domain.Object { return toObject(withKind(u, m)) }
+	list, err := resourceOf(c.tabled(), m, q.Namespace).List(ctx, opts)
 	if err != nil {
 		return domain.ObjectList{}, c.toDomain(err)
+	}
+	if t, ok := tableOf(list.Object); ok {
+		return domain.ObjectList{Items: t.objects(t.Columns, keep), Columns: t.Columns, ResourceVersion: list.GetResourceVersion()}, nil
+	}
+	if list.GetKind() == "Table" {
+		// A table whose rows left their objects out: the list, plainly.
+		if list, err = c.resource(m, q.Namespace).List(ctx, opts); err != nil {
+			return domain.ObjectList{}, c.toDomain(err)
+		}
 	}
 	out := make([]domain.Object, 0, len(list.Items))
 	for i := range list.Items {
@@ -240,11 +255,22 @@ func (c *Cluster) Watch(ctx context.Context, q domain.ListQuery, name, resourceV
 	if name != "" {
 		opts.FieldSelector = fields.OneTermEqualSelector("metadata.name", name).String()
 	}
-	w, err := c.resource(m, q.Namespace).Watch(ctx, opts)
+	// One object is watched for itself, not for its row in a table.
+	if name != "" {
+		return c.watch(ctx, c.dynamic, m, q.Namespace, opts, fn)
+	}
+	return c.watch(ctx, c.tabled(), m, q.Namespace, opts, fn)
+}
+
+func (c *Cluster) watch(ctx context.Context, client dynamic.Interface, m *meta.RESTMapping, namespace string, opts metav1.ListOptions, fn func(domain.WatchEvent)) error {
+	w, err := resourceOf(client, m, namespace).Watch(ctx, opts)
 	if err != nil {
 		return c.toDomain(err)
 	}
 	defer w.Stop()
+	keep := func(u *unstructured.Unstructured) domain.Object { return toObject(withKind(u, m)) }
+	// The columns of the table the events are rows of: only the first event names them.
+	var cols []domain.TableColumn
 	for {
 		select {
 		case <-ctx.Done():
@@ -260,11 +286,34 @@ func (c *Cluster) Watch(ctx context.Context, q domain.ListQuery, name, resourceV
 			if !ok {
 				continue
 			}
+			if u.GetKind() == "Table" {
+				t, ok := tableOf(u.Object)
+				if !ok {
+					// Rows without their objects: the watch, plainly.
+					w.Stop()
+					return c.watch(ctx, c.dynamic, m, namespace, opts, fn)
+				}
+				if len(t.Columns) > 0 {
+					cols = t.Columns
+				}
+				if ev.Type == watch.Bookmark {
+					rv := u.GetResourceVersion()
+					if rv == "" && len(t.Rows) > 0 {
+						rv = (&unstructured.Unstructured{Object: t.Rows[0].Object}).GetResourceVersion()
+					}
+					fn(domain.WatchEvent{Type: domain.Bookmark, ResourceVersion: rv})
+					continue
+				}
+				for _, o := range t.objects(cols, keep) {
+					fn(domain.WatchEvent{Type: string(ev.Type), Object: o})
+				}
+				continue
+			}
 			if ev.Type == watch.Bookmark {
 				fn(domain.WatchEvent{Type: domain.Bookmark, ResourceVersion: u.GetResourceVersion()})
 				continue
 			}
-			fn(domain.WatchEvent{Type: string(ev.Type), Object: toObject(withKind(u, m))})
+			fn(domain.WatchEvent{Type: string(ev.Type), Object: keep(u)})
 		}
 	}
 }

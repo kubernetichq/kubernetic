@@ -12,7 +12,7 @@ import { UsageCell } from "@/components/molecules/UsageCell"
 import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
 import { columnsKey, useColumnPrefs } from "@/lib/columnPrefs"
-import { defaultColumns } from "@/lib/columns"
+import { typeColumns } from "@/lib/columns"
 import { getPath } from "@/lib/path"
 import { quantityOf } from "@/lib/quantity"
 import { renderString } from "@/lib/template"
@@ -26,10 +26,11 @@ import { usePodMetrics } from "./usePodMetrics"
 export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespace ?? ""}/${o.metadata.name}`
 
 /**
- * Lists any resource type, in one cluster or across many. Columns and actions
- * come from the type's ResourceView, else from the CRD's printer columns.
- * Those with a `priority` are optional, as `kubectl get -o wide`'s are: the
- * viewer turns columns on and off, which their browser remembers.
+ * Lists any resource type, in one cluster or across many. Actions come from
+ * the type's ResourceView. So do columns where it sets them; else they are
+ * the type's own, as `kubectl get` prints it (`typeColumns`). Those with a
+ * `priority` are optional, as `-o wide`'s are: the viewer turns columns on
+ * and off, which their browser remembers.
  */
 export function ResourceTable({
   query,
@@ -94,10 +95,11 @@ export function ResourceTable({
       const same = view?.spec.columns?.find((v) => (v.path ?? v.template) === (c.path ?? c.template))
       return same?.description ? { ...c, description: same.description } : c
     }
-    const base = columns?.map(described) ?? view?.spec.columns ?? defaultColumns(type, { showCluster: true })
-    // A single-cluster list doesn't need a cluster column.
-    return fanOut || columns ? base : base.filter((c) => c.path !== "$cluster")
-  }, [columns, view, type, fanOut])
+    const base = columns?.map(described) ?? typeColumns(view, type, { showCluster: true, table: list.data?.columns })
+    if (columns) return base
+    // A list of one cluster doesn't need a cluster column, nor one of a single namespace a namespace column: as `kubectl get` without -A.
+    return base.filter((c) => (fanOut || c.path !== "$cluster") && (!query.namespace || c.path !== "metadata.namespace"))
+  }, [columns, view, type, fanOut, query.namespace, list.data?.columns])
   const picks = useColumnPrefs(columnsKey(query, columns), allCols)
   const cols = picks.shown
 

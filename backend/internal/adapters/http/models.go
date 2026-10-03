@@ -96,8 +96,17 @@ type ClusterErrorModel struct {
 	Message string `json:"message"`
 }
 
+type TableColumnModel struct {
+	Name        string `json:"name"`
+	Type        string `json:"type" doc:"string, integer, number, boolean or date."`
+	Format      string `json:"format,omitempty" doc:"name for the column that holds the object's name."`
+	Description string `json:"description,omitempty"`
+	Priority    int    `json:"priority,omitempty" doc:"Above 0, kubectl shows the column with -o wide only."`
+}
+
 type ListModel struct {
-	Items            []KubeObject        `json:"items"`
+	Items            []KubeObject        `json:"items" doc:"Each with its row in the table, by column name, in $cells."`
+	Columns          []TableColumnModel  `json:"columns" doc:"The columns of the type's table, as its API server defines them for kubectl get. Empty where it prints none."`
 	Errors           []ClusterErrorModel `json:"errors" doc:"Clusters that failed during a fan-out. The list is partial when non-empty."`
 	ResourceVersions map[string]string   `json:"resourceVersions" doc:"The list's resourceVersion in each cluster that answered: where a watch starts."`
 }
@@ -139,7 +148,11 @@ func toListModel(l domain.ListResult) ListModel {
 	if rvs == nil {
 		rvs = map[string]string{}
 	}
-	return ListModel{Items: items, Errors: errs, ResourceVersions: rvs}
+	cols := make([]TableColumnModel, len(l.Columns))
+	for i, c := range l.Columns {
+		cols[i] = TableColumnModel(c)
+	}
+	return ListModel{Items: items, Columns: cols, Errors: errs, ResourceVersions: rvs}
 }
 
 type ClusterCandidateModel struct {

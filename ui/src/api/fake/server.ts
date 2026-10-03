@@ -5,7 +5,7 @@
 
 import { parseAllDocuments } from "yaml"
 import { HUB_CLUSTER, IDP_GROUP, type AccessPolicy } from "../idp"
-import { ApiError, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PromMatrix, type RangeQuery, type ResourceType, type User, type WatchHandlers, type WatchTarget } from "../types"
+import { ApiError, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PromMatrix, type RangeQuery, type ResourceType, type TableColumn, type User, type WatchHandlers, type WatchTarget } from "../types"
 import { can, effectiveAccess, glob, unconfiguredAccess, type EffectiveAccess } from "@/lib/access"
 import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { parseQuantity } from "@/lib/quantity"
@@ -30,6 +30,7 @@ import {
   type PodState,
 } from "./objects"
 import { ago, rng, uid, type Rng } from "./rand"
+import { tableCells, tableColumns } from "./printers"
 import { BUILTIN_TYPES, METRICS_GROUP } from "./registry"
 import { clusterServices, clusterStatus, instanceTemplate, instanceVolumes, isCnpg } from "./seed/cnpg"
 import {
@@ -1319,9 +1320,10 @@ function keepInternal(current: K8sObject, next: K8sObject) {
 }
 
 function stripClientFields(obj: K8sObject): K8sObject {
-  const { $cluster: _drop, $builtIn: _b, ...rest } = obj as ClusterObject
+  const { $cluster: _drop, $builtIn: _b, $cells: _c, ...rest } = obj as ClusterObject
   void _drop
   void _b
+  void _c
   return structuredClone(rest)
 }
 
@@ -1653,6 +1655,13 @@ function listCluster(a: EffectiveAccess, verb: "list" | "watch", cluster: string
   const t = typeOf(cluster, q.group, q.resource)
   authorize(a, verb, cluster, t, t.namespaced ? q.namespace || undefined : undefined)
   const items: ClusterObject[] = []
+  // A list's objects come as the rows of the type's table; one object watched by name comes alone.
+  const row = (obj: K8sObject): ClusterObject => {
+    const out = tagged(cluster, obj)
+    const cells = q.name ? undefined : tableCells(t, out)
+    if (cells) out.$cells = cells
+    return out
+  }
   for (const obj of t.group === METRICS_GROUP ? metricsOf(cluster, t) : s.values()) {
     const { group } = parseApiVersion(obj.apiVersion)
     if (group !== t.group || obj.kind !== t.kind) continue
@@ -1660,7 +1669,7 @@ function listCluster(a: EffectiveAccess, verb: "list" | "watch", cluster: string
     if (q.name && obj.metadata.name !== q.name) continue
     if (!matchesLabelSelector(obj.metadata.labels, q.labelSelector)) continue
     if (!can(a, "get", { cluster, group: t.group, resource: t.resource, namespace: obj.metadata.namespace, namespaced: t.namespaced })) continue
-    items.push(tagged(cluster, obj))
+    items.push(row(obj))
   }
   // The built-ins the hub holds no copy of.
   for (const obj of cluster === HUB_CLUSTER && t.group === IDP_GROUP ? getDb().builtIns.values() : []) {
@@ -1668,7 +1677,7 @@ function listCluster(a: EffectiveAccess, verb: "list" | "watch", cluster: string
     if (q.name && obj.metadata.name !== q.name) continue
     if (!matchesLabelSelector(obj.metadata.labels, q.labelSelector)) continue
     if (!can(a, "get", { cluster, group: t.group, resource: t.resource, namespaced: false })) continue
-    items.push(tagged(cluster, obj))
+    items.push(row(obj))
   }
   return items
 }
@@ -1687,11 +1696,13 @@ const MAX_SNAPSHOTS = 2_000
 type Snapshot = Map<string, string>
 
 const snapshotKey = (o: K8sObject) => `${o.metadata.namespace ?? ""}/${o.metadata.name}`
+/** What a change is told by: the object, not its row's cells, whose durations move though nothing changed. */
+const snapshotJson = (o: K8sObject) => JSON.stringify({ ...o, $cells: undefined })
 
 /** Remembers `items` as they are now, returning the resourceVersion that names them. */
 function snapshot(items: ClusterObject[] | Snapshot): string {
   const d = getDb()
-  const snap = items instanceof Map ? items : new Map(items.map((o) => [snapshotKey(o), JSON.stringify(o)]))
+  const snap = items instanceof Map ? items : new Map(items.map((o) => [snapshotKey(o), snapshotJson(o)]))
   const rv = `fake-${++d.snapshotSeq}`
   d.snapshots.set(rv, snap)
   if (d.snapshots.size > MAX_SNAPSHOTS) d.snapshots.delete(d.snapshots.keys().next().value!)
@@ -1734,12 +1745,13 @@ function watchFake(target: WatchTarget, h: WatchHandlers): () => void {
       } catch (err) {
         return fail(err as ApiError)
       }
-      const now: Snapshot = new Map(items.map((o) => [snapshotKey(o), JSON.stringify(o)]))
+      const now: Snapshot = new Map(items.map((o) => [snapshotKey(o), snapshotJson(o)]))
+      const rows = new Map(items.map((o) => [snapshotKey(o), o]))
       let changed = false
       for (const [k, json] of now) {
         if (base.get(k) === json) continue
         changed = true
-        h.onEvent({ type: base.has(k) ? "MODIFIED" : "ADDED", cluster, object: JSON.parse(json) })
+        h.onEvent({ type: base.has(k) ? "MODIFIED" : "ADDED", cluster, object: structuredClone(rows.get(k)!) })
       }
       for (const [k, json] of base) {
         if (now.has(k)) continue
@@ -1941,12 +1953,15 @@ export const fakeServer = {
       const items: ClusterObject[] = []
       const errors: ClusterError[] = []
       const resourceVersions: Record<string, string> = {}
+      // The type's table, as each cluster that answered prints it.
+      const columns: TableColumn[] = []
       let forbidden: ApiError | undefined
       for (const cluster of clusters) {
         try {
           const got = listCluster(a, "list", cluster, q)
           items.push(...got)
           resourceVersions[cluster] = snapshot(got)
+          for (const c of tableColumns(typeOf(cluster, q.group, q.resource))) if (!columns.some((x) => x.name === c.name)) columns.push(c)
         } catch (err) {
           if (!fanOut) throw err
           const e = err as ApiError
@@ -1959,7 +1974,7 @@ export const fakeServer = {
       // Unless none answered and one refused: an empty list would pass its 403 off as "there are none".
       if (forbidden && !Object.keys(resourceVersions).length && !errors.length) throw forbidden
       items.sort((x, y) => (x.metadata.namespace ?? "").localeCompare(y.metadata.namespace ?? "") || x.metadata.name.localeCompare(y.metadata.name))
-      return { items, errors, resourceVersions }
+      return { items, columns, errors, resourceVersions }
     }),
 
   watch: (target: WatchTarget, h: WatchHandlers): (() => void) => watchFake(target, h),

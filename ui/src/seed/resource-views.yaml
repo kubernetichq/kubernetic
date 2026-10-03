@@ -1,6 +1,10 @@
 # ResourceViews describe how a resource type is listed, what its detail page
-# summarises, and which actions it offers. Types without a view fall back to
-# name/namespace/age plus the CRD's additionalPrinterColumns.
+# summarises, and which actions it offers. A view without `columns` lists its
+# type as `kubectl get` prints it (the table its API server defines, a CRD's
+# printer columns; `-o wide`'s are optional), with Cluster and Namespace
+# added: so do Kubernetes' own types here, whose `extraColumns` only add what
+# the server can't print (usage, how full a volume is). Types without a view
+# are listed the same way.
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
@@ -8,17 +12,9 @@ metadata:
 spec:
   target: { group: "", resource: pods }
   icon: box
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
-    - { header: Ready, description: "Whether its first container passes its readiness probe, so Services send it traffic.", template: "{{status.containerStatuses[0].ready ?? false}}", format: status }
-    - { header: Status, description: "Its phase, or why a container is stuck: CrashLoopBackOff, ImagePullBackOff, OOMKilled, Completed…", path: $status, format: status }
-    - { header: Restarts, description: "How many times its first container has restarted since the pod started.", template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
-    - { header: Node, description: "The node it was scheduled on. Empty while it waits for one.", path: spec.nodeName, format: mono }
+  extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Node, path: spec.nodeName, format: mono }
@@ -87,16 +83,9 @@ metadata:
 spec:
   target: { group: apps, resource: deployments }
   icon: layers
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
-    - { header: Ready, description: "Pods that pass their readiness probe, of the replicas it wants.", template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
-    - { header: Status, description: "Available when every replica is ready, Progressing while some are, Unavailable when none are; ScaledDown at 0 replicas.", path: $status, format: status }
-    - { header: Image, description: "The image of its first container, as its pod template names it.", path: "spec.template.spec.containers[0].image", format: mono }
+  extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Replicas, template: "{{status.readyReplicas ?? 0}} ready / {{spec.replicas}} desired" }
@@ -190,17 +179,9 @@ metadata:
 spec:
   target: { group: apps, resource: statefulsets }
   icon: database
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
-    - { header: Ready, description: "Pods that pass their readiness probe, of the replicas it wants.", template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
-    - { header: Status, description: "Available when every replica is ready, Progressing while some are, Unavailable when none are; ScaledDown at 0 replicas.", path: $status, format: status }
-    - { header: Image, description: "The image of its first container, as its pod template names it.", path: "spec.template.spec.containers[0].image", format: mono }
-    - { header: Storage, description: "The size of the volume each replica gets from its first volume claim template.", path: "spec.volumeClaimTemplates[0].spec.resources.requests.storage" }
+  extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   actions:
     - name: scale
       key: "s"
@@ -230,16 +211,9 @@ metadata:
 spec:
   target: { group: apps, resource: daemonsets }
   icon: boxes
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
-    - { header: Ready, description: "Nodes whose pod is ready, of the nodes it should run on.", template: "{{status.numberReady ?? 0}}/{{status.desiredNumberScheduled ?? 0}}", align: right }
-    - { header: Status, description: "Available when its pod is ready on every node it should run on, else Progressing.", path: $status, format: status }
-    - { header: Image, description: "The image of its first container, as its pod template names it.", path: "spec.template.spec.containers[0].image", format: mono }
+  extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Scheduled, template: "{{status.numberReady ?? 0}} ready / {{status.desiredNumberScheduled ?? 0}} desired" }
@@ -322,17 +296,9 @@ metadata:
 spec:
   target: { group: "", resource: services }
   icon: network
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
-    - { header: Type, description: "ClusterIP is reachable inside the cluster only; NodePort and LoadBalancer from outside it too.", path: spec.type }
-    - { header: Cluster IP, description: "The stable virtual IP other pods reach it on. None for a headless Service.", path: spec.clusterIP, format: mono }
-    - { header: External IP, description: "The address its cloud load balancer was given, for a LoadBalancer Service.", path: "status.loadBalancer.ingress[0].ip", format: mono }
-    - { header: Ports, description: "Its first port, the container port it forwards to, and the protocol.", template: "{{spec.ports[0].port}}→{{spec.ports[0].targetPort}}/{{spec.ports[0].protocol}}" }
+  extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Type, path: spec.type }
     - { header: Cluster IP, path: spec.clusterIP, format: mono }
@@ -407,14 +373,6 @@ metadata:
 spec:
   target: { group: "", resource: resourcequotas }
   icon: gauge
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
-    - { header: CPU requested, description: "What the namespace's pods request of the CPU the quota allows. A pod that would pass it isn't created.", template: '{{status.used["requests.cpu"] ?? "-"}} / {{status.hard["requests.cpu"] ?? "-"}}' }
-    - { header: Memory requested, description: "What the namespace's pods request of the memory the quota allows.", template: '{{status.used["requests.memory"] ?? "-"}} / {{status.hard["requests.memory"] ?? "-"}}' }
-    - { header: Pods, description: "Pods in the namespace, of how many the quota allows.", template: '{{status.used.pods ?? "-"}} / {{status.hard.pods ?? "-"}}' }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Hard, path: status.hard, format: labels }
     - { header: Used, path: status.used, format: labels }
@@ -426,15 +384,6 @@ metadata:
 spec:
   target: { group: networking.k8s.io, resource: ingresses }
   icon: waypoints
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
-    - { header: Class, description: "The ingress controller that serves it.", path: spec.ingressClassName }
-    - { header: Hosts, description: "The hostnames it routes.", path: "spec.rules[*].host" }
-    - { header: Address, description: "Where its controller's load balancer answers: what the hosts' DNS records point to.", template: "{{status.loadBalancer.ingress[0].ip ?? status.loadBalancer.ingress[0].hostname ?? ''}}", format: mono }
-    - { header: TLS, description: "The Secrets holding its certificates.", path: "spec.tls[*].secretName" }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Class, path: spec.ingressClassName }
     - { header: Hosts, path: "spec.rules[*].host" }
@@ -450,19 +399,6 @@ metadata:
 spec:
   target: { group: discovery.k8s.io, resource: endpointslices }
   icon: network
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
-    - header: Service
-      description: The Service whose pods it lists.
-      path: 'metadata.labels["kubernetes.io/service-name"]'
-      format: link
-      link: '/r/{{$cluster}}/core/v1/services/{{metadata.namespace}}/{{metadata.labels["kubernetes.io/service-name"]}}'
-    - { header: Addresses, description: "Where traffic to the Service goes. None: it has nowhere to send it.", path: "endpoints[*].addresses[0]", format: mono }
-    - { header: Pods, description: "The pod behind each address.", path: "endpoints[*].targetRef.name" }
-    - { header: Ports, path: "ports[*].port" }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
@@ -471,15 +407,6 @@ metadata:
 spec:
   target: { group: networking.k8s.io, resource: networkpolicies }
   icon: shield
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
-    - { header: Pods, description: "The pods it applies to, by label. Empty: every pod in its namespace.", path: spec.podSelector.matchLabels, format: labels }
-    - { header: Directions, description: "Ingress, Egress or both. Once any policy names a direction for a pod, only what some policy allows gets through that way.", path: "spec.policyTypes[*]" }
-    - { header: From namespaces, description: "Namespaces it lets traffic in from, besides the pods it allows by label.", path: 'spec.ingress[*].from[*].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]' }
-    - { header: Ports, description: "The ports it lets traffic in on. None: every port.", path: "spec.ingress[*].ports[*].port" }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Pods, path: spec.podSelector.matchLabels, format: labels }
     - { header: Directions, path: "spec.policyTypes[*]" }
@@ -494,13 +421,6 @@ metadata:
 spec:
   target: { group: "", resource: configmaps }
   icon: file-code
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
-    - { header: Keys, description: "What it holds: pods read each key as an environment variable or a file.", path: data.$keys }
-    - { header: Owner, description: "The object that manages it, which puts back an edit made by hand.", path: "metadata.ownerReferences[*].kind" }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Keys, path: data.$keys }
     - { header: Binary keys, path: binaryData.$keys }
@@ -514,14 +434,6 @@ metadata:
 spec:
   target: { group: "", resource: secrets }
   icon: key
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
-    - { header: Type, description: "What it is for: Opaque holds anything; kubernetes.io/tls a certificate and its key; dockerconfigjson registry credentials.", path: type }
-    - { header: Keys, description: "The names of what it holds. The values are shown nowhere in a list.", path: data.$keys }
-    - { header: Owner, description: "The object that manages it: an ExternalSecret syncing it from a store, an operator's cluster. It puts back an edit made by hand.", path: "metadata.ownerReferences[*].kind" }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Type, path: type }
     - { header: Keys, path: data.$keys }
@@ -536,15 +448,8 @@ metadata:
 spec:
   target: { group: "", resource: persistentvolumeclaims }
   icon: hard-drive
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
-    - { header: Status, description: "Bound once a volume is attached to the claim; Pending while none is, often waiting for a pod on WaitForFirstConsumer classes.", path: $status, format: status }
+  extraColumns:
     - { header: Capacity, description: "The size of the bound volume, else what the claim requests. The bar is how full it is, where the cluster's Prometheus reports it.", template: "{{status.capacity.storage ?? spec.resources.requests.storage}}", format: bytes, align: right, used: { query: "sum by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes)", match: { namespace: metadata.namespace, persistentvolumeclaim: metadata.name } } }
-    - { header: Storage class, description: "The class that provisioned its volume, which sets the disk type and what happens to it later.", path: spec.storageClassName }
-    - { header: Volume, description: "The PersistentVolume bound to it.", path: spec.volumeName, format: link, link: "/r/{{$cluster}}/core/v1/persistentvolumes/_/{{spec.volumeName}}" }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   tabs:
     - id: metrics
       label: Metrics
@@ -580,20 +485,8 @@ metadata:
 spec:
   target: { group: "", resource: persistentvolumes }
   icon: hard-drive
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Status, description: "Available for a claim, Bound to one, or Released: its claim is gone but the data is kept.", path: status.phase, format: status }
+  extraColumns:
     - { header: Capacity, path: spec.capacity.storage, format: bytes, align: right, used: { query: "sum by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes)", match: { namespace: spec.claimRef.namespace, persistentvolumeclaim: spec.claimRef.name } } }
-    - { header: Storage class, path: spec.storageClassName }
-    - { header: Reclaim, description: "What happens to the disk when its claim is deleted: Delete removes it, Retain keeps it.", path: spec.persistentVolumeReclaimPolicy }
-    - { header: Claim namespace, description: "The namespace of the claim it is bound to.", path: spec.claimRef.namespace }
-    - header: Claim
-      description: The PersistentVolumeClaim it is bound to.
-      path: spec.claimRef.name
-      format: link
-      link: "/r/{{$cluster}}/core/v1/persistentvolumeclaims/{{spec.claimRef.namespace}}/{{spec.claimRef.name}}"
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: status.phase, format: status }
     - { header: Capacity, path: spec.capacity.storage }
@@ -638,19 +531,6 @@ metadata:
 spec:
   target: { group: storage.k8s.io, resource: storageclasses }
   icon: layers
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - header: Default
-      description: Whether claims that name no class get this one.
-      template: '{{metadata.annotations["storageclass.kubernetes.io/is-default-class"] ?? ''false''}}'
-      format: status
-      intents: { "true": good, "false": neutral }
-    - { header: Provisioner, description: "The driver that creates the volumes.", path: provisioner, format: mono }
-    - { header: Reclaim, description: "What happens to a volume when its claim is deleted: Delete removes it, Retain keeps it.", path: reclaimPolicy }
-    - { header: Binding, description: "Immediate provisions a volume as soon as it is claimed; WaitForFirstConsumer waits for a pod, so the volume lands in its zone.", path: volumeBindingMode }
-    - { header: Expandable, description: "Whether a claim of this class can be grown after it is created.", template: "{{allowVolumeExpansion ?? false}}", format: status, intents: { "true": good, "false": neutral } }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Provisioner, path: provisioner, format: mono }
     - { header: Reclaim policy, path: reclaimPolicy }
@@ -680,18 +560,9 @@ metadata:
 spec:
   target: { group: "", resource: nodes }
   icon: server
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Status, description: "Ready when the kubelet reports it healthy, else NotReady: pods on it may be evicted.", path: $status, format: status }
-    - { header: Cordoned, description: "Cordoned nodes take no new pods; the ones already there keep running.", template: "{{spec.unschedulable ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
-    - { header: Pool, description: "The node pool (or group) it belongs to.", path: 'metadata.labels["portal.kubernetic.io/pool"]' }
-    - { header: Instance, description: "The cloud machine type.", path: 'metadata.labels["node.kubernetes.io/instance-type"]', format: mono }
-    - { header: Zone, path: 'metadata.labels["topology.kubernetes.io/zone"]' }
+  extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
-    - { header: Version, description: "The kubelet's Kubernetes version.", path: status.nodeInfo.kubeletVersion, format: mono }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Internal IP, path: "status.addresses[type=InternalIP].address", format: mono }
@@ -1227,15 +1098,6 @@ metadata:
 spec:
   target: { group: batch, resource: cronjobs }
   icon: clock
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
-    - { header: Schedule, description: "When it runs, in cron syntax.", path: spec.schedule, format: mono }
-    - { header: Status, description: "Scheduled, Running while a run is active, or Suspended: no new runs start.", path: $status, format: status }
-    - { header: Last schedule, description: "When it last started a run.", path: status.lastScheduleTime, format: age }
-    - { header: Last success, description: "When a run last completed successfully.", path: status.lastSuccessfulTime, format: age }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Schedule, path: spec.schedule, format: mono }
@@ -1282,16 +1144,6 @@ metadata:
 spec:
   target: { group: batch, resource: jobs }
   icon: play
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
-    - { header: Status, description: "Running, Complete, Failed once it used up its backoff limit, or Suspended.", path: $status, format: status }
-    - { header: Completions, description: "Pods that succeeded, of the completions it needs.", template: "{{status.succeeded ?? 0}}/{{spec.completions ?? 1}}", align: right }
-    - { header: Failed pods, description: "Attempts that failed. It retries until its backoff limit.", template: "{{status.failed ?? 0}}", align: right }
-    - { header: Owner, description: "What created it: a CronJob for a scheduled run.", template: "{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}" }
-    - { header: Started, description: "When the Job controller started running it.", path: status.startTime, format: age }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Failed].message" }

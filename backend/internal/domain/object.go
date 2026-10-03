@@ -3,7 +3,10 @@
 // unstructured maps, because any type in any cluster must pass through.
 package domain
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // ClusterField tags every object the API returns with the cluster it lives in.
 const ClusterField = "$cluster"
@@ -18,8 +21,13 @@ const (
 	BuiltInCustomized = "customized"
 )
 
+// CellsField holds a listed object's row in its type's table, as the API
+// server prints it for `kubectl get`: each cell by its column's name (see
+// TableColumn). Absent where the server prints no table.
+const CellsField = "$cells"
+
 // IsClientField tells the fields the API adds to the objects it returns
-// (`$cluster`, `$builtIn`) from the object's own.
+// (`$cluster`, `$builtIn`, `$cells`) from the object's own.
 func IsClientField(key string) bool { return strings.HasPrefix(key, "$") }
 
 // Object is a Kubernetes object as JSON: apiVersion, kind, metadata, and the rest.
@@ -128,10 +136,34 @@ type ClusterError struct {
 	Message string `json:"message"`
 }
 
-// ObjectList is one cluster's answer to a list: its objects, and the
-// resourceVersion a watch starts from to see every change after them.
+// TableColumn is a column of a type's table, as its API server defines it for
+// `kubectl get`: what Kubernetes prints for its own types, and a CRD's
+// additional printer columns. Priority above 0 shows with `-o wide` only.
+type TableColumn struct {
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+	Format      string `json:"format,omitempty"`
+	Description string `json:"description,omitempty"`
+	Priority    int    `json:"priority,omitempty"`
+}
+
+// MergeColumns adds to cols the columns of more it doesn't have yet, by name:
+// clusters of different versions print a type with different columns.
+func MergeColumns(cols, more []TableColumn) []TableColumn {
+	for _, c := range more {
+		if !slices.ContainsFunc(cols, func(have TableColumn) bool { return have.Name == c.Name }) {
+			cols = append(cols, c)
+		}
+	}
+	return cols
+}
+
+// ObjectList is one cluster's answer to a list: its objects, the columns of
+// the table they were printed in (each object's row in its CellsField), and
+// the resourceVersion a watch starts from to see every change after them.
 type ObjectList struct {
 	Items           []Object
+	Columns         []TableColumn
 	ResourceVersion string
 }
 
@@ -139,6 +171,7 @@ type ObjectList struct {
 // holds the list's resourceVersion in each cluster that answered.
 type ListResult struct {
 	Items            []Object          `json:"items"`
+	Columns          []TableColumn     `json:"columns"`
 	Errors           []ClusterError    `json:"errors"`
 	ResourceVersions map[string]string `json:"resourceVersions"`
 }

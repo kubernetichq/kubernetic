@@ -181,6 +181,14 @@ func TestDiscoveryAndTable(t *testing.T) {
 	if cells := rows[0].(map[string]any)["cells"].([]any); len(rows) != 2 || len(cells) != len(table["columnDefinitions"].([]any)) || cells[1] != "Retry writes" {
 		t.Fatalf("rows = %v", rows)
 	}
+	// Rows carry their object's metadata, or the object whole when asked (as the portal's lists do).
+	if obj := rows[0].(map[string]any)["object"].(map[string]any); obj["kind"] != "PartialObjectMetadata" || obj["spec"] != nil {
+		t.Fatalf("row object = %v", obj)
+	}
+	_, table = do(t, h, "GET", base+"/namespaces/github/pullrequests?includeObject=Object", "alex", "Accept", "application/json;as=Table;v=v1;g=meta.k8s.io,application/json")
+	if obj := table["rows"].([]any)[0].(map[string]any)["object"].(map[string]any); obj["kind"] != "PullRequest" || obj["spec"].(map[string]any)["title"] != "Retry writes" {
+		t.Fatalf("whole row object = %v", obj)
+	}
 }
 
 // ---------------------------------------------------------------- the front proxy

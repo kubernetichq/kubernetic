@@ -52,6 +52,26 @@ export type ClusterObject<T extends K8sObject = K8sObject> = T & {
    * built-in it ships with, `customized` when a hub object replaces one.
    */
   $builtIn?: "original" | "customized"
+  /**
+   * In a list: its row in the type's table, as its API server prints it for
+   * `kubectl get`, each cell by its column's name (see `TableColumn`).
+   */
+  $cells?: Record<string, unknown>
+}
+
+/**
+ * A column of a type's table, as its API server defines it for `kubectl get`:
+ * what Kubernetes prints for its own types, and a CRD's printer columns.
+ */
+export interface TableColumn {
+  name: string
+  /** `string`, `integer`, `number`, `boolean` or `date`. */
+  type: string
+  /** `name` for the column that holds the object's name. */
+  format?: string
+  description?: string
+  /** Above 0, `kubectl get` shows the column with `-o wide` only. */
+  priority?: number
 }
 
 export interface PrinterColumn {
@@ -103,6 +123,8 @@ export interface ClusterError {
 
 export interface ListResult<T extends K8sObject = K8sObject> {
   items: ClusterObject<T>[]
+  /** The columns of the type's table, as the clusters that answered print it. Each item's row is its `$cells`. */
+  columns?: TableColumn[]
   /** Clusters that failed during a fan-out list. The list is partial when non-empty. */
   errors: ClusterError[]
   /**
