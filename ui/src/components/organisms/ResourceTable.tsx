@@ -5,12 +5,14 @@ import { useClusters, useResourceView } from "@/api/idpHooks"
 import { HUB_CLUSTER, type Column, type Where } from "@/api/idp"
 import type { ClusterObject, ListQuery } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
+import { ColumnFilterChips, ColumnFilterMenu, PageFilterChips, type PageFilter } from "@/components/molecules/ColumnFilters"
 import { ColumnPicker } from "@/components/molecules/ColumnPicker"
 import { DataTable, type DataColumn, type SelectReason } from "@/components/molecules/DataTable"
 import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorState"
 import { UsageCell } from "@/components/molecules/UsageCell"
 import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
+import { columnFilterOptions, matchesColumnFilter } from "@/lib/columnFilters"
 import { columnsKey, useColumnPrefs } from "@/lib/columnPrefs"
 import { typeColumns } from "@/lib/columns"
 import { getPath } from "@/lib/path"
@@ -31,6 +33,9 @@ export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespac
  * the type's own, as `kubectl get` prints it (`typeColumns`). Those with a
  * `priority` are optional, as `-o wide`'s are: the viewer turns columns on
  * and off, which their browser remembers.
+ * Every column (`lib/columnFilters.ts`) can be filtered by its values, in
+ * the browser: from the filters menu, with what is picked beside the search
+ * box. A column's `filterDefault` starts picked.
  */
 export function ResourceTable({
   query,
@@ -49,9 +54,10 @@ export function ResourceTable({
   pageSize = 10,
   search = true,
   toolbar,
-  filters,
   emptyText,
   objectHref,
+  pageFilters,
+  onClearPageFilter,
 }: {
   query: ListQuery
   where?: Where[]
@@ -73,13 +79,15 @@ export function ResourceTable({
   /** Rows in display order, for navigating them from outside the table. */
   onRowsChange?: (rows: ClusterObject[]) => void
   pageSize?: number
+  /** The search box, and the column filters beside it. */
   search?: boolean
   toolbar?: ReactNode
-  /** Controls that narrow the rows, beside the search box. */
-  filters?: ReactNode
   emptyText?: string
   /** Where a row's name links to, instead of the object's own page. */
   objectHref?: ObjectHref
+  /** Filters set elsewhere on the page whose conditions are in `where`: shown with the table's own, beside the search box and in its filters menu. */
+  pageFilters?: PageFilter[]
+  onClearPageFilter?: (id: string) => void
 }) {
   const list = useResourceList(query)
   const discoveryCluster = query.cluster.includes("*") ? HUB_CLUSTER : query.cluster
@@ -103,7 +111,28 @@ export function ResourceTable({
   const picks = useColumnPrefs(columnsKey(query, columns), allCols)
   const cols = picks.shown
 
-  const rows = useMemo(() => (list.data?.items ?? []).filter((o) => matchesWhere(o, where)), [list.data, where])
+  const matched = useMemo(() => (list.data?.items ?? []).filter((o) => matchesWhere(o, where)), [list.data, where])
+
+  // Column filters: the values picked in each, by the column's header, where they differ from
+  // the column's `filterDefault`. What a column offers comes from every row, not those left.
+  const [picked, setPicked] = useState<Record<string, string[]>>({})
+  const pick = (id: string, selected: string[]) => setPicked((p) => ({ ...p, [id]: selected }))
+  const columnFilters = useMemo(() => {
+    if (!search) return []
+    return cols.flatMap((c) => {
+      const initial = c.filterDefault?.map(String) ?? []
+      const selected = picked[c.header] ?? initial
+      const options = columnFilterOptions(c, matched.map((o) => columnValue(c, o)), { selected })
+      // Ticking back what was unticked is no change.
+      const changed = selected.length !== initial.length || selected.some((v) => !initial.includes(v))
+      return options ? [{ id: c.header, label: c.header, column: c, options, selected, changed }] : []
+    })
+  }, [search, cols, matched, picked])
+  const filtering = columnFilters.some((f) => f.selected.length)
+  const rows = useMemo(() => {
+    const on = columnFilters.filter((f) => f.selected.length)
+    return on.length ? matched.filter((o) => on.every((f) => matchesColumnFilter(columnValue(f.column, o), f.selected))) : matched
+  }, [matched, columnFilters])
 
   // `$usage.cpu` and `$usage.memory` columns: what each row's pods use now, from one PodMetrics list.
   const wantsUsage = cols.some((c) => usageField(c.path))
@@ -232,7 +261,7 @@ export function ResourceTable({
             <ErrorState error={list.error} />
           )
         }
-        empty={<EmptyState icon="search" title={emptyText ?? "Nothing here"} description={query.namespace ? `No ${query.resource} in ${query.namespace}.` : `No ${query.resource} match.`} />}
+        empty={<EmptyState icon="search" title={filtering ? "Nothing matches the active filters" : (emptyText ?? "Nothing here")} description={query.namespace ? `No ${query.resource} in ${query.namespace}.` : `No ${query.resource} match.`} />}
         pageSize={pageSize}
         searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.filter((c) => !usageField(c.path)).map((c) => columnText(c, o))].join(" ") : undefined}
         selectedId={details ? (opened && rowKey(opened)) : selectedKey}
@@ -244,6 +273,9 @@ export function ResourceTable({
         toolbar={
           <>
             {toolbar}
+            {(columnFilters.length > 0 || !!pageFilters?.length) && (
+              <ColumnFilterMenu filters={columnFilters} changed={columnFilters.some((f) => f.changed)} onChange={pick} onReset={() => setPicked({})} page={pageFilters} onClearPage={onClearPageFilter} />
+            )}
             {allCols.length > 1 && (
               <ColumnPicker
                 columns={allCols.map((c, i) => ({ id: String(i), label: c.header, shown: picks.isShown(c), locked: i === 0 }))}
@@ -254,7 +286,14 @@ export function ResourceTable({
             )}
           </>
         }
-        filters={filters}
+        filters={
+          filtering || pageFilters?.length ? (
+            <>
+              {!!pageFilters?.length && <PageFilterChips filters={pageFilters} onClear={(id) => onClearPageFilter?.(id)} />}
+              <ColumnFilterChips filters={columnFilters} onChange={pick} />
+            </>
+          ) : undefined
+        }
         rowActions={
           withActions
             ? (o) => (

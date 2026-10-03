@@ -1,6 +1,7 @@
 import { Columns3, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { useQuietRefocus } from "@/hooks/use-quiet-refocus"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 export interface PickableColumn {
@@ -17,10 +18,11 @@ export interface PickableColumn {
  * the columns differ from their defaults. The menu stays open between picks.
  */
 export function ColumnPicker({ columns, changed, onToggle, onReset }: { columns: PickableColumn[]; changed: boolean; onToggle: (id: string) => void; onReset: () => void }) {
+  const quiet = useQuietRefocus()
   return (
     <DropdownMenu>
       <Tooltip>
-        <TooltipTrigger asChild>
+        <TooltipTrigger asChild onFocus={quiet.onFocus}>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="icon-sm" className="relative" aria-label={changed ? "Columns (changed)" : "Columns"}>
               <Columns3 />
@@ -30,7 +32,7 @@ export function ColumnPicker({ columns, changed, onToggle, onReset }: { columns:
         </TooltipTrigger>
         <TooltipContent>Columns</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className="max-h-96 min-w-48 overflow-y-auto">
+      <DropdownMenuContent align="end" className="max-h-96 min-w-48 overflow-y-auto" onCloseAutoFocus={quiet.onCloseAutoFocus}>
         <DropdownMenuLabel>Columns</DropdownMenuLabel>
         {columns.map((c) => (
           <DropdownMenuCheckboxItem key={c.id} checked={c.shown} disabled={c.locked} onCheckedChange={() => onToggle(c.id)} onSelect={(e) => e.preventDefault()}>

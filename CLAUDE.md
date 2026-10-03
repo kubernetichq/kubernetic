@@ -153,9 +153,6 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   the type's own as its list screen shows them (its ResourceView's `columns`
   or `extraColumns`, `used` capacity and `$usage` included), so it follows that view. Set `columns` only when the
   page needs columns the view doesn't have; add ones every list needs to the view.
-  A choice that narrows one table's rows (All / Active / Archived) is that
-  table's `filters`, shown beside its search box: options with `where`
-  conditions, declared on the widget, not a `filter` widget and not code.
   The first column is the one that opens the object (its name, `link: $detail`),
   in views and in tables alike: Enter on a row follows it.
   A column with a `priority` is optional, as a CRD's printer column is
@@ -164,6 +161,20 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   first and resets to the defaults. What they changed is remembered per
   browser (`lib/columnPrefs.ts`), by type for tables that follow the view.
   Add a field few need as an optional column rather than leaving it out.
+- Tables filter by column in the browser, not by a widget's own list of
+  options: the filters menu (left of the columns menu) lists every shown
+  column, opening its values to tick, any number
+  (`lib/columnFilters.ts`, `ColumnFilters`); what is ticked shows beside the
+  search box, a chip per column with each value's × to take it off, scrolling
+  sideways rather than wrapping. Nothing declares a column filterable and
+  it may have any number of values, one included: only ages, `$usage` and
+  objects (labels) have nothing to tick. A stat or chart the table lists in `filterBy` shows there too, in
+  the same chips and in the menu's "From this page", not in the card's header; "Reset to default"
+  takes it off too.
+  The menu's button carries a dot only while the filters differ from the
+  defaults. A column's `filterDefault` is what
+  starts ticked (repositories: Archived `false`); set it in the view rather
+  than adding filter options to a Page.
 - **A type's columns are its own, as `kubectl get` prints it**
   (`lib/columns.ts`): lists and watches ask each API server for a Table
   (`adapters/kube/tables.go`, `includeObject=Object`), so a list answers with

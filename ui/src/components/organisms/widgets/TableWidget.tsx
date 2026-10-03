@@ -1,10 +1,9 @@
 import { Maximize2 } from "lucide-react"
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo } from "react"
 import { Link } from "react-router"
 import type { TableWidget as TableWidgetSpec } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import type { SelectReason } from "@/components/molecules/DataTable"
-import { initialOption, TableFilters } from "@/components/molecules/TableFilters"
 import { CreateResourceButton } from "../CreateResourceButton"
 import { ResourceTable, rowKey } from "../ResourceTable"
 import { isClusterObject, paths } from "@/lib/routing"
@@ -12,8 +11,7 @@ import { useDetailsPanel } from "../detailsPanel"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { noteCurrentTable, rememberRows, TABLE_KEY, useDrillPage, useDrillTable } from "./drill"
-import { FilterChips } from "./FilterChips"
-import { useActiveFilters, useBound, useBoundQuery, usePageState } from "./pageState"
+import { useActiveFilters, useBoundQuery, usePageState } from "./pageState"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
 
 export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
@@ -21,11 +19,7 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   const { widgets, setWidget } = usePageState()
   const panel = useDetailsPanel()
   const filters = useActiveFilters(widget.filterBy)
-  // The table's own filters: the option chosen in each, by the filter's id.
-  const { value: own } = useBound(widget.filters)
-  const [chosen, setChosen] = useState<Record<string, string | undefined>>({})
-  const ownWhere = useMemo(() => (own ?? []).flatMap((f) => f.options.find((o) => o.label === (chosen[f.id] ?? initialOption(f)))?.where ?? []), [own, chosen])
-  const where = useMemo(() => [...(query?.where ?? []), ...filters.where, ...ownWhere], [query?.where, filters.where, ownWhere])
+  const where = useMemo(() => [...(query?.where ?? []), ...filters.where], [query?.where, filters.where])
   // `details` opens the page's shared panel; the row is not published for other widgets.
   // Inside the panel there is nothing left to open into, so those rows stop being selectable.
   const details = widget.rowClick === "details" && panel.enabled
@@ -60,9 +54,8 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   const fullScreen = useDrillTable() === widget.id
   const expand = drillPage && !fullScreen ? paths.pageTable(drillPage, widget.id) : undefined
   const header =
-    filters.active.length || (widget.create && !missing.length) || expand ? (
+    (widget.create && !missing.length) || expand ? (
       <div className="flex items-center gap-2">
-        {filters.active.length > 0 && <FilterChips active={filters.active} onClear={filters.clear} />}
         {widget.create && !missing.length && <CreateResourceButton list={query} namespace={query.namespace} />}
         {expand && (
           <Tooltip>
@@ -89,7 +82,6 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
         <ResourceTable
           query={query}
           where={where}
-          filters={own?.length ? <TableFilters filters={own} chosen={chosen} onChoose={(id, option) => setChosen((c) => ({ ...c, [id]: option }))} /> : undefined}
           columns={widget.columns}
           actions={actions}
           allowEdit={actions.includes("edit")}
@@ -103,7 +95,9 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
           onSelect={onSelect}
           onRowsChange={details || drillPage ? onRowsChange : undefined}
           objectHref={objectHref}
-          emptyText={filters.active.length || ownWhere.length ? "Nothing matches the active filters" : undefined}
+          pageFilters={filters.active}
+          onClearPageFilter={filters.clear}
+          emptyText={filters.active.length ? "Nothing matches the active filters" : undefined}
         />
       )}
     </WidgetFrame>

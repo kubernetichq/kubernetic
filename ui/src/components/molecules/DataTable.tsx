@@ -319,11 +319,13 @@ export function DataTable<T>({
                 setQuery(v)
                 setPage(0)
               }}
-              className="max-w-xs"
+              // Small until it is used: it widens while focused or holding text, leaving the row to the filters.
+              className={cn("max-w-full shrink-0 transition-[width] duration-150", query ? "w-80" : "w-44 focus-within:w-80")}
             />
           )}
-          {filters}
-          <div className="ml-auto flex items-center gap-2">{toolbar}</div>
+          {/* More than fits scrolls sideways, so the toolbar keeps to one line. */}
+          {filters && <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">{filters}</div>}
+          <div className="ml-auto flex shrink-0 items-center gap-2">{toolbar}</div>
         </div>
       )}
       <div className="overflow-x-auto rounded-lg border">
