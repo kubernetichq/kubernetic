@@ -311,7 +311,7 @@ export function DataTable<T>({
       }}
     >
       {(searchText || toolbar || filters) && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           {searchText && (
             <SearchInput
               value={query}
@@ -319,11 +319,12 @@ export function DataTable<T>({
                 setQuery(v)
                 setPage(0)
               }}
-              className="max-w-xs"
+              className="max-w-xs shrink-0"
             />
           )}
-          {filters}
-          <div className="ml-auto flex items-center gap-2">{toolbar}</div>
+          {/* More than fits scrolls sideways, so the toolbar keeps to one line. */}
+          {filters && <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">{filters}</div>}
+          <div className="ml-auto flex shrink-0 items-center gap-2">{toolbar}</div>
         </div>
       )}
       <div className="overflow-x-auto rounded-lg border">

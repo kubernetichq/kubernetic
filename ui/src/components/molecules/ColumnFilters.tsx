@@ -90,26 +90,34 @@ export function ColumnFilterMenu({ filters, changed, onChange, onReset }: { filt
   )
 }
 
-/** The values picked in a table's column filters, beside its search box: each one a chip whose × takes it off. */
+/**
+ * The values picked in a table's column filters, beside its search box: a
+ * chip for each column that has any, naming it once and then its values,
+ * each with an × that takes it off.
+ */
 export function ColumnFilterChips({ filters, onChange }: { filters: ColumnFilterSpec[]; onChange: (id: string, selected: string[]) => void }) {
   return (
     <>
-      {filters.flatMap((f) =>
-        f.selected.map((v) => (
-          <span key={`${f.id}\n${v}`} className="flex h-6 max-w-64 items-center gap-1 rounded-full border border-primary/30 bg-primary/5 pr-1 pl-2 text-xs leading-none">
+      {filters
+        .filter((f) => f.selected.length)
+        .map((f) => (
+          <span key={f.id} role="group" aria-label={`${f.label} filter`} className="flex h-7 shrink-0 items-center gap-1 rounded-full border border-primary/30 bg-primary/5 pr-1 pl-2.5 text-xs leading-none whitespace-nowrap">
             <span className="text-muted-foreground">{f.label}:</span>
-            <span className={cn("truncate font-medium", !v && "italic")}>{text(v)}</span>
-            <button
-              type="button"
-              aria-label={`Remove filter ${f.label}: ${text(v)}`}
-              onClick={() => onChange(f.id, f.selected.filter((s) => s !== v))}
-              className="flex size-4 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-primary/15 hover:text-foreground"
-            >
-              <X className="size-3" />
-            </button>
+            {f.selected.map((v) => (
+              <span key={v} className="flex h-5 items-center gap-0.5 rounded-full bg-primary/10 pr-0.5 pl-2">
+                <span className={cn("max-w-40 truncate font-medium", !v && "italic")}>{text(v)}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove filter ${f.label}: ${text(v)}`}
+                  onClick={() => onChange(f.id, f.selected.filter((s) => s !== v))}
+                  className="flex size-4 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-primary/20 hover:text-foreground"
+                >
+                  <X className="size-3" />
+                </button>
+              </span>
+            ))}
           </span>
-        )),
-      )}
+        ))}
     </>
   )
 }

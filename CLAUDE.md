@@ -153,9 +153,6 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   the type's ResourceView's (as its list screen shows them, `used` capacity and
   `$usage` included), so it follows that view. Set `columns` only when the
   page needs columns the view doesn't have; add ones every list needs to the view.
-  A choice that narrows one table's rows (All / Active / Archived) is that
-  table's `filters`, shown beside its search box: options with `where`
-  conditions, declared on the widget, not a `filter` widget and not code.
   The first column is the one that opens the object (its name, `link: $detail`),
   in views and in tables alike: Enter on a row follows it.
   A column with a `priority` is optional, as a CRD's printer column is
@@ -168,7 +165,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   options: the filters menu (left of the columns menu) lists each shown column
   whose values are a choice among a few, opening them to tick, any number
   (`lib/columnFilters.ts`, `ColumnFilters`); what is ticked shows beside the
-  search box, each value with an × to take it off. Which columns is read off
+  search box, a chip per column with each value's × to take it off, scrolling
+  sideways rather than wrapping. Which columns is read off
   the rows: a field whose values are few and repeat, never the first column or
   a link (searched), cluster or namespace (the scope), dates, numbers,
   quantities or templates. A column's `filter: true`/`false` overrides that,
