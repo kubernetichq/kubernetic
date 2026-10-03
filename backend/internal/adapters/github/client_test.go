@@ -1,0 +1,112 @@
+package github
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+)
+
+// serve answers the repositories query with repositories and the pull
+// requests query with pullRequests, each a GraphQL response body.
+func serve(t *testing.T, status int, repositories, pullRequests string) *Client {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer t0ken" {
+			t.Errorf("Authorization = %q", r.Header.Get("Authorization"))
+		}
+		var body struct {
+			Query string `json:"query"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		w.WriteHeader(status)
+		if strings.Contains(body.Query, "organization(") {
+			_, _ = w.Write([]byte(repositories))
+			return
+		}
+		_, _ = w.Write([]byte(pullRequests))
+	}))
+	t.Cleanup(srv.Close)
+	return New(srv.URL, func() (string, error) { return "t0ken", nil })
+}
+
+const (
+	twoRepositories = `{"data":{"organization":{"repositories":{"pageInfo":{"hasNextPage":false},"nodes":[
+		{"id":"R_1","name":"web","visibility":"PRIVATE","defaultBranchRef":{"name":"main"},"repositoryTopics":{"nodes":[{"topic":{"name":"shop"}}]}},
+		{"id":"R_2","name":"api","visibility":"PUBLIC"}]}}}}`
+	onePullRequest = `{"data":{"search":{"pageInfo":{"hasNextPage":false},"nodes":[
+		{"id":"PR_1","number":7,"title":"Fix","repository":{"name":"web"},"author":{"login":"sam"},
+		 "assignees":{"nodes":[{"login":"alex"}]},"reviewRequests":{"nodes":[{"requestedReviewer":{"login":"jordan"}},{"requestedReviewer":{}}]}}]}}}`
+)
+
+func TestOrganization(t *testing.T) {
+	s, err := serve(t, 200, twoRepositories, onePullRequest).Organization(context.Background(), "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Repositories) != 2 || s.Repositories[0].DefaultBranch != "main" || s.Repositories[0].Topics[0] != "shop" || s.Repositories[0].OpenPullRequests != 1 || s.Repositories[1].OpenPullRequests != 0 {
+		t.Fatalf("repositories = %+v", s.Repositories)
+	}
+	pr := s.PullRequests[0]
+	// A review requested from a team has no login.
+	if len(s.PullRequests) != 1 || pr.Author != "sam" || pr.Assignees[0] != "alex" || len(pr.Reviewers) != 1 || pr.Reviewers[0] != "jordan" {
+		t.Fatalf("pull requests = %+v", s.PullRequests)
+	}
+}
+
+func TestOrganizationWhenTheTokenIsRefused(t *testing.T) {
+	forbidden := func(path string) string {
+		return `"errors":[{"type":"FORBIDDEN","path":` + path + `,"message":"Resource not accessible by personal access token"}]`
+	}
+	for _, tc := range []struct {
+		name                       string
+		status                     int
+		repositories, pullRequests string
+		// want is in the error; empty: it succeeds, with what GitHub did answer.
+		want string
+	}{
+		{
+			name: "one repository out of reach: the others are served", status: 200,
+			repositories: `{"data":{"organization":{"repositories":{"pageInfo":{"hasNextPage":false},"nodes":[{"id":"R_1","name":"web"},null]}}},` + forbidden(`["organization","repositories","nodes",1]`) + `}`,
+			pullRequests: onePullRequest,
+		},
+		{
+			name: "the organization itself: the error says where", status: 200,
+			repositories: `{"data":{"organization":null},` + forbidden(`["organization"]`) + `}`,
+			pullRequests: onePullRequest,
+			want:         `organization "acme": Resource not accessible by personal access token (FORBIDDEN at organization)`,
+		},
+		{
+			name: "pull requests: the error says where", status: 200,
+			repositories: twoRepositories,
+			pullRequests: `{"data":{"search":null},` + forbidden(`["search"]`) + `}`,
+			want:         `pull requests of "acme": Resource not accessible by personal access token (FORBIDDEN at search)`,
+		},
+		{
+			name: "no answer at all", status: 200,
+			repositories: `{"data":null,` + forbidden(`["organization","repositories","nodes",0,"repositoryTopics"]`) + `}`,
+			want:         "at organization.repositories.nodes[0].repositoryTopics",
+		},
+		{name: "a token GitHub doesn't know", status: 401, repositories: `{"message":"Bad credentials"}`, want: "the token is wrong, expired or revoked"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := serve(t, tc.status, tc.repositories, tc.pullRequests).Organization(context.Background(), "acme")
+			if tc.want == "" {
+				if err != nil || len(s.Repositories) != 1 || len(s.PullRequests) != 1 {
+					t.Fatalf("%+v, %v, want the repository and pull request GitHub answered", s, err)
+				}
+				return
+			}
+			if domain.StatusOf(err) != 503 || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want a 503 naming %q", err, tc.want)
+			}
+			if strings.Contains(err.Error(), "t0ken") {
+				t.Fatalf("err = %v: it must never hold the token", err)
+			}
+		})
+	}
+}

@@ -104,6 +104,30 @@ func TestGitHubCatalogReadsOnlyWhileAsked(t *testing.T) {
 	}
 }
 
+// A pod whose first read fails isn't ready, so no request reaches it to start
+// the reads again: Run has to keep trying by itself.
+func TestGitHubCatalogKeepsTryingUntilFirstRead(t *testing.T) {
+	gh := &fakeGitHub{reads: map[string]int{}, err: errors.New("resource not accessible by personal access token"), read: make(chan string, 8)}
+	c := NewGitHubCatalog(gh, []GitHubOrganization{{Owner: "acme", Namespace: "github"}}, GitHubCache{TTL: 10 * time.Millisecond, IdleAfter: time.Minute, MaxAge: time.Hour})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go c.Run(ctx)
+
+	<-gh.read
+	if c.Ready() {
+		t.Fatal("after a failed first read: want not ready")
+	}
+	gh.fail(nil)
+	deadline := time.After(5 * time.Second)
+	for !c.Ready() {
+		select {
+		case <-gh.read:
+		case <-deadline:
+			t.Fatal("the token works now: want Run to have read GitHub again, with nobody asking")
+		}
+	}
+}
+
 func TestGitHubCatalogAfterAQuietSpell(t *testing.T) {
 	gh := &fakeGitHub{reads: map[string]int{}}
 	c, now := newTestCatalog(gh, GitHubOrganization{Owner: "acme", Namespace: "github"})
