@@ -9,13 +9,13 @@ export interface PickableColumn {
   shown: boolean
   /** Always shown: it can't be turned off. */
   locked?: boolean
-  /** Off by default: listed apart, under "Optional". */
+  /** Off by default: listed apart, below a separator. */
   optional?: boolean
 }
 
 /**
  * Which of a table's columns show: a menu of them all, each a checkbox, those
- * shown by default first and the optional ones under their own heading, and
+ * shown by default first and the optional ones below a separator, and
  * "Reset to default" to undo every change. The button carries a dot while
  * the columns differ from their defaults. The menu stays open between picks.
  */
@@ -45,7 +45,6 @@ export function ColumnPicker({ columns, changed, onToggle, onReset }: { columns:
         {optional.length > 0 && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel>Optional</DropdownMenuLabel>
             {optional.map(item)}
           </>
         )}

@@ -31,7 +31,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Optional columns sit under their own heading and start off, as `kubectl get` leaves them to `-o wide`; the first column can't be turned off. */
+/** Optional columns sit below a separator and start off, as `kubectl get` leaves them to `-o wide`; the first column can't be turned off. */
 export const Default: Story = {}
 /** The dot says the columns differ from their defaults; "Reset to default" puts them back. */
 export const Changed: Story = { args: { columns: DEFAULTS.map((c) => (c.id === "defaultBranch" ? { ...c, shown: true } : c)) } }
