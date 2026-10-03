@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"sort"
 	"strconv"
@@ -39,7 +40,7 @@ const (
 type Caller interface {
 	// Caller verifies that r comes from the Kubernetes API server and returns
 	// the user it forwards the request for.
-	Caller(r *http.Request) (domain.User, error)
+	Caller(r *http.Request) (domain.ForwardedUser, error)
 }
 
 // Server is the API. Its handler is Handler.
@@ -79,7 +80,7 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
-type handler func(w http.ResponseWriter, r *http.Request, user domain.User)
+type handler func(w http.ResponseWriter, r *http.Request, user domain.ForwardedUser)
 
 func (s *Server) authenticated(next handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -94,7 +95,7 @@ func (s *Server) authenticated(next handler) http.HandlerFunc {
 
 // ---------------------------------------------------------------- discovery
 
-func (s *Server) group(w http.ResponseWriter, _ *http.Request, _ domain.User) {
+func (s *Server) group(w http.ResponseWriter, _ *http.Request, _ domain.ForwardedUser) {
 	gv := map[string]string{"groupVersion": GroupVersion, "version": Version}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"kind": "APIGroup", "apiVersion": "v1", "name": Group,
@@ -102,7 +103,7 @@ func (s *Server) group(w http.ResponseWriter, _ *http.Request, _ domain.User) {
 	})
 }
 
-func (s *Server) resources(w http.ResponseWriter, _ *http.Request, _ domain.User) {
+func (s *Server) resources(w http.ResponseWriter, _ *http.Request, _ domain.ForwardedUser) {
 	var out []any
 	for _, k := range kinds {
 		out = append(out, map[string]any{
@@ -115,7 +116,7 @@ func (s *Server) resources(w http.ResponseWriter, _ *http.Request, _ domain.User
 
 // ---------------------------------------------------------------- objects
 
-func (s *Server) objects(w http.ResponseWriter, r *http.Request, user domain.User) {
+func (s *Server) objects(w http.ResponseWriter, r *http.Request, user domain.ForwardedUser) {
 	k, found := kindOf(r.PathValue("resource"))
 	if !found {
 		writeError(w, domain.NotFound("the server could not find the requested resource"))
@@ -263,6 +264,9 @@ type FrontProxy struct {
 	AllowedNames []string
 	UserHeaders  []string
 	GroupHeaders []string
+	// ExtraPrefixes start the headers carrying the rest of the user's
+	// identity, one header per key: `X-Remote-Extra-<key>`.
+	ExtraPrefixes []string
 }
 
 // FrontProxyCaller authenticates with the front proxy current returns, asked
@@ -271,10 +275,10 @@ type FrontProxyCaller struct {
 	Current func() FrontProxy
 }
 
-func (c FrontProxyCaller) Caller(r *http.Request) (domain.User, error) {
+func (c FrontProxyCaller) Caller(r *http.Request) (domain.ForwardedUser, error) {
 	fp := c.Current()
 	if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
-		return domain.User{}, domain.Unauthorized("this API is reached through the Kubernetes API server, which presents a client certificate")
+		return domain.ForwardedUser{}, domain.Unauthorized("this API is reached through the Kubernetes API server, which presents a client certificate")
 	}
 	leaf := r.TLS.PeerCertificates[0]
 	intermediates := x509.NewCertPool()
@@ -282,12 +286,12 @@ func (c FrontProxyCaller) Caller(r *http.Request) (domain.User, error) {
 		intermediates.AddCert(c)
 	}
 	if _, err := leaf.Verify(x509.VerifyOptions{Roots: fp.CAs, Intermediates: intermediates, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
-		return domain.User{}, domain.Unauthorized("client certificate: %s", err)
+		return domain.ForwardedUser{}, domain.Unauthorized("client certificate: %s", err)
 	}
 	if len(fp.AllowedNames) > 0 && !slices.Contains(fp.AllowedNames, leaf.Subject.CommonName) {
-		return domain.User{}, domain.Unauthorized("client certificate: %q is not the Kubernetes API server's front proxy", leaf.Subject.CommonName)
+		return domain.ForwardedUser{}, domain.Unauthorized("client certificate: %q is not the Kubernetes API server's front proxy", leaf.Subject.CommonName)
 	}
-	var user domain.User
+	var user domain.ForwardedUser
 	for _, h := range fp.UserHeaders {
 		if v := r.Header.Get(h); v != "" {
 			user.Username = v
@@ -295,10 +299,27 @@ func (c FrontProxyCaller) Caller(r *http.Request) (domain.User, error) {
 		}
 	}
 	if user.Username == "" {
-		return domain.User{}, domain.Unauthorized("the Kubernetes API server named no user")
+		return domain.ForwardedUser{}, domain.Unauthorized("the Kubernetes API server named no user")
 	}
 	for _, h := range fp.GroupHeaders {
 		user.Groups = append(user.Groups, r.Header.Values(h)...)
+	}
+	for name, values := range r.Header {
+		for _, prefix := range fp.ExtraPrefixes {
+			if len(name) <= len(prefix) || !strings.EqualFold(name[:len(prefix)], prefix) {
+				continue
+			}
+			// The key is percent-encoded where a header name couldn't hold
+			// it (`iam.gke.io%2fuser-assertion`), and lowercase.
+			key := strings.ToLower(name[len(prefix):])
+			if unescaped, err := url.PathUnescape(key); err == nil {
+				key = unescaped
+			}
+			if user.Extra == nil {
+				user.Extra = map[string][]string{}
+			}
+			user.Extra[key] = append(user.Extra[key], values...)
+		}
 	}
 	return user, nil
 }

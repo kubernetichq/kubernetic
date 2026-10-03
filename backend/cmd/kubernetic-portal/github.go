@@ -51,7 +51,7 @@ func github(ctx context.Context, args []string) error {
 	}
 	var current atomic.Pointer[aggregated.FrontProxy]
 	set := func(fp kube.FrontProxy) {
-		current.Store(&aggregated.FrontProxy{CAs: fp.CAs, AllowedNames: fp.AllowedNames, UserHeaders: fp.UserHeaders, GroupHeaders: fp.GroupHeaders})
+		current.Store(&aggregated.FrontProxy{CAs: fp.CAs, AllowedNames: fp.AllowedNames, UserHeaders: fp.UserHeaders, GroupHeaders: fp.GroupHeaders, ExtraPrefixes: fp.ExtraPrefixes})
 	}
 	set(frontProxy)
 	go func() {
