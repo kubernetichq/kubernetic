@@ -171,7 +171,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   objects (labels) have nothing to tick. A stat or chart the table lists in `filterBy` shows there too, in
   the same chips and in the menu's "From this page", not in the card's header; "Reset to default"
   takes it off too.
-  A column's `filterDefault` is what
+  The menu's button carries a dot only while the filters differ from the
+  defaults. A column's `filterDefault` is what
   starts ticked (repositories: Archived `false`); set it in the view rather
   than adding filter options to a Page.
 - On a Page, tables drill in under it: `/p/<page>/<widget>` is the table

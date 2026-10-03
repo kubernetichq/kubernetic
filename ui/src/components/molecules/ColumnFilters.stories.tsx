@@ -45,9 +45,9 @@ type Story = StoryObj<typeof meta>
 
 /** Nothing picked: every row passes. Each column opens its values, under a box to find one in; "None" is the rows without one. */
 export const Default: Story = {}
-/** What is picked shows as a chip per column, its values together, each with an × that takes it off; the button carries a dot. */
+/** What is picked shows as a chip per column, its values together, each with an × that takes it off. The button gets a dot once they differ from what the story starts with. */
 export const Selected: Story = { args: { filters: pick({ language: ["Go", "TypeScript"], visibility: ["public"] }) } }
-/** A filter the table starts with (a column's `filterDefault`): taking it off is a change "Reset to default" undoes. */
+/** A filter the table starts with (a column's `filterDefault`): no dot, as nothing differs; taking it off is a change "Reset to default" undoes. */
 export const StartsFiltered: Story = { args: { filters: pick({ archived: ["false"] }) } }
 /** A column with many values is filtered like any other: the box on top of its list finds one. */
 export const ManyValues: Story = {

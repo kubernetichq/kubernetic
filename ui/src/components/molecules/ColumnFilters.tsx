@@ -49,8 +49,9 @@ const text = (value: string) => value || "None"
  * A table's filters: a menu of the columns that can be filtered, each
  * opening its values to tick. Any number can be picked, and a row passes with
  * any one of them. Filters set elsewhere on the page (`page`) are listed
- * under them, to untick. The button carries a dot while a filter is on; the
- * menus stay open between picks. "Reset to default" undoes every change to
+ * under them, to untick. The button carries a dot while the filters differ
+ * from what the table starts with (as the columns menu's does), so not for a
+ * filter it starts on; the menus stay open between picks. "Reset to default" undoes every change to
  * the columns' and takes the page's off.
  */
 export function ColumnFilterMenu({
@@ -69,16 +70,17 @@ export function ColumnFilterMenu({
   page?: PageFilter[]
   onClearPage?: (id: string) => void
 }) {
-  const active = page.length > 0 || filters.some((f) => f.selected.length)
+  // The page's filters are none of the table's defaults.
+  const differs = changed || page.length > 0
   const quiet = useQuietRefocus()
   return (
     <DropdownMenu>
       <Tooltip>
         <TooltipTrigger asChild onFocus={quiet.onFocus}>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="icon-sm" className="relative" aria-label={active ? "Filters (on)" : "Filters"}>
+            <Button variant="outline" size="icon-sm" className="relative" aria-label={differs ? "Filters (changed)" : "Filters"}>
               <ListFilter />
-              {active && <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-background" />}
+              {differs && <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-background" />}
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
@@ -109,10 +111,9 @@ export function ColumnFilterMenu({
           </>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled={!changed && !page.length} onSelect={(e) => {
+        <DropdownMenuItem disabled={!differs} onSelect={(e) => {
           e.preventDefault()
           onReset()
-          // The page's filters are none of the table's defaults.
           page.forEach((f) => onClearPage?.(f.id))
         }}>
           <RotateCcw />

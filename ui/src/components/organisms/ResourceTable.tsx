@@ -118,9 +118,12 @@ export function ResourceTable({
   const columnFilters = useMemo(() => {
     if (!search) return []
     return cols.flatMap((c) => {
-      const selected = picked[c.header] ?? c.filterDefault?.map(String) ?? []
+      const initial = c.filterDefault?.map(String) ?? []
+      const selected = picked[c.header] ?? initial
       const options = columnFilterOptions(c, matched.map((o) => columnValue(c, o)), { selected })
-      return options ? [{ id: c.header, label: c.header, column: c, options, selected }] : []
+      // Ticking back what was unticked is no change.
+      const changed = selected.length !== initial.length || selected.some((v) => !initial.includes(v))
+      return options ? [{ id: c.header, label: c.header, column: c, options, selected, changed }] : []
     })
   }, [search, cols, matched, picked])
   const filtering = columnFilters.some((f) => f.selected.length)
@@ -269,7 +272,7 @@ export function ResourceTable({
           <>
             {toolbar}
             {(columnFilters.length > 0 || !!pageFilters?.length) && (
-              <ColumnFilterMenu filters={columnFilters} changed={Object.keys(picked).length > 0} onChange={pick} onReset={() => setPicked({})} page={pageFilters} onClearPage={onClearPageFilter} />
+              <ColumnFilterMenu filters={columnFilters} changed={columnFilters.some((f) => f.changed)} onChange={pick} onReset={() => setPicked({})} page={pageFilters} onClearPage={onClearPageFilter} />
             )}
             {allCols.length > 1 && (
               <ColumnPicker
