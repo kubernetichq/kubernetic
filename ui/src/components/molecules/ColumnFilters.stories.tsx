@@ -55,5 +55,20 @@ export const ManyValues: Story = {
     filters: [...FILTERS, { id: "name", label: "Name", options: Array.from({ length: 140 }, (_, i) => ({ value: `service-${String(i + 1).padStart(3, "0")}`, count: 1 })), selected: [] }],
   },
 }
+/** Labels and annotations are filtered like a column, with none to show: each value is a `key=value` the rows hold, or a key alone where its value is too long to tick. */
+export const LabelsAndAnnotations: Story = {
+  args: {
+    filters: [
+      ...FILTERS,
+      {
+        id: "$labels",
+        label: "Labels",
+        options: [{ value: "app.kubernetes.io/name=checkout", count: 3 }, { value: "app.kubernetes.io/name=payments", count: 2 }, { value: "tier=backend", count: 4 }, { value: "tier=frontend", count: 1 }],
+        selected: ["tier=backend"],
+      },
+      { id: "$annotations", label: "Annotations", options: [{ value: "kubectl.kubernetes.io/last-applied-configuration", count: 5 }, { value: "owner=team-payments", count: 2 }], selected: [] },
+    ],
+  },
+}
 /** A stat or chart clicked elsewhere on the page narrows the table too: it shows as a chip like the columns', and in the menu under "From this page". */
 export const WithPageFilters: Story = { args: { filters: pick({ language: ["Go"] }), page: [{ id: "out-of-sync", label: "Out of sync" }] } }

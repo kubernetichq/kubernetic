@@ -57,3 +57,43 @@ export function columnFilterOptions(column: Column, values: unknown[], opts: { s
 export function matchesColumnFilter(value: unknown, selected: string[]): boolean {
   return !!filterValues(value)?.some((v) => selected.includes(v))
 }
+
+/** A label's value is at most this long. An annotation's longer one (a manifest, a checksum list) is nothing to tick: its key alone is. */
+const LONGEST_VALUE = 63
+
+const pair = (key: string, value: unknown) => (String(value ?? "").length > LONGEST_VALUE ? key : `${key}=${value ?? ""}`)
+
+/**
+ * What a table can be filtered by from its rows' labels or annotations, which
+ * need no column: each `key=value` any row holds, or the key alone where the
+ * value is too long to tick. Undefined when no row has any. Values `selected`
+ * are always offered, as a column's are.
+ */
+export function metadataFilterOptions(maps: (Record<string, string> | undefined)[], opts: { selected?: string[] } = {}): FilterOption[] | undefined {
+  const counts = new Map<string, number>()
+  for (const map of maps) {
+    for (const [key, value] of Object.entries(map ?? {})) {
+      const p = pair(key, value)
+      counts.set(p, (counts.get(p) ?? 0) + 1)
+    }
+  }
+  for (const s of opts.selected ?? []) if (!counts.has(s)) counts.set(s, 0)
+  if (!counts.size) return undefined
+  return [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => a.value.localeCompare(b.value, undefined, { numeric: true, sensitivity: "base" }))
+}
+
+/**
+ * Whether labels (or annotations) pass those selected, as a label selector
+ * reads: any of the values picked for a key (`app in (a, b)`), and every key
+ * picked. A key picked alone passes whatever its value.
+ */
+export function matchesMetadataFilter(map: Record<string, string> | undefined, selected: string[]): boolean {
+  const byKey = new Map<string, boolean>()
+  for (const s of selected) {
+    const eq = s.indexOf("=")
+    const key = eq < 0 ? s : s.slice(0, eq)
+    const has = map !== undefined && key in map
+    byKey.set(key, byKey.get(key) || (has && (eq < 0 || String(map[key] ?? "") === s.slice(eq + 1))))
+  }
+  return [...byKey.values()].every(Boolean)
+}

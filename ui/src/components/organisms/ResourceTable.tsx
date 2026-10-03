@@ -12,7 +12,7 @@ import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorStat
 import { UsageCell } from "@/components/molecules/UsageCell"
 import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
-import { columnFilterOptions, matchesColumnFilter } from "@/lib/columnFilters"
+import { columnFilterOptions, matchesColumnFilter, matchesMetadataFilter, metadataFilterOptions } from "@/lib/columnFilters"
 import { columnsKey, useColumnPrefs } from "@/lib/columnPrefs"
 import { typeColumns } from "@/lib/columns"
 import { getPath } from "@/lib/path"
@@ -35,7 +35,8 @@ export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespac
  * and off, which their browser remembers.
  * Every column (`lib/columnFilters.ts`) can be filtered by its values, in
  * the browser: from the filters menu, with what is picked beside the search
- * box. A column's `filterDefault` starts picked.
+ * box. A column's `filterDefault` starts picked. Labels and annotations are
+ * in the menu too, with no column to show: each `key=value` the rows hold.
  */
 export function ResourceTable({
   query,
@@ -119,19 +120,28 @@ export function ResourceTable({
   const pick = (id: string, selected: string[]) => setPicked((p) => ({ ...p, [id]: selected }))
   const columnFilters = useMemo(() => {
     if (!search) return []
-    return cols.flatMap((c) => {
+    const ofColumns = cols.flatMap((c) => {
       const initial = c.filterDefault?.map(String) ?? []
       const selected = picked[c.header] ?? initial
       const options = columnFilterOptions(c, matched.map((o) => columnValue(c, o)), { selected })
       // Ticking back what was unticked is no change.
       const changed = selected.length !== initial.length || selected.some((v) => !initial.includes(v))
-      return options ? [{ id: c.header, label: c.header, column: c, options, selected, changed }] : []
+      return options ? [{ id: c.header, label: c.header, options, selected, changed, matches: (o: ClusterObject) => matchesColumnFilter(columnValue(c, o), selected) }] : []
     })
+    // Labels and annotations, whatever columns are shown: `$` keeps their ids apart from a column's header.
+    const ofMetadata = (["labels", "annotations"] as const).flatMap((field) => {
+      const id = `$${field}`
+      const selected = picked[id] ?? []
+      const options = metadataFilterOptions(matched.map((o) => o.metadata[field]), { selected })
+      const label = field === "labels" ? "Labels" : "Annotations"
+      return options ? [{ id, label, options, selected, changed: selected.length > 0, matches: (o: ClusterObject) => matchesMetadataFilter(o.metadata[field], selected) }] : []
+    })
+    return [...ofColumns, ...ofMetadata]
   }, [search, cols, matched, picked])
   const filtering = columnFilters.some((f) => f.selected.length)
   const rows = useMemo(() => {
     const on = columnFilters.filter((f) => f.selected.length)
-    return on.length ? matched.filter((o) => on.every((f) => matchesColumnFilter(columnValue(f.column, o), f.selected))) : matched
+    return on.length ? matched.filter((o) => on.every((f) => f.matches(o))) : matched
   }, [matched, columnFilters])
 
   // `$usage.cpu` and `$usage.memory` columns: what each row's pods use now, from one PodMetrics list.

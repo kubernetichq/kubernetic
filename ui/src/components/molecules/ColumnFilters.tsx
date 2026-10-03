@@ -26,7 +26,7 @@ export interface ColumnFilterOption {
   count?: number
 }
 
-/** One of a table's columns as a filter: its values, and those picked. */
+/** One of a table's columns as a filter: its values, and those picked. So are its rows' labels and annotations, each value a `key=value`. */
 export interface ColumnFilterSpec {
   id: string
   label: string
@@ -154,7 +154,7 @@ function FilterValues({ filter, onChange }: { filter: ColumnFilterSpec; onChange
           onCheckedChange={(on) => onChange(on ? [...filter.selected, o.value] : filter.selected.filter((v) => v !== o.value))}
           onSelect={(e) => e.preventDefault()}
         >
-          <span className={cn("min-w-0 flex-1 truncate", !o.value && "text-muted-foreground italic")}>{text(o.value)}</span>
+          <span title={text(o.value)} className={cn("min-w-0 flex-1 truncate", !o.value && "text-muted-foreground italic")}>{text(o.value)}</span>
           {o.count !== undefined && <span className="pl-3 text-xs text-muted-foreground tabular-nums">{o.count}</span>}
         </DropdownMenuCheckboxItem>
       ))}
@@ -190,7 +190,7 @@ export function ColumnFilterChips({ filters, onChange }: { filters: ColumnFilter
             <span className="text-muted-foreground">{f.label}:</span>
             {f.selected.map((v) => (
               <span key={v} className="flex h-5 items-center gap-0.5 rounded-full bg-primary/10 pr-0.5 pl-2">
-                <span className={cn("max-w-40 truncate font-medium", !v && "italic")}>{text(v)}</span>
+                <span title={text(v)} className={cn("max-w-40 truncate font-medium", !v && "italic")}>{text(v)}</span>
                 <RemoveButton label={`Remove filter ${f.label}: ${text(v)}`} onClick={() => onChange(f.id, f.selected.filter((s) => s !== v))} />
               </span>
             ))}
