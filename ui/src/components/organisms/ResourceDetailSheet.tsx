@@ -6,7 +6,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { paths } from "@/lib/routing"
 import { ResourceDetail } from "./ResourceDetail"
-import { onWindowKey, pageScrollers, screenWidth, scrollPageBy, themeRoot, widthFromRight } from "@/lib/frame"
+import { onWindowKey, pageScrollers, screenWidth, themeRoot, widthFromRight } from "@/lib/frame"
+import { holdInPlace } from "@/lib/scrollHold"
 import { selectedRow } from "@/components/molecules/tableFocus"
 
 /** Where the shown object sits in the list it was opened from. */
@@ -21,39 +22,29 @@ const WIDTH_KEY = "idp.detailsPanel.width"
 /** Matches the old `sm:max-w-2xl`. */
 const DEFAULT_WIDTH = 672
 const MIN_WIDTH = 360
-/** How much of the page behind stays visible while dragging. */
+/** How much of the page behind stays visible while dragging, on a screen the panel covers. */
 const PAGE_GUTTER = 160
 const KEYBOARD_STEP = 32
 /** A screen narrower than this is covered, as a phone's is by a sheet. */
 const PUSH_FROM = 768
-/** What the panel always leaves of the page it pushes; one wider than the rest covers that much of it. */
-const MIN_PAGE = 480
+/** What the panel always leaves of the page it pushes, beside the sidebar: it is dragged no wider. */
+const MIN_MAIN = 360
 /** Read by `AppShell`: the room the page makes on its right, and how long it takes to. */
 const PUSH_VAR = "--details-panel-width"
+/** The panel's own limit, kept as the window and the sidebar change the room. */
+const MAX_VAR = "--details-panel-max"
 const SLIDE_VAR = "--details-panel-slide"
-/** The slide, and a little more for the page to settle. */
-const HOLD_MS = 350
-
-/**
- * Keeps `el` where it is on the screen while the page around it reflows: a
- * Page pushed narrow stacks its widgets, and the table would leave the view.
- */
-function holdInPlace(el: HTMLElement | null) {
-  if (!el) return
-  const top = el.getBoundingClientRect().top
-  const until = performance.now() + HOLD_MS
-  const step = () => {
-    if (!el.isConnected) return
-    const moved = el.getBoundingClientRect().top - top
-    if (Math.abs(moved) >= 1) scrollPageBy(moved)
-    if (performance.now() < until) requestAnimationFrame(step)
-  }
-  requestAnimationFrame(step)
-}
 /** Toggles full screen from anywhere while the panel is open. */
 const FULLSCREEN_KEY = "f"
 
-const maxWidth = () => Math.max(MIN_WIDTH, screenWidth() - PAGE_GUTTER)
+/** The page the panel pushes (`AppShell`'s, the panel's room included), where there is one and the screen isn't covered. */
+const pushedPage = () => (screenWidth() < PUSH_FROM ? null : themeRoot().querySelector<HTMLElement>('[data-slot="sidebar-inset"]'))
+
+/** The widest the panel gets: never over the page it pushes, which keeps `MIN_MAIN` beside it. */
+function maxWidth() {
+  const page = pushedPage()
+  return Math.max(MIN_WIDTH, page ? page.offsetWidth - MIN_MAIN : screenWidth() - PAGE_GUTTER)
+}
 const clampWidth = (w: number) => Math.min(Math.max(w, MIN_WIDTH), maxWidth())
 
 function storedWidth(): number {
@@ -133,14 +124,21 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
   useEffect(() => {
     if (!open) return
     const root = themeRoot()
+    const page = pushedPage()
     const push = () => {
-      const screen = screenWidth()
-      root.style.setProperty(PUSH_VAR, `${screen < PUSH_FROM ? 0 : Math.max(0, Math.min(width, screen - MIN_PAGE))}px`)
+      const limit = maxWidth()
+      root.style.setProperty(MAX_VAR, `${limit}px`)
+      root.style.setProperty(PUSH_VAR, `${pushedPage() ? Math.min(width, limit) : 0}px`)
     }
     push()
+    // The window resized, the sidebar hidden or shown: the room changes, and the panel with it.
     window.addEventListener("resize", push)
+    const observer = page && new ResizeObserver(push)
+    if (page) observer?.observe(page)
     return () => {
       window.removeEventListener("resize", push)
+      observer?.disconnect()
+      root.style.removeProperty(MAX_VAR)
       root.style.removeProperty(PUSH_VAR)
     }
   }, [open, width])
@@ -218,7 +216,7 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
         showCloseButton={false}
         // The panel takes the focus itself while stepping, and its tabs are reached by key: neither wants a ring.
         className="w-full gap-0 outline-none [&_[role=tab]]:focus-visible:border-transparent [&_[role=tab]]:focus-visible:ring-0 [&_[role=tab]]:focus-visible:outline-none"
-        style={{ width: fullScreen ? "var(--screen-vw)" : width, maxWidth: "var(--screen-vw)" }}
+        style={{ width: fullScreen ? "var(--screen-vw)" : width, maxWidth: fullScreen ? "var(--screen-vw)" : `var(${MAX_VAR}, var(--screen-vw))` }}
         // Clicks on the page (e.g. another row) must not close the panel, and opening it must not steal focus.
         onInteractOutside={(e) => e.preventDefault()}
         onOpenAutoFocus={(e) => e.preventDefault()}

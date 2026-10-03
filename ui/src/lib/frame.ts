@@ -71,6 +71,13 @@ export function scrollPageBy(dy: number) {
   else window.scrollBy({ top: dy, behavior: "instant" })
 }
 
+/** Listens to the page scrolling: the window, or the box's root. */
+export function onPageScroll(handler: () => void) {
+  const target: HTMLElement | Window = frame?.root ?? window
+  target.addEventListener("scroll", handler, { passive: true })
+  return () => target.removeEventListener("scroll", handler)
+}
+
 /** Where portals render (dialogs, menus, tooltips): undefined is Radix's default, the body. */
 export const portalContainer = (): HTMLElement | undefined => frame?.root
 
