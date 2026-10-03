@@ -34,18 +34,19 @@ export function PageHeader({ title, description, icon, crumbs, actions }: { titl
           </BreadcrumbList>
         </Breadcrumb>
       )}
-      {title && <div className="flex flex-wrap items-center gap-3">
+      {/* Top-aligned: the icon and the actions stay level with the title, however long the description. */}
+      {title && <div className="flex flex-wrap items-start gap-3">
         {icon && (
-          <div className="flex size-9 items-center justify-center rounded-lg border bg-card">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-card">
             <DynamicIcon name={icon} />
           </div>
         )}
         {/* Wide enough to read before the actions give way to their own row. */}
         <div className="min-w-48 flex-1">
-          <h1 className="truncate text-xl font-semibold tracking-tight">{title}</h1>
-          {description && <p className="text-sm text-muted-foreground">{description}</p>}
+          <h1 className="truncate text-xl leading-9 font-semibold tracking-tight">{title}</h1>
+          {description && <p className="-mt-1 text-sm text-muted-foreground">{description}</p>}
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="flex min-h-9 flex-wrap items-center gap-2">{actions}</div>}
       </div>}
     </header>
   )
