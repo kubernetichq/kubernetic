@@ -33,5 +33,18 @@ type Story = StoryObj<typeof meta>
 
 /** Optional columns start off, as `kubectl get` leaves them to `-o wide`; the first column can't be turned off. */
 export const Default: Story = {}
+/** "Add a column" opens the labels and the annotations the rows hold, by key, with the rows that have each: ticking one adds a column of its values. */
+export const AddLabelsAndAnnotations: Story = {
+  args: {
+    add: [
+      { id: "labels", label: "Labels", options: [{ value: "app.kubernetes.io/name", count: 5 }, { value: "tier", count: 4 }], selected: ["tier"] },
+      { id: "annotations", label: "Annotations", options: [{ value: "deployment.kubernetes.io/revision", count: 5 }, { value: "owner", count: 2 }], selected: [] },
+    ],
+  },
+  render: function Render(args) {
+    const [add, setAdd] = useState(args.add ?? [])
+    return <ColumnPicker {...args} changed={add.some((a) => a.selected.length > 0)} add={add} onAdd={(id, selected) => setAdd((as) => as.map((a) => (a.id === id ? { ...a, selected } : a)))} onReset={() => setAdd((as) => as.map((a) => ({ ...a, selected: [] })))} />
+  },
+}
 /** The dot says the columns differ from their defaults; "Reset to default" puts them back. */
 export const Changed: Story = { args: { columns: DEFAULTS.map((c) => (c.id === "defaultBranch" ? { ...c, shown: true } : c)) } }

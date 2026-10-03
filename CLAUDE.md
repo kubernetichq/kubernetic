@@ -175,11 +175,16 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   first and resets to the defaults. What they changed is remembered per
   browser (`lib/columnPrefs.ts`), by type for tables that follow the view.
   Add a field few need as an optional column rather than leaving it out.
+  The menu's "Add a column" lists the keys of the rows' labels and
+  annotations: ticking one adds a column of its values (`kubectl get -L`),
+  before Age, remembered with the rest as `$labels/<key>`
+  (`useColumnPrefs`'s `setAdded`). So a view needs no column for a label.
 - Tables filter by column in the browser, not by a widget's own list of
   options: the filters menu (left of the columns menu) lists every shown
   column, opening its values to tick, any number
   (`lib/columnFilters.ts`, `ColumnFilters`); what is ticked shows beside the
-  search box, a chip per column with each value's × to take it off, scrolling
+  search box, a chip per column with each value's × to take it off (one cut
+  short says all of it on hover, `TruncatedText`), scrolling
   sideways rather than wrapping. Nothing declares a column filterable and
   it may have any number of values, one included: only ages, `$usage` and
   objects have nothing to tick. Labels and Annotations close the menu,

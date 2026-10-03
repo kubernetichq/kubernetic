@@ -120,6 +120,13 @@ export function metadataFilterOptions(maps: (Record<string, string> | undefined)
     ])
 }
 
+/** The keys the rows' labels (or annotations) hold, each to add as a column, with the rows that have it. Those `selected` are always offered. */
+export function metadataKeyOptions(maps: (Record<string, string> | undefined)[], selected: string[] = []): FilterOption[] {
+  const counts = new Map<string, number>(selected.map((k) => [k, 0]))
+  for (const map of maps) for (const key of Object.keys(map ?? {})) counts.set(key, (counts.get(key) ?? 0) + 1)
+  return [...counts].map(([value, count]) => ({ value, count })).sort((a, b) => byText(a.value, b.value))
+}
+
 /** The rows that have each key: what its "Exists" counts. */
 export function metadataKeyCounts(options: MetadataFilterOption[]): Record<string, number> {
   return Object.fromEntries(options.filter((o) => o.value === o.group).map((o) => [o.group, o.count]))

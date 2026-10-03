@@ -1,5 +1,6 @@
 import { ListFilter, RotateCcw, X } from "lucide-react"
 import { useState } from "react"
+import { TruncatedText } from "@/components/atoms/TruncatedText"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -94,12 +95,13 @@ export function ColumnFilterMenu({
         </TooltipTrigger>
         <TooltipContent>Filters</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className="min-w-48" onCloseAutoFocus={quiet.onCloseAutoFocus}>
+      <DropdownMenuContent align="end" className="max-w-64 min-w-48" onCloseAutoFocus={quiet.onCloseAutoFocus}>
         {filters.length > 0 && <DropdownMenuLabel>Filter by</DropdownMenuLabel>}
         {filters.map((f) => (
           <DropdownMenuSub key={f.id}>
             <DropdownMenuSubTrigger>
-              <span className="flex-1">{f.label}</span>
+              {/* A label added as a column is as long as its key. */}
+              <span title={f.label} className="min-w-0 flex-1 truncate">{f.label}</span>
               {f.selected.length > 0 && <DropdownMenuShortcut className="ml-0 tracking-normal tabular-nums">{f.selected.length}</DropdownMenuShortcut>}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className={SUB_CONTENT}>
@@ -132,7 +134,8 @@ export function ColumnFilterMenu({
   )
 }
 
-const SUB_CONTENT = "flex max-h-80 w-auto max-w-xs min-w-40 flex-col overflow-hidden p-0"
+/** The submenu `FilterValues` fills: its box stays put over the values, which scroll. */
+export const SUB_CONTENT = "flex max-h-80 w-auto max-w-xs min-w-40 flex-col overflow-hidden p-0"
 
 const optionText = (o: ColumnFilterOption) => o.label ?? text(o.value)
 
@@ -140,8 +143,9 @@ const optionText = (o: ColumnFilterOption) => o.label ?? text(o.value)
  * A column's values to tick, under a box to find one in. Only so many are
  * listed at once. Options in groups (a label's key) are listed by group
  * instead, each opening its own to tick, with how many of them are picked.
+ * The columns menu lists the labels and annotations to add with it too.
  */
-function FilterValues({ filter, onChange }: { filter: ColumnFilterSpec; onChange: (selected: string[]) => void }) {
+export function FilterValues({ filter, onChange }: { filter: ColumnFilterSpec; onChange: (selected: string[]) => void }) {
   const [find, setFind] = useState("")
   const q = find.trim().toLowerCase()
   const groups = new Map<string, ColumnFilterOption[]>()
@@ -221,7 +225,8 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
 /**
  * The values picked in a table's column filters, beside its search box: a
  * chip for each column that has any, naming it once and then its values,
- * each with an × that takes it off.
+ * each with an × that takes it off. A value cut short says all of it on
+ * hover.
  */
 export function ColumnFilterChips({ filters, onChange }: { filters: ColumnFilterSpec[]; onChange: (id: string, selected: string[]) => void }) {
   return (
@@ -235,7 +240,7 @@ export function ColumnFilterChips({ filters, onChange }: { filters: ColumnFilter
               const shown = f.format?.(v) ?? text(v)
               return (
                 <span key={v} className="flex h-5 items-center gap-0.5 rounded-full bg-primary/10 pr-0.5 pl-2">
-                  <span title={shown} className={cn("max-w-40 truncate font-medium", !v && "italic")}>{shown}</span>
+                  <TruncatedText text={shown} className={cn("max-w-40 font-medium", !v && "italic")} />
                   <RemoveButton label={`Remove filter ${f.label}: ${shown}`} onClick={() => onChange(f.id, f.selected.filter((s) => s !== v))} />
                 </span>
               )
@@ -253,7 +258,7 @@ export function PageFilterChips({ filters, onClear }: { filters: PageFilter[]; o
       {filters.map((f) => (
         <span key={f.id} className={cn(CHIP, "pl-1")}>
           <span className="flex h-5 items-center gap-0.5 rounded-full bg-primary/10 pr-0.5 pl-2">
-            <span className="max-w-48 truncate font-medium">{f.label}</span>
+            <TruncatedText text={f.label} className="max-w-48 font-medium" />
             <RemoveButton label={`Remove filter ${f.label}`} onClick={() => onClear(f.id)} />
           </span>
         </span>
