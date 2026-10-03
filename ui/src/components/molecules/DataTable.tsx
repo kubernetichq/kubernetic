@@ -319,7 +319,8 @@ export function DataTable<T>({
                 setQuery(v)
                 setPage(0)
               }}
-              className="max-w-xs shrink-0"
+              // Small until it is used: it widens while focused or holding text, leaving the row to the filters.
+              className={cn("max-w-full shrink-0 transition-[width] duration-150", query ? "w-80" : "w-44 focus-within:w-80")}
             />
           )}
           {/* More than fits scrolls sideways, so the toolbar keeps to one line. */}
