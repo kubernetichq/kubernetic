@@ -44,6 +44,7 @@ export function ResourceTable({
   pageSize = 10,
   search = true,
   toolbar,
+  filters,
   emptyText,
   objectHref,
 }: {
@@ -69,6 +70,8 @@ export function ResourceTable({
   pageSize?: number
   search?: boolean
   toolbar?: ReactNode
+  /** Controls that narrow the rows, beside the search box. */
+  filters?: ReactNode
   emptyText?: string
   /** Where a row's name links to, instead of the object's own page. */
   objectHref?: ObjectHref
@@ -229,6 +232,7 @@ export function ResourceTable({
         detailsOpen={details ? showPanel && !!opened : detailsOpen}
         onCloseDetails={details ? closePanel : onCloseDetails}
         toolbar={toolbar}
+        filters={filters}
         rowActions={
           withActions
             ? (o) => (

@@ -11,6 +11,7 @@ type GitHubRepository struct {
 	Description   string
 	URL           string
 	Visibility    string
+	Archived      bool
 	DefaultBranch string
 	Language      string
 	Topics        []string

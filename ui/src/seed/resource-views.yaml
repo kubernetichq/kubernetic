@@ -3433,6 +3433,7 @@ spec:
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Repository, description: "Opens it on GitHub.", path: spec.fullName, format: link, link: "{{spec.url}}" }
     - { header: Visibility, path: spec.visibility, format: status, intents: { public: info, private: neutral, internal: neutral } }
+    - { header: Archived, description: "Read-only on GitHub: no pushes, issues or pull requests.", path: spec.archived }
     - { header: Language, path: spec.language }
     - { header: Open PRs, description: "Its open pull requests.", path: spec.openPullRequests, align: right }
     - { header: Pushed, description: "When it was last pushed to.", path: spec.pushedAt, format: age }
@@ -3441,6 +3442,7 @@ spec:
     - { header: Repository, path: spec.fullName, format: link, link: "{{spec.url}}" }
     - { header: Description, path: spec.description }
     - { header: Visibility, path: spec.visibility }
+    - { header: Archived, path: spec.archived }
     - { header: Language, path: spec.language }
     - { header: Default branch, path: spec.defaultBranch, format: mono }
     - { header: Topics, path: spec.topics }

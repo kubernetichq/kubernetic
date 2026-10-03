@@ -36,6 +36,7 @@ type repositorySpec struct {
 	Description      string   `json:"description,omitempty"`
 	URL              string   `json:"url"`
 	Visibility       string   `json:"visibility"`
+	Archived         bool     `json:"archived"`
 	DefaultBranch    string   `json:"defaultBranch,omitempty"`
 	Language         string   `json:"language,omitempty"`
 	Topics           []string `json:"topics,omitempty"`
@@ -87,7 +88,7 @@ const RepositoryLabel = Group + "/repository"
 var kinds = []kind{
 	{
 		kind: "Repository", resource: "repositories", singular: "repository", shortNames: []string{"repo", "repos"},
-		columns: []column{{Name: "Name", Type: "string"}, {Name: "Visibility", Type: "string"}, {Name: "Language", Type: "string"}, {Name: "Open PRs", Type: "integer"}, {Name: "Pushed", Type: "date"}, {Name: "URL", Type: "string", Priority: 1}},
+		columns: []column{{Name: "Name", Type: "string"}, {Name: "Visibility", Type: "string"}, {Name: "Archived", Type: "boolean"}, {Name: "Language", Type: "string"}, {Name: "Open PRs", Type: "integer"}, {Name: "Pushed", Type: "date"}, {Name: "URL", Type: "string", Priority: 1}},
 		objects: func(namespace string, s domain.GitHubSnapshot) []object {
 			out := make([]object, 0, len(s.Repositories))
 			for _, r := range s.Repositories {
@@ -97,10 +98,10 @@ var kinds = []kind{
 					APIVersion: GroupVersion, Kind: "Repository",
 					Metadata: metadata{Name: name, Namespace: namespace, UID: r.ID, CreationTimestamp: timestamp(r.CreatedAt)},
 					Spec: repositorySpec{
-						Owner: r.Owner, Name: r.Name, FullName: r.Owner + "/" + r.Name, Description: r.Description, URL: r.URL, Visibility: visibility,
+						Owner: r.Owner, Name: r.Name, FullName: r.Owner + "/" + r.Name, Description: r.Description, URL: r.URL, Visibility: visibility, Archived: r.Archived,
 						DefaultBranch: r.DefaultBranch, Language: r.Language, Topics: r.Topics, PushedAt: timestamp(r.PushedAt), OpenPullRequests: r.OpenPullRequests,
 					},
-					cells: []any{name, visibility, r.Language, r.OpenPullRequests, timestamp(r.PushedAt), r.URL},
+					cells: []any{name, visibility, r.Archived, r.Language, r.OpenPullRequests, timestamp(r.PushedAt), r.URL},
 				})
 			}
 			return out

@@ -12,8 +12,8 @@ import (
 // GitHub reads an organization from GitHub, with the one read-only token the
 // GitHub API server holds.
 type GitHub interface {
-	// Organization is owner's repositories that aren't archived, and their
-	// open pull requests.
+	// Organization is owner's repositories, archived ones too, and the open
+	// pull requests of those that aren't.
 	Organization(ctx context.Context, owner string) (domain.GitHubSnapshot, error)
 }
 

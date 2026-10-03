@@ -47,6 +47,8 @@ export interface DataTableProps<T> {
   /** Walks its rows with the keyboard. Defaults to tables whose rows do something. */
   keyboardNav?: boolean
   toolbar?: ReactNode
+  /** Controls that narrow the rows, beside the search box. */
+  filters?: ReactNode
   className?: string
 }
 
@@ -68,6 +70,7 @@ export function DataTable<T>({
   onCloseDetails,
   keyboardNav,
   toolbar,
+  filters,
   className,
 }: DataTableProps<T>) {
   const [query, setQuery] = useState("")
@@ -307,7 +310,7 @@ export function DataTable<T>({
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setShowHints(false)
       }}
     >
-      {(searchText || toolbar) && (
+      {(searchText || toolbar || filters) && (
         <div className="flex items-center gap-2">
           {searchText && (
             <SearchInput
@@ -319,6 +322,7 @@ export function DataTable<T>({
               className="max-w-xs"
             />
           )}
+          {filters}
           <div className="ml-auto flex items-center gap-2">{toolbar}</div>
         </div>
       )}
