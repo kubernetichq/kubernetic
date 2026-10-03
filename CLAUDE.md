@@ -169,7 +169,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   sideways rather than wrapping. Nothing declares a column filterable and
   it may have any number of values, one included: only ages, `$usage` and
   objects (labels) have nothing to tick. A stat or chart the table lists in `filterBy` shows there too, in
-  the same chips and in the menu's "From this page", not in the card's header.
+  the same chips and in the menu's "From this page", not in the card's header; "Reset to default"
+  takes it off too.
   A column's `filterDefault` is what
   starts ticked (repositories: Archived `false`); set it in the view rather
   than adding filter options to a Page.

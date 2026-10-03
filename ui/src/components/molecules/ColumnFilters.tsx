@@ -51,7 +51,7 @@ const text = (value: string) => value || "None"
  * any one of them. Filters set elsewhere on the page (`page`) are listed
  * under them, to untick. The button carries a dot while a filter is on; the
  * menus stay open between picks. "Reset to default" undoes every change to
- * the columns'.
+ * the columns' and takes the page's off.
  */
 export function ColumnFilterMenu({
   filters,
@@ -109,9 +109,11 @@ export function ColumnFilterMenu({
           </>
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled={!changed} onSelect={(e) => {
+        <DropdownMenuItem disabled={!changed && !page.length} onSelect={(e) => {
           e.preventDefault()
           onReset()
+          // The page's filters are none of the table's defaults.
+          page.forEach((f) => onClearPage?.(f.id))
         }}>
           <RotateCcw />
           Reset to default
