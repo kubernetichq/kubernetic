@@ -79,7 +79,7 @@ func github(ctx context.Context, args []string) error {
 		orgs[i] = app.GitHubOrganization{Owner: o.Owner, Namespace: o.Namespace}
 		logged[i] = o.Owner + " in " + o.Namespace
 	}
-	catalog := app.NewGitHubCatalog(githubadapter.New(githubadapter.DefaultURL, cfg.Token), orgs, cfg.Cache.TTL)
+	catalog := app.NewGitHubCatalog(githubadapter.New(githubadapter.DefaultURL, cfg.Token), orgs, app.GitHubCache{TTL: cfg.Cache.TTL, IdleAfter: cfg.Cache.IdleAfter, MaxAge: cfg.Cache.MaxAge})
 	go catalog.Run(ctx)
 	api := aggregated.New(catalog, aggregated.FrontProxyCaller{Current: func() aggregated.FrontProxy { return *current.Load() }}, delegated)
 
@@ -94,7 +94,7 @@ func github(ctx context.Context, args []string) error {
 		// The certificate is asked for, and verified per request: the kubelet's probes carry none.
 		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, ClientAuth: tls.RequestClientCert, GetCertificate: cert.get},
 	}
-	slog.Info("serving GitHub", "address", cfg.Server.Address, "api", aggregated.GroupVersion, "organizations", logged, "cache", cfg.Cache.TTL.String(), "version", version)
+	slog.Info("serving GitHub", "address", cfg.Server.Address, "api", aggregated.GroupVersion, "organizations", logged, "ttl", cfg.Cache.TTL.String(), "idleAfter", cfg.Cache.IdleAfter.String(), "maxAge", cfg.Cache.MaxAge.String(), "version", version)
 
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServeTLS("", "") }()

@@ -17,7 +17,13 @@ server:
 organizations:
   - owner: acme
     namespace: github
+# GitHub is read in the background, so a request doesn't wait for it, and
+# only while someone is asking.
 cache:
-  # How old GitHub's answer may get: each organization is read again this
-  # often, in the background, so no request waits on GitHub.
+  # How old GitHub's answer may get while requests keep coming.
   ttl: 1m
+  # With no request for this long, GitHub stops being read. The next request
+  # is answered at once with what was left, and has it read again behind it.
+  idleAfter: 5m
+  # Unless what was left is older than this: then the request waits for GitHub.
+  maxAge: 24h

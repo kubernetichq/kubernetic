@@ -3,8 +3,8 @@
 // cluster's API server (an APIService): an aggregated API server.
 //
 // Nothing is stored. A list or get answers with what GitHub last held (the
-// catalog reads it again every cache.ttl), so there is nothing to create,
-// change, delete or watch.
+// catalog reads it again every cache.ttl, while someone is asking), so there
+// is nothing to create, change, delete or watch.
 //
 // Requests come from the Kubernetes API server only, which proves itself with
 // its front-proxy client certificate and names the user in headers. That
@@ -13,6 +13,7 @@
 package aggregated
 
 import (
+	"context"
 	"crypto/x509"
 	"encoding/json"
 	"log/slog"
@@ -153,7 +154,7 @@ func (s *Server) objects(w http.ResponseWriter, r *http.Request, user domain.Use
 		return
 	}
 
-	items, version, err := s.list(k, namespace)
+	items, version, err := s.list(r.Context(), k, namespace)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -196,8 +197,8 @@ func (s *Server) objects(w http.ResponseWriter, r *http.Request, user domain.Use
 
 // list is every object of k in namespace (all served ones when empty), by
 // namespace and name, and a resourceVersion: when GitHub was last read.
-func (s *Server) list(k kind, namespace string) ([]object, string, error) {
-	snapshots, err := s.catalog.Snapshots(namespace)
+func (s *Server) list(ctx context.Context, k kind, namespace string) ([]object, string, error) {
+	snapshots, err := s.catalog.Snapshots(ctx, namespace)
 	if err != nil {
 		return nil, "", err
 	}

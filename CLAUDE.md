@@ -73,8 +73,10 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `github.portal.kubernetic.io`, each organization in a namespace. Nothing is
   stored, written or watched (the `github` Page's lists poll). It is apart
   from `serve` because it holds a GitHub token, which `serve` must not. The
-  one answer it keeps (`app.GitHubCatalog`, read in the background every
-  `cache.ttl`) is the same for every caller, so it is shared; RBAC on the
+  one answer it keeps (`app.GitHubCatalog`) is read in the background every
+  `cache.ttl`, only while requests keep coming (`cache.idleAfter`); a
+  request never waits on GitHub unless what is left is older than
+  `cache.maxAge`. It is the same for every caller, so it is shared; RBAC on the
   namespace decides who gets it, by a SubjectAccessReview on every request.
   Never narrow it per caller in the server: split organizations or teams
   into namespaces instead. Requests come only from the API server (its

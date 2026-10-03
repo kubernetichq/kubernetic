@@ -55,7 +55,7 @@ func (a *namespaceAccess) Allowed(_ context.Context, user domain.User, verb stri
 
 func newTestServer() (http.Handler, *namespaceAccess) {
 	access := &namespaceAccess{}
-	catalog := app.NewGitHubCatalog(fakeGitHub{}, []app.GitHubOrganization{{Owner: "acme", Namespace: "github"}}, time.Minute)
+	catalog := app.NewGitHubCatalog(fakeGitHub{}, []app.GitHubOrganization{{Owner: "acme", Namespace: "github"}}, app.GitHubCache{TTL: time.Minute, IdleAfter: 5 * time.Minute, MaxAge: 24 * time.Hour})
 	catalog.Refresh(context.Background())
 	return New(catalog, headerCaller{}, access).Handler(), access
 }

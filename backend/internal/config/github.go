@@ -51,10 +51,18 @@ type GitHubOrganization struct {
 }
 
 type GitHubCache struct {
-	// TTL is how old GitHub's answer for an organization may get: it is read
-	// again this often, in the background. Each read costs a request per
-	// hundred repositories and per hundred open pull requests.
+	// TTL is how old GitHub's answer for an organization may get while
+	// someone is asking: it is read again this often, in the background.
+	// Each read costs a request per hundred repositories and per hundred
+	// open pull requests.
 	TTL time.Duration `yaml:"ttl"`
+	// IdleAfter is how long after the last request those reads stop: with
+	// nobody asking, GitHub isn't read at all. The next request is answered
+	// with what was left and starts them again.
+	IdleAfter time.Duration `yaml:"idleAfter"`
+	// MaxAge is how old an answer may be served: past it, a request waits
+	// for GitHub to be read instead.
+	MaxAge time.Duration `yaml:"maxAge"`
 }
 
 // LoadGitHubAPI reads the file named by $CONFIG_FILE, or application.yaml, and validates it.
@@ -128,6 +136,12 @@ func (c GitHubAPI) Validate() error {
 	}
 	if c.Cache.TTL < 10*time.Second {
 		errs = append(errs, fmt.Errorf("cache.ttl: must be at least 10s, such as 1m, got %q: GitHub allows a token 5000 requests an hour", c.Cache.TTL))
+	}
+	if c.Cache.IdleAfter < c.Cache.TTL {
+		errs = append(errs, fmt.Errorf("cache.idleAfter: must be at least cache.ttl, such as 5m, got %q: it is how long after the last request GitHub stops being read", c.Cache.IdleAfter))
+	}
+	if c.Cache.MaxAge < c.Cache.IdleAfter {
+		errs = append(errs, fmt.Errorf("cache.maxAge: must be at least cache.idleAfter, such as 24h, got %q: an answer older than it makes a request wait for GitHub", c.Cache.MaxAge))
 	}
 	if c.Token != nil {
 		token, err := c.Token()

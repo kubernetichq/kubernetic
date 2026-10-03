@@ -16,6 +16,8 @@ organizations:
     namespace: github
 cache:
   ttl: 1m
+  idleAfter: 5m
+  maxAge: 24h
 `
 
 func TestParseGitHubAPI(t *testing.T) {
@@ -49,6 +51,8 @@ func TestParseGitHubAPIRejects(t *testing.T) {
 		{"an owner that isn't a login", "owner: acme", "owner: acme/web", "t", "organizations[0].owner"},
 		{"no organization", "  - owner: acme\n    namespace: github\n", "  []\n", "t", "organizations: at least one"},
 		{"a TTL that would exhaust the rate limit", "ttl: 1m", "ttl: 1s", "t", "cache.ttl"},
+		{"reads that would never pause", "idleAfter: 5m", "idleAfter: 30s", "t", "cache.idleAfter"},
+		{"an answer too old before the reads pause", "maxAge: 24h", "maxAge: 2m", "t", "cache.maxAge"},
 		{"no serving certificate", "  certFile: /tls/tls.crt\n", "", "t", "server.certFile"},
 		{"an unknown field", "cache:", "token: abc\ncache:", "t", "field token not found"},
 	} {
