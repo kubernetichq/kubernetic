@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/harbur/kubernetic-portal/backend/internal/domain"
@@ -18,17 +19,25 @@ import (
 const DefaultURL = "https://api.github.com/graphql"
 
 // Client reads with one token. It needs read access to the organization's
-// repositories' metadata and pull requests, nothing else.
+// repositories' metadata, pull requests and contents: a fine-grained token's
+// "Metadata", "Pull requests" and "Contents". Contents is for one field, a
+// repository's default branch, which is a git ref; without it that field
+// comes back empty on private repositories and the rest is served.
 type Client struct {
 	url   string
 	token func() (string, error)
 	http  *http.Client
+
+	// warned are the refusals already logged: the same ones come back with
+	// every read, once a minute.
+	mu     sync.Mutex
+	warned map[string]bool
 }
 
 // New reads with the token that token returns, asked for on every request so
 // a rotated one is picked up.
 func New(url string, token func() (string, error)) *Client {
-	return &Client{url: url, token: token, http: &http.Client{Timeout: 30 * time.Second}}
+	return &Client{url: url, token: token, http: &http.Client{Timeout: 30 * time.Second}, warned: map[string]bool{}}
 }
 
 const repositoriesQuery = `
@@ -332,10 +341,26 @@ func (c *Client) query(ctx context.Context, query string, variables map[string]a
 		return nil, domain.Unavailable("GitHub answered nothing")
 	}
 	if first != nil {
-		slog.Warn("GitHub left part of its answer out", "refusals", len(envelope.Errors), "first", first.String())
+		c.warn(len(envelope.Errors), first)
 	}
 	if err := json.Unmarshal(envelope.Data, into); err != nil {
 		return nil, domain.Unavailable("GitHub: %s", err)
 	}
 	return first, nil
+}
+
+// warn logs what GitHub left out, once: the same refusals come back with
+// every read, and saying so each minute buries the rest of the log.
+func (c *Client) warn(refusals int, first *refusal) {
+	key := fmt.Sprintf("%d %s", refusals, first)
+	c.mu.Lock()
+	seen := c.warned[key]
+	// Bounded, should what GitHub refuses keep changing.
+	if !seen && len(c.warned) < 100 {
+		c.warned[key] = true
+	}
+	c.mu.Unlock()
+	if !seen {
+		slog.Warn("GitHub left part of its answer out (said once)", "refusals", refusals, "first", first.String())
+	}
 }
