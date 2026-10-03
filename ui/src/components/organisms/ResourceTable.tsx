@@ -12,7 +12,7 @@ import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorStat
 import { UsageCell } from "@/components/molecules/UsageCell"
 import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
-import { columnFilterOptions, matchesColumnFilter, matchesMetadataFilter, metadataFilterOptions, metadataFilterText } from "@/lib/columnFilters"
+import { columnFilterOptions, matchesColumnFilter, matchesMetadataFilter, metadataFilterOptions, metadataFilterText, metadataKeyCounts } from "@/lib/columnFilters"
 import { columnsKey, useColumnPrefs } from "@/lib/columnPrefs"
 import { typeColumns } from "@/lib/columns"
 import { getPath } from "@/lib/path"
@@ -135,7 +135,7 @@ export function ResourceTable({
       const selected = picked[id] ?? []
       const options = metadataFilterOptions(matched.map((o) => o.metadata[field]), { selected })
       const label = field === "labels" ? "Labels" : "Annotations"
-      return options ? [{ id, label, options, selected, format: metadataFilterText, changed: selected.length > 0, matches: (o: ClusterObject) => matchesMetadataFilter(o.metadata[field], selected) }] : []
+      return options ? [{ id, label, options, groupCounts: metadataKeyCounts(options), selected, format: metadataFilterText, changed: selected.length > 0, matches: (o: ClusterObject) => matchesMetadataFilter(o.metadata[field], selected) }] : []
     })
     return [...ofColumns, ...ofMetadata]
   }, [search, cols, matched, picked])

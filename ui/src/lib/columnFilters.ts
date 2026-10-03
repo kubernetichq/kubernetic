@@ -120,6 +120,11 @@ export function metadataFilterOptions(maps: (Record<string, string> | undefined)
     ])
 }
 
+/** The rows that have each key: what its "Exists" counts. */
+export function metadataKeyCounts(options: MetadataFilterOption[]): Record<string, number> {
+  return Object.fromEntries(options.filter((o) => o.value === o.group).map((o) => [o.group, o.count]))
+}
+
 /**
  * Whether labels (or annotations) pass the terms selected, as a label
  * selector reads: any of those picked for a key (`app in (a, b)`), and every

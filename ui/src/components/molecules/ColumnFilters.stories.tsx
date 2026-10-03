@@ -63,7 +63,7 @@ const key = (name: string, rows: number, values: Record<string, number>) => [
 ]
 const term = (v: string) => (v.startsWith("!") ? `${v.slice(1)} does not exist` : v.includes("=") ? v : `${v} exists`)
 
-/** Labels and annotations are filtered with no column to show, by key: each opens "Exists", "Does not exist" and the values the rows hold for it (none where they are too long to tick, as a manifest is). The picks of one key widen, another key narrows. */
+/** Labels and annotations are filtered with no column to show, by key, with the rows that have it beside it: each opens "Exists", "Does not exist" and the values the rows hold for it (none where they are too long to tick, as a manifest is). The picks of one key widen, another key narrows. */
 export const LabelsAndAnnotations: Story = {
   args: {
     filters: [
@@ -72,10 +72,18 @@ export const LabelsAndAnnotations: Story = {
         id: "$labels",
         label: "Labels",
         options: [...key("app.kubernetes.io/name", 5, { checkout: 3, payments: 2 }), ...key("tier", 4, { backend: 3, frontend: 1 })],
+        groupCounts: { "app.kubernetes.io/name": 5, tier: 4 },
         selected: ["tier=backend", "!app.kubernetes.io/name"],
         format: term,
       },
-      { id: "$annotations", label: "Annotations", options: [...key("kubectl.kubernetes.io/last-applied-configuration", 5, {}), ...key("owner", 2, { "team-payments": 2 })], selected: [], format: term },
+      {
+        id: "$annotations",
+        label: "Annotations",
+        options: [...key("kubectl.kubernetes.io/last-applied-configuration", 5, {}), ...key("owner", 2, { "team-payments": 2 })],
+        groupCounts: { "kubectl.kubernetes.io/last-applied-configuration": 5, owner: 2 },
+        selected: [],
+        format: term,
+      },
     ],
   },
 }

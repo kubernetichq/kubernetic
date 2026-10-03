@@ -36,6 +36,8 @@ export interface ColumnFilterSpec {
   label: string
   options: ColumnFilterOption[]
   selected: string[]
+  /** Rows that have each group (a label's key), shown beside it. */
+  groupCounts?: Record<string, number>
   /** What a picked value reads as in its chip, when not the value. */
   format?: (value: string) => string
 }
@@ -178,7 +180,9 @@ function FilterValues({ filter, onChange }: { filter: ColumnFilterSpec; onChange
           <DropdownMenuSub key={g}>
             <DropdownMenuSubTrigger>
               <span title={g} className="min-w-0 flex-1 truncate">{g}</span>
-              {picked > 0 && <DropdownMenuShortcut className="ml-0 tracking-normal tabular-nums">{picked}</DropdownMenuShortcut>}
+              {/* Beside the name, apart from the rows that have it. */}
+              {picked > 0 && <span aria-label={`${picked} picked`} className="rounded-full bg-primary/10 px-1.5 text-xs font-medium text-primary tabular-nums">{picked}</span>}
+              {filter.groupCounts?.[g] !== undefined && <span className="pl-1 text-xs text-muted-foreground tabular-nums">{filter.groupCounts[g]}</span>}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className={SUB_CONTENT}>
               <FilterValues filter={{ ...filter, label: g, options }} onChange={onChange} />
