@@ -5,8 +5,8 @@
 #
 # The GitHub token is never in this file: it is in $GITHUB_TOKEN, or in the
 # file $GITHUB_TOKEN_FILE names (a mounted Secret). Read-only access to the
-# organizations' repository metadata and pull requests is all it needs (a
-# fine-grained token's "Metadata" and "Pull requests"): never to their contents.
+# organizations' repositories is all it needs: a fine-grained token's
+# "Metadata", "Pull requests" and "Contents" (for each one's default branch).
 server:
   address: 0.0.0.0:8443
   # The serving certificate, which the APIService's caBundle must verify

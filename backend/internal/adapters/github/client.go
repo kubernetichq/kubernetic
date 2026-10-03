@@ -19,9 +19,10 @@ import (
 const DefaultURL = "https://api.github.com/graphql"
 
 // Client reads with one token. It needs read access to the organization's
-// repositories' metadata and pull requests, nothing else: the queries ask for
-// no field that takes more. A repository's default branch is a git ref, which
-// takes read access to its contents (its code), so it isn't asked for.
+// repositories' metadata, pull requests and contents: a fine-grained token's
+// "Metadata", "Pull requests" and "Contents". Contents is for one field, a
+// repository's default branch, which is a git ref; without it that field
+// comes back empty on private repositories and the rest is served.
 type Client struct {
 	url   string
 	token func() (string, error)
@@ -46,6 +47,7 @@ query($owner: String!, $after: String) {
       pageInfo { hasNextPage endCursor }
       nodes {
         id name description url visibility isArchived createdAt pushedAt
+        defaultBranchRef { name }
         primaryLanguage { name }
         repositoryTopics(first: 20) { nodes { topic { name } } }
       }
@@ -92,6 +94,7 @@ type repositoryNode struct {
 	IsArchived       bool      `json:"isArchived"`
 	CreatedAt        time.Time `json:"createdAt"`
 	PushedAt         time.Time `json:"pushedAt"`
+	DefaultBranchRef *named    `json:"defaultBranchRef"`
 	PrimaryLanguage  *named    `json:"primaryLanguage"`
 	RepositoryTopics struct {
 		Nodes []struct {
@@ -157,6 +160,9 @@ func (c *Client) Organization(ctx context.Context, owner string) (domain.GitHubS
 			r := domain.GitHubRepository{
 				ID: n.ID, Owner: owner, Name: n.Name, Description: n.Description, URL: n.URL, Visibility: n.Visibility, Archived: n.IsArchived,
 				CreatedAt: n.CreatedAt, PushedAt: n.PushedAt,
+			}
+			if n.DefaultBranchRef != nil {
+				r.DefaultBranch = n.DefaultBranchRef.Name
 			}
 			if n.PrimaryLanguage != nil {
 				r.Language = n.PrimaryLanguage.Name

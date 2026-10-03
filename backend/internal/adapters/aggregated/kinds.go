@@ -37,6 +37,7 @@ type repositorySpec struct {
 	URL              string   `json:"url"`
 	Visibility       string   `json:"visibility"`
 	Archived         bool     `json:"archived"`
+	DefaultBranch    string   `json:"defaultBranch,omitempty"`
 	Language         string   `json:"language,omitempty"`
 	Topics           []string `json:"topics,omitempty"`
 	PushedAt         string   `json:"pushedAt,omitempty"`
@@ -98,7 +99,7 @@ var kinds = []kind{
 					Metadata: metadata{Name: name, Namespace: namespace, UID: r.ID, CreationTimestamp: timestamp(r.CreatedAt)},
 					Spec: repositorySpec{
 						Owner: r.Owner, Name: r.Name, FullName: r.Owner + "/" + r.Name, Description: r.Description, URL: r.URL, Visibility: visibility, Archived: r.Archived,
-						Language: r.Language, Topics: r.Topics, PushedAt: timestamp(r.PushedAt), OpenPullRequests: r.OpenPullRequests,
+						DefaultBranch: r.DefaultBranch, Language: r.Language, Topics: r.Topics, PushedAt: timestamp(r.PushedAt), OpenPullRequests: r.OpenPullRequests,
 					},
 					cells: []any{name, visibility, r.Archived, r.Language, r.OpenPullRequests, timestamp(r.PushedAt), r.URL},
 				})

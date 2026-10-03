@@ -113,6 +113,7 @@ export function githubObjects(c: ClusterSeed, ctx: BuildCtx): K8sObject[] {
         url: `https://github.com/${OWNER}/${repo.name}`,
         visibility: repo.visibility ?? "private",
         archived: !!repo.archived,
+        defaultBranch: "main",
         language: repo.language,
         topics: repo.topics,
         pushedAt: ago(repo.pushedMs),
