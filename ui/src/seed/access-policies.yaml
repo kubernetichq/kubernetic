@@ -61,8 +61,14 @@ spec:
       apiGroups: [apiextensions.crossplane.io, pkg.crossplane.io]
       resources: [compositeresourcedefinitions, compositions, providers, functions]
       verbs: [get, list]
+    # GitHub, as Crossplane observes it: the repositories and their pull requests.
+    - clusters: [mgmt-eu-west]
+      namespaces: [github]
+      apiGroups: [repo.github.m.upbound.io]
+      resources: [repositories, pullrequests]
+      verbs: [get, list]
   ui:
-    pages: [home, self-service, argocd, flux]
+    pages: [home, self-service, argocd, flux, github]
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: AccessPolicy

@@ -341,6 +341,12 @@ export interface FilterWidget extends WidgetBase {
   default?: string
   /** Adds an "All" option whose value is empty. */
   allowAll?: boolean
+  /**
+   * Keeps the value in this browser, under the widget's id, so every Page
+   * with a remembered filter of that id shares it: for something about the
+   * person the portal can't know, like their GitHub login.
+   */
+  remember?: boolean
 }
 
 export interface MarkdownWidget extends WidgetBase {

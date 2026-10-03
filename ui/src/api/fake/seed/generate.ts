@@ -25,6 +25,7 @@ import { crossplaneObjects, isManaged } from "./crossplane"
 import { ARGO_CRDS, CERT_MANAGER_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEWAY_CRDS, IDP_CRDS, KYVERNO_CRDS, MONITORING_CRDS } from "./crds"
 import { esoObjects } from "./eso"
 import { appliedIn, fluxObjects } from "./flux"
+import { githubObjects } from "./github"
 import { GATEWAY_NS, gatewayObjects } from "./gateway"
 import { FLEET, shortName, type ClusterSeed } from "./fleet"
 import { kyvernoObjects } from "./kyverno"
@@ -287,6 +288,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   out.push(...gatewayObjects(c, ctx, out))
   out.push(...esoObjects(c, ctx, out))
   out.push(...crossplaneObjects(c, ctx, FLEET))
+  out.push(...githubObjects(c, ctx))
   // After ESO and CloudNativePG: it resolves their Secrets and monitors their clusters.
   out.push(...monitoringObjects(c, ctx, out))
   // After everything that makes workloads, so each one is evaluated and reported.

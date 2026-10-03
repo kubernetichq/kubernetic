@@ -48,6 +48,7 @@ export const PACKAGES: PackageSeed[] = [
   { kind: "Provider", name: "upbound-provider-aws-eks", pkg: "xpkg.upbound.io/upbound/provider-aws-eks:v2.2.0" },
   { kind: "Provider", name: "upbound-provider-aws-iam", pkg: "xpkg.upbound.io/upbound/provider-aws-iam:v2.2.0" },
   { kind: "Provider", name: "upbound-provider-aws-s3", pkg: "xpkg.upbound.io/upbound/provider-aws-s3:v2.2.0" },
+  { kind: "Provider", name: "crossplane-contrib-provider-upjet-github", pkg: "xpkg.upbound.io/crossplane-contrib/provider-upjet-github:v0.20.0" },
   { kind: "Function", name: "crossplane-contrib-function-patch-and-transform", pkg: "xpkg.crossplane.io/crossplane-contrib/function-patch-and-transform:v0.9.0" },
   { kind: "Function", name: "crossplane-contrib-function-auto-ready", pkg: "xpkg.crossplane.io/crossplane-contrib/function-auto-ready:v0.6.0" },
   { kind: "Function", name: "crossplane-contrib-function-status-transformer", pkg: "xpkg.crossplane.io/crossplane-contrib/function-status-transformer:v0.4.0" },

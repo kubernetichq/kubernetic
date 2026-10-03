@@ -3418,3 +3418,86 @@ spec:
             - { header: Name, path: metadata.name, format: link, link: $detail }
             - { header: Status, path: $status, format: status }
             - { header: Latest tag, path: status.latestRef.tag, format: mono }
+---
+# GitHub, through provider-upjet-github's managed resources. What the
+# provider observes is under `status.atProvider`; the labels and the
+# annotations come from whatever creates them (see the `github` Page).
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: github-repositories
+spec:
+  target: { group: repo.github.m.upbound.io, resource: repositories }
+  icon: git-branch
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Repository, description: "Opens it on GitHub.", path: status.atProvider.fullName, format: link, link: "{{status.atProvider.htmlUrl}}" }
+    - { header: Visibility, path: status.atProvider.visibility, format: status, intents: { public: info, private: neutral, internal: neutral } }
+    - { header: Language, path: status.atProvider.primaryLanguage }
+    - { header: Default branch, path: status.atProvider.defaultBranch, format: mono }
+    - { header: Description, path: status.atProvider.description }
+    - { header: Status, description: "Whether the provider reads it from GitHub.", path: $status, format: status }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Synced, path: "status.conditions[type=Synced].message" }
+    - { header: Repository, path: status.atProvider.fullName, format: link, link: "{{status.atProvider.htmlUrl}}" }
+    - { header: Description, path: status.atProvider.description }
+    - { header: Visibility, path: status.atProvider.visibility }
+    - { header: Archived, path: status.atProvider.archived }
+    - { header: Language, path: status.atProvider.primaryLanguage }
+    - { header: Default branch, path: status.atProvider.defaultBranch, format: mono }
+    - { header: Topics, path: status.atProvider.topics }
+    - { header: Clone, path: status.atProvider.sshCloneUrl, format: mono }
+    - { header: Managed, description: "What Crossplane may do to it. Observe: read only.", path: spec.managementPolicies }
+  tabs:
+    - id: pull-requests
+      label: Pull requests
+      placement: afterOverview
+      widgets:
+        - id: pull-requests
+          type: table
+          colSpan: 12
+          description: Its open pull requests.
+          rowClick: details
+          search: true
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: repo.github.m.upbound.io
+            version: v1alpha1
+            resource: pullrequests
+            where:
+              - { path: status.atProvider.baseRepository, op: eq, value: "{{object.status.atProvider.name}}" }
+              - { path: status.atProvider.state, op: eq, value: open }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
+  name: github-pullrequests
+spec:
+  target: { group: repo.github.m.upbound.io, resource: pullrequests }
+  icon: git-pull-request
+  columns:
+    - { header: Title, path: status.atProvider.title, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Pull request, description: "Opens it on GitHub.", template: "{{status.atProvider.baseRepository}}#{{status.atProvider.number}}", format: link, link: "https://github.com/{{status.atProvider.owner}}/{{status.atProvider.baseRepository}}/pull/{{status.atProvider.number}}" }
+    - { header: Author, path: status.atProvider.openedBy }
+    - { header: State, description: "Closed covers merged: the provider doesn't tell them apart.", path: status.atProvider.state, format: status, intents: { open: good, closed: neutral } }
+    - { header: Draft, path: status.atProvider.draft }
+    - { header: Into, description: "The branch it merges into.", path: status.atProvider.baseRef, format: mono }
+    - { header: Opened, path: 'metadata.annotations["github.portal.kubernetic.io/opened-at"]', format: age }
+  summary:
+    - { header: Title, path: status.atProvider.title }
+    - { header: Pull request, template: "{{status.atProvider.baseRepository}}#{{status.atProvider.number}}", format: link, link: "https://github.com/{{status.atProvider.owner}}/{{status.atProvider.baseRepository}}/pull/{{status.atProvider.number}}" }
+    - { header: State, path: status.atProvider.state, format: status, intents: { open: good, closed: neutral } }
+    - { header: Draft, path: status.atProvider.draft }
+    - { header: Author, path: status.atProvider.openedBy }
+    - { header: From, path: status.atProvider.headRef, format: mono }
+    - { header: Into, path: status.atProvider.baseRef, format: mono }
+    - { header: Labels, path: status.atProvider.labels }
+    - { header: Opened, path: 'metadata.annotations["github.portal.kubernetic.io/opened-at"]', format: age }
+    - { header: Assignees, path: 'metadata.annotations["github.portal.kubernetic.io/assignees"]' }
+    - { header: Reviewers, description: "Whose review it requests.", path: 'metadata.annotations["github.portal.kubernetic.io/reviewers"]' }
+    - { header: Status, description: "Whether the provider reads it from GitHub.", path: $status, format: status }
+    - { header: Synced, path: "status.conditions[type=Synced].message" }

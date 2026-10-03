@@ -2638,3 +2638,120 @@ spec:
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Target, template: "{{spec.targetRefs[0].kind ?? ''}}/{{spec.targetRefs[0].name ?? ''}}", format: mono }
         - { header: Accepted, path: "status.ancestors[0].conditions[type=Accepted].status", format: status }
+---
+# GitHub as Crossplane sees it: the Repository and PullRequest managed
+# resources of provider-upjet-github, observed, never changed. Who a pull
+# request waits on isn't in what the provider observes, so whatever creates
+# them labels each with `github.portal.kubernetic.io/assignee.<login>` and
+# `/reviewer.<login>`, and stamps `/opened-at`. "You" is the login typed in
+# the filter, which the browser remembers: the portal knows an email, not a
+# GitHub account.
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: github
+spec:
+  title: GitHub
+  description: The repositories Crossplane observes on GitHub and their open pull requests, with the ones waiting on you first.
+  icon: git-pull-request
+  requires:
+    - { group: repo.github.m.upbound.io, resource: pullrequests }
+  widgets:
+    - { id: login, type: filter, control: text, label: Your GitHub login, remember: true, colSpan: 3 }
+    - id: repositories-count
+      type: stat
+      title: Repositories
+      description: Repositories that aren't archived.
+      colSpan: 3
+      icon: git-branch
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: repo.github.m.upbound.io, version: v1alpha1, resource: repositories }
+      where: [{ path: status.atProvider.archived, op: neq, value: "true" }]
+    - id: open-count
+      type: stat
+      title: Open pull requests
+      colSpan: 3
+      icon: git-pull-request
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: repo.github.m.upbound.io, version: v1alpha1, resource: pullrequests }
+      where: [{ path: status.atProvider.state, op: eq, value: open }]
+    - id: review-count
+      type: stat
+      title: Waiting for your review
+      description: Open pull requests that request a review from you.
+      colSpan: 3
+      icon: user
+      intentWhenNonZero: warning
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: repo.github.m.upbound.io
+        version: v1alpha1
+        resource: pullrequests
+        labelSelector: "github.portal.kubernetic.io/reviewer.{{widgets.login.value}}"
+      where: [{ path: status.atProvider.state, op: eq, value: open }]
+    - id: review-requested
+      type: table
+      title: Waiting for your review
+      description: Open pull requests that request a review from you.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: repo.github.m.upbound.io
+        version: v1alpha1
+        resource: pullrequests
+        labelSelector: "github.portal.kubernetic.io/reviewer.{{widgets.login.value}}"
+        where: [{ path: status.atProvider.state, op: eq, value: open }]
+    - id: assigned
+      type: table
+      title: Assigned to you
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: repo.github.m.upbound.io
+        version: v1alpha1
+        resource: pullrequests
+        labelSelector: "github.portal.kubernetic.io/assignee.{{widgets.login.value}}"
+        where: [{ path: status.atProvider.state, op: eq, value: open }]
+    - id: authored
+      type: table
+      title: Opened by you
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: repo.github.m.upbound.io
+        version: v1alpha1
+        resource: pullrequests
+        where:
+          - { path: status.atProvider.state, op: eq, value: open }
+          - { path: status.atProvider.openedBy, op: eq, value: "{{widgets.login.value}}" }
+    - id: pull-requests
+      type: table
+      title: Open pull requests
+      description: Every open pull request in the repositories below.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: repo.github.m.upbound.io
+        version: v1alpha1
+        resource: pullrequests
+        where: [{ path: status.atProvider.state, op: eq, value: open }]
+    - id: repositories
+      type: table
+      title: Repositories
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: repo.github.m.upbound.io, version: v1alpha1, resource: repositories }
