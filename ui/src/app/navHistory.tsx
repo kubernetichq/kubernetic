@@ -78,7 +78,7 @@ const isEditable = (el: EventTarget | null) =>
 
 /**
  * Root route: tracks the session history so back/forward can show where they
- * lead, and binds ⌘[ / ⌘] on every screen. Works under both the memory router
+ * lead, and binds ⌘[ / ⌘] (and ⌘← / ⌘→) on every screen. Works under both the memory router
  * (Storybook) and the browser router.
  */
 export function NavHistoryRoot() {
@@ -133,14 +133,16 @@ export function NavHistoryRoot() {
   latest.current = value
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || (e.key !== "[" && e.key !== "]")) return
-      // Editors use ⌘[ / ⌘] to change indentation.
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
+      const back = e.key === "[" || e.key === "ArrowLeft"
+      if (!back && e.key !== "]" && e.key !== "ArrowRight") return
+      // Editors use ⌘[ / ⌘] to change indentation, and fields ⌘← / ⌘→ to move the caret.
       if (isEditable(e.target)) return
       // Keep the browser from leaving the app (or, in Storybook, the story).
       e.preventDefault()
       const nav = latest.current
-      if (e.key === "[" && nav.canGoBack) nav.back()
-      if (e.key === "]" && nav.canGoForward) nav.forward()
+      if (back && nav.canGoBack) nav.back()
+      if (!back && nav.canGoForward) nav.forward()
     }
     return onWindowKey(onKey)
   }, [])

@@ -75,6 +75,30 @@ export function useKeyShortcuts(shortcuts: KeyShortcut[], within?: RefObject<Ele
   }, [signature, within])
 }
 
+/** A dialog, a menu or anything that pops up (a select, a popover, a tooltip), open anywhere: Esc closes it first. */
+const POPUPS = "[role='dialog'],[role='alertdialog'],[role='menu'],[role='listbox'],[data-radix-popper-content-wrapper]"
+
+/**
+ * Esc, once nothing nearer has a use for it: not while typing in a field or an
+ * editor, nor while anything is open (the details panel included), nor when
+ * whatever has the focus took it (a table's row steps out first).
+ */
+export function useEscape(onEscape: () => void, enabled = true) {
+  const latest = useRef(onEscape)
+  latest.current = onEscape
+  useEffect(() => {
+    if (!enabled) return
+    return onWindowKey((e) => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.repeat || e.isComposing) return
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+      if (editing(document.activeElement) || (e.target instanceof Element && editing(e.target))) return
+      if (document.querySelector(POPUPS)) return
+      e.preventDefault()
+      latest.current()
+    })
+  }, [enabled])
+}
+
 /** One key: `useKeyShortcuts` for a single binding. */
 export function useKeyShortcut(key: string, onKey: () => void, enabled = true) {
   useKeyShortcuts([{ key, run: onKey, enabled }])

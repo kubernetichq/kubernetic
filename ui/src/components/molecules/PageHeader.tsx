@@ -1,7 +1,8 @@
 import { Fragment, type ReactNode } from "react"
-import { Link } from "react-router"
+import { Link, useNavigate } from "react-router"
 import { useNavTitle } from "@/app/navHistory"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
+import { useEscape } from "@/lib/useKeyShortcut"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 
 export interface Crumb {
@@ -9,9 +10,28 @@ export interface Crumb {
   to?: string
 }
 
-export function PageHeader({ title, description, icon, crumbs, actions }: { title?: ReactNode; description?: ReactNode; icon?: string; crumbs?: Crumb[]; actions?: ReactNode }) {
+export function PageHeader({
+  title,
+  description,
+  icon,
+  crumbs,
+  actions,
+  escapeToParent = true,
+}: {
+  title?: ReactNode
+  description?: ReactNode
+  icon?: string
+  crumbs?: Crumb[]
+  actions?: ReactNode
+  /** Off where leaving would lose what was typed (a form). */
+  escapeToParent?: boolean
+}) {
   // Names this screen in the back/forward menus and the browser tab.
   useNavTitle(typeof title === "string" ? title : crumbs?.at(-1)?.label, icon)
+  // Esc goes up: to the nearest crumb before this screen's own that leads somewhere.
+  const navigate = useNavigate()
+  const parent = crumbs?.slice(0, -1).findLast((c) => c.to)?.to
+  useEscape(() => parent && navigate(parent), escapeToParent && !!parent)
   return (
     <header className="flex flex-col gap-2">
       {crumbs && crumbs.length > 0 && (

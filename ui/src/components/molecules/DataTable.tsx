@@ -197,6 +197,8 @@ export function DataTable<T>({
       e.preventDefault()
       e.stopPropagation()
     }
+    // ⌘← / ⌘→ go back and forward, not a page of rows.
+    if ((e.metaKey || e.ctrlKey) && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return
     switch (e.key) {
       case "Tab": {
         // Tab walks the rows like the arrows do, rather than the controls inside
