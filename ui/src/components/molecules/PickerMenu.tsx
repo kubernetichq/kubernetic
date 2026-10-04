@@ -1,4 +1,4 @@
-import { ChevronDown, Lock } from "lucide-react"
+import { ChevronDown } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
@@ -48,7 +48,7 @@ export function PickerMenu({
   tooltip: string
   shortcut?: string
   dimmed?: boolean
-  /** Only says what is picked: the list doesn't open. */
+  /** Only says what is picked: grayed out, and the list doesn't open. */
   readOnly?: boolean
   loading?: boolean
   placeholder?: string
@@ -69,14 +69,14 @@ export function PickerMenu({
               aria-readonly={readOnly || undefined}
               className={cn(
                 "h-7 max-w-56 gap-1.5 px-2 text-xs font-normal",
-                dimmed && "text-muted-foreground opacity-60",
-                readOnly && "cursor-default hover:bg-transparent dark:hover:bg-transparent",
+                (dimmed || readOnly) && "text-muted-foreground opacity-60",
+                readOnly && "cursor-default hover:bg-transparent hover:text-muted-foreground dark:hover:bg-transparent",
                 className,
               )}
             >
               {icon}
               <span className="truncate">{display}</span>
-              {readOnly ? <Lock className="size-3 opacity-60" /> : <ChevronDown className="size-3 opacity-60" />}
+              {!readOnly && <ChevronDown className="size-3 opacity-60" />}
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>

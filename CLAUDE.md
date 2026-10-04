@@ -160,7 +160,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   Screens whose URL names a cluster (list, object, explorer) pin it with
   `useScreenScope`, and a pick navigates; following a link never changes
   the scope. An object's screen sets `locked`: the pickers say where it is
-  (a lock, no list, C and N do nothing).
+  (grayed out, no list, C and N do nothing; no lock icon: the bar stays lean).
 - Explore screens' trails read alike: the compass (`EXPLORE_ICON`), Explore,
   the cluster, then a type by its singular Kind (never its plural resource or
   key), then the object. The namespace is never a crumb: the picker says it.
