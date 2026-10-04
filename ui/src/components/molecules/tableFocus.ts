@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react"
-import { focusIsOurs, onWindowKey } from "@/lib/frame"
+import { onWindowKey } from "@/lib/frame"
 import { isBound } from "@/lib/useKeyShortcut"
 
 /** Marks a table that takes part in keyboard navigation. */
@@ -98,16 +98,4 @@ export function useTableRing(joined: boolean) {
     }
   }, [joined])
   return useSyncExternalStore(subscribe, () => ring.size)
-}
-
-/**
- * True when this table should take the keyboard on arrival: it is the page's
- * first table, and the focus is not somewhere that would be rude to take it
- * from. Arriving from a nav link leaves the focus on that link, so "nothing is
- * focused" would be too strict a test.
- */
-export function shouldClaimFocus(el: HTMLElement | null) {
-  if (!el || tables()[0] !== el || !focusIsOurs()) return false
-  const active = document.activeElement
-  return !editing(active) && !layered(active) && !active?.closest(TABLE_SELECTOR)
 }

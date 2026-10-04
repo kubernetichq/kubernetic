@@ -234,7 +234,9 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   turn: not in a field or an editor, not while a dialog, menu, popup or the
   details panel is open, not when the focused thing took the key (a table's
   row steps out first). So a subpage gets it by its `crumbs`, not by code; a
-  full-page form opts out (`escapeToParent={false}`). Back and forward are
+  full-page form opts out (`escapeToParent={false}`). No table takes the
+  focus on arrival (T goes to the first one): a focused row would take the
+  first Esc, and the focus from an object's tabs. Back and forward are
   ⌘[ / ⌘] and ⌘← / ⌘→ (`app/navHistory.tsx`), outside fields.
 - The details panel (`ResourceDetailSheet`) is a column of the layout, never
   over the page: it renders in `AppShell`'s `data-slot="details-panel"`, a
