@@ -53,7 +53,7 @@ export function CreateFromYamlDialog({ cluster: listCluster, type, namespace, di
   return (
     <Dialog open={open} onOpenChange={(o) => (setOpen(o), o && (setText(skeleton(type, namespace)), create.reset()))}>
       <DialogTrigger asChild>
-        <Button size="sm" variant="outline" disabled={disabled}>
+        <Button size="sm" variant="outline" disabled={disabled} title="Create from YAML">
           <FilePlus2 /> Create from YAML
         </Button>
       </DialogTrigger>

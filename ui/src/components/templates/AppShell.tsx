@@ -27,10 +27,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       <AppSidebar onSearch={() => setSearch(true)} />
       {/* Beside the details panel's column the page keeps this much, and the panel gives way. */}
       <SidebarInset className="min-w-0 bg-muted/30 lg:min-w-[360px]">
-        <div ref={bar} className="sticky top-0 z-20 flex h-11 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur">
+        <div ref={bar} className="@container/topbar sticky top-0 z-20 flex h-11 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur">
           {/* A phone has no keys: the sidebar's button stays there. Elsewhere it is [ and the rail. */}
           <SidebarTrigger className="md:hidden" />
-          {/* `PageHeader` renders the screen's title here and its actions there. The title gives way first. */}
+          {/* `PageHeader` renders the screen's title here and its actions there. Short of room, the
+              actions keep only their icons (`index.css`), then the title and the pickers are cut short. */}
           <div data-slot="top-bar-title" className="flex min-w-0 flex-auto items-center gap-2" />
           <div data-slot="top-bar-actions" className="flex shrink-0 items-center gap-2 empty:hidden" />
           <ScopePicker />

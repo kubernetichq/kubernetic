@@ -251,7 +251,10 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   tooltip, and the tooltip of the Page's sidebar entry. The bar has no
   sidebar or back/forward buttons: `[` toggles the sidebar (its rail too; a
   phone keeps the button) and the history keys go back and forward. Outside
-  the shell (a story) the header stays in the page.
+  the shell (a story) the header stays in the page. Under 60rem of bar (its
+  own width, `@container topbar` in `index.css`) an action with an icon
+  shows only that: so give every action an icon, and a tooltip or `title`
+  that names it.
 - The details panel (`ResourceDetailSheet`) is a column of the layout, never
   over the page: it renders in `AppShell`'s `data-slot="details-panel"`, a
   flex item beside the page, and only says how wide it would be
