@@ -303,12 +303,41 @@ func TestCreateDefaultsNamespaceForNamespacedTypes(t *testing.T) {
 	}
 }
 
-func TestCreateRequiresAName(t *testing.T) {
+func TestCreateLeavesAMissingNameToTheServer(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		metadata map[string]any
+		want     string
+	}{
+		{"its generateName", map[string]any{"generateName": "team-"}, "team-"},
+		{"its kind, with neither", map[string]any{}, "deployment-"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _, dyn := objectsTestCluster(t, deploymentsResources())
+			var sent *unstructured.Unstructured
+			dyn.PrependReactor("create", "deployments", func(a ktesting.Action) (bool, runtime.Object, error) {
+				sent = a.(ktesting.CreateAction).GetObject().(*unstructured.Unstructured)
+				return false, nil, nil
+			})
+			if _, err := c.Create(context.Background(), domain.Object{"apiVersion": "apps/v1", "kind": "Deployment", "metadata": tc.metadata}); err != nil {
+				t.Fatal(err)
+			}
+			if sent.GetName() != "" || sent.GetGenerateName() != tc.want {
+				t.Fatalf("sent name %q, generateName %q; want none and %q", sent.GetName(), sent.GetGenerateName(), tc.want)
+			}
+		})
+	}
+}
+
+func TestUpdateAndApplyRequireAName(t *testing.T) {
 	c, _, _ := objectsTestCluster(t, deploymentsResources())
-	_, err := c.Create(context.Background(), domain.Object{"apiVersion": "apps/v1", "kind": "Deployment", "metadata": map[string]any{}})
-	e := domain.AsError(err)
-	if e.Status != 422 || !strings.Contains(e.Message, "metadata.name: Required value") {
-		t.Fatalf("got %+v", e)
+	obj := domain.Object{"apiVersion": "apps/v1", "kind": "Deployment", "metadata": map[string]any{"generateName": "web-"}}
+	for verb, do := range map[string]func(context.Context, domain.Object) (domain.Object, error){"Update": c.Update, "Apply": c.Apply} {
+		_, err := do(context.Background(), obj)
+		e := domain.AsError(err)
+		if e.Status != 422 || !strings.Contains(e.Message, "metadata.name: Required value") {
+			t.Fatalf("%s: got %+v", verb, e)
+		}
 	}
 }
 

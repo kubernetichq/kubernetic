@@ -518,12 +518,6 @@ export interface FieldSpec {
    * type, usually the name. One per form, on a `text`, `number` or `textarea`.
    */
   autofocus?: boolean
-  /**
-   * Fills the field instead of the user: `uuid`, a random UUID made when the
-   * form opens to create (an ID nobody should have to invent). Shown, never
-   * typed; an edit shows the object's. On a `text` field, without a `default`.
-   */
-  generate?: "uuid"
   help?: string
   pattern?: string
   patternMessage?: string
@@ -628,7 +622,10 @@ export interface ResourceFormSpec {
   /**
    * Manifest templates, rendered against `values` and `user`. Each object
    * created is annotated `portal.kubernetic.io/form: <this form>`; the first is
-   * the primary object. Primary objects this form created (and only those)
+   * the primary object. One with `metadata.generateName` in place of a name
+   * is named by the server, that prefix and a suffix (with neither, the
+   * prefix is its kind): for what nobody should have to name, such as an ID.
+   * Primary objects this form created (and only those)
    * offer "Edit" through it: fields are read back from them and the objects
    * created with them, fields that place the object (cluster, namespace, name)
    * are locked, saving applies the manifests and deletes what this form

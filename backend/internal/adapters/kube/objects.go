@@ -206,9 +206,6 @@ func (c *Cluster) forObject(obj domain.Object) (dynamic.ResourceInterface, *unst
 		return nil, nil, err
 	}
 	u := &unstructured.Unstructured{Object: normal}
-	if u.GetName() == "" {
-		return nil, nil, domain.Invalid("%s is invalid: metadata.name: Required value: name is required", obj.Kind())
-	}
 	if m.Scope.Name() == meta.RESTScopeNameNamespace {
 		if u.GetNamespace() == "" {
 			u.SetNamespace("default")
@@ -335,10 +332,23 @@ func (c *Cluster) Get(ctx context.Context, ref domain.ObjectRef) (domain.Object,
 	return c.result(r.Get(ctx, ref.Name, metav1.GetOptions{}))
 }
 
+// named refuses an object without a name, where the API server needs one to find it.
+func named(u *unstructured.Unstructured) error {
+	if u.GetName() == "" {
+		return domain.Invalid("%s is invalid: metadata.name: Required value: name is required", u.GetKind())
+	}
+	return nil
+}
+
+// Create leaves a name to the API server when obj has none: its generateName
+// plus a suffix, the prefix being its kind ("xcluster-") when it has neither.
 func (c *Cluster) Create(ctx context.Context, obj domain.Object) (domain.Object, error) {
 	r, u, err := c.forObject(obj)
 	if err != nil {
 		return nil, err
+	}
+	if u.GetName() == "" && u.GetGenerateName() == "" {
+		u.SetGenerateName(strings.ToLower(u.GetKind()) + "-")
 	}
 	return c.result(r.Create(ctx, u, metav1.CreateOptions{FieldManager: FieldManager}))
 }
@@ -348,12 +358,18 @@ func (c *Cluster) Update(ctx context.Context, obj domain.Object) (domain.Object,
 	if err != nil {
 		return nil, err
 	}
+	if err := named(u); err != nil {
+		return nil, err
+	}
 	return c.result(r.Update(ctx, u, metav1.UpdateOptions{FieldManager: FieldManager}))
 }
 
 func (c *Cluster) Apply(ctx context.Context, obj domain.Object) (domain.Object, error) {
 	r, u, err := c.forObject(obj)
 	if err != nil {
+		return nil, err
+	}
+	if err := named(u); err != nil {
 		return nil, err
 	}
 	return c.result(r.Apply(ctx, u.GetName(), u, metav1.ApplyOptions{FieldManager: FieldManager, Force: true}))
