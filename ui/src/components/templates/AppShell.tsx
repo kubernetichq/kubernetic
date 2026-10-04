@@ -5,16 +5,15 @@ import { CommandPalette } from "@/components/organisms/CommandPalette"
 import { ScopePicker } from "@/components/organisms/ScopePicker"
 import { TerminalDock } from "@/components/organisms/TerminalDock"
 import { TimeRangePicker } from "@/components/organisms/TimeRangePicker"
-import { HistoryButtons, TOP_BAR_TOOLTIP } from "@/components/molecules/HistoryButtons"
 import { selectedRow } from "@/components/molecules/tableFocus"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { keepTopSteady } from "@/lib/scrollHold"
 
 /**
- * The frame every screen renders in: data-driven sidebar, back/forward, the
- * cluster and namespace scope, ⌘K palette, scrolling content, terminal panel.
+ * The frame every screen renders in: data-driven sidebar, the screen's title
+ * and actions, the cluster and namespace scope, ⌘K palette, scrolling content,
+ * terminal panel.
  */
-export function AppShell({ children, toolbar }: { children: ReactNode; toolbar?: ReactNode }) {
+export function AppShell({ children }: { children: ReactNode }) {
   const [search, setSearch] = useState(false)
   const bar = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
@@ -29,21 +28,13 @@ export function AppShell({ children, toolbar }: { children: ReactNode; toolbar?:
       {/* Beside the details panel's column the page keeps this much, and the panel gives way. */}
       <SidebarInset className="min-w-0 bg-muted/30 lg:min-w-[360px]">
         <div ref={bar} className="sticky top-0 z-20 flex h-11 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <SidebarTrigger />
-            </TooltipTrigger>
-            <TooltipContent {...TOP_BAR_TOOLTIP} shortcut="⌘B">
-              Toggle sidebar
-            </TooltipContent>
-          </Tooltip>
-          {/* A phone browser has its own back and forward. */}
-          <div className="hidden sm:contents">
-            <HistoryButtons />
-          </div>
+          {/* A phone has no keys: the sidebar's button stays there. Elsewhere it is [ and the rail. */}
+          <SidebarTrigger className="md:hidden" />
+          {/* `PageHeader` renders the screen's title here and its actions there. The title gives way first. */}
+          <div data-slot="top-bar-title" className="flex min-w-0 flex-auto items-center gap-2" />
+          <div data-slot="top-bar-actions" className="flex shrink-0 items-center gap-2 empty:hidden" />
           <ScopePicker />
           <TimeRangePicker />
-          <div className="flex min-w-0 flex-1 items-center gap-2">{toolbar}</div>
         </div>
         <div ref={content} className="min-w-0 flex-1 p-4 md:p-6">{children}</div>
         <TerminalDock />

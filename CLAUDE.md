@@ -238,6 +238,14 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   focus on arrival (T goes to the first one): a focused row would take the
   first Esc, and the focus from an object's tabs. Back and forward are
   ⌘[ / ⌘] and ⌘← / ⌘→ (`app/navHistory.tsx`), outside fields.
+- A screen's title and actions are the top bar's, not the page's: `PageHeader`
+  renders them into `AppShell`'s `data-slot="top-bar-title"` (left) and
+  `"top-bar-actions"` (right, before the scope and time range pickers), and
+  leaves only the breadcrumbs in the page. The description is the title's
+  tooltip, and the tooltip of the Page's sidebar entry. The bar has no
+  sidebar or back/forward buttons: `[` toggles the sidebar (its rail too; a
+  phone keeps the button) and the history keys go back and forward. Outside
+  the shell (a story) the header stays in the page.
 - The details panel (`ResourceDetailSheet`) is a column of the layout, never
   over the page: it renders in `AppShell`'s `data-slot="details-panel"`, a
   flex item beside the page, and only says how wide it would be

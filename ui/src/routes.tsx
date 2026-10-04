@@ -23,7 +23,7 @@ import { WelcomePage } from "@/pages/WelcomePage"
  */
 export const routes: RouteObject[] = [
   {
-    // Every screen has a URL; the root tracks history for the back/forward buttons.
+    // Every screen has a URL; the root tracks history for the back/forward keys.
     element: <NavHistoryRoot />,
     children: [
       { path: "studio/:page", element: <StudioPage /> },
