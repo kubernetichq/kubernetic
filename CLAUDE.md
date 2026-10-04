@@ -208,7 +208,10 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   name; a CRD's printer columns are read by their JSONPath instead. Those
   `-o wide` shows are optional. The portal adds only what a fleet needs: the
   name opens the object, Cluster and Namespace follow it (each only when the
-  list spans more than one), and Age counts on. So ResourceViews of
+  list spans more than one), and Age counts on: by itself, each `Age` rendering
+  again only as its text changes, off the one timer of `lib/clock.ts`
+  (`useAgeText`; never a timer per row, nor a render of the table per second).
+  So ResourceViews of
   Kubernetes' own types set no `columns`: only `extraColumns`, for what the
   server can't print (`$usage.cpu`, `$usage.memory`, a capacity with its
   `used` meter, which takes the place of the column of the same header).
