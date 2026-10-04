@@ -2,6 +2,7 @@ import { Link, useNavigate } from "react-router"
 import { useClusterCandidates } from "@/api/hooks"
 import { IDP_TYPES, useClusters } from "@/api/idpHooks"
 import { ErrorState } from "@/components/molecules/ErrorState"
+import { EXPLORE_ICON } from "@/components/atoms/DynamicIcon"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { ClusterSetupForm } from "@/components/organisms/ClusterSetupForm"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -23,6 +24,7 @@ export function NewClusterPage() {
   return (
     <div className="flex max-w-2xl flex-col gap-4">
       <PageHeader
+        icon={EXPLORE_ICON}
         crumbs={[{ label: "Explore" }, { label: "Add cluster" }]}
         title="Add a cluster"
         description="Register a cluster with a Cluster on the hub, created as you, and choose where its metrics come from."

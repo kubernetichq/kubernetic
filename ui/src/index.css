@@ -229,6 +229,22 @@
 }
 
 /*
+ * The top bar's actions give up their labels when the bar runs short (a narrow
+ * window, the sidebar or the details panel open): a button or badge with an
+ * icon keeps only that, and still says what it is on hover and to a screen
+ * reader. By the bar's own width, not the window's. Unlayered, so it wins over
+ * the utilities that size them.
+ */
+@container topbar (max-width: 60rem) {
+  /* By `data-variant`, which buttons and badges keep: a trigger (dialog, tooltip, menu) renames their slot. */
+  [data-slot="top-bar-actions"] [data-variant]:has(> svg) {
+    gap: 0;
+    padding-inline: 0.375rem;
+    font-size: 0;
+  }
+}
+
+/*
  * iOS zooms the page into any field it focuses whose text is under 16px, and most
  * of ours are smaller. On touch screens they get 16px. Unlayered, so it wins over
  * the utilities that size them.

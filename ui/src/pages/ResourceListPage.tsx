@@ -3,7 +3,7 @@ import { useDiscovery } from "@/api/hooks"
 import { useResourceView } from "@/api/idpHooks"
 import { HUB_CLUSTER } from "@/api/idp"
 import { useScope, useScreenScope } from "@/app/scope"
-import { iconForKind } from "@/components/atoms/DynamicIcon"
+import { EXPLORE_ICON } from "@/components/atoms/DynamicIcon"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { CreateResourceButton } from "@/components/organisms/CreateResourceButton"
 import { ResourceTable } from "@/components/organisms/ResourceTable"
@@ -45,8 +45,7 @@ export function ResourceListPage() {
         crumbs={[
           { label: "Explore", to: paths.explore(cluster.includes("*") ? HUB_CLUSTER : cluster) },
           { label: cluster === "*" ? "All clusters" : cluster },
-          ...(namespace ? [{ label: namespace }] : []),
-          { label: typeKey({ group, resource }) },
+          { label: kind },
         ]}
         title={kind}
         description={
@@ -54,7 +53,7 @@ export function ResourceListPage() {
             <span className="font-mono">{typeKey({ group, resource })}</span> · {view ? `view “${view.metadata.name}”` : type?.builtin === false ? "CRD printer columns" : "default columns"}
           </>
         }
-        icon={view?.spec.icon ?? iconForKind(type?.kind, type?.group)}
+        icon={EXPLORE_ICON}
         actions={<CreateResourceButton list={typeRef} namespace={namespace || undefined} yaml />}
       />
       <ResourceTable key={`${cluster}/${typeKey({ group, resource })}/${namespace}`} query={{ ...typeRef, namespace: namespace || undefined }} actions="all" pageSize={20} details />

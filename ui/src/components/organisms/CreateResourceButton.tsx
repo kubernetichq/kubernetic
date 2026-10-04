@@ -44,7 +44,8 @@ export function CreateResourceButton({ list, namespace, yaml = false }: { list: 
       {form && (
         <>
           <PermissionGate allowed={allowed}>
-            <Button size="sm" disabled={!allowed} onClick={() => setOpen(true)}>
+            {/* The title names it where the top bar shows only its icon. */}
+            <Button size="sm" disabled={!allowed} onClick={() => setOpen(true)} title={`New ${form.spec.title}`}>
               <Plus /> New {form.spec.title}
             </Button>
           </PermissionGate>

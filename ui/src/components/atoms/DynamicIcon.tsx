@@ -1,5 +1,5 @@
 import {
-  Activity, Ban, Box, Boxes, CircleCheck, CircleHelp, Clock, Cloud, Container, Cpu, CreditCard, Database, FileCode,
+  Activity, Ban, Box, Boxes, CircleCheck, CircleHelp, Clock, Cloud, Compass, Container, Cpu, CreditCard, Database, FileCode,
   Folder, GitBranch, GitCompare, GitPullRequest, Globe, HardDrive, HeartCrack, Hourglass, KeyRound, Layers,
   LayoutDashboard, Network, Palette, Pause, Play, Puzzle, RefreshCw, RotateCcw, Scaling, Search, Server, ServerCrash,
   Settings, Shield, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, TriangleAlert, Waypoints, Bell, Package, Send, Webhook, Workflow,
@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils"
 /** Icons CRs may reference by name (Pages, ResourceViews, ResourceForms, actions). */
 export const ICONS: Record<string, LucideIcon> = {
   activity: Activity, ban: Ban, box: Box, boxes: Boxes, "circle-check": CircleCheck, "circle-help": CircleHelp,
-  clock: Clock, cloud: Cloud, container: Container, cpu: Cpu, "credit-card": CreditCard, database: Database,
+  clock: Clock, cloud: Cloud, compass: Compass, container: Container, cpu: Cpu, "credit-card": CreditCard, database: Database,
   "file-code": FileCode, folder: Folder, "git-branch": GitBranch, "git-compare": GitCompare,
   "git-pull-request": GitPullRequest, globe: Globe, "hard-drive": HardDrive, "heart-crack": HeartCrack,
   hourglass: Hourglass, key: KeyRound, layers: Layers, "layout-dashboard": LayoutDashboard, network: Network,
@@ -27,6 +27,9 @@ export const ICONS: Record<string, LucideIcon> = {
   // Cluster providers
   gke: Cloud, eks: Cloud, aks: Cloud, kind: Container, k3s: Cpu,
 }
+
+/** Every Explore screen's, left of its trail: the sidebar's own for Explore. */
+export const EXPLORE_ICON = "compass"
 
 export const ICON_NAMES = Object.keys(ICONS).filter((n) => !["gke", "eks", "aks", "kind", "k3s"].includes(n))
 

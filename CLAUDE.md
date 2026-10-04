@@ -159,7 +159,11 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `{{scope.namespace ?? ''}}`; don't add cluster or namespace filter widgets.
   Screens whose URL names a cluster (list, object, explorer) pin it with
   `useScreenScope`, and a pick navigates; following a link never changes
-  the scope.
+  the scope. An object's screen sets `locked`: the pickers say where it is
+  (grayed out, no list, C and N do nothing; no lock icon: the bar stays lean).
+- Explore screens' trails read alike: the compass (`EXPLORE_ICON`), Explore,
+  the cluster, then a type by its singular Kind (never its plural resource or
+  key), then the object. The namespace is never a crumb: the picker says it.
 - The only coded screens are generic (page renderer, any-type list/detail, form
   runner, cluster explorer, Studio). New screens are Page CRs in
   `ui/src/seed/pages.yaml`.
@@ -238,6 +242,19 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   focus on arrival (T goes to the first one): a focused row would take the
   first Esc, and the focus from an object's tabs. Back and forward are
   ⌘[ / ⌘] and ⌘← / ⌘→ (`app/navHistory.tsx`), outside fields.
+- A screen's title and actions are the top bar's, not the page's: `PageHeader`
+  renders them into `AppShell`'s `data-slot="top-bar-title"` (left) and
+  `"top-bar-actions"` (right, before the scope and time range pickers), and
+  nothing in the page. Its breadcrumbs lead to the title there, which stands
+  for the last crumb (a screen with no title shows its last crumb as one);
+  they give way before the title and a phone shows the title alone. The description is the title's
+  tooltip, and the tooltip of the Page's sidebar entry. The bar has no
+  sidebar or back/forward buttons: `[` toggles the sidebar (its rail too; a
+  phone keeps the button) and the history keys go back and forward. Outside
+  the shell (a story) the header stays in the page. Under 60rem of bar (its
+  own width, `@container topbar` in `index.css`) an action with an icon
+  shows only that: so give every action an icon, and a tooltip or `title`
+  that names it.
 - The details panel (`ResourceDetailSheet`) is a column of the layout, never
   over the page: it renders in `AppShell`'s `data-slot="details-panel"`, a
   flex item beside the page, and only says how wide it would be

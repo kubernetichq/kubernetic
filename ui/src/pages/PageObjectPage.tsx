@@ -56,11 +56,11 @@ function DrilledObject({ page, widget, name }: { page: Page; widget: TableWidget
   const cluster = params.get("cluster") || (query.cluster.includes("*") ? undefined : query.cluster)
   const ref = cluster ? { cluster, group: query.group, version: query.version, resource: query.resource, namespace, name } : undefined
 
-  // The scope shows where the object is; picking another goes back to the table, in it.
+  // The scope shows where the object is, and nothing else can be picked.
   useScreenScope({
     uses: { cluster: true, namespace: !!namespace },
     pinned: { ...(cluster ? { cluster } : {}), ...(namespace ? { namespace } : {}) },
-    onChange: () => navigate(paths.pageTable(pageName, widget.id)),
+    locked: true,
   })
 
   const siblings = useSiblings(pageName, widget, missing.length ? null : query)
@@ -78,25 +78,25 @@ function DrilledObject({ page, widget, name }: { page: Page; widget: TableWidget
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <PageHeader icon={page.spec.icon} crumbs={[{ label: page.spec.title, to: paths.page(pageName) }, { label: tableLabel(widget), to: paths.pageTable(pageName, widget.id) }, { label: name }]} />
-        </div>
-        {index >= 0 && (
-          // Taller than the breadcrumbs, but kept from pushing them down: they sit where every screen has them.
-          <div className="-my-2 flex items-center gap-1">
-            <StepButton label="Previous item" shortcut="↑" disabled={!prev} onClick={() => go(prev)}>
-              <ChevronUp />
-            </StepButton>
-            <StepButton label="Next item" shortcut="↓" disabled={!next} onClick={() => go(next)}>
-              <ChevronDown />
-            </StepButton>
-            <span className="px-1 text-xs text-muted-foreground tabular-nums">
-              {index + 1} of {siblings.length}
-            </span>
-          </div>
-        )}
-      </div>
+      <PageHeader
+        icon={page.spec.icon}
+        crumbs={[{ label: page.spec.title, to: paths.page(pageName) }, { label: tableLabel(widget), to: paths.pageTable(pageName, widget.id) }, { label: name }]}
+        actions={
+          index >= 0 && (
+            <div className="flex items-center gap-1">
+              <StepButton label="Previous item" shortcut="↑" disabled={!prev} onClick={() => go(prev)}>
+                <ChevronUp />
+              </StepButton>
+              <StepButton label="Next item" shortcut="↓" disabled={!next} onClick={() => go(next)}>
+                <ChevronDown />
+              </StepButton>
+              <span className="px-1 text-xs text-muted-foreground tabular-nums">
+                {index + 1} of {siblings.length}
+              </span>
+            </div>
+          )
+        }
+      />
       {ref ? (
         <DetailsPanelProvider>
           <ResourceDetail key={paths.drill(pageName, widget.id, ref)} objRef={ref} tab={tab} onTabChange={setTab} onDeleted={() => navigate(paths.pageTable(pageName, widget.id))} />

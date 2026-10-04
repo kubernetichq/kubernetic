@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams, useSearchParams } from "react-router"
 import { useDiscovery } from "@/api/hooks"
 import { useScope, useScreenScope } from "@/app/scope"
-import { iconForKind } from "@/components/atoms/DynamicIcon"
+import { EXPLORE_ICON } from "@/components/atoms/DynamicIcon"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { ResourceTable } from "@/components/organisms/ResourceTable"
@@ -37,10 +37,10 @@ export function ExploreGroupPage() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
-        crumbs={[{ label: "Explore", to: paths.explore(cluster) }, { label: cluster, to: paths.explore(cluster) }, ...(namespace ? [{ label: namespace }] : []), { label }]}
+        crumbs={[{ label: "Explore", to: paths.explore(cluster) }, { label: cluster, to: paths.explore(cluster) }, { label }]}
         title={<span className="font-mono">{label}</span>}
         description={discovery.data && `${types.length} resource type${types.length === 1 ? "" : "s"}${types[0] && !types[0].builtin ? " · CRD" : ""}`}
-        icon={iconForKind(types[0]?.kind, group)}
+        icon={EXPLORE_ICON}
       />
       {discovery.isError ? (
         <ErrorState error={discovery.error} />

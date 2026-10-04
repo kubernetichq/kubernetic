@@ -70,6 +70,7 @@ export function profilesFor<P extends Profile>(user: User | undefined, profiles:
 export interface NavEntry {
   page: string
   title: string
+  description?: string
   icon?: string
 }
 
@@ -92,11 +93,11 @@ export function navSections(profile: Profile | undefined, visible: Page[]): NavS
         title: s.title,
         items: s.items.flatMap((it) => {
           const p = byName.get(it.page)
-          return p ? [{ page: it.page, title: p.spec.title, icon: p.spec.icon }] : []
+          return p ? [{ page: it.page, title: p.spec.title, description: p.spec.description, icon: p.spec.icon }] : []
         }),
       }))
       .filter((s) => s.items.length)
   }
-  const items = visible.map((p) => ({ page: p.metadata.name, title: p.spec.title, icon: p.spec.icon }))
+  const items = visible.map((p) => ({ page: p.metadata.name, title: p.spec.title, description: p.spec.description, icon: p.spec.icon }))
   return items.length ? [{ title: "Pages", items }] : []
 }

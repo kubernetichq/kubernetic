@@ -1,5 +1,7 @@
-import { Navigate, useNavigate, useParams, useSearchParams } from "react-router"
+import { Navigate, useParams, useSearchParams } from "react-router"
+import { useDiscovery } from "@/api/hooks"
 import { useScreenScope } from "@/app/scope"
+import { EXPLORE_ICON } from "@/components/atoms/DynamicIcon"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { DetailsPanelProvider } from "@/components/organisms/detailsPanel"
 import { ResourceDetail } from "@/components/organisms/ResourceDetail"
@@ -8,7 +10,6 @@ import { typeKey } from "@/lib/k8s"
 
 export function ResourceDetailPage() {
   const p = useParams()
-  const navigate = useNavigate()
   // The open tab is in the URL (`?tab=view:metrics`), to link to and to come back to.
   const [params, setParams] = useSearchParams()
   const tab = params.get("tab") ?? undefined
@@ -29,22 +30,25 @@ export function ResourceDetailPage() {
     namespace: p.namespace === CLUSTER_SCOPED ? undefined : p.namespace,
     name: p.name!,
   }
-  // The scope shows where the object is; picking another lists its type there.
+  // The scope shows where the object is, and nothing else can be picked.
   useScreenScope({
     uses: { cluster: true, namespace: !!ref.namespace },
     pinned: { cluster: ref.cluster, ...(ref.namespace ? { namespace: ref.namespace } : {}) },
-    onChange: (next) => navigate(paths.list({ ...ref, cluster: next.cluster }, next.namespace || undefined)),
+    locked: true,
   })
+  // Its type by its Kind, as its list's title names it; by its key until discovery answers.
+  const discovery = useDiscovery(ref.cluster)
+  const kind = discovery.data?.find((t) => t.group === ref.group && t.resource === ref.resource)?.kind ?? typeKey(ref)
   // One page per cluster: its explorer.
   if (isClusterObject(ref)) return <Navigate to={paths.explore(ref.name)} replace />
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
+        icon={EXPLORE_ICON}
         crumbs={[
           { label: "Explore", to: paths.explore(ref.cluster) },
           { label: ref.cluster, to: paths.explore(ref.cluster) },
-          { label: typeKey(ref), to: paths.list(ref, ref.namespace) },
-          ...(ref.namespace ? [{ label: ref.namespace, to: paths.list(ref, ref.namespace) }] : []),
+          { label: kind, to: paths.list(ref, ref.namespace) },
           { label: ref.name },
         ]}
       />

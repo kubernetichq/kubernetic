@@ -18,10 +18,28 @@ import { paths } from "@/lib/routing"
 import { ProfileSwitcher } from "./ProfileSwitcher"
 import { UserMenu } from "./UserMenu"
 
-function NavItem({ to, tooltip, children }: { to: string; tooltip: string; children: ReactNode }) {
+/**
+ * Hovered, an entry says what its Page is for (its description); collapsed to
+ * icons, its name first.
+ */
+function NavItem({ to, tooltip, description, children }: { to: string; tooltip: string; description?: string; children: ReactNode }) {
   const active = !!useMatch({ path: decodeURIComponent(to), end: false })
+  const { state, isMobile } = useSidebar()
+  const collapsed = state === "collapsed"
   return (
-    <SidebarMenuButton asChild isActive={active} tooltip={tooltip}>
+    <SidebarMenuButton
+      asChild
+      isActive={active}
+      tooltip={{
+        hidden: isMobile || !(collapsed || description),
+        children: (
+          <span className="flex flex-col gap-0.5">
+            {collapsed && <span className="font-medium">{tooltip}</span>}
+            {description && <span className={collapsed ? "text-muted-foreground" : undefined}>{description}</span>}
+          </span>
+        ),
+      }}
+    >
       <NavLink to={to}>{children}</NavLink>
     </SidebarMenuButton>
   )
@@ -77,7 +95,7 @@ export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
               <SidebarMenu>
                 {section.items.map((it) => (
                   <SidebarMenuItem key={it.page}>
-                    <NavItem to={paths.page(it.page)} tooltip={it.title}>
+                    <NavItem to={paths.page(it.page)} tooltip={it.title} description={it.description}>
                       <DynamicIcon name={it.icon} />
                       <span>{it.title}</span>
                     </NavItem>

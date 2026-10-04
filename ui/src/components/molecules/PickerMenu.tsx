@@ -30,6 +30,7 @@ export function PickerMenu({
   tooltip,
   shortcut,
   dimmed,
+  readOnly,
   loading,
   placeholder,
   className,
@@ -47,14 +48,17 @@ export function PickerMenu({
   tooltip: string
   shortcut?: string
   dimmed?: boolean
+  /** Only says what is picked: grayed out, and the list doesn't open. */
+  readOnly?: boolean
   loading?: boolean
   placeholder?: string
   className?: string
 }) {
   // The tooltip stays away while the list is open, so it doesn't cover it.
   const [tip, setTip] = useState(false)
+  open = open && !readOnly
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
+    <Popover open={open} onOpenChange={(o) => onOpenChange(o && !readOnly)}>
       <Tooltip open={tip && !open} onOpenChange={setTip}>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
@@ -62,15 +66,21 @@ export function PickerMenu({
               variant="ghost"
               size="sm"
               aria-label={`${label}: ${typeof display === "string" ? display : value || "all"}`}
-              className={cn("h-7 max-w-56 gap-1.5 px-2 text-xs font-normal", dimmed && "text-muted-foreground opacity-60", className)}
+              aria-readonly={readOnly || undefined}
+              className={cn(
+                "h-7 max-w-56 gap-1.5 px-2 text-xs font-normal",
+                (dimmed || readOnly) && "text-muted-foreground opacity-60",
+                readOnly && "cursor-default hover:bg-transparent hover:text-muted-foreground dark:hover:bg-transparent",
+                className,
+              )}
             >
               {icon}
               <span className="truncate">{display}</span>
-              <ChevronDown className="size-3 opacity-60" />
+              {!readOnly && <ChevronDown className="size-3 opacity-60" />}
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent side="bottom" shortcut={shortcut}>
+        <TooltipContent side="bottom" shortcut={readOnly ? undefined : shortcut}>
           {tooltip}
         </TooltipContent>
       </Tooltip>
