@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useResource } from "@/api/hooks"
 import { useFormEditValues, useFormOf, useResourceForm } from "@/api/idpHooks"
+import type { ResourceForm } from "@/api/idp"
 import type { ObjectRef } from "@/api/types"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ResourceFormRunner } from "./ResourceFormRunner"
@@ -44,3 +45,22 @@ export const DeniedForDeveloper: Story = { args: { initialValues: { cluster: "pr
 export const EditArgoCDApplication: Story = {
   render: () => <EditForm objRef={{ cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "payments-staging" }} />,
 }
+
+const TEAM_FORM: ResourceForm = {
+  apiVersion: "portal.kubernetic.io/v1alpha1",
+  kind: "ResourceForm",
+  metadata: { name: "team" },
+  spec: {
+    title: "Team",
+    cluster: "{{values.cluster}}",
+    fields: [
+      { name: "cluster", label: "Cluster", type: "cluster", required: true },
+      { name: "id", label: "Team ID", type: "text", generate: "uuid", help: "Names the team's namespace, team-<ID>." },
+      { name: "title", label: "Name", type: "text", required: true, autofocus: true },
+    ],
+    resources: [{ apiVersion: "v1", kind: "Namespace", metadata: { name: "team-{{values.id}}", annotations: { "acme.io/team": "{{values.title}}" } } }],
+  },
+}
+
+/** `generate: uuid`: the ID is made up when the form opens, shown and not typed. */
+export const GeneratedID: Story = { render: () => <ResourceFormRunner form={TEAM_FORM} /> }

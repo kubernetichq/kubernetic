@@ -21,6 +21,7 @@ import { parseApiVersion, typeOfObject } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { renderDeep, renderString } from "@/lib/template"
 import { cn } from "@/lib/utils"
+import { randomUUID } from "@/lib/uuid"
 
 type Values = Record<string, unknown>
 
@@ -103,6 +104,8 @@ export function ResourceFormRunner({
         // don't set it: a default there would be what the edit compares against, so picking
         // the default would change nothing. Defaults fill only what the objects don't place.
         if (edit && initialValues && f.name in initialValues && given === undefined) return [f.name, undefined]
+        // A generated field is made up here, once: only a new object gets one (an edit keeps its own).
+        if (given === undefined && f.generate === "uuid") return [f.name, edit ? undefined : randomUUID()]
         if (given === undefined) return [f.name, f.type === "cluster" || f.type === "namespace" ? placement[f.type] : renderDeep(f.default, { user })]
         return [f.name, f.type === "number" ? Number(given) : f.type === "boolean" ? given === true || given === "true" : given]
       }),
@@ -239,7 +242,7 @@ export function ResourceFormRunner({
                     value={values[f.name]}
                     onChange={(v) => set(f.name, v)}
                     error={submitted ? errors[f.name] : undefined}
-                    disabled={create.isPending || locked.has(f.name) || !!custom}
+                    disabled={create.isPending || locked.has(f.name) || !!f.generate || !!custom}
                     // Not in the Studio's preview, where focus belongs to the editor.
                     autoFocus={f.name === focused && !preview}
                     options={{

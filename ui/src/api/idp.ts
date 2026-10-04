@@ -518,6 +518,12 @@ export interface FieldSpec {
    * type, usually the name. One per form, on a `text`, `number` or `textarea`.
    */
   autofocus?: boolean
+  /**
+   * Fills the field instead of the user: `uuid`, a random UUID made when the
+   * form opens to create (an ID nobody should have to invent). Shown, never
+   * typed; an edit shows the object's. On a `text` field, without a `default`.
+   */
+  generate?: "uuid"
   help?: string
   pattern?: string
   patternMessage?: string
