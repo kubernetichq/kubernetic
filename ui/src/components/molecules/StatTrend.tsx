@@ -20,7 +20,8 @@ export function StatTrend({ label, points, start, end, step, style = "area", uni
   const height = 48
   const slots = Math.max(1, (end - start) / step + 1)
   const slot = width / slots
-  const max = Math.max(1, ...points.map(([, v]) => v))
+  // To the highest value, however small (a fraction of a core); all zero stays flat.
+  const max = Math.max(0, ...points.map(([, v]) => v)) || 1
   const x = (t: number) => ((t - start) / step) * slot
   const y = (v: number) => height - (v / max) * (height - 4)
   const values = points.map(([, v]) => v)

@@ -4,7 +4,7 @@ import { parseQuantity, sumAndCount } from "@/lib/quantity"
 import { podUsage } from "@/lib/usage"
 import { usePodMetricsOf } from "./usePodMetrics"
 import type { PodGroup } from "./usePodSets"
-import { HISTORY_STEP_SEC, useUsageHistory } from "./useUsageHistory"
+import { useUsageHistory } from "./useUsageHistory"
 
 const keyOf = (o: { $cluster?: string; metadata: { namespace?: string; name: string } }) => `${o.$cluster}/${o.metadata.namespace ?? ""}/${o.metadata.name}`
 
@@ -49,8 +49,8 @@ export function PodUsagePanel({ sets, pod }: { sets: PodGroup[]; pod?: boolean }
     <UsageSummary
       loading={metrics.loading && !running.length}
       note={note}
-      cpu={running.length ? { ...figure(running, "cpu", total.cpu), history: history.cpu, historyStep: HISTORY_STEP_SEC } : undefined}
-      memory={running.length ? { ...figure(running, "memory", total.memory), history: history.memory, historyStep: HISTORY_STEP_SEC } : undefined}
+      cpu={running.length ? { ...figure(running, "cpu", total.cpu), history: history.cpu } : undefined}
+      memory={running.length ? { ...figure(running, "memory", total.memory), history: history.memory } : undefined}
       rows={rows}
       rowLabel={pod ? "Container" : "Pod"}
     />
