@@ -7,7 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils"
 import { KeyboardHints, type KeyHint } from "./KeyboardHints"
 import { SearchInput } from "./SearchInput"
-import { focusTable, shouldClaimFocus, useTableRing } from "./tableFocus"
+import { useTableRing } from "./tableFocus"
 
 export interface DataColumn<T> {
   id: string
@@ -82,7 +82,6 @@ export function DataTable<T>({
   const rootRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLTableSectionElement>(null)
   const wantFocus = useRef(false)
-  const claimed = useRef(false)
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -128,13 +127,6 @@ export function DataTable<T>({
 
   // Keep the roving tabindex on a row that exists after searching, sorting or paging.
   const clampedActive = Math.min(Math.max(active, current * pageSize), current * pageSize + visible.length - 1)
-
-  // Arriving on a page puts the keyboard in its first table, once its rows are there.
-  useEffect(() => {
-    if (!navigable || claimed.current) return
-    claimed.current = true
-    if (shouldClaimFocus(rootRef.current)) focusTable(rootRef.current ?? undefined, { preventScroll: true })
-  }, [navigable])
 
   // Move focus onto the active row once it has rendered (it may be on a new page).
   useLayoutEffect(() => {
@@ -197,6 +189,8 @@ export function DataTable<T>({
       e.preventDefault()
       e.stopPropagation()
     }
+    // ⌘← / ⌘→ go back and forward, not a page of rows.
+    if ((e.metaKey || e.ctrlKey) && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return
     switch (e.key) {
       case "Tab": {
         // Tab walks the rows like the arrows do, rather than the controls inside

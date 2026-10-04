@@ -228,6 +228,16 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   type comes from the widget's query, with breadcrumbs back through the table
   and ↑/↓ through the rows it last showed (`widgets/drill.tsx`), else its
   query's. Elsewhere (and inside an object's detail) links go to `/r/...`.
+- Esc goes up: `PageHeader` sends it to the nearest breadcrumb before the
+  screen's own that links somewhere (an object to its list, a Page's table to
+  the Page), through `useEscape` (`lib/useKeyShortcut.ts`), which waits its
+  turn: not in a field or an editor, not while a dialog, menu, popup or the
+  details panel is open, not when the focused thing took the key (a table's
+  row steps out first). So a subpage gets it by its `crumbs`, not by code; a
+  full-page form opts out (`escapeToParent={false}`). No table takes the
+  focus on arrival (T goes to the first one): a focused row would take the
+  first Esc, and the focus from an object's tabs. Back and forward are
+  ⌘[ / ⌘] and ⌘← / ⌘→ (`app/navHistory.tsx`), outside fields.
 - The details panel (`ResourceDetailSheet`) is a column of the layout, never
   over the page: it renders in `AppShell`'s `data-slot="details-panel"`, a
   flex item beside the page, and only says how wide it would be

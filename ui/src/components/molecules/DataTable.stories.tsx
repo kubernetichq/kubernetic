@@ -80,7 +80,7 @@ export const KeyboardNavigation: Story = {
   },
 }
 
-/** The first table takes the keyboard on arrival; T steps to the next one, ⇧T back. */
+/** No table takes the keyboard on arrival; T goes to the first one, then steps to the next, ⇧T back. */
 export const MultipleTables: Story = {
   render: (args) => {
     const [selected, setSelected] = useState<string>()

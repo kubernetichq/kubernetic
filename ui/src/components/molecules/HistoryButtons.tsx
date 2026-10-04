@@ -20,8 +20,8 @@ export function HistoryButtons() {
   const nav = useNavHistory()
   return (
     <div className="flex items-center">
-      <HistoryButton label="Back" shortcut="⌘[" icon={ChevronLeft} enabled={nav.canGoBack} onStep={nav.back} entries={nav.backEntries} onJump={nav.go} />
-      <HistoryButton label="Forward" shortcut="⌘]" icon={ChevronRight} enabled={nav.canGoForward} onStep={nav.forward} entries={nav.forwardEntries} onJump={nav.go} />
+      <HistoryButton label="Back" shortcut="⌘[ ⌘←" icon={ChevronLeft} enabled={nav.canGoBack} onStep={nav.back} entries={nav.backEntries} onJump={nav.go} />
+      <HistoryButton label="Forward" shortcut="⌘] ⌘→" icon={ChevronRight} enabled={nav.canGoForward} onStep={nav.forward} entries={nav.forwardEntries} onJump={nav.go} />
     </div>
   )
 }
