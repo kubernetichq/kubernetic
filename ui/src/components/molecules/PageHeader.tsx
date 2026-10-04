@@ -78,15 +78,39 @@ export function PageHeader({
     </Breadcrumb>
   )
   if (bar === undefined) return null
-  // In the shell the title and the actions are the top bar's: only the trail is left to the page.
+  // In the shell the whole header is the top bar's: the trail leads to the title, which stands
+  // for the last crumb (or is it, where the screen has no title), and nothing is left in the page.
   if (bar) {
-    const heading = <h1 className="truncate text-sm font-semibold tracking-tight">{title}</h1>
+    const current = title ?? crumbs?.at(-1)?.label
+    const parents = crumbs?.slice(0, -1) ?? []
+    const heading = <h1 className="truncate text-sm font-semibold tracking-tight">{current}</h1>
     return (
       <>
-        {title &&
+        {current &&
           createPortal(
             <>
               {icon && <DynamicIcon name={icon} className="size-4 shrink-0 text-muted-foreground" />}
+              {/* The crumbs give way before the title does; a phone has room for the title alone. */}
+              {parents.length > 0 && (
+                <Breadcrumb className="min-w-0 shrink-[3] overflow-hidden max-sm:hidden">
+                  <BreadcrumbList className="flex-nowrap">
+                    {parents.map((c, i) => (
+                      <Fragment key={i}>
+                        <BreadcrumbItem className="min-w-0">
+                          {c.to ? (
+                            <BreadcrumbLink asChild className="truncate">
+                              <Link to={c.to}>{c.label}</Link>
+                            </BreadcrumbLink>
+                          ) : (
+                            <span className="truncate">{c.label}</span>
+                          )}
+                        </BreadcrumbItem>
+                        <BreadcrumbSeparator />
+                      </Fragment>
+                    ))}
+                  </BreadcrumbList>
+                </Breadcrumb>
+              )}
               {description ? (
                 <Tooltip>
                   <TooltipTrigger asChild>{heading}</TooltipTrigger>
@@ -102,8 +126,7 @@ export function PageHeader({
             </>,
             bar.title,
           )}
-        {title && actions && createPortal(actions, bar.actions)}
-        {trail && <header>{trail}</header>}
+        {actions && createPortal(actions, bar.actions)}
       </>
     )
   }
