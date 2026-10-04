@@ -22,12 +22,19 @@ type Story = StoryObj<typeof meta>
 
 /** A Deployment's three pods: memory near its limit. */
 export const Workload: Story = {}
-const wave = (base: number, amp: number) => Array.from({ length: 61 }, (_, i) => (i > 3 ? base + amp * Math.sin(i / 6) + amp * 0.4 * Math.sin(i * 1.7) : undefined))
-/** With the last hour from Prometheus behind each figure; the first minutes are a gap (before the pods started). */
+const END = 1_760_000_400
+/** An hour, a point a minute; the first minutes are a gap (before the pods started). */
+const wave = (base: number, amp: number) => ({
+  points: Array.from({ length: 57 }, (_, k): [number, number] => [END - (56 - k) * 60, base + amp * Math.sin((k + 4) / 6) + amp * 0.4 * Math.sin((k + 4) * 1.7)]),
+  start: END - 3600,
+  end: END,
+  step: 60,
+})
+/** With the last hour from Prometheus behind each figure, drawn as a stat's trend is. */
 export const WithHistory: Story = {
   args: {
-    cpu: { used: 0.184, requested: 0.75, limit: 1.5, history: wave(0.17, 0.06), historyStep: 60 },
-    memory: { used: 612 * Mi, requested: 768 * Mi, limit: 768 * Mi, history: wave(590 * Mi, 40 * Mi), historyStep: 60 },
+    cpu: { used: 0.184, requested: 0.75, limit: 1.5, history: wave(0.17, 0.06) },
+    memory: { used: 612 * Mi, requested: 768 * Mi, limit: 768 * Mi, history: wave(590 * Mi, 40 * Mi) },
   },
 }
 /** One pod's containers. */
