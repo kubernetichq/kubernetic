@@ -90,7 +90,10 @@ export function PageHeader({
           createPortal(
             <>
               {icon && <DynamicIcon name={icon} className="size-4 shrink-0 text-muted-foreground" />}
-              {/* The crumbs give way before the title does; a phone has room for the title alone. */}
+              {/* One trail, spaced as its crumbs are: the title sits where a crumb in its place would,
+                  so a name keeps its place from a screen to the one under it. The crumbs give way
+                  before the title does; a phone has room for the title alone. */}
+              <div className="flex min-w-0 items-center gap-1.5">
               {parents.length > 0 && (
                 <Breadcrumb className="min-w-0 shrink-[3] overflow-hidden max-sm:hidden">
                   <BreadcrumbList className="flex-nowrap">
@@ -121,6 +124,7 @@ export function PageHeader({
               ) : (
                 heading
               )}
+              </div>
               {/* The tooltip is the pointer's: a screen reader gets the description after the title. */}
               {description && <p className="sr-only">{description}</p>}
             </>,
