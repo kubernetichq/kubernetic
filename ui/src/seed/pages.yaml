@@ -112,7 +112,7 @@ spec:
       columns:
         - { header: Last seen, path: lastTimestamp, format: age }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Object, template: "{{involvedObject.kind}}/{{involvedObject.name}}", format: mono }
+        - { header: Object, template: "{{involvedObject.kind}}/{{involvedObject.name}}", format: link, ref: involvedObject }
         - { header: Reason, path: reason, format: status, intents: { BackOff: critical, Failed: critical, FailedScheduling: warning, ProvisioningFailed: warning } }
         - { header: Message, path: message }
         - { header: Count, path: count, align: right }
@@ -316,7 +316,7 @@ spec:
         - { header: Last seen, path: lastTimestamp, format: age }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Namespace, path: metadata.namespace }
-        - { header: Object, template: "{{involvedObject.kind}}/{{involvedObject.name}}", format: mono }
+        - { header: Object, template: "{{involvedObject.kind}}/{{involvedObject.name}}", format: link, ref: involvedObject }
         - { header: Reason, path: reason }
         - { header: Message, path: message }
         - { header: Count, path: count, align: right }
@@ -1280,7 +1280,7 @@ spec:
       columns:
         - { header: Last seen, path: lastTimestamp, format: age }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Object, template: "{{involvedObject.kind}}/{{involvedObject.namespace}}/{{involvedObject.name}}", format: mono }
+        - { header: Object, template: "{{involvedObject.kind}}/{{involvedObject.namespace}}/{{involvedObject.name}}", format: link, ref: involvedObject }
         - { header: Reason, path: reason }
         - { header: Message, path: message }
         - { header: Count, path: count, align: right }
@@ -1454,7 +1454,7 @@ spec:
       columns:
         - { header: Last seen, path: lastTimestamp, format: age }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Object, template: "{{involvedObject.kind}}/{{involvedObject.name}}", format: mono }
+        - { header: Object, template: "{{involvedObject.kind}}/{{involvedObject.name}}", format: link, ref: involvedObject }
         - { header: From, path: source.component }
         - { header: Message, path: message }
         - { header: Count, path: count, align: right }
@@ -1655,7 +1655,7 @@ spec:
       columns:
         - { header: Last seen, path: lastTimestamp, format: age }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Object, template: "{{involvedObject.kind}}/{{involvedObject.namespace}}/{{involvedObject.name}}", format: mono }
+        - { header: Object, template: "{{involvedObject.kind}}/{{involvedObject.namespace}}/{{involvedObject.name}}", format: link, ref: involvedObject }
         - { header: Reason, path: reason }
         - { header: Message, path: message }
         - { header: Count, path: count, align: right }

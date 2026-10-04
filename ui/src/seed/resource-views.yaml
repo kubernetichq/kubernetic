@@ -654,7 +654,7 @@ spec:
     - { header: Last seen, description: "When it last happened. Repeats are folded into one event.", path: lastTimestamp, format: age }
     - { header: Type, description: "Normal, or Warning for something that went wrong.", path: type, format: status, intents: { Warning: warning, Normal: neutral } }
     - { header: Reason, path: reason }
-    - { header: Object, description: "What it happened to.", template: "{{involvedObject.kind}}/{{involvedObject.name}}", format: mono }
+    - { header: Object, description: "What it happened to.", template: "{{involvedObject.kind}}/{{involvedObject.name}}", format: link, ref: involvedObject }
     - { header: Message, path: message }
     - { header: Count, description: "How many times it happened.", path: count, align: right }
     - { header: Cluster, path: $cluster, format: cluster }

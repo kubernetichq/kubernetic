@@ -62,6 +62,14 @@ export interface Column {
   format?: ColumnFormat
   /** For `link` format: a URL template, or `$detail` for the object's detail page. */
   link?: string
+  /**
+   * For `link` format, instead of `link`: the path of a reference to another
+   * object (an Event's `involvedObject`, with `apiVersion`, `kind`, `name` and
+   * maybe `namespace`), which the cell opens. Its type is looked up in the
+   * row's cluster by kind; the row's namespace stands in for one left out.
+   * Plain text while the cluster serves no such kind.
+   */
+  ref?: string
   /** Overrides the intent of `status`-formatted values. */
   intents?: Record<string, Intent>
   align?: "left" | "right"

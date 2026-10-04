@@ -1,5 +1,6 @@
 import { Link } from "react-router"
 import type { Column } from "@/api/idp"
+import { useDiscovery } from "@/api/hooks"
 import type { ClusterObject, K8sObject, TypeRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
@@ -7,6 +8,7 @@ import { LabelChips } from "@/components/atoms/LabelChips"
 import { Quantity } from "@/components/atoms/Quantity"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
 import { TruncatedText } from "@/components/atoms/TruncatedText"
+import { parseApiVersion } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
 import { pathValues, quantityOf } from "@/lib/quantity"
 import { paths } from "@/lib/routing"
@@ -33,6 +35,23 @@ export function columnHref(column: Column, obj: ClusterObject, type: TypeRef | u
   return String(renderString(column.link, obj))
 }
 
+/** What a column's `ref` names, opened: its type is the row's cluster's, found by kind. */
+function RefLink({ column, obj, text }: { column: Column; obj: ClusterObject; text: string }) {
+  const discovery = useDiscovery(obj.$cluster)
+  const ref = getPath(obj, column.ref) as { apiVersion?: string; kind?: string; namespace?: string; name?: string } | undefined
+  const group = parseApiVersion(ref?.apiVersion ?? "").group
+  const t = ref?.name ? discovery.data?.find((x) => x.group === group && x.kind === ref.kind) : undefined
+  if (!t || !ref?.name) return <TruncatedText text={text} className="font-mono text-xs" />
+  const href = paths.object({ cluster: obj.$cluster, group: t.group, version: t.version, resource: t.resource, namespace: t.namespaced ? ref.namespace || obj.metadata.namespace : undefined, name: ref.name })
+  return (
+    <TruncatedText text={text}>
+      <Link to={href} className="font-mono text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline">
+        {text}
+      </Link>
+    </TruncatedText>
+  )
+}
+
 /** Renders one column of one object, according to the column's format. */
 export function CellValue({ column, obj, type, objectHref }: { column: Column; obj: ClusterObject | K8sObject; type?: TypeRef; objectHref?: ObjectHref }) {
   const envs = useClusterEnvironments()
@@ -51,6 +70,7 @@ export function CellValue({ column, obj, type, objectHref }: { column: Column; o
       const href = columnHref(column, obj as ClusterObject, type, objectHref)
       if (empty) return <span>—</span>
       const text = String(value)
+      if (column.ref) return <RefLink column={column} obj={obj as ClusterObject} text={text} />
       if (!href) return <TruncatedText text={text} />
       if (/^https?:/.test(href)) {
         return (
