@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useResource } from "@/api/hooks"
 import { useFormEditValues, useFormOf, useResourceForm } from "@/api/idpHooks"
 import type { ResourceForm } from "@/api/idp"
-import type { ObjectRef } from "@/api/types"
+import type { K8sObject, ObjectRef } from "@/api/types"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ResourceFormRunner } from "./ResourceFormRunner"
 
@@ -55,12 +55,11 @@ const TEAM_FORM: ResourceForm = {
     cluster: "{{values.cluster}}",
     fields: [
       { name: "cluster", label: "Cluster", type: "cluster", required: true },
-      { name: "id", label: "Team ID", type: "text", generate: "uuid", help: "Names the team's namespace, team-<ID>." },
       { name: "title", label: "Name", type: "text", required: true, autofocus: true },
     ],
-    resources: [{ apiVersion: "v1", kind: "Namespace", metadata: { name: "team-{{values.id}}", annotations: { "acme.io/team": "{{values.title}}" } } }],
+    resources: [{ apiVersion: "v1", kind: "Namespace", metadata: { generateName: "team-", annotations: { "acme.io/team": "{{values.title}}" } } } as unknown as K8sObject],
   },
 }
 
-/** `generate: uuid`: the ID is made up when the form opens, shown and not typed. */
-export const GeneratedID: Story = { render: () => <ResourceFormRunner form={TEAM_FORM} /> }
+/** `metadata.generateName`: nobody names the object; the server does, `team-` and a suffix, shown once it is created. */
+export const GeneratedName: Story = { render: () => <ResourceFormRunner form={TEAM_FORM} /> }

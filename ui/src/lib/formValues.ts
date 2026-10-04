@@ -77,7 +77,7 @@ export function isPrimaryOf(form: ResourceForm, obj: K8sObject): boolean {
 /** Fields that decide where the primary object lives. Changing them would make a different object, so edits lock them. */
 export function placementFields(form: ResourceForm): Set<string> {
   const tpl = form.spec.resources[0]
-  return new Set([...refsIn(form.spec.cluster), ...refsIn(tpl?.metadata?.name), ...refsIn(tpl?.metadata?.namespace)])
+  return new Set([...refsIn(form.spec.cluster), ...refsIn(tpl?.metadata?.name), ...refsIn(tpl?.metadata?.generateName), ...refsIn(tpl?.metadata?.namespace)])
 }
 
 function coerce(field: FieldSpec, v: unknown): unknown {

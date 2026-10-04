@@ -14,6 +14,8 @@ export interface OwnerReference {
 
 export interface ObjectMeta {
   name: string
+  /** What the server named the object from, when it was created without a name. */
+  generateName?: string
   namespace?: string
   uid?: string
   resourceVersion?: string

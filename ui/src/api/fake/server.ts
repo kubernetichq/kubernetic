@@ -2024,6 +2024,11 @@ export const fakeServer = {
       if (t.namespaced) obj.metadata.namespace ||= "default"
       else delete obj.metadata.namespace
       authorize(access(), "create", cluster, t, obj.metadata.namespace)
+      // As the backend and the API server do: a name left out is the generateName (the kind's, with neither) and a suffix.
+      if (!obj.metadata.name) {
+        obj.metadata.generateName ||= `${obj.kind.toLowerCase()}-`
+        obj.metadata.name = `${obj.metadata.generateName}${getDb().r.hash(5)}`
+      }
       validate(t, obj)
       if (t.namespaced && obj.kind !== "Namespace" && !all(cluster, "Namespace").some((n) => n.metadata.name === obj.metadata.namespace)) {
         throw new ApiError(404, "NotFound", `namespaces "${obj.metadata.namespace}" not found in cluster ${cluster}`)
