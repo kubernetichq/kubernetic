@@ -2,10 +2,11 @@ import { yaml } from "@codemirror/lang-yaml"
 import CodeMirror, { Decoration, EditorView, StateEffect, StateField, type DecorationSet, type Text } from "@uiw/react-codemirror"
 import { useEffect, useRef } from "react"
 import { useDarkMode } from "@/hooks/use-dark-mode"
+import { changedLines } from "@/lib/lineDiff"
 import { cn } from "@/lib/utils"
 
-/** Marks lines (from, to: 1-based, inclusive) as just changed, or clears the mark. */
-const flash = StateEffect.define<{ from: number; to: number } | null>()
+/** Marks lines (1-based, ascending) as just changed, or clears the mark. */
+const flash = StateEffect.define<number[] | null>()
 
 const flashLines = StateField.define<DecorationSet>({
   create: () => Decoration.none,
@@ -15,9 +16,7 @@ const flashLines = StateField.define<DecorationSet>({
       if (!e.is(flash)) continue
       if (!e.value) return Decoration.none
       const line = Decoration.line({ class: "cm-changed-line" })
-      const ranges = []
-      for (let n = e.value.from; n <= e.value.to; n++) ranges.push(line.range(tr.state.doc.line(n).from))
-      marks = Decoration.set(ranges)
+      marks = Decoration.set(e.value.map((n) => line.range(tr.state.doc.line(n).from)))
     }
     return marks
   },
@@ -29,19 +28,6 @@ const flashTheme = EditorView.baseTheme({
 })
 
 const extensions = [yaml(), EditorView.lineWrapping, flashLines, flashTheme]
-
-/** The lines of `next` that differ from `prev`: past the lines both start and end with. */
-function changedLines(prev: Text, next: Text): { from: number; to: number } | undefined {
-  let top = 1
-  while (top <= prev.lines && top <= next.lines && prev.line(top).text === next.line(top).text) top++
-  if (top > prev.lines && top > next.lines) return undefined
-  let a = prev.lines
-  let b = next.lines
-  while (a >= top && b >= top && prev.line(a).text === next.line(b).text) a--, b--
-  // Only lines removed: mark the line after them.
-  const from = Math.min(top, next.lines)
-  return { from, to: Math.max(from, Math.min(b, next.lines)) }
-}
 
 /**
  * Scrolls the editor's own scroller so line `n` is in its middle. Only that one:
@@ -85,10 +71,10 @@ export function YamlEditor({
     const prev = shown.current
     shown.current = v.state.doc
     if (!revealChanges || !prev || value === typed.current) return
-    const lines = changedLines(prev, v.state.doc)
-    if (!lines) return
+    const lines = changedLines(prev.toJSON(), v.state.doc.toJSON())
+    if (!lines.length) return
     v.dispatch({ effects: flash.of(lines) })
-    centerLine(v, lines.from)
+    centerLine(v, lines[0])
     const t = setTimeout(() => view.current?.dispatch({ effects: flash.of(null) }), 1500)
     return () => clearTimeout(t)
   }, [value, revealChanges])
