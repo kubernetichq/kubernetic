@@ -2,6 +2,7 @@ import { useNavigate, useParams } from "react-router"
 import { useResource } from "@/api/hooks"
 import { IDP_TYPES } from "@/api/idpHooks"
 import { useScreenScope } from "@/app/scope"
+import { EXPLORE_ICON } from "@/components/atoms/DynamicIcon"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { ClusterResources } from "@/components/organisms/ClusterResources"
 import { DetailsPanelProvider } from "@/components/organisms/detailsPanel"
@@ -29,7 +30,7 @@ export function ExplorePage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader crumbs={[{ label: "Explore" }, { label: cluster }]} />
+      <PageHeader icon={EXPLORE_ICON} crumbs={[{ label: "Explore" }, { label: cluster }]} />
       {clusterObj.isPending ? (
         <Skeleton className="h-64" />
       ) : clusterObj.isError ? (

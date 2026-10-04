@@ -17,13 +17,16 @@ export const ALL_SCOPE: Scope = { cluster: "*", namespace: "" }
  * `{{scope.cluster}}` and `{{scope.namespace}}`; screens whose URL names a
  * cluster (a resource list, an object, a cluster's explorer) pin it instead:
  * the pickers show the URL's values and a pick navigates, so following a link
- * never changes the scope behind the user's back.
+ * never changes the scope behind the user's back. An object is where it is:
+ * its screen locks them.
  */
 export interface ScreenScope {
   /** Which pickers narrow what's on screen; the others are dimmed. */
   uses: { cluster: boolean; namespace: boolean }
   /** Values the URL fixes, shown instead of the scope. */
   pinned?: Partial<Scope>
+  /** The pickers only say where the screen's object is: they don't open (an object's screen). */
+  locked?: boolean
   /** Leave out "All clusters" (a screen about one cluster). */
   singleCluster?: boolean
   /** Called after a pick has updated the scope, to follow it (navigate). */

@@ -17,8 +17,10 @@ const NAMESPACE_KEY = "n"
 export function ScopePicker() {
   const { shown, screen, pick } = useScopeControls()
   const [open, setOpen] = useState<"cluster" | "namespace" | null>(null)
-  useKeyShortcut(CLUSTER_KEY, () => setOpen("cluster"))
-  useKeyShortcut(NAMESPACE_KEY, () => setOpen("namespace"))
+  // An object's screen locks them: they say where it is, and the keys do nothing.
+  const locked = !!screen?.locked
+  useKeyShortcut(CLUSTER_KEY, () => setOpen("cluster"), !locked)
+  useKeyShortcut(NAMESPACE_KEY, () => setOpen("namespace"), !locked)
 
   const { clusters, isPending: clustersLoading } = useClusters()
   const namespaces = useResourceList(open === "namespace" ? { cluster: shown.cluster, group: "", version: "v1", resource: "namespaces" } : null)
@@ -39,6 +41,7 @@ export function ScopePicker() {
 
   const environment = clusters.find((c) => c.metadata.name === shown.cluster)?.spec.environment
   const unused = (what: string) => `${what} · not used on this screen`
+  const tip = (what: string, used: boolean | undefined) => (!used ? unused(what) : locked ? `${what} · where this object is` : what)
   return (
     <div className="flex min-w-0 items-center" role="group" aria-label="Scope">
       <PickerMenu
@@ -50,7 +53,8 @@ export function ScopePicker() {
         onChange={(cluster) => pick({ cluster })}
         open={open === "cluster"}
         onOpenChange={(o) => setOpen(o ? "cluster" : null)}
-        tooltip={screen?.uses.cluster ? "Cluster" : unused("Cluster")}
+        tooltip={tip("Cluster", screen?.uses.cluster)}
+        readOnly={locked}
         shortcut={CLUSTER_KEY.toUpperCase()}
         dimmed={!screen?.uses.cluster}
         loading={clustersLoading}
@@ -65,7 +69,8 @@ export function ScopePicker() {
         onChange={(namespace) => pick({ namespace })}
         open={open === "namespace"}
         onOpenChange={(o) => setOpen(o ? "namespace" : null)}
-        tooltip={screen?.uses.namespace ? "Namespace" : unused("Namespace")}
+        tooltip={tip("Namespace", screen?.uses.namespace)}
+        readOnly={locked}
         shortcut={NAMESPACE_KEY.toUpperCase()}
         dimmed={!screen?.uses.namespace}
         loading={namespaces.isPending}

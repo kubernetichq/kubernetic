@@ -159,7 +159,11 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `{{scope.namespace ?? ''}}`; don't add cluster or namespace filter widgets.
   Screens whose URL names a cluster (list, object, explorer) pin it with
   `useScreenScope`, and a pick navigates; following a link never changes
-  the scope.
+  the scope. An object's screen sets `locked`: the pickers say where it is
+  (a lock, no list, C and N do nothing).
+- Explore screens' trails read alike: the compass (`EXPLORE_ICON`), Explore,
+  the cluster, then a type by its singular Kind (never its plural resource or
+  key), then the object. The namespace is never a crumb: the picker says it.
 - The only coded screens are generic (page renderer, any-type list/detail, form
   runner, cluster explorer, Studio). New screens are Page CRs in
   `ui/src/seed/pages.yaml`.
