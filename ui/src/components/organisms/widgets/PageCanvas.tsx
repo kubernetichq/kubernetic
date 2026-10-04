@@ -2,14 +2,15 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, us
 import { rectSortingStrategy, SortableContext, sortableKeyboardCoordinates, useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { ArrowDown, ArrowUp, Copy, GripVertical, Trash2 } from "lucide-react"
-import { useMemo, type CSSProperties } from "react"
-import type { Widget } from "@/api/idp"
+import { useMemo, type CSSProperties, type ReactNode } from "react"
+import { useResourceList } from "@/api/hooks"
+import type { Query, Widget } from "@/api/idp"
 import { useServedTypes } from "@/api/idpHooks"
 import { Button } from "@/components/ui/button"
 import { unmetRequirements } from "@/lib/requires"
 import { cn } from "@/lib/utils"
 import { DetailsPanelProvider } from "../detailsPanel"
-import { PageStateProvider } from "./pageState"
+import { PageStateProvider, useBoundQuery } from "./pageState"
 import { WidgetRenderer } from "./WidgetRenderer"
 
 export interface CanvasEditing {
@@ -102,6 +103,21 @@ function EditableWidget({ widget: w, index: i, count, editing }: { widget: Widge
 }
 
 /**
+ * A `hideWhenForbidden` widget's place on the page: nothing once its list is
+ * refused, and nothing until it answers, rather than show and go. The list is
+ * the widget's own (the same query, so asked once).
+ */
+function UnlessForbidden({ query, children }: { query: Query; children: ReactNode }) {
+  const { value, missing } = useBoundQuery(query)
+  const list = useResourceList(missing.length ? null : value)
+  if (!missing.length && (list.isPending || (list.error as { status?: number } | null)?.status === 403)) return null
+  return children
+}
+
+/** The query whose refusal hides the widget, if it asked to be hidden then. */
+const hiddenWhenForbidden = (w: Widget): Query | undefined => (w.hideWhenForbidden && "query" in w ? w.query : undefined)
+
+/**
  * Lays out a Page's widgets on a 12-column grid and wires their shared state.
  * With `editing`, widgets become selectable and sortable (the Studio canvas);
  * they stay live, so the builder always shows real data. `context` adds values
@@ -143,11 +159,15 @@ export function PageCanvas({ widgets: all, editing, context, only }: { widgets: 
           // By the page's own width, not the window's: the sidebar (or the box the demo is mounted in) may leave it far less.
           <div className="@container">
             <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-12">
-              {shown.map((w) => (
-                <div key={w.id} className="min-w-0 @3xl:[grid-column:var(--span)]" style={{ "--span": span(w.colSpan).gridColumn } as CSSProperties}>
-                  <WidgetRenderer widget={w} />
-                </div>
-              ))}
+              {shown.map((w) => {
+                const query = hiddenWhenForbidden(w)
+                const cell = (
+                  <div key={w.id} className="min-w-0 @3xl:[grid-column:var(--span)]" style={{ "--span": span(w.colSpan).gridColumn } as CSSProperties}>
+                    <WidgetRenderer widget={w} />
+                  </div>
+                )
+                return query ? <UnlessForbidden key={w.id} query={query}>{cell}</UnlessForbidden> : cell
+              })}
             </div>
           </div>
         )}

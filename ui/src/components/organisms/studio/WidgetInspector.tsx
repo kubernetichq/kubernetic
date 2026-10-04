@@ -165,6 +165,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
           </ToggleGroup>
         </Field>
         <RequiresField value={widget.requires} onChange={(requires) => set({ requires })} hint="Left out of the page until a cluster serves each of these types." />
+        {hasQuery && <SwitchField label="Hide when the viewer may not list it" checked={widget.hideWhenForbidden} onChange={(v) => set({ hideWhenForbidden: v || undefined })} />}
       </Section>
 
       {hasQuery && (

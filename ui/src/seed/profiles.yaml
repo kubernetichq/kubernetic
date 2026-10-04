@@ -151,6 +151,7 @@ spec:
         - page: workloads
         - page: configuration
         - page: networking
+        - page: storage
     - title: Delivery
       items:
         - page: argocd

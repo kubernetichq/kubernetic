@@ -68,7 +68,7 @@ spec:
       resources: [repositories, pullrequests]
       verbs: [get, list]
   ui:
-    pages: [home, self-service, argocd, flux, github]
+    pages: [home, self-service, storage, argocd, flux, github]
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: AccessPolicy

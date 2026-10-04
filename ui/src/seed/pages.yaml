@@ -890,7 +890,7 @@ metadata:
   name: storage
 spec:
   title: Storage
-  description: Claims, the volumes behind them and the storage classes that provision them. Volumes and classes are cluster-wide, so seeing them takes access beyond a namespace.
+  description: Claims, the volumes behind them and the storage classes that provision them. Volumes and classes are cluster-wide, so they show only to those who may list them.
   icon: hard-drive
   widgets:
     - id: bound
@@ -923,6 +923,7 @@ spec:
       colSpan: 3
       icon: archive
       intentWhenNonZero: warning
+      hideWhenForbidden: true
       query:
         cluster: "{{scope.cluster}}"
         group: ""
@@ -954,6 +955,7 @@ spec:
       title: PersistentVolumes
       description: The volumes behind the claims above, and those whose claim is gone. Only the selected claim's, when one is.
       colSpan: 12
+      hideWhenForbidden: true
       search: true
       pageSize: 10
       filterBy: [released, by-class]
@@ -971,6 +973,7 @@ spec:
       title: StorageClasses
       description: What a claim gets for the class it names. A claim naming none gets the default.
       colSpan: 12
+      hideWhenForbidden: true
       search: true
       query: { cluster: "{{scope.cluster}}", group: storage.k8s.io, version: v1, resource: storageclasses }
 ---

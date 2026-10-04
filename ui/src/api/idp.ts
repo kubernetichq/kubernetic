@@ -169,6 +169,13 @@ interface WidgetBase {
   colSpan: number
   /** Shown only while at least one cluster serves each of these types. */
   requires?: TypeRequirement[]
+  /**
+   * Left out of the page for a viewer who may not list what it queries: the
+   * list is asked as them, and no cluster asked answers but with a 403.
+   * Without it the widget says "No access". For what only some may see
+   * (cluster-wide types on a page about a namespace's).
+   */
+  hideWhenForbidden?: boolean
 }
 
 export interface MeterThreshold {
