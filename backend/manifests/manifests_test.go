@@ -65,6 +65,17 @@ func TestFormFields(t *testing.T) {
 			if _, ok := f["default"]; ok && (f["type"] == "cluster" || f["type"] == "namespace") {
 				t.Errorf("ResourceForm %s: field %v is a %v with a default; it starts at the top bar's instead", o.Name(), f["name"], f["type"])
 			}
+			if _, ok := f["generate"]; ok {
+				if f["type"] != "text" {
+					t.Errorf("ResourceForm %s: field %v is a %v with generate; only text fields take it", o.Name(), f["name"], f["type"])
+				}
+				if _, ok := f["default"]; ok {
+					t.Errorf("ResourceForm %s: field %v has generate and a default; generate fills it", o.Name(), f["name"])
+				}
+				if f["autofocus"] == true {
+					t.Errorf("ResourceForm %s: field %v has generate and autofocus; a generated field isn't typed", o.Name(), f["name"])
+				}
+			}
 			if f["autofocus"] == true {
 				focused++
 				if f["type"] != "text" && f["type"] != "number" && f["type"] != "textarea" {

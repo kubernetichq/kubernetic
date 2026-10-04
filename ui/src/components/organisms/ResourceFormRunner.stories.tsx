@@ -63,3 +63,22 @@ const TEAM_FORM: ResourceForm = {
 
 /** `metadata.generateName`: nobody names the object; the server does, `team-` and a suffix, shown once it is created. */
 export const GeneratedName: Story = { render: () => <ResourceFormRunner form={TEAM_FORM} /> }
+
+const TEAM_ID_FORM: ResourceForm = {
+  ...TEAM_FORM,
+  metadata: { name: "team-id" },
+  spec: {
+    ...TEAM_FORM.spec,
+    fields: [
+      { name: "cluster", label: "Cluster", type: "cluster", required: true },
+      { name: "id", label: "Team ID", type: "text", generate: "uuid", help: "Names the team's namespace and is its acme.io/team-id label." },
+      { name: "title", label: "Name", type: "text", required: true, autofocus: true },
+    ],
+    resources: [
+      { apiVersion: "v1", kind: "Namespace", metadata: { name: "team-{{values.id}}", labels: { "acme.io/team-id": "{{values.id}}" }, annotations: { "acme.io/team": "{{values.title}}" } } },
+    ],
+  },
+}
+
+/** `generate: uuid`: the ID is made up when the form opens, shown and not typed, for the manifests to use in more than one place (here the name and a label), which a `generateName` can't be. */
+export const GeneratedID: Story = { render: () => <ResourceFormRunner form={TEAM_ID_FORM} /> }
