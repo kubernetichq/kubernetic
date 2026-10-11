@@ -16,7 +16,7 @@ spec:
   displayName: Platform
   description: Running the fleet and the portal itself.
   icon: server
-  order: 10
+  order: 20
   subjects:
     - kind: AccessPolicy
       name: platform-admins
@@ -59,7 +59,7 @@ spec:
   displayName: Developer
   description: The baseline every engineer gets.
   icon: box
-  order: 90
+  order: 10
   # Where everyone who has it starts, and what anyone no profile is for falls back to.
   default: true
   # Platform admins are engineers too, the admin `install` adds included.
