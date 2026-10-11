@@ -744,12 +744,12 @@ export interface ProfileSpec {
   /** Who gets this Profile. Omitted or empty: everyone. */
   subjects?: ProfileSubject[]
   /**
-   * Also the fallback for users no Profile is for, on top of its own
-   * subjects. At most one Profile should set it; if several do, the first by
-   * `order` wins.
+   * The Profile its subjects start on until they pick another, and the
+   * fallback for users no Profile is for. At most one Profile should set it;
+   * if several do, the first by `order` wins.
    */
   default?: boolean
-  /** Position in the switcher, ascending; the first is the default. Omitted: after those that set it. */
+  /** Position in the switcher, ascending; with no `default` Profile, the first is where a user starts. Omitted: after those that set it. */
   order?: number
   sections: ProfileSection[]
   /** Show the Explore section listing the fleet's clusters. Default `true`. */

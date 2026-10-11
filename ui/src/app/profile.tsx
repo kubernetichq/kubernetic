@@ -40,7 +40,8 @@ export function useProfileState() {
 
 /**
  * Picks the Profile that lays out the sidebar: the one the user last chose in
- * this browser, if they still have it, else the first. `name` pins one (stories).
+ * this browser, if they still have it, else the default one if they have it,
+ * else the first. `name` pins one (stories).
  */
 export function ProfileProvider({ user, name, children }: { user: User; name?: string; children: ReactNode }) {
   const q = useProfiles()
@@ -49,7 +50,7 @@ export function ProfileProvider({ user, name, children }: { user: User; name?: s
   const policies = access?.policies
   const [picked, setPicked] = useState<string | null>(() => name ?? stored(user.username))
   const profiles = useMemo(() => profilesFor(user, q.profiles, { all: unconfigured, policies }), [user, q.profiles, unconfigured, policies])
-  const active = profiles.find((p) => p.metadata.name === picked) ?? profiles[0]
+  const active = profiles.find((p) => p.metadata.name === picked) ?? profiles.find((p) => p.spec.default) ?? profiles[0]
 
   const state = useMemo<ProfileState>(
     () => ({

@@ -60,7 +60,7 @@ spec:
   description: The baseline every engineer gets.
   icon: box
   order: 90
-  # Also what anyone no profile is for falls back to.
+  # Where everyone who has it starts, and what anyone no profile is for falls back to.
   default: true
   # Platform admins are engineers too, the admin `install` adds included.
   subjects:

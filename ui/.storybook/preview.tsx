@@ -26,7 +26,7 @@ const withProviders: Decorator = (Story, ctx) => {
   const theme = ctx.globals.theme === "light" ? "light" : "dark"
   // A Theme CR to pin; unset follows the default Theme (or the user's pick).
   const idpTheme = (ctx.parameters.idpTheme as string | undefined) ?? ((ctx.globals.idpTheme as string) || undefined)
-  // A Profile CR to pin; unset follows the user's pick, else their first Profile.
+  // A Profile CR to pin; unset follows the user's pick, else their default Profile, else their first.
   const profile = ctx.parameters.profile as string | undefined
   // The top bar's cluster and namespace. Stories start from all, never from what another story picked.
   const scope = (ctx.parameters.scope ?? {}) as { cluster?: string; namespace?: string }

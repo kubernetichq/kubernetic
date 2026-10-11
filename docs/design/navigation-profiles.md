@@ -28,17 +28,19 @@ ordered list of Pages. Each Page shows with its own title and icon.
   built-in Profile has no object on the hub for `install` to add them to.
 - **A user with several Profiles switches between them** in a menu at the top
   of the sidebar. The pick is stored in the browser (`localStorage`, one key
-  per user). A pick that no longer applies falls back to the first Profile by
-  `order`.
+  per user). With no pick, or one that no longer applies, they start on the
+  default Profile if they have it, else on the first by `order`.
 - **A Profile grants nothing.** It only arranges Pages. A Page appears only if
   the user's AccessPolicies make it visible (`ui.pages`). Sections that end up
   empty are hidden. Pages a Profile leaves out are still reachable by URL and
   by ⌘K.
-- **The default Profile is the fallback.** A Profile with `default: true`
-  still goes to its own subjects like any other, and is also what users no
-  Profile is for fall back to. If several claim it, the first by `order`
-  wins. In the seed, Developer is the default: the baseline for developers
-  and platform admins, and the fallback for everyone else.
+- **The default Profile is where people start, and the fallback.** A Profile
+  with `default: true` still goes to its own subjects like any other. Those
+  who have it start on it until they pick another, whatever its `order`
+  (which only places it in the switcher), and users no Profile is for fall
+  back to it. If several claim it, the first by `order` wins. In the seed,
+  Developer is the default: where developers and platform admins start (and
+  everyone, run locally), and the fallback for everyone else.
 - **Pages carry no navigation of their own.** Where a Page sits is only ever
   set in Profiles. The Studio shows, for each Page, the Profiles and sections
   that list it.
