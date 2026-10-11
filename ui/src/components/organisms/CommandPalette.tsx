@@ -17,9 +17,9 @@ import { onWindowKey } from "@/lib/frame"
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const navigate = useNavigate()
   const { pages } = useVisiblePages()
-  const { active } = useProfileState()
+  const { active, layout } = useProfileState()
   // Each page's section in the sidebar the user sees; pages it leaves out show none.
-  const sectionOf = useMemo(() => new Map(navSections(active, pages).flatMap((s) => s.items.map((it) => [it.page, s.title] as const))), [active, pages])
+  const sectionOf = useMemo(() => new Map(navSections(active, pages, layout).flatMap((s) => s.items.map((it) => [it.page, s.title] as const))), [active, pages, layout])
   const { forms } = useResourceForms()
   const { clusters } = useClusters()
   // Types open in the scope's cluster, listed from it when it is one.

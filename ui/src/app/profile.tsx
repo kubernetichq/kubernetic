@@ -4,6 +4,7 @@ import type { Profile } from "@/api/idp"
 import { useProfiles } from "@/api/idpHooks"
 import type { ClusterObject, User } from "@/api/types"
 import { profilesFor } from "@/lib/profile"
+import { useSidebarLayout, type SidebarLayout } from "@/lib/sidebarLayout"
 
 const storageKey = (username: string) => `idp.profile.${username}`
 
@@ -28,11 +29,15 @@ export interface ProfileState {
   profiles: ClusterObject<Profile>[]
   /** The Profile laying out the sidebar; undefined when none applies and there is no default. */
   active?: ClusterObject<Profile>
+  /** What the user changed of the active Profile's sidebar, in this browser; undefined: nothing. */
+  layout?: SidebarLayout
   isPending: boolean
   select: (name: string) => void
+  /** Remembers the user's own arrangement of the active Profile; undefined resets it to the Profile's. */
+  arrange: (layout: SidebarLayout | undefined) => void
 }
 
-const ProfileContext = createContext<ProfileState>({ profiles: [], isPending: false, select: () => {} })
+const ProfileContext = createContext<ProfileState>({ profiles: [], isPending: false, select: () => {}, arrange: () => {} })
 
 export function useProfileState() {
   return useContext(ProfileContext)
@@ -51,11 +56,14 @@ export function ProfileProvider({ user, name, children }: { user: User; name?: s
   const [picked, setPicked] = useState<string | null>(() => name ?? stored(user.username))
   const profiles = useMemo(() => profilesFor(user, q.profiles, { all: unconfigured, policies }), [user, q.profiles, unconfigured, policies])
   const active = profiles.find((p) => p.metadata.name === picked) ?? profiles.find((p) => p.spec.default) ?? profiles[0]
+  const [layout, arrange] = useSidebarLayout(user.username, active?.metadata.name)
 
   const state = useMemo<ProfileState>(
     () => ({
       profiles,
       active,
+      layout,
+      arrange,
       // A 403 on the list leaves the user without Profiles, not waiting for them.
       isPending: q.isPending && !q.isError,
       select: (n) => {
@@ -63,7 +71,7 @@ export function ProfileProvider({ user, name, children }: { user: User; name?: s
         store(user.username, n)
       },
     }),
-    [profiles, active, q.isPending, q.isError, user.username],
+    [profiles, active, layout, arrange, q.isPending, q.isError, user.username],
   )
 
   return <ProfileContext.Provider value={state}>{children}</ProfileContext.Provider>

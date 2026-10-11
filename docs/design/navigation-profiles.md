@@ -50,6 +50,38 @@ ordered list of Pages. Each Page shows with its own title and icon.
 - `explore: false` hides the cluster explorer section for roles that don't
   browse whole clusters.
 
+## Arranging your own sidebar
+
+A Profile is a role's sidebar; what each person does with it is their own.
+
+- **Drag an entry** within its section or to another, as in Linear: it stays
+  dimmed where it is, a copy follows the pointer up and down (never
+  sideways, nor past the first and last entries), and a line says where it
+  would land. Esc puts it back.
+- **Right-click the sidebar** for the rest: on an entry, open it in a new tab,
+  move it up or down (the keyboard's way to reorder) or hide it; anywhere,
+  "Add page" lists the Pages the sidebar doesn't show (hidden, or left out by
+  the Profile) and puts the pick after the entry or in the section clicked;
+  "Reset" brings the Profile's arrangement back.
+- **It is per browser, like the Profile pick** (`localStorage`, by user and
+  Profile; `lib/sidebarLayout.ts`): nothing is written to the hub, so it
+  needs no RBAC and no per-user store (see "Why not user opt-in").
+- **It arranges the Profile's sections; it never adds or removes one.** That
+  is the Profile's, shared by everyone it is for: the same menu opens its
+  form in a dialog ("Edit profile…") for users whose RBAC allows changing
+  it. Saving there drops the saver's own arrangement of that Profile, so
+  the sidebar shows what they saved.
+- **A Profile that changes still gets through.** A Page it gains shows where
+  the Profile lists it, a section it gains shows whole, and one it drops
+  goes, its Pages back where the Profile lists them. Only a Page the user
+  hid stays hidden.
+- **It grants nothing either.** "Add page" lists only Pages the user's
+  AccessPolicies make visible, each reachable by URL and ⌘K already.
+- A section the user emptied stays, as a place to drag a Page back into; one
+  with no Page the user may see is left out, as before.
+- Explore's clusters aren't arranged, and a user with no Profile (every Page
+  in one section) has nothing to arrange.
+
 ## Pages for tools that aren't installed
 
 A Page about a tool (Argo CD, Kyverno, cert-manager, …) is noise on a fleet

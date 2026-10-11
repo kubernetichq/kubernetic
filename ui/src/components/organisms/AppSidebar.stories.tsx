@@ -1,11 +1,15 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { AppShell } from "@/components/templates/AppShell"
+import { setSidebarLayout } from "@/lib/sidebarLayout"
 
 /**
  * The sidebar is laid out by the persona's active Profile, listing the Page CRs
  * their AccessPolicies make visible. A persona who matches more than one Profile
  * (alex: Platform and Developer) switches between them at the top of the
  * sidebar; the pick is remembered per browser.
+ * Each arranges their own: an entry is dragged within its section or to another,
+ * and a right click hides one, adds a Page the sidebar leaves out, resets, and
+ * (for those allowed to) opens the Profile's form.
  */
 const meta = {
   title: "Templates/AppShell",
@@ -17,6 +21,27 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const AsPlatformAdmin: Story = { parameters: { persona: "alex", profile: "platform" } }
+/**
+ * Alex's own arrangement of Platform: Events moved to Delivery, Kyverno hidden,
+ * Workloads (which the Profile leaves out) added, and Security emptied, which
+ * stays to drag a Page back into. "Reset" in the right-click menu undoes it.
+ */
+export const Customized: Story = {
+  parameters: { persona: "alex", profile: "platform" },
+  beforeEach: () => {
+    setSidebarLayout("alex", "platform", {
+      sections: {
+        Overview: ["home", "workloads", "monitoring"],
+        Delivery: ["events", "argocd", "flux", "github"],
+        Infrastructure: ["nodes", "storage", "gateway", "crossplane", "cnpg", "certificates", "external-secrets"],
+        Security: [],
+        Portal: ["studio", "access", "profiles", "self-service"],
+      },
+      hidden: ["kyverno"],
+    })
+    return () => setSidebarLayout("alex", "platform", undefined)
+  },
+}
 /** The baseline Profile: sam's Payments pages are still reachable by URL and ⌘K, just not listed. */
 export const DeveloperProfile: Story = { parameters: { persona: "sam", profile: "developer" } }
 /** No profile is for QA, so Morgan falls back to the default (Developer), trimmed to the pages QA's AccessPolicy shows. */

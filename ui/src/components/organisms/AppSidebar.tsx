@@ -1,61 +1,31 @@
 import { Compass, Laptop, Plus, Search } from "lucide-react"
-import { useEffect, useMemo, type ReactNode } from "react"
-import { NavLink, useLocation, useMatch } from "react-router"
+import { useEffect } from "react"
+import { useLocation } from "react-router"
 import { useCan } from "@/api/hooks"
-import { useClusters, useVisiblePages } from "@/api/idpHooks"
+import { useClusters } from "@/api/idpHooks"
 import { DEFAULT_CLUSTER, HUB_CLUSTER, IDP_GROUP, LOCAL_MODE, LOCAL_STORE } from "@/api/idp"
 import { useProfileState } from "@/app/profile"
-import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { Kbd } from "@/components/atoms/Kbd"
 import { StatusDot } from "@/components/atoms/StatusBadge"
 import { TruncatedText } from "@/components/atoms/TruncatedText"
 import {
-  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu,
-  SidebarMenuButton, SidebarMenuItem, SidebarMenuSkeleton, SidebarRail, useSidebar,
+  Sidebar, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton,
+  SidebarMenuItem, SidebarRail, useSidebar,
 } from "@/components/ui/sidebar"
-import { navSections } from "@/lib/profile"
 import { intentOf } from "@/lib/status"
 import { paths } from "@/lib/routing"
 import { ProfileSwitcher } from "./ProfileSwitcher"
+import { NavItem, SidebarNav } from "./SidebarNav"
 import { UserMenu } from "./UserMenu"
-
-/**
- * Hovered, an entry says what its Page is for (its description); collapsed to
- * icons, its name first.
- */
-function NavItem({ to, tooltip, description, children }: { to: string; tooltip: string; description?: string; children: ReactNode }) {
-  const active = !!useMatch({ path: decodeURIComponent(to), end: false })
-  const { state, isMobile } = useSidebar()
-  const collapsed = state === "collapsed"
-  return (
-    <SidebarMenuButton
-      asChild
-      isActive={active}
-      tooltip={{
-        hidden: isMobile || !(collapsed || description),
-        children: (
-          <span className="flex flex-col gap-0.5">
-            {collapsed && <span className="font-medium">{tooltip}</span>}
-            {description && <span className={collapsed ? "text-muted-foreground" : undefined}>{description}</span>}
-          </span>
-        ),
-      }}
-    >
-      <NavLink to={to}>{children}</NavLink>
-    </SidebarMenuButton>
-  )
-}
 
 /**
  * Navigation is data: the user's active Profile (the default one when none
  * is for them) lays out sections of the Page CRs their AccessPolicies
- * make visible.
+ * make visible, which the user arranges for themselves (`SidebarNav`).
  */
 export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
-  const { pages, isPending, loadingAccess } = useVisiblePages()
   const { active, isPending: loadingProfiles } = useProfileState()
   const { clusters } = useClusters()
-  const sections = useMemo(() => navSections(active, pages), [active, pages])
   // On a phone the sidebar is a sheet over the screen: going anywhere puts it away.
   const { setOpenMobile } = useSidebar()
   const { pathname } = useLocation()
@@ -82,33 +52,10 @@ export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
           )}
         </SidebarMenu>
       </SidebarHeader>
-      {/* Collapsed to icons, the nav still scrolls when it outgrows the viewport. */}
-      <SidebarContent className="group-data-[collapsible=icon]:overflow-auto">
-        {isPending || loadingAccess || loadingProfiles ? (
-          <SidebarGroup>
-            {Array.from({ length: 6 }).map((_, i) => (
-              <SidebarMenuSkeleton key={i} showIcon />
-            ))}
-          </SidebarGroup>
-        ) : (
-          sections.map((section) => (
-            <SidebarGroup key={section.title}>
-              <SidebarGroupLabel>{section.title}</SidebarGroupLabel>
-              <SidebarMenu>
-                {section.items.map((it) => (
-                  <SidebarMenuItem key={it.page}>
-                    <NavItem to={paths.page(it.page)} tooltip={it.title} description={it.description}>
-                      <DynamicIcon name={it.icon} />
-                      <span>{it.title}</span>
-                    </NavItem>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroup>
-          ))
-        )}
+      <SidebarNav>
         {explore && (
-          <SidebarGroup>
+          // Clusters aren't the user's to arrange: a right click there is the browser's, as on any link.
+          <SidebarGroup onContextMenu={(e) => e.stopPropagation()}>
             <SidebarGroupLabel>Explore</SidebarGroupLabel>
             <SidebarMenu>
               {clusters.map((c) => (
@@ -139,7 +86,7 @@ export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
             </SidebarMenu>
           </SidebarGroup>
         )}
-      </SidebarContent>
+      </SidebarNav>
       <SidebarFooter>
         <SidebarMenu>
           {LOCAL_MODE && (

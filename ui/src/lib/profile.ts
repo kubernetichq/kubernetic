@@ -4,6 +4,7 @@
 import type { Page, Profile, ProfileSpec, ProfileSubject } from "@/api/idp"
 import type { User } from "@/api/types"
 import { subjectsMatch } from "./access"
+import { arrangedSections, type SidebarLayout } from "./sidebarLayout"
 
 const isText = (v: unknown): v is string => typeof v === "string" && v.trim() !== ""
 
@@ -80,23 +81,23 @@ export interface NavSection {
 }
 
 /**
- * The sidebar's sections. With a Profile: its sections, keeping only the
- * Pages in `visible` and dropping sections left empty. Without one (no
- * Profile applies and there is no default): every visible Page, so none
- * becomes unreachable.
+ * The sidebar's sections. With a Profile: its sections, as the viewer
+ * arranged them (`layout`), keeping only the Pages in `visible` and dropping
+ * sections left empty (unless `keepEmpty`). Without one (no Profile applies
+ * and there is no default): every visible Page, so none becomes unreachable.
  */
-export function navSections(profile: Profile | undefined, visible: Page[]): NavSection[] {
+export function navSections(profile: Profile | undefined, visible: Page[], layout?: SidebarLayout, keepEmpty = false): NavSection[] {
   const byName = new Map(visible.map((p) => [p.metadata.name, p]))
   if (profile) {
-    return profile.spec.sections
+    return arrangedSections(profile, layout)
       .map((s) => ({
         title: s.title,
-        items: s.items.flatMap((it) => {
-          const p = byName.get(it.page)
-          return p ? [{ page: it.page, title: p.spec.title, description: p.spec.description, icon: p.spec.icon }] : []
+        items: s.pages.flatMap((page) => {
+          const p = byName.get(page)
+          return p ? [{ page, title: p.spec.title, description: p.spec.description, icon: p.spec.icon }] : []
         }),
       }))
-      .filter((s) => s.items.length)
+      .filter((s) => keepEmpty || s.items.length)
   }
   const items = visible.map((p) => ({ page: p.metadata.name, title: p.spec.title, description: p.spec.description, icon: p.spec.icon }))
   return items.length ? [{ title: "Pages", items }] : []
