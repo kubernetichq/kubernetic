@@ -1,3 +1,9 @@
+# The defaults, built into the binary: run with no config file, this is the
+# config. An application.yaml (in the directory the portal runs from, or the
+# file $CONFIG_FILE names) is read on top of it and sets only what differs.
+# These are local mode's only: a file with `auth.mode: oidc` gets none of
+# them and must set everything itself.
+#
 # Local: the portal acts with your own kubeconfig credentials, so it listens
 # on loopback only. Every kubeconfig context is a cluster of its name, and the
 # portal's own objects (Pages, views, Clusters you edit...) are files in

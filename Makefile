@@ -7,7 +7,8 @@
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 BIN     := bin/kubernetic-portal
-CONFIG  ?= backend/application.yaml
+# A config file to run with; none runs on the binary's built-in defaults.
+CONFIG  ?=
 IMAGE   ?= ghcr.io/harbur/kubernetic-portal:$(VERSION)
 
 UI_DIST   := backend/web/dist
@@ -74,23 +75,23 @@ clean: ## Remove build outputs
 
 .PHONY: run
 run: build ## Build, then serve on http://127.0.0.1:8080 with ~/.kube/config
-	CONFIG_FILE=$(CONFIG) $(BIN) serve
+	CONFIG_FILE=$(abspath $(CONFIG)) $(BIN) serve
 
 .PHONY: install-hub
 install-hub: seed backend ## Install the CRDs and starting AccessPolicies on the hub
-	CONFIG_FILE=$(CONFIG) $(BIN) install
+	CONFIG_FILE=$(abspath $(CONFIG)) $(BIN) install
 
 ##@ Development
 
 .PHONY: dev
 dev: seed ## Backend from source, plus the UI with hot reload on :5173
 	@trap 'kill 0' INT TERM EXIT; \
-	(cd backend && CONFIG_FILE=application.yaml go run ./cmd/kubernetic-portal serve) & \
+	(cd backend && CONFIG_FILE=$(abspath $(CONFIG)) go run ./cmd/kubernetic-portal serve) & \
 	pnpm -C ui dev
 
 .PHONY: dev-backend
 dev-backend: seed ## Backend from source only (API on :8080)
-	cd backend && CONFIG_FILE=application.yaml go run ./cmd/kubernetic-portal serve
+	cd backend && CONFIG_FILE=$(abspath $(CONFIG)) go run ./cmd/kubernetic-portal serve
 
 .PHONY: demo
 demo: ui-deps ## The UI alone, on the in-memory fake, on :5173

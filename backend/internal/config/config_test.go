@@ -1,7 +1,9 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -47,14 +49,57 @@ func TestParse(t *testing.T) {
 	}
 }
 
+// With no file, the built-in defaults are the config; a file sets only what differs.
+func TestParseDefaults(t *testing.T) {
+	c, err := Parse(nil)
+	if err != nil {
+		t.Fatalf("the built-in defaults must be valid: %v", err)
+	}
+	if c.Auth.Mode != AuthKubeconfig || c.Server.Address != "127.0.0.1:8080" || c.Store.Name != "local" {
+		t.Fatalf("got %+v", c)
+	}
+	o, err := Parse([]byte("server:\n  address: 127.0.0.1:9000\nkubeconfig:\n  logins:\n    aws: [aws, sso, login]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Server.Address != "127.0.0.1:9000" || len(o.Kubeconfig.Logins) != len(c.Kubeconfig.Logins)+1 {
+		t.Fatalf("got %+v", o)
+	}
+	o.Server.Address, o.Kubeconfig.Logins = c.Server.Address, c.Kubeconfig.Logins
+	if !reflect.DeepEqual(o, c) {
+		t.Fatalf("what the file leaves out keeps its default: got %+v, want %+v", o, c)
+	}
+}
+
+func TestLoadWithoutFile(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv(EnvFile, "")
+	c, err := Load()
+	if err != nil || c.Auth.Mode != AuthKubeconfig || Source() != BuiltIn {
+		t.Fatalf("want the built-in defaults, got %+v from %s, %v", c, Source(), err)
+	}
+	if err := os.WriteFile(DefaultFile, []byte("fanOut:\n  timeout: 20s\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err = Load()
+	if err != nil || c.FanOut.Timeout != 20*time.Second || Source() != DefaultFile {
+		t.Fatalf("want application.yaml on top, got %+v from %s, %v", c.FanOut, Source(), err)
+	}
+	// A file asked for by name must exist.
+	t.Setenv(EnvFile, "missing.yaml")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "missing.yaml") {
+		t.Fatalf("want an error naming the file, got %v", err)
+	}
+}
+
 func TestParseRejects(t *testing.T) {
 	tests := []struct {
 		name, from, to, want string
 	}{
 		{"public address in kubeconfig mode", "127.0.0.1:8080", "0.0.0.0:8080", "must listen on a loopback address"},
 		{"address without port", "127.0.0.1:8080", "127.0.0.1", "server.address"},
-		{"no store in kubeconfig mode", "  path: ~/.kubernetic/store\n", "", "store.path: auth.mode \"kubeconfig\""},
-		{"unnamed store in kubeconfig mode", "  name: local\n", "", "store.name: auth.mode \"kubeconfig\""},
+		{"no store in kubeconfig mode", "path: ~/.kubernetic/store", `path: ""`, "store.path: auth.mode \"kubeconfig\""},
+		{"unnamed store in kubeconfig mode", "name: local", `name: ""`, "store.name: auth.mode \"kubeconfig\""},
 		{"unknown auth mode", "mode: kubeconfig", "mode: saml", `auth.mode: "saml" is not supported`},
 		{"hub name not a DNS label", "name: hub", "name: Hub_1", "hub.name"},
 		{"no fan-out timeout", "timeout: 10s", "timeout: 0s", "fanOut.timeout"},
@@ -115,6 +160,29 @@ func TestParseOIDC(t *testing.T) {
 	}
 	if c.Auth.OIDC.ClientSecret != "s3cret" || c.Auth.OIDC.CallbackURL() != "https://idp.example.com/api/auth/callback" {
 		t.Fatalf("got %+v", c.Auth.OIDC)
+	}
+}
+
+// A shared deployment gets none of local mode's defaults: what it leaves out is missing.
+func TestParseOIDCTakesNoDefaults(t *testing.T) {
+	t.Setenv(EnvOIDCClientSecret, "s")
+	c, err := Parse([]byte(validOIDC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Store != (Store{}) || len(c.Kubeconfig.Logins) != 0 {
+		t.Fatalf("want nothing of local mode's, got %+v, %+v", c.Store, c.Kubeconfig)
+	}
+	for _, tt := range []struct{ drop, want string }{
+		{"server:\n  address: 0.0.0.0:8080\n", "server.address"},
+		{"kubeAPI:\n  qps: 50\n  burst: 100\n", "kubeAPI.qps"},
+		{"fanOut:\n  timeout: 10s\n", "fanOut.timeout"},
+		{"controllers:\n  clusterStatus:\n    interval: 30s\n", "controllers.clusterStatus.interval"},
+	} {
+		_, err := Parse([]byte(strings.Replace(validOIDC, tt.drop, "", 1)))
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Fatalf("without %q: want error containing %q, got %v", tt.drop, tt.want, err)
+		}
 	}
 }
 

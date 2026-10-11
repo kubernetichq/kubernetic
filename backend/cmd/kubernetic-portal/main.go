@@ -5,7 +5,8 @@
 //	kubernetic-portal install    install the CRDs and starting AccessPolicies on the hub
 //	kubernetic-portal github     serve GitHub's repositories and pull requests as a Kubernetes API
 //
-// Configuration comes from application.yaml, or the file $CONFIG_FILE names.
+// Configuration is built in: an application.yaml, or the file $CONFIG_FILE
+// names, changes what it sets.
 package main
 
 import (
@@ -47,7 +48,8 @@ Commands:
             API, in the cluster, behind an APIService (a config of its own)
   version   Print the version
 
-Configuration is read from application.yaml, or the file $CONFIG_FILE names.
+Configuration is built in, for running on your machine. An application.yaml
+here, or the file $CONFIG_FILE names, changes what it sets.
 `
 
 func main() {
@@ -121,7 +123,7 @@ func serve(ctx context.Context, args []string) error {
 		servers = append(servers, &http.Server{Addr: cfg.Metrics.Address, Handler: idp.metrics.Handler(), ReadHeaderTimeout: 10 * time.Second})
 		logArgs = append(logArgs, "metrics", cfg.Metrics.Address)
 	}
-	slog.Info("serving", logArgs...)
+	slog.Info("serving", append(logArgs, "config", config.Source())...)
 
 	// A changed ConfigMap or Secret applies in place, sessions kept; only
 	// what the listeners or the sessions are made of needs a new process.

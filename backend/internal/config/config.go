@@ -1,10 +1,14 @@
-// Package config loads and validates application.yaml.
+// Package config loads and validates the configuration: the defaults built
+// into the binary, and the application.yaml that changes them.
 package config
 
 import (
 	"bytes"
+	_ "embed"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"net"
 	"net/url"
 	"os"
@@ -21,6 +25,16 @@ const (
 	EnvFile     = "CONFIG_FILE"
 	DefaultFile = "application.yaml"
 )
+
+// defaults is the config of a portal run locally, complete and valid by
+// itself. A local config file is read on top of it, so it sets only what
+// differs; see Parse for the ones that get none of it.
+//
+//go:embed application-default.yaml
+var defaults []byte
+
+// BuiltIn is what Source says when no file is read.
+const BuiltIn = "built-in defaults"
 
 // Auth modes: kubeconfig acts with your own kubeconfig, for running on your
 // machine; oidc signs users in with an IdP and relays each one's token to the
@@ -156,14 +170,17 @@ type ClusterStatus struct {
 	Interval time.Duration `yaml:"interval"`
 }
 
-// Load reads the file named by $CONFIG_FILE, or application.yaml, and validates it.
+// Load reads the file named by $CONFIG_FILE, or application.yaml, as Parse
+// does. application.yaml need not exist: the built-in defaults then stand
+// alone. A file $CONFIG_FILE names must.
 func Load() (Config, error) {
-	path := os.Getenv(EnvFile)
-	if path == "" {
-		path = DefaultFile
-	}
+	path, required := file()
 	raw, err := os.ReadFile(path)
-	if err != nil {
+	switch {
+	case err == nil:
+	case !required && errors.Is(err, fs.ErrNotExist):
+		path = BuiltIn
+	default:
 		return Config{}, fmt.Errorf("read config (set %s to point elsewhere): %w", EnvFile, err)
 	}
 	c, err := Parse(raw)
@@ -173,14 +190,44 @@ func Load() (Config, error) {
 	return c, nil
 }
 
+// Source is where Load reads the config from: a file's path, or BuiltIn.
+func Source() string {
+	path, required := file()
+	if _, err := os.Stat(path); !required && errors.Is(err, fs.ErrNotExist) {
+		return BuiltIn
+	}
+	return path
+}
+
+// file is the config file's path, and whether it was asked for by name.
+func file() (path string, required bool) {
+	if path := os.Getenv(EnvFile); path != "" {
+		return path, true
+	}
+	return DefaultFile, false
+}
+
 // Parse decodes and validates a config, taking secrets from the environment.
 // Unknown fields are errors.
+//
+// The built-in defaults are local mode's alone. A config that leaves
+// auth.mode out, or sets kubeconfig, is read on top of them: what it leaves
+// out keeps its default (a list is replaced whole, kubeconfig.logins by
+// plugin), so an empty one is the defaults. One of any other mode gets none:
+// a shared deployment says everything itself, and never runs on what suits a
+// laptop.
 func Parse(raw []byte) (Config, error) {
 	var c Config
-	dec := yaml.NewDecoder(bytes.NewReader(raw))
-	dec.KnownFields(true)
-	if err := dec.Decode(&c); err != nil {
+	if err := decode(raw, &c); err != nil {
 		return Config{}, err
+	}
+	if c.Auth.Mode == "" || c.Auth.Mode == AuthKubeconfig {
+		c = Config{}
+		for _, doc := range [][]byte{defaults, raw} {
+			if err := decode(doc, &c); err != nil {
+				return Config{}, err
+			}
+		}
 	}
 	secret, err := oidcClientSecret()
 	if err != nil {
@@ -195,6 +242,17 @@ func Parse(raw []byte) (Config, error) {
 		c.Store.Path = filepath.Join(home, rest)
 	}
 	return c, c.Validate()
+}
+
+// decode reads doc into c, leaving what it doesn't set as it was.
+func decode(doc []byte, c *Config) error {
+	dec := yaml.NewDecoder(bytes.NewReader(doc))
+	dec.KnownFields(true)
+	// An empty document (EOF) sets nothing.
+	if err := dec.Decode(c); err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	return nil
 }
 
 func oidcClientSecret() (string, error) {

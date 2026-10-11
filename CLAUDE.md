@@ -30,6 +30,15 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   designed in `docs/design/identity-providers.md`. A 401 `Unauthenticated`
   (no IDP session) sends the UI to sign in; a cluster's 401 `Unauthorized`
   never does.
+- **Run locally, the portal needs no config file.** Local mode's defaults are
+  embedded (`backend/internal/config/application-default.yaml`, complete and
+  valid by itself). An `application.yaml` where it runs is optional, and it
+  or the file `$CONFIG_FILE` names (which must exist; the image sets it) is
+  read on top: it sets only what differs. The defaults are local mode's
+  alone: a config with `auth.mode: oidc` gets none of them and says
+  everything itself (`config.Parse`). Never default a shared deployment's
+  setting in code or from that file. `kubernetic-portal github` has no
+  defaults: its config is required.
 - `serve` rereads its config (the file, and the secret file
   `$OIDC_CLIENT_SECRET_FILE` names) every 10s and applies a change in place
   (`server.apply`): everything is rebuilt and the handler swapped, sessions
