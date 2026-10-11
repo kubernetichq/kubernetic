@@ -1,9 +1,7 @@
-import {
-  closestCenter, DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors,
-  type Active, type CollisionDetection, type Modifier, type Over,
-} from "@dnd-kit/core"
+import { DndContext, PointerSensor, useDraggable, useSensor, useSensors } from "@dnd-kit/core"
+import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
 import { ArrowDown, ArrowUp, ExternalLink, EyeOff, Pencil, Plus, RotateCcw, Settings2 } from "lucide-react"
-import { useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react"
+import { useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react"
 import { Link, NavLink, useMatch } from "react-router"
 import { useCan } from "@/api/hooks"
 import { HUB_CLUSTER, IDP_GROUP } from "@/api/idp"
@@ -18,7 +16,7 @@ import {
   SidebarContent, SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarMenuSkeleton,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { embedded } from "@/lib/frame"
+import { embedded, frameZoom } from "@/lib/frame"
 import { isBuiltIn, refOf } from "@/lib/k8s"
 import { navSections, type NavEntry } from "@/lib/profile"
 import { paths } from "@/lib/routing"
@@ -69,31 +67,50 @@ interface Target {
   entry?: NavEntry
 }
 
-// The entry nearest the dragged one, wherever the pointer strays; a section with none stands for itself.
-const collisions: CollisionDetection = (args) => {
-  const entries = args.droppableContainers.filter((c) => c.data.current?.index !== undefined)
-  const taken = new Set(entries.map((c) => c.data.current?.section))
-  const empty = args.droppableContainers.filter((c) => c.data.current?.index === undefined && !taken.has(c.data.current?.section))
-  return closestCenter({ ...args, droppableContainers: [...entries, ...empty] })
+/** The entry being dragged, how far from where it was, and where it would land. */
+interface Drag {
+  section: string
+  index: number
+  entry: NavEntry
+  /** How far it is from its place, and how far a row is from the next: the others give way by that much. */
+  dy: number
+  pitch: number
+  drop: Drop
 }
 
-// Above an entry's middle the dragged one lands before it, below it after; an empty section takes it as its first.
-function dropOf(active: Active, over: Over | null): Drop | null {
-  const at = over?.data.current as Partial<Drop> | undefined
-  const rect = active.rect.current.translated
-  if (!over || at?.section === undefined || !rect) return null
-  if (at.index === undefined) return { section: at.section, index: 0 }
-  const after = rect.top + rect.height / 2 > over.rect.top + over.rect.height / 2
-  return { section: at.section, index: at.index + (after ? 1 : 0) }
+/**
+ * Where the rows were as the drag began, from the top of the sections (which
+ * scroll with them). They stay there under the drag: giving way is a
+ * transform, so what the dragged entry is nearest never shifts under it.
+ */
+interface Geometry {
+  /** Each entry, and an empty section's placeholder (no `index`). */
+  rows: { section: string; index?: number; top: number; height: number }[]
+  /** The dragged entry's middle, and the pointer's distance from it. */
+  origin: number
+  grab: number
+}
+
+/**
+ * Which way a row gives way to the entry dragged from `o` to before `d`
+ * (each a section's position and an entry's in it): -1 up a row, 1 down one.
+ * `i` is -1 for a section's title, and for the placeholder of an empty one.
+ * The entries between where it was and where it would land close the gap it
+ * left and open one for it, titles of the sections on the way with them.
+ */
+function wayOf(o: { s: number; i: number }, d: { s: number; i: number }, s: number, i: number): number {
+  if (d.s === o.s) {
+    if (s !== o.s || i < 0) return 0
+    return i > o.i && i < d.i ? -1 : i >= d.i && i < o.i ? 1 : 0
+  }
+  const down = d.s > o.s
+  if (s === o.s) return down ? (i > o.i ? -1 : 0) : i < o.i ? 1 : 0
+  if (s === d.s) return down ? (i < d.i ? -1 : 0) : i >= d.i ? 1 : 0
+  return s > Math.min(o.s, d.s) && s < Math.max(o.s, d.s) ? (down ? -1 : 1) : 0
 }
 
 // dnd-kit keeps the click that ends a drag from React, so the link under it would load the page as a plain anchor.
 const swallowClick = (e: MouseEvent) => e.preventDefault()
-
-/** A line where the dragged Page would land, in the gap before or after an entry. */
-function DropLine({ after }: { after?: boolean }) {
-  return <span aria-hidden className={cn("pointer-events-none absolute inset-x-1 z-10 h-0.5 rounded-full bg-primary", after ? "-bottom-[3px]" : "-top-[3px]")} />
-}
 
 function PageEntry({
   section,
@@ -101,7 +118,8 @@ function PageEntry({
   entry,
   draggable,
   quiet,
-  line,
+  lifted,
+  style,
   onContextMenu,
 }: {
   section: string
@@ -109,24 +127,24 @@ function PageEntry({
   entry: NavEntry
   draggable: boolean
   quiet: boolean
-  line?: "before" | "after"
+  /** It is the one dragged. */
+  lifted: boolean
+  style?: CSSProperties
   onContextMenu: (e: ReactMouseEvent) => void
 }) {
-  const id = `entry:${section}\n${entry.page}`
-  const drag = useDraggable({ id, data: { section, index, entry }, disabled: !draggable })
-  const drop = useDroppable({ id, data: { section, index } })
+  const drag = useDraggable({ id: `${section}\n${entry.page}`, data: { section, index, entry }, disabled: !draggable })
   return (
     <SidebarMenuItem
-      ref={(el) => {
-        drag.setNodeRef(el)
-        drop.setNodeRef(el)
-      }}
-      // It stays where it is until dropped: a copy follows the pointer, and a line says where it would land.
-      className={cn(drag.isDragging && "opacity-40")}
+      ref={drag.setNodeRef}
+      data-nav-row
+      data-section={section}
+      data-index={index}
+      style={style}
+      // Dragged, it is the row itself that moves, over the others: no box, no shadow, no copy, and no highlight of its own.
+      className={cn(lifted && "z-10 rounded-md bg-sidebar **:data-[sidebar=menu-button]:bg-transparent!")}
       onContextMenu={onContextMenu}
       {...drag.listeners}
     >
-      {line && <DropLine after={line === "after"} />}
       <NavItem to={paths.page(entry.page)} tooltip={entry.title} description={entry.description} quiet={quiet}>
         <DynamicIcon name={entry.icon} />
         <span>{entry.title}</span>
@@ -135,15 +153,35 @@ function PageEntry({
   )
 }
 
-function Section({ title, empty, over, onContextMenu, children }: { title: string; empty: boolean; over: boolean; onContextMenu: (e: ReactMouseEvent) => void; children: ReactNode }) {
-  const { setNodeRef } = useDroppable({ id: `section:${title}`, data: { section: title } })
+function Section({
+  title,
+  empty,
+  taken,
+  style,
+  onContextMenu,
+  children,
+}: {
+  title: string
+  empty: boolean
+  /** The dragged entry would land in it, empty as it is: it takes the placeholder's place. */
+  taken: boolean
+  /** How its title (and placeholder) give way to the dragged entry. */
+  style?: CSSProperties
+  onContextMenu: (e: ReactMouseEvent) => void
+  children: ReactNode
+}) {
   return (
-    <SidebarGroup ref={setNodeRef} onContextMenu={onContextMenu}>
-      <SidebarGroupLabel>{title}</SidebarGroupLabel>
+    <SidebarGroup onContextMenu={onContextMenu}>
+      <SidebarGroupLabel style={style}>{title}</SidebarGroupLabel>
       <SidebarMenu>
         {children}
         {empty && (
-          <li className={cn("rounded-md border border-dashed px-2 py-1.5 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden", over && "border-primary text-sidebar-foreground")}>
+          <li
+            data-nav-row
+            data-section={title}
+            style={style}
+            className={cn("rounded-md border border-dashed px-2 py-1.5 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden", taken && "opacity-0")}
+          >
             No pages: drag one here
           </li>
         )}
@@ -166,24 +204,14 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
   const { active, layout, arrange, isPending: loadingProfiles } = useProfileState()
   const { isMobile } = useSidebar()
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
-  const [dragged, setDragged] = useState<{ section: string; index: number; entry: NavEntry } | null>(null)
-  const [drop, setDrop] = useState<Drop | null>(null)
+  const [drag, setDrag] = useState<Drag | null>(null)
   const [target, setTarget] = useState<Target>({})
   const [editing, setEditing] = useState(false)
-  // A dragged entry moves up and down only, and no further than the entries it can land among.
+  // The sections, which a dragged entry stays among; the drag as it began, and as the pointer last left it.
   const range = useRef<HTMLDivElement>(null)
-  const withinSections = useMemo<Modifier>(
-    () =>
-      ({ transform, draggingNodeRect }) => {
-        const rows = range.current?.querySelectorAll("li")
-        if (!draggingNodeRect || !rows?.length) return { ...transform, x: 0 }
-        // Half a row past the first and the last: above the one's middle it lands first, below the other's last.
-        const top = rows[0].getBoundingClientRect().top - draggingNodeRect.height / 2
-        const bottom = rows[rows.length - 1].getBoundingClientRect().bottom + draggingNodeRect.height / 2
-        return { ...transform, x: 0, y: Math.min(Math.max(transform.y, top - draggingNodeRect.top), bottom - draggingNodeRect.bottom) }
-      },
-    [],
-  )
+  const geometry = useRef<Geometry>(undefined)
+  const latest = useRef<{ from: Pick<Drag, "section" | "index" | "entry">; drop: Drop; y: number }>(undefined)
+  const untrack = useRef<() => void>(undefined)
 
   // A section the user emptied stays, to drag a Page back into; one with nothing they may see is left out, as ever.
   const sections = useMemo(() => {
@@ -203,17 +231,80 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
 
   const itemsOf = (section: string | undefined) => sections.find((s) => s.title === section)?.items ?? []
   const move = (page: string, from: string | undefined, section: string, index: number) => active && arrange(movePage(active, layout, page, from, { section, before: itemsOf(section)[index]?.page }))
-  // Dropped where it already is (before itself, or before the next one), nothing would move: no line says so.
-  const moves = (d: Drop | null) => !!d && !!dragged && !(d.section === dragged.section && (d.index === dragged.index || d.index === dragged.index + 1))
-  const lineOf = (section: string, index: number, count: number) => {
-    if (!drop || !moves(drop) || drop.section !== section) return undefined
-    if (drop.index === index) return "before"
-    return index === count - 1 && drop.index === count ? "after" : undefined
+  // Dropped where it already is (before itself, or before the next one), nothing moves.
+  const moves = (from: { section: string; index: number }, d: Drop) => !(d.section === from.section && (d.index === from.index || d.index === from.index + 1))
+
+  // Where the pointer has the dragged entry: no further than the first and last rows, landing by the row it is nearest
+  // (above its middle before it, below it after; first in an empty section).
+  const place = (y: number) => {
+    const g = geometry.current
+    const box = range.current
+    const at = latest.current
+    if (!g || !box || !at) return
+    const last = g.rows[g.rows.length - 1]
+    // Past the edge of what the sidebar shows of them (it scrolls), the pointer means the very first or last.
+    const shown = box.closest("[data-sidebar=content]")?.getBoundingClientRect()
+    const to = shown && y > shown.bottom ? Infinity : shown && y < shown.top ? -Infinity : y - box.getBoundingClientRect().top - g.grab
+    const mid = Math.min(Math.max(to, g.rows[0].top), last.top + last.height)
+    const off = (r: Geometry["rows"][number]) => Math.abs(r.top + r.height / 2 - mid)
+    const near = g.rows.reduce((a, r) => (off(r) < off(a) ? r : a))
+    const drop = { section: near.section, index: near.index === undefined ? 0 : near.index + (mid > near.top + near.height / 2 ? 1 : 0) }
+    latest.current = { ...at, drop, y }
+    // The app's pixels aren't the page's in a zoomed box.
+    setDrag((d) => d && { ...d, dy: (mid - g.origin) / frameZoom(), drop })
   }
-  const endDrag = () => {
-    setDragged(null)
-    setDrop(null)
-    setTimeout(() => document.removeEventListener("click", swallowClick, true), 50)
+
+  const beginDrag = (from: Pick<Drag, "section" | "index" | "entry">, y: number) => {
+    const box = range.current
+    if (!box) return
+    const top = box.getBoundingClientRect().top
+    let pitch = 0
+    const rows = [...box.querySelectorAll<HTMLElement>("[data-nav-row]")].map((el) => {
+      const r = el.getBoundingClientRect()
+      const index = el.dataset.index === undefined ? undefined : Number(el.dataset.index)
+      if (el.dataset.section === from.section && index === from.index) pitch = el.offsetHeight + (parseFloat(getComputedStyle(el.parentElement!).rowGap) || 0)
+      return { section: el.dataset.section!, index, top: r.top - top, height: r.height }
+    })
+    const own = rows.find((r) => r.section === from.section && r.index === from.index)
+    if (!own) return
+    const origin = own.top + own.height / 2
+    geometry.current = { rows, origin, grab: y - top - origin }
+    latest.current = { from, drop: { section: from.section, index: from.index }, y }
+    setDrag({ ...from, dy: 0, pitch, drop: { section: from.section, index: from.index } })
+    // The pointer is followed here, not through dnd-kit: what it knows when the button is let go is a frame old, and
+    // a flick to the end would land short of it. The sidebar scrolling under a still pointer moves the entry too.
+    const follow = (e: PointerEvent) => place(e.clientY)
+    const scrolled = () => latest.current && place(latest.current.y)
+    const scroller = box.closest("[data-sidebar=content]")
+    document.addEventListener("pointermove", follow, true)
+    document.addEventListener("pointerup", follow, true)
+    scroller?.addEventListener("scroll", scrolled)
+    document.addEventListener("click", swallowClick, true)
+    untrack.current = () => {
+      document.removeEventListener("pointermove", follow, true)
+      document.removeEventListener("pointerup", follow, true)
+      scroller?.removeEventListener("scroll", scrolled)
+      setTimeout(() => document.removeEventListener("click", swallowClick, true), 50)
+    }
+  }
+
+  const endDrag = (drop: boolean) => {
+    const at = latest.current
+    untrack.current?.()
+    untrack.current = geometry.current = latest.current = undefined
+    if (drop && at && moves(at.from, at.drop)) move(at.from.entry.page, at.from.section, at.drop.section, at.drop.index)
+    setDrag(null)
+  }
+
+  // How each row gives way to the dragged entry, live: the entry itself follows the pointer.
+  const order = new Map(sections.map((s, i) => [s.title, i]))
+  const giveWay = (section: string, index: number): CSSProperties | undefined => {
+    if (!drag) return undefined
+    if (section === drag.section && index === drag.index) return { transform: `translateY(${drag.dy}px)` }
+    // In an empty section it takes the placeholder's place: no row opens for it, the one it left only closes.
+    if (!itemsOf(drag.drop.section).length) return { transform: section === drag.section && index > drag.index ? `translateY(${-drag.pitch}px)` : undefined, transition: "transform 150ms ease" }
+    const way = moves(drag, drag.drop) ? wayOf({ s: order.get(drag.section)!, i: drag.index }, { s: order.get(drag.drop.section)!, i: drag.drop.index }, order.get(section)!, index) : 0
+    return { transform: way ? `translateY(${way * drag.pitch}px)` : undefined, transition: "transform 150ms ease" }
   }
   // A Page the sidebar doesn't show goes after the entry clicked, else last in the section clicked, else in the last section.
   const addTo = target.section ?? sections.at(-1)?.title
@@ -239,33 +330,22 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
         <SidebarContent className="group-data-[collapsible=icon]:overflow-auto" onContextMenuCapture={() => setTarget({})}>
           <DndContext
             sensors={sensors}
-            collisionDetection={collisions}
-            modifiers={[withinSections]}
+            modifiers={[restrictToVerticalAxis]}
             // Near an edge the sidebar scrolls, never the page behind it.
             autoScroll={{ canScroll: (el) => el.matches("[data-sidebar=content]") }}
-            onDragStart={({ active: a }) => {
-              setDragged(a.data.current as { section: string; index: number; entry: NavEntry })
-              document.addEventListener("click", swallowClick, true)
-            }}
-            onDragMove={({ active: a, over }) => {
-              const next = dropOf(a, over)
-              setDrop((d) => (d?.section === next?.section && d?.index === next?.index ? d : next))
-            }}
-            onDragEnd={({ active: a, over }) => {
-              const to = dropOf(a, over)
-              const from = a.data.current as { section: string; entry: NavEntry }
-              if (to && moves(to)) move(from.entry.page, from.section, to.section, to.index)
-              endDrag()
-            }}
-            onDragCancel={endDrag}
+            onDragStart={({ active: a, activatorEvent }) => beginDrag(a.data.current as Pick<Drag, "section" | "index" | "entry">, (activatorEvent as PointerEvent).clientY)}
+            onDragEnd={() => endDrag(true)}
+            onDragCancel={() => endDrag(false)}
           >
-            <div ref={range}>
+            {/* While one is dragged the others take no pointer: none lights up as it passes. */}
+            <div ref={range} className={cn(drag && "pointer-events-none")}>
               {sections.map((section) => (
                 <Section
                   key={section.title}
                   title={section.title}
                   empty={!section.items.length}
-                  over={drop?.section === section.title}
+                  taken={drag?.drop.section === section.title}
+                  style={giveWay(section.title, -1)}
                   onContextMenu={() => setTarget((t) => (t.entry ? t : { section: section.title }))}
                 >
                   {section.items.map((it, i) => (
@@ -276,25 +356,15 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
                       entry={it}
                       // A Profile's sections are arranged; the Pages of a user with none are only listed.
                       draggable={!!active && !isMobile}
-                      quiet={!!dragged}
-                      line={lineOf(section.title, i, section.items.length)}
+                      quiet={!!drag}
+                      lifted={drag?.section === section.title && drag.index === i}
+                      style={giveWay(section.title, i)}
                       onContextMenu={() => setTarget({ section: section.title, index: i, entry: it })}
                     />
                   ))}
                 </Section>
               ))}
             </div>
-            {/* In a box on another page (which may be zoomed) the copy would be off the pointer: the line alone says it. */}
-            {!embedded() && (
-              <DragOverlay dropAnimation={null} className="pointer-events-none">
-                {dragged && (
-                  <div className="flex w-fit max-w-56 items-center gap-2 rounded-md bg-sidebar-accent px-2 py-1.5 text-sm font-medium text-sidebar-accent-foreground shadow-lg ring-1 ring-sidebar-border [&_svg]:size-4 [&_svg]:shrink-0">
-                    <DynamicIcon name={dragged.entry.icon} />
-                    <span className="truncate">{dragged.entry.title}</span>
-                  </div>
-                )}
-              </DragOverlay>
-            )}
           </DndContext>
           {children}
         </SidebarContent>

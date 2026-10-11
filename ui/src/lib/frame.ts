@@ -50,6 +50,9 @@ function ours(el: EventTarget | null) {
 /** Whether the app is a box on another page, so the document (title, URL) isn't its own. */
 export const embedded = () => frame !== undefined
 
+/** The root's CSS `zoom`: what a length measured on the page (a rect, the pointer) is divided by to be the app's. */
+export const frameZoom = () => frame?.zoom ?? 1
+
 /** The element the `dark` class and theme variables go on. */
 export const themeRoot = (): HTMLElement => frame?.root ?? document.documentElement
 

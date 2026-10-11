@@ -54,10 +54,11 @@ ordered list of Pages. Each Page shows with its own title and icon.
 
 A Profile is a role's sidebar; what each person does with it is their own.
 
-- **Drag an entry** within its section or to another, as in Linear: it stays
-  dimmed where it is, a copy follows the pointer up and down (never
-  sideways, nor past the first and last entries), and a line says where it
-  would land. Esc puts it back.
+- **Drag an entry** within its section or to another, as in Linear: the row
+  itself follows the pointer up and down (never sideways, nor past the first
+  and last entries; no box, no copy of it left behind), and the others give
+  way as it passes, so the gap is where it would land. Flicked past the end,
+  it lands last. Esc puts it back.
 - **Right-click the sidebar** for the rest: on an entry, open it in a new tab,
   move it up or down (the keyboard's way to reorder) or hide it; anywhere,
   "Add page" lists the Pages the sidebar doesn't show (hidden, or left out by
