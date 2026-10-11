@@ -44,7 +44,8 @@ export function ResourceListPage() {
       <PageHeader
         crumbs={[
           { label: "Explore", to: paths.explore(cluster.includes("*") ? DEFAULT_CLUSTER : cluster) },
-          { label: cluster === "*" ? "All clusters" : cluster },
+          // A list of every cluster has no one explorer to go back to.
+          cluster.includes("*") ? { label: cluster === "*" ? "All clusters" : cluster } : { label: cluster, to: paths.explore(cluster) },
           { label: kind },
         ]}
         title={kind}
