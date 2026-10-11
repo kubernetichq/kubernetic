@@ -36,8 +36,10 @@ func (KubeObject) Schema(huma.Registry) *huma.Schema {
 }
 
 type ConfigModel struct {
-	Hub  string `json:"hub" doc:"Name of the hub cluster, which holds the portal's own resources."`
-	Auth string `json:"auth" enum:"kubeconfig,oidc" doc:"How users are known: kubeconfig (whoever runs the portal, on their machine) or oidc (signed in with the IdP, with a session to sign out of)."`
+	Hub            string `json:"hub" doc:"Where the portal's own resources are, named as a cluster: the hub cluster, or in kubeconfig mode the local store, which is no Kubernetes cluster."`
+	DefaultCluster string `json:"defaultCluster" doc:"The cluster to start from, and whose types stand for the fleet's where a list spans clusters: the hub, or in kubeconfig mode the kubeconfig's current context. Empty when there is no cluster."`
+	Store          string `json:"store" doc:"The folder of the local store, in kubeconfig mode; empty in oidc mode."`
+	Auth           string `json:"auth" enum:"kubeconfig,oidc" doc:"The mode: kubeconfig (local: whoever runs the portal, on their machine, its objects in a local store) or oidc (cluster: signed in with the IdP, with a session to sign out of, its objects on the hub)."`
 }
 
 type UserModel struct {

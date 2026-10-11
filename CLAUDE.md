@@ -17,8 +17,9 @@ CI is `.github/workflows/ci.yml`: tests on every PR and push, an image on
 binaries from `make dist`. Releasing is pushing a `v*` tag.
 
 - The backend proxies the Kubernetes API of each cluster, acting as the caller.
-  Two auth modes. `kubeconfig` (local: your own credentials, the hub is the
-  current context, other `Cluster`s are the contexts of the same name), which
+  Two modes, by `auth.mode`. `kubeconfig` is **local**: your own credentials,
+  every kubeconfig context a cluster of its name, no hub and nothing
+  installed (see the local store below), which
   config validation pins to a loopback address and the server guards against
   DNS rebinding and cross-origin requests. `oidc` (shared, in the hub cluster):
   users sign in with Google (`/api/auth/*`, a server-side session behind an
@@ -95,6 +96,24 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   so reads don't go idle while Prometheus scrapes. They are opt-in because
   Prometheus isn't scoped by the organizations' namespaces: whoever may
   query it reads every repository's name and counts.
+- **Run locally, there is no hub: a local store takes its place**
+  (`adapters/localstore`). The portal's own objects are YAML files under
+  `store.path` (`~/.kubernetic/store/<resource>/<name>.yaml`), served as an
+  API server would (resourceVersions, 409s, watches with a 410, built-ins on
+  top) under the name `store.name` (`local`), which `/api/config` returns as
+  `hub`. It is no Kubernetes cluster: it serves `portal.kubernetic.io` only,
+  404s the rest, allows its owner everything, and `whoami` there is the OS
+  user. So the UI never treats `HUB_CLUSTER` as a cluster to explore: types
+  for a fan-out come from `typesCluster(group)`, and the cluster to start
+  from is `DEFAULT_CLUSTER` (`/api/config`'s `defaultCluster`: the
+  kubeconfig's current context; in oidc mode, the hub). Every kubeconfig
+  context is a `Cluster` with no file (the store's defaults): saving one
+  writes its file, deleting that brings the context's back. Status is never
+  in a file: the status controller, in the same process, probes every one
+  and the store keeps what it found in memory, watched like any change.
+  Files are read at start; nothing validates them against the CRD schemas.
+  `LOCAL_MODE` is the UI's switch: the sidebar's "Local" entry, "in the local
+  store" for "on the hub" (`onTheHub()`), no "Add cluster".
 - **Built-ins need no install.** Every seed Page, ResourceView, ResourceForm,
   Profile and Theme is embedded in the binary and served on the hub under
   whatever the hub holds (`app.BuiltIns`): a hub object of the same name
@@ -107,7 +126,10 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   creates the seed AccessPolicies, making the installer a `platform-admins`
   subject. It doesn't register the hub: while the hub serves Clusters but
   holds none, the UI sends everyone to `/welcome` (`app/onboarding.tsx`),
-  where an admin creates the hub's `Cluster` as themselves. Existing seed
+  where an admin creates the hub's `Cluster` as themselves (oidc mode only:
+  run locally, every context is a `Cluster` already). `install` is for the
+  hub of a shared deployment, the one use of `hub.name` and
+  `kubeconfig.context` in kubeconfig mode. Existing seed
   resources are upgraded unless edited since install (their `generation` moved past the
   `portal.kubernetic.io/installed-generation` annotation); `--replace` overwrites
   those too. It removes what older installs left for built-ins: the admission

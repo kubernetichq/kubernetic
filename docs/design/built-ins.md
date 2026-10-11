@@ -59,7 +59,19 @@ org's own: its AccessPolicies (making the installer a platform admin). It
 creates no built-ins, and doesn't register the hub: once the hub serves
 Clusters and holds none, the UI's onboarding (`/welcome`) has an admin create
 the hub's `Cluster` as themselves, with its monitoring chosen from what they
-ask the IDP to discover. Hubs installed before keep the `Cluster` they have. On a hub an older version installed,
+ask the IDP to discover. Hubs installed before keep the `Cluster` they have.
+
+### Run locally
+
+In kubeconfig mode nothing is installed anywhere and no cluster is the hub. A
+local store (`store.path`, by default `~/.kubernetic/store`) takes the hub's
+place: one YAML file an object, under the built-ins exactly as a hub's objects
+are, so customizing a built-in writes a file and deleting it resets. Every
+context of the kubeconfig is a `Cluster` of its name with no file; editing one
+writes its file, and deleting that brings the context's back. Their status is
+what the status controller, in the same process, last found, kept in memory.
+There is no onboarding, and `install` is only for the hub of a shared
+deployment. On a hub an older version installed,
 it removes the admission policy and the copies of built-ins nobody edited,
 which would otherwise hide newer originals. Edited copies stay as
 customizations, unless `--replace` is given.

@@ -3,7 +3,7 @@ import { Fragment, useRef, useState, type ReactNode, type RefObject } from "reac
 import { toast } from "sonner"
 import { useAccess, useDeleteResource, usePatchResource, useWhoami } from "@/api/hooks"
 import { useFormOf } from "@/api/idpHooks"
-import type { ActionSpec, Verb } from "@/api/idp"
+import { onTheHub, type ActionSpec, type Verb } from "@/api/idp"
 import type { ClusterObject, TypeRef } from "@/api/types"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { can } from "@/lib/access"
 import { useKeyShortcuts, type KeyShortcut } from "@/lib/useKeyShortcut"
-import { BUILT_IN_REASON, CUSTOMIZED_REASON, isBuiltIn, isCustomized, refOf } from "@/lib/k8s"
+import { builtInReason, customizedReason, isBuiltIn, isCustomized, refOf } from "@/lib/k8s"
 import { renderDeep, renderString } from "@/lib/template"
 import { matchesWhere } from "@/lib/where"
 import { EditYamlDialog } from "./EditYamlDialog"
@@ -142,7 +142,7 @@ export function ResourceActions({
   // one, the object opens as YAML, and saving that replaces the object (an update).
   const canEdit = canWrite(form ? "patch" : "update")
   const editReason = builtIn
-    ? `Editing a built-in saves a customized copy on the hub, which needs create on ${target.resource}; your access policies don't allow it.`
+    ? `Editing a built-in saves a customized copy ${onTheHub()}, which needs create on ${target.resource}; your access policies don't allow it.`
     : form
       ? `Editing with the “${form.spec.title}” form needs patch on ${target.resource}, which your access policies don't allow.`
       : `No form edits it, so it is edited as YAML, which replaces it: that needs update on ${target.resource}, which your access policies don't allow.`
@@ -223,7 +223,7 @@ export function ResourceActions({
         title={customized ? `Reset ${obj.kind.toLowerCase()} ${obj.metadata.name} to built-in?` : `Delete ${obj.kind.toLowerCase()} ${obj.metadata.name}?`}
         description={
           customized ? (
-            <>{CUSTOMIZED_REASON} Your changes are lost.</>
+            <>{customizedReason()} Your changes are lost.</>
           ) : (
             <>
               This deletes it from <span className="font-mono">{ref.cluster}</span>
@@ -263,7 +263,7 @@ export function ResourceActions({
     ].filter((g) => g !== undefined)
     const notes = [
       allowEdit && !canEdit ? editReason : undefined,
-      builtIn ? (allowDelete ? BUILT_IN_REASON : undefined) : (visible.length > 0 && !canPatch) || (allowDelete && !canDelete) ? "Some actions are disabled by your access policies." : undefined,
+      builtIn ? (allowDelete ? builtInReason() : undefined) : (visible.length > 0 && !canPatch) || (allowDelete && !canDelete) ? "Some actions are disabled by your access policies." : undefined,
     ].filter(Boolean)
     const menu = (
       <>
@@ -349,7 +349,7 @@ export function ResourceActions({
           )}
           {allowEdit && !canEdit && <p className="max-w-64 px-2 py-1.5 text-[11px] text-muted-foreground">{editReason}</p>}
           {builtIn ? (
-            allowDelete && <p className="max-w-64 px-2 py-1.5 text-[11px] text-muted-foreground">{BUILT_IN_REASON}</p>
+            allowDelete && <p className="max-w-64 px-2 py-1.5 text-[11px] text-muted-foreground">{builtInReason()}</p>
           ) : (
             ((visible.length > 0 && !canPatch) || (allowDelete && !canDelete)) && <p className="px-2 py-1.5 text-[11px] text-muted-foreground">Some actions are disabled by your access policies.</p>
           )}

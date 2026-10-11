@@ -25,6 +25,9 @@ type Options struct {
 	LocalOnly bool
 	// AuthMode is how users are known: kubeconfig or oidc.
 	AuthMode string
+	// LocalStore is the folder the IDP's own objects are files in, when it
+	// runs locally; empty when the hub cluster holds them.
+	LocalStore string
 	// Sessions signs users in, in oidc mode; nil otherwise. Every request
 	// then needs a session, and runs as its caller.
 	Sessions *app.Sessions
@@ -45,7 +48,7 @@ func NewHandler(svc *app.Service, opts Options) http.Handler {
 		"on the cluster it names; a list may name a glob (`prod-*`) or `*` to fan out across the fleet. " +
 		"In paths, `core` stands for the core API group."
 	api := humago.New(mux, config)
-	register(api, svc, opts.AuthMode)
+	register(api, svc, opts)
 	if opts.Sessions != nil {
 		registerAuth(api, opts.Sessions, strings.HasPrefix(opts.PublicURL, "https://"))
 	}
@@ -105,7 +108,7 @@ type ObjectInput struct {
 	Body KubeObject
 }
 
-func register(api huma.API, svc *app.Service, authMode string) {
+func register(api huma.API, svc *app.Service, opts Options) {
 	const objects = "/api/clusters/{cluster}/resources/{group}/{version}/{resource}"
 	tagIDP, tagObjects, tagPods := []string{"Portal"}, []string{"Objects"}, []string{"Pods"}
 
@@ -113,7 +116,7 @@ func register(api huma.API, svc *app.Service, authMode string) {
 		OperationID: "get-config", Method: http.MethodGet, Path: "/api/config", Tags: tagIDP,
 		Summary: "Get the portal's configuration", Description: "What the UI needs to know before it starts.",
 	}, func(ctx context.Context, _ *struct{}) (*body[ConfigModel], error) {
-		return &body[ConfigModel]{Body: ConfigModel{Hub: svc.Hub(), Auth: authMode}}, nil
+		return &body[ConfigModel]{Body: ConfigModel{Hub: svc.Hub(), DefaultCluster: svc.DefaultCluster(), Store: opts.LocalStore, Auth: opts.AuthMode}}, nil
 	})
 
 	huma.Register(api, huma.Operation{

@@ -40,7 +40,7 @@ export function StandaloneApp() {
   useEffect(() => {
     fetchConfig()
       .then((c) => {
-        setHubCluster(c.hub)
+        setHubCluster(c.hub, c.auth === "kubeconfig" ? { defaultCluster: c.defaultCluster, store: c.store } : undefined)
         if (c.auth === "oidc") setBackend({ ...httpBackend, signOut })
         return api.whoami()
       })

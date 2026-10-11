@@ -49,6 +49,25 @@ type KubeconfigClusters struct {
 // one). Each cluster gets its own requests budget of limits. Login renews an
 // expired login with the command logins has for its credential plugin.
 func NewKubeconfigClusters(hub, path, hubContext string, limits Limits, logins LoginCommands) (*KubeconfigClusters, error) {
+	k, err := NewKubeconfigContexts(path, limits, logins)
+	if err != nil {
+		return nil, err
+	}
+	if hubContext == "" {
+		hubContext = k.raw.CurrentContext
+	}
+	if _, ok := k.raw.Contexts[hubContext]; !ok {
+		return nil, fmt.Errorf("kubeconfig has no context %q for the hub (set kubeconfig.context, or pick one with kubectl config use-context)", hubContext)
+	}
+	k.hub, k.hubContext = hub, hubContext
+	return k, nil
+}
+
+// NewKubeconfigContexts loads the kubeconfig at path as NewKubeconfigClusters
+// does, with no hub: every context is the cluster of its name, and nothing
+// else is a cluster. For the IDP run locally, which keeps its own objects on
+// this machine rather than on one of the clusters.
+func NewKubeconfigContexts(path string, limits Limits, logins LoginCommands) (*KubeconfigClusters, error) {
 	loading := clientcmd.NewDefaultClientConfigLoadingRules()
 	if path != "" {
 		loading.ExplicitPath = path
@@ -57,14 +76,16 @@ func NewKubeconfigClusters(hub, path, hubContext string, limits Limits, logins L
 	if err != nil {
 		return nil, fmt.Errorf("load kubeconfig: %w", err)
 	}
-	if hubContext == "" {
-		hubContext = raw.CurrentContext
-	}
-	if _, ok := raw.Contexts[hubContext]; !ok {
-		return nil, fmt.Errorf("kubeconfig has no context %q for the hub (set kubeconfig.context, or pick one with kubectl config use-context)", hubContext)
-	}
-	return &KubeconfigClusters{hub: hub, hubContext: hubContext, raw: *raw, loading: loading, limits: limits,
+	return &KubeconfigClusters{raw: *raw, loading: loading, limits: limits,
 		logins: logins, loggingIn: make(chan struct{}, 1), clients: map[string]*Cluster{}}, nil
+}
+
+// CurrentContext is the kubeconfig's current context, if it names one it has.
+func (k *KubeconfigClusters) CurrentContext() string {
+	if _, ok := k.raw.Contexts[k.raw.CurrentContext]; !ok {
+		return ""
+	}
+	return k.raw.CurrentContext
 }
 
 var _ app.Clusters = (*KubeconfigClusters)(nil)
@@ -76,7 +97,7 @@ func (k *KubeconfigClusters) HubContext() string { return k.hubContext }
 
 // contextOf is the kubeconfig context cluster is reached through.
 func (k *KubeconfigClusters) contextOf(cluster string) string {
-	if cluster == k.hub {
+	if k.hubContext != "" && cluster == k.hub {
 		return k.hubContext
 	}
 	return cluster

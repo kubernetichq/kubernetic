@@ -84,3 +84,13 @@ func StatusOf(err error) int {
 	}
 	return AsError(err).Status
 }
+
+// AlreadyExists is a create of an object that is already there.
+func AlreadyExists(format string, args ...any) *Error {
+	return newError(409, "AlreadyExists", format, args...)
+}
+
+// Conflict is an update of an object that changed since it was read.
+func Conflict(format string, args ...any) *Error {
+	return newError(409, "Conflict", format, args...)
+}

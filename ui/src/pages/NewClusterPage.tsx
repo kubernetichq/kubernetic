@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "react-router"
 import { useClusterCandidates } from "@/api/hooks"
+import { LOCAL_MODE } from "@/api/idp"
 import { IDP_TYPES, useClusters } from "@/api/idpHooks"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { EXPLORE_ICON } from "@/components/atoms/DynamicIcon"
@@ -36,6 +37,10 @@ export function NewClusterPage() {
           <ErrorState error={candidates.error} />
         ) : open.length ? (
           <ClusterSetupForm key={open.map((c) => c.name).join()} candidates={open} onRegistered={(name) => navigate(paths.explore(name))} />
+        ) : LOCAL_MODE ? (
+          <p className="text-sm text-muted-foreground">
+            Every context of your kubeconfig is a cluster already, with nothing to register. To add another, add its context to the kubeconfig and restart the portal.
+          </p>
         ) : (
           <p className="text-sm text-muted-foreground">
             Every cluster the portal reaches by name is registered. To add one by its API server, create its Cluster from YAML on the{" "}

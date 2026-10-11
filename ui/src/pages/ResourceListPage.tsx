@@ -1,7 +1,7 @@
 import { useNavigate, useParams, useSearchParams } from "react-router"
 import { useDiscovery } from "@/api/hooks"
 import { useResourceView } from "@/api/idpHooks"
-import { HUB_CLUSTER } from "@/api/idp"
+import { DEFAULT_CLUSTER, typesCluster } from "@/api/idp"
 import { useScope, useScreenScope } from "@/app/scope"
 import { EXPLORE_ICON } from "@/components/atoms/DynamicIcon"
 import { PageHeader } from "@/components/molecules/PageHeader"
@@ -26,7 +26,7 @@ export function ResourceListPage() {
   const resource = params.resource ?? "pods"
   const typeRef = { cluster, group, version, resource }
 
-  const discovery = useDiscovery(cluster.includes("*") ? HUB_CLUSTER : cluster)
+  const discovery = useDiscovery(cluster.includes("*") ? typesCluster(group) : cluster)
   const type = discovery.data?.find((t) => t.group === group && t.resource === resource)
   const namespaced = type?.namespaced ?? true
   const picked = search.get("namespace") ?? scope.namespace
@@ -43,7 +43,7 @@ export function ResourceListPage() {
     <div className="flex flex-col gap-5">
       <PageHeader
         crumbs={[
-          { label: "Explore", to: paths.explore(cluster.includes("*") ? HUB_CLUSTER : cluster) },
+          { label: "Explore", to: paths.explore(cluster.includes("*") ? DEFAULT_CLUSTER : cluster) },
           { label: cluster === "*" ? "All clusters" : cluster },
           { label: kind },
         ]}

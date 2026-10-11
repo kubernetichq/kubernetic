@@ -3,7 +3,7 @@ import { useEffect, useMemo } from "react"
 import { useNavigate } from "react-router"
 import { useDiscovery } from "@/api/hooks"
 import { useClusters, useResourceForms, useVisiblePages } from "@/api/idpHooks"
-import { HUB_CLUSTER } from "@/api/idp"
+import { DEFAULT_CLUSTER } from "@/api/idp"
 import { useProfileState } from "@/app/profile"
 import { useScope } from "@/app/scope"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
@@ -24,7 +24,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const { clusters } = useClusters()
   // Types open in the scope's cluster, listed from it when it is one.
   const { scope } = useScope()
-  const discovery = useDiscovery(scope.cluster === "*" ? HUB_CLUSTER : scope.cluster)
+  const discovery = useDiscovery(scope.cluster === "*" ? DEFAULT_CLUSTER : scope.cluster)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

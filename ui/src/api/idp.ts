@@ -22,9 +22,42 @@ export const IDP_VERSION = "v1alpha1"
  */
 export let HUB_CLUSTER = "mgmt-eu-west"
 
-/** Names the hub, before the app renders. */
-export function setHubCluster(name: string) {
+/**
+ * The cluster to start from where none is named. The hub, unless the portal
+ * runs locally: there the hub's place is taken by a store on the user's
+ * machine, which is no Kubernetes cluster, and this is the kubeconfig's
+ * current context.
+ */
+export let DEFAULT_CLUSTER = HUB_CLUSTER
+/**
+ * Whether the portal runs locally (kubeconfig mode): every kubeconfig context
+ * is a cluster, none is the hub, and the portal's own objects are files in
+ * `LOCAL_STORE` on the user's machine. Else it runs in the hub cluster, which
+ * holds them.
+ */
+export let LOCAL_MODE = false
+/** The folder of the local store, in local mode. */
+export let LOCAL_STORE = ""
+
+/** Names the hub, and how the portal runs, before the app renders. */
+export function setHubCluster(name: string, local?: { defaultCluster: string; store: string }) {
   HUB_CLUSTER = name
+  DEFAULT_CLUSTER = local?.defaultCluster || name
+  LOCAL_MODE = !!local
+  LOCAL_STORE = local?.store ?? ""
+}
+
+/**
+ * The cluster whose discovery stands for the fleet's where a list spans
+ * clusters (`*`): the hub for the IDP's own types, else the default cluster.
+ */
+export function typesCluster(group?: string): string {
+  return group === IDP_GROUP ? HUB_CLUSTER : DEFAULT_CLUSTER
+}
+
+/** Where the portal's own objects are saved, as a sentence says it: "on the hub", or "in the local store". */
+export function onTheHub(): string {
+  return LOCAL_MODE ? "in the local store" : "on the hub"
 }
 
 // ---------------------------------------------------------------- shared

@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { parse } from "yaml"
 import { useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
 import { useResourceView } from "@/api/idpHooks"
-import { HUB_CLUSTER, IDP_GROUP, type ActionSpec, type Cluster, type DetailTab, type Page, type ResourceForm, type ResourceView } from "@/api/idp"
+import { IDP_GROUP, onTheHub, typesCluster, type ActionSpec, type Cluster, type DetailTab, type Page, type ResourceForm, type ResourceView } from "@/api/idp"
 import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
@@ -160,12 +160,12 @@ function YamlTab({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: ClusterO
             </Button>
             <span className="text-xs text-muted-foreground">
               {dirty ? "Unsaved changes — the live object is no longer followed." : "Following the live object."}
-              {builtIn && " Built in: saving makes a customized copy on the hub."}
+              {builtIn && ` Built in: saving makes a customized copy ${onTheHub()}.`}
             </span>
           </>
         ) : (
           <span className="text-xs text-muted-foreground">
-            {builtIn ? "Read-only: customizing a built-in saves a copy on the hub, which your access policies don't allow." : "Read-only: your access policies don't allow updating this object."}
+            {builtIn ? `Read-only: customizing a built-in saves a copy ${onTheHub()}, which your access policies don't allow.` : "Read-only: your access policies don't allow updating this object."}
           </span>
         )}
       </div>
@@ -237,7 +237,7 @@ function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: Re
 /** A ResourceView applied to its target type across the fleet. */
 function ViewPreview({ view }: { view: ResourceView }) {
   const { group, resource } = view.spec.target
-  const discovery = useDiscovery(HUB_CLUSTER)
+  const discovery = useDiscovery(typesCluster(group))
   const version = discovery.data?.find((t) => t.group === group && t.resource === resource)?.version
   if (!version) return <Skeleton className="h-40" />
   return <ResourceTable query={{ cluster: "*", group, version, resource }} columns={view.spec.columns} actions="all" allowDelete={false} allowEdit={false} />

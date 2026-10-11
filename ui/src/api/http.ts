@@ -7,11 +7,16 @@ import { followLogsOverSocket, watchOverSocket } from "./watchSocket"
 
 /** The backend's configuration, needed before the app renders. */
 export interface BackendConfig {
-  /** Name of the hub cluster, which holds the IDP's own resources. */
+  /** Where the IDP's own resources are, named as a cluster: the hub, or in kubeconfig mode the local store. */
   hub: string
+  /** The cluster to start from: the hub, or in kubeconfig mode the kubeconfig's current context. */
+  defaultCluster: string
+  /** The folder of the local store; empty in oidc mode. */
+  store: string
   /**
-   * How users are known: `kubeconfig`, whoever runs the IDP on their machine;
-   * `oidc`, signed in with the IdP, with a session on the server.
+   * The mode. `kubeconfig` is local: whoever runs the IDP on their machine,
+   * its objects in a local store, every kubeconfig context a cluster. `oidc`
+   * is in the hub cluster: signed in with the IdP, with a session on the server.
    */
   auth: "kubeconfig" | "oidc"
 }

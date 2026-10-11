@@ -27,6 +27,15 @@ func NewService(clusters Clusters, fanOutTimeout time.Duration, builtIns *BuiltI
 // Hub is the name of the cluster holding the IDP's own resources.
 func (s *Service) Hub() string { return s.clusters.Hub() }
 
+// DefaultCluster is the cluster to start from: the hub, unless the hub is not
+// a Kubernetes cluster (see the DefaultCluster port).
+func (s *Service) DefaultCluster() string {
+	if d, ok := s.clusters.(DefaultCluster); ok {
+		return d.DefaultCluster()
+	}
+	return s.Hub()
+}
+
 // Login signs the caller in to cluster again, after a LoginRequired error.
 func (s *Service) Login(ctx context.Context, cluster string) error {
 	l, ok := s.clusters.(Logins)

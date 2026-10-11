@@ -45,6 +45,15 @@ type Contexts interface {
 	Contexts() []domain.ClusterCandidate
 }
 
+// DefaultCluster is implemented by Clusters whose hub is not a Kubernetes
+// cluster (the IDP run locally, its objects in a store on this machine): it
+// names the cluster to start from in the hub's place.
+type DefaultCluster interface {
+	// DefaultCluster is the cluster the UI opens first, and whose types stand
+	// for the fleet's where a list spans clusters. Empty when there is none.
+	DefaultCluster() string
+}
+
 // ClusterAPI is one cluster's Kubernetes API, acting as one caller. Every error
 // is a *domain.Error carrying the status the cluster answered with.
 type ClusterAPI interface {

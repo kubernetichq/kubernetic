@@ -25,10 +25,12 @@ import (
 
 	httpadapter "github.com/harbur/kubernetic-portal/backend/internal/adapters/http"
 	"github.com/harbur/kubernetic-portal/backend/internal/adapters/kube"
+	"github.com/harbur/kubernetic-portal/backend/internal/adapters/localstore"
 	"github.com/harbur/kubernetic-portal/backend/internal/adapters/metrics"
 	oidcadapter "github.com/harbur/kubernetic-portal/backend/internal/adapters/oidc"
 	"github.com/harbur/kubernetic-portal/backend/internal/app"
 	"github.com/harbur/kubernetic-portal/backend/internal/config"
+	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 	"github.com/harbur/kubernetic-portal/backend/manifests"
 	"github.com/harbur/kubernetic-portal/backend/web"
 )
@@ -188,7 +190,13 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // apply builds the IDP for cfg and switches to it. Nothing changes when it
 // fails: everything that can fail comes before the switch.
 func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
-	bundle, err := manifests.Load(cfg.Hub.Name)
+	// Where the portal's own objects are: the hub cluster, or run locally a
+	// store on this machine, which no cluster is.
+	hub := cfg.Hub.Name
+	if cfg.Auth.Mode == config.AuthKubeconfig {
+		hub = cfg.Store.Name
+	}
+	bundle, err := manifests.Load(hub)
 	if err != nil {
 		return nil, err
 	}
@@ -200,17 +208,25 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 	// users is how requests reach clusters; controller, how the IDP's own
 	// controllers do.
 	var users, controller app.Clusters
-	logArgs = []any{"hub", cfg.Hub.Name, "auth", cfg.Auth.Mode, "version", version}
+	logArgs = []any{"auth", cfg.Auth.Mode, "version", version}
 	switch cfg.Auth.Mode {
 	case config.AuthKubeconfig:
-		clusters, err := kubeconfigClusters(cfg)
+		contexts, err := kube.NewKubeconfigContexts(cfg.Kubeconfig.Path, limits(cfg), kube.LoginCommands(cfg.Kubeconfig.Logins))
 		if err != nil {
 			return nil, err
 		}
-		// The controller writes as you, like every other request.
+		store, err := localstore.Open(cfg.Store.Path, builtIns.Types(), map[string][]domain.Object{"clusters": localstore.ContextClusters(contexts.Contexts())})
+		if err != nil {
+			return nil, err
+		}
+		clusters, err := localstore.NewClusters(hub, store, contexts)
+		if err != nil {
+			return nil, err
+		}
+		// The controller runs here too, and writes what it finds to the store.
 		users, controller = clusters, clusters
-		opts.LocalOnly = true
-		logArgs = append(logArgs, "url", "http://"+cfg.Server.Address, "kubeconfigContext", clusters.HubContext())
+		opts.LocalOnly, opts.LocalStore = true, store.Dir()
+		logArgs = append(logArgs, "url", "http://"+cfg.Server.Address, "store", store.Dir(), "clusters", len(contexts.Contexts()))
 	case config.AuthOIDC:
 		inCluster, err := rest.InClusterConfig()
 		if err != nil {
@@ -231,7 +247,7 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 			s.sessions.Reconfigure(idp, o.SessionMaxAge, oidcClusters.Forget)
 		}
 		opts.Sessions, opts.PublicURL = s.sessions, o.PublicURL
-		logArgs = append(logArgs, "url", o.PublicURL, "listen", cfg.Server.Address)
+		logArgs = append(logArgs, "hub", hub, "url", o.PublicURL, "listen", cfg.Server.Address)
 	}
 	handler := httpadapter.NewHandler(app.NewService(users, cfg.FanOut.Timeout, builtIns), opts)
 	s.handler.Store(&handler)

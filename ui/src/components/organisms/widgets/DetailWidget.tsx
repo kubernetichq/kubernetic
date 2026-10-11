@@ -1,5 +1,5 @@
 import type { Column, DetailWidget as DetailWidgetSpec } from "@/api/idp"
-import { HUB_CLUSTER } from "@/api/idp"
+import { DEFAULT_CLUSTER } from "@/api/idp"
 import type { ClusterObject, K8sObject } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { DataTable, type DataColumn } from "@/components/molecules/DataTable"
@@ -15,7 +15,7 @@ import { WidgetFrame } from "./WidgetFrame"
 export function DetailWidget({ widget }: { widget: DetailWidgetSpec }) {
   const { value, missing } = useBound(widget.source)
   const obj = !missing.length && value && typeof value === "object" ? (value as ClusterObject) : undefined
-  const discovery = useDiscovery(obj?.$cluster ?? HUB_CLUSTER)
+  const discovery = useDiscovery(obj?.$cluster ?? DEFAULT_CLUSTER)
   const t = obj && discovery.data?.find((x) => x.group === parseApiVersion(obj.apiVersion).group && x.kind === obj.kind)
   const type = t && obj ? { cluster: obj.$cluster, group: t.group, version: t.version, resource: t.resource } : undefined
   return (

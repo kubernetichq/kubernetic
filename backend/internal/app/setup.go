@@ -18,7 +18,11 @@ func (s *Service) ClusterCandidates(ctx context.Context) ([]domain.ClusterCandid
 	if err != nil {
 		return nil, err
 	}
-	out := []domain.ClusterCandidate{{Name: s.Hub(), Server: hub.Server(), Provider: domain.GuessProvider(hub.Server()), Hub: true}}
+	out := []domain.ClusterCandidate{}
+	// A hub with no API server is no cluster to register (the IDP run locally).
+	if hub.Server() != "" {
+		out = append(out, domain.ClusterCandidate{Name: s.Hub(), Server: hub.Server(), Provider: domain.GuessProvider(hub.Server()), Hub: true})
+	}
 	if c, ok := s.clusters.(Contexts); ok {
 		out = append(out, c.Contexts()...)
 	}

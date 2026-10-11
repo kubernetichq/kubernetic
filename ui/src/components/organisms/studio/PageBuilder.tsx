@@ -6,7 +6,7 @@ import { toast } from "sonner"
 import { parse, stringify } from "yaml"
 import { useCan, useDeleteResource, useResourceList, useUpdateResource } from "@/api/hooks"
 import { IDP_TYPES, useProfiles } from "@/api/idpHooks"
-import { HUB_CLUSTER, type AccessPolicy, type Page, type PageSpec, type Widget } from "@/api/idp"
+import { HUB_CLUSTER, onTheHub, type AccessPolicy, type Page, type PageSpec, type Widget } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import { scopeUses, useScreenScope } from "@/app/scope"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
@@ -20,7 +20,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { glob } from "@/lib/access"
-import { CUSTOMIZED_REASON, isBuiltIn, isCustomized } from "@/lib/k8s"
+import { customizedReason, isBuiltIn, isCustomized } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { cn } from "@/lib/utils"
 import { PageCanvas } from "../widgets/PageCanvas"
@@ -217,7 +217,7 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
           <Undo2 /> Discard
         </Button>
         {customized && (
-          <Button size="sm" variant="outline" disabled={!canReset || reset.isPending} onClick={() => setConfirmReset(true)} title={canReset ? CUSTOMIZED_REASON : "Your access policies don't allow deleting Pages, which resetting does."}>
+          <Button size="sm" variant="outline" disabled={!canReset || reset.isPending} onClick={() => setConfirmReset(true)} title={canReset ? customizedReason() : "Your access policies don't allow deleting Pages, which resetting does."}>
             <RotateCcw /> Reset to built-in
           </Button>
         )}
@@ -225,7 +225,7 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
           open={confirmReset}
           onOpenChange={setConfirmReset}
           title={`Reset page ${page.metadata.name} to built-in?`}
-          description={`${CUSTOMIZED_REASON} ${dirty ? "Your saved changes and the unsaved ones here are lost." : "Your changes are lost."}`}
+          description={`${customizedReason()} ${dirty ? "Your saved changes and the unsaved ones here are lost." : "Your changes are lost."}`}
           confirmLabel="Reset"
           destructive
           onConfirm={() => {
@@ -233,7 +233,7 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
             doReset()
           }}
         />
-        <Button size="sm" disabled={!dirty || !canUpdate || update.isPending || !!yamlError} onClick={save} title={canUpdate ? (builtIn ? "Saves a customized copy of this built-in page on the hub" : undefined) : `Your access policies don't allow ${builtIn ? "creating" : "updating"} Pages.`}>
+        <Button size="sm" disabled={!dirty || !canUpdate || update.isPending || !!yamlError} onClick={save} title={canUpdate ? (builtIn ? `Saves a customized copy of this built-in page ${onTheHub()}` : undefined) : `Your access policies don't allow ${builtIn ? "creating" : "updating"} Pages.`}>
           <Save /> {update.isPending ? "Saving…" : "Save"}
         </Button>
       </div>
@@ -307,13 +307,13 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
           <Alert variant="warning" className="py-2">
             <AlertDescription className="text-xs">
               {builtIn
-                ? "This page is built in, and saving it would make a customized copy on the hub, which your access policies don't allow. You can experiment here, but not save."
+                ? `This page is built in, and saving it would make a customized copy ${onTheHub()}, which your access policies don't allow. You can experiment here, but not save.`
                 : "You can experiment here, but your access policies don't allow saving Pages."}
             </AlertDescription>
           </Alert>
         ) : builtIn ? (
           <Alert className="py-2">
-            <AlertDescription className="text-xs">This page ships with Kubernetic Portal. Saving makes a customized copy on the hub, which you can reset to the built-in from here at any time.</AlertDescription>
+            <AlertDescription className="text-xs">This page ships with Kubernetic Portal. Saving makes a customized copy {onTheHub()}, which you can reset to the built-in from here at any time.</AlertDescription>
           </Alert>
         ) : undefined
       }

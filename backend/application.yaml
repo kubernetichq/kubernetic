@@ -1,5 +1,7 @@
-# Local development: the IDP acts with your own kubeconfig credentials, so it
-# listens on loopback only. The hub is the kubeconfig's current context.
+# Local: the portal acts with your own kubeconfig credentials, so it listens
+# on loopback only. Every kubeconfig context is a cluster of its name, and the
+# portal's own objects (Pages, views, Clusters you edit...) are files in
+# store.path. No cluster is the hub, and none needs anything installed.
 # Edits apply within 10s, without a restart (except server.address and
 # auth.mode); an invalid edit is logged and ignored.
 server:
@@ -15,11 +17,14 @@ auth:
   #     publicURL: https://idp.example.com            # redirect URI: <publicURL>/api/auth/callback
   #     allowedDomains: [example.com]                 # Workspace domains; empty: any Google account
   #     sessionMaxAge: 12h
+store:
+  name: local                 # what the store goes by where a cluster is named; no context may have it
+  path: ~/.kubernetic/store   # one YAML file an object: <resource>/<name>.yaml
 hub:
-  name: hub
+  name: hub     # `install` only: the hub of a shared deployment
 kubeconfig:
   path: ""      # $KUBECONFIG, else ~/.kube/config
-  context: ""   # the current context
+  context: ""   # `install` only: the hub's context; empty, the current one
   # What the UI's "Sign in" button runs when a cluster's login has expired, by
   # the credential plugin (exec command) of its kubeconfig user.
   logins:

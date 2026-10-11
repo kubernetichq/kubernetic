@@ -1,15 +1,16 @@
-import { Compass, Plus, Search } from "lucide-react"
+import { Compass, Laptop, Plus, Search } from "lucide-react"
 import { useEffect, useMemo, type ReactNode } from "react"
 import { NavLink, useLocation, useMatch } from "react-router"
 import { useCan } from "@/api/hooks"
 import { useClusters, useVisiblePages } from "@/api/idpHooks"
-import { HUB_CLUSTER, IDP_GROUP } from "@/api/idp"
+import { DEFAULT_CLUSTER, HUB_CLUSTER, IDP_GROUP, LOCAL_MODE, LOCAL_STORE } from "@/api/idp"
 import { useProfileState } from "@/app/profile"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { Kbd } from "@/components/atoms/Kbd"
 import { StatusDot } from "@/components/atoms/StatusBadge"
+import { TruncatedText } from "@/components/atoms/TruncatedText"
 import {
-  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuBadge,
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu,
   SidebarMenuButton, SidebarMenuItem, SidebarMenuSkeleton, SidebarRail, useSidebar,
 } from "@/components/ui/sidebar"
 import { navSections } from "@/lib/profile"
@@ -61,7 +62,8 @@ export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
   useEffect(() => setOpenMobile(false), [pathname, setOpenMobile])
   const explore = !loadingProfiles && active?.spec.explore !== false
   // Not before an install, when the hub's Cluster is the IDP's stand-in and there is nowhere to save one.
-  const canRegister = useCan("create", { cluster: HUB_CLUSTER, group: IDP_GROUP, resource: "clusters", namespaced: false }) && !clusters.some((c) => c.$builtIn === "original")
+  // Nor run locally, where every kubeconfig context is a cluster already.
+  const canRegister = useCan("create", { cluster: HUB_CLUSTER, group: IDP_GROUP, resource: "clusters", namespaced: false }) && !clusters.some((c) => c.$builtIn === "original") && !LOCAL_MODE
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
@@ -113,17 +115,16 @@ export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
                 <SidebarMenuItem key={c.metadata.name}>
                   <NavItem to={paths.explore(c.metadata.name)} tooltip={c.metadata.name}>
                     <Compass />
-                    <span className="font-mono text-xs">{c.metadata.name}</span>
+                    <TruncatedText text={c.metadata.name} className="max-w-none min-w-0 flex-1 font-mono text-xs" />
+                    {/* In the row, not over it: a long name is cut short before the dot. */}
+                    <StatusDot intent={intentOf(c.status?.phase)} className="mr-0.5" />
                   </NavItem>
-                  <SidebarMenuBadge>
-                    <StatusDot intent={intentOf(c.status?.phase)} />
-                  </SidebarMenuBadge>
                 </SidebarMenuItem>
               ))}
               {!clusters.length && (
                 <SidebarMenuItem>
-                  <NavItem to={paths.explore(HUB_CLUSTER)} tooltip={HUB_CLUSTER}>
-                    <Compass /> <span>{HUB_CLUSTER}</span>
+                  <NavItem to={paths.explore(DEFAULT_CLUSTER)} tooltip={DEFAULT_CLUSTER}>
+                    <Compass /> <span>{DEFAULT_CLUSTER}</span>
                   </NavItem>
                 </SidebarMenuItem>
               )}
@@ -141,6 +142,33 @@ export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
+          {LOCAL_MODE && (
+            <SidebarMenuItem>
+              {/* Which of the two ways the portal runs: said only where it isn't the shared one. */}
+              <SidebarMenuButton
+                asChild
+                className="text-muted-foreground hover:bg-transparent hover:text-muted-foreground active:bg-transparent"
+                tooltip={{
+                  hidden: false,
+                  children: (
+                    <span className="flex max-w-64 flex-col gap-0.5">
+                      <span className="font-medium">Running locally</span>
+                      <span className="text-muted-foreground">
+                        Clusters are your kubeconfig's contexts, reached as you. The portal's own objects are files in <span className="font-mono">{LOCAL_STORE}</span>: nothing
+                        is installed on a cluster, and there is no hub.
+                      </span>
+                    </span>
+                  ),
+                }}
+              >
+                <div tabIndex={0}>
+                  <Laptop />
+                  <span className="text-xs">Local</span>
+                  <span className="ml-auto truncate font-mono text-[11px]">{LOCAL_STORE.replace(/^\/(Users|home)\/[^/]+/, "~")}</span>
+                </div>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
           <SidebarMenuItem>
             <UserMenu />
           </SidebarMenuItem>

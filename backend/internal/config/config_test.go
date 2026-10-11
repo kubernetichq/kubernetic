@@ -1,6 +1,7 @@
 package config
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,9 @@ server:
   address: 127.0.0.1:8080
 auth:
   mode: kubeconfig
+store:
+  name: local
+  path: ~/.kubernetic/store
 hub:
   name: hub
 kubeAPI:
@@ -31,6 +35,9 @@ func TestParse(t *testing.T) {
 	if c.FanOut.Timeout != 10*time.Second || c.Hub.Name != "hub" || c.KubeAPI.QPS != 50 || c.KubeAPI.Burst != 100 {
 		t.Fatalf("got %+v", c)
 	}
+	if c.Store.Name != "local" || !filepath.IsAbs(c.Store.Path) || !strings.HasSuffix(c.Store.Path, filepath.Join(".kubernetic", "store")) {
+		t.Fatalf("want the store under the home directory, got %+v", c.Store)
+	}
 	if c.Metrics.Address != "" {
 		t.Fatalf("metrics are off unless configured, got %q", c.Metrics.Address)
 	}
@@ -46,6 +53,8 @@ func TestParseRejects(t *testing.T) {
 	}{
 		{"public address in kubeconfig mode", "127.0.0.1:8080", "0.0.0.0:8080", "must listen on a loopback address"},
 		{"address without port", "127.0.0.1:8080", "127.0.0.1", "server.address"},
+		{"no store in kubeconfig mode", "  path: ~/.kubernetic/store\n", "", "store.path: auth.mode \"kubeconfig\""},
+		{"unnamed store in kubeconfig mode", "  name: local\n", "", "store.name: auth.mode \"kubeconfig\""},
 		{"unknown auth mode", "mode: kubeconfig", "mode: saml", `auth.mode: "saml" is not supported`},
 		{"hub name not a DNS label", "name: hub", "name: Hub_1", "hub.name"},
 		{"no fan-out timeout", "timeout: 10s", "timeout: 0s", "fanOut.timeout"},

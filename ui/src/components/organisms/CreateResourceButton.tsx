@@ -2,7 +2,7 @@ import { Plus } from "lucide-react"
 import { useState } from "react"
 import { useAccess, useDiscovery } from "@/api/hooks"
 import { useFormForType } from "@/api/idpHooks"
-import { HUB_CLUSTER } from "@/api/idp"
+import { typesCluster } from "@/api/idp"
 import type { TypeRef } from "@/api/types"
 import { PermissionGate } from "@/components/molecules/PermissionGate"
 import { Button } from "@/components/ui/button"
@@ -22,7 +22,7 @@ export function CreateResourceButton({ list, namespace, yaml = false }: { list: 
   const access = useAccess()
   const [open, setOpen] = useState(false)
   const fanOut = list.cluster.includes("*")
-  const discovery = useDiscovery(fanOut ? HUB_CLUSTER : list.cluster)
+  const discovery = useDiscovery(fanOut ? typesCluster(list.group) : list.cluster)
   const type = discovery.data?.find((t) => t.group === list.group && t.resource === list.resource)
   const form = useFormForType(list.group, list.resource)
   const allowed = fanOut

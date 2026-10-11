@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -47,6 +48,7 @@ type Config struct {
 	Auth        Auth        `yaml:"auth"`
 	Hub         Hub         `yaml:"hub"`
 	Kubeconfig  Kubeconfig  `yaml:"kubeconfig"`
+	Store       Store       `yaml:"store"`
 	KubeAPI     KubeAPI     `yaml:"kubeAPI"`
 	FanOut      FanOut      `yaml:"fanOut"`
 	Controllers Controllers `yaml:"controllers"`
@@ -100,12 +102,24 @@ type Hub struct {
 	Name string `yaml:"name"`
 }
 
-// Kubeconfig is where kubeconfig mode finds clusters. The hub is Context; every
-// other `Cluster` is reached through the kubeconfig context of the same name.
+// Store is where kubeconfig mode keeps the IDP's own objects: a folder on this
+// machine, in the hub's place, so no cluster needs anything installed. Unused
+// in oidc mode, where the hub cluster holds them.
+type Store struct {
+	// Name the store goes by where a cluster is named (the UI's queries for
+	// the IDP's own objects). No kubeconfig context may have it.
+	Name string `yaml:"name"`
+	// Path of the folder; a leading ~/ is your home directory.
+	Path string `yaml:"path"`
+}
+
+// Kubeconfig is where kubeconfig mode finds clusters: every context is the
+// cluster of its name, and none is the hub. Context is for `install` only,
+// which sets up the hub of a shared deployment.
 type Kubeconfig struct {
 	// Path to the kubeconfig. Empty: $KUBECONFIG, else ~/.kube/config.
 	Path string `yaml:"path"`
-	// Context for the hub. Empty: the kubeconfig's current context.
+	// Context of the hub `install` installs on. Empty: the kubeconfig's current context.
 	Context string `yaml:"context"`
 	// Logins renew an expired login from the UI's "Sign in" button: the
 	// command to run, by the credential plugin a kubeconfig user runs (its
@@ -173,6 +187,13 @@ func Parse(raw []byte) (Config, error) {
 		return Config{}, err
 	}
 	c.Auth.OIDC.ClientSecret = secret
+	if rest, ok := strings.CutPrefix(c.Store.Path, "~/"); ok {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return Config{}, fmt.Errorf("store.path: %w", err)
+		}
+		c.Store.Path = filepath.Join(home, rest)
+	}
 	return c, c.Validate()
 }
 
@@ -205,6 +226,12 @@ func (c Config) Validate() error {
 		// must only be reachable from this machine.
 		if err == nil && !isLoopback(host) {
 			errs = append(errs, fmt.Errorf("server.address: auth.mode %q acts with your own kubeconfig credentials and must listen on a loopback address (127.0.0.1, ::1 or localhost), got %q", AuthKubeconfig, host))
+		}
+		if !dns1123.MatchString(c.Store.Name) || len(c.Store.Name) > 63 {
+			errs = append(errs, fmt.Errorf("store.name: auth.mode %q keeps the portal's objects in a local store, whose name must be a DNS-1123 label such as local, got %q", AuthKubeconfig, c.Store.Name))
+		}
+		if c.Store.Path == "" {
+			errs = append(errs, fmt.Errorf("store.path: auth.mode %q keeps the portal's objects in a folder on this machine: required, such as ~/.kubernetic/store", AuthKubeconfig))
 		}
 	case AuthOIDC:
 		errs = append(errs, c.Auth.OIDC.validate()...)

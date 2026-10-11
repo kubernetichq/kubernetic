@@ -1,7 +1,7 @@
 import { Plus, X } from "lucide-react"
 import { useDiscovery } from "@/api/hooks"
 import { useClusters } from "@/api/idpHooks"
-import { HUB_CLUSTER, type Query, type Where, type WhereOp } from "@/api/idp"
+import { typesCluster, type Query, type Where, type WhereOp } from "@/api/idp"
 import { SelectField, type SelectOption } from "@/components/molecules/SelectField"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -53,7 +53,7 @@ export function WhereEditor({ where, onChange, label = "Where" }: { where: Where
  */
 export function QueryEditor({ query, onChange, fixedType }: { query: Query; onChange: (q: Query) => void; fixedType?: boolean }) {
   const { clusters } = useClusters()
-  const concrete = !query.cluster.includes("*") && !query.cluster.includes("{{") ? query.cluster : HUB_CLUSTER
+  const concrete = !query.cluster.includes("*") && !query.cluster.includes("{{") ? query.cluster : typesCluster(query.group)
   const discovery = useDiscovery(concrete)
   const set = (patch: Partial<Query>) => onChange({ ...query, ...patch })
 
