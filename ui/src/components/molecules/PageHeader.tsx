@@ -135,7 +135,7 @@ export function PageHeader({
               {star && (
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    {/* An outline until hovered, which tints it; solid only while the screen is a favorite, and hovered then it fades: a click takes it off. */}
+                    {/* An outline until hovered, which fills it; filled while the screen is a favorite. */}
                     <button
                       type="button"
                       aria-pressed={star.starred}
@@ -143,7 +143,7 @@ export function PageHeader({
                       className="group/star -m-0.5 shrink-0 rounded-sm p-0.5 text-muted-foreground outline-none hover:text-amber-500 focus-visible:ring-2 focus-visible:ring-ring dark:hover:text-amber-400"
                       onClick={star.toggle}
                     >
-                      <Star className={cn("size-3.5", star.starred ? "fill-current text-amber-500 group-hover/star:opacity-60 dark:text-amber-400" : "group-hover/star:fill-amber-500/30")} />
+                      <Star className={cn("size-3.5", star.starred ? "fill-current text-amber-500 dark:text-amber-400" : "group-hover/star:fill-current")} />
                     </button>
                   </TooltipTrigger>
                   <TooltipContent side="bottom" sideOffset={4}>
