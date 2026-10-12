@@ -295,6 +295,19 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   own width, `@container topbar` in `index.css`) an action with an icon
   shows only that: so give every action an icon, and a tooltip or `title`
   that names it.
+- The page is a card (`AppShell`): the top bar and the content under it share
+  `bg-card`, rounded, with `bg-background` around it and in the sidebar
+  (`--sidebar` is set to it there; no colour is new). The page still scrolls
+  as the window does, so the card is as tall as the page and its frame is
+  what sticks: the bar's wrapper covers the gap above and carries the top
+  corners, a strip `sticky bottom-0` the gap below and the bottom ones
+  (`corner`, a radial gradient over what scrolls past). Don't give the card
+  a scroller of its own. The bar is the card's: only a line fading at both
+  ends is under it. The details panel in its column is a second card. A
+  phone gets no frame. The sidebar's rail is clicked to collapse and dragged
+  to resize (`SidebarRail`, `idp.sidebar.width` per browser, collapsing well
+  past its narrowest); its line, and the panel's handle, show on hover and
+  fade out before the cards' corners.
 - The details panel (`ResourceDetailSheet`) is a column of the layout, never
   over the page: it renders in `AppShell`'s `data-slot="details-panel"`, a
   flex item beside the page, and only says how wide it would be
@@ -302,7 +315,12 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   page keeps 360px (`lg:min-w-[360px]`) and the column gives way, so the
   panel narrows with the window and is dragged no wider. Don't size the page
   from script to make room for it, nor follow the window: that lags behind a
-  resize. A screen under 1024px is covered instead, as by a sheet. So what a panel or a squeezed page shows lays out by its
+  resize. A screen under 1024px is covered instead, as by a sheet. Full
+  screen (F) keeps the panel in its column, so the object isn't mounted
+  again and the page behind doesn't reflow: the panel sets `data-fullscreen`
+  on the column, which goes over the rest of the shell (`z-50`). The column
+  is a layer of its own (sticky), so never raise the panel alone: it stays
+  under the sidebar and the top bar. So what a panel or a squeezed page shows lays out by its
   own width (`@container`, `@3xl:`), never the window's (`lg:`).
 - A page that changes width keeps what the reader was looking at where it is
   on the screen (`lib/scrollHold.ts`): the row the details panel shows while

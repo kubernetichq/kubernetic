@@ -30,7 +30,8 @@ export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
   const { setOpenMobile } = useSidebar()
   const { pathname } = useLocation()
   useEffect(() => setOpenMobile(false), [pathname, setOpenMobile])
-  const explore = !loadingProfiles && active?.spec.explore !== false
+  // Only a Profile that asks for it lists the clusters. With no Profile at all nothing says, and they stay.
+  const explore = !loadingProfiles && (active ? active.spec.explore === true : true)
   // Not before an install, when the hub's Cluster is the IDP's stand-in and there is nowhere to save one.
   // Nor run locally, where every kubeconfig context is a cluster already.
   const canRegister = useCan("create", { cluster: HUB_CLUSTER, group: IDP_GROUP, resource: "clusters", namespaced: false }) && !clusters.some((c) => c.$builtIn === "original") && !LOCAL_MODE

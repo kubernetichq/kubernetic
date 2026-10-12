@@ -17,6 +17,8 @@ spec:
   description: Running the fleet and the portal itself.
   icon: server
   order: 20
+  # The one role that browses whole clusters: the sidebar lists them under Explore.
+  explore: true
   subjects:
     - kind: AccessPolicy
       name: platform-admins

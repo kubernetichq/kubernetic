@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/organisms/AppSidebar"
 import { CommandPalette } from "@/components/organisms/CommandPalette"
@@ -7,6 +7,14 @@ import { TerminalDock } from "@/components/organisms/TerminalDock"
 import { TimeRangePicker } from "@/components/organisms/TimeRangePicker"
 import { selectedRow } from "@/components/molecules/tableFocus"
 import { keepTopSteady } from "@/lib/scrollHold"
+
+/**
+ * A bottom corner of the card (`rounded-xl`, as `--r`), drawn over what scrolls
+ * past it: nothing inside the curve around `center`, the border along it, the
+ * background outside.
+ */
+const corner = (center: string) =>
+  `radial-gradient(circle at ${center}, transparent calc(var(--r) - 1.5px), var(--border) calc(var(--r) - 1px), var(--border) calc(var(--r) - 0.5px), var(--background) var(--r))`
 
 /**
  * The frame every screen renders in: data-driven sidebar, the screen's title
@@ -23,32 +31,51 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (content.current) return keepTopSteady(content.current, () => bar.current?.getBoundingClientRect().bottom ?? 0, selectedRow)
   }, [])
   return (
-    <SidebarProvider>
+    // Behind the card, and in the sidebar beside it, is the one background.
+    <SidebarProvider className="bg-background" style={{ "--sidebar": "var(--background)" } as CSSProperties}>
       <AppSidebar onSearch={() => setSearch(true)} />
-      {/* Beside the details panel's column the page keeps this much, and the panel gives way. */}
-      <SidebarInset className="min-w-0 bg-muted/30 lg:min-w-[360px]">
-        <div ref={bar} className="@container/topbar sticky top-0 z-20 flex h-11 items-center gap-2 border-b bg-background/80 px-3 backdrop-blur">
-          {/* A phone has no keys: the sidebar's button stays there. Elsewhere it is [ and the rail. */}
-          <SidebarTrigger className="md:hidden" />
-          {/* `PageHeader` renders the screen's title here and its actions there. Short of room, the
-              actions keep only their icons (`index.css`), then the title and the pickers are cut short. */}
-          <div data-slot="top-bar-title" className="flex min-w-0 flex-auto items-center gap-2" />
-          <div data-slot="top-bar-actions" className="flex shrink-0 items-center gap-2 empty:hidden" />
-          <ScopePicker />
-          <TimeRangePicker />
+      {/*
+        The card every screen renders in: the top bar and the page under it, rounded, with the
+        background around it. The page scrolls as the window does, so the card is as tall as the
+        page and what frames it stays on screen instead: the bar's top corners here, the bottom
+        ones below. A phone has no room for a frame and gets none.
+        Beside the details panel's column the page keeps this much, and the panel gives way.
+      */}
+      <SidebarInset className="min-w-0 bg-transparent md:pr-2 lg:min-w-[360px]">
+        <div ref={bar} className="sticky top-0 z-20 md:bg-background md:pt-2">
+          <div className="@container/topbar relative flex h-11 items-center gap-2 bg-card px-3 md:rounded-t-xl md:border md:border-b-0">
+            {/* A phone has no keys: the sidebar's button stays there. Elsewhere it is [ and the rail. */}
+            <SidebarTrigger className="md:hidden" />
+            {/* `PageHeader` renders the screen's title here and its actions there. Short of room, the
+                actions keep only their icons (`index.css`), then the title and the pickers are cut short. */}
+            <div data-slot="top-bar-title" className="flex min-w-0 flex-auto items-center gap-2" />
+            <div data-slot="top-bar-actions" className="flex shrink-0 items-center gap-2 empty:hidden" />
+            <ScopePicker />
+            <TimeRangePicker />
+            {/* The bar is the card's own: only a line that fades out at both ends sets it apart from the page. */}
+            <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-border to-transparent" />
+          </div>
         </div>
-        <div ref={content} className="min-w-0 flex-1 p-4 md:p-6">{children}</div>
+        <div ref={content} className="min-w-0 flex-1 bg-card p-4 md:border-x md:p-6">{children}</div>
         <TerminalDock />
+        {/* The card's bottom edge, at the bottom of the screen: the background under it, and its two corners cut out of what scrolls past. */}
+        <div aria-hidden className="pointer-events-none sticky bottom-0 z-30 hidden h-2 bg-background [--r:calc(var(--radius)*1.4)] md:block">
+          <div className="absolute bottom-full left-0 size-(--r)" style={{ background: corner("100% 0") }} />
+          <div className="absolute inset-x-(--r) bottom-full h-px bg-border" />
+          <div className="absolute right-0 bottom-full size-(--r)" style={{ background: corner("0 0") }} />
+        </div>
       </SidebarInset>
       {/*
         The details panel's column (`ResourceDetailSheet` renders in it): as wide as the panel asks
         while it is open, less when the page beside it is at its least, nothing otherwise. It stays
         on screen as the page scrolls. Only opening, closing and the keys slide it: a window resized
-        changes no width here, so nothing lags behind it.
+        changes no width here, so nothing lags behind it. While the panel fills the window
+        (`data-fullscreen`, which it sets) the column is over everything else here: the sidebar,
+        the top bar and the card's frame.
       */}
       <aside
         data-slot="details-panel"
-        className="sticky top-0 h-(--screen-svh) min-w-0 shrink self-start overflow-hidden"
+        className="sticky top-0 h-(--screen-svh) min-w-0 shrink self-start overflow-hidden data-fullscreen:z-50"
         style={{ flexBasis: "var(--details-panel-width, 0px)", transition: "flex-basis var(--details-panel-slide, 200ms) ease-in-out" }}
       />
       <CommandPalette open={search} onOpenChange={setSearch} />

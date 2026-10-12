@@ -143,6 +143,15 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
     return () => void root.style.removeProperty(PUSH_VAR)
   }, [open, width, column])
   const inColumn = !!column && !fullScreen
+  // Filling the window, it is still in its column (moving it out would mount the object again, and
+  // lose what was typed in it), which the page keeps room for: nothing behind reflows. The column
+  // is what goes over the rest of the shell then, the sidebar and the top bar included: a layer of
+  // its own, the panel can't rise above them from inside it. Until the next open, so it leaves as it was.
+  useLayoutEffect(() => {
+    if (!column || !fullScreen) return
+    column.dataset.fullscreen = "true"
+    return () => void delete column.dataset.fullscreen
+  }, [column, fullScreen])
 
   // Stepping to another object keeps the panel scrolled where it was, as it keeps the tab: the
   // same part of each can be compared in turn. The next one arrives empty and fills in, so
@@ -251,9 +260,10 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
         className={cn(
           "w-full gap-0 outline-none [&_[role=tab]]:focus-visible:border-transparent [&_[role=tab]]:focus-visible:ring-0 [&_[role=tab]]:focus-visible:outline-none",
           // In its column it is part of the page, not over it: as wide as the column, with no shadow to cast.
-          inColumn && "relative z-auto shadow-none",
+          // A card of its own there, beside the page's, with the same background around it.
+          inColumn && "relative z-auto rounded-xl border shadow-none",
         )}
-        style={inColumn ? { width: "100%", maxWidth: "none", minWidth: MIN_WIDTH } : { width: fullScreen ? "var(--screen-vw)" : width, maxWidth: "var(--screen-vw)" }}
+        style={inColumn ? { width: "calc(100% - 0.5rem)", height: "calc(100% - 1rem)", margin: "0.5rem 0.5rem 0.5rem 0", maxWidth: "none", minWidth: MIN_WIDTH } : { width: fullScreen ? "var(--screen-vw)" : width, maxWidth: "var(--screen-vw)" }}
         // Clicks on the page (e.g. another row) must not close the panel, and opening it must not steal focus.
         onInteractOutside={(e) => e.preventDefault()}
         onOpenAutoFocus={(e) => e.preventDefault()}
@@ -276,16 +286,21 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
                 onPointerCancel={onHandleUp}
                 onKeyDown={onHandleKey}
                 // Wide enough to grab, but only a hairline of it ever shows.
-                className="group absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize touch-none focus-visible:outline-none"
+                className={cn("group absolute inset-y-0 z-10 cursor-col-resize touch-none focus-visible:outline-none", inColumn ? "-left-2 w-2" : "left-0 w-1.5")}
               >
-                {/*
-                  Painted over the sheet's own border. The border is translucent in dark mode and
-                  would take its tone from whatever the panel covers; on the page background it
-                  reads as the same gray as the sidebar's. Hovering only changes its color.
-                */}
-                <div className="absolute inset-y-0 -left-px w-px bg-background">
-                  <div className="size-full bg-border transition-colors group-hover:bg-muted-foreground/25 group-focus-visible:bg-muted-foreground/25" />
-                </div>
+                {inColumn ? (
+                  // Between the two cards, as the sidebar's rail: a line only on hover, fading out before their corners.
+                  <div className="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-muted-foreground/40 [mask-image:linear-gradient(to_bottom,transparent,black_4rem,black_calc(100%-4rem),transparent)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+                ) : (
+                  /*
+                    Painted over the sheet's own border. The border is translucent in dark mode and
+                    would take its tone from whatever the panel covers; on the page background it
+                    reads as the same gray as the sidebar's. Hovering only changes its color.
+                  */
+                  <div className="absolute inset-y-0 -left-px w-px bg-background">
+                    <div className="size-full bg-border transition-colors group-hover:bg-muted-foreground/25 group-focus-visible:bg-muted-foreground/25" />
+                  </div>
+                )}
               </div>
             )}
             <SheetHeader className="flex-row items-center gap-1 border-b py-2">
