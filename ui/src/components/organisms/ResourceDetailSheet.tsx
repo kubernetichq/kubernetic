@@ -290,7 +290,7 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
               >
                 {inColumn ? (
                   // Between the two cards, as the sidebar's rail: a line only on hover, fading out before their corners.
-                  <div className="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-muted-foreground/40 [mask-image:linear-gradient(to_bottom,transparent,black_4rem,black_calc(100%-4rem),transparent)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+                  <div className="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-muted-foreground/40 [mask-image:linear-gradient(to_bottom,transparent,black_4rem,black_calc(100%_-_4rem),transparent)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
                 ) : (
                   /*
                     Painted over the sheet's own border. The border is translucent in dark mode and
