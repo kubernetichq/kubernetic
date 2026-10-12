@@ -261,7 +261,7 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
           "w-full gap-0 outline-none [&_[role=tab]]:focus-visible:border-transparent [&_[role=tab]]:focus-visible:ring-0 [&_[role=tab]]:focus-visible:outline-none",
           // In its column it is part of the page, not over it: as wide as the column, with no shadow to cast.
           // A card of its own there, beside the page's, with the same background around it.
-          inColumn && "relative z-auto rounded-xl border shadow-none",
+          inColumn && "relative z-auto rounded-xl border bg-sidebar shadow-none",
         )}
         style={inColumn ? { width: "calc(100% - 0.5rem)", height: "calc(100% - 1rem)", margin: "0.5rem 0.5rem 0.5rem 0", maxWidth: "none", minWidth: MIN_WIDTH } : { width: fullScreen ? "var(--screen-vw)" : width, maxWidth: "var(--screen-vw)" }}
         // Clicks on the page (e.g. another row) must not close the panel, and opening it must not steal focus.
