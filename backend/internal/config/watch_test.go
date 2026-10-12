@@ -14,8 +14,15 @@ import (
 func TestWatch(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "application.yaml")
+	// Renamed into place, as Kubernetes swaps a mounted ConfigMap: written in
+	// place, the watch may read the file while it is empty, which is a valid
+	// config (the defaults) and gets applied.
 	write := func(s string) {
-		if err := os.WriteFile(path, []byte(s), 0o600); err != nil {
+		tmp := filepath.Join(dir, "application.yaml.tmp")
+		if err := os.WriteFile(tmp, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(tmp, path); err != nil {
 			t.Fatal(err)
 		}
 	}
