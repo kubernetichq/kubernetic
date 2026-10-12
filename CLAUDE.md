@@ -313,7 +313,10 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   to it on itself; no colour is new). So `bg-background` is what is behind,
   never the lightest surface: what stands on the card and must stay white in
   light mode is `bg-card` (an outline button, the active tab), with
-  `dark:bg-background` where dark mode had it darker. The page still scrolls
+  `dark:bg-background` where dark mode had it darker. Light or dark is the
+  user menu's pick, remembered per browser (`lib/colorMode.ts`,
+  `idp.colorMode`): dark until they pick, and never remembered from a box on
+  another page, whose `theme` option says which. The page still scrolls
   as the window does, so the card is as tall as the page and its frame is
   what sticks: the bar's wrapper covers the gap above and carries the top
   corners, a strip `sticky bottom-0` the gap below and the bottom ones
