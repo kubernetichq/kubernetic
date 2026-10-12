@@ -57,6 +57,18 @@ const (
 	EnvOIDCClientSecretFile = "OIDC_CLIENT_SECRET_FILE"
 )
 
+// The key that seals sessions kept through a restart
+// (auth.oidc.sessionStore) comes the same two ways, and never from
+// application.yaml either. A new key ends every session kept.
+const (
+	EnvOIDCSessionKey     = "OIDC_SESSION_KEY"
+	EnvOIDCSessionKeyFile = "OIDC_SESSION_KEY_FILE"
+)
+
+// MinSessionKey is how short the session key may be: 256 bits, such as
+// `openssl rand -base64 32` prints.
+const MinSessionKey = 32
+
 type Config struct {
 	Server      Server      `yaml:"server"`
 	Auth        Auth        `yaml:"auth"`
@@ -108,6 +120,21 @@ type OIDC struct {
 	AllowedDomains []string `yaml:"allowedDomains"`
 	// SessionMaxAge is how long a sign-in lasts before the user signs in again.
 	SessionMaxAge time.Duration `yaml:"sessionMaxAge"`
+	// SessionStore keeps sessions through a restart. Unset, they are in
+	// memory only, and a restart signs everyone out.
+	SessionStore SessionStore `yaml:"sessionStore"`
+	// SessionKey seals what SessionStore keeps. It comes from
+	// $OIDC_SESSION_KEY, never from the file.
+	SessionKey string `yaml:"-"`
+}
+
+// SessionStore is where sessions outlive the process: sealed so that only a
+// request with the session's own cookie opens one, whoever reads the store
+// (docs/design/identity-providers.md).
+type SessionStore struct {
+	// Secret names a Secret in the portal's namespace, which must exist and
+	// which the portal's ServiceAccount may get and update. Empty: none.
+	Secret string `yaml:"secret"`
 }
 
 type Hub struct {
@@ -229,11 +256,13 @@ func Parse(raw []byte) (Config, error) {
 			}
 		}
 	}
-	secret, err := oidcClientSecret()
-	if err != nil {
+	var err error
+	if c.Auth.OIDC.ClientSecret, err = secretFrom(EnvOIDCClientSecret, EnvOIDCClientSecretFile); err != nil {
 		return Config{}, err
 	}
-	c.Auth.OIDC.ClientSecret = secret
+	if c.Auth.OIDC.SessionKey, err = secretFrom(EnvOIDCSessionKey, EnvOIDCSessionKeyFile); err != nil {
+		return Config{}, err
+	}
 	if rest, ok := strings.CutPrefix(c.Store.Path, "~/"); ok {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -255,22 +284,26 @@ func decode(doc []byte, c *Config) error {
 	return nil
 }
 
-func oidcClientSecret() (string, error) {
-	secret, file := os.Getenv(EnvOIDCClientSecret), os.Getenv(EnvOIDCClientSecretFile)
+// secretFrom is the secret $env holds, or the file $envFile names does.
+func secretFrom(env, envFile string) (string, error) {
+	secret, file := os.Getenv(env), os.Getenv(envFile)
 	if file == "" {
 		return secret, nil
 	}
 	if secret != "" {
-		return "", fmt.Errorf("set $%s or $%s, not both", EnvOIDCClientSecret, EnvOIDCClientSecretFile)
+		return "", fmt.Errorf("set $%s or $%s, not both", env, envFile)
 	}
 	raw, err := os.ReadFile(file)
 	if err != nil {
-		return "", fmt.Errorf("$%s: %w", EnvOIDCClientSecretFile, err)
+		return "", fmt.Errorf("$%s: %w", envFile, err)
 	}
 	return strings.TrimSpace(string(raw)), nil
 }
 
-var dns1123 = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
+var (
+	dns1123          = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
+	dns1123Subdomain = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`)
+)
 
 func (c Config) Validate() error {
 	var errs []error
@@ -359,6 +392,15 @@ func (o OIDC) validate() []error {
 	}
 	if o.SessionMaxAge <= 0 {
 		errs = append(errs, fmt.Errorf("auth.oidc.sessionMaxAge: must be a positive duration such as 12h, got %q", o.SessionMaxAge))
+	}
+	if name := o.SessionStore.Secret; name != "" {
+		if !dns1123Subdomain.MatchString(name) || len(name) > 253 {
+			errs = append(errs, fmt.Errorf("auth.oidc.sessionStore.secret: %q must be a Secret's name, such as kubernetic-portal-sessions", name))
+		}
+		// Without the store the key is unused, and may be there all the same.
+		if len(o.SessionKey) < MinSessionKey {
+			errs = append(errs, fmt.Errorf("auth.oidc.sessionStore: the key that seals sessions must be in $%s, or in the file $%s names, and be at least %d characters (such as `openssl rand -base64 32` prints), got %d", EnvOIDCSessionKey, EnvOIDCSessionKeyFile, MinSessionKey, len(o.SessionKey)))
+		}
 	}
 	return errs
 }

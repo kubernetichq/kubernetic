@@ -44,9 +44,24 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   (`server.apply`): everything is rebuilt and the handler swapped, sessions
   kept (`Sessions.Reconfigure`, which ends those `allowedDomains` no longer
   admits). An invalid config is logged and the running one kept. Only
-  `server.address`, `metrics.address` or `auth.mode` changing exits, for
+  `server.address`, `metrics.address`, `auth.mode`, or `auth.oidc.sessionStore`
+  and its key changing exits, for
   Kubernetes to restart it. So mount config and secrets as directories, never `subPath`, which
   Kubernetes doesn't update.
+- Sessions are in memory, and a restart signs everyone out, unless
+  `auth.oidc.sessionStore.secret` names a Secret of the portal's namespace
+  (opt-in; `adapters/kube/sessionstore.go`, `app/sessionstore.go`). Each
+  session is then a record there, sealed under a key derived from both its
+  ID (only the browser's cookie has it) and `$OIDC_SESSION_KEY`(`_FILE`), so
+  neither the Secret nor the key opens one without the cookie: never store a
+  session ID, nor seal with the server's key alone. Memory serves requests
+  and the Secret is written behind it: updates are conditional on the
+  `resourceVersion`, a conflict retried with backoff, and what it still
+  hasn't taken (a record, or the removal of an ended session, which is never
+  read back meanwhile) stays owed and is offered again each minute. The
+  Secret is pre-created so RBAC names it (`get`, `update`, that
+  `resourceName`): the portal never creates or lists Secrets. Still one
+  replica. See `docs/design/identity-providers.md`.
 - When a kubeconfig credential plugin fails (an expired `gcloud` login), the
   cluster answers `401 LoginRequired` naming it, not 503. `ErrorState` and
   `PartialErrorBanner` then offer "Sign in", which calls
@@ -414,7 +429,8 @@ only enforcer; the IDP never decides on its own whether a user may do something.
   Rancher model). Hub compromise must not mean every cluster is compromised.
 - User requests never fall back to a ServiceAccount. The only IDP-owned identity
   is a narrow ServiceAccount for the IDP's own controllers, limited to
-  `portal.kubernetic.io` resources on the hub.
+  `portal.kubernetic.io` resources on the hub (and, where
+  `auth.oidc.sessionStore` is set, the one Secret it names).
 - `AccessPolicy` grants nothing at request time: a controller renders its
   `rules` into `Role`/`RoleBinding`s on each cluster. `ui.pages`/`ui.studio`
   only gate the IDP's own screens. The UI shows or hides actions based on

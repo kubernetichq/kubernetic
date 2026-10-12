@@ -30,7 +30,11 @@ func (f *testIdP) Exchange(_ context.Context, code, verifier, nonce string) (app
 
 func (f *testIdP) Admit(app.Identity) error { return nil }
 
+func (f *testIdP) Restore(string) app.Credential { return testCred{} }
+
 type testCred struct{}
+
+func (testCred) RefreshToken() string { return "" }
 
 func (testCred) BearerToken(context.Context) (string, error) { return "t", nil }
 

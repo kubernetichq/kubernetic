@@ -134,6 +134,11 @@ func serve(ctx context.Context, args []string) error {
 			restart <- "server.address, metrics.address or auth.mode changed"
 			return nil
 		}
+		// Where sessions are kept, and what seals them: a new key ends them all.
+		if next.Auth.OIDC.SessionStore != running.Auth.OIDC.SessionStore || next.Auth.OIDC.SessionKey != running.Auth.OIDC.SessionKey {
+			restart <- "auth.oidc.sessionStore or its key changed"
+			return nil
+		}
 		logArgs, err := idp.apply(next)
 		if err != nil {
 			return err
@@ -243,7 +248,23 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 			return nil, err
 		}
 		if s.sessions == nil {
-			s.sessions = app.NewSessions(idp, o.SessionMaxAge, oidcClusters.Forget)
+			sessions := app.NewSessions(idp, o.SessionMaxAge, oidcClusters.Forget)
+			// Opt-in: kept through a restart, in a Secret beside the pod.
+			if o.SessionStore.Secret != "" {
+				namespace, err := kube.InClusterNamespace()
+				if err != nil {
+					return nil, err
+				}
+				store, err := kube.NewSecretSessions(s.ctx, inCluster, namespace, o.SessionStore.Secret)
+				if err != nil {
+					return nil, err
+				}
+				if err := sessions.Keep(store, []byte(o.SessionKey), slog.Default()); err != nil {
+					return nil, err
+				}
+				logArgs = append(logArgs, "sessions", "secret/"+o.SessionStore.Secret)
+			}
+			s.sessions = sessions
 			go s.sessions.Run(s.ctx, time.Minute)
 		} else {
 			s.sessions.Reconfigure(idp, o.SessionMaxAge, oidcClusters.Forget)

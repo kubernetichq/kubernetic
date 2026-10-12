@@ -20,6 +20,7 @@ type staticCred struct {
 }
 
 func (c staticCred) BearerToken(context.Context) (string, error) { return c.token, c.err }
+func (c staticCred) RefreshToken() string                        { return "" }
 
 // A fake hub: /version answers, and the Cluster prod-eu points at remote.
 func fakeAPIServer(t *testing.T, seen *atomic.Value, clusterJSON string) *httptest.Server {
