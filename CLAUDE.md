@@ -191,6 +191,17 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   changed through its form: the menu's "Edit profile…" opens it for those
   RBAC allows. Don't write a user's arrangement into a Profile, nor keep it
   server-side.
+- Any screen is starred from the top bar, beside its title (`PageHeader`,
+  `app/favorites.tsx`): an outline that fills on hover, filled while starred.
+  It becomes an entry of the user's sidebar in a "Favorites" section, first,
+  which isn't shown while empty, and is dragged to other sections and hidden
+  like any entry, kept in the same arrangement. A Page is one by its name;
+  any other screen by its path (`lib/favorites.ts`, named by the layout's
+  `links`), which leaves out the cluster of a list or an explorer
+  (`/r/:cluster/…`) and the namespace: the scope fills them in when it is
+  followed. An object's path stays whole. A screen the sidebar has in another
+  section, or among Explore's clusters, has no star: never list one twice.
+  Nor has any while the sidebar is locked or has no Profile.
 - No edit can lock admins out because every built-in can be reset: a broken
   customization of the Studio or Profiles page is deleted and the original is
   back. Don't reintroduce immutable objects; ship new screens as built-ins.

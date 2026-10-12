@@ -1,10 +1,13 @@
+import { Star } from "lucide-react"
 import { Fragment, useLayoutEffect, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { Link, useNavigate } from "react-router"
+import { useFavorite } from "@/app/favorites"
 import { useNavTitle } from "@/app/navHistory"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { themeRoot } from "@/lib/frame"
 import { useEscape } from "@/lib/useKeyShortcut"
+import { cn } from "@/lib/utils"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
@@ -39,6 +42,7 @@ export function PageHeader({
   icon,
   crumbs,
   actions,
+  favorite,
   escapeToParent = true,
 }: {
   title?: ReactNode
@@ -47,6 +51,8 @@ export function PageHeader({
   icon?: string
   crumbs?: Crumb[]
   actions?: ReactNode
+  /** What the screen's entry in the sidebar says once starred, where its title wouldn't do (it names a cluster, which the entry leaves out). */
+  favorite?: string
   /** Off where leaving would lose what was typed (a form). */
   escapeToParent?: boolean
 }) {
@@ -57,6 +63,8 @@ export function PageHeader({
   const parent = crumbs?.slice(0, -1).findLast((c) => c.to)?.to
   useEscape(() => parent && navigate(parent), escapeToParent && !!parent)
   const bar = useTopBar()
+  // The star beside the title puts the screen in the sidebar's Favorites; there is none for one the sidebar has elsewhere.
+  const star = useFavorite(favorite ?? (typeof title === "string" ? title : crumbs?.at(-1)?.label), icon)
   const trail = crumbs && crumbs.length > 0 && (
     <Breadcrumb>
       <BreadcrumbList className="text-xs">
@@ -123,6 +131,25 @@ export function PageHeader({
                 </Tooltip>
               ) : (
                 heading
+              )}
+              {star && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    {/* An outline until hovered, which fills it; filled while the screen is a favorite. */}
+                    <button
+                      type="button"
+                      aria-pressed={star.starred}
+                      aria-label={star.starred ? "Remove from Favorites" : "Add to Favorites"}
+                      className="group/star -m-0.5 shrink-0 rounded-sm p-0.5 text-muted-foreground outline-none hover:text-amber-500 focus-visible:ring-2 focus-visible:ring-ring dark:hover:text-amber-400"
+                      onClick={star.toggle}
+                    >
+                      <Star className={cn("size-3.5", star.starred ? "fill-current text-amber-500 dark:text-amber-400" : "group-hover/star:fill-current")} />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" sideOffset={4}>
+                    {star.starred ? "Remove from Favorites" : "Add to Favorites"}
+                  </TooltipContent>
+                </Tooltip>
               )}
               </div>
               {/* The tooltip is the pointer's: a screen reader gets the description after the title. */}

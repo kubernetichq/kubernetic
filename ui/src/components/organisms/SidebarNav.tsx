@@ -7,6 +7,7 @@ import { useCan } from "@/api/hooks"
 import { HUB_CLUSTER, IDP_GROUP } from "@/api/idp"
 import { IDP_TYPES, useFormOf, useManageProfilesLink, useVisiblePages } from "@/api/idpHooks"
 import { useProfileState } from "@/app/profile"
+import { useScope } from "@/app/scope"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent,
@@ -18,6 +19,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { FAVORITES, favoritePath, favoritePattern, isLink } from "@/lib/favorites"
 import { embedded, frameZoom } from "@/lib/frame"
 import { isBuiltIn, refOf } from "@/lib/k8s"
 import { navSections, type NavEntry } from "@/lib/profile"
@@ -30,8 +32,23 @@ import { ResourceFormDialog } from "./ResourceFormDialog"
  * Hovered, an entry says what its Page is for (its description); collapsed to
  * icons, its name first. `quiet` keeps that to itself (while one is dragged).
  */
-export function NavItem({ to, tooltip, description, quiet, children }: { to: string; tooltip: string; description?: string; quiet?: boolean; children: ReactNode }) {
-  const active = !!useMatch({ path: decodeURIComponent(to), end: false })
+export function NavItem({
+  to,
+  match = to,
+  tooltip,
+  description,
+  quiet,
+  children,
+}: {
+  to: string
+  /** The screens it is the entry of, where `to` is only one of them. */
+  match?: string
+  tooltip: string
+  description?: string
+  quiet?: boolean
+  children: ReactNode
+}) {
+  const active = !!useMatch({ path: decodeURIComponent(match), end: false })
   const { state, isMobile } = useSidebar()
   const collapsed = state === "collapsed"
   return (
@@ -134,6 +151,7 @@ function PageEntry({
   section,
   index,
   entry,
+  to,
   draggable,
   quiet,
   lifted,
@@ -143,6 +161,8 @@ function PageEntry({
   section: string
   index: number
   entry: NavEntry
+  /** Where it leads. */
+  to: string
   draggable: boolean
   quiet: boolean
   /** It is the one dragged. */
@@ -163,8 +183,8 @@ function PageEntry({
       onContextMenu={onContextMenu}
       {...drag.listeners}
     >
-      <NavItem to={paths.page(entry.page)} tooltip={entry.title} description={entry.description} quiet={quiet}>
-        <DynamicIcon name={entry.icon} />
+      <NavItem to={to} match={isLink(entry.page) ? favoritePattern(entry.page) : undefined} tooltip={entry.title} description={entry.description} quiet={quiet}>
+        <DynamicIcon name={entry.icon ?? (isLink(entry.page) ? "star" : undefined)} />
         <span>{entry.title}</span>
       </NavItem>
     </SidebarMenuItem>
@@ -263,7 +283,9 @@ function Section({
  * The sidebar's Pages, laid out by the active Profile, and the user's to
  * arrange: an entry is dragged within its section or to another, a section by
  * its title, and a right click anywhere hides an entry, adds those the sidebar
- * doesn't show, adds, renames or removes a section, and resets. Locked (the
+ * doesn't show, adds, renames or removes a section, and resets. A screen
+ * starred in the top bar (`app/favorites`) is an entry of Favorites, dragged
+ * and hidden as the rest. Locked (the
  * menu's last entry) none of that is offered, and a drag only says so.
  * What they change is their own, remembered per browser (`lib/sidebarLayout`):
  * the Profile, which everyone it is for shares, is changed through its form,
@@ -274,6 +296,9 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
   const { pages, isPending, loadingAccess } = useVisiblePages()
   const { active, layout, arrange, locked, lock, isPending: loadingProfiles } = useProfileState()
   const { isMobile, state } = useSidebar()
+  const { scope } = useScope()
+  // A starred screen that isn't a Page is looked at through the scope, as a Page is.
+  const pathOf = (entry: NavEntry) => (isLink(entry.page) ? favoritePath(entry.page, scope.cluster) : paths.page(entry.page))
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
   const [drag, setDrag] = useState<Drag | null>(null)
   const [target, setTarget] = useState<Target>({})
@@ -294,10 +319,11 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
   const unrefuse = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   // A section the user emptied stays, to drag a Page back into, and so does one of their own; one of the Profile's with nothing they may see is left out, as ever.
+  // Favorites is only what was starred: with nothing to show, it isn't there.
   const sections = useMemo(() => {
     if (!layout) return navSections(active, pages)
     const own = new Set(navSections(active, pages).map((s) => s.title))
-    return navSections(active, pages, layout, true).filter((s) => s.items.length || s.added || own.has(s.title))
+    return navSections(active, pages, layout, true).filter((s) => s.items.length || (s.title !== FAVORITES && (s.added || own.has(s.title))))
   }, [active, pages, layout])
   const hidden = useMemo(() => {
     const shown = new Set(sections.flatMap((s) => s.items.map((it) => it.page)))
@@ -552,6 +578,7 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
                       section={section.title}
                       index={i}
                       entry={it}
+                      to={pathOf(it)}
                       // A Profile's sections are arranged; the Pages of a user with none are only listed.
                       draggable={!!active && !isMobile}
                       quiet={!!drag || !!lift || !!refused}
@@ -582,7 +609,7 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
             {/* The link's own menu gave way to this one. In a box on another page the URL isn't the app's. */}
             {!embedded() && (
               <ContextMenuItem asChild>
-                <Link to={paths.page(target.entry.page)} target="_blank" rel="noreferrer">
+                <Link to={pathOf(target.entry)} target="_blank" rel="noreferrer">
                   <ExternalLink /> Open in new tab
                 </Link>
               </ContextMenuItem>
