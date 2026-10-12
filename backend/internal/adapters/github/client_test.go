@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -59,6 +60,63 @@ func TestOrganization(t *testing.T) {
 	// A review requested from a team has no login.
 	if len(s.PullRequests) != 1 || pr.Author != "sam" || pr.Assignees[0] != "alex" || len(pr.Reviewers) != 1 || pr.Reviewers[0] != "jordan" {
 		t.Fatalf("pull requests = %+v", s.PullRequests)
+	}
+}
+
+// GitHub gives a query ten seconds, then answers 502: a page too slow is
+// asked for again at half the size, and the pages after it stay there.
+func TestOrganizationWhenGitHubGivesUp(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// slow is the smallest page of repositories GitHub gives up on.
+		slow int
+		// asked are the page sizes of the repositories queries, in order.
+		asked []int
+		want  string
+	}{
+		{name: "a page too slow is halved", slow: 30, asked: []int{50, 25, 25}},
+		{name: "down to the least, then it fails saying what was read", slow: 1, asked: []int{50, 25, 12}, want: "GitHub answered 502 Bad Gateway reading repositories, 12 a page"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var asked []int
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body struct {
+					Query     string `json:"query"`
+					Variables struct {
+						First int     `json:"first"`
+						After *string `json:"after"`
+					} `json:"variables"`
+				}
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				if !strings.Contains(body.Query, "organization(") {
+					_, _ = w.Write([]byte(onePullRequest))
+					return
+				}
+				asked = append(asked, body.Variables.First)
+				switch {
+				case body.Variables.First >= tc.slow:
+					w.WriteHeader(http.StatusBadGateway)
+				case body.Variables.After == nil:
+					_, _ = w.Write([]byte(`{"data":{"organization":{"repositories":{"pageInfo":{"hasNextPage":true,"endCursor":"c1"},"nodes":[{"id":"R_1","name":"web"}]}}}}`))
+				default:
+					_, _ = w.Write([]byte(`{"data":{"organization":{"repositories":{"pageInfo":{"hasNextPage":false},"nodes":[{"id":"R_2","name":"api"}]}}}}`))
+				}
+			}))
+			t.Cleanup(srv.Close)
+			s, err := New(srv.URL, func() (string, error) { return "t0ken", nil }).Organization(context.Background(), "acme")
+			if !slices.Equal(asked, tc.asked) {
+				t.Fatalf("asked for pages of %v, want %v", asked, tc.asked)
+			}
+			if tc.want == "" {
+				if err != nil || len(s.Repositories) != 2 || len(s.PullRequests) != 1 {
+					t.Fatalf("%+v, %v, want both pages of repositories and the pull request", s, err)
+				}
+				return
+			}
+			if domain.StatusOf(err) != 503 || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want a 503 saying %q", err, tc.want)
+			}
+		})
 	}
 }
 
