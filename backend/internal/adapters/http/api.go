@@ -47,7 +47,7 @@ func NewHandler(svc *app.Service, opts Options) http.Handler {
 	config.Info.Description = "The API of Kubernetic Portal, an internal developer portal: a multi-cluster proxy over the Kubernetes API. Every call acts as the caller, " +
 		"on the cluster it names; a list may name a glob (`prod-*`) or `*` to fan out across the fleet. " +
 		"In paths, `core` stands for the core API group."
-	api := humago.New(mux, config)
+	api := humago.New(statusOnce{mux}, config)
 	register(api, svc, opts)
 	if opts.Sessions != nil {
 		registerAuth(api, opts.Sessions, strings.HasPrefix(opts.PublicURL, "https://"))

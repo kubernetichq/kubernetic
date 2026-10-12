@@ -55,6 +55,7 @@ here, or the file $CONFIG_FILE names, changes what it sets.
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	quietCanceled()
 	if err := run(ctx, os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "kubernetic-portal:", err)
 		os.Exit(1)
