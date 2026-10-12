@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -17,6 +18,16 @@ import (
 )
 
 const DefaultURL = "https://api.github.com/graphql"
+
+// GitHub gives a query ten seconds and answers 502 past them, and what a
+// page costs is by repository: its default branch and its pull requests'
+// totals take most of it (a hundred took seven to eight seconds). So a page
+// is half that, and halved again while GitHub still gives up, down to
+// minPageSize: under it the page isn't what is slow.
+const (
+	pageSize    = 50
+	minPageSize = 10
+)
 
 // Client reads with one token. It needs read access to the organization's
 // repositories' metadata, pull requests and contents: a fine-grained token's
@@ -41,9 +52,9 @@ func New(url string, token func() (string, error)) *Client {
 }
 
 const repositoriesQuery = `
-query($owner: String!, $after: String) {
+query($owner: String!, $first: Int!, $after: String) {
   organization(login: $owner) {
-    repositories(first: 100, after: $after, orderBy: {field: NAME, direction: ASC}) {
+    repositories(first: $first, after: $after, orderBy: {field: NAME, direction: ASC}) {
       pageInfo { hasNextPage endCursor }
       nodes {
         id name description url visibility isArchived createdAt pushedAt
@@ -58,8 +69,8 @@ query($owner: String!, $after: String) {
 }`
 
 const pullRequestsQuery = `
-query($query: String!, $after: String) {
-  search(query: $query, type: ISSUE, first: 100, after: $after) {
+query($query: String!, $first: Int!, $after: String) {
+  search(query: $query, type: ISSUE, first: $first, after: $after) {
     pageInfo { hasNextPage endCursor }
     nodes {
       ... on PullRequest {
@@ -141,6 +152,7 @@ type pullRequestNode struct {
 // Organization implements app.GitHub.
 func (c *Client) Organization(ctx context.Context, owner string) (domain.GitHubSnapshot, error) {
 	var out domain.GitHubSnapshot
+	first := pageSize
 	after := ""
 	for {
 		var data struct {
@@ -151,7 +163,7 @@ func (c *Client) Organization(ctx context.Context, owner string) (domain.GitHubS
 				} `json:"repositories"`
 			} `json:"organization"`
 		}
-		refused, err := c.query(ctx, repositoriesQuery, map[string]any{"owner": owner, "after": cursor(after)}, &data)
+		refused, err := c.page(ctx, "repositories", repositoriesQuery, map[string]any{"owner": owner, "after": cursor(after)}, &first, &data)
 		if err != nil {
 			return out, err
 		}
@@ -191,7 +203,7 @@ func (c *Client) Organization(ctx context.Context, owner string) (domain.GitHubS
 		after = p.EndCursor
 	}
 
-	after = ""
+	first, after = pageSize, ""
 	for {
 		var data struct {
 			Search *struct {
@@ -200,7 +212,7 @@ func (c *Client) Organization(ctx context.Context, owner string) (domain.GitHubS
 			} `json:"search"`
 		}
 		search := fmt.Sprintf("org:%s is:pr is:open archived:false", owner)
-		refused, err := c.query(ctx, pullRequestsQuery, map[string]any{"query": search, "after": cursor(after)}, &data)
+		refused, err := c.page(ctx, "pull requests", pullRequestsQuery, map[string]any{"query": search, "after": cursor(after)}, &first, &data)
 		if err != nil {
 			return out, err
 		}
@@ -296,9 +308,34 @@ func (r *refusal) String() string {
 	return r.Message + " (" + strings.Join(where, " ") + ")"
 }
 
+// gaveUp is GitHub answering 502 or 504: the query took it too long, or
+// GitHub is down.
+type gaveUp struct{ status string }
+
+func (e *gaveUp) Error() string { return "GitHub answered " + e.status }
+
+// page is query for the next *first of what. When GitHub gives up it asks
+// again for half as many, and *first stays there for the pages that follow.
+// The error says what was being read and how many a page, which a 502 alone
+// doesn't.
+func (c *Client) page(ctx context.Context, what, query string, variables map[string]any, first *int, into any) (*refusal, error) {
+	for {
+		variables["first"] = *first
+		refused, err := c.query(ctx, query, variables, into)
+		var slow *gaveUp
+		if !errors.As(err, &slow) {
+			return refused, err
+		}
+		if *first/2 < minPageSize || ctx.Err() != nil {
+			return nil, domain.Unavailable("%s reading %s, %d a page", slow, what, *first)
+		}
+		*first /= 2
+	}
+}
+
 // query fails with a 503 domain error whatever went wrong: to a caller of the
 // GitHub API server, GitHub is what is unavailable. The message never holds
-// the token.
+// the token. Only GitHub giving up is a gaveUp, for page to ask for less.
 //
 // GitHub answers what it can and names the rest: fields the token may not
 // read come back empty, each with a refusal. Those don't fail the query (one
@@ -331,6 +368,9 @@ func (c *Client) query(ctx context.Context, query string, variables map[string]a
 	}
 	if res.StatusCode == http.StatusUnauthorized {
 		return nil, domain.Unavailable("GitHub answered %s: the token is wrong, expired or revoked", res.Status)
+	}
+	if res.StatusCode == http.StatusBadGateway || res.StatusCode == http.StatusGatewayTimeout {
+		return nil, &gaveUp{status: res.Status}
 	}
 	if res.StatusCode != http.StatusOK {
 		return nil, domain.Unavailable("GitHub answered %s", res.Status)
