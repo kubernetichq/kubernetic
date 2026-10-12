@@ -261,7 +261,8 @@ function Sidebar({
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          "fixed inset-y-0 z-10 hidden h-(--screen-svh) w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear group-data-resizing/sidebar-wrapper:transition-none data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
+          // Over the top bar beside it (z-20): the rail's line is on that card's edge.
+          "fixed inset-y-0 z-30 hidden h-(--screen-svh) w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear group-data-resizing/sidebar-wrapper:transition-none data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
           // Adjust the padding for floating and inset variants.
           variant === "floating" || variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
@@ -364,8 +365,9 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       title="Toggle sidebar, or drag to resize"
       className={cn(
         "absolute inset-y-0 z-20 hidden w-4 cursor-col-resize touch-none transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
-        // The line: only on hover or while dragged, fading out before the corners of the card beside it.
-        "after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] after:-translate-x-1/2 after:bg-muted-foreground/40 after:opacity-0 after:transition-opacity after:[mask-image:linear-gradient(to_bottom,transparent,black_4rem,black_calc(100%-4rem),transparent)] hover:after:opacity-100 group-data-resizing/sidebar-wrapper:after:opacity-100",
+        // The line: only on hover or while dragged, and the border of the card beside it lit up, no more:
+        // as thin, on it, and gone before its corners start to turn (the gap around it and its radius, 1.5rem).
+        "after:absolute after:inset-y-0 after:start-1/2 after:w-px after:bg-foreground/30 after:opacity-0 after:transition-opacity after:[mask-image:linear-gradient(to_bottom,transparent_1.5rem,black_5rem,black_calc(100%_-_5rem),transparent_calc(100%_-_1.5rem))] hover:after:opacity-100 group-data-resizing/sidebar-wrapper:after:opacity-100",
         "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
         "group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar",
         "[[data-side=left][data-collapsible=offcanvas]_&]:-right-2",

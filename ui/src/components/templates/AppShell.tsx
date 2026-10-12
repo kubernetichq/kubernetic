@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/organisms/AppSidebar"
 import { CommandPalette } from "@/components/organisms/CommandPalette"
@@ -11,10 +11,15 @@ import { keepTopSteady } from "@/lib/scrollHold"
 /**
  * A bottom corner of the card (`rounded-xl`, as `--r`), drawn over what scrolls
  * past it: nothing inside the curve around `center`, the border along it, the
- * background outside.
+ * background outside. The border is see-through in dark mode, and the card's
+ * straight one runs on under the curve: so the curve is the card's colour
+ * first and the border over that, as the straight one is, not a second coat.
  */
-const corner = (center: string) =>
-  `radial-gradient(circle at ${center}, transparent calc(var(--r) - 1.5px), var(--border) calc(var(--r) - 1px), var(--border) calc(var(--r) - 0.5px), var(--background) var(--r))`
+const corner = (center: string) => {
+  const arc = (line: string, outside: string) =>
+    `radial-gradient(circle at ${center}, transparent calc(var(--r) - 1.5px), ${line} calc(var(--r) - 1px), ${line} calc(var(--r) - 0.5px), ${outside} var(--r))`
+  return `${arc("var(--border)", "transparent")}, ${arc("var(--sidebar)", "var(--background)")}`
+}
 
 /**
  * The frame every screen renders in: data-driven sidebar, the screen's title
@@ -31,8 +36,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (content.current) return keepTopSteady(content.current, () => bar.current?.getBoundingClientRect().bottom ?? 0, selectedRow)
   }, [])
   return (
-    // Behind the card, and in the sidebar beside it, is the one background.
-    <SidebarProvider className="bg-background" style={{ "--sidebar": "var(--background)" } as CSSProperties}>
+    // Behind the card, and in the sidebar beside it (`AppSidebar`), is the one background. The card is
+    // `--sidebar`, a step off it in light mode and in dark: white on white, only its border would tell it apart.
+    <SidebarProvider className="bg-background">
       <AppSidebar onSearch={() => setSearch(true)} />
       {/*
         The card every screen renders in: the top bar and the page under it, rounded, with the
@@ -43,7 +49,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       */}
       <SidebarInset className="min-w-0 bg-transparent md:pr-2 lg:min-w-[360px]">
         <div ref={bar} className="sticky top-0 z-20 md:bg-background md:pt-2">
-          <div className="@container/topbar relative flex h-11 items-center gap-2 bg-card px-3 md:rounded-t-xl md:border md:border-b-0">
+          <div className="@container/topbar relative flex h-11 items-center gap-2 bg-sidebar px-3 md:rounded-t-xl md:border md:border-b-0">
             {/* A phone has no keys: the sidebar's button stays there. Elsewhere it is [ and the rail. */}
             <SidebarTrigger className="md:hidden" />
             {/* `PageHeader` renders the screen's title here and its actions there. Short of room, the
@@ -56,12 +62,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-border to-transparent" />
           </div>
         </div>
-        <div ref={content} className="min-w-0 flex-1 bg-card p-4 md:border-x md:p-6">{children}</div>
+        <div ref={content} className="min-w-0 flex-1 bg-sidebar p-4 md:border-x md:p-6">{children}</div>
         <TerminalDock />
         {/* The card's bottom edge, at the bottom of the screen: the background under it, and its two corners cut out of what scrolls past. */}
         <div aria-hidden className="pointer-events-none sticky bottom-0 z-30 hidden h-2 bg-background [--r:calc(var(--radius)*1.4)] md:block">
           <div className="absolute bottom-full left-0 size-(--r)" style={{ background: corner("100% 0") }} />
-          <div className="absolute inset-x-(--r) bottom-full h-px bg-border" />
+          <div className="absolute inset-x-(--r) bottom-full h-px bg-sidebar">
+            <div className="size-full bg-border" />
+          </div>
           <div className="absolute right-0 bottom-full size-(--r)" style={{ background: corner("0 0") }} />
         </div>
       </SidebarInset>
@@ -75,7 +83,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       */}
       <aside
         data-slot="details-panel"
-        className="sticky top-0 h-(--screen-svh) min-w-0 shrink self-start overflow-hidden data-fullscreen:z-50"
+        // It reaches over the gap the card leaves beside it: the panel's handle is there, and would be clipped.
+        className="sticky top-0 h-(--screen-svh) min-w-0 shrink self-start overflow-hidden data-fullscreen:z-50 lg:-ml-2 lg:pl-2"
         style={{ flexBasis: "var(--details-panel-width, 0px)", transition: "flex-basis var(--details-panel-slide, 200ms) ease-in-out" }}
       />
       <CommandPalette open={search} onOpenChange={setSearch} />
