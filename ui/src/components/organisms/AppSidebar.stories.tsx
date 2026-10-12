@@ -8,8 +8,9 @@ import { setSidebarLayout } from "@/lib/sidebarLayout"
  * (alex: Platform and Developer) switches between them at the top of the
  * sidebar; the pick is remembered per browser.
  * Each arranges their own: an entry is dragged within its section or to another,
- * and a right click hides one, adds a Page the sidebar leaves out, resets, and
- * (for those allowed to) opens the Profile's form.
+ * a section by its title, and a right click hides an entry, adds a Page the
+ * sidebar leaves out, adds, renames or removes a section, resets, and (for those
+ * allowed to) opens the Profile's form.
  */
 const meta = {
   title: "Templates/AppShell",
@@ -23,8 +24,9 @@ type Story = StoryObj<typeof meta>
 export const AsPlatformAdmin: Story = { parameters: { persona: "alex", profile: "platform" } }
 /**
  * Alex's own arrangement of Platform: Events moved to Delivery, Kyverno hidden,
- * Workloads (which the Profile leaves out) added, and Security emptied, which
- * stays to drag a Page back into. "Reset" in the right-click menu undoes it.
+ * Workloads (which the Profile leaves out) added, Security emptied, which
+ * stays to drag a Page back into, a section of their own (Mine) put first, and
+ * Portal removed. "Reset" in the right-click menu undoes it.
  */
 export const Customized: Story = {
   parameters: { persona: "alex", profile: "platform" },
@@ -35,9 +37,12 @@ export const Customized: Story = {
         Delivery: ["events", "argocd", "flux", "github"],
         Infrastructure: ["nodes", "storage", "gateway", "crossplane", "cnpg", "certificates", "external-secrets"],
         Security: [],
-        Portal: ["studio", "access", "profiles", "self-service"],
+        Mine: ["studio"],
       },
-      hidden: ["kyverno"],
+      hidden: ["kyverno", "access", "profiles", "self-service"],
+      added: ["Mine"],
+      removed: ["Portal"],
+      order: ["Mine", "Overview", "Delivery", "Infrastructure", "Security"],
     })
     return () => setSidebarLayout("alex", "platform", undefined)
   },

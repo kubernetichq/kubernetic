@@ -59,27 +59,41 @@ A Profile is a role's sidebar; what each person does with it is their own.
   and last entries; no box, no copy of it left behind), and the others give
   way as it passes, so the gap is where it would land. Flicked past the end,
   it lands last. Esc puts it back.
+- **Drag a section** by its title, the same way: the whole of it follows the
+  pointer, and the sections it passes give way by its height.
 - **Right-click the sidebar** for the rest: on an entry, open it in a new tab,
   move it up or down (the keyboard's way to reorder) or hide it; anywhere,
   "Add page" lists the Pages the sidebar doesn't show (hidden, or left out by
   the Profile) and puts the pick after the entry or in the section clicked;
-  "Reset" brings the Profile's arrangement back.
+  "New section" adds an empty one after the section clicked, named where it
+  appears (Enter keeps a name the sidebar doesn't have yet, Esc drops it);
+  "Reset" brings the Profile's arrangement back. On a section's title: move
+  it up or down, rename it, or remove it.
 - **It is per browser, like the Profile pick** (`localStorage`, by user and
   Profile; `lib/sidebarLayout.ts`): nothing is written to the hub, so it
   needs no RBAC and no per-user store (see "Why not user opt-in").
-- **It arranges the Profile's sections; it never adds or removes one.** That
-  is the Profile's, shared by everyone it is for: the same menu opens its
-  form in a dialog ("Edit profile…") for users whose RBAC allows changing
-  it. Saving there drops the saver's own arrangement of that Profile, so
-  the sidebar shows what they saved.
+- **Sections are the user's to arrange too**: moved, renamed, removed, and
+  added. A removed section takes its Pages off with it ("Add page" lists
+  them again), and one of the Profile's comes back, empty, by adding a
+  section of its name. Renaming one of the Profile's makes it the user's own, as removing
+  it and adding another with its Pages would: what the Profile adds to that
+  section later doesn't show.
+- **The Profile itself is changed through its form**, for everyone it is
+  for: the same menu opens it in a dialog ("Edit profile…") for users whose
+  RBAC allows changing it. Saving there drops the saver's own arrangement of
+  that Profile, so the sidebar shows what they saved.
 - **A Profile that changes still gets through.** A Page it gains shows where
-  the Profile lists it, a section it gains shows whole, and one it drops
+  the Profile lists it, a section it gains shows whole (after the one it
+  follows in the Profile, when the user moved sections), and one it drops
   goes, its Pages back where the Profile lists them. Only a Page the user
-  hid stays hidden.
+  hid, or a section they removed, stays off.
 - **It grants nothing either.** "Add page" lists only Pages the user's
   AccessPolicies make visible, each reachable by URL and ⌘K already.
-- A section the user emptied stays, as a place to drag a Page back into; one
-  with no Page the user may see is left out, as before.
+- A section the user emptied stays, as a place to drag a Page back into, and
+  so does one they added; one of the Profile's with no Page the user may see
+  is left out, as before.
+- With every section removed, "New section" and "Reset" show in their place
+  as buttons: Explore takes no right click, so the menu may be out of reach.
 - Explore's clusters aren't arranged, and a user with no Profile (every Page
   in one section) has nothing to arrange.
 

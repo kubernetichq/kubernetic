@@ -77,6 +77,8 @@ export interface NavEntry {
 
 export interface NavSection {
   title: string
+  /** It is the viewer's own, not the Profile's. */
+  added?: boolean
   items: NavEntry[]
 }
 
@@ -92,6 +94,7 @@ export function navSections(profile: Profile | undefined, visible: Page[], layou
     return arrangedSections(profile, layout)
       .map((s) => ({
         title: s.title,
+        added: s.added,
         items: s.pages.flatMap((page) => {
           const p = byName.get(page)
           return p ? [{ page, title: p.spec.title, description: p.spec.description, icon: p.spec.icon }] : []

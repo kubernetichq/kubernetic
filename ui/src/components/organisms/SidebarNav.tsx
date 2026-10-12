@@ -1,6 +1,6 @@
 import { DndContext, PointerSensor, useDraggable, useSensor, useSensors } from "@dnd-kit/core"
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
-import { ArrowDown, ArrowUp, ExternalLink, EyeOff, Pencil, Plus, RotateCcw, Settings2 } from "lucide-react"
+import { ArrowDown, ArrowUp, ExternalLink, EyeOff, ListPlus, Pencil, Plus, RotateCcw, Settings2, TextCursorInput, Trash2 } from "lucide-react"
 import { useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react"
 import { Link, NavLink, useMatch } from "react-router"
 import { useCan } from "@/api/hooks"
@@ -12,6 +12,7 @@ import {
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuSub, ContextMenuSubContent,
   ContextMenuSubTrigger, ContextMenuTrigger,
 } from "@/components/ui/context-menu"
+import { Input } from "@/components/ui/input"
 import {
   SidebarContent, SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarMenuSkeleton,
   useSidebar,
@@ -20,7 +21,7 @@ import { embedded, frameZoom } from "@/lib/frame"
 import { isBuiltIn, refOf } from "@/lib/k8s"
 import { navSections, type NavEntry } from "@/lib/profile"
 import { paths } from "@/lib/routing"
-import { hidePage, movePage } from "@/lib/sidebarLayout"
+import { addSection, arrangedSections, hidePage, movePage, moveSection, removeSection, renameSection } from "@/lib/sidebarLayout"
 import { cn } from "@/lib/utils"
 import { ResourceFormDialog } from "./ResourceFormDialog"
 
@@ -76,6 +77,22 @@ interface Drag {
   dy: number
   pitch: number
   drop: Drop
+}
+
+/** The section being dragged, how far from where it was, and where among the sections it would land. */
+interface Lift {
+  title: string
+  index: number
+  dy: number
+  /** Its height: the sections it passes give way by that much. */
+  pitch: number
+  drop: number
+}
+
+/** A section being named in its place: a new one (after the section `after`, else last), or the one to `rename`. */
+interface Naming {
+  rename?: string
+  after?: string
 }
 
 /**
@@ -153,33 +170,84 @@ function PageEntry({
   )
 }
 
+/**
+ * A section's title, typed in its place. Enter, or leaving it, keeps a name
+ * the sidebar doesn't have yet (`onDone` gets it); Esc, or none, doesn't.
+ */
+function SectionName({ initial = "", taken, onDone }: { initial?: string; taken: (title: string) => boolean; onDone: (title?: string) => void }) {
+  const [value, setValue] = useState(initial)
+  const done = useRef(false)
+  const title = value.trim()
+  const invalid = title !== initial && taken(title)
+  const finish = (t?: string) => {
+    if (done.current) return
+    done.current = true
+    onDone(t)
+  }
+  return (
+    <Input
+      autoFocus
+      aria-label="Section name"
+      aria-invalid={invalid}
+      title={invalid ? "The sidebar has a section of that name" : undefined}
+      placeholder="Section name"
+      value={value}
+      className="h-6 px-1.5 text-xs md:text-xs"
+      onChange={(e) => setValue(e.target.value)}
+      onFocus={(e) => e.target.select()}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && title && !invalid) finish(title)
+        if (e.key === "Escape") finish()
+      }}
+      onBlur={() => finish(title && !invalid ? title : undefined)}
+    />
+  )
+}
+
 function Section({
   title,
+  index,
   empty,
   taken,
+  draggable,
+  lifted,
   style,
+  rowStyle,
+  name,
   onContextMenu,
   children,
 }: {
   title: string
+  index: number
   empty: boolean
   /** The dragged entry would land in it, empty as it is: it takes the placeholder's place. */
   taken: boolean
-  /** How its title (and placeholder) give way to the dragged entry. */
+  /** By its title, the whole of it. */
+  draggable: boolean
+  /** It is the one dragged. */
+  lifted: boolean
+  /** How it follows the pointer, or gives way to the section dragged. */
   style?: CSSProperties
+  /** How its title (and placeholder) give way to the dragged entry. */
+  rowStyle?: CSSProperties
+  /** In place of its title, while it is renamed. */
+  name?: ReactNode
   onContextMenu: (e: ReactMouseEvent) => void
   children: ReactNode
 }) {
+  const drag = useDraggable({ id: `\n${title}`, data: { title, index }, disabled: !draggable || !!name })
   return (
-    <SidebarGroup onContextMenu={onContextMenu}>
-      <SidebarGroupLabel style={style}>{title}</SidebarGroupLabel>
+    <SidebarGroup ref={drag.setNodeRef} data-nav-section style={style} className={cn(lifted && "z-10 bg-sidebar")} onContextMenu={onContextMenu}>
+      <SidebarGroupLabel style={rowStyle} {...drag.listeners}>
+        {name ?? title}
+      </SidebarGroupLabel>
       <SidebarMenu>
         {children}
         {empty && (
           <li
             data-nav-row
             data-section={title}
-            style={style}
+            style={rowStyle}
             className={cn("rounded-md border border-dashed px-2 py-1.5 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden", taken && "opacity-0")}
           >
             No pages: drag one here
@@ -192,8 +260,9 @@ function Section({
 
 /**
  * The sidebar's Pages, laid out by the active Profile, and the user's to
- * arrange: an entry is dragged within its section or to another, and a right
- * click anywhere hides one, adds those the sidebar doesn't show, and resets.
+ * arrange: an entry is dragged within its section or to another, a section by
+ * its title, and a right click anywhere hides an entry, adds those the sidebar
+ * doesn't show, adds, renames or removes a section, and resets.
  * What they change is their own, remembered per browser (`lib/sidebarLayout`):
  * the Profile, which everyone it is for shares, is changed through its form,
  * which the menu opens for those allowed to.
@@ -202,22 +271,28 @@ function Section({
 export function SidebarNav({ children }: { children?: ReactNode }) {
   const { pages, isPending, loadingAccess } = useVisiblePages()
   const { active, layout, arrange, isPending: loadingProfiles } = useProfileState()
-  const { isMobile } = useSidebar()
+  const { isMobile, state } = useSidebar()
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
   const [drag, setDrag] = useState<Drag | null>(null)
   const [target, setTarget] = useState<Target>({})
   const [editing, setEditing] = useState(false)
+  const [lift, setLift] = useState<Lift | null>(null)
+  // The section being named, and the one to name once the menu that asked has closed (which takes the focus back).
+  const [naming, setNaming] = useState<Naming | null>(null)
+  const toName = useRef<Naming>(undefined)
   // The sections, which a dragged entry stays among; the drag as it began, and as the pointer last left it.
   const range = useRef<HTMLDivElement>(null)
   const geometry = useRef<Geometry>(undefined)
-  const latest = useRef<{ from: Pick<Drag, "section" | "index" | "entry">; drop: Drop; y: number }>(undefined)
+  const latest = useRef<{ from: Pick<Drag, "section" | "index" | "entry">; drop: Drop }>(undefined)
+  // The sections as a drag of one began (from the top of them all), the pointer's distance from its top, and where it would land.
+  const lifting = useRef<{ groups: { top: number; height: number }[]; title: string; index: number; grab: number; drop: number }>(undefined)
   const untrack = useRef<() => void>(undefined)
 
-  // A section the user emptied stays, to drag a Page back into; one with nothing they may see is left out, as ever.
+  // A section the user emptied stays, to drag a Page back into, and so does one of their own; one of the Profile's with nothing they may see is left out, as ever.
   const sections = useMemo(() => {
     if (!layout) return navSections(active, pages)
     const own = new Set(navSections(active, pages).map((s) => s.title))
-    return navSections(active, pages, layout, true).filter((s) => s.items.length || own.has(s.title))
+    return navSections(active, pages, layout, true).filter((s) => s.items.length || s.added || own.has(s.title))
   }, [active, pages, layout])
   const hidden = useMemo(() => {
     const shown = new Set(sections.flatMap((s) => s.items.map((it) => it.page)))
@@ -249,7 +324,7 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
     const off = (r: Geometry["rows"][number]) => Math.abs(r.top + r.height / 2 - mid)
     const near = g.rows.reduce((a, r) => (off(r) < off(a) ? r : a))
     const drop = { section: near.section, index: near.index === undefined ? 0 : near.index + (mid > near.top + near.height / 2 ? 1 : 0) }
-    latest.current = { ...at, drop, y }
+    latest.current = { ...at, drop }
     // The app's pixels aren't the page's in a zoomed box.
     setDrag((d) => d && { ...d, dy: (mid - g.origin) / frameZoom(), drop })
   }
@@ -269,12 +344,16 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
     if (!own) return
     const origin = own.top + own.height / 2
     geometry.current = { rows, origin, grab: y - top - origin }
-    latest.current = { from, drop: { section: from.section, index: from.index }, y }
+    latest.current = { from, drop: { section: from.section, index: from.index } }
     setDrag({ ...from, dy: 0, pitch, drop: { section: from.section, index: from.index } })
-    // The pointer is followed here, not through dnd-kit: what it knows when the button is let go is a frame old, and
-    // a flick to the end would land short of it. The sidebar scrolling under a still pointer moves the entry too.
-    const follow = (e: PointerEvent) => place(e.clientY)
-    const scrolled = () => latest.current && place(latest.current.y)
+    track(box, y, place)
+  }
+
+  // The pointer is followed here, not through dnd-kit: what it knows when the button is let go is a frame old, and
+  // a flick to the end would land short of it. The sidebar scrolling under a still pointer moves what is dragged too.
+  const track = (box: HTMLElement, y: number, to: (y: number) => void) => {
+    const follow = (e: PointerEvent) => to((y = e.clientY))
+    const scrolled = () => to(y)
     const scroller = box.closest("[data-sidebar=content]")
     document.addEventListener("pointermove", follow, true)
     document.addEventListener("pointerup", follow, true)
@@ -296,6 +375,54 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
     setDrag(null)
   }
 
+  // Where the pointer has the dragged section: no further than the first and the last, landing past each one whose
+  // middle its leading edge has crossed.
+  const placeSection = (y: number) => {
+    const g = lifting.current
+    const box = range.current
+    if (!g || !box) return
+    const own = g.groups[g.index]
+    const last = g.groups[g.groups.length - 1]
+    const shown = box.closest("[data-sidebar=content]")?.getBoundingClientRect()
+    const to = shown && y > shown.bottom ? Infinity : shown && y < shown.top ? -Infinity : y - box.getBoundingClientRect().top - g.grab
+    const top = Math.min(Math.max(to, g.groups[0].top), last.top + last.height - own.height)
+    const edge = top > own.top ? top + own.height : top
+    const drop = g.groups.filter((r, i) => i !== g.index && r.top + r.height / 2 < edge).length
+    g.drop = drop
+    setLift((l) => l && { ...l, dy: (top - own.top) / frameZoom(), drop })
+  }
+
+  const beginLift = ({ title, index }: { title: string; index: number }, y: number) => {
+    const box = range.current
+    if (!box) return
+    const top = box.getBoundingClientRect().top
+    const els = [...box.querySelectorAll<HTMLElement>("[data-nav-section]")]
+    const groups = els.map((el) => {
+      const r = el.getBoundingClientRect()
+      return { top: r.top - top, height: r.height }
+    })
+    if (!groups[index]) return
+    lifting.current = { groups, title, index, grab: y - top - groups[index].top, drop: index }
+    setLift({ title, index, dy: 0, pitch: els[index].offsetHeight, drop: index })
+    track(box, y, placeSection)
+  }
+
+  const endLift = (drop: boolean) => {
+    const at = lifting.current
+    untrack.current?.()
+    untrack.current = lifting.current = undefined
+    if (drop && at && at.drop !== at.index && active) arrange(moveSection(active, layout, at.title, sections.filter((s) => s.title !== at.title)[at.drop]?.title))
+    setLift(null)
+  }
+
+  // A section follows the pointer whole, and those it passes give way by its height.
+  const liftWay = (index: number): CSSProperties | undefined => {
+    if (!lift) return undefined
+    if (index === lift.index) return { transform: `translateY(${lift.dy}px)` }
+    const way = index > lift.index && index <= lift.drop ? -1 : index < lift.index && index >= lift.drop ? 1 : 0
+    return { transform: way ? `translateY(${way * lift.pitch}px)` : undefined, transition: "transform 150ms ease" }
+  }
+
   // How each row gives way to the dragged entry, live: the entry itself follows the pointer.
   const order = new Map(sections.map((s, i) => [s.title, i]))
   const giveWay = (section: string, index: number): CSSProperties | undefined => {
@@ -309,6 +436,22 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
   // A Page the sidebar doesn't show goes after the entry clicked, else last in the section clicked, else in the last section.
   const addTo = target.section ?? sections.at(-1)?.title
   const count = itemsOf(target.section).length
+  // The section clicked, when it wasn't one of its entries.
+  const at = target.entry ? -1 : sections.findIndex((s) => s.title === target.section)
+  const taken = (title: string) => !!active && arrangedSections(active, layout).some((s) => s.title === title)
+  const named = (title?: string) => {
+    if (title && active && naming) arrange(naming.rename === undefined ? addSection(active, layout, title, naming.after) : renameSection(active, layout, naming.rename, title))
+    setNaming(null)
+  }
+  // A new section's place, while it is named: after the one clicked, else last.
+  const newAfter = naming && naming.rename === undefined ? (sections.some((s) => s.title === naming.after) ? naming.after : sections.at(-1)?.title) : undefined
+  const newSection = naming && naming.rename === undefined && (
+    <SidebarGroup key={"\n"}>
+      <SidebarGroupLabel>
+        <SectionName taken={taken} onDone={named} />
+      </SidebarGroupLabel>
+    </SidebarGroup>
+  )
 
   if (isPending || loadingAccess || loadingProfiles) {
     return (
@@ -333,19 +476,48 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
             modifiers={[restrictToVerticalAxis]}
             // Near an edge the sidebar scrolls, never the page behind it.
             autoScroll={{ canScroll: (el) => el.matches("[data-sidebar=content]") }}
-            onDragStart={({ active: a, activatorEvent }) => beginDrag(a.data.current as Pick<Drag, "section" | "index" | "entry">, (activatorEvent as PointerEvent).clientY)}
-            onDragEnd={() => endDrag(true)}
-            onDragCancel={() => endDrag(false)}
+            onDragStart={({ active: a, activatorEvent }) => {
+              const y = (activatorEvent as PointerEvent).clientY
+              if (a.data.current?.entry) beginDrag(a.data.current as Pick<Drag, "section" | "index" | "entry">, y)
+              else beginLift(a.data.current as { title: string; index: number }, y)
+            }}
+            onDragEnd={() => (lifting.current ? endLift(true) : endDrag(true))}
+            onDragCancel={() => (lifting.current ? endLift(false) : endDrag(false))}
           >
             {/* While one is dragged the others take no pointer: none lights up as it passes. */}
-            <div ref={range} className={cn(drag && "pointer-events-none")}>
-              {sections.map((section) => (
+            <div ref={range} className={cn((drag || lift) && "pointer-events-none")}>
+              {newSection && newAfter === undefined && newSection}
+              {/* With every section removed there is little left to right-click: the ways back are in plain sight. */}
+              {active && layout && !sections.length && !naming && (
+                <SidebarGroup>
+                  <SidebarGroupLabel>No sections</SidebarGroupLabel>
+                  <SidebarMenu>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton tooltip="New section" className="text-muted-foreground" onClick={() => setNaming({})}>
+                        <ListPlus /> <span>New section</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton tooltip={`Reset to “${active.spec.displayName}”`} className="text-muted-foreground" onClick={() => arrange(undefined)}>
+                        <RotateCcw /> <span>Reset to “{active.spec.displayName}”</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  </SidebarMenu>
+                </SidebarGroup>
+              )}
+              {sections.map((section, index) => [
                 <Section
                   key={section.title}
                   title={section.title}
+                  index={index}
                   empty={!section.items.length}
                   taken={drag?.drop.section === section.title}
-                  style={giveWay(section.title, -1)}
+                  // Collapsed to icons there is no title to take it by.
+                  draggable={!!active && !isMobile && state === "expanded"}
+                  lifted={lift?.index === index}
+                  style={liftWay(index)}
+                  rowStyle={giveWay(section.title, -1)}
+                  name={naming?.rename === section.title ? <SectionName initial={section.title} taken={taken} onDone={named} /> : undefined}
                   onContextMenu={() => setTarget((t) => (t.entry ? t : { section: section.title }))}
                 >
                   {section.items.map((it, i) => (
@@ -356,20 +528,29 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
                       entry={it}
                       // A Profile's sections are arranged; the Pages of a user with none are only listed.
                       draggable={!!active && !isMobile}
-                      quiet={!!drag}
+                      quiet={!!drag || !!lift}
                       lifted={drag?.section === section.title && drag.index === i}
                       style={giveWay(section.title, i)}
                       onContextMenu={() => setTarget({ section: section.title, index: i, entry: it })}
                     />
                   ))}
-                </Section>
-              ))}
+                </Section>,
+                newAfter === section.title && newSection,
+              ])}
             </div>
           </DndContext>
           {children}
         </SidebarContent>
       </ContextMenuTrigger>
-      <ContextMenuContent className="w-56">
+      <ContextMenuContent
+        className="w-56"
+        onCloseAutoFocus={(e) => {
+          if (!toName.current) return
+          e.preventDefault()
+          setNaming(toName.current)
+          toName.current = undefined
+        }}
+      >
         {target.entry && target.section !== undefined && target.index !== undefined && (active || !embedded()) && (
           <>
             {/* The link's own menu gave way to this one. In a box on another page the URL isn't the app's. */}
@@ -396,6 +577,23 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
             {(active || manage) && <ContextMenuSeparator />}
           </>
         )}
+        {active && at >= 0 && (
+          <>
+            <ContextMenuItem disabled={at === 0} onSelect={() => arrange(moveSection(active, layout, target.section!, sections[at - 1].title))}>
+              <ArrowUp /> Move section up
+            </ContextMenuItem>
+            <ContextMenuItem disabled={at === sections.length - 1} onSelect={() => arrange(moveSection(active, layout, target.section!, sections[at + 2]?.title))}>
+              <ArrowDown /> Move section down
+            </ContextMenuItem>
+            <ContextMenuItem onSelect={() => (toName.current = { rename: target.section })}>
+              <TextCursorInput /> Rename section
+            </ContextMenuItem>
+            <ContextMenuItem onSelect={() => arrange(removeSection(active, layout, target.section!))}>
+              <Trash2 /> Remove section
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+          </>
+        )}
         {active && (
           <>
             <ContextMenuSub>
@@ -410,6 +608,9 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
                 ))}
               </ContextMenuSubContent>
             </ContextMenuSub>
+            <ContextMenuItem onSelect={() => (toName.current = { after: target.section })}>
+              <ListPlus /> New section
+            </ContextMenuItem>
             <ContextMenuItem disabled={!layout} onSelect={() => arrange(undefined)}>
               <RotateCcw /> Reset to “{active.spec.displayName}”
             </ContextMenuItem>
