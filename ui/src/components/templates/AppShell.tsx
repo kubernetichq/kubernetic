@@ -11,10 +11,15 @@ import { keepTopSteady } from "@/lib/scrollHold"
 /**
  * A bottom corner of the card (`rounded-xl`, as `--r`), drawn over what scrolls
  * past it: nothing inside the curve around `center`, the border along it, the
- * background outside.
+ * background outside. The border is see-through in dark mode, and the card's
+ * straight one runs on under the curve: so the curve is the card's colour
+ * first and the border over that, as the straight one is, not a second coat.
  */
-const corner = (center: string) =>
-  `radial-gradient(circle at ${center}, transparent calc(var(--r) - 1.5px), var(--border) calc(var(--r) - 1px), var(--border) calc(var(--r) - 0.5px), var(--background) var(--r))`
+const corner = (center: string) => {
+  const arc = (line: string, outside: string) =>
+    `radial-gradient(circle at ${center}, transparent calc(var(--r) - 1.5px), ${line} calc(var(--r) - 1px), ${line} calc(var(--r) - 0.5px), ${outside} var(--r))`
+  return `${arc("var(--border)", "transparent")}, ${arc("var(--card)", "var(--background)")}`
+}
 
 /**
  * The frame every screen renders in: data-driven sidebar, the screen's title
@@ -61,7 +66,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* The card's bottom edge, at the bottom of the screen: the background under it, and its two corners cut out of what scrolls past. */}
         <div aria-hidden className="pointer-events-none sticky bottom-0 z-30 hidden h-2 bg-background [--r:calc(var(--radius)*1.4)] md:block">
           <div className="absolute bottom-full left-0 size-(--r)" style={{ background: corner("100% 0") }} />
-          <div className="absolute inset-x-(--r) bottom-full h-px bg-border" />
+          <div className="absolute inset-x-(--r) bottom-full h-px bg-card">
+            <div className="size-full bg-border" />
+          </div>
           <div className="absolute right-0 bottom-full size-(--r)" style={{ background: corner("0 0") }} />
         </div>
       </SidebarInset>
