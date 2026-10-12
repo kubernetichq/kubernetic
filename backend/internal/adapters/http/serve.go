@@ -91,6 +91,40 @@ func isLoopbackHost(hostport string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// statusOnce is the mux Huma registers its operations on: each answers
+// through a writer that takes the first status only. Huma sets 499 on one
+// whose caller left while it was written, after the status it sent already,
+// which net/http logs each time as a superfluous WriteHeader call.
+type statusOnce struct{ *http.ServeMux }
+
+func (m statusOnce) HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request)) {
+	m.ServeMux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		handler(&statusOnceWriter{ResponseWriter: w}, r)
+	})
+}
+
+type statusOnceWriter struct {
+	http.ResponseWriter
+	wrote bool
+}
+
+func (w *statusOnceWriter) WriteHeader(status int) {
+	if w.wrote {
+		return
+	}
+	// A 1xx is not the answer: another status follows it.
+	w.wrote = status >= 200
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *statusOnceWriter) Write(b []byte) (int, error) {
+	w.wrote = true
+	return w.ResponseWriter.Write(b)
+}
+
+// Unwrap is how http.ResponseController reaches the writer's deadlines and Flush.
+func (w *statusOnceWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 func writeError(w http.ResponseWriter, e *APIError) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(e.Status)
