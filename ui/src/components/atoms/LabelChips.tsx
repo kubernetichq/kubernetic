@@ -5,7 +5,7 @@ export function LabelChip({ k, v, className }: { k: string; v?: string; classNam
   return (
     <span className={cn("inline-flex max-w-full items-center overflow-hidden rounded-md border bg-muted/60 font-mono text-[11px] leading-5", className)}>
       <span className="truncate px-1.5 text-muted-foreground">{k}</span>
-      {v !== undefined && v !== "" && <span className="truncate border-l bg-background px-1.5">{v}</span>}
+      {v !== undefined && v !== "" && <span className="truncate border-l bg-card dark:bg-background px-1.5">{v}</span>}
     </span>
   )
 }
