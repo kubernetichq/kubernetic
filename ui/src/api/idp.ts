@@ -752,7 +752,7 @@ export interface ProfileSpec {
   /** Position in the switcher, ascending; with no `default` Profile, the first is where a user starts. Omitted: after those that set it. */
   order?: number
   sections: ProfileSection[]
-  /** Show the Explore section listing the fleet's clusters. Default `true`. */
+  /** Show the Explore section listing the fleet's clusters. Default `false`. */
   explore?: boolean
 }
 

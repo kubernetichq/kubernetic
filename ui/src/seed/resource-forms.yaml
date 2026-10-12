@@ -242,7 +242,7 @@ spec:
     - { name: description, label: Description, type: text, help: Shown under the name in the profile switcher., section: Profile }
     - { name: icon, label: Icon, type: icon, section: Profile }
     - { name: order, label: Order, type: number, default: 50, help: Position in the switcher; the lowest is the default., section: Profile }
-    - { name: explore, label: Show the cluster explorer, type: boolean, default: true, section: Profile }
+    - { name: explore, label: Show the cluster explorer, type: boolean, default: false, section: Profile }
     - { name: default, label: Default profile, type: boolean, default: false, help: "Where its people start, and the fallback for anyone no profile is for.", section: Audience }
     - name: subjects
       label: Who gets it

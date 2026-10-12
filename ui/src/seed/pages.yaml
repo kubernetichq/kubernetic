@@ -1785,7 +1785,7 @@ spec:
         - { header: Sections, path: spec.sections.length, align: right }
         - { header: Order, path: spec.order, align: right }
         - { header: Default, template: "{{spec.default ?? false}}", format: status, intents: { "true": info, "false": neutral } }
-        - { header: Explore, template: "{{spec.explore ?? true}}", format: status, intents: { "true": good, "false": neutral } }
+        - { header: Explore, template: "{{spec.explore ?? false}}", format: status, intents: { "true": good, "false": neutral } }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page

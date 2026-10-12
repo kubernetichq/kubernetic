@@ -47,8 +47,9 @@ ordered list of Pages. Each Page shows with its own title and icon.
 - **No page becomes unreachable.** A user with no Profile and no default (or
   who can't read Profiles) gets every visible Page in one alphabetical
   section.
-- `explore: false` hides the cluster explorer section for roles that don't
-  browse whole clusters.
+- `explore: true` adds the cluster explorer section, for roles that browse
+  whole clusters. It is off unless set: of the seed Profiles only Platform
+  sets it.
 
 ## Arranging your own sidebar
 
