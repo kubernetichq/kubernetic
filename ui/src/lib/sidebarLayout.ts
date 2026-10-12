@@ -2,15 +2,18 @@
 // Profile's sections, hidden, or added, and the sections themselves moved,
 // removed, or added. It is theirs alone, remembered per browser like the
 // Profile they picked; the Profile itself, which everyone it is for shares, is
-// changed through its form.
+// changed through its form. A screen they starred (`lib/favorites`) is an
+// entry like any other: a Page by its name, any other screen by its path,
+// named by `links`.
 
 import { useCallback, useState, useSyncExternalStore } from "react"
 import type { Profile } from "@/api/idp"
+import { FAVORITES, isLink, type FavoriteLink } from "./favorites"
 
 const STORAGE_KEY = "idp.sidebar"
 
 export interface SidebarLayout {
-  /** Each section's Pages in order, by the section's title: every section, as the viewer left it. */
+  /** Each section's entries in order, by the section's title: every section, as the viewer left it. A Page by its name, a starred screen that isn't one by its path. */
   sections: Record<string, string[]>
   /** Pages of the Profile the viewer took off. One the Profile lists that is neither here nor in a section came later, and shows. */
   hidden: string[]
@@ -20,6 +23,8 @@ export interface SidebarLayout {
   removed?: string[]
   /** The sections in the viewer's order, by title. Without it: the Profile's, then the viewer's own. */
   order?: string[]
+  /** The starred screens that aren't Pages, by their path: what each entry says. */
+  links?: Record<string, FavoriteLink>
 }
 
 export interface ArrangedSection {
@@ -55,11 +60,17 @@ export function arrangedSections(profile: Profile, layout?: SidebarLayout): Arra
   return ordered
 }
 
-/** The layout that arranges `profile` as `sections`; undefined when that is the Profile's own arrangement. */
-function layoutOf(profile: Profile, sections: ArrangedSection[]): SidebarLayout | undefined {
+/**
+ * The layout that arranges `profile` as `all`, whose entries that aren't
+ * Pages are named by `links`; undefined when that is the Profile's own
+ * arrangement. Favorites goes with its last entry.
+ */
+function layoutOf(profile: Profile, all: ArrangedSection[], links?: Record<string, FavoriteLink>): SidebarLayout | undefined {
+  const sections = all.filter((s) => s.title !== FAVORITES || s.pages.length)
   const own = arrangedSections(profile)
   if (JSON.stringify(own) === JSON.stringify(sections.map((s) => ({ title: s.title, pages: s.pages })))) return undefined
   const placed = new Set(sections.flatMap((s) => s.pages))
+  const named = Object.entries(links ?? {}).filter(([path]) => placed.has(path))
   const titles = sections.map((s) => s.title)
   const theirs = own.map((s) => s.title)
   const added = titles.filter((t) => !theirs.includes(t))
@@ -71,6 +82,7 @@ function layoutOf(profile: Profile, sections: ArrangedSection[]): SidebarLayout 
     ...(added.length > 0 && { added }),
     ...(removed.length > 0 && { removed }),
     ...(titles.join("\n") !== unmoved.join("\n") && { order: titles }),
+    ...(named.length > 0 && { links: Object.fromEntries(named) }),
   }
 }
 
@@ -88,7 +100,21 @@ export function movePage(profile: Profile, layout: SidebarLayout | undefined, pa
     const at = to.before === undefined ? -1 : pages.indexOf(to.before)
     return { ...s, pages: at < 0 ? [...pages, page] : [...pages.slice(0, at), page, ...pages.slice(at)] }
   })
-  return layoutOf(profile, sections)
+  return layoutOf(profile, sections, layout?.links)
+}
+
+/**
+ * Stars `page`: last in Favorites, which comes first when the sidebar has
+ * none. `link` names a screen that isn't a Page.
+ */
+export function addFavorite(profile: Profile, layout: SidebarLayout | undefined, page: string, link?: FavoriteLink): SidebarLayout | undefined {
+  const all = arrangedSections(profile, layout)
+  const sections = all.some((s) => s.title === FAVORITES) ? all : [{ title: FAVORITES, pages: [] }, ...all]
+  return layoutOf(
+    profile,
+    sections.map((s) => (s.title === FAVORITES ? { ...s, pages: [...s.pages.filter((p) => p !== page), page] } : s)),
+    { ...layout?.links, ...(link && { [page]: link }) },
+  )
 }
 
 /** Takes `page` out of section `from`. */
@@ -96,6 +122,7 @@ export function hidePage(profile: Profile, layout: SidebarLayout | undefined, pa
   return layoutOf(
     profile,
     arrangedSections(profile, layout).map((s) => (s.title === from ? { ...s, pages: s.pages.filter((p) => p !== page) } : s)),
+    layout?.links,
   )
 }
 
@@ -107,7 +134,7 @@ export function moveSection(profile: Profile, layout: SidebarLayout | undefined,
   if (!section) return layout
   const rest = all.filter((s) => s !== section)
   const at = before === undefined ? -1 : rest.findIndex((s) => s.title === before)
-  return layoutOf(profile, at < 0 ? [...rest, section] : [...rest.slice(0, at), section, ...rest.slice(at)])
+  return layoutOf(profile, at < 0 ? [...rest, section] : [...rest.slice(0, at), section, ...rest.slice(at)], layout?.links)
 }
 
 /**
@@ -120,7 +147,7 @@ export function addSection(profile: Profile, layout: SidebarLayout | undefined, 
   if (all.some((s) => s.title === title)) return layout
   const at = after === undefined ? -1 : all.findIndex((s) => s.title === after)
   const section = { title, pages: [] }
-  return layoutOf(profile, at < 0 ? [...all, section] : [...all.slice(0, at + 1), section, ...all.slice(at + 1)])
+  return layoutOf(profile, at < 0 ? [...all, section] : [...all.slice(0, at + 1), section, ...all.slice(at + 1)], layout?.links)
 }
 
 /** Takes section `title` off, its Pages with it: "Add page" lists them again. */
@@ -128,6 +155,7 @@ export function removeSection(profile: Profile, layout: SidebarLayout | undefine
   return layoutOf(
     profile,
     arrangedSections(profile, layout).filter((s) => s.title !== title),
+    layout?.links,
   )
 }
 
@@ -142,6 +170,7 @@ export function renameSection(profile: Profile, layout: SidebarLayout | undefine
   return layoutOf(
     profile,
     all.map((s) => (s.title === title ? { ...s, title: to } : s)),
+    layout?.links,
   )
 }
 
@@ -152,7 +181,8 @@ const isPages = (v: unknown): v is string[] => Array.isArray(v) && v.every((p) =
 function valid(v: unknown): v is SidebarLayout {
   const l = v as SidebarLayout | null
   const titles = (t: unknown) => t === undefined || isPages(t)
-  return !!l && typeof l === "object" && isPages(l.hidden) && !!l.sections && typeof l.sections === "object" && Object.values(l.sections).every(isPages) && titles(l.added) && titles(l.removed) && titles(l.order)
+  const links = (v: unknown) => v === undefined || (!!v && typeof v === "object" && Object.entries(v).every(([path, link]) => isLink(path) && typeof (link as FavoriteLink | null)?.title === "string"))
+  return !!l && typeof l === "object" && isPages(l.hidden) && !!l.sections && typeof l.sections === "object" && Object.values(l.sections).every(isPages) && titles(l.added) && titles(l.removed) && titles(l.order) && links(l.links)
 }
 
 function stored(): Stored {

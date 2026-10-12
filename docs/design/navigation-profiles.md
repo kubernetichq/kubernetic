@@ -65,7 +65,8 @@ A Profile is a role's sidebar; what each person does with it is their own.
 - **Right-click the sidebar** for the rest: on an entry, open it in a new tab,
   move it up or down (the keyboard's way to reorder) or hide it; anywhere,
   "Add page" lists the Pages the sidebar doesn't show (hidden, or left out by
-  the Profile) and puts the pick after the entry or in the section clicked;
+  the Profile), under a box that narrows them as one types (Enter takes the
+  first), and puts the pick after the entry or in the section clicked;
   "New section" adds an empty one after the section clicked, named where it
   appears (Enter keeps a name the sidebar doesn't have yet, Esc drops it);
   "Reset" brings the Profile's arrangement back. On a section's title: move
@@ -92,6 +93,17 @@ A Profile is a role's sidebar; what each person does with it is their own.
   dragged and the menu offers no change (nor "Reset") until "Unlock
   sidebar", there too. Trying to drag says so, in a tooltip beside the row.
   The lock is per browser and user, across their Profiles.
+- **Any screen can be starred**, from the top bar beside its title: it
+  becomes an entry of a "Favorites" section, first in the sidebar, which
+  isn't shown while it has none. Clicking the star again takes it off. A
+  favorite is an entry like the rest (dragged to another section, moved,
+  hidden) and kept with them. A Page is one by its name; any other screen (a
+  type's list, an API group, an object, a Page's table) by its path, named
+  as its title was. A list's or an explorer's leaves out the cluster and the
+  namespace: followed, it is looked at through the scope, as a Page is. An
+  object is where it is, so its path stays whole. A screen the sidebar
+  already has outside Favorites (or among Explore's clusters) has no star:
+  it would be there twice. Locked, there is no star at all.
 - **It grants nothing either.** "Add page" lists only Pages the user's
   AccessPolicies make visible, each reachable by URL and ⌘K already.
 - A section the user emptied stays, as a place to drag a Page back into, and

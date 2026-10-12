@@ -47,6 +47,28 @@ export const Customized: Story = {
     return () => setSidebarLayout("alex", "platform", undefined)
   },
 }
+/**
+ * Starred from the top bar, beside a screen's title: Deployments' list and
+ * the `apps` group, of whichever cluster the scope names, and Workloads, a
+ * Page the Profile leaves out. Each is dragged to another section like any
+ * entry; with the last one gone, so is Favorites.
+ */
+export const Favorites: Story = {
+  parameters: { persona: "alex", profile: "platform" },
+  beforeEach: () => {
+    setSidebarLayout("alex", "platform", {
+      sections: { Favorites: ["/r/:cluster/apps/v1/deployments", "/explore/:cluster/apps", "workloads"] },
+      hidden: [],
+      added: ["Favorites"],
+      order: ["Favorites", "Overview", "Delivery", "Infrastructure", "Security", "Portal"],
+      links: {
+        "/r/:cluster/apps/v1/deployments": { title: "Deployment", icon: "compass" },
+        "/explore/:cluster/apps": { title: "apps", icon: "compass" },
+      },
+    })
+    return () => setSidebarLayout("alex", "platform", undefined)
+  },
+}
 /** Locked from the right-click menu's last entry: nothing is dragged (trying says why) and the menu only opens, edits the Profile, and unlocks. */
 export const Locked: Story = {
   parameters: { persona: "alex", profile: "platform" },

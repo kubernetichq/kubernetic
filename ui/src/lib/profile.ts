@@ -4,6 +4,7 @@
 import type { Page, Profile, ProfileSpec, ProfileSubject } from "@/api/idp"
 import type { User } from "@/api/types"
 import { subjectsMatch } from "./access"
+import { isLink } from "./favorites"
 import { arrangedSections, type SidebarLayout } from "./sidebarLayout"
 
 const isText = (v: unknown): v is string => typeof v === "string" && v.trim() !== ""
@@ -69,6 +70,7 @@ export function profilesFor<P extends Profile>(user: User | undefined, profiles:
 }
 
 export interface NavEntry {
+  /** A Page's name, or the path of a starred screen that isn't one (`lib/favorites`). */
   page: string
   title: string
   description?: string
@@ -85,7 +87,8 @@ export interface NavSection {
 /**
  * The sidebar's sections. With a Profile: its sections, as the viewer
  * arranged them (`layout`), keeping only the Pages in `visible` and dropping
- * sections left empty (unless `keepEmpty`). Without one (no Profile applies
+ * sections left empty (unless `keepEmpty`); a screen they starred that isn't
+ * a Page is as they starred it. Without one (no Profile applies
  * and there is no default): every visible Page, so none becomes unreachable.
  */
 export function navSections(profile: Profile | undefined, visible: Page[], layout?: SidebarLayout, keepEmpty = false): NavSection[] {
@@ -96,6 +99,10 @@ export function navSections(profile: Profile | undefined, visible: Page[], layou
         title: s.title,
         added: s.added,
         items: s.pages.flatMap((page) => {
+          if (isLink(page)) {
+            const link = layout?.links?.[page]
+            return link ? [{ page, title: link.title, icon: link.icon }] : []
+          }
           const p = byName.get(page)
           return p ? [{ page, title: p.spec.title, description: p.spec.description, icon: p.spec.icon }] : []
         }),
