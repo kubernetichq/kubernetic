@@ -289,8 +289,8 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
                 className={cn("group absolute inset-y-0 z-10 cursor-col-resize touch-none focus-visible:outline-none", inColumn ? "-left-2 w-2" : "left-0 w-1.5")}
               >
                 {inColumn ? (
-                  // Between the two cards, as the sidebar's rail: a line only on hover, fading out before their corners.
-                  <div className="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-muted-foreground/40 [mask-image:linear-gradient(to_bottom,transparent,black_4rem,black_calc(100%_-_4rem),transparent)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+                  // As the sidebar's rail: the panel's own border lit up on hover, gone before its corners start to turn.
+                  <div className="absolute inset-y-0 right-0 w-px bg-foreground/30 [mask-image:linear-gradient(to_bottom,transparent_1.5rem,black_5rem,black_calc(100%_-_5rem),transparent_calc(100%_-_1.5rem))] opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
                 ) : (
                   /*
                     Painted over the sheet's own border. The border is translucent in dark mode and

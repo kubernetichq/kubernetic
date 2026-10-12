@@ -306,8 +306,9 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   ends is under it. The details panel in its column is a second card. A
   phone gets no frame. The sidebar's rail is clicked to collapse and dragged
   to resize (`SidebarRail`, `idp.sidebar.width` per browser, collapsing well
-  past its narrowest); its line, and the panel's handle, show on hover and
-  fade out before the cards' corners.
+  past its narrowest); its line, and the panel's handle, are the card's own
+  border lit up on hover: 1px, on the border, and gone before the corners
+  start to turn. The sidebar is above the top bar (`z-30`) for that.
 - The details panel (`ResourceDetailSheet`) is a column of the layout, never
   over the page: it renders in `AppShell`'s `data-slot="details-panel"`, a
   flex item beside the page, and only says how wide it would be
