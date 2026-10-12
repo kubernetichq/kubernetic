@@ -295,6 +295,19 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   own width, `@container topbar` in `index.css`) an action with an icon
   shows only that: so give every action an icon, and a tooltip or `title`
   that names it.
+- The page is a card (`AppShell`): the top bar and the content under it share
+  `bg-card`, rounded, with `bg-background` around it and in the sidebar
+  (`--sidebar` is set to it there; no colour is new). The page still scrolls
+  as the window does, so the card is as tall as the page and its frame is
+  what sticks: the bar's wrapper covers the gap above and carries the top
+  corners, a strip `sticky bottom-0` the gap below and the bottom ones
+  (`corner`, a radial gradient over what scrolls past). Don't give the card
+  a scroller of its own. The bar is the card's: only a line fading at both
+  ends is under it. The details panel in its column is a second card. A
+  phone gets no frame. The sidebar's rail is clicked to collapse and dragged
+  to resize (`SidebarRail`, `idp.sidebar.width` per browser, collapsing well
+  past its narrowest); its line, and the panel's handle, show on hover and
+  fade out before the cards' corners.
 - The details panel (`ResourceDetailSheet`) is a column of the layout, never
   over the page: it renders in `AppShell`'s `data-slot="details-panel"`, a
   flex item beside the page, and only says how wide it would be

@@ -251,9 +251,10 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
         className={cn(
           "w-full gap-0 outline-none [&_[role=tab]]:focus-visible:border-transparent [&_[role=tab]]:focus-visible:ring-0 [&_[role=tab]]:focus-visible:outline-none",
           // In its column it is part of the page, not over it: as wide as the column, with no shadow to cast.
-          inColumn && "relative z-auto shadow-none",
+          // A card of its own there, beside the page's, with the same background around it.
+          inColumn && "relative z-auto rounded-xl border shadow-none",
         )}
-        style={inColumn ? { width: "100%", maxWidth: "none", minWidth: MIN_WIDTH } : { width: fullScreen ? "var(--screen-vw)" : width, maxWidth: "var(--screen-vw)" }}
+        style={inColumn ? { width: "calc(100% - 0.5rem)", height: "calc(100% - 1rem)", margin: "0.5rem 0.5rem 0.5rem 0", maxWidth: "none", minWidth: MIN_WIDTH } : { width: fullScreen ? "var(--screen-vw)" : width, maxWidth: "var(--screen-vw)" }}
         // Clicks on the page (e.g. another row) must not close the panel, and opening it must not steal focus.
         onInteractOutside={(e) => e.preventDefault()}
         onOpenAutoFocus={(e) => e.preventDefault()}
@@ -276,16 +277,21 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
                 onPointerCancel={onHandleUp}
                 onKeyDown={onHandleKey}
                 // Wide enough to grab, but only a hairline of it ever shows.
-                className="group absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize touch-none focus-visible:outline-none"
+                className={cn("group absolute inset-y-0 z-10 cursor-col-resize touch-none focus-visible:outline-none", inColumn ? "-left-2 w-2" : "left-0 w-1.5")}
               >
-                {/*
-                  Painted over the sheet's own border. The border is translucent in dark mode and
-                  would take its tone from whatever the panel covers; on the page background it
-                  reads as the same gray as the sidebar's. Hovering only changes its color.
-                */}
-                <div className="absolute inset-y-0 -left-px w-px bg-background">
-                  <div className="size-full bg-border transition-colors group-hover:bg-muted-foreground/25 group-focus-visible:bg-muted-foreground/25" />
-                </div>
+                {inColumn ? (
+                  // Between the two cards, as the sidebar's rail: a line only on hover, fading out before their corners.
+                  <div className="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-muted-foreground/40 [mask-image:linear-gradient(to_bottom,transparent,black_4rem,black_calc(100%-4rem),transparent)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+                ) : (
+                  /*
+                    Painted over the sheet's own border. The border is translucent in dark mode and
+                    would take its tone from whatever the panel covers; on the page background it
+                    reads as the same gray as the sidebar's. Hovering only changes its color.
+                  */
+                  <div className="absolute inset-y-0 -left-px w-px bg-background">
+                    <div className="size-full bg-border transition-colors group-hover:bg-muted-foreground/25 group-focus-visible:bg-muted-foreground/25" />
+                  </div>
+                )}
               </div>
             )}
             <SheetHeader className="flex-row items-center gap-1 border-b py-2">
