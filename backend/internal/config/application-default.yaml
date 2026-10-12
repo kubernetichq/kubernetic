@@ -23,6 +23,13 @@ auth:
   #     publicURL: https://idp.example.com            # redirect URI: <publicURL>/api/auth/callback
   #     allowedDomains: [example.com]                 # Workspace domains; empty: any Google account
   #     sessionMaxAge: 12h
+  #     # Sessions are in memory: a restart signs everyone out. To keep them
+  #     # through one, name a Secret of the portal's namespace (it must exist,
+  #     # and the ServiceAccount may get and update that one only). What it
+  #     # holds is sealed with the key in the file $OIDC_SESSION_KEY_FILE
+  #     # names (or $OIDC_SESSION_KEY) and each session's own cookie.
+  #     sessionStore:
+  #       secret: kubernetic-portal-sessions
 store:
   name: local                 # what the store goes by where a cluster is named; no context may have it
   path: ~/.kubernetic/store   # one YAML file an object: <resource>/<name>.yaml

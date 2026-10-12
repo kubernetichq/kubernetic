@@ -8,6 +8,10 @@ type Credential interface {
 	// BearerToken is the current token, refreshed with the IdP when it has
 	// expired. It fails once the IdP refuses to refresh it.
 	BearerToken(ctx context.Context) (string, error)
+	// RefreshToken is what the IdP makes the credential from again
+	// (IdentityProvider.Restore), for a session kept through a restart.
+	// Empty: it can't be kept.
+	RefreshToken() string
 }
 
 // Caller is who a request acts for, in oidc mode: one signed-in session.

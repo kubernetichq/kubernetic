@@ -209,6 +209,38 @@ func TestParseOIDCRejects(t *testing.T) {
 	}
 }
 
+// Sessions are in memory unless a store is named, which then needs its key.
+func TestParseOIDCSessionStore(t *testing.T) {
+	t.Setenv(EnvOIDCClientSecret, "s")
+	key := strings.Repeat("k", MinSessionKey)
+	withStore := strings.Replace(validOIDC, "sessionMaxAge: 12h", "sessionMaxAge: 12h\n    sessionStore:\n      secret: portal-sessions", 1)
+
+	t.Setenv(EnvOIDCSessionKey, key)
+	c, err := Parse([]byte(validOIDC))
+	if err != nil || c.Auth.OIDC.SessionStore != (SessionStore{}) {
+		t.Fatalf("no store asked for: %+v, %v", c.Auth.OIDC.SessionStore, err)
+	}
+	c, err = Parse([]byte(withStore))
+	if err != nil || c.Auth.OIDC.SessionStore.Secret != "portal-sessions" || c.Auth.OIDC.SessionKey != key {
+		t.Fatalf("got %+v, %v", c.Auth.OIDC.SessionStore, err)
+	}
+
+	for name, tt := range map[string]struct{ config, key, want string }{
+		"no key":          {withStore, "", "$OIDC_SESSION_KEY"},
+		"short key":       {withStore, "hunter2", "at least 32 characters"},
+		"not a name":      {strings.Replace(withStore, "portal-sessions", "Portal/Sessions", 1), key, "auth.oidc.sessionStore.secret"},
+		"key in the file": {strings.Replace(withStore, "secret: portal-sessions", "secret: portal-sessions\n      key: "+key, 1), key, "field key not found"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(EnvOIDCSessionKey, tt.key)
+			_, err := Parse([]byte(tt.config))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("want error containing %q, got %v", tt.want, err)
+			}
+		})
+	}
+}
+
 func TestParseOIDCAllowsLocalHTTP(t *testing.T) {
 	t.Setenv(EnvOIDCClientSecret, "s")
 	if _, err := Parse([]byte(strings.Replace(validOIDC, "https://idp.example.com", "http://localhost:8080", 1))); err != nil {
