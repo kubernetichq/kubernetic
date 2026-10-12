@@ -60,7 +60,7 @@ func NewHandler(svc *app.Service, opts Options) http.Handler {
 	})
 	mux.Handle("/", spa(opts.UI))
 
-	var h http.Handler = mux
+	var h http.Handler = noStore(mux)
 	if opts.Sessions != nil {
 		h = sameOrigin(opts.PublicURL, authenticate(opts.Sessions, h))
 	}
