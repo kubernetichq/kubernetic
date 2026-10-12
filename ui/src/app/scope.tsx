@@ -21,7 +21,7 @@ export const ALL_SCOPE: Scope = { cluster: "*", namespace: "" }
  * its screen locks them.
  */
 export interface ScreenScope {
-  /** Which pickers narrow what's on screen; the others are dimmed. */
+  /** Which pickers narrow what's on screen; the others are grayed out and don't open. */
   uses: { cluster: boolean; namespace: boolean }
   /** Values the URL fixes, shown instead of the scope. */
   pinned?: Partial<Scope>

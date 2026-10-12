@@ -212,6 +212,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `useScreenScope`, and a pick navigates; following a link never changes
   the scope. An object's screen sets `locked`: the pickers say where it is
   (grayed out, no list, C and N do nothing; no lock icon: the bar stays lean).
+  A picker the screen doesn't use (`uses`, read off a Page's templates) is
+  inert the same way: never dim one and leave it opening.
 - Explore screens' trails read alike: the compass (`EXPLORE_ICON`), Explore,
   the cluster, then a type by its singular Kind (never its plural resource or
   key), then the object. The namespace is never a crumb: the picker says it.

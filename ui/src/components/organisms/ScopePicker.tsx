@@ -12,15 +12,18 @@ const NAMESPACE_KEY = "n"
 
 /**
  * The top bar's cluster and namespace: what every screen is looked at through.
- * C and N open them. A picker the screen on show doesn't use is dimmed.
+ * C and N open them. A picker the screen on show doesn't use only says what
+ * is picked: grayed out, and neither a click nor its key opens it.
  */
 export function ScopePicker() {
   const { shown, screen, pick } = useScopeControls()
   const [open, setOpen] = useState<"cluster" | "namespace" | null>(null)
   // An object's screen locks them: they say where it is, and the keys do nothing.
   const locked = !!screen?.locked
-  useKeyShortcut(CLUSTER_KEY, () => setOpen("cluster"), !locked)
-  useKeyShortcut(NAMESPACE_KEY, () => setOpen("namespace"), !locked)
+  // Nor does one the screen doesn't use open: a pick there would change nothing on show.
+  const inert = { cluster: locked || !screen?.uses.cluster, namespace: locked || !screen?.uses.namespace }
+  useKeyShortcut(CLUSTER_KEY, () => setOpen("cluster"), !inert.cluster)
+  useKeyShortcut(NAMESPACE_KEY, () => setOpen("namespace"), !inert.namespace)
 
   const { clusters, isPending: clustersLoading } = useClusters()
   const namespaces = useResourceList(open === "namespace" ? { cluster: shown.cluster, group: "", version: "v1", resource: "namespaces" } : null)
@@ -54,9 +57,8 @@ export function ScopePicker() {
         open={open === "cluster"}
         onOpenChange={(o) => setOpen(o ? "cluster" : null)}
         tooltip={tip("Cluster", screen?.uses.cluster)}
-        readOnly={locked}
+        readOnly={inert.cluster}
         shortcut={CLUSTER_KEY.toUpperCase()}
-        dimmed={!screen?.uses.cluster}
         loading={clustersLoading}
         className="min-w-0 shrink"
       />
@@ -70,9 +72,8 @@ export function ScopePicker() {
         open={open === "namespace"}
         onOpenChange={(o) => setOpen(o ? "namespace" : null)}
         tooltip={tip("Namespace", screen?.uses.namespace)}
-        readOnly={locked}
+        readOnly={inert.namespace}
         shortcut={NAMESPACE_KEY.toUpperCase()}
-        dimmed={!screen?.uses.namespace}
         loading={namespaces.isPending}
         className="min-w-0 shrink"
       />
