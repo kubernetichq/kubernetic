@@ -35,7 +35,7 @@ export function WelcomePage() {
             portal's own resources. Everything below runs as you, with your own credentials, and nothing is saved until you register.
           </p>
         </header>
-        <div className="rounded-lg border bg-background p-6">
+        <div className="rounded-lg border bg-card p-6 dark:bg-background">
           {candidates.isPending ? (
             <Skeleton className="h-72" />
           ) : candidates.isError ? (

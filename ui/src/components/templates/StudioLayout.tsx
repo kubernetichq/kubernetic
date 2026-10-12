@@ -12,7 +12,7 @@ import { paths } from "@/lib/routing"
  */
 export function StudioLayout({ toolbar, left, right, notice, children }: { toolbar: ReactNode; left?: ReactNode; right?: ReactNode; notice?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex h-(--screen-svh) flex-col bg-background">
+    <div className="flex h-(--screen-svh) flex-col bg-card dark:bg-background">
       {/* A container, so the toolbar fits by its own width (in the embedded demo, the box's, not the window's). */}
       <header className="@container flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2 md:h-12 md:flex-nowrap md:py-0">
         <Button variant="ghost" size="icon-sm" asChild aria-label="Back to Studio">
@@ -31,7 +31,7 @@ export function StudioLayout({ toolbar, left, right, notice, children }: { toolb
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
         {left && <aside className="order-last shrink-0 border-t bg-muted/20 md:order-none md:w-64 md:overflow-y-auto md:border-t-0 md:border-r">{left}</aside>}
         <main className="order-first min-w-0 shrink-0 bg-muted/40 md:order-none md:flex-1 md:shrink md:overflow-auto [background-image:radial-gradient(var(--border)_1px,transparent_1px)] [background-size:16px_16px]">{children}</main>
-        {right && <aside className="shrink-0 border-t bg-background md:w-80 md:overflow-y-auto md:border-t-0 md:border-l">{right}</aside>}
+        {right && <aside className="shrink-0 border-t bg-card dark:bg-background md:w-80 md:overflow-y-auto md:border-t-0 md:border-l">{right}</aside>}
       </div>
     </div>
   )
