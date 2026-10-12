@@ -69,11 +69,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         The details panel's column (`ResourceDetailSheet` renders in it): as wide as the panel asks
         while it is open, less when the page beside it is at its least, nothing otherwise. It stays
         on screen as the page scrolls. Only opening, closing and the keys slide it: a window resized
-        changes no width here, so nothing lags behind it.
+        changes no width here, so nothing lags behind it. While the panel fills the window
+        (`data-fullscreen`, which it sets) the column is over everything else here: the sidebar,
+        the top bar and the card's frame.
       */}
       <aside
         data-slot="details-panel"
-        className="sticky top-0 h-(--screen-svh) min-w-0 shrink self-start overflow-hidden"
+        className="sticky top-0 h-(--screen-svh) min-w-0 shrink self-start overflow-hidden data-fullscreen:z-50"
         style={{ flexBasis: "var(--details-panel-width, 0px)", transition: "flex-basis var(--details-panel-slide, 200ms) ease-in-out" }}
       />
       <CommandPalette open={search} onOpenChange={setSearch} />

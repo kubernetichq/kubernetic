@@ -143,6 +143,15 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
     return () => void root.style.removeProperty(PUSH_VAR)
   }, [open, width, column])
   const inColumn = !!column && !fullScreen
+  // Filling the window, it is still in its column (moving it out would mount the object again, and
+  // lose what was typed in it), which the page keeps room for: nothing behind reflows. The column
+  // is what goes over the rest of the shell then, the sidebar and the top bar included: a layer of
+  // its own, the panel can't rise above them from inside it. Until the next open, so it leaves as it was.
+  useLayoutEffect(() => {
+    if (!column || !fullScreen) return
+    column.dataset.fullscreen = "true"
+    return () => void delete column.dataset.fullscreen
+  }, [column, fullScreen])
 
   // Stepping to another object keeps the panel scrolled where it was, as it keeps the tab: the
   // same part of each can be compared in turn. The next one arrives empty and fills in, so

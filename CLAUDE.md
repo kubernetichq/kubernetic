@@ -315,7 +315,12 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   page keeps 360px (`lg:min-w-[360px]`) and the column gives way, so the
   panel narrows with the window and is dragged no wider. Don't size the page
   from script to make room for it, nor follow the window: that lags behind a
-  resize. A screen under 1024px is covered instead, as by a sheet. So what a panel or a squeezed page shows lays out by its
+  resize. A screen under 1024px is covered instead, as by a sheet. Full
+  screen (F) keeps the panel in its column, so the object isn't mounted
+  again and the page behind doesn't reflow: the panel sets `data-fullscreen`
+  on the column, which goes over the rest of the shell (`z-50`). The column
+  is a layer of its own (sticky), so never raise the panel alone: it stays
+  under the sidebar and the top bar. So what a panel or a squeezed page shows lays out by its
   own width (`@container`, `@3xl:`), never the window's (`lg:`).
 - A page that changes width keeps what the reader was looking at where it is
   on the screen (`lib/scrollHold.ts`): the row the details panel shows while
