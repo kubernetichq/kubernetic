@@ -46,6 +46,18 @@ func spa(ui fs.FS) http.Handler {
 	})
 }
 
+// noStore keeps what the API answers out of every HTTP cache, the browser's
+// disk and proxies on the way: an answer is its caller's alone and may hold a
+// Secret's values. The UI's own files are not the API's and stay cacheable.
+func noStore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // localOnly refuses requests that could come from anywhere but this machine's
 // own browser tab: a Host that isn't loopback (DNS rebinding) or an Origin
 // that isn't the Host (another site posting to localhost).

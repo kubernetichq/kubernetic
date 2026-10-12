@@ -28,6 +28,14 @@ function watched<T>(spec: WatchSpec | null) {
   }
 }
 
+/**
+ * Secrets are never kept: their lists and objects leave the cache with the
+ * last screen showing them, rather than waiting there to be come back to.
+ */
+function unkept(t: { group: string; resource: string } | null) {
+  return t && t.group === "" && t.resource === "secrets" ? { gcTime: 0 } : {}
+}
+
 /** The object as a list already in the cache has it, to show without a GET of its own. */
 function fromCachedLists(qc: QueryClient, ref: ObjectRef): { data: ClusterObject; updatedAt: number } | undefined {
   for (const q of qc.getQueryCache().findAll({ queryKey: queryKeys.type(ref.group, ref.resource) })) {
@@ -117,13 +125,14 @@ export function useResourceList(q: ListQuery | null) {
     queryFn: () => api.list(q!),
     enabled: !!q,
     ...watched<ListResult>(q && { list: q }),
+    ...unkept(q),
   })
 }
 
 /** Several lists at once, each cached and watched as `useResourceList` would. */
 export function useResourceLists(qs: ListQuery[]) {
   return useQueries({
-    queries: qs.map((q) => ({ queryKey: queryKeys.list(q), queryFn: () => api.list(q), ...watched<ListResult>({ list: q }) })),
+    queries: qs.map((q) => ({ queryKey: queryKeys.list(q), queryFn: () => api.list(q), ...watched<ListResult>({ list: q }), ...unkept(q) })),
   })
 }
 
@@ -138,6 +147,7 @@ export function useResource(ref: ObjectRef | null) {
     initialData: cached?.data,
     initialDataUpdatedAt: cached?.updatedAt,
     ...watched<ClusterObject>(ref && { object: ref }),
+    ...unkept(ref),
     retry: (count, err) => (err as { status?: number }).status !== 404 && (err as { status?: number }).status !== 403 && count < 2,
   })
 }

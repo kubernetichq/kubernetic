@@ -340,6 +340,10 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   keeps no responses: users see different things, and RBAC answers every
   request. The only state a cluster client keeps (client-go's discovery and
   REST mapping) belongs to one caller's `ClusterAPI` and never serves another.
+  Secrets are in no cache: every `/api/` answer is `Cache-Control: no-store`
+  (`noStore`), and the query cache drops a Secret's lists and objects with
+  the last screen showing them (`unkept` in `api/hooks.ts`). Never persist
+  the query cache to storage.
 - Stories run against the fake backend. Use `parameters.persona`,
   `parameters.fakeBackend`, `parameters.route`/`routePath`.
 - `pnpm typecheck` and `pnpm build-storybook` must pass, and so must `make test`
