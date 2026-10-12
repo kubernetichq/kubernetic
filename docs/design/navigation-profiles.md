@@ -65,7 +65,8 @@ A Profile is a role's sidebar; what each person does with it is their own.
 - **Right-click the sidebar** for the rest: on an entry, open it in a new tab,
   move it up or down (the keyboard's way to reorder) or hide it; anywhere,
   "Add page" lists the Pages the sidebar doesn't show (hidden, or left out by
-  the Profile) and puts the pick after the entry or in the section clicked;
+  the Profile), under a box that narrows them as one types (Enter takes the
+  first), and puts the pick after the entry or in the section clicked;
   "New section" adds an empty one after the section clicked, named where it
   appears (Enter keeps a name the sidebar doesn't have yet, Esc drops it);
   "Reset" brings the Profile's arrangement back. On a section's title: move
