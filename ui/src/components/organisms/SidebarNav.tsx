@@ -1,6 +1,6 @@
 import { DndContext, PointerSensor, useDraggable, useSensor, useSensors } from "@dnd-kit/core"
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
-import { ArrowDown, ArrowUp, ExternalLink, EyeOff, ListPlus, Pencil, Plus, RotateCcw, Settings2, TextCursorInput, Trash2 } from "lucide-react"
+import { ArrowDown, ArrowUp, ExternalLink, EyeOff, ListPlus, Lock, LockOpen, Pencil, Plus, RotateCcw, Settings2, TextCursorInput, Trash2 } from "lucide-react"
 import { useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react"
 import { Link, NavLink, useMatch } from "react-router"
 import { useCan } from "@/api/hooks"
@@ -17,6 +17,7 @@ import {
   SidebarContent, SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarMenuSkeleton,
   useSidebar,
 } from "@/components/ui/sidebar"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { embedded, frameZoom } from "@/lib/frame"
 import { isBuiltIn, refOf } from "@/lib/k8s"
 import { navSections, type NavEntry } from "@/lib/profile"
@@ -262,7 +263,8 @@ function Section({
  * The sidebar's Pages, laid out by the active Profile, and the user's to
  * arrange: an entry is dragged within its section or to another, a section by
  * its title, and a right click anywhere hides an entry, adds those the sidebar
- * doesn't show, adds, renames or removes a section, and resets.
+ * doesn't show, adds, renames or removes a section, and resets. Locked (the
+ * menu's last entry) none of that is offered, and a drag only says so.
  * What they change is their own, remembered per browser (`lib/sidebarLayout`):
  * the Profile, which everyone it is for shares, is changed through its form,
  * which the menu opens for those allowed to.
@@ -270,7 +272,7 @@ function Section({
  */
 export function SidebarNav({ children }: { children?: ReactNode }) {
   const { pages, isPending, loadingAccess } = useVisiblePages()
-  const { active, layout, arrange, isPending: loadingProfiles } = useProfileState()
+  const { active, layout, arrange, locked, lock, isPending: loadingProfiles } = useProfileState()
   const { isMobile, state } = useSidebar()
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -287,6 +289,9 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
   // The sections as a drag of one began (from the top of them all), the pointer's distance from its top, and where it would land.
   const lifting = useRef<{ groups: { top: number; height: number }[]; title: string; index: number; grab: number; drop: number }>(undefined)
   const untrack = useRef<() => void>(undefined)
+  // The row a drag was tried on while the sidebar is locked (where it is among the sections): it says why nothing moved, a moment past letting go.
+  const [refused, setRefused] = useState<{ top: number; height: number } | null>(null)
+  const unrefuse = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   // A section the user emptied stays, to drag a Page back into, and so does one of their own; one of the Profile's with nothing they may see is left out, as ever.
   const sections = useMemo(() => {
@@ -367,8 +372,20 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
     }
   }
 
+  const refuse = (grabbed: Element) => {
+    const box = range.current
+    const row = grabbed.closest("[data-nav-row], [data-sidebar=group-label]")
+    if (!box || !row) return
+    clearTimeout(unrefuse.current)
+    const r = row.getBoundingClientRect()
+    setRefused({ top: (r.top - box.getBoundingClientRect().top) / frameZoom(), height: r.height / frameZoom() })
+    document.addEventListener("click", swallowClick, true)
+    untrack.current = () => setTimeout(() => document.removeEventListener("click", swallowClick, true), 50)
+  }
+
   const endDrag = (drop: boolean) => {
     const at = latest.current
+    if (refused) unrefuse.current = setTimeout(() => setRefused(null), 1500)
     untrack.current?.()
     untrack.current = geometry.current = latest.current = undefined
     if (drop && at && moves(at.from, at.drop)) move(at.from.entry.page, at.from.section, at.drop.section, at.drop.index)
@@ -477,6 +494,7 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
             // Near an edge the sidebar scrolls, never the page behind it.
             autoScroll={{ canScroll: (el) => el.matches("[data-sidebar=content]") }}
             onDragStart={({ active: a, activatorEvent }) => {
+              if (locked) return refuse(activatorEvent.target as Element)
               const y = (activatorEvent as PointerEvent).clientY
               if (a.data.current?.entry) beginDrag(a.data.current as Pick<Drag, "section" | "index" | "entry">, y)
               else beginLift(a.data.current as { title: string; index: number }, y)
@@ -485,7 +503,15 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
             onDragCancel={() => (lifting.current ? endLift(false) : endDrag(false))}
           >
             {/* While one is dragged the others take no pointer: none lights up as it passes. */}
-            <div ref={range} className={cn((drag || lift) && "pointer-events-none")}>
+            <div ref={range} className={cn("relative", (drag || lift) && "pointer-events-none")}>
+              {refused && (
+                <Tooltip open>
+                  <TooltipTrigger asChild>
+                    <span className="pointer-events-none absolute inset-x-0" style={{ top: refused.top, height: refused.height }} />
+                  </TooltipTrigger>
+                  <TooltipContent side="right">The sidebar is locked: right-click it to unlock</TooltipContent>
+                </Tooltip>
+              )}
               {newSection && newAfter === undefined && newSection}
               {/* With every section removed there is little left to right-click: the ways back are in plain sight. */}
               {active && layout && !sections.length && !naming && (
@@ -528,7 +554,7 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
                       entry={it}
                       // A Profile's sections are arranged; the Pages of a user with none are only listed.
                       draggable={!!active && !isMobile}
-                      quiet={!!drag || !!lift}
+                      quiet={!!drag || !!lift || !!refused}
                       lifted={drag?.section === section.title && drag.index === i}
                       style={giveWay(section.title, i)}
                       onContextMenu={() => setTarget({ section: section.title, index: i, entry: it })}
@@ -551,7 +577,7 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
           toName.current = undefined
         }}
       >
-        {target.entry && target.section !== undefined && target.index !== undefined && (active || !embedded()) && (
+        {target.entry && target.section !== undefined && target.index !== undefined && ((active && !locked) || !embedded()) && (
           <>
             {/* The link's own menu gave way to this one. In a box on another page the URL isn't the app's. */}
             {!embedded() && (
@@ -561,7 +587,7 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
                 </Link>
               </ContextMenuItem>
             )}
-            {active && (
+            {active && !locked && (
               <>
                 <ContextMenuItem disabled={target.index === 0} onSelect={() => move(target.entry!.page, target.section, target.section!, target.index! - 1)}>
                   <ArrowUp /> Move up
@@ -577,7 +603,7 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
             {(active || manage) && <ContextMenuSeparator />}
           </>
         )}
-        {active && at >= 0 && (
+        {active && !locked && at >= 0 && (
           <>
             <ContextMenuItem disabled={at === 0} onSelect={() => arrange(moveSection(active, layout, target.section!, sections[at - 1].title))}>
               <ArrowUp /> Move section up
@@ -594,7 +620,7 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
             <ContextMenuSeparator />
           </>
         )}
-        {active && (
+        {active && !locked && (
           <>
             <ContextMenuSub>
               <ContextMenuSubTrigger disabled={!hidden.length || addTo === undefined}>
@@ -616,9 +642,9 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
             </ContextMenuItem>
           </>
         )}
-        {(canEdit || manage) && (
+        {(active || manage) && (
           <>
-            {active && <ContextMenuSeparator />}
+            {active && !locked && <ContextMenuSeparator />}
             {active && canEdit && form && (
               <ContextMenuItem onSelect={() => setEditing(true)}>
                 <Pencil /> Edit profile…
@@ -636,6 +662,12 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
                 <Link to={manage}>
                   <Settings2 /> Manage profiles
                 </Link>
+              </ContextMenuItem>
+            )}
+            {/* Theirs alone, like the arrangement it keeps as it is. */}
+            {active && (
+              <ContextMenuItem onSelect={() => lock(!locked)}>
+                {locked ? <LockOpen /> : <Lock />} {locked ? "Unlock sidebar" : "Lock sidebar"}
               </ContextMenuItem>
             )}
           </>

@@ -87,6 +87,10 @@ A Profile is a role's sidebar; what each person does with it is their own.
   follows in the Profile, when the user moved sections), and one it drops
   goes, its Pages back where the Profile lists them. Only a Page the user
   hid, or a section they removed, stays off.
+- **"Lock sidebar"**, the menu's last entry, keeps it as it is: nothing is
+  dragged and the menu offers no change (nor "Reset") until "Unlock
+  sidebar", there too. Trying to drag says so, in a tooltip beside the row.
+  The lock is per browser and user, across their Profiles.
 - **It grants nothing either.** "Add page" lists only Pages the user's
   AccessPolicies make visible, each reachable by URL and ⌘K already.
 - A section the user emptied stays, as a place to drag a Page back into, and

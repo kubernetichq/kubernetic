@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { AppShell } from "@/components/templates/AppShell"
-import { setSidebarLayout } from "@/lib/sidebarLayout"
+import { setSidebarLayout, setSidebarLocked } from "@/lib/sidebarLayout"
 
 /**
  * The sidebar is laid out by the persona's active Profile, listing the Page CRs
@@ -45,6 +45,14 @@ export const Customized: Story = {
       order: ["Mine", "Overview", "Delivery", "Infrastructure", "Security"],
     })
     return () => setSidebarLayout("alex", "platform", undefined)
+  },
+}
+/** Locked from the right-click menu's last entry: nothing is dragged (trying says why) and the menu only opens, edits the Profile, and unlocks. */
+export const Locked: Story = {
+  parameters: { persona: "alex", profile: "platform" },
+  beforeEach: () => {
+    setSidebarLocked("alex", true)
+    return () => setSidebarLocked("alex", false)
   },
 }
 /** The baseline Profile: sam's Payments pages are still reachable by URL and ⌘K, just not listed. */

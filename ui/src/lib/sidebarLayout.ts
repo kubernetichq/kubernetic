@@ -4,7 +4,7 @@
 // Profile they picked; the Profile itself, which everyone it is for shares, is
 // changed through its form.
 
-import { useCallback, useSyncExternalStore } from "react"
+import { useCallback, useState, useSyncExternalStore } from "react"
 import type { Profile } from "@/api/idp"
 
 const STORAGE_KEY = "idp.sidebar"
@@ -196,4 +196,35 @@ export function useSidebarLayout(username: string | undefined, profile: string |
   const layout = username && profile ? all[keyOf(username, profile)] : undefined
   const set = useCallback((l: SidebarLayout | undefined) => username && profile && setSidebarLayout(username, profile, l), [username, profile])
   return [layout, set] as const
+}
+
+const lockKey = (username: string) => `${STORAGE_KEY}.locked.${username}`
+
+/** Remembers that `username` locked their sidebar in this browser, or no longer does. */
+export function setSidebarLocked(username: string, locked: boolean) {
+  try {
+    if (locked) localStorage.setItem(lockKey(username), "true")
+    else localStorage.removeItem(lockKey(username))
+  } catch {
+    // Storage unavailable: the lock lasts for this session only.
+  }
+}
+
+/** Whether the viewer locked their sidebar (nothing of it is dragged or changed until they unlock it), remembered per browser, and how to say so. */
+export function useSidebarLocked(username: string) {
+  const [locked, setLocked] = useState(() => {
+    try {
+      return localStorage.getItem(lockKey(username)) === "true"
+    } catch {
+      return false
+    }
+  })
+  const lock = useCallback(
+    (to: boolean) => {
+      setLocked(to)
+      setSidebarLocked(username, to)
+    },
+    [username],
+  )
+  return [locked, lock] as const
 }

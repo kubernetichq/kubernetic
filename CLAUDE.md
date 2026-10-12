@@ -186,7 +186,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   entries dragged within and across sections, hidden or added from the
   sidebar's right-click menu, and sections dragged by their title, added
   (named in place), renamed or removed, remembered per browser
-  by user and Profile, never written to the hub. The Profile itself is
+  by user and Profile, never written to the hub. The menu's "Lock sidebar"
+  turns all of that off until unlocked. The Profile itself is
   changed through its form: the menu's "Edit profile…" opens it for those
   RBAC allows. Don't write a user's arrangement into a Profile, nor keep it
   server-side.
