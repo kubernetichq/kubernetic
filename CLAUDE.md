@@ -128,7 +128,9 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `hub`. It is no Kubernetes cluster: it serves `portal.kubernetic.io` only,
   404s the rest, allows its owner everything, and `whoami` there is the OS
   user. So the UI never treats `HUB_CLUSTER` as a cluster to explore: types
-  for a fan-out come from `typesCluster(group)`, and the cluster to start
+  for a fan-out come from `useFleetDiscovery` (those of every cluster the
+  pattern matches, so a type only some serve is known: OpenShift's Routes
+  beside a k3d; the portal's own from `typesCluster(group)`), and the cluster to start
   from is `DEFAULT_CLUSTER` (`/api/config`'s `defaultCluster`: the
   kubeconfig's current context; in oidc mode, the hub). Every kubeconfig
   context is a `Cluster` with no file (the store's defaults): saving one
