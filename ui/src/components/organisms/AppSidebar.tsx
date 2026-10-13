@@ -12,6 +12,7 @@ import {
   Sidebar, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton,
   SidebarMenuItem, SidebarRail, useSidebar,
 } from "@/components/ui/sidebar"
+import { modKey } from "@/lib/platform"
 import { intentOf } from "@/lib/status"
 import { paths } from "@/lib/routing"
 import { ProfileSwitcher } from "./ProfileSwitcher"
@@ -45,10 +46,10 @@ export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
           </SidebarMenuItem>
           {onSearch && (
             <SidebarMenuItem>
-              <SidebarMenuButton onClick={onSearch} tooltip={{ children: "Search", shortcut: "⌘K" }} className="text-muted-foreground">
+              <SidebarMenuButton onClick={onSearch} tooltip={{ children: "Search", shortcut: modKey("K") }} className="text-muted-foreground">
                 <Search />
                 <span>Search</span>
-                <Kbd className="ml-auto px-1.5">⌘K</Kbd>
+                <Kbd className="ml-auto px-1.5">{modKey("K")}</Kbd>
               </SidebarMenuButton>
             </SidebarMenuItem>
           )}

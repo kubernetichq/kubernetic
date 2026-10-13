@@ -1,8 +1,8 @@
 import { useQueries } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, type ReactNode } from "react"
-import { promRangeOptions, useDiscovery, useResourceList } from "@/api/hooks"
-import { useClusters, useResourceView } from "@/api/idpHooks"
-import { typesCluster, type Column, type Where } from "@/api/idp"
+import { promRangeOptions, useResourceList } from "@/api/hooks"
+import { useClusters, useFleetDiscovery, useResourceView } from "@/api/idpHooks"
+import type { Column, Where } from "@/api/idp"
 import type { ClusterObject, ListQuery } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { ColumnFilterChips, ColumnFilterMenu, PageFilterChips, type PageFilter } from "@/components/molecules/ColumnFilters"
@@ -93,8 +93,7 @@ export function ResourceTable({
   onClearPageFilter?: (id: string) => void
 }) {
   const list = useResourceList(query)
-  const discoveryCluster = query.cluster.includes("*") ? typesCluster(query.group) : query.cluster
-  const discovery = useDiscovery(discoveryCluster)
+  const discovery = useFleetDiscovery(query.cluster, query.group)
   const type = discovery.data?.find((t) => t.group === query.group && t.resource === query.resource)
   const view = useResourceView(query.group, query.resource)
   const fanOut = query.cluster.includes("*")
