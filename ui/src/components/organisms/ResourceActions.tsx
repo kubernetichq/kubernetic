@@ -62,13 +62,23 @@ function ActionTitle({ label, obj, cluster }: { label: string; obj: ClusterObjec
         <TooltipTrigger asChild>
           <span className="min-w-0 truncate text-sm font-normal text-muted-foreground">{obj.metadata.name}</span>
         </TooltipTrigger>
-        {/* One line, however long the cluster's name (a GKE context's is). */}
+        {/* Each value on one line, however long (a GKE context's name is). */}
         <TooltipContent className="max-w-none">
-          <span className="text-muted-foreground">{obj.kind}</span>
-          <span className="font-mono whitespace-nowrap">
-            {cluster}
-            {obj.metadata.namespace && ` / ${obj.metadata.namespace}`}
-          </span>
+          <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-1">
+            {[
+              ["Kind", obj.kind],
+              ["Cluster", cluster],
+              ["Namespace", obj.metadata.namespace],
+              ["Name", obj.metadata.name],
+            ].map(([title, value]) =>
+              value ? (
+                <Fragment key={title}>
+                  <dt className="text-muted-foreground">{title}</dt>
+                  <dd className="font-mono whitespace-nowrap">{value}</dd>
+                </Fragment>
+              ) : null,
+            )}
+          </dl>
         </TooltipContent>
       </Tooltip>
     </span>
