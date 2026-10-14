@@ -68,7 +68,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `POST /api/clusters/{cluster}/login`: the backend runs the command
   `kubeconfig.logins` maps the plugin to (`gcloud auth login`, which signs in
   through the browser). Commands come from config only, never the request.
-- Run locally, an object's actions offer "Port forward" (`kubectl
+- Run locally, an object's actions, on its page and its rows alike
+  (`ResourceActions`), offer "Port forward" (`kubectl
   port-forward`, `app/portforward.go`): to a pod, a Service, or a workload's
   selector, read from the object's shape (`lib/portForward.ts`), listening on
   127.0.0.1 only, as you, after checking `create` on `pods/portforward`. A

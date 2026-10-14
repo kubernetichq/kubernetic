@@ -4,7 +4,7 @@ import { toast } from "sonner"
 import { stringify } from "yaml"
 import { useAccess, useCreateResources, useDeleteResource, useDiscovery, usePatchResource, useWhoami } from "@/api/hooks"
 import { useFormOf } from "@/api/idpHooks"
-import { onTheHub, type ActionSpec, type Verb } from "@/api/idp"
+import { LOCAL_MODE, onTheHub, type ActionSpec, type Verb } from "@/api/idp"
 import type { ClusterObject, TypeRef } from "@/api/types"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
@@ -21,9 +21,11 @@ import { can } from "@/lib/access"
 import { planAction, type ActionPlan } from "@/lib/actionPlan"
 import { useKeyShortcuts, type KeyShortcut } from "@/lib/useKeyShortcut"
 import { builtInReason, customizedReason, isBuiltIn, isCustomized, parseApiVersion, refOf, typeOfObject } from "@/lib/k8s"
+import { forwardableOf } from "@/lib/portForward"
 import { renderDeep, renderString } from "@/lib/template"
 import { matchesWhere } from "@/lib/where"
 import { EditYamlDialog } from "./EditYamlDialog"
+import { PortForwardDialog, PortForwardMenuItem } from "./PortForwardMenuItem"
 import { ResourceFormDialog } from "./ResourceFormDialog"
 
 export interface ActionTarget extends TypeRef {
@@ -122,7 +124,8 @@ function ActionChanges({ plan }: { plan: ActionPlan }) {
  * creating its type (patching what the user changes, so it needs `patch`;
  * its manifest can be edited too), else the object's YAML (replaced, so it
  * needs `update`). Actions the user's AccessPolicies don't allow are shown
- * disabled, with the reason.
+ * disabled, with the reason. Run locally, anything with ports to forward to
+ * (a pod, a Service, a workload: `forwardableOf`) offers "Port forward" first.
  *
  * `buttons`, on an object's page: Edit, with the rest behind its chevron,
  * each with its key (`E`, `#`, an action's own `key`, what `more` binds),
@@ -164,6 +167,10 @@ export function ResourceActions({
   const [touched, setTouched] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const form = useFormOf(obj)
+  // The port is on the user's machine: only the portal run locally forwards one.
+  const forwardable = LOCAL_MODE ? forwardableOf(obj) : null
+  const [forwarding, setForwarding] = useState(false)
+  const forwardItem = forwardable ? <PortForwardMenuItem key="port-forward" forwardable={forwardable} onOther={() => setForwarding(true)} /> : undefined
 
   const ref = refOf(target, obj)
   const allowed = (verb: Verb) => can(access, verb, { cluster: ref.cluster, group: target.group, resource: target.resource, namespace: ref.namespace, namespaced: target.namespaced })
@@ -264,6 +271,7 @@ export function ResourceActions({
 
   const dialogs = (
     <>
+      {forwardable && <PortForwardDialog target={forwardable.target} open={forwarding} onOpenChange={setForwarding} />}
       {allowEdit && form && <ResourceFormDialog form={form} edit={obj} editRef={ref} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />}
       {allowEdit && !form && <EditYamlDialog obj={obj} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />}
       {pending?.kind === "action" && pending.action.inputs?.length ? (
@@ -346,9 +354,10 @@ export function ResourceActions({
 
   if (variant === "buttons") {
     // One main action, Edit, and the rest behind its chevron, in groups: what the page adds
-    // (`more`), the view's actions, the other way to edit, then delete.
+    // (`more`) and a port forward, the view's actions, the other way to edit, then delete.
+    const first = [...(more ?? []).map((m, i) => <Fragment key={i}>{m.node}</Fragment>), ...(forwardItem ? [forwardItem] : [])]
     const groups = [
-      more?.length ? more.map((m, i) => <Fragment key={i}>{m.node}</Fragment>) : undefined,
+      first.length ? first : undefined,
       visible.length
         ? visible.map((a) => (
             <DropdownMenuItem key={a.name} disabled={!canRun(a) || busy} onSelect={() => start(a)}>
@@ -411,7 +420,7 @@ export function ResourceActions({
     )
   }
 
-  if (!visible.length && !allowDelete && !allowEdit) return null
+  if (!visible.length && !allowDelete && !allowEdit && !forwardable) return null
   return (
     <>
       <DropdownMenu>
@@ -430,6 +439,12 @@ export function ResourceActions({
             if (focusOwningRow(trigger.current)) e.preventDefault()
           }}
         >
+          {forwardItem && (
+            <>
+              {forwardItem}
+              {(visible.length > 0 || allowEdit || allowDelete) && <DropdownMenuSeparator />}
+            </>
+          )}
           {visible.map((a) => (
             <DropdownMenuItem key={a.name} disabled={!canRun(a)} onSelect={() => start(a)}>
               <DynamicIcon name={a.icon} /> {a.label}
