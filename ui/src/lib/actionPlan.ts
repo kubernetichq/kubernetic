@@ -31,11 +31,12 @@ export function patchPaths(patch: unknown, prefix = ""): string[] {
  * creates is namespaced (undefined while it loads).
  */
 export function planAction(action: ActionSpec, obj: ClusterObject, cluster: string, ctx: Record<string, unknown>, types: ResourceType[] | undefined): ActionPlan {
-  const where = obj.metadata.namespace ? `${cluster} / ${obj.metadata.namespace}` : cluster
+  // The summary says only what changes: the dialog's title names the object, and
+  // the screen its cluster and namespace, which an action never leaves.
   if (!action.create) {
     const body = renderDeep(action.patch ?? {}, ctx)
     const paths = patchPaths(body)
-    return { op: "patch", body, summary: `Changes ${obj.kind} ${obj.metadata.name} in ${where}${paths.length ? `: ${paths.join(", ")}` : ""}` }
+    return { op: "patch", body, summary: paths.length ? `Changes ${paths.join(", ")}` : "Changes nothing" }
   }
   const manifest = renderDeep(action.create, ctx) as unknown as K8sObject
   const group = parseApiVersion(String(manifest.apiVersion ?? "")).group
@@ -43,7 +44,7 @@ export function planAction(action: ActionSpec, obj: ClusterObject, cluster: stri
   const label = kindLabel(group, kind)
   const named = manifest.metadata?.name || (manifest.metadata?.generateName ? `${manifest.metadata.generateName}…` : "")
   const ns = obj.metadata.namespace
-  const plan = (refusal?: string): ActionPlan => ({ op: "create", manifest, refusal, summary: `Creates ${kind}${named ? ` ${named}` : ""} in ${where}` })
+  const plan = (refusal?: string): ActionPlan => ({ op: "create", manifest, refusal, summary: `Creates ${kind}${named ? ` ${named}` : ""}` })
   if (forbiddenCreate({ group, kind })) return plan(`An action may never create ${label}: RBAC objects, Secrets and ServiceAccounts would act for, or with, whoever runs it.`)
   if (!creatable({ group, kind })) return plan(`${label} isn't one of the kinds the portal's config lets actions create (actions.create).`)
   if (!ns) return plan(`An action creates only in its object's own namespace, and ${obj.kind} ${obj.metadata.name} has none.`)

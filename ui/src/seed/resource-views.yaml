@@ -107,7 +107,7 @@ spec:
       key: "r"
       label: Restart
       icon: rotate-ccw
-      confirm: "Restart all pods of {{metadata.name}} in {{$cluster}}? Pods are replaced with a rolling update."
+      confirm: "Pods are replaced with a rolling update."
       patch:
         spec:
           template:
@@ -196,7 +196,7 @@ spec:
       key: "r"
       label: Restart
       icon: rotate-ccw
-      confirm: "Restart {{metadata.name}}? Pods are replaced one at a time, highest ordinal first."
+      confirm: "Pods are replaced one at a time, highest ordinal first."
       patch:
         spec:
           template:
@@ -224,7 +224,7 @@ spec:
       key: "r"
       label: Restart
       icon: rotate-ccw
-      confirm: "Restart {{metadata.name}} on every node of {{$cluster}}? Pods are replaced one node at a time."
+      confirm: "Pods are replaced on every node, one node at a time."
       patch:
         spec:
           template:
@@ -629,7 +629,7 @@ spec:
       key: "o"
       label: Cordon
       icon: ban
-      confirm: "Cordon {{metadata.name}}? No new pods will be scheduled on it."
+      confirm: "No new pods will be scheduled on it."
       when: [{ path: spec.unschedulable, op: missing }]
       patch:
         spec:
@@ -708,7 +708,7 @@ spec:
       key: "y"
       label: Sync
       icon: refresh-cw
-      confirm: "Sync {{metadata.name}} to {{spec.source.targetRevision}}?"
+      confirm: "To revision {{spec.source.targetRevision}}."
       patch:
         operation:
           initiatedBy: { username: "{{user.email}}" }
@@ -1142,7 +1142,6 @@ spec:
       key: "r"
       label: Run now
       icon: circle-play
-      confirm: "Run {{metadata.name}} now in {{$cluster}}? It starts a Job from its template, whatever its schedule."
       create:
         apiVersion: batch/v1
         kind: Job
@@ -1238,7 +1237,7 @@ spec:
       key: "z"
       label: Suspend
       icon: pause
-      confirm: "Suspend {{metadata.name}}? Flux stops applying it until it is resumed."
+      confirm: "Flux stops applying it until it is resumed."
       when: [{ path: spec.suspend, op: neq, value: "true" }]
       patch: { spec: { suspend: true } }
     - name: resume
@@ -1286,7 +1285,7 @@ spec:
       key: "z"
       label: Suspend
       icon: pause
-      confirm: "Suspend {{metadata.name}}? Flux stops upgrading it until it is resumed."
+      confirm: "Flux stops upgrading it until it is resumed."
       when: [{ path: spec.suspend, op: neq, value: "true" }]
       patch: { spec: { suspend: true } }
     - name: resume
@@ -1553,7 +1552,7 @@ spec:
       key: "r"
       label: Restart
       icon: rotate-ccw
-      confirm: "Restart {{metadata.name}} in {{$cluster}}? Replicas restart one at a time, then the primary."
+      confirm: "Replicas restart one at a time, then the primary."
       patch:
         metadata:
           annotations:
@@ -1638,7 +1637,7 @@ spec:
       key: "z"
       label: Suspend
       icon: pause
-      confirm: "Suspend {{metadata.name}}? No new backups are taken until it is resumed; WAL archiving continues."
+      confirm: "No new backups are taken until it is resumed; WAL archiving continues."
       when: [{ path: spec.suspend, op: neq, value: "true" }]
       patch: { spec: { suspend: true } }
     - name: resume
@@ -1655,7 +1654,7 @@ spec:
       key: "b"
       label: Back up now
       icon: archive
-      confirm: "Back up {{spec.cluster.name}} now in {{$cluster}}? It takes a backup as {{metadata.name}} would, whatever its schedule."
+      confirm: "Of Postgres cluster {{spec.cluster.name}}."
       when: [{ path: spec.backupOwnerReference, op: eq, value: self }]
       create:
         apiVersion: postgresql.cnpg.io/v1
@@ -1677,7 +1676,7 @@ spec:
       key: "b"
       label: Back up now
       icon: archive
-      confirm: "Back up {{spec.cluster.name}} now in {{$cluster}}? It takes a backup as {{metadata.name}} would, whatever its schedule."
+      confirm: "Of Postgres cluster {{spec.cluster.name}}."
       when: [{ path: spec.backupOwnerReference, op: neq, value: self }]
       create:
         apiVersion: postgresql.cnpg.io/v1
@@ -2527,7 +2526,7 @@ spec:
       key: "z"
       label: Pause reconciliation
       icon: pause
-      confirm: "Crossplane stops reconciling {{metadata.name}} until it's resumed: changes to it, and drift in the cloud, are ignored."
+      confirm: "Crossplane stops reconciling it until it's resumed: changes to it, and drift in the cloud, are ignored."
       when: [{ path: 'metadata.annotations["crossplane.io/paused"]', op: neq, value: "true" }]
       patch: { metadata: { annotations: { crossplane.io/paused: "true" } } }
     - name: resume
@@ -2584,7 +2583,7 @@ spec:
       key: "z"
       label: Pause reconciliation
       icon: pause
-      confirm: "Crossplane stops reconciling {{metadata.name}} until it's resumed: changes to it, and drift in the cloud, are ignored."
+      confirm: "Crossplane stops reconciling it until it's resumed: changes to it, and drift in the cloud, are ignored."
       when: [{ path: 'metadata.annotations["crossplane.io/paused"]', op: neq, value: "true" }]
       patch: { metadata: { annotations: { crossplane.io/paused: "true" } } }
     - name: resume
@@ -2716,7 +2715,7 @@ spec:
       key: "z"
       label: Pause reconciliation
       icon: pause
-      confirm: "Prometheus Operator stops managing {{metadata.name}}'s StatefulSet until it's resumed: changes to it and to what it selects aren't applied."
+      confirm: "Prometheus Operator stops managing its StatefulSet until it's resumed: changes to it and to what it selects aren't applied."
       when: [{ path: spec.paused, op: neq, value: "true" }]
       patch: { spec: { paused: true } }
     - name: resume
@@ -2786,7 +2785,7 @@ spec:
       key: "z"
       label: Pause reconciliation
       icon: pause
-      confirm: "Prometheus Operator stops managing {{metadata.name}} until it's resumed: configuration changes aren't applied."
+      confirm: "Prometheus Operator stops managing it until it's resumed: configuration changes aren't applied."
       when: [{ path: spec.paused, op: neq, value: "true" }]
       patch: { spec: { paused: true } }
     - name: resume
@@ -3040,7 +3039,7 @@ spec:
       key: "x"
       label: Allow import into other namespaces
       icon: globe
-      confirm: "{{metadata.name}} can then be applied to Grafana instances in other namespaces, such as the platform's in monitoring."
+      confirm: "It can then be applied to Grafana instances in other namespaces, such as the platform's in monitoring."
       when:
         - { path: spec.allowCrossNamespaceImport, op: neq, value: "true" }
         - { path: metadata.namespace, op: neq, value: monitoring }
