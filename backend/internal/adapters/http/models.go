@@ -22,12 +22,14 @@ func (KubeObject) Schema(huma.Registry) *huma.Schema {
 		Properties: map[string]*huma.Schema{
 			"apiVersion": {Type: huma.TypeString, MinLength: &one, Examples: []any{"apps/v1"}},
 			"kind":       {Type: huma.TypeString, MinLength: &one, Examples: []any{"Deployment"}},
+			// No name required: a create may leave it to the API server
+			// (`generateName`); update and apply refuse one without.
 			"metadata": {
 				Type:                 huma.TypeObject,
-				Required:             []string{"name"},
 				AdditionalProperties: true,
 				Properties: map[string]*huma.Schema{
-					"name":      {Type: huma.TypeString, MinLength: &one},
+					"name":         {Type: huma.TypeString, MinLength: &one},
+					"generateName": {Type: huma.TypeString},
 					"namespace": {Type: huma.TypeString},
 				},
 			},
