@@ -176,7 +176,7 @@ export function PageCanvas({ widgets: all, editing, context, only }: { widgets: 
   )
 }
 
-/** Rows a table shows per page full screen, at least. */
+/** Rows tall a table is full screen, at least. */
 const FULL_SCREEN_PAGE_SIZE = 50
 
 /**

@@ -263,7 +263,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
               onChange={(v) => set({ rowClick: (v || undefined) as TableWidget["rowClick"] })}
             />
             <SwitchField label="Search box" checked={widget.search} onChange={(search) => set({ search })} />
-            <TextField label="Rows per page" value={String(widget.pageSize ?? 10)} onChange={(v) => set({ pageSize: Number(v) || 10 })} />
+            <TextField label="Rows shown" value={String(widget.pageSize ?? 10)} onChange={(v) => set({ pageSize: Number(v) || 10 })} />
             <SwitchField label="“New” button (the type's form, else YAML)" checked={widget.create} onChange={(create) => set({ create: create || undefined })} />
             <Field label="Row actions">
               <ActionsPicker widget={widget} onChange={onChange} />

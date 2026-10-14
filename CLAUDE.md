@@ -259,6 +259,11 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   (`useColumnPrefs`'s `setAdded`). So a view needs no column for a label.
   A column added so is not in the filters menu: its label is filtered under
   Labels, as every label is.
+- Tables don't page: `pageSize` is how many rows tall one is (no taller than
+  the screen), and the rest scroll inside it under a header that stays
+  (`DataTable`). Only the rows in view are rendered, and the focused and
+  selected ones wherever they are, since the keyboard and the details panel
+  find those in the DOM (`tableFocus.ts`): never look up another row there.
 - Tables filter by column in the browser, not by a widget's own list of
   options: the filters menu (left of the columns menu) lists every shown
   column, opening its values to tick, any number
