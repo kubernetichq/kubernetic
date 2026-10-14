@@ -14,6 +14,7 @@ import { focusOwningRow } from "@/components/molecules/tableFocus"
 import { YamlEditor } from "@/components/molecules/YamlEditor"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { can } from "@/lib/access"
@@ -46,6 +47,32 @@ const DELETE_KEY = "#"
 
 function describeError(err: unknown) {
   return (err as Error)?.message ?? String(err)
+}
+
+/**
+ * An action dialog's title: the action, and the object it runs on in grey to
+ * the right, whose kind, cluster and namespace show on hover. Nothing else in
+ * the dialog repeats them.
+ */
+function ActionTitle({ label, obj, cluster }: { label: string; obj: ClusterObject; cluster: string }) {
+  return (
+    <span className="flex min-w-0 items-baseline justify-between gap-3">
+      <span className="shrink-0">{label}</span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="min-w-0 truncate text-sm font-normal text-muted-foreground">{obj.metadata.name}</span>
+        </TooltipTrigger>
+        {/* One line, however long the cluster's name (a GKE context's is). */}
+        <TooltipContent className="max-w-none">
+          <span className="text-muted-foreground">{obj.kind}</span>
+          <span className="font-mono whitespace-nowrap">
+            {cluster}
+            {obj.metadata.namespace && ` / ${obj.metadata.namespace}`}
+          </span>
+        </TooltipContent>
+      </Tooltip>
+    </span>
+  )
 }
 
 /**
@@ -225,11 +252,11 @@ export function ResourceActions({
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>
-                {pending.action.label} {obj.metadata.name}
+                <ActionTitle label={pending.action.label} obj={obj} cluster={ref.cluster} />
               </DialogTitle>
-              <DialogDescription>
-                {obj.kind} in <span className="font-mono">{ref.cluster}</span>
-                {ref.namespace && <> / <span className="font-mono">{ref.namespace}</span></>}
+              <DialogDescription className="sr-only">
+                {obj.kind} {obj.metadata.name} in {ref.cluster}
+                {ref.namespace && ` / ${ref.namespace}`}
               </DialogDescription>
             </DialogHeader>
             <form
@@ -263,7 +290,7 @@ export function ResourceActions({
         open={pending?.kind === "action" && !pending.action.inputs?.length}
         className="data-[size=default]:max-w-[calc(100%-2rem)] data-[size=default]:sm:max-w-md"
         onOpenChange={(o) => !o && setPending(undefined)}
-        title={pending?.kind === "action" ? `${pending.action.label}: ${obj.metadata.name}` : ""}
+        title={pending?.kind === "action" ? <ActionTitle label={pending.action.label} obj={obj} cluster={ref.cluster} /> : ""}
         description={pending?.kind === "action" && pending.action.confirm ? String(renderString(pending.action.confirm, ctx())) : undefined}
         confirmLabel={pending?.kind === "action" ? pending.action.label : "Confirm"}
         destructive={pending?.kind === "action" && pending.action.destructive}

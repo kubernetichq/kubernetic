@@ -1654,7 +1654,6 @@ spec:
       key: "b"
       label: Back up now
       icon: archive
-      confirm: "Of Postgres cluster {{spec.cluster.name}}."
       when: [{ path: spec.backupOwnerReference, op: eq, value: self }]
       create:
         apiVersion: postgresql.cnpg.io/v1
@@ -1676,7 +1675,6 @@ spec:
       key: "b"
       label: Back up now
       icon: archive
-      confirm: "Of Postgres cluster {{spec.cluster.name}}."
       when: [{ path: spec.backupOwnerReference, op: neq, value: self }]
       create:
         apiVersion: postgresql.cnpg.io/v1
