@@ -134,7 +134,11 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   from is `DEFAULT_CLUSTER` (`/api/config`'s `defaultCluster`: the
   kubeconfig's current context; in oidc mode, the hub). Every kubeconfig
   context is a `Cluster` with no file (the store's defaults): saving one
-  writes its file, deleting that brings the context's back. Status is never
+  writes its file, deleting that brings the context's back. The kubeconfig
+  is read again every 2s (`Clusters.Follow`) and a change applies in place
+  once two reads agree (kubectl rewrites it in place): contexts added and
+  removed come and go as watched changes (`Store.SetDefaults`), an edited
+  one is reached anew, the rest keep their clients. Status is never
   in a file: the status controller, in the same process, probes every one
   and the store keeps what it found in memory, watched like any change.
   Files are read at start; nothing validates them against the CRD schemas.

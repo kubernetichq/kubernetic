@@ -444,6 +444,73 @@ func (s *Store) Delete(_ context.Context, ref domain.ObjectRef) error {
 	return nil
 }
 
+// SetDefaults puts objs in the place of resource's defaults, as Open took
+// them, when what they stand for changed (a kubeconfig context added, edited
+// or removed). A default no file has the name of is added, changed or
+// removed, keeping what was last found of it (its status); one a file holds
+// stays as the file has it, and is what deleting the file brings back.
+func (s *Store) SetDefaults(resource string, objs []domain.Object) error {
+	t, err := s.typeOf(resource)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	defaults := s.defaults[resource]
+	next := make(map[string]domain.Object, len(objs))
+	for _, o := range objs {
+		next[o.Name()] = o
+	}
+	for name := range defaults {
+		if _, ok := next[name]; ok {
+			continue
+		}
+		delete(defaults, name)
+		prev, ok := s.objects[resource][name]
+		if !ok || prev.saved {
+			continue
+		}
+		delete(s.objects[resource], name)
+		s.rv++
+		gone := copyOf(prev.obj)
+		metadata(gone)["resourceVersion"] = strconv.FormatInt(s.rv, 10)
+		s.record(domain.Deleted, resource, prev.obj, gone)
+	}
+	for name, o := range next {
+		d := copyOf(o)
+		old, had := defaults[name]
+		if had {
+			if reflect.DeepEqual(body(old), body(d)) {
+				continue
+			}
+			// The same object, changed: who it is stays.
+			meta, oldMeta := metadata(d), old.Metadata()
+			for _, k := range []string{"uid", "creationTimestamp"} {
+				meta[k] = oldMeta[k]
+			}
+			gen, _ := oldMeta["generation"].(float64)
+			meta["generation"] = gen + 1
+		}
+		d = s.stamp(d, t, nil)
+		defaults[name] = d
+		prev, ok := s.objects[resource][name]
+		if ok && prev.saved {
+			continue
+		}
+		obj, kind := copyOf(d), domain.Added
+		var was domain.Object
+		if ok {
+			kind, was = domain.Modified, prev.obj
+			if st, ok := prev.obj["status"]; ok {
+				obj["status"] = st
+			}
+		}
+		s.objects[resource][name] = &entry{obj: obj}
+		s.record(kind, resource, was, obj)
+	}
+	return nil
+}
+
 // Watch streams the changes after resourceVersion to fn until ctx ends, a 410
 // when the store no longer remembers that far back (or never was there: a
 // version from before a restart).
