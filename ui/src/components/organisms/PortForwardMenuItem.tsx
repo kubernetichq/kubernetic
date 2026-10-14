@@ -26,25 +26,26 @@ const openForward = (url: string) => window.open(url, "_blank", "noopener,norefe
  * Starts a forward, toasting it at once, then where it listens (with "Open")
  * or why it couldn't, in the same toast. The first forward also opens the top
  * bar's list (`PortForwardsMenu`).
+ *
+ * Through `mutateAsync`, not `mutate`'s callbacks: those don't run once the
+ * caller has unmounted, and a menu item has, as soon as it is picked and the
+ * menu closes, often before the forward answers. The toast would spin forever.
  */
 function useForwardPort() {
   const start = useStartPortForward()
   const forward = (target: PortForwardTarget, localPort?: number, onStarted?: () => void) => {
     const what = `${target.object ?? (target.service ? `service/${target.service}` : `pod/${target.pod}`)}:${target.port}`
     const id = toast.loading(`Forwarding ${what}…`)
-    start.mutate(
-      { target, localPort },
-      {
-        onSuccess: (f) => {
-          toast.success(`Forwarding ${forwardAddress(f)}`, {
-            id,
-            description: `To ${f.target.object}:${f.target.port}, pod ${f.pod}:${f.podPort}`,
-            action: { label: "Open", onClick: () => openForward(forwardUrl(f)) },
-          })
-          onStarted?.()
-        },
-        onError: (err) => toast.error(`Forwarding ${what} failed`, { id, description: (err as Error).message }),
+    start.mutateAsync({ target, localPort }).then(
+      (f) => {
+        toast.success(`Forwarding ${forwardAddress(f)}`, {
+          id,
+          description: `To ${f.target.object}:${f.target.port}, pod ${f.pod}:${f.podPort}`,
+          action: { label: "Open", onClick: () => openForward(forwardUrl(f)) },
+        })
+        onStarted?.()
       },
+      (err) => toast.error(`Forwarding ${what} failed`, { id, description: (err as Error).message }),
     )
   }
   return { forward, pending: start.isPending }
