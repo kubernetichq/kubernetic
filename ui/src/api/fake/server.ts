@@ -482,6 +482,7 @@ function reconcileFlux(cluster: string, obj: K8sObject) {
     const conditions = (live.status?.conditions ?? []).map((c: { type: string; status: string }) => (c.type === "Ready" && c.status === "True" ? { ...c, lastTransitionTime: now } : c))
     live.status = { ...live.status, lastHandledReconcileAt: requested, conditions }
     if (live.status.artifact) live.status.artifact = { ...live.status.artifact, lastUpdateTime: now }
+    if (live.status.lastScanResult) live.status.lastScanResult = { ...live.status.lastScanResult, scanTime: now }
     bump(live)
   })
 }

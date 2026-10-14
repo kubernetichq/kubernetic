@@ -2018,6 +2018,7 @@ spec:
       colSpan: 7
       rowClick: details
       pageSize: 6
+      actions: [reconcile]
       requires: [{ group: image.toolkit.fluxcd.io, resource: imagerepositories }]
       query: { cluster: "{{scope.cluster}}", group: image.toolkit.fluxcd.io, version: v1, resource: imagerepositories, namespace: "{{scope.namespace ?? ''}}" }
     - id: imageupdateautomations
@@ -2244,7 +2245,7 @@ spec:
       rowClick: details
       create: true
       pageSize: 5
-      actions: [suspend, resume]
+      actions: [backup, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: scheduledbackups }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
