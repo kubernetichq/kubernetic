@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { parse } from "yaml"
 import { useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
 import { useFleetDiscovery, useResourceView } from "@/api/idpHooks"
-import { IDP_GROUP, onTheHub, type ActionSpec, type Cluster, type DetailTab, type Page, type ResourceForm, type ResourceView } from "@/api/idp"
+import { IDP_GROUP, LOCAL_MODE, onTheHub, type ActionSpec, type Cluster, type DetailTab, type Page, type ResourceForm, type ResourceView } from "@/api/idp"
 import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
@@ -23,6 +23,7 @@ import { DropdownMenuItem, DropdownMenuShortcut } from "@/components/ui/dropdown
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { displayStatus, isBuiltIn, parseApiVersion } from "@/lib/k8s"
+import { forwardableOf } from "@/lib/portForward"
 import { paths } from "@/lib/routing"
 import { CellValue } from "./CellValue"
 import { ClusterResources } from "./ClusterResources"
@@ -31,6 +32,7 @@ import { EventsPanel } from "./EventsPanel"
 import { LogsPanel, PodSetLogsPanel } from "./LogsPanel"
 import { MonitoringMenuItem, MonitoringSetupDialog } from "./MonitoringSetupDialog"
 import { PodUsagePanel } from "./PodUsagePanel"
+import { PortForwardDialog, PortForwardMenuItem } from "./PortForwardMenuItem"
 import { TerminalMenuItem, useTerminal } from "./TerminalMenuItem"
 import { RelatedPanel, relatedOf } from "./RelatedPanel"
 import { keyLabel, ResourceActions, type MoreAction } from "./ResourceActions"
@@ -49,7 +51,8 @@ const TERMINAL_KEY = "t"
 /**
  * An object's actions, on its page: `ResourceActions`' Edit and menu, with
  * what this object offers on top, each with its key: a Page's Studio (S) and
- * page (P), a cluster's monitoring, a shell in what it runs (T).
+ * page (P), a cluster's monitoring, a shell in what it runs (T), and run
+ * locally a port forward to it.
  */
 function DetailActions({
   objRef,
@@ -71,7 +74,10 @@ function DetailActions({
 }) {
   const navigate = useNavigate()
   const [monitoring, setMonitoring] = useState(false)
+  const [forwarding, setForwarding] = useState(false)
   const shell = useTerminal(terminal ?? NO_PODS)
+  // The port is on the user's machine: only the portal run locally forwards one.
+  const forwardable = LOCAL_MODE ? forwardableOf(obj) : null
   const isPage = objRef.group === IDP_GROUP && obj.kind === "Page"
   // A registered cluster's monitoring; the hub's built-in stand-in has none to set up.
   const isCluster = objRef.group === IDP_GROUP && obj.kind === "Cluster" && obj.$builtIn !== "original"
@@ -104,11 +110,13 @@ function DetailActions({
     ...(terminal
       ? [{ node: <TerminalMenuItem sets={terminal} shortcut={keyLabel(TERMINAL_KEY)} />, shortcut: { key: TERMINAL_KEY, run: shell.openFirst, enabled: !!shell.first } }]
       : []),
+    ...(forwardable ? [{ node: <PortForwardMenuItem forwardable={forwardable} onOther={() => setForwarding(true)} /> }] : []),
   ]
   return (
     <>
       <ResourceActions variant="buttons" target={{ ...objRef, namespaced }} obj={obj} actions={actions} more={more} keysWithin={keysWithin} onDeleted={onDeleted} />
       {isCluster && <MonitoringSetupDialog cluster={obj as ClusterObject<Cluster>} open={monitoring} onOpenChange={setMonitoring} />}
+      {forwardable && <PortForwardDialog target={forwardable.target} open={forwarding} onOpenChange={setForwarding} />}
     </>
   )
 }

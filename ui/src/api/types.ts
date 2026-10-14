@@ -257,3 +257,42 @@ export interface PromMatrix {
   resultType: "matrix"
   result: { metric: Record<string, string>; values: [number, string][] }[]
 }
+
+/**
+ * What a port is forwarded to, as `kubectl port-forward` names it: exactly one
+ * of a pod, a Service (its port, to the target port on one of its pods) or a
+ * label selector (a workload's: one of the pods it picks).
+ */
+export interface PortForwardTarget {
+  cluster: string
+  namespace: string
+  pod?: string
+  service?: string
+  selector?: string
+  /** A number, or a port's name: the Service's, else a container's. */
+  port: string
+  /** What it is forwarded for, to show: `deployment/web`. */
+  object?: string
+}
+
+/**
+ * A port on the user's machine forwarded to a pod, run locally: it listens
+ * on 127.0.0.1 until stopped or the portal exits. A Service's or a
+ * workload's moves to another pod when its own goes, keeping its port.
+ */
+export interface PortForward {
+  id: string
+  target: PortForwardTarget & { object: string }
+  address: string
+  /** 0 until it listens. */
+  localPort: number
+  /** The pod connections go to; none while it finds one. */
+  pod?: string
+  podPort: number
+  phase: "Starting" | "Active" | "Reconnecting" | "Failed"
+  /** Why it is reconnecting or failed. */
+  message?: string
+  /** The last connection that failed, such as nothing listening on the pod's port. */
+  lastError?: string
+  started: string
+}

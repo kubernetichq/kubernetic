@@ -18,10 +18,18 @@ type Service struct {
 	fanOutTimeout time.Duration
 	// builtIns are served on the hub, under whatever the hub holds; nil for none.
 	builtIns *BuiltIns
+	// forwards are the ports forwarded on this machine, run locally; nil otherwise.
+	forwards *PortForwards
 }
 
 func NewService(clusters Clusters, fanOutTimeout time.Duration, builtIns *BuiltIns) *Service {
 	return &Service{clusters: clusters, fanOutTimeout: fanOutTimeout, builtIns: builtIns}
+}
+
+// WithPortForwards has the Service forward ports on this machine, run locally.
+func (s *Service) WithPortForwards(f *PortForwards) *Service {
+	s.forwards = f
+	return s
 }
 
 // Hub is the name of the cluster holding the IDP's own resources.
