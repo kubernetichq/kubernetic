@@ -60,7 +60,7 @@ function ActionTitle({ label, obj, cluster }: { label: string; obj: ClusterObjec
       <span className="shrink-0">{label}</span>
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="min-w-0 truncate text-sm font-normal text-muted-foreground">{obj.metadata.name}</span>
+          <span className="min-w-0 cursor-pointer truncate text-sm font-normal text-muted-foreground">{obj.metadata.name}</span>
         </TooltipTrigger>
         {/* Each value on one line, however long (a GKE context's name is). */}
         <TooltipContent className="max-w-none">
