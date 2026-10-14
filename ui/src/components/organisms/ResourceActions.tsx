@@ -6,7 +6,7 @@ import { useAccess, useCreateResources, useDeleteResource, useDiscovery, usePatc
 import { useFormOf } from "@/api/idpHooks"
 import { onTheHub, type ActionSpec, type Verb } from "@/api/idp"
 import type { ClusterObject, TypeRef } from "@/api/types"
-import { DynamicIcon } from "@/components/atoms/DynamicIcon"
+import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
 import { FieldControl, validateField } from "@/components/molecules/FieldControl"
 import { SplitButton } from "@/components/molecules/SplitButton"
@@ -20,7 +20,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { can } from "@/lib/access"
 import { planAction, type ActionPlan } from "@/lib/actionPlan"
 import { useKeyShortcuts, type KeyShortcut } from "@/lib/useKeyShortcut"
-import { builtInReason, customizedReason, isBuiltIn, isCustomized, refOf, typeOfObject } from "@/lib/k8s"
+import { builtInReason, customizedReason, isBuiltIn, isCustomized, parseApiVersion, refOf, typeOfObject } from "@/lib/k8s"
 import { renderDeep, renderString } from "@/lib/template"
 import { matchesWhere } from "@/lib/where"
 import { EditYamlDialog } from "./EditYamlDialog"
@@ -55,26 +55,35 @@ function describeError(err: unknown) {
  * the dialog repeats them.
  */
 function ActionTitle({ label, obj, cluster }: { label: string; obj: ClusterObject; cluster: string }) {
+  const icon = iconForKind(obj.kind, parseApiVersion(obj.apiVersion).group)
   return (
-    <span className="flex min-w-0 items-baseline justify-between gap-3">
+    <span className="flex min-w-0 items-center justify-between gap-3">
       <span className="shrink-0">{label}</span>
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="min-w-0 cursor-pointer truncate text-sm font-normal text-muted-foreground">{obj.metadata.name}</span>
+          <span className="flex min-w-0 cursor-pointer items-center gap-1.5 text-sm font-normal text-muted-foreground">
+            <DynamicIcon name={icon} className="size-3.5 shrink-0" />
+            <span className="truncate">{obj.metadata.name}</span>
+          </span>
         </TooltipTrigger>
         {/* Each value on one line, however long (a GKE context's name is). */}
         <TooltipContent className="max-w-none">
           <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-1">
-            {[
-              ["Kind", obj.kind],
-              ["Cluster", cluster],
-              ["Namespace", obj.metadata.namespace],
-              ["Name", obj.metadata.name],
-            ].map(([title, value]) =>
+            {(
+              [
+                ["Kind", obj.kind, icon],
+                ["Cluster", cluster],
+                ["Namespace", obj.metadata.namespace],
+                ["Name", obj.metadata.name],
+              ] as [string, string | undefined, string?][]
+            ).map(([title, value, withIcon]) =>
               value ? (
                 <Fragment key={title}>
                   <dt className="text-muted-foreground">{title}</dt>
-                  <dd className="font-mono whitespace-nowrap">{value}</dd>
+                  <dd className="flex items-center gap-1.5 font-mono whitespace-nowrap">
+                    {withIcon && <DynamicIcon name={withIcon} className="size-3.5" />}
+                    {value}
+                  </dd>
                 </Fragment>
               ) : null,
             )}
