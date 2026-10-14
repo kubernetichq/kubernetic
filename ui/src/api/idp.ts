@@ -357,6 +357,7 @@ export interface TableWidget extends WidgetBase {
   rowClick?: "select" | "details"
   /** IDs of selectable stats and charts whose active filter also applies to this table. */
   filterBy?: string[]
+  /** Rows tall: more scroll inside the table. */
   pageSize?: number
   search?: boolean
 }
