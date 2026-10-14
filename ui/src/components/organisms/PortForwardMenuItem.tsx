@@ -22,23 +22,31 @@ type Target = Omit<PortForwardTarget, "port">
 
 const openForward = (url: string) => window.open(url, "_blank", "noopener,noreferrer")
 
-/** Starts a forward, saying where it listens (with "Open") or why it couldn't. */
+/**
+ * Starts a forward, toasting it at once, then where it listens (with "Open")
+ * or why it couldn't, in the same toast. The first forward also opens the top
+ * bar's list (`PortForwardsMenu`).
+ */
 function useForwardPort() {
   const start = useStartPortForward()
-  const forward = (target: PortForwardTarget, localPort?: number, onStarted?: () => void) =>
+  const forward = (target: PortForwardTarget, localPort?: number, onStarted?: () => void) => {
+    const what = `${target.object ?? (target.service ? `service/${target.service}` : `pod/${target.pod}`)}:${target.port}`
+    const id = toast.loading(`Forwarding ${what}…`)
     start.mutate(
       { target, localPort },
       {
         onSuccess: (f) => {
           toast.success(`Forwarding ${forwardAddress(f)}`, {
+            id,
             description: `To ${f.target.object}:${f.target.port}, pod ${f.pod}:${f.podPort}`,
             action: { label: "Open", onClick: () => openForward(forwardUrl(f)) },
           })
           onStarted?.()
         },
-        onError: (err) => toast.error(`Forwarding ${target.object ?? target.service ?? target.pod}:${target.port} failed`, { description: (err as Error).message }),
+        onError: (err) => toast.error(`Forwarding ${what} failed`, { id, description: (err as Error).message }),
       },
     )
+  }
   return { forward, pending: start.isPending }
 }
 
