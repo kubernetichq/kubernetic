@@ -364,8 +364,9 @@ export function DataTable<T>({
           <div className="ml-auto flex shrink-0 items-center gap-2">{toolbar}</div>
         </div>
       )}
-      {/* The scroller itself, both ways: the shadcn Table's own wrapper would scroll sideways and so keep the header from sticking. */}
-      <div ref={scrollRef} className="overflow-auto overscroll-contain rounded-lg border" style={showRows ? { maxHeight, scrollPaddingTop: headHeight } : undefined}>
+      {/* The scroller itself, both ways: the shadcn Table's own wrapper would scroll sideways and so keep the header from sticking.
+          Past either end the wheel goes on to scroll the page: never contain its overscroll. */}
+      <div ref={scrollRef} className="overflow-auto rounded-lg border" style={showRows ? { maxHeight, scrollPaddingTop: headHeight } : undefined}>
         <table data-slot="table" className="w-full caption-bottom text-[13px]">
           {/* Opaque, so rows scroll under it: the card, tinted as before. Collapsed borders
               don't stick, so the cells draw the line under it. */}
