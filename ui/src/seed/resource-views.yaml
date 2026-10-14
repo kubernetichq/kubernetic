@@ -1136,6 +1136,24 @@ spec:
       icon: play
       when: [{ path: spec.suspend, op: eq, value: "true" }]
       patch: { spec: { suspend: false } }
+    # As `kubectl create job --from=cronjob/<name>`: a Job of its template, owned by it,
+    # so it is one of its runs. It runs while the CronJob is suspended too.
+    - name: run
+      key: "r"
+      label: Run now
+      icon: circle-play
+      confirm: "Run {{metadata.name}} now in {{$cluster}}? It starts a Job from its template, whatever its schedule."
+      create:
+        apiVersion: batch/v1
+        kind: Job
+        metadata:
+          generateName: "{{metadata.name}}-manual-"
+          labels: "{{spec.jobTemplate.metadata.labels}}"
+          annotations:
+            cronjob.kubernetes.io/instantiate: manual
+          ownerReferences:
+            - { apiVersion: batch/v1, kind: CronJob, name: "{{metadata.name}}", uid: "{{metadata.uid}}", controller: true, blockOwnerDeletion: true }
+        spec: "{{spec.jobTemplate.spec}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
@@ -1487,7 +1505,7 @@ spec:
           colSpan: 12
           title: Schedules
           create: true
-          actions: [suspend, resume, delete]
+          actions: [backup, suspend, resume, delete]
           query:
             cluster: "{{object.$cluster}}"
             namespace: "{{object.metadata.namespace}}"
@@ -1629,6 +1647,52 @@ spec:
       icon: play
       when: [{ path: spec.suspend, op: eq, value: "true" }]
       patch: { spec: { suspend: false } }
+    # A Backup as the operator takes one on schedule: its settings, labelled with the
+    # schedule. Owned by it only when `backupOwnerReference: self` (as the operator
+    # does), so deleting the schedule deletes it with its others; `cluster` (owned by
+    # the Postgres cluster, whose uid isn't here) and `none` leave it unowned.
+    - name: backup
+      key: "b"
+      label: Back up now
+      icon: archive
+      confirm: "Back up {{spec.cluster.name}} now in {{$cluster}}? It takes a backup as {{metadata.name}} would, whatever its schedule."
+      when: [{ path: spec.backupOwnerReference, op: eq, value: self }]
+      create:
+        apiVersion: postgresql.cnpg.io/v1
+        kind: Backup
+        metadata:
+          generateName: "{{metadata.name}}-manual-"
+          labels:
+            cnpg.io/scheduled-backup: "{{metadata.name}}"
+          ownerReferences:
+            - { apiVersion: postgresql.cnpg.io/v1, kind: ScheduledBackup, name: "{{metadata.name}}", uid: "{{metadata.uid}}", controller: true, blockOwnerDeletion: true }
+        spec:
+          cluster: "{{spec.cluster}}"
+          method: "{{spec.method}}"
+          target: "{{spec.target}}"
+          online: "{{spec.online}}"
+          onlineConfiguration: "{{spec.onlineConfiguration}}"
+          pluginConfiguration: "{{spec.pluginConfiguration}}"
+    - name: backup
+      key: "b"
+      label: Back up now
+      icon: archive
+      confirm: "Back up {{spec.cluster.name}} now in {{$cluster}}? It takes a backup as {{metadata.name}} would, whatever its schedule."
+      when: [{ path: spec.backupOwnerReference, op: neq, value: self }]
+      create:
+        apiVersion: postgresql.cnpg.io/v1
+        kind: Backup
+        metadata:
+          generateName: "{{metadata.name}}-manual-"
+          labels:
+            cnpg.io/scheduled-backup: "{{metadata.name}}"
+        spec:
+          cluster: "{{spec.cluster}}"
+          method: "{{spec.method}}"
+          target: "{{spec.target}}"
+          online: "{{spec.online}}"
+          onlineConfiguration: "{{spec.onlineConfiguration}}"
+          pluginConfiguration: "{{spec.pluginConfiguration}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
@@ -3251,6 +3315,17 @@ spec:
     - { header: Image, path: spec.image, format: mono }
     - { header: Interval, path: spec.interval }
     - { header: Latest tags, path: status.lastScanResult.latestTags, format: mono }
+  actions:
+    # As `flux reconcile image repository`: scan the registry now.
+    - name: reconcile
+      key: "r"
+      label: Scan now
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
   tabs:
     - id: policies
       label: Policies

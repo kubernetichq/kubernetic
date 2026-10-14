@@ -348,6 +348,41 @@ function startPod(cluster: string, owner: K8sObject, template: K8sObject["spec"]
   }
 }
 
+/** The Job controller, for a Job created (a CronJob's "Run now"): one pod, run to completion. */
+function runJob(cluster: string, job: K8sObject) {
+  const ctx = ctxFor(cluster)
+  const ids = { "batch.kubernetes.io/controller-uid": job.metadata.uid!, "batch.kubernetes.io/job-name": job.metadata.name }
+  job.metadata.labels = { ...job.metadata.labels, ...ids }
+  job.spec = { completions: 1, parallelism: 1, backoffLimit: 6, ...job.spec, selector: { matchLabels: { "batch.kubernetes.io/controller-uid": job.metadata.uid } } }
+  job.spec.template = { ...job.spec.template, metadata: { ...job.spec.template?.metadata, labels: { ...job.spec.template?.metadata?.labels, ...ids } } }
+  job.status = { startTime: job.metadata.creationTimestamp, active: 1 }
+  const pod = makePod(ctx, job, job.spec.template, `${job.metadata.name}-${ctx.r.hash(5)}`, "ContainerCreating", 0)
+  pod.spec.restartPolicy = job.spec.template.spec?.restartPolicy ?? "Never"
+  put(cluster, pod)
+  put(cluster, makeEvent(ctx, job, "Normal", "SuccessfulCreate", `Created pod: ${pod.metadata.name}`, { ageMs: 0, source: "job-controller" }))
+  const live = () => all(cluster, "Pod", pod.metadata.namespace).find((p) => p.metadata.uid === pod.metadata.uid)
+  schedule(2000, () => {
+    const p = live()
+    if (!p) return
+    setPodState(ctx.r, p, "Running")
+    p.status.containerStatuses.forEach((s: { restartCount: number }) => (s.restartCount = 0))
+    bump(p)
+  })
+  schedule(6000 + ctx.r.int(0, 4000), () => {
+    const p = live()
+    const j = liveOf(cluster, job)
+    if (!p || !j) return
+    const finishedAt = new Date().toISOString()
+    p.status.phase = "Succeeded"
+    p.status.conditions = p.status.conditions.map((c: { type: string }) => (c.type === "Ready" || c.type === "ContainersReady" ? { ...c, status: "False", reason: "PodCompleted" } : c))
+    p.status.containerStatuses = p.status.containerStatuses.map((s: { state: { running?: { startedAt: string } } }) => ({ ...s, ready: false, started: false, state: { terminated: { exitCode: 0, reason: "Completed", startedAt: s.state.running?.startedAt, finishedAt } } }))
+    bump(p)
+    j.status = { startTime: j.status?.startTime, completionTime: finishedAt, succeeded: 1, conditions: [{ type: "Complete", status: "True", lastTransitionTime: finishedAt }] }
+    bump(j)
+    put(cluster, makeEvent(ctx, j, "Normal", "Completed", "Job completed", { ageMs: 0, source: "job-controller" }))
+  })
+}
+
 function reconcileDeployment(cluster: string, d: K8sObject) {
   const ctx = ctxFor(cluster)
   const hash = templateHash(d.spec.template)
@@ -447,6 +482,7 @@ function reconcileFlux(cluster: string, obj: K8sObject) {
     const conditions = (live.status?.conditions ?? []).map((c: { type: string; status: string }) => (c.type === "Ready" && c.status === "True" ? { ...c, lastTransitionTime: now } : c))
     live.status = { ...live.status, lastHandledReconcileAt: requested, conditions }
     if (live.status.artifact) live.status.artifact = { ...live.status.artifact, lastUpdateTime: now }
+    if (live.status.lastScanResult) live.status.lastScanResult = { ...live.status.lastScanResult, scanTime: now }
     bump(live)
   })
 }
@@ -1162,8 +1198,11 @@ function onCreate(cluster: string, obj: K8sObject) {
         obj.status = { sync: { status: "Synced", revision: ctx.r.hash(40) }, health: { status: "Healthy" }, operationState: { phase: "Succeeded", message: "successfully synced (all tasks run)", finishedAt: new Date().toISOString() }, reconciledAt: new Date().toISOString() }
       })
       return
+    case "Job":
+      if (obj.apiVersion === "batch/v1") return runJob(cluster, obj)
+      break
     case "Service":
-      obj.spec.clusterIP ??= `10.96.${ctx.r.int(0, 255)}.${ctx.r.int(2, 254)}`
+      obj.spec.clusterIP ??=`10.96.${ctx.r.int(0, 255)}.${ctx.r.int(2, 254)}`
       obj.spec.type ??= "ClusterIP"
       return
   }

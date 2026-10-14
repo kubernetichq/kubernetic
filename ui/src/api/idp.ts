@@ -602,6 +602,14 @@ export interface ActionSpec {
   inputs?: FieldSpec[]
   /** A JSON merge patch template applied to the object. */
   patch?: Record<string, unknown>
+  /**
+   * A manifest template of an object to create beside it instead (templated
+   * against the object, as `patch` is): in its cluster, and in its namespace
+   * unless the manifest names one. Name it with `metadata.generateName` to
+   * run it more than once (a CronJob's "Run now" creates a Job). It needs
+   * `create` on the new object's type, not `patch` on this one.
+   */
+  create?: Record<string, unknown>
   /** Only offered when the object matches. */
   when?: Where[]
 }

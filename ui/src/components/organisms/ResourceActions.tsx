@@ -1,10 +1,10 @@
 import { ChevronDown, Ellipsis, Pencil, RotateCcw, Trash2 } from "lucide-react"
 import { Fragment, useRef, useState, type ReactNode, type RefObject } from "react"
 import { toast } from "sonner"
-import { useAccess, useDeleteResource, usePatchResource, useWhoami } from "@/api/hooks"
+import { useAccess, useCreateResources, useDeleteResource, useDiscovery, usePatchResource, useWhoami } from "@/api/hooks"
 import { useFormOf } from "@/api/idpHooks"
 import { onTheHub, type ActionSpec, type Verb } from "@/api/idp"
-import type { ClusterObject, TypeRef } from "@/api/types"
+import type { ClusterObject, K8sObject, TypeRef } from "@/api/types"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
 import { FieldControl, validateField } from "@/components/molecules/FieldControl"
@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { can } from "@/lib/access"
 import { useKeyShortcuts, type KeyShortcut } from "@/lib/useKeyShortcut"
-import { builtInReason, customizedReason, isBuiltIn, isCustomized, refOf } from "@/lib/k8s"
+import { builtInReason, customizedReason, isBuiltIn, isCustomized, refOf, typeOfObject } from "@/lib/k8s"
 import { renderDeep, renderString } from "@/lib/template"
 import { matchesWhere } from "@/lib/where"
 import { EditYamlDialog } from "./EditYamlDialog"
@@ -84,6 +84,7 @@ export function ResourceActions({
   const access = useAccess()
   const user = useWhoami().data?.user
   const patch = usePatchResource()
+  const create = useCreateResources()
   const del = useDeleteResource()
   const [pending, setPending] = useState<Pending>()
   const [inputs, setInputs] = useState<Record<string, unknown>>({})
@@ -95,8 +96,23 @@ export function ResourceActions({
   const allowed = (verb: Verb) => can(access, verb, { cluster: ref.cluster, group: target.group, resource: target.resource, namespace: ref.namespace, namespaced: target.namespaced })
   const visible = (actions ?? []).filter((a) => (!only || only.includes(a.name)) && matchesWhere(obj, a.when))
   const ctx = (extra: Record<string, unknown> = {}) => ({ ...obj, user, now: new Date().toISOString(), ...extra })
+  // An action that creates an object needs `create` on its type, which discovery names.
+  const types = useDiscovery(visible.some((a) => a.create) ? ref.cluster : undefined).data
+  const createdType = (a: ActionSpec) => (a.create ? typeOfObject(types, a.create as unknown as K8sObject) : undefined)
+  const busy = patch.isPending || create.isPending
 
   const run = (action: ActionSpec, values: Record<string, unknown>) => {
+    if (action.create) {
+      const manifest = renderDeep(action.create, ctx({ inputs: values })) as unknown as K8sObject
+      if (createdType(action)?.namespaced) manifest.metadata = { ...manifest.metadata, namespace: manifest.metadata?.namespace || ref.namespace }
+      return create.mutate(
+        { cluster: ref.cluster, objects: [manifest] },
+        {
+          onSuccess: ([made]) => toast.success(`${action.label}: ${obj.metadata.name}`, { description: `Created ${made.kind.toLowerCase()} ${made.metadata.name} in ${ref.cluster}` }),
+          onError: (err) => toast.error(`${action.label} failed`, { description: describeError(err) }),
+        },
+      )
+    }
     const body = renderDeep(action.patch ?? {}, ctx({ inputs: values }))
     patch.mutate(
       { ref, patch: body },
@@ -137,6 +153,12 @@ export function ResourceActions({
   const customized = isCustomized(obj)
   const canWrite = (verb: Verb) => allowed(builtIn ? "create" : verb)
   const canPatch = canWrite("patch")
+  const canRun = (a: ActionSpec) => {
+    if (!a.create) return canPatch
+    const t = createdType(a)
+    return !!t && can(access, "create", { cluster: ref.cluster, group: t.group, resource: t.resource, namespace: ref.namespace, namespaced: t.namespaced })
+  }
+  const someDenied = visible.some((a) => !canRun(a))
   const canDelete = !builtIn && allowed("delete")
   // One "Edit", two ways in: a form patches only what the user changes in it; without
   // one, the object opens as YAML, and saving that replaces the object (an update).
@@ -156,7 +178,7 @@ export function ResourceActions({
       ? [
           { key: EDIT_KEY, run: () => setPending({ kind: "edit" }), enabled: allowEdit && canEdit },
           { key: DELETE_KEY, run: () => setPending({ kind: "delete" }), enabled: allowDelete && canDelete && !del.isPending },
-          ...visible.flatMap((a) => (a.key ? [{ key: a.key, run: () => start(a), enabled: canPatch && !patch.isPending }] : [])),
+          ...visible.flatMap((a) => (a.key ? [{ key: a.key, run: () => start(a), enabled: canRun(a) && !busy }] : [])),
           ...(more ?? []).flatMap((m) => (m.shortcut ? [m.shortcut] : [])),
         ]
       : [],
@@ -248,7 +270,7 @@ export function ResourceActions({
       more?.length ? more.map((m, i) => <Fragment key={i}>{m.node}</Fragment>) : undefined,
       visible.length
         ? visible.map((a) => (
-            <DropdownMenuItem key={a.name} disabled={!canPatch || patch.isPending} onSelect={() => start(a)}>
+            <DropdownMenuItem key={a.name} disabled={!canRun(a) || busy} onSelect={() => start(a)}>
               <DynamicIcon name={a.icon} /> {a.label}
               {a.key && <DropdownMenuShortcut>{keyLabel(a.key)}</DropdownMenuShortcut>}
             </DropdownMenuItem>
@@ -263,7 +285,7 @@ export function ResourceActions({
     ].filter((g) => g !== undefined)
     const notes = [
       allowEdit && !canEdit ? editReason : undefined,
-      builtIn ? (allowDelete ? builtInReason() : undefined) : (visible.length > 0 && !canPatch) || (allowDelete && !canDelete) ? "Some actions are disabled by your access policies." : undefined,
+      builtIn ? (allowDelete ? builtInReason() : undefined) : someDenied || (allowDelete && !canDelete) ? "Some actions are disabled by your access policies." : undefined,
     ].filter(Boolean)
     const menu = (
       <>
@@ -327,7 +349,7 @@ export function ResourceActions({
           }}
         >
           {visible.map((a) => (
-            <DropdownMenuItem key={a.name} disabled={!canPatch} onSelect={() => start(a)}>
+            <DropdownMenuItem key={a.name} disabled={!canRun(a)} onSelect={() => start(a)}>
               <DynamicIcon name={a.icon} /> {a.label}
             </DropdownMenuItem>
           ))}
@@ -351,7 +373,7 @@ export function ResourceActions({
           {builtIn ? (
             allowDelete && <p className="max-w-64 px-2 py-1.5 text-[11px] text-muted-foreground">{builtInReason()}</p>
           ) : (
-            ((visible.length > 0 && !canPatch) || (allowDelete && !canDelete)) && <p className="px-2 py-1.5 text-[11px] text-muted-foreground">Some actions are disabled by your access policies.</p>
+            (someDenied || (allowDelete && !canDelete)) && <p className="px-2 py-1.5 text-[11px] text-muted-foreground">Some actions are disabled by your access policies.</p>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
