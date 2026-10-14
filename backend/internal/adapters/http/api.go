@@ -33,6 +33,8 @@ type Options struct {
 	Sessions *app.Sessions
 	// PublicURL is where browsers reach the IDP, in oidc mode.
 	PublicURL string
+	// CreateKinds is what a ResourceView's actions may create.
+	CreateKinds []KindModel
 }
 
 // NewHandler serves the API under /api, its docs under /docs (spec at
@@ -116,7 +118,7 @@ func register(api huma.API, svc *app.Service, opts Options) {
 		OperationID: "get-config", Method: http.MethodGet, Path: "/api/config", Tags: tagIDP,
 		Summary: "Get the portal's configuration", Description: "What the UI needs to know before it starts.",
 	}, func(ctx context.Context, _ *struct{}) (*body[ConfigModel], error) {
-		return &body[ConfigModel]{Body: ConfigModel{Hub: svc.Hub(), DefaultCluster: svc.DefaultCluster(), Store: opts.LocalStore, Auth: opts.AuthMode}}, nil
+		return &body[ConfigModel]{Body: ConfigModel{Hub: svc.Hub(), DefaultCluster: svc.DefaultCluster(), Store: opts.LocalStore, Auth: opts.AuthMode, CreateKinds: append([]KindModel{}, opts.CreateKinds...)}}, nil
 	})
 
 	huma.Register(api, huma.Operation{

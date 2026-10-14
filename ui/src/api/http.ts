@@ -19,6 +19,8 @@ export interface BackendConfig {
    * is in the hub cluster: signed in with the IdP, with a session on the server.
    */
   auth: "kubeconfig" | "oidc"
+  /** What a ResourceView's actions may create, in the namespace of the object they run on. */
+  createKinds: { group: string; kind: string }[]
 }
 
 export function fetchConfig(): Promise<BackendConfig> {

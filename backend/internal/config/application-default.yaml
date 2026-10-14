@@ -55,3 +55,13 @@ controllers:
 # Changing it restarts the server. In a shared deployment: 0.0.0.0:9090.
 metrics:
   address: ""
+# What a ResourceView's actions may create (an action's `create`, such as a
+# CronJob's "Run now"), each kind by its API group ("" for the core group),
+# always in the namespace of the object it runs on. An action runs as whoever
+# clicks it and is written by whoever edits views, so this is set here, where
+# they can't change it. RBAC objects, Secrets and ServiceAccounts never.
+# A list replaces this one whole; unset in a shared deployment: none.
+actions:
+  create:
+    - { group: batch, kind: Job }                    # a CronJob's Run now
+    - { group: postgresql.cnpg.io, kind: Backup }    # a ScheduledBackup's Back up now

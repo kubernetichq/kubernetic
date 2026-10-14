@@ -443,6 +443,15 @@ only enforcer; the IDP never decides on its own whether a user may do something.
   `rules` into `Role`/`RoleBinding`s on each cluster. `ui.pages`/`ui.studio`
   only gate the IDP's own screens. The UI shows or hides actions based on
   `SelfSubjectAccessReview`/`SelfSubjectRulesReview` made as the user.
+- A ResourceView's actions run as whoever clicks them and are written by
+  whoever edits views, so every action asks first: its confirmation says what
+  it changes, with the exact patch or object behind "Show changes"
+  (`lib/actionPlan.ts`: what runs is what was shown, `{{now}}` included). An
+  action's `create` makes only the kinds config's `actions.create` lists
+  (config, never a CR; Job and CNPG Backup run locally, none when unset in
+  oidc mode), only in its object's own namespace, and never RBAC objects,
+  Secrets or ServiceAccounts, which config load refuses too. Don't let an
+  action run without its confirmation, nor take its limits from the hub.
 - No shared informer cache filtered per user: list/watch calls run as each user.
   Size the multi-cluster fan-out for that.
 - Tokens (ID and refresh) live in an encrypted server-side session, never in

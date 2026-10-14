@@ -71,6 +71,21 @@ func TestParseDefaults(t *testing.T) {
 	}
 }
 
+// Run locally, actions may create Jobs and CNPG Backups: a CronJob's Run now and a ScheduledBackup's Back up now.
+func TestParseDefaultCreatableKinds(t *testing.T) {
+	c, err := Parse(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Kind{{Group: "batch", Kind: "Job"}, {Group: "postgresql.cnpg.io", Kind: "Backup"}}
+	if !reflect.DeepEqual(c.Actions.Create, want) {
+		t.Fatalf("got %+v, want %+v", c.Actions.Create, want)
+	}
+	if !(Kind{Group: "rbac.authorization.k8s.io", Kind: "Role"}).Forbidden() || !(Kind{Kind: "Secret"}).Forbidden() || !(Kind{Kind: "ServiceAccount"}).Forbidden() {
+		t.Fatal("RBAC objects, Secrets and ServiceAccounts are always forbidden")
+	}
+}
+
 func TestLoadWithoutFile(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv(EnvFile, "")
@@ -112,6 +127,10 @@ func TestParseRejects(t *testing.T) {
 		{"public metrics in kubeconfig mode", "hub:\n", "metrics:\n  address: 0.0.0.0:9090\nhub:\n", "metrics.address: auth.mode \"kubeconfig\""},
 		{"empty login command", "hub:\n", "kubeconfig:\n  logins:\n    gke-gcloud-auth-plugin: []\nhub:\n", "kubeconfig.logins.gke-gcloud-auth-plugin: must be a command"},
 		{"login keyed by path", "hub:\n", "kubeconfig:\n  logins:\n    /bin/plugin: [login]\nhub:\n", `kubeconfig.logins: "/bin/plugin" must be`},
+		{"action creating a Secret", "hub:\n", "actions:\n  create:\n    - { group: \"\", kind: Secret }\nhub:\n", "actions.create: Secret may never be created"},
+		{"action creating a ServiceAccount", "hub:\n", "actions:\n  create:\n    - { kind: ServiceAccount }\nhub:\n", "actions.create: ServiceAccount may never"},
+		{"action creating RBAC", "hub:\n", "actions:\n  create:\n    - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }\nhub:\n", "actions.create: ClusterRoleBinding.rbac.authorization.k8s.io may never"},
+		{"action creating no kind", "hub:\n", "actions:\n  create:\n    - { group: batch, kind: job }\nhub:\n", `actions.create: "job" must be a kind`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -170,7 +189,7 @@ func TestParseOIDCTakesNoDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Store != (Store{}) || len(c.Kubeconfig.Logins) != 0 {
+	if c.Store != (Store{}) || len(c.Kubeconfig.Logins) != 0 || len(c.Actions.Create) != 0 {
 		t.Fatalf("want nothing of local mode's, got %+v, %+v", c.Store, c.Kubeconfig)
 	}
 	for _, tt := range []struct{ drop, want string }{

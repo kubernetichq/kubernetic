@@ -213,6 +213,9 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 		return nil, err
 	}
 	opts := httpadapter.Options{Version: version, UI: web.UI(), AuthMode: cfg.Auth.Mode}
+	for _, k := range cfg.Actions.Create {
+		opts.CreateKinds = append(opts.CreateKinds, httpadapter.KindModel{Group: k.Group, Kind: k.Kind})
+	}
 	// users is how requests reach clusters; controller, how the IDP's own
 	// controllers do.
 	var users, controller app.Clusters
