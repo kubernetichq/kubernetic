@@ -247,6 +247,7 @@ func (c contexts) Contexts() []domain.ClusterCandidate {
 	return out
 }
 func (c contexts) CurrentContext() string { return c.current }
+func (c contexts) Reload() (bool, error)  { return false, nil }
 
 func TestClustersPutTheStoreInTheHubsPlace(t *testing.T) {
 	ctx := context.Background()
@@ -280,5 +281,66 @@ func TestClustersPutTheStoreInTheHubsPlace(t *testing.T) {
 	}
 	if l, err := hub.List(ctx, domain.ListQuery{TypeRef: typeRef("clusters")}); err != nil || len(l.Items) != 2 {
 		t.Errorf("clusters: %v %v", l.Items, err)
+	}
+}
+
+func TestStoreSetDefaults(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	dir := t.TempDir()
+	s := open(t, dir)
+	if err := s.PatchStatus(ctx, ref("clusters", "dev"), map[string]any{"phase": "Ready"}); err != nil {
+		t.Fatal(err)
+	}
+	prod, _ := s.Get(ctx, ref("clusters", "prod"))
+	prod["spec"].(map[string]any)["environment"] = "production"
+	if _, err := s.Update(ctx, prod); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := s.Get(ctx, ref("clusters", "dev"))
+	l, _ := s.List(ctx, domain.ListQuery{TypeRef: typeRef("clusters")})
+	events := make(chan string, 10)
+	go func() {
+		_ = s.Watch(ctx, domain.ListQuery{TypeRef: typeRef("clusters")}, "", l.ResourceVersion, func(e domain.WatchEvent) {
+			events <- e.Type + " " + e.Object.Name()
+		})
+	}()
+
+	// dev moved, prod is gone from the kubeconfig, and staging is new.
+	if err := s.SetDefaults("clusters", ContextClusters([]domain.ClusterCandidate{
+		{Name: "dev", Server: "https://127.0.0.1:7443", Provider: "kind"},
+		{Name: "staging", Server: "https://staging.example", Provider: "gke"},
+	})); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for range 2 {
+		got = append(got, <-events)
+	}
+	slices.Sort(got)
+	if want := []string{"ADDED staging", "MODIFIED dev"}; !slices.Equal(got, want) {
+		t.Errorf("events %v, want %v (prod is saved: its file stays)", got, want)
+	}
+	dev, _ := s.Get(ctx, ref("clusters", "dev"))
+	if dev.Lookup("spec", "server") != "https://127.0.0.1:7443" || dev.Lookup("status", "phase") != "Ready" ||
+		dev.Metadata()["uid"] != before.Metadata()["uid"] || dev.Metadata()["generation"] != float64(2) {
+		t.Errorf("dev: want the new server, its status, the same uid and the next generation, got %v", dev)
+	}
+	if got := names(t, s, "clusters"); !slices.Equal(got, []string{"dev", "prod", "staging"}) {
+		t.Errorf("clusters %v", got)
+	}
+
+	// prod's file deleted, no context brings it back.
+	if err := s.Delete(ctx, ref("clusters", "prod")); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-events; got != "DELETED prod" {
+		t.Errorf("event %q, want DELETED prod", got)
+	}
+	if err := s.SetDefaults("clusters", nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, s, "clusters"); len(got) != 0 {
+		t.Errorf("clusters %v, want none", got)
 	}
 }

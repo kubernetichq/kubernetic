@@ -3,7 +3,9 @@ package localstore
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os/user"
+	"slices"
 	"time"
 
 	"github.com/harbur/kubernetic-portal/backend/internal/app"
@@ -17,6 +19,9 @@ type Fleet interface {
 	app.Contexts
 	// CurrentContext is the context kubectl would use; empty for none.
 	CurrentContext() string
+	// Reload reads the kubeconfig again, and tells whether it changed (once
+	// two reads agree on it).
+	Reload() (bool, error)
 }
 
 // Clusters is the fleet of the IDP run locally: the clusters of a kubeconfig,
@@ -39,12 +44,62 @@ var (
 // NewClusters puts store in the hub's place, as name, beside fleet's clusters.
 // A context of that name could never be reached, so it is an error.
 func NewClusters(name string, store *Store, fleet Fleet) (*Clusters, error) {
-	for _, c := range fleet.Contexts() {
-		if c.Name == name {
-			return nil, fmt.Errorf("the kubeconfig has a context named %q, which is the name of the local store: give the store another with store.name", name)
-		}
+	if err := clash(name, fleet.Contexts()); err != nil {
+		return nil, err
 	}
 	return &Clusters{Fleet: fleet, name: name, store: store}, nil
+}
+
+func clash(name string, contexts []domain.ClusterCandidate) error {
+	for _, c := range contexts {
+		if c.Name == name {
+			return fmt.Errorf("the kubeconfig has a context named %q, which is the name of the local store: give the store another with store.name", name)
+		}
+	}
+	return nil
+}
+
+// KubeconfigInterval is how often Follow reads the kubeconfig again.
+const KubeconfigInterval = 2 * time.Second
+
+// Follow reads the kubeconfig every interval until ctx ends, and applies what
+// changed in place: a context added is a cluster, one removed is gone, one
+// edited is reached anew, and the current one is where the UI starts. A
+// kubeconfig that
+// fails to load is logged once and the one before kept; a context named like
+// the store is left out, as it could never be reached.
+func (c *Clusters) Follow(ctx context.Context, interval time.Duration, log *slog.Logger) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	var lastErr string
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		changed, err := c.Reload()
+		if err != nil {
+			if err.Error() != lastErr {
+				log.Error("kubeconfig changed, keeping the one before", "err", err)
+				lastErr = err.Error()
+			}
+			continue
+		}
+		lastErr = ""
+		if !changed {
+			continue
+		}
+		contexts := slices.DeleteFunc(c.Contexts(), func(cc domain.ClusterCandidate) bool { return cc.Name == c.name })
+		if err := clash(c.name, c.Contexts()); err != nil {
+			log.Error("kubeconfig: leaving a context out", "err", err)
+		}
+		if err := c.store.SetDefaults("clusters", ContextClusters(contexts)); err != nil {
+			log.Error("kubeconfig: update clusters", "err", err)
+			continue
+		}
+		log.Info("kubeconfig reloaded", "clusters", len(contexts), "current", c.CurrentContext())
+	}
 }
 
 // ContextClusters are the `Cluster`s a store serves for a kubeconfig's

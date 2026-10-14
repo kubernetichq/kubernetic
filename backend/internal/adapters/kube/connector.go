@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -33,14 +34,17 @@ const FieldManager = "kubernetic-portal"
 type KubeconfigClusters struct {
 	hub        string
 	hubContext string
-	raw        clientcmdapi.Config
 	loading    *clientcmd.ClientConfigLoadingRules
 	limits     Limits
 	logins     LoginCommands
 	// loggingIn holds the one login that may run at a time.
 	loggingIn chan struct{}
 
-	mu      sync.Mutex
+	mu sync.Mutex
+	// raw is the kubeconfig as last read (see Reload).
+	raw clientcmdapi.Config
+	// pending is a change read once, which the next read must agree on.
+	pending *clientcmdapi.Config
 	clients map[string]*Cluster
 }
 
@@ -80,8 +84,52 @@ func NewKubeconfigContexts(path string, limits Limits, logins LoginCommands) (*K
 		logins: logins, loggingIn: make(chan struct{}, 1), clients: map[string]*Cluster{}}, nil
 }
 
+// Reload reads the kubeconfig again, and tells whether it changed. A change
+// counts once two reads in a row agree on it, so a file read while it is
+// being written (kubectl rewrites it in place) is never taken for one. A
+// cluster whose context, cluster or user changed is reached anew on its next
+// request; the others keep their clients, and what they discovered. When it
+// fails, the kubeconfig read before stays.
+func (k *KubeconfigClusters) Reload() (bool, error) {
+	raw, err := k.loading.Load()
+	if err != nil {
+		return false, fmt.Errorf("load kubeconfig: %w", err)
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	switch {
+	case reflect.DeepEqual(*raw, k.raw):
+		k.pending = nil
+		return false, nil
+	case k.pending == nil || !reflect.DeepEqual(*raw, *k.pending):
+		k.pending = raw
+		return false, nil
+	}
+	for cluster := range k.clients {
+		if !sameContext(k.raw, *raw, k.contextOf(cluster)) {
+			delete(k.clients, cluster)
+		}
+	}
+	k.raw, k.pending = *raw, nil
+	return true, nil
+}
+
+// sameContext tells whether a and b reach the context name alike: the same
+// context, cluster and user.
+func sameContext(a, b clientcmdapi.Config, name string) bool {
+	ca, cb := a.Contexts[name], b.Contexts[name]
+	if ca == nil || cb == nil {
+		return false
+	}
+	return reflect.DeepEqual(ca, cb) &&
+		reflect.DeepEqual(a.Clusters[ca.Cluster], b.Clusters[cb.Cluster]) &&
+		reflect.DeepEqual(a.AuthInfos[ca.AuthInfo], b.AuthInfos[cb.AuthInfo])
+}
+
 // CurrentContext is the kubeconfig's current context, if it names one it has.
 func (k *KubeconfigClusters) CurrentContext() string {
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	if _, ok := k.raw.Contexts[k.raw.CurrentContext]; !ok {
 		return ""
 	}
@@ -106,6 +154,8 @@ func (k *KubeconfigClusters) contextOf(cluster string) string {
 var _ app.Contexts = (*KubeconfigClusters)(nil)
 
 func (k *KubeconfigClusters) Contexts() []domain.ClusterCandidate {
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	out := []domain.ClusterCandidate{}
 	for name, c := range k.raw.Contexts {
 		if name == k.hubContext {
@@ -123,11 +173,11 @@ func (k *KubeconfigClusters) Contexts() []domain.ClusterCandidate {
 
 func (k *KubeconfigClusters) Client(_ context.Context, cluster string) (app.ClusterAPI, error) {
 	ctxName := k.contextOf(cluster)
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	if _, ok := k.raw.Contexts[ctxName]; !ok {
 		return nil, domain.Unavailable("cluster %s is unreachable: no kubeconfig context named %q", cluster, ctxName)
 	}
-	k.mu.Lock()
-	defer k.mu.Unlock()
 	if c, ok := k.clients[cluster]; ok {
 		return c, nil
 	}

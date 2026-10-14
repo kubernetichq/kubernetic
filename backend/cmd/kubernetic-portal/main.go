@@ -216,6 +216,8 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 	// users is how requests reach clusters; controller, how the IDP's own
 	// controllers do.
 	var users, controller app.Clusters
+	// follow, run locally, keeps up with the kubeconfig's contexts.
+	var follow func(context.Context)
 	logArgs = []any{"auth", cfg.Auth.Mode, "version", version}
 	switch cfg.Auth.Mode {
 	case config.AuthKubeconfig:
@@ -233,6 +235,7 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 		}
 		// The controller runs here too, and writes what it finds to the store.
 		users, controller = clusters, clusters
+		follow = func(ctx context.Context) { clusters.Follow(ctx, localstore.KubeconfigInterval, slog.Default()) }
 		opts.LocalOnly, opts.LocalStore = true, store.Dir()
 		logArgs = append(logArgs, "url", "http://"+cfg.Server.Address, "store", store.Dir(), "clusters", len(contexts.Contexts()))
 	case config.AuthOIDC:
@@ -282,6 +285,9 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 	var ctx context.Context
 	ctx, s.stop = context.WithCancel(s.ctx)
 	go app.NewClusterStatusController(controller, cfg.Controllers.ClusterStatus.Interval, cfg.FanOut.Timeout, s.metrics, slog.Default()).Run(ctx)
+	if follow != nil {
+		go follow(ctx)
+	}
 	return logArgs, nil
 }
 
