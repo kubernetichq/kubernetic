@@ -1136,6 +1136,24 @@ spec:
       icon: play
       when: [{ path: spec.suspend, op: eq, value: "true" }]
       patch: { spec: { suspend: false } }
+    # As `kubectl create job --from=cronjob/<name>`: a Job of its template, owned by it,
+    # so it is one of its runs. It runs while the CronJob is suspended too.
+    - name: run
+      key: "r"
+      label: Run now
+      icon: circle-play
+      confirm: "Run {{metadata.name}} now in {{$cluster}}? It starts a Job from its template, whatever its schedule."
+      create:
+        apiVersion: batch/v1
+        kind: Job
+        metadata:
+          generateName: "{{metadata.name}}-manual-"
+          labels: "{{spec.jobTemplate.metadata.labels}}"
+          annotations:
+            cronjob.kubernetes.io/instantiate: manual
+          ownerReferences:
+            - { apiVersion: batch/v1, kind: CronJob, name: "{{metadata.name}}", uid: "{{metadata.uid}}", controller: true, blockOwnerDeletion: true }
+        spec: "{{spec.jobTemplate.spec}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView

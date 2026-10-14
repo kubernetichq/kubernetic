@@ -272,7 +272,7 @@ spec:
       rowClick: details
       search: true
       pageSize: 6
-      actions: [suspend, resume]
+      actions: [run, suspend, resume]
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: batch, version: v1, resource: cronjobs }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
