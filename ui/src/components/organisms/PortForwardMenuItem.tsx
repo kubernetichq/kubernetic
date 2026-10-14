@@ -23,9 +23,8 @@ type Target = Omit<PortForwardTarget, "port">
 const openForward = (url: string) => window.open(url, "_blank", "noopener,noreferrer")
 
 /**
- * Starts a forward, toasting it at once, then where it listens (with "Open")
- * or why it couldn't, in the same toast. The first forward also opens the top
- * bar's list (`PortForwardsMenu`).
+ * Starts a forward, toasting it at once, then where it listens and what to
+ * (with "Open"), or why it couldn't, in the same toast.
  *
  * Through `mutateAsync`, not `mutate`'s callbacks: those don't run once the
  * caller has unmounted, and a menu item has, as soon as it is picked and the
@@ -40,7 +39,7 @@ function useForwardPort() {
       (f) => {
         toast.success(`Forwarding ${forwardAddress(f)}`, {
           id,
-          description: `To ${f.target.object}:${f.target.port}, pod ${f.pod}:${f.podPort}`,
+          description: `To ${f.target.object}:${f.target.port}`,
           action: { label: "Open", onClick: () => openForward(forwardUrl(f)) },
         })
         onStarted?.()
