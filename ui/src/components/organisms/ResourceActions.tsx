@@ -1,21 +1,26 @@
 import { ChevronDown, Ellipsis, Pencil, RotateCcw, Trash2 } from "lucide-react"
 import { Fragment, useRef, useState, type ReactNode, type RefObject } from "react"
 import { toast } from "sonner"
+import { stringify } from "yaml"
 import { useAccess, useCreateResources, useDeleteResource, useDiscovery, usePatchResource, useWhoami } from "@/api/hooks"
 import { useFormOf } from "@/api/idpHooks"
 import { onTheHub, type ActionSpec, type Verb } from "@/api/idp"
-import type { ClusterObject, K8sObject, TypeRef } from "@/api/types"
-import { DynamicIcon } from "@/components/atoms/DynamicIcon"
+import type { ClusterObject, TypeRef } from "@/api/types"
+import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
 import { FieldControl, validateField } from "@/components/molecules/FieldControl"
 import { SplitButton } from "@/components/molecules/SplitButton"
 import { focusOwningRow } from "@/components/molecules/tableFocus"
+import { YamlEditor } from "@/components/molecules/YamlEditor"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { can } from "@/lib/access"
+import { planAction, type ActionPlan } from "@/lib/actionPlan"
 import { useKeyShortcuts, type KeyShortcut } from "@/lib/useKeyShortcut"
-import { builtInReason, customizedReason, isBuiltIn, isCustomized, refOf, typeOfObject } from "@/lib/k8s"
+import { builtInReason, customizedReason, isBuiltIn, isCustomized, parseApiVersion, refOf, typeOfObject } from "@/lib/k8s"
 import { renderDeep, renderString } from "@/lib/template"
 import { matchesWhere } from "@/lib/where"
 import { EditYamlDialog } from "./EditYamlDialog"
@@ -25,7 +30,8 @@ export interface ActionTarget extends TypeRef {
   namespaced: boolean
 }
 
-type Pending = { kind: "action"; action: ActionSpec } | { kind: "delete" } | { kind: "edit" }
+/** An action asked about, at the time it was asked (its `{{now}}`), so what runs is what was shown. */
+type Pending = { kind: "action"; action: ActionSpec; now: string } | { kind: "delete" } | { kind: "edit" }
 
 /** A menu item a page adds to an object's actions: `node`, and the key that runs it, if any. */
 export interface MoreAction {
@@ -41,6 +47,73 @@ const DELETE_KEY = "#"
 
 function describeError(err: unknown) {
   return (err as Error)?.message ?? String(err)
+}
+
+/**
+ * An action dialog's title: the action, and the object it runs on in grey to
+ * the right, whose kind, cluster and namespace show on hover. Nothing else in
+ * the dialog repeats them.
+ */
+function ActionTitle({ label, obj, cluster }: { label: string; obj: ClusterObject; cluster: string }) {
+  const icon = iconForKind(obj.kind, parseApiVersion(obj.apiVersion).group)
+  return (
+    <span className="flex min-w-0 items-center justify-between gap-3">
+      <span className="shrink-0">{label}</span>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="flex min-w-0 cursor-pointer items-center gap-1.5 text-sm font-normal text-muted-foreground">
+            <DynamicIcon name={icon} className="size-3.5 shrink-0" />
+            <span className="truncate">{obj.metadata.name}</span>
+          </span>
+        </TooltipTrigger>
+        {/* Each value on one line, however long (a GKE context's name is). */}
+        <TooltipContent className="max-w-none">
+          <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-1">
+            {(
+              [
+                ["Kind", obj.kind, icon],
+                ["Cluster", cluster],
+                ["Namespace", obj.metadata.namespace],
+                ["Name", obj.metadata.name],
+              ] as [string, string | undefined, string?][]
+            ).map(([title, value, withIcon]) =>
+              value ? (
+                <Fragment key={title}>
+                  <dt className="text-muted-foreground">{title}</dt>
+                  <dd className="flex items-center gap-1.5 font-mono whitespace-nowrap">
+                    {withIcon && <DynamicIcon name={withIcon} className="size-3.5" />}
+                    {value}
+                  </dd>
+                </Fragment>
+              ) : null,
+            )}
+          </dl>
+        </TooltipContent>
+      </Tooltip>
+    </span>
+  )
+}
+
+/**
+ * What an action will do, before it runs: a line saying it, and the patch or
+ * the object it sends, exactly, behind "Show changes".
+ */
+function ActionChanges({ plan }: { plan: ActionPlan }) {
+  const text = stringify(plan.op === "create" ? plan.manifest : plan.body, { lineWidth: 0 })
+  return (
+    <div className="flex min-w-0 flex-col gap-2 text-sm">
+      <p className="text-muted-foreground">{plan.summary}</p>
+      {plan.refusal && <p className="text-xs text-destructive">{plan.refusal}</p>}
+      <Collapsible>
+        <CollapsibleTrigger className="group flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+          <ChevronDown className="size-3.5 transition-transform group-data-[state=closed]:-rotate-90" /> Show changes ({plan.op === "create" ? "object to create" : "patch"})
+        </CollapsibleTrigger>
+        <CollapsibleContent className="pt-2">
+          <YamlEditor value={text} height="220px" />
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
+  )
 }
 
 /**
@@ -96,26 +169,25 @@ export function ResourceActions({
   const allowed = (verb: Verb) => can(access, verb, { cluster: ref.cluster, group: target.group, resource: target.resource, namespace: ref.namespace, namespaced: target.namespaced })
   const visible = (actions ?? []).filter((a) => (!only || only.includes(a.name)) && matchesWhere(obj, a.when))
   const ctx = (extra: Record<string, unknown> = {}) => ({ ...obj, user, now: new Date().toISOString(), ...extra })
-  // An action that creates an object needs `create` on its type, which discovery names.
+  // What an action creates, discovery says the type of: whether it is namespaced, and what RBAC calls it.
   const types = useDiscovery(visible.some((a) => a.create) ? ref.cluster : undefined).data
-  const createdType = (a: ActionSpec) => (a.create ? typeOfObject(types, a.create as unknown as K8sObject) : undefined)
+  const planOf = (action: ActionSpec, values: Record<string, unknown> = {}, now?: string) => planAction(action, obj, ref.cluster, ctx({ inputs: values, ...(now ? { now } : {}) }), types)
   const busy = patch.isPending || create.isPending
 
-  const run = (action: ActionSpec, values: Record<string, unknown>) => {
-    if (action.create) {
-      const manifest = renderDeep(action.create, ctx({ inputs: values })) as unknown as K8sObject
-      if (createdType(action)?.namespaced) manifest.metadata = { ...manifest.metadata, namespace: manifest.metadata?.namespace || ref.namespace }
+  const run = (action: ActionSpec, values: Record<string, unknown>, now: string) => {
+    const plan = planOf(action, values, now)
+    if (plan.refusal) return void toast.error(`${action.label} refused`, { description: plan.refusal })
+    if (plan.op === "create") {
       return create.mutate(
-        { cluster: ref.cluster, objects: [manifest] },
+        { cluster: ref.cluster, objects: [plan.manifest] },
         {
           onSuccess: ([made]) => toast.success(`${action.label}: ${obj.metadata.name}`, { description: `Created ${made.kind.toLowerCase()} ${made.metadata.name} in ${ref.cluster}` }),
           onError: (err) => toast.error(`${action.label} failed`, { description: describeError(err) }),
         },
       )
     }
-    const body = renderDeep(action.patch ?? {}, ctx({ inputs: values }))
     patch.mutate(
-      { ref, patch: body },
+      { ref, patch: plan.body },
       {
         onSuccess: () => toast.success(`${action.label}: ${obj.metadata.name}`, { description: `Applied in ${ref.cluster}` }),
         onError: (err) => toast.error(`${action.label} failed`, { description: describeError(err) }),
@@ -123,16 +195,14 @@ export function ResourceActions({
     )
   }
 
+  // Every action asks first, saying what it will change: whoever edits views writes
+  // them, and they run as whoever clicks.
   const start = (action: ActionSpec) => {
     if (action.inputs?.length) {
       setInputs(Object.fromEntries(action.inputs.map((f) => [f.name, renderDeep(f.default, ctx())])))
       setTouched(false)
-      setPending({ kind: "action", action })
-    } else if (action.confirm) {
-      setPending({ kind: "action", action })
-    } else {
-      run(action, {})
     }
+    setPending({ kind: "action", action, now: new Date().toISOString() })
   }
 
   const doDelete = () =>
@@ -153,12 +223,19 @@ export function ResourceActions({
   const customized = isCustomized(obj)
   const canWrite = (verb: Verb) => allowed(builtIn ? "create" : verb)
   const canPatch = canWrite("patch")
+  // One that creates needs `create` on what it creates, and the portal's config to allow it there.
+  const refusalOf = (a: ActionSpec) => (a.create ? planOf(a).refusal : undefined)
   const canRun = (a: ActionSpec) => {
     if (!a.create) return canPatch
-    const t = createdType(a)
+    const plan = planOf(a)
+    const t = plan.op === "create" && !plan.refusal ? typeOfObject(types, plan.manifest) : undefined
     return !!t && can(access, "create", { cluster: ref.cluster, group: t.group, resource: t.resource, namespace: ref.namespace, namespaced: t.namespaced })
   }
-  const someDenied = visible.some((a) => !canRun(a))
+  const refusals = visible.flatMap((a) => {
+    const why = refusalOf(a)
+    return why ? [`${a.label}: ${why}`] : []
+  })
+  const someDenied = visible.some((a) => !canRun(a) && !refusalOf(a))
   const canDelete = !builtIn && allowed("delete")
   // One "Edit", two ways in: a form patches only what the user changes in it; without
   // one, the object opens as YAML, and saving that replaces the object (an update).
@@ -191,14 +268,14 @@ export function ResourceActions({
       {allowEdit && !form && <EditYamlDialog obj={obj} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />}
       {pending?.kind === "action" && pending.action.inputs?.length ? (
         <Dialog open onOpenChange={(o) => !o && setPending(undefined)}>
-          <DialogContent className="sm:max-w-sm">
+          <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>
-                {pending.action.label} {obj.metadata.name}
+                <ActionTitle label={pending.action.label} obj={obj} cluster={ref.cluster} />
               </DialogTitle>
-              <DialogDescription>
-                {obj.kind} in <span className="font-mono">{ref.cluster}</span>
-                {ref.namespace && <> / <span className="font-mono">{ref.namespace}</span></>}
+              <DialogDescription className="sr-only">
+                {obj.kind} {obj.metadata.name} in {ref.cluster}
+                {ref.namespace && ` / ${ref.namespace}`}
               </DialogDescription>
             </DialogHeader>
             <form
@@ -208,7 +285,7 @@ export function ResourceActions({
                 e.preventDefault()
                 setTouched(true)
                 if (pending.action.inputs!.some((f) => validateField(f, inputs[f.name]))) return
-                run(pending.action, inputs)
+                run(pending.action, inputs, pending.now)
                 setPending(undefined)
               }}
             >
@@ -216,6 +293,7 @@ export function ResourceActions({
                 <FieldControl key={f.name} field={f} value={inputs[f.name]} onChange={(v) => setInputs((s) => ({ ...s, [f.name]: v }))} error={touched ? validateField(f, inputs[f.name]) : undefined} />
               ))}
             </form>
+            <ActionChanges plan={planOf(pending.action, inputs, pending.now)} />
             <DialogFooter>
               <Button variant="outline" onClick={() => setPending(undefined)}>
                 Cancel
@@ -228,17 +306,20 @@ export function ResourceActions({
         </Dialog>
       ) : null}
       <ConfirmDialog
-        open={pending?.kind === "action" && !pending.action.inputs?.length && !!pending.action.confirm}
+        open={pending?.kind === "action" && !pending.action.inputs?.length}
+        className="data-[size=default]:max-w-[calc(100%-2rem)] data-[size=default]:sm:max-w-md"
         onOpenChange={(o) => !o && setPending(undefined)}
-        title={pending?.kind === "action" ? pending.action.label : ""}
+        title={pending?.kind === "action" ? <ActionTitle label={pending.action.label} obj={obj} cluster={ref.cluster} /> : ""}
         description={pending?.kind === "action" && pending.action.confirm ? String(renderString(pending.action.confirm, ctx())) : undefined}
         confirmLabel={pending?.kind === "action" ? pending.action.label : "Confirm"}
         destructive={pending?.kind === "action" && pending.action.destructive}
         onConfirm={() => {
-          if (pending?.kind === "action") run(pending.action, {})
+          if (pending?.kind === "action") run(pending.action, {}, pending.now)
           setPending(undefined)
         }}
-      />
+      >
+        {pending?.kind === "action" && !pending.action.inputs?.length && <ActionChanges plan={planOf(pending.action, {}, pending.now)} />}
+      </ConfirmDialog>
       <ConfirmDialog
         open={pending?.kind === "delete"}
         onOpenChange={(o) => !o && setPending(undefined)}
@@ -285,6 +366,7 @@ export function ResourceActions({
     ].filter((g) => g !== undefined)
     const notes = [
       allowEdit && !canEdit ? editReason : undefined,
+      ...refusals,
       builtIn ? (allowDelete ? builtInReason() : undefined) : someDenied || (allowDelete && !canDelete) ? "Some actions are disabled by your access policies." : undefined,
     ].filter(Boolean)
     const menu = (
@@ -370,6 +452,11 @@ export function ResourceActions({
             </>
           )}
           {allowEdit && !canEdit && <p className="max-w-64 px-2 py-1.5 text-[11px] text-muted-foreground">{editReason}</p>}
+          {refusals.map((n) => (
+            <p key={n} className="max-w-64 px-2 py-1.5 text-[11px] text-muted-foreground">
+              {n}
+            </p>
+          ))}
           {builtIn ? (
             allowDelete && <p className="max-w-64 px-2 py-1.5 text-[11px] text-muted-foreground">{builtInReason()}</p>
           ) : (

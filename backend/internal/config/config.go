@@ -79,6 +79,52 @@ type Config struct {
 	FanOut      FanOut      `yaml:"fanOut"`
 	Controllers Controllers `yaml:"controllers"`
 	Metrics     Metrics     `yaml:"metrics"`
+	Actions     Actions     `yaml:"actions"`
+}
+
+// Actions bounds what a ResourceView's actions may do. An action runs as
+// whoever clicks it, and whoever edits views writes it: this is set where
+// they can't change it, and the UI holds every action to it.
+type Actions struct {
+	// Create lists the kinds an action may create (its `create`), always in
+	// the namespace of the object it runs on. Empty: none. Never RBAC
+	// objects, Secrets or ServiceAccounts (forbiddenCreate).
+	Create []Kind `yaml:"create"`
+}
+
+// Kind is a kind of object by its API group, "" for the core group.
+type Kind struct {
+	Group string `yaml:"group"`
+	Kind  string `yaml:"kind"`
+}
+
+// forbiddenCreate is what no action may create, whatever actions.create
+// says: an action that did would grant access, or read it, as whoever
+// clicked it. Every kind of an empty-Kind entry's group.
+var forbiddenCreate = []Kind{
+	{Group: "rbac.authorization.k8s.io"},
+	{Group: "", Kind: "Secret"},
+	{Group: "", Kind: "ServiceAccount"},
+}
+
+// Forbidden says whether no action may create k.
+func (k Kind) Forbidden() bool {
+	for _, f := range forbiddenCreate {
+		if k.Group == f.Group && (f.Kind == "" || strings.EqualFold(k.Kind, f.Kind)) {
+			return true
+		}
+	}
+	return false
+}
+
+var kindName = regexp.MustCompile(`^[A-Z][A-Za-z0-9]*$`)
+
+// String is the kind as kubectl names a type: Job.batch, or Secret for the core group.
+func (k Kind) String() string {
+	if k.Group == "" {
+		return k.Kind
+	}
+	return k.Kind + "." + k.Group
 }
 
 // Metrics is where Prometheus scrapes the IDP's own metrics (the phase of
@@ -353,6 +399,16 @@ func (c Config) Validate() error {
 	}
 	if c.Controllers.ClusterStatus.Interval <= 0 {
 		errs = append(errs, fmt.Errorf("controllers.clusterStatus.interval: must be a positive duration such as 30s, got %q", c.Controllers.ClusterStatus.Interval))
+	}
+	for _, k := range c.Actions.Create {
+		switch {
+		case !kindName.MatchString(k.Kind):
+			errs = append(errs, fmt.Errorf("actions.create: %q must be a kind, such as Job", k.Kind))
+		case k.Group != "" && !dns1123Subdomain.MatchString(k.Group):
+			errs = append(errs, fmt.Errorf("actions.create: %q must be an API group, such as batch, or empty for the core group", k.Group))
+		case k.Forbidden():
+			errs = append(errs, fmt.Errorf("actions.create: %s may never be created by an action: RBAC objects, Secrets and ServiceAccounts would act for, or with, whoever clicks it", k))
+		}
 	}
 	if a := c.Metrics.Address; a != "" {
 		mhost, mport, merr := net.SplitHostPort(a)
