@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -131,7 +132,7 @@ func (s *Store) read(file string, t domain.ResourceType) (domain.Object, error) 
 	if want := t.Group + "/" + t.Version; o.APIVersion() != want || o.Kind() != t.Kind {
 		return nil, fmt.Errorf("want a %s %s, got %s %s", want, t.Kind, o.APIVersion(), o.Kind())
 	}
-	if name := strings.TrimSuffix(filepath.Base(file), ".yaml"); o.Name() != name {
+	if name, err := url.PathUnescape(strings.TrimSuffix(filepath.Base(file), ".yaml")); err != nil || o.Name() != name {
 		return nil, fmt.Errorf("metadata.name is %q, want the file's name %q", o.Name(), name)
 	}
 	delete(o, "status")
@@ -197,7 +198,30 @@ func (s *Store) write(resource string, o domain.Object) error {
 }
 
 func (s *Store) file(resource, name string) string {
-	return filepath.Join(s.dir, resource, name+".yaml")
+	return filepath.Join(s.dir, resource, fileName(name)+".yaml")
+}
+
+// fileName is the name of the file that holds the object named name. One
+// named as an object made here must be is that name. Any other is a default
+// named by what it stands for, such as a kubeconfig context, whose name may
+// be anything ("default/api-crc-testing:6443/kube:admin", as `oc login`
+// names one): every byte but a lowercase letter, a digit, '-' and a '.' not
+// leading is escaped as %XX, so it is one file wherever it is kept (no '/',
+// no ':' on a Windows drive, nothing told apart by case alone).
+func fileName(name string) string {
+	if nameRE.MatchString(name) {
+		return name
+	}
+	var b strings.Builder
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.' && i > 0 {
+			b.WriteByte(c)
+		} else {
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+	}
+	return b.String()
 }
 
 // typeOf is the type of resource, a 404 when the store doesn't serve it.
