@@ -129,7 +129,11 @@ export interface Column {
   /** Alternative to `path`: a string template, e.g. `{{status.readyReplicas ?? 0}}/{{spec.replicas}}`. */
   template?: string
   format?: ColumnFormat
-  /** For `link` format: a URL template, or `$detail` for the object's detail page. */
+  /**
+   * For `link` format: a URL template, or `$detail` for the object's detail
+   * page. `$value` is the value linked: `https://{{$value}}`. A list links
+   * each item, comma separated, with `$value` the item.
+   */
   link?: string
   /**
    * For `link` format, instead of `link`: the path of a reference to another
