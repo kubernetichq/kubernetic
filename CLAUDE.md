@@ -132,7 +132,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   query it reads every repository's name and counts.
 - **Run locally, there is no hub: a local store takes its place**
   (`adapters/localstore`). The portal's own objects are YAML files under
-  `store.path` (`~/.kubernetic/store/<resource>/<name>.yaml`), served as an
+  `store.path` (`~/.kubernetic/store/<resource>/<name>.yaml`, a name no RFC 1123 one, as
+  `oc login`'s contexts are, %-escaped: `fileName`), served as an
   API server would (resourceVersions, 409s, watches with a 410, built-ins on
   top) under the name `store.name` (`local`), which `/api/config` returns as
   `hub`. It is no Kubernetes cluster: it serves `portal.kubernetic.io` only,

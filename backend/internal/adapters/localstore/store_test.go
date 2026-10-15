@@ -344,3 +344,41 @@ func TestStoreSetDefaults(t *testing.T) {
 		t.Errorf("clusters %v, want none", got)
 	}
 }
+
+// `oc login` names a context "<namespace>/<server>/<user>": its Cluster is
+// still one file, read back under that name.
+func TestStoreSavesAContextWhoseNameIsNoFileName(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	name := "default/api-crc-testing:6443/kube:Admin"
+	defaults := map[string][]domain.Object{"clusters": ContextClusters([]domain.ClusterCandidate{{Name: name, Server: "https://api.crc.testing:6443", Provider: "openshift"}})}
+	s, err := Open(dir, types, defaults)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.Get(ctx, ref("clusters", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c["spec"].(map[string]any)["metrics"] = map[string]any{"service": map[string]any{"namespace": "openshift-monitoring", "name": "thanos-querier"}}
+	if _, err := s.Update(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "clusters", "*"))
+	if want := filepath.Join(dir, "clusters", "default%2Fapi-crc-testing%3A6443%2Fkube%3A%41dmin.yaml"); !slices.Equal(files, []string{want}) {
+		t.Fatalf("files %v, want %v", files, want)
+	}
+	again, err := Open(dir, types, defaults)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, _ = again.Get(ctx, ref("clusters", name)); c.Lookup("spec", "metrics", "service", "name") != "thanos-querier" {
+		t.Errorf("after reopening: %v", c)
+	}
+	if err := again.Delete(ctx, ref("clusters", name)); err != nil {
+		t.Fatal(err)
+	}
+	if files, _ = filepath.Glob(filepath.Join(dir, "clusters", "*")); len(files) != 0 {
+		t.Errorf("after deleting: %v", files)
+	}
+}
