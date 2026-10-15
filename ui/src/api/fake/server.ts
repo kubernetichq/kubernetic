@@ -4,8 +4,8 @@
 // pods and syncing Argo CD applications visibly change the fleet.
 
 import { parseAllDocuments } from "yaml"
-import { HUB_CLUSTER, IDP_GROUP, type AccessPolicy } from "../idp"
-import { ApiError, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PromMatrix, type RangeQuery, type ResourceType, type TableColumn, type User, type WatchHandlers, type WatchTarget } from "../types"
+import { HUB_CLUSTER, IDP_GROUP, LOCAL_MODE, type AccessPolicy } from "../idp"
+import { ApiError, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PortForward, type PortForwardTarget, type PromMatrix, type RangeQuery, type ResourceType, type TableColumn, type User, type WatchHandlers, type WatchTarget } from "../types"
 import { can, effectiveAccess, glob, unconfiguredAccess, type EffectiveAccess } from "@/lib/access"
 import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { parseQuantity } from "@/lib/quantity"
@@ -2203,5 +2203,93 @@ export const fakeServer = {
       if (!running) throw new ApiError(400, "BadRequest", `unable to upgrade connection: container not found ("${container}")`)
       return fakeExec(obj, container)
     }),
+
+  portForwards: () =>
+    respond(() => {
+      notLocal()
+      return [...portForwards.values()]
+    }),
+
+  startPortForward: (target: PortForwardTarget, localPort?: number) =>
+    respond<PortForward>(() => {
+      notLocal()
+      const { pod, port, number } = resolveForward(target)
+      authorize(access(), "create", target.cluster, { ...typeOf(target.cluster, "", "pods"), resource: "pods/portforward" }, target.namespace)
+      const taken = new Set([...portForwards.values()].map((f) => f.localPort))
+      if (localPort && taken.has(localPort)) throw new ApiError(409, "Conflict", `port ${localPort} on 127.0.0.1 is in use`)
+      let local = localPort || (number >= 1024 && !taken.has(number) ? number : 0)
+      while (!local || taken.has(local)) local = 49152 + Math.floor(Math.random() * 16000)
+      const f: PortForward = {
+        id: Math.random().toString(16).slice(2, 14),
+        target: { ...target, object: target.object || (target.service ? `service/${target.service}` : `pod/${target.pod}`) },
+        address: "127.0.0.1",
+        localPort: local,
+        pod,
+        podPort: port,
+        phase: "Active",
+        started: new Date().toISOString(),
+      }
+      portForwards.set(f.id, f)
+      return f
+    }),
+
+  stopPortForward: (id: string) =>
+    respond(() => {
+      notLocal()
+      if (!portForwards.delete(id)) throw new ApiError(404, "NotFound", `no port forward ${id}`)
+    }),
+}
+
+// ------------------------------------------------------------ port forwards
+
+/** What the fake pretends to listen on, as the portal run locally does; nothing really listens. */
+const portForwards = new Map<string, PortForward>()
+
+function notLocal() {
+  if (!LOCAL_MODE) throw new ApiError(405, "MethodNotAllowed", "port forwarding listens on this machine: only the portal run locally (auth.mode kubeconfig) does it")
+}
+
+const isNumber = (p: string) => /^\d+$/.test(p)
+
+/** A container port of a pod, by number or name, as the backend finds it. */
+function containerPort(pod: K8sObject, port: string): number {
+  if (isNumber(port)) return Number(port)
+  for (const c of pod.spec?.containers ?? []) {
+    const p = c.ports?.find((p: { name?: string }) => p.name === port)
+    if (p) return p.containerPort
+  }
+  throw new ApiError(422, "Invalid", `pod ${pod.metadata.name} has no port named ${port}`)
+}
+
+/** The pod and port a forward goes to, as `kubectl port-forward` finds them (`app/portforward.go`). */
+function resolveForward(t: PortForwardTarget): { pod: string; port: number; number: number } {
+  const ref = (resource: string, name: string): ObjectRef => ({ cluster: t.cluster, group: "", version: "v1", resource, namespace: t.namespace, name })
+  if (t.pod) {
+    const { obj } = findObject(ref("pods", t.pod))
+    if (obj.status?.phase !== "Running") throw new ApiError(422, "Invalid", `pod ${t.pod} is not running (${obj.status?.phase})`)
+    const port = containerPort(obj, t.port)
+    return { pod: t.pod, port, number: port }
+  }
+  let selector = t.selector ?? ""
+  let target = t.port
+  let number = 0
+  if (t.service) {
+    const { obj } = findObject(ref("services", t.service))
+    const sel: Record<string, string> = obj.spec?.selector ?? {}
+    if (!Object.keys(sel).length) throw new ApiError(422, "Invalid", `service ${t.service} has no selector: there is no pod to forward to`)
+    selector = Object.entries(sel).map(([k, v]) => `${k}=${v}`).join(",")
+    const sp = obj.spec?.ports?.find((p: { name?: string; port: number }) => p.name === t.port || String(p.port) === t.port)
+    if (!sp) throw new ApiError(422, "Invalid", `service ${t.service} has no port ${t.port}`)
+    if (sp.protocol && sp.protocol !== "TCP") throw new ApiError(422, "Invalid", `port ${t.port} of service ${t.service} is ${sp.protocol}: only TCP is forwarded`)
+    number = sp.port
+    target = String(sp.targetPort ?? sp.port)
+  }
+  const pods = all(t.cluster, "Pod", t.namespace)
+    .filter((p) => matchesLabelSelector(p.metadata.labels, selector) && p.status?.phase === "Running")
+    .sort((a, b) => a.metadata.name.localeCompare(b.metadata.name))
+  const pod = pods[0]
+  if (!pod) throw new ApiError(422, "Invalid", `no running pod of ${t.object ?? t.service} to forward to`)
+  const port = containerPort(pod, target)
+  return { pod: pod.metadata.name, port, number: number || port }
 }
 

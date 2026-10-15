@@ -242,6 +242,10 @@ func (a api) Exec(context.Context, domain.ObjectRef, string, []string, domain.Ex
 	return 0, a.notACluster()
 }
 
+func (a api) PortForward(context.Context, domain.ObjectRef, string, int, int, func(int), func(error)) error {
+	return a.notACluster()
+}
+
 func (a api) ProxyGet(context.Context, domain.ServiceRef, string, map[string]string) ([]byte, error) {
 	return nil, a.notACluster()
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/organisms/AppSidebar"
 import { CommandPalette } from "@/components/organisms/CommandPalette"
+import { PortForwardsMenu } from "@/components/organisms/PortForwardsMenu"
 import { ScopePicker } from "@/components/organisms/ScopePicker"
 import { TerminalDock } from "@/components/organisms/TerminalDock"
 import { TimeRangePicker } from "@/components/organisms/TimeRangePicker"
@@ -23,8 +24,8 @@ const corner = (center: string) => {
 
 /**
  * The frame every screen renders in: data-driven sidebar, the screen's title
- * and actions, the cluster and namespace scope, ⌘K palette, scrolling content,
- * terminal panel.
+ * and actions, the cluster and namespace scope, the port forwards (run
+ * locally, while any runs), ⌘K palette, scrolling content, terminal panel.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const [search, setSearch] = useState(false)
@@ -58,6 +59,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div data-slot="top-bar-actions" className="flex shrink-0 items-center gap-2 empty:hidden" />
             <ScopePicker />
             <TimeRangePicker />
+            <PortForwardsMenu />
             {/* The bar is the card's own: only a line that fades out at both ends sets it apart from the page. */}
             <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-border to-transparent" />
           </div>

@@ -2,9 +2,9 @@ import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, ty
 import { can, type AccessTarget } from "@/lib/access"
 import { isCustomized, parseApiVersion } from "@/lib/k8s"
 import { api } from "./client"
-import { IDP_GROUP, type Verb } from "./idp"
+import { IDP_GROUP, LOCAL_MODE, type Verb } from "./idp"
 import { DEPENDENT_TYPES, queryKeys } from "./queryKeys"
-import type { ClusterObject, K8sObject, ListQuery, ListResult, ObjectRef } from "./types"
+import type { ClusterObject, K8sObject, ListQuery, ListResult, ObjectRef, PortForward, PortForwardTarget } from "./types"
 import { capLogs, isWatched, watchFailed, type WatchSpec } from "./watch"
 
 /**
@@ -270,5 +270,37 @@ export function useDeleteResource() {
       else qc.removeQueries({ queryKey: key })
     },
     onSettled: (_d, _e, ref) => invalidateType(qc, ref.group, ref.resource),
+  })
+}
+
+/**
+ * The user's port forwards, run locally (none otherwise). They are the
+ * portal's, not a cluster's, so nothing watches them: polled while any runs,
+ * to follow one reconnecting.
+ */
+export function usePortForwards() {
+  return useQuery({
+    queryKey: queryKeys.portForwards(),
+    queryFn: api.portForwards,
+    enabled: LOCAL_MODE,
+    refetchInterval: (q: Query<PortForward[], Error, PortForward[], QueryKey>) => (q.state.data?.length ? 2_000 : false),
+  })
+}
+
+export function useStartPortForward() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ target, localPort }: { target: PortForwardTarget; localPort?: number }) => api.startPortForward(target, localPort),
+    onSuccess: (f) => qc.setQueryData<PortForward[]>(queryKeys.portForwards(), (fs) => [...(fs ?? []), f]),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.portForwards() }),
+  })
+}
+
+export function useStopPortForward() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.stopPortForward(id),
+    onSuccess: (_d, id) => qc.setQueryData<PortForward[]>(queryKeys.portForwards(), (fs) => fs?.filter((f) => f.id !== id)),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.portForwards() }),
   })
 }

@@ -51,6 +51,7 @@ func NewHandler(svc *app.Service, opts Options) http.Handler {
 		"In paths, `core` stands for the core API group."
 	api := humago.New(statusOnce{mux}, config)
 	register(api, svc, opts)
+	registerPortForwards(api, svc)
 	if opts.Sessions != nil {
 		registerAuth(api, opts.Sessions, strings.HasPrefix(opts.PublicURL, "https://"))
 	}

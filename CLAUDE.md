@@ -68,6 +68,16 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `POST /api/clusters/{cluster}/login`: the backend runs the command
   `kubeconfig.logins` maps the plugin to (`gcloud auth login`, which signs in
   through the browser). Commands come from config only, never the request.
+- Run locally, an object's actions, on its page and its rows alike
+  (`ResourceActions`), offer "Port forward" (`kubectl
+  port-forward`, `app/portforward.go`): to a pod, a Service, or a workload's
+  selector, read from the object's shape (`lib/portForward.ts`), listening on
+  127.0.0.1 only, as you, after checking `create` on `pods/portforward`. A
+  Service's or a workload's moves to a ready pod once its own starts going,
+  keeping its port. Forwards outlive a reload, and the top bar lists them
+  while any runs. oidc mode answers 405: cluster mode is designed, not
+  built (`docs/design/port-forwarding.md`): HTTP through an origin per
+  forward, never the portal's own.
 - Registering a cluster (`/welcome`, `/clusters/new`) runs as the user and
   records nothing until they save. `GET /api/setup/clusters` lists what the
   IDP reaches by name (the hub, and kubeconfig contexts; never a server no

@@ -10,6 +10,7 @@ Developer Portal) is built and sold. Each doc has a status:
 | [Access model](access-model.md) | Accepted | How the hub reaches clusters without holding credentials that act for users |
 | [Identity providers](identity-providers.md) | Google accepted; others proposed | Signing users in (`auth.mode: oidc`), sessions, and how each IdP's tokens reach each kind of cluster |
 | [Navigation profiles](navigation-profiles.md) | Accepted | Per-role sidebar layouts (`Profile` CRD), who gets them, and why membership comes from IdP groups |
+| [Port forwarding](port-forwarding.md) | Local accepted; cluster proposed | `kubectl port-forward` from an object's actions: built run locally; in the hub, HTTP through an origin per forward, TCP through the CLI |
 | [Built-ins](built-ins.md) | Accepted | The Pages, views, forms, Profiles and Themes the IDP serves itself; customizing and resetting them on the hub |
 | [Licensing](licensing.md) | Proposed | Open-core layout, offline signed licenses, how the `Cluster` controller enforces license limits |
 | [Product and packaging](product.md) | Proposed | Deployment target, relationship to Kubernetic desktop, commercial model |

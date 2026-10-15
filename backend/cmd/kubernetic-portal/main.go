@@ -189,6 +189,8 @@ type server struct {
 	sessions *app.Sessions
 	// metrics outlive a reload too: a scrape finds the last pass's.
 	metrics *metrics.Registry
+	// forwards, run locally, outlive a reload: their ports stay open.
+	forwards *app.PortForwards
 }
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -221,6 +223,8 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 	var users, controller app.Clusters
 	// follow, run locally, keeps up with the kubeconfig's contexts.
 	var follow func(context.Context)
+	// forwards, run locally, listen on this machine for its user.
+	var forwards *app.PortForwards
 	logArgs = []any{"auth", cfg.Auth.Mode, "version", version}
 	switch cfg.Auth.Mode {
 	case config.AuthKubeconfig:
@@ -239,6 +243,10 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 		// The controller runs here too, and writes what it finds to the store.
 		users, controller = clusters, clusters
 		follow = func(ctx context.Context) { clusters.Follow(ctx, localstore.KubeconfigInterval, slog.Default()) }
+		if s.forwards == nil {
+			s.forwards = app.NewPortForwards(s.ctx, slog.Default())
+		}
+		forwards = s.forwards
 		opts.LocalOnly, opts.LocalStore = true, store.Dir()
 		logArgs = append(logArgs, "url", "http://"+cfg.Server.Address, "store", store.Dir(), "clusters", len(contexts.Contexts()))
 	case config.AuthOIDC:
@@ -279,7 +287,7 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 		opts.Sessions, opts.PublicURL = s.sessions, o.PublicURL
 		logArgs = append(logArgs, "hub", hub, "url", o.PublicURL, "listen", cfg.Server.Address)
 	}
-	handler := httpadapter.NewHandler(app.NewService(users, cfg.FanOut.Timeout, builtIns), opts)
+	handler := httpadapter.NewHandler(app.NewService(users, cfg.FanOut.Timeout, builtIns).WithPortForwards(forwards), opts)
 	s.handler.Store(&handler)
 
 	if s.stop != nil {

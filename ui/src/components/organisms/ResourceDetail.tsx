@@ -49,7 +49,8 @@ const TERMINAL_KEY = "t"
 /**
  * An object's actions, on its page: `ResourceActions`' Edit and menu, with
  * what this object offers on top, each with its key: a Page's Studio (S) and
- * page (P), a cluster's monitoring, a shell in what it runs (T).
+ * page (P), a cluster's monitoring, a shell in what it runs (T); and
+ * `ResourceActions`' own port forward, run locally.
  */
 function DetailActions({
   objRef,

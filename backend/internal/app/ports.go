@@ -88,6 +88,12 @@ type ClusterAPI interface {
 	FollowLogs(ctx context.Context, ref domain.ObjectRef, container string, since time.Time, tail int, fn func(line string)) error
 	// Exec runs command in a container with a TTY until it exits, returning its exit status.
 	Exec(ctx context.Context, ref domain.ObjectRef, container string, command []string, streams domain.ExecStreams) (int, error)
+	// PortForward listens on address:local (0: any free port) and forwards
+	// each connection to remote on the pod, until ctx ends (nil) or the
+	// connection to the pod is lost. It calls ready with the port once it
+	// listens, and connErr with each connection that fails, before it
+	// returns; a port in use is a 409.
+	PortForward(ctx context.Context, pod domain.ObjectRef, address string, local, remote int, ready func(local int), connErr func(error)) error
 
 	// ProxyGet GETs path from a Service through the API server's service
 	// proxy (`services/proxy`), with the query params.
