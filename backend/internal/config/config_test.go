@@ -115,6 +115,9 @@ func TestParseRejects(t *testing.T) {
 		{"address without port", "127.0.0.1:8080", "127.0.0.1", "server.address"},
 		{"no store in kubeconfig mode", "path: ~/.kubernetic/store", `path: ""`, "store.path: auth.mode \"kubeconfig\""},
 		{"unnamed store in kubeconfig mode", "name: local", `name: ""`, "store.name: auth.mode \"kubeconfig\""},
+		{"empty hub", "path: ~/.kubernetic/store", "path: ~/.kubernetic/store\n  hubs: [\"\"]", "store.hubs: each must be a kubeconfig context"},
+		{"hub named like the store", "path: ~/.kubernetic/store", "path: ~/.kubernetic/store\n  hubs: [local]", `store.hubs: "local" is the store's own name`},
+		{"hub listed twice", "path: ~/.kubernetic/store", "path: ~/.kubernetic/store\n  hubs: [prod, prod]", `store.hubs: "prod" is listed twice`},
 		{"unknown auth mode", "mode: kubeconfig", "mode: saml", `auth.mode: "saml" is not supported`},
 		{"hub name not a DNS label", "name: hub", "name: Hub_1", "hub.name"},
 		{"no fan-out timeout", "timeout: 10s", "timeout: 0s", "fanOut.timeout"},
@@ -189,7 +192,7 @@ func TestParseOIDCTakesNoDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Store != (Store{}) || len(c.Kubeconfig.Logins) != 0 || len(c.Actions.Create) != 0 {
+	if !reflect.DeepEqual(c.Store, Store{}) || len(c.Kubeconfig.Logins) != 0 || len(c.Actions.Create) != 0 {
 		t.Fatalf("want nothing of local mode's, got %+v, %+v", c.Store, c.Kubeconfig)
 	}
 	for _, tt := range []struct{ drop, want string }{
@@ -216,6 +219,7 @@ func TestParseOIDCRejects(t *testing.T) {
 		{"URL with a path", "https://idp.example.com", "https://example.com/idp", "s", "auth.oidc.publicURL"},
 		{"email as domain", "[example.com]", "[me@example.com]", "s", "auth.oidc.allowedDomains"},
 		{"no session age", "sessionMaxAge: 12h", "sessionMaxAge: 0s", "s", "auth.oidc.sessionMaxAge"},
+		{"hubs with no local store", "hub:\n", "store:\n  hubs: [prod]\nhub:\n", "s", `store.hubs: auth.mode "oidc" has no local store`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

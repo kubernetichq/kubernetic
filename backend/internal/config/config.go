@@ -198,6 +198,11 @@ type Store struct {
 	Name string `yaml:"name"`
 	// Path of the folder; a leading ~/ is your home directory.
 	Path string `yaml:"path"`
+	// Hubs are kubeconfig contexts whose cluster is the hub of a shared
+	// deployment: their Pages, ResourceViews, ResourceForms, Profiles and
+	// Themes show under the store's files, as you read them there. Saving one
+	// writes a file in its place; the hub is never written. Empty: none.
+	Hubs []string `yaml:"hubs"`
 }
 
 // Kubeconfig is where kubeconfig mode finds clusters: every context is the
@@ -370,8 +375,23 @@ func (c Config) Validate() error {
 		if c.Store.Path == "" {
 			errs = append(errs, fmt.Errorf("store.path: auth.mode %q keeps the portal's objects in a folder on this machine: required, such as ~/.kubernetic/store", AuthKubeconfig))
 		}
+		seen := map[string]bool{}
+		for _, h := range c.Store.Hubs {
+			switch {
+			case h == "":
+				errs = append(errs, errors.New("store.hubs: each must be a kubeconfig context, got an empty one"))
+			case h == c.Store.Name:
+				errs = append(errs, fmt.Errorf("store.hubs: %q is the store's own name (store.name), not a kubeconfig context", h))
+			case seen[h]:
+				errs = append(errs, fmt.Errorf("store.hubs: %q is listed twice", h))
+			}
+			seen[h] = true
+		}
 	case AuthOIDC:
 		errs = append(errs, c.Auth.OIDC.validate()...)
+		if len(c.Store.Hubs) > 0 {
+			errs = append(errs, fmt.Errorf("store.hubs: auth.mode %q has no local store: it runs in the hub, which holds the portal's objects", AuthOIDC))
+		}
 	case "":
 		errs = append(errs, errors.New("auth.mode: required, one of [kubeconfig oidc]"))
 	default:
