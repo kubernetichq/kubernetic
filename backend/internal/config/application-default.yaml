@@ -33,6 +33,13 @@ auth:
 store:
   name: local                 # what the store goes by where a cluster is named; no context may have it
   path: ~/.kubernetic/store   # one YAML file an object: <resource>/<name>.yaml
+  # Kubeconfig contexts whose cluster is the hub of a shared deployment: its
+  # Pages, ResourceViews, ResourceForms, Profiles and Themes show under the
+  # store's files, read as you there every 30s. Saving one writes a file in its
+  # place (the hub is never written); deleting that brings the hub's back. On
+  # more than one hub, the first's wins.
+  hubs: []
+  #   - gke_my-project_europe-west4-a_hub
 hub:
   name: hub     # `install` only: the hub of a shared deployment
 kubeconfig:

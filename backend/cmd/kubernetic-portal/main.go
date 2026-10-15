@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -240,9 +241,19 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 		if err != nil {
 			return nil, err
 		}
+		for _, h := range cfg.Store.Hubs {
+			if !slices.ContainsFunc(contexts.Contexts(), func(c domain.ClusterCandidate) bool { return c.Name == h }) {
+				return nil, fmt.Errorf("store.hubs: the kubeconfig has no context %q", h)
+			}
+		}
 		// The controller runs here too, and writes what it finds to the store.
 		users, controller = clusters, clusters
-		follow = func(ctx context.Context) { clusters.Follow(ctx, localstore.KubeconfigInterval, slog.Default()) }
+		follow = func(ctx context.Context) {
+			if len(cfg.Store.Hubs) > 0 {
+				go clusters.FollowHubs(ctx, cfg.Store.Hubs, localstore.HubInterval, cfg.FanOut.Timeout, slog.Default())
+			}
+			clusters.Follow(ctx, localstore.KubeconfigInterval, slog.Default())
+		}
 		if s.forwards == nil {
 			s.forwards = app.NewPortForwards(s.ctx, slog.Default())
 		}

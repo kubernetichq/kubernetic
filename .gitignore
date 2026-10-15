@@ -1,2 +1,5 @@
 .claude/
 /bin/
+# Your own local config (make run / make dev read it from where they run).
+/application.yaml
+/backend/application.yaml

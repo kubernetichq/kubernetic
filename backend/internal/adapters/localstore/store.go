@@ -443,7 +443,7 @@ func (s *Store) Delete(_ context.Context, ref domain.ObjectRef) error {
 		return s.notFound(t, ref.Name)
 	}
 	if !prev.saved {
-		return domain.MethodNotAllowed("%s %q is not saved in the local store, so there is nothing to delete: it is there for as long as what it stands for is (a Cluster: its kubeconfig context).", t.Kind, ref.Name)
+		return domain.MethodNotAllowed("%s %q is not saved in the local store, so there is nothing to delete: it is there for as long as what it stands for is (a Cluster: its kubeconfig context; a Page, view, form, Profile or Theme: its hub, in store.hubs).", t.Kind, ref.Name)
 	}
 	if err := os.Remove(s.file(ref.Resource, ref.Name)); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("local store: %w", err)

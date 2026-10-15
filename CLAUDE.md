@@ -152,6 +152,11 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   one is reached anew, the rest keep their clients. Status is never
   in a file: the status controller, in the same process, probes every one
   and the store keeps what it found in memory, watched like any change.
+  `store.hubs` names contexts that are the hub of a shared deployment: their
+  Pages, ResourceViews, ResourceForms, Profiles and Themes are the store's
+  defaults too (`Clusters.FollowHubs`, read as you every 30s), so saving one
+  writes a file in its place and the hub is never written. A hub that fails
+  keeps what was last read of it.
   Files are read at start; nothing validates them against the CRD schemas.
   `LOCAL_MODE` is the UI's switch: the sidebar's "Local" entry, "in the local
   store" for "on the hub" (`onTheHub()`), no "Add cluster".
