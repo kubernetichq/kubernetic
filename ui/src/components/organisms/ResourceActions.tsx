@@ -18,6 +18,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { can } from "@/lib/access"
+import { portalContainer } from "@/lib/frame"
 import { planAction, type ActionPlan } from "@/lib/actionPlan"
 import { useKeyShortcuts, type KeyShortcut } from "@/lib/useKeyShortcut"
 import { builtInReason, customizedReason, isBuiltIn, isCustomized, parseApiVersion, refOf, typeOfObject } from "@/lib/k8s"
@@ -46,6 +47,13 @@ export const keyLabel = (key: string) => key.toUpperCase()
 
 const EDIT_KEY = "e"
 const DELETE_KEY = "#"
+
+/** Focuses the open dialog's first field, else the dialog itself. */
+function focusOpenDialog() {
+  const dialog = (portalContainer() ?? document).querySelector<HTMLElement>('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')
+  const field = dialog?.querySelector<HTMLElement>("input:not([type=hidden]), textarea, select, [contenteditable=true]")
+  ;(field ?? dialog)?.focus()
+}
 
 function describeError(err: unknown) {
   return (err as Error)?.message ?? String(err)
@@ -434,9 +442,14 @@ export function ResourceActions({
         <DropdownMenuContent
           align="end"
           className="z-40 min-w-40"
-          // Closing hands the keyboard back to the row, not to the trigger inside it.
+          // Closing hands the keyboard back to the row, not to the trigger inside it; unless
+          // what was picked opened a dialog. The menu held on to the focus as the dialog
+          // opened, so it goes to the dialog's first field now.
           onCloseAutoFocus={(e) => {
-            if (focusOwningRow(trigger.current)) e.preventDefault()
+            if (pending || forwarding) {
+              e.preventDefault()
+              focusOpenDialog()
+            } else if (focusOwningRow(trigger.current)) e.preventDefault()
           }}
         >
           {forwardItem && (

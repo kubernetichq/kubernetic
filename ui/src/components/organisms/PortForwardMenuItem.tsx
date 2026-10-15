@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { themeRoot } from "@/lib/frame"
 import { forwardAddress, forwardOf, forwardUrl, type Forwardable } from "@/lib/portForward"
 
 type Target = Omit<PortForwardTarget, "port">
@@ -23,8 +24,31 @@ type Target = Omit<PortForwardTarget, "port">
 const openForward = (url: string) => window.open(url, "_blank", "noopener,noreferrer")
 
 /**
- * Starts a forward, toasting it at once, then where it listens and what to
- * (with "Open"), or why it couldn't, in the same toast.
+ * A tab for a forward still starting, opened while the click that starts it
+ * is still handled: a browser blocks one opened later, once the forward
+ * answers, which against a slow cluster can be seconds on. It waits on a
+ * page saying so, in the portal's colours (dark, while it is), and is pointed
+ * at the forward once it listens.
+ */
+function openPending(): Window | null {
+  const tab = window.open("", "_blank")
+  if (!tab) return null
+  // What the forward serves must not reach back into the portal.
+  tab.opener = null
+  const root = themeRoot()
+  const style = getComputedStyle(root)
+  const doc = tab.document
+  doc.title = "Starting port forward…"
+  doc.documentElement.style.cssText = `color-scheme: ${root.classList.contains("dark") ? "dark" : "light"}; background: ${style.getPropertyValue("--background")}`
+  doc.body.textContent = "Starting port forward…"
+  doc.body.style.cssText = `margin: 0; padding: 2rem; font: 14px system-ui, sans-serif; color: ${style.getPropertyValue("--muted-foreground")}`
+  return tab
+}
+
+/**
+ * Starts a forward and opens it in a new tab, as picking one already running
+ * does; toasting it at once, then where it listens and what to (with "Open"),
+ * or why it couldn't, in the same toast. A forward that fails closes its tab.
  *
  * Through `mutateAsync`, not `mutate`'s callbacks: those don't run once the
  * caller has unmounted, and a menu item has, as soon as it is picked and the
@@ -34,9 +58,13 @@ function useForwardPort() {
   const start = useStartPortForward()
   const forward = (target: PortForwardTarget, localPort?: number, onStarted?: () => void) => {
     const what = `${target.object ?? (target.service ? `service/${target.service}` : `pod/${target.pod}`)}:${target.port}`
+    const tab = openPending()
     const id = toast.loading(`Forwarding ${what}…`)
     start.mutateAsync({ target, localPort }).then(
       (f) => {
+        // A tab closed while it waited stays closed; one the browser blocked gets one more try.
+        if (!tab) openForward(forwardUrl(f))
+        else if (!tab.closed) tab.location.href = forwardUrl(f)
         toast.success(`Forwarding ${forwardAddress(f)}`, {
           id,
           description: `To ${f.target.object}:${f.target.port}`,
@@ -44,7 +72,10 @@ function useForwardPort() {
         })
         onStarted?.()
       },
-      (err) => toast.error(`Forwarding ${what} failed`, { id, description: (err as Error).message }),
+      (err) => {
+        tab?.close()
+        toast.error(`Forwarding ${what} failed`, { id, description: (err as Error).message })
+      },
     )
   }
   return { forward, pending: start.isPending }
