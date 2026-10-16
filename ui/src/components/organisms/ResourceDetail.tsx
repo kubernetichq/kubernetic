@@ -4,8 +4,8 @@ import { Link, useNavigate } from "react-router"
 import { toast } from "sonner"
 import { parse } from "yaml"
 import { useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
-import { useResourceView } from "@/api/idpHooks"
-import { IDP_GROUP, onTheHub, typesCluster, type ActionSpec, type Cluster, type DetailTab, type Page, type ResourceForm, type ResourceView } from "@/api/idp"
+import { useFleetDiscovery, useResourceView } from "@/api/idpHooks"
+import { IDP_GROUP, onTheHub, type ActionSpec, type Cluster, type DetailTab, type Page, type ResourceForm, type ResourceView } from "@/api/idp"
 import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
@@ -49,7 +49,8 @@ const TERMINAL_KEY = "t"
 /**
  * An object's actions, on its page: `ResourceActions`' Edit and menu, with
  * what this object offers on top, each with its key: a Page's Studio (S) and
- * page (P), a cluster's monitoring, a shell in what it runs (T).
+ * page (P), a cluster's monitoring, a shell in what it runs (T); and
+ * `ResourceActions`' own port forward, run locally.
  */
 function DetailActions({
   objRef,
@@ -237,7 +238,7 @@ function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: Re
 /** A ResourceView applied to its target type across the fleet. */
 function ViewPreview({ view }: { view: ResourceView }) {
   const { group, resource } = view.spec.target
-  const discovery = useDiscovery(typesCluster(group))
+  const discovery = useFleetDiscovery("*", group)
   const version = discovery.data?.find((t) => t.group === group && t.resource === resource)?.version
   if (!version) return <Skeleton className="h-40" />
   return <ResourceTable query={{ cluster: "*", group, version, resource }} columns={view.spec.columns} actions="all" allowDelete={false} allowEdit={false} />

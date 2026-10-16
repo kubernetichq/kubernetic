@@ -7,8 +7,11 @@
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 BIN     := bin/kubernetic-portal
-# A config file to run with; none runs on the binary's built-in defaults.
-CONFIG  ?=
+# A config file to run with, passed to the portal as $CONFIG_FILE: by default
+# $KUBERNETIC_PORTAL_CONFIG, so one exported in your shell serves every
+# worktree (CONFIG_FILE itself is too generic to export). None runs on the
+# binary's built-in defaults.
+CONFIG  ?= $(KUBERNETIC_PORTAL_CONFIG)
 IMAGE   ?= ghcr.io/harbur/kubernetic-portal:$(VERSION)
 
 UI_DIST   := backend/web/dist

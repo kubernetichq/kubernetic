@@ -37,6 +37,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           toast: "cn-toast",
+          // An action is an outline button of the toast's own colours, as the
+          // app's are, in light mode and in dark: not sonner's inverted one.
+          actionButton: "border! border-border! bg-transparent! text-popover-foreground! hover:bg-accent! hover:text-accent-foreground!",
         },
       }}
       {...props}

@@ -47,6 +47,42 @@ export function setHubCluster(name: string, local?: { defaultCluster: string; st
   LOCAL_STORE = local?.store ?? ""
 }
 
+/** A kind of object by its API group, "" for the core group. */
+export interface GroupKind {
+  group: string
+  kind: string
+}
+
+/**
+ * What a ResourceView's actions may create (an action's `create`), from the
+ * portal's config (`actions.create`), never from a view: an action runs as
+ * whoever clicks it and is written by whoever edits views. Local mode's
+ * defaults until `/api/config` says otherwise (the fake's too).
+ */
+export let CREATE_KINDS: GroupKind[] = [
+  { group: "batch", kind: "Job" },
+  { group: "postgresql.cnpg.io", kind: "Backup" },
+]
+
+/** Sets `CREATE_KINDS`, from `/api/config`. */
+export function setCreateKinds(kinds: GroupKind[]) {
+  CREATE_KINDS = kinds
+}
+
+/**
+ * What no action may create, whatever the config says (which refuses them
+ * too): an action that did would grant access, or read it, as whoever
+ * clicked it. An entry without `kind` is every kind of its group.
+ */
+const FORBIDDEN_CREATE: { group: string; kind?: string }[] = [
+  { group: "rbac.authorization.k8s.io" },
+  { group: "", kind: "Secret" },
+  { group: "", kind: "ServiceAccount" },
+]
+
+export const forbiddenCreate = (k: GroupKind) => FORBIDDEN_CREATE.some((f) => f.group === k.group && (!f.kind || f.kind === k.kind))
+export const creatable = (k: GroupKind) => !forbiddenCreate(k) && CREATE_KINDS.some((c) => c.group === k.group && c.kind === k.kind)
+
 /**
  * The cluster whose discovery stands for the fleet's where a list spans
  * clusters (`*`): the hub for the IDP's own types, else the default cluster.
@@ -93,7 +129,11 @@ export interface Column {
   /** Alternative to `path`: a string template, e.g. `{{status.readyReplicas ?? 0}}/{{spec.replicas}}`. */
   template?: string
   format?: ColumnFormat
-  /** For `link` format: a URL template, or `$detail` for the object's detail page. */
+  /**
+   * For `link` format: a URL template, or `$detail` for the object's detail
+   * page. `$value` is the value linked: `https://{{$value}}`. A list links
+   * each item, comma separated, with `$value` the item.
+   */
   link?: string
   /**
    * For `link` format, instead of `link`: the path of a reference to another
@@ -357,6 +397,7 @@ export interface TableWidget extends WidgetBase {
   rowClick?: "select" | "details"
   /** IDs of selectable stats and charts whose active filter also applies to this table. */
   filterBy?: string[]
+  /** Rows tall: more scroll inside the table. */
   pageSize?: number
   search?: boolean
 }
@@ -602,6 +643,14 @@ export interface ActionSpec {
   inputs?: FieldSpec[]
   /** A JSON merge patch template applied to the object. */
   patch?: Record<string, unknown>
+  /**
+   * A manifest template of an object to create beside it instead (templated
+   * against the object, as `patch` is): in its cluster, and in its namespace
+   * unless the manifest names one. Name it with `metadata.generateName` to
+   * run it more than once (a CronJob's "Run now" creates a Job). It needs
+   * `create` on the new object's type, not `patch` on this one.
+   */
+  create?: Record<string, unknown>
   /** Only offered when the object matches. */
   when?: Where[]
 }
@@ -752,7 +801,7 @@ export interface ProfileSpec {
   /** Position in the switcher, ascending; with no `default` Profile, the first is where a user starts. Omitted: after those that set it. */
   order?: number
   sections: ProfileSection[]
-  /** Show the Explore section listing the fleet's clusters. Default `true`. */
+  /** Show the Explore section listing the fleet's clusters. Default `false`. */
   explore?: boolean
 }
 

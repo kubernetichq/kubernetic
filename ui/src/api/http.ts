@@ -19,6 +19,8 @@ export interface BackendConfig {
    * is in the hub cluster: signed in with the IdP, with a session on the server.
    */
   auth: "kubeconfig" | "oidc"
+  /** What a ResourceView's actions may create, in the namespace of the object they run on. */
+  createKinds: { group: string; kind: string }[]
 }
 
 export function fetchConfig(): Promise<BackendConfig> {
@@ -101,6 +103,9 @@ export const httpBackend: Backend = {
   remove: (ref) => request("DELETE", objectPath(ref)),
   logs: (ref, container) => request("GET", objectPath(ref, "/log", { container })),
   exec: (ref, container, command) => openExec(ref, container, command),
+  portForwards: () => request("GET", "/api/portforwards"),
+  startPortForward: (target, localPort) => request("POST", "/api/portforwards", { ...target, localPort }),
+  stopPortForward: (id) => request("DELETE", `/api/portforwards/${seg(id)}`),
   watch: watchOverSocket,
   followLogs: followLogsOverSocket,
 }

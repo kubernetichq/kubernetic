@@ -90,6 +90,8 @@ export const screenWidth = () => (frame ? frame.box.clientWidth / frame.zoom : w
 /** From a pointer's `clientX` to the screen's right edge, in the app's pixels (a panel dragged wider). */
 export const widthFromRight = (clientX: number) =>
   frame ? (frame.box.getBoundingClientRect().right - clientX) / frame.zoom : window.innerWidth - clientX
+/** From the screen's left edge to a pointer's `clientX`, in the app's pixels (the sidebar dragged wider). */
+export const widthFromLeft = (clientX: number) => (frame ? (clientX - frame.box.getBoundingClientRect().left) / frame.zoom : clientX)
 
 /** What holds the page's content, which grows with it: the body, or the app's element in the root. */
 export const pageContent = (): HTMLElement => (frame?.root.firstElementChild as HTMLElement | null) ?? document.body

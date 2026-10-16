@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +27,10 @@ type IdentityProvider interface {
 	// in (outside the allowed domains). Exchange applies it; so does
 	// Reconfigure, to the sessions already signed in.
 	Admit(Identity) error
+	// Restore is the credential of a session kept through a restart, from
+	// its Credential's RefreshToken. Nothing is asked of the IdP until the
+	// credential is used, which fails if the IdP no longer refreshes it.
+	Restore(refreshToken string) Credential
 }
 
 // Identity is who signed in, as the IdP says.
@@ -44,7 +49,8 @@ const loginTimeout = 10 * time.Minute
 // Sessions keeps signed-in users' tokens on the server (a backend for the
 // frontend): the browser holds only a random session ID, in an HttpOnly
 // cookie, and never a token. Sessions live in memory, so a restart signs
-// everyone out, and one replica serves them all.
+// everyone out, unless Keep gives them a store; either way one replica
+// serves them all.
 type Sessions struct {
 	now func() time.Time
 
@@ -55,6 +61,21 @@ type Sessions struct {
 	onEnd    func(id string)
 	pending  map[string]pendingLogin
 	sessions map[string]*session
+
+	// What Keep set, if it was called; see sessionstore.go.
+	store SessionStore
+	key   []byte
+	log   *slog.Logger
+	// unsaved are the records the store doesn't hold yet, and unremoved the
+	// ones of ended sessions it may still hold, both by record name: what
+	// flush owes the store. Until it takes them, memory is what counts.
+	unsaved   map[string][]byte
+	unremoved map[string]bool
+	// flushing is held by the one flush writing to the store, restoring by
+	// the one request reading a session back from it.
+	flushing, restoring sync.Mutex
+	// flushErr is the last failure logged, not to repeat it every pass.
+	flushErr string
 }
 
 type pendingLogin struct {
@@ -134,20 +155,27 @@ func (s *Sessions) CompleteLogin(ctx context.Context, loginID, state, code strin
 	}
 	sessionID = randomID()
 	s.mu.Lock()
-	s.sessions[sessionID] = &session{identity: identity, cred: cred, expires: s.now().Add(s.maxAge)}
+	sess := &session{identity: identity, cred: cred, expires: s.now().Add(s.maxAge)}
+	s.sessions[sessionID] = sess
 	s.mu.Unlock()
+	s.save(sessionID, sess)
 	return sessionID, p.redirect, nil
 }
 
 // Caller is who session id acts for. It fails with a 401 Unauthenticated
 // domain error when there is no such session, it expired, or the IdP no
-// longer refreshes its token, and ends the session then.
+// longer refreshes its token, and ends the session then. A session only the
+// store holds (kept through a restart) is read back first, which fails with
+// a 503 while the store can't be read.
 func (s *Sessions) Caller(ctx context.Context, id string) (Caller, error) {
 	s.mu.Lock()
 	sess, ok := s.sessions[id]
 	s.mu.Unlock()
 	if !ok {
-		return Caller{}, domain.Unauthenticated("not signed in")
+		var err error
+		if sess, err = s.restore(ctx, id); err != nil {
+			return Caller{}, err
+		}
 	}
 	if s.now().After(sess.expires) {
 		s.Logout(id)
@@ -160,19 +188,22 @@ func (s *Sessions) Caller(ctx context.Context, id string) (Caller, error) {
 	return Caller{ID: id, Credential: sess.cred}, nil
 }
 
-// Logout ends session id, if there is one.
+// Logout ends session id, if there is one, in the store too.
 func (s *Sessions) Logout(id string) {
 	s.mu.Lock()
 	_, ok := s.sessions[id]
 	delete(s.sessions, id)
 	onEnd := s.onEnd
 	s.mu.Unlock()
+	// Whether or not it is in memory: the store may hold it since a restart.
+	s.remove(id)
 	if ok && onEnd != nil {
 		onEnd(id)
 	}
 }
 
-// Run ends expired sessions every interval, until ctx ends.
+// Run ends expired sessions every interval, until ctx ends, and gives the
+// store what it hasn't taken yet.
 func (s *Sessions) Run(ctx context.Context, interval time.Duration) {
 	t := time.NewTicker(interval)
 	defer t.Stop()
@@ -194,6 +225,7 @@ func (s *Sessions) Run(ctx context.Context, interval time.Duration) {
 		for _, id := range expired {
 			s.Logout(id)
 		}
+		s.sweep(ctx)
 	}
 }
 

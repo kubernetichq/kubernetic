@@ -20,21 +20,25 @@ export function ConfirmDialog({
   destructive,
   onConfirm,
   children,
+  className,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  title: string
+  title: ReactNode
   description?: ReactNode
   confirmLabel?: string
   destructive?: boolean
   onConfirm: () => void
   children?: ReactNode
+  /** On the dialog: a width, for one that shows more than a sentence. */
+  className?: string
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent className={className}>
         <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
+          {/* As wide as the dialog, for a title with something floated right. */}
+          <AlertDialogTitle className="w-full">{title}</AlertDialogTitle>
           {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
         </AlertDialogHeader>
         {children}

@@ -58,7 +58,7 @@ function EditableWidget({ widget: w, index: i, count, editing }: { widget: Widge
       className={cn(
         "group/widget relative min-w-0 cursor-grab rounded-xl outline-offset-4 select-none active:cursor-grabbing @3xl:[grid-column:var(--span)]",
         selected ? "outline-2 outline-primary" : "outline-1 outline-transparent hover:outline-dashed hover:outline-primary/40",
-        isDragging && "z-20 bg-background shadow-xl",
+        isDragging && "z-20 bg-card dark:bg-background shadow-xl",
       )}
       // Translate only: scaling would stretch widgets of different spans as they pass each other.
       style={{ "--span": span(w.colSpan).gridColumn, transform: CSS.Translate.toString(transform), transition } as CSSProperties}
@@ -66,7 +66,7 @@ function EditableWidget({ widget: w, index: i, count, editing }: { widget: Widge
     >
       <div
         className={cn(
-          "absolute -top-3 left-3 z-10 flex items-center gap-0.5 rounded-md border bg-background px-1 py-0.5 text-[11px] shadow-sm",
+          "absolute -top-3 left-3 z-10 flex items-center gap-0.5 rounded-md border bg-card dark:bg-background px-1 py-0.5 text-[11px] shadow-sm",
           // Transparent rather than hidden, so Tab still reaches the toolbar and reveals it.
           !selected && !isDragging && "pointer-events-none opacity-0 group-focus-within/widget:pointer-events-auto group-focus-within/widget:opacity-100 group-hover/widget:pointer-events-auto group-hover/widget:opacity-100",
         )}
@@ -176,7 +176,7 @@ export function PageCanvas({ widgets: all, editing, context, only }: { widgets: 
   )
 }
 
-/** Rows a table shows per page full screen, at least. */
+/** Rows tall a table is full screen, at least. */
 const FULL_SCREEN_PAGE_SIZE = 50
 
 /**

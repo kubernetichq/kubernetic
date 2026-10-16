@@ -1,16 +1,16 @@
 import {
-  Activity, Ban, Box, Boxes, CircleCheck, CircleHelp, Clock, Cloud, Compass, Container, Cpu, CreditCard, Database, FileCode,
+  Activity, Ban, Box, Boxes, CircleCheck, CircleHelp, CirclePlay, Clock, Cloud, Compass, Container, Cpu, CreditCard, Database, FileCode,
   Folder, GitBranch, GitCompare, GitPullRequest, Globe, HardDrive, HeartCrack, Hourglass, KeyRound, Layers,
   LayoutDashboard, Network, Palette, Pause, Play, Puzzle, RefreshCw, RotateCcw, Scaling, Search, Server, ServerCrash,
   Settings, Shield, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, TriangleAlert, Waypoints, Bell, Package, Send, Webhook, Workflow,
   Archive, UserRound, FileKey, ClipboardList, ShieldEllipsis, Vault, KeySquare, CloudUpload, ScrollText, FileCheck, ShieldOff, Blocks, SquareFunction, Cylinder,
-  Flame, Siren, Radar, BellRing, Route, Gauge, ChartLine, SquareTerminal, MemoryStick, type LucideIcon,
+  Flame, Siren, Radar, BellRing, Route, Gauge, ChartLine, SquareTerminal, MemoryStick, Star, type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 /** Icons CRs may reference by name (Pages, ResourceViews, ResourceForms, actions). */
 export const ICONS: Record<string, LucideIcon> = {
-  activity: Activity, ban: Ban, box: Box, boxes: Boxes, "circle-check": CircleCheck, "circle-help": CircleHelp,
+  activity: Activity, ban: Ban, box: Box, boxes: Boxes, "circle-check": CircleCheck, "circle-help": CircleHelp, "circle-play": CirclePlay,
   clock: Clock, cloud: Cloud, compass: Compass, container: Container, cpu: Cpu, "credit-card": CreditCard, database: Database,
   "file-code": FileCode, folder: Folder, "git-branch": GitBranch, "git-compare": GitCompare,
   "git-pull-request": GitPullRequest, globe: Globe, "hard-drive": HardDrive, "heart-crack": HeartCrack,
@@ -23,7 +23,7 @@ export const ICONS: Record<string, LucideIcon> = {
   "shield-ellipsis": ShieldEllipsis, vault: Vault, "key-square": KeySquare, "cloud-upload": CloudUpload,
   "scroll-text": ScrollText, "file-check": FileCheck, "shield-off": ShieldOff, blocks: Blocks,
   "square-function": SquareFunction, cylinder: Cylinder, flame: Flame, siren: Siren, radar: Radar,
-  "bell-ring": BellRing, route: Route, gauge: Gauge, "chart-line": ChartLine, "square-terminal": SquareTerminal, "memory-stick": MemoryStick,
+  "bell-ring": BellRing, route: Route, gauge: Gauge, "chart-line": ChartLine, "square-terminal": SquareTerminal, "memory-stick": MemoryStick, star: Star,
   // Cluster providers
   gke: Cloud, eks: Cloud, aks: Cloud, kind: Container, k3s: Cpu,
 }

@@ -2,9 +2,9 @@ import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, ty
 import { can, type AccessTarget } from "@/lib/access"
 import { isCustomized, parseApiVersion } from "@/lib/k8s"
 import { api } from "./client"
-import { IDP_GROUP, type Verb } from "./idp"
+import { IDP_GROUP, LOCAL_MODE, type Verb } from "./idp"
 import { DEPENDENT_TYPES, queryKeys } from "./queryKeys"
-import type { ClusterObject, K8sObject, ListQuery, ListResult, ObjectRef } from "./types"
+import type { ClusterObject, K8sObject, ListQuery, ListResult, ObjectRef, PortForward, PortForwardTarget } from "./types"
 import { capLogs, isWatched, watchFailed, type WatchSpec } from "./watch"
 
 /**
@@ -26,6 +26,14 @@ function watched<T>(spec: WatchSpec | null) {
     staleTime: (q: Query<T, Error, T, QueryKey>) => (watchFailed(q) ? 0 : Infinity),
     refetchInterval: (q: Query<T, Error, T, QueryKey>) => (watchFailed(q) || !!(q.state.data as Partial<ListResult> | undefined)?.errors?.length ? POLL_INTERVAL : false),
   }
+}
+
+/**
+ * Secrets are never kept: their lists and objects leave the cache with the
+ * last screen showing them, rather than waiting there to be come back to.
+ */
+function unkept(t: { group: string; resource: string } | null) {
+  return t && t.group === "" && t.resource === "secrets" ? { gcTime: 0 } : {}
 }
 
 /** The object as a list already in the cache has it, to show without a GET of its own. */
@@ -117,13 +125,14 @@ export function useResourceList(q: ListQuery | null) {
     queryFn: () => api.list(q!),
     enabled: !!q,
     ...watched<ListResult>(q && { list: q }),
+    ...unkept(q),
   })
 }
 
 /** Several lists at once, each cached and watched as `useResourceList` would. */
 export function useResourceLists(qs: ListQuery[]) {
   return useQueries({
-    queries: qs.map((q) => ({ queryKey: queryKeys.list(q), queryFn: () => api.list(q), ...watched<ListResult>({ list: q }) })),
+    queries: qs.map((q) => ({ queryKey: queryKeys.list(q), queryFn: () => api.list(q), ...watched<ListResult>({ list: q }), ...unkept(q) })),
   })
 }
 
@@ -138,6 +147,7 @@ export function useResource(ref: ObjectRef | null) {
     initialData: cached?.data,
     initialDataUpdatedAt: cached?.updatedAt,
     ...watched<ClusterObject>(ref && { object: ref }),
+    ...unkept(ref),
     retry: (count, err) => (err as { status?: number }).status !== 404 && (err as { status?: number }).status !== 403 && count < 2,
   })
 }
@@ -260,5 +270,37 @@ export function useDeleteResource() {
       else qc.removeQueries({ queryKey: key })
     },
     onSettled: (_d, _e, ref) => invalidateType(qc, ref.group, ref.resource),
+  })
+}
+
+/**
+ * The user's port forwards, run locally (none otherwise). They are the
+ * portal's, not a cluster's, so nothing watches them: polled while any runs,
+ * to follow one reconnecting.
+ */
+export function usePortForwards() {
+  return useQuery({
+    queryKey: queryKeys.portForwards(),
+    queryFn: api.portForwards,
+    enabled: LOCAL_MODE,
+    refetchInterval: (q: Query<PortForward[], Error, PortForward[], QueryKey>) => (q.state.data?.length ? 2_000 : false),
+  })
+}
+
+export function useStartPortForward() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ target, localPort }: { target: PortForwardTarget; localPort?: number }) => api.startPortForward(target, localPort),
+    onSuccess: (f) => qc.setQueryData<PortForward[]>(queryKeys.portForwards(), (fs) => [...(fs ?? []), f]),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.portForwards() }),
+  })
+}
+
+export function useStopPortForward() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.stopPortForward(id),
+    onSuccess: (_d, id) => qc.setQueryData<PortForward[]>(queryKeys.portForwards(), (fs) => fs?.filter((f) => f.id !== id)),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.portForwards() }),
   })
 }

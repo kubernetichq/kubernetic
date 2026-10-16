@@ -68,6 +68,13 @@ owns is a narrow ServiceAccount for its own controllers (cluster health, the
 RBAC controller for `AccessPolicy`, license enforcement), limited to
 `portal.kubernetic.io` resources on the hub.
 
+One exception, and only where a deployment asks for it: with
+`auth.oidc.sessionStore` set, that ServiceAccount also gets and updates one
+Secret, by name, in the portal's own namespace, where sessions are kept
+through a restart. It reads no other Secret, and what that one holds opens
+only with a signed-in browser's cookie (see [Identity
+providers](identity-providers.md#sessions-kept-through-a-restart)).
+
 ## Consequences
 
 - **`AccessPolicy` grants nothing at request time.** A controller renders its
@@ -90,6 +97,8 @@ RBAC controller for `AccessPolicy`, license enforcement), limited to
 - **Tokens stay on the server.** ID and refresh tokens live in an encrypted
   server-side session (the backend acts as a backend-for-frontend), never in
   browser JS. Refresh tokens server-side and keep ID token lifetimes short.
+  Kept outside the process (opt-in), a session is sealed with a key the
+  server alone doesn't have: half of it is the browser's cookie.
 - **Local mode costs nothing extra.** Run on a laptop, the same binary uses the
   user's kubeconfig, so the same model applies with the credentials coming from
   the kubeconfig.

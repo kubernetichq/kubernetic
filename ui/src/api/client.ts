@@ -4,7 +4,7 @@
 // in-memory fake (`./fake/server`). Nothing above this file knows which.
 
 import type { EffectiveAccess } from "@/lib/access"
-import type { ClusterCandidate, ClusterObject, ExecSession, K8sObject, ListQuery, ListResult, LogStreamHandlers, MetricsCandidate, ObjectRef, PromMatrix, RangeQuery, ResourceType, User, WatchHandlers, WatchTarget } from "./types"
+import type { ClusterCandidate, ClusterObject, ExecSession, PortForward, PortForwardTarget, K8sObject, ListQuery, ListResult, LogStreamHandlers, MetricsCandidate, ObjectRef, PromMatrix, RangeQuery, ResourceType, User, WatchHandlers, WatchTarget } from "./types"
 
 export interface Backend {
   /** GET /api/whoami — the caller and their effective AccessPolicies. */
@@ -62,6 +62,17 @@ export interface Backend {
    * Resolves once the process is attached; 403 without `create` on `pods/exec`.
    */
   exec(ref: ObjectRef, container: string, command: string[]): Promise<ExecSession>
+  /** GET /api/portforwards — the ports forwarded, oldest first. Local mode only (405 otherwise). */
+  portForwards(): Promise<PortForward[]>
+  /**
+   * POST /api/portforwards — `kubectl port-forward` as the user, on their
+   * machine: `localPort`, or with none the pod's own port number when free
+   * (and not privileged), else any. Resolves once it listens; 403 without
+   * `create` on `pods/portforward`, 409 when `localPort` is in use.
+   */
+  startPortForward(target: PortForwardTarget, localPort?: number): Promise<PortForward>
+  /** DELETE /api/portforwards/{id} — ends it and frees its port. */
+  stopPortForward(id: string): Promise<void>
   /**
    * Streams changes to what a list returned, from its resourceVersions, over
    * the backend's `/api/watch` WebSocket, as the user. Returns a function that
@@ -114,6 +125,9 @@ export const api: Backend = {
   remove: (ref) => current().remove(ref),
   logs: (ref, container) => current().logs(ref, container),
   exec: (ref, container, command) => current().exec(ref, container, command),
+  portForwards: () => current().portForwards(),
+  startPortForward: (target, localPort) => current().startPortForward(target, localPort),
+  stopPortForward: (id) => current().stopPortForward(id),
   watch: (target, handlers) => current().watch(target, handlers),
   followLogs: (ref, container, sinceTime, handlers) => current().followLogs(ref, container, sinceTime, handlers),
   signOut: () => current().signOut?.() ?? Promise.resolve(),

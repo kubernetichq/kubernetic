@@ -1,3 +1,4 @@
+import { Fragment } from "react"
 import { Link } from "react-router"
 import type { Column } from "@/api/idp"
 import { useDiscovery } from "@/api/hooks"
@@ -29,10 +30,30 @@ export function columnText(column: Column, obj: unknown): string {
 /** Where a row's object opens: its own page, unless the table says otherwise (a Page drilling in). */
 export type ObjectHref = (obj: ClusterObject) => string
 
-/** Resolves a column's link: `$detail` → the object (`objectHref`, else its page), otherwise a URL template. */
-export function columnHref(column: Column, obj: ClusterObject, type: TypeRef | undefined, objectHref?: ObjectHref): string | undefined {
+/**
+ * Resolves a column's link: `$detail` → the object (`objectHref`, else its
+ * page), otherwise a URL template, in which `$value` is the value linked (one
+ * item, for a list): `https://{{$value}}`.
+ */
+export function columnHref(column: Column, obj: ClusterObject, type: TypeRef | undefined, objectHref?: ObjectHref, value?: unknown): string | undefined {
   if (!column.link || column.link === "$detail") return objectHref ? objectHref(obj) : type ? paths.objectOf(type, obj) : undefined
-  return String(renderString(column.link, obj))
+  return String(renderString(column.link, value === undefined ? obj : { ...obj, $value: value }))
+}
+
+/** `text` opening `href`: a URL in a new tab, a portal path through the router. */
+function linkTo(href: string, text: string) {
+  if (/^https?:/.test(href)) {
+    return (
+      <a href={href} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">
+        {text}
+      </a>
+    )
+  }
+  return (
+    <Link to={href} className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline">
+      {text}
+    </Link>
+  )
 }
 
 /** What a column's `ref` names, opened: its type is the row's cluster's, found by kind. */
@@ -52,9 +73,14 @@ function RefLink({ column, obj, text }: { column: Column; obj: ClusterObject; te
   )
 }
 
+/** A cluster by its environment: only its cells read the Clusters, not every cell of a table. */
+function ClusterCell({ name }: { name: string }) {
+  const envs = useClusterEnvironments()
+  return <ClusterBadge name={name} environment={envs[name]} />
+}
+
 /** Renders one column of one object, according to the column's format. */
 export function CellValue({ column, obj, type, objectHref }: { column: Column; obj: ClusterObject | K8sObject; type?: TypeRef; objectHref?: ObjectHref }) {
-  const envs = useClusterEnvironments()
   const value = columnValue(column, obj)
   const empty = value === undefined || value === null || value === ""
   switch (column.format) {
@@ -65,27 +91,30 @@ export function CellValue({ column, obj, type, objectHref }: { column: Column; o
     case "labels":
       return <LabelChips labels={value as Record<string, string>} />
     case "cluster":
-      return empty ? <span className="text-muted-foreground">—</span> : <ClusterBadge name={String(value)} environment={envs[String(value)]} />
+      return empty ? <span className="text-muted-foreground">—</span> : <ClusterCell name={String(value)} />
     case "link": {
-      const href = columnHref(column, obj as ClusterObject, type, objectHref)
       if (empty) return <span>—</span>
-      const text = String(value)
-      if (column.ref) return <RefLink column={column} obj={obj as ClusterObject} text={text} />
-      if (!href) return <TruncatedText text={text} />
-      if (/^https?:/.test(href)) {
+      if (column.ref) return <RefLink column={column} obj={obj as ClusterObject} text={String(value)} />
+      // A list (a list field, or a `[*]` path) links each item, comma separated.
+      if (Array.isArray(value) && column.link && column.link !== "$detail") {
+        const items = value.filter((v) => v != null && v !== "").map(String)
+        if (!items.length) return <span>—</span>
         return (
-          <TruncatedText text={text}>
-            <a href={href} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">{text}</a>
+          <TruncatedText text={items.join(", ")}>
+            <span>
+              {items.map((item, i) => (
+                <Fragment key={i}>
+                  {i > 0 && ", "}
+                  {linkTo(columnHref(column, obj as ClusterObject, type, objectHref, item)!, item)}
+                </Fragment>
+              ))}
+            </span>
           </TruncatedText>
         )
       }
-      return (
-        <TruncatedText text={text}>
-          <Link to={href} className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline">
-            {text}
-          </Link>
-        </TruncatedText>
-      )
+      const text = String(value)
+      const href = columnHref(column, obj as ClusterObject, type, objectHref, value)
+      return href ? <TruncatedText text={text}>{linkTo(href, text)}</TruncatedText> : <TruncatedText text={text} />
     }
     case "bytes":
     case "cpu": {

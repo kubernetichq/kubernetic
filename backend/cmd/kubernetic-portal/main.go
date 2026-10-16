@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -55,6 +56,7 @@ here, or the file $CONFIG_FILE names, changes what it sets.
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	quietCanceled()
 	if err := run(ctx, os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "kubernetic-portal:", err)
 		os.Exit(1)
@@ -134,6 +136,11 @@ func serve(ctx context.Context, args []string) error {
 			restart <- "server.address, metrics.address or auth.mode changed"
 			return nil
 		}
+		// Where sessions are kept, and what seals them: a new key ends them all.
+		if next.Auth.OIDC.SessionStore != running.Auth.OIDC.SessionStore || next.Auth.OIDC.SessionKey != running.Auth.OIDC.SessionKey {
+			restart <- "auth.oidc.sessionStore or its key changed"
+			return nil
+		}
 		logArgs, err := idp.apply(next)
 		if err != nil {
 			return err
@@ -183,6 +190,8 @@ type server struct {
 	sessions *app.Sessions
 	// metrics outlive a reload too: a scrape finds the last pass's.
 	metrics *metrics.Registry
+	// forwards, run locally, outlive a reload: their ports stay open.
+	forwards *app.PortForwards
 }
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -207,9 +216,16 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 		return nil, err
 	}
 	opts := httpadapter.Options{Version: version, UI: web.UI(), AuthMode: cfg.Auth.Mode}
+	for _, k := range cfg.Actions.Create {
+		opts.CreateKinds = append(opts.CreateKinds, httpadapter.KindModel{Group: k.Group, Kind: k.Kind})
+	}
 	// users is how requests reach clusters; controller, how the IDP's own
 	// controllers do.
 	var users, controller app.Clusters
+	// follow, run locally, keeps up with the kubeconfig's contexts.
+	var follow func(context.Context)
+	// forwards, run locally, listen on this machine for its user.
+	var forwards *app.PortForwards
 	logArgs = []any{"auth", cfg.Auth.Mode, "version", version}
 	switch cfg.Auth.Mode {
 	case config.AuthKubeconfig:
@@ -225,8 +241,23 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 		if err != nil {
 			return nil, err
 		}
+		for _, h := range cfg.Store.Hubs {
+			if !slices.ContainsFunc(contexts.Contexts(), func(c domain.ClusterCandidate) bool { return c.Name == h }) {
+				return nil, fmt.Errorf("store.hubs: the kubeconfig has no context %q", h)
+			}
+		}
 		// The controller runs here too, and writes what it finds to the store.
 		users, controller = clusters, clusters
+		follow = func(ctx context.Context) {
+			if len(cfg.Store.Hubs) > 0 {
+				go clusters.FollowHubs(ctx, cfg.Store.Hubs, localstore.HubInterval, cfg.FanOut.Timeout, slog.Default())
+			}
+			clusters.Follow(ctx, localstore.KubeconfigInterval, slog.Default())
+		}
+		if s.forwards == nil {
+			s.forwards = app.NewPortForwards(s.ctx, slog.Default())
+		}
+		forwards = s.forwards
 		opts.LocalOnly, opts.LocalStore = true, store.Dir()
 		logArgs = append(logArgs, "url", "http://"+cfg.Server.Address, "store", store.Dir(), "clusters", len(contexts.Contexts()))
 	case config.AuthOIDC:
@@ -243,7 +274,23 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 			return nil, err
 		}
 		if s.sessions == nil {
-			s.sessions = app.NewSessions(idp, o.SessionMaxAge, oidcClusters.Forget)
+			sessions := app.NewSessions(idp, o.SessionMaxAge, oidcClusters.Forget)
+			// Opt-in: kept through a restart, in a Secret beside the pod.
+			if o.SessionStore.Secret != "" {
+				namespace, err := kube.InClusterNamespace()
+				if err != nil {
+					return nil, err
+				}
+				store, err := kube.NewSecretSessions(s.ctx, inCluster, namespace, o.SessionStore.Secret)
+				if err != nil {
+					return nil, err
+				}
+				if err := sessions.Keep(store, []byte(o.SessionKey), slog.Default()); err != nil {
+					return nil, err
+				}
+				logArgs = append(logArgs, "sessions", "secret/"+o.SessionStore.Secret)
+			}
+			s.sessions = sessions
 			go s.sessions.Run(s.ctx, time.Minute)
 		} else {
 			s.sessions.Reconfigure(idp, o.SessionMaxAge, oidcClusters.Forget)
@@ -251,7 +298,7 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 		opts.Sessions, opts.PublicURL = s.sessions, o.PublicURL
 		logArgs = append(logArgs, "hub", hub, "url", o.PublicURL, "listen", cfg.Server.Address)
 	}
-	handler := httpadapter.NewHandler(app.NewService(users, cfg.FanOut.Timeout, builtIns), opts)
+	handler := httpadapter.NewHandler(app.NewService(users, cfg.FanOut.Timeout, builtIns).WithPortForwards(forwards), opts)
 	s.handler.Store(&handler)
 
 	if s.stop != nil {
@@ -260,6 +307,9 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 	var ctx context.Context
 	ctx, s.stop = context.WithCancel(s.ctx)
 	go app.NewClusterStatusController(controller, cfg.Controllers.ClusterStatus.Interval, cfg.FanOut.Timeout, s.metrics, slog.Default()).Run(ctx)
+	if follow != nil {
+		go follow(ctx)
+	}
 	return logArgs, nil
 }
 

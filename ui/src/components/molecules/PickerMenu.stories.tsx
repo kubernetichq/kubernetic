@@ -46,6 +46,6 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
 export const Open: Story = { args: { open: true, value: "prod-eu-west-1" }, parameters: { layout: "padded" } }
-/** The screen on show doesn't use this choice. */
-export const Dimmed: Story = { args: { dimmed: true, tooltip: "Cluster · not used on this screen" } }
+/** The screen on show doesn't use this choice: it doesn't open. */
+export const ReadOnly: Story = { args: { readOnly: true, tooltip: "Cluster · not used on this screen" } }
 export const Loading: Story = { args: { open: true, options: [], loading: true } }

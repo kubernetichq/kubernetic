@@ -20,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { SidebarMenuButton } from "@/components/ui/sidebar"
+import { rememberDark } from "@/lib/colorMode"
 import { themeRoot } from "@/lib/frame"
 
 const initials = (name: string) => name.split(" ").map((p) => p[0]).join("").slice(0, 2)
@@ -29,7 +30,12 @@ function useTheme() {
   useEffect(() => {
     themeRoot().classList.toggle("dark", dark)
   }, [dark])
-  return [dark, setDark] as const
+  // Only a pick is remembered, never what a story or the page the app is mounted on started with.
+  const pick = (dark: boolean) => {
+    setDark(dark)
+    rememberDark(dark)
+  }
+  return [dark, pick] as const
 }
 
 /** The signed-in user, their effective policies, and (in demo mode) a persona switcher. */

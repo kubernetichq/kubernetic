@@ -22,13 +22,15 @@ func (KubeObject) Schema(huma.Registry) *huma.Schema {
 		Properties: map[string]*huma.Schema{
 			"apiVersion": {Type: huma.TypeString, MinLength: &one, Examples: []any{"apps/v1"}},
 			"kind":       {Type: huma.TypeString, MinLength: &one, Examples: []any{"Deployment"}},
+			// No name required: a create may leave it to the API server
+			// (`generateName`); update and apply refuse one without.
 			"metadata": {
 				Type:                 huma.TypeObject,
-				Required:             []string{"name"},
 				AdditionalProperties: true,
 				Properties: map[string]*huma.Schema{
-					"name":      {Type: huma.TypeString, MinLength: &one},
-					"namespace": {Type: huma.TypeString},
+					"name":         {Type: huma.TypeString, MinLength: &one},
+					"generateName": {Type: huma.TypeString},
+					"namespace":    {Type: huma.TypeString},
 				},
 			},
 		},
@@ -36,10 +38,16 @@ func (KubeObject) Schema(huma.Registry) *huma.Schema {
 }
 
 type ConfigModel struct {
-	Hub            string `json:"hub" doc:"Where the portal's own resources are, named as a cluster: the hub cluster, or in kubeconfig mode the local store, which is no Kubernetes cluster."`
-	DefaultCluster string `json:"defaultCluster" doc:"The cluster to start from, and whose types stand for the fleet's where a list spans clusters: the hub, or in kubeconfig mode the kubeconfig's current context. Empty when there is no cluster."`
-	Store          string `json:"store" doc:"The folder of the local store, in kubeconfig mode; empty in oidc mode."`
-	Auth           string `json:"auth" enum:"kubeconfig,oidc" doc:"The mode: kubeconfig (local: whoever runs the portal, on their machine, its objects in a local store) or oidc (cluster: signed in with the IdP, with a session to sign out of, its objects on the hub)."`
+	Hub            string      `json:"hub" doc:"Where the portal's own resources are, named as a cluster: the hub cluster, or in kubeconfig mode the local store, which is no Kubernetes cluster."`
+	DefaultCluster string      `json:"defaultCluster" doc:"The cluster to start from, and whose types stand for the fleet's where a list spans clusters: the hub, or in kubeconfig mode the kubeconfig's current context. Empty when there is no cluster."`
+	Store          string      `json:"store" doc:"The folder of the local store, in kubeconfig mode; empty in oidc mode."`
+	Auth           string      `json:"auth" enum:"kubeconfig,oidc" doc:"The mode: kubeconfig (local: whoever runs the portal, on their machine, its objects in a local store) or oidc (cluster: signed in with the IdP, with a session to sign out of, its objects on the hub)."`
+	CreateKinds    []KindModel `json:"createKinds" doc:"What a ResourceView's actions may create (actions.create), only ever in the namespace of the object they run on. The UI holds every action to it."`
+}
+
+type KindModel struct {
+	Group string `json:"group" doc:"The API group, empty for the core group."`
+	Kind  string `json:"kind"`
 }
 
 type UserModel struct {

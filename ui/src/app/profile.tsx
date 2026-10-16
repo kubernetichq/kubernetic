@@ -4,7 +4,7 @@ import type { Profile } from "@/api/idp"
 import { useProfiles } from "@/api/idpHooks"
 import type { ClusterObject, User } from "@/api/types"
 import { profilesFor } from "@/lib/profile"
-import { useSidebarLayout, type SidebarLayout } from "@/lib/sidebarLayout"
+import { useSidebarLayout, useSidebarLocked, type SidebarLayout } from "@/lib/sidebarLayout"
 
 const storageKey = (username: string) => `idp.profile.${username}`
 
@@ -31,13 +31,16 @@ export interface ProfileState {
   active?: ClusterObject<Profile>
   /** What the user changed of the active Profile's sidebar, in this browser; undefined: nothing. */
   layout?: SidebarLayout
+  /** The user locked their sidebar, in this browser: it isn't arranged until they unlock it. */
+  locked: boolean
   isPending: boolean
   select: (name: string) => void
   /** Remembers the user's own arrangement of the active Profile; undefined resets it to the Profile's. */
   arrange: (layout: SidebarLayout | undefined) => void
+  lock: (locked: boolean) => void
 }
 
-const ProfileContext = createContext<ProfileState>({ profiles: [], isPending: false, select: () => {}, arrange: () => {} })
+const ProfileContext = createContext<ProfileState>({ profiles: [], locked: false, isPending: false, select: () => {}, arrange: () => {}, lock: () => {} })
 
 export function useProfileState() {
   return useContext(ProfileContext)
@@ -57,6 +60,7 @@ export function ProfileProvider({ user, name, children }: { user: User; name?: s
   const profiles = useMemo(() => profilesFor(user, q.profiles, { all: unconfigured, policies }), [user, q.profiles, unconfigured, policies])
   const active = profiles.find((p) => p.metadata.name === picked) ?? profiles.find((p) => p.spec.default) ?? profiles[0]
   const [layout, arrange] = useSidebarLayout(user.username, active?.metadata.name)
+  const [locked, lock] = useSidebarLocked(user.username)
 
   const state = useMemo<ProfileState>(
     () => ({
@@ -64,6 +68,8 @@ export function ProfileProvider({ user, name, children }: { user: User; name?: s
       active,
       layout,
       arrange,
+      locked,
+      lock,
       // A 403 on the list leaves the user without Profiles, not waiting for them.
       isPending: q.isPending && !q.isError,
       select: (n) => {
@@ -71,7 +77,7 @@ export function ProfileProvider({ user, name, children }: { user: User; name?: s
         store(user.username, n)
       },
     }),
-    [profiles, active, layout, arrange, q.isPending, q.isError, user.username],
+    [profiles, active, layout, arrange, locked, lock, q.isPending, q.isError, user.username],
   )
 
   return <ProfileContext.Provider value={state}>{children}</ProfileContext.Provider>

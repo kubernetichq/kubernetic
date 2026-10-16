@@ -1,5 +1,5 @@
 import { Compass, Laptop, Plus, Search } from "lucide-react"
-import { useEffect } from "react"
+import { useEffect, type CSSProperties } from "react"
 import { useLocation } from "react-router"
 import { useCan } from "@/api/hooks"
 import { useClusters } from "@/api/idpHooks"
@@ -12,6 +12,7 @@ import {
   Sidebar, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton,
   SidebarMenuItem, SidebarRail, useSidebar,
 } from "@/components/ui/sidebar"
+import { modKey } from "@/lib/platform"
 import { intentOf } from "@/lib/status"
 import { paths } from "@/lib/routing"
 import { ProfileSwitcher } from "./ProfileSwitcher"
@@ -30,12 +31,14 @@ export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
   const { setOpenMobile } = useSidebar()
   const { pathname } = useLocation()
   useEffect(() => setOpenMobile(false), [pathname, setOpenMobile])
-  const explore = !loadingProfiles && active?.spec.explore !== false
+  // Only a Profile that asks for it lists the clusters. With no Profile at all nothing says, and they stay.
+  const explore = !loadingProfiles && (active ? active.spec.explore === true : true)
   // Not before an install, when the hub's Cluster is the IDP's stand-in and there is nowhere to save one.
   // Nor run locally, where every kubeconfig context is a cluster already.
   const canRegister = useCan("create", { cluster: HUB_CLUSTER, group: IDP_GROUP, resource: "clusters", namespaced: false }) && !clusters.some((c) => c.$builtIn === "original") && !LOCAL_MODE
   return (
-    <Sidebar collapsible="icon">
+    // The sidebar is the background's colour, as what is behind the card beside it: `--sidebar` is the card's (`AppShell`).
+    <Sidebar collapsible="icon" style={{ "--sidebar": "var(--background)" } as CSSProperties}>
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
@@ -43,10 +46,10 @@ export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
           </SidebarMenuItem>
           {onSearch && (
             <SidebarMenuItem>
-              <SidebarMenuButton onClick={onSearch} tooltip={{ children: "Search", shortcut: "⌘K" }} className="text-muted-foreground">
+              <SidebarMenuButton onClick={onSearch} tooltip={{ children: "Search", shortcut: modKey("K") }} className="text-muted-foreground">
                 <Search />
                 <span>Search</span>
-                <Kbd className="ml-auto px-1.5">⌘K</Kbd>
+                <Kbd className="ml-auto px-1.5">{modKey("K")}</Kbd>
               </SidebarMenuButton>
             </SidebarMenuItem>
           )}

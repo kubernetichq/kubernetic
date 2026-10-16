@@ -93,14 +93,29 @@ export function isWatched(q: AnyQuery): boolean {
   return !!entries.get(q)?.stop
 }
 
-function targetOf(spec: { list: ListQuery } | { object: ObjectRef }, data: unknown): WatchTarget | undefined {
+function targetOf(qc: QueryClient, spec: { list: ListQuery } | { object: ObjectRef }, data: unknown): WatchTarget | undefined {
   if ("list" in spec) {
     const rvs = (data as ListResult | undefined)?.resourceVersions
     return rvs && Object.keys(rvs).length ? { ...spec.list, resourceVersions: rvs } : undefined
   }
   const rv = (data as ClusterObject | undefined)?.metadata?.resourceVersion
   const { name, ...type } = spec.object
-  return rv ? { ...type, name, resourceVersions: { [spec.object.cluster]: rv } } : undefined
+  return rv ? { ...type, name, resourceVersions: { [spec.object.cluster]: listVersionHolding(qc, spec.object, rv) ?? rv } } : undefined
+}
+
+/**
+ * The version of a cached list that holds `ref` at `rv`: as of it, the
+ * object was as it is, so its watch starts there. Its own version is when it
+ * last changed, which the cluster may have long forgotten, answering 410.
+ */
+function listVersionHolding(qc: QueryClient, ref: ObjectRef, rv: string): string | undefined {
+  for (const q of qc.getQueryCache().findAll({ queryKey: queryKeys.type(ref.group, ref.resource) })) {
+    const list = q.state.data as Partial<ListResult> | undefined
+    const at = list?.resourceVersions?.[ref.cluster]
+    if (!at || !list?.items) continue
+    const obj = list.items.find((o) => o.$cluster === ref.cluster && o.metadata.name === ref.name && (o.metadata.namespace ?? "") === (ref.namespace ?? ""))
+    if (obj?.metadata.resourceVersion === rv) return at
+  }
 }
 
 const LOG_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/
@@ -141,9 +156,11 @@ function appendLogs(old: string[], incoming: string[]): string[] {
 /** Where a stream over `data` would start; a fetch that moves it restarts the stream. */
 function startKey(spec: WatchSpec, q: Query): string {
   if ("logs" in spec) return sinceOf((q.state.data as string[] | undefined) ?? [], q.state.dataUpdatedAt)
-  const target = targetOf(spec, q.state.data)
   // Only a fan-out list's clusters matter: a watch carries on over a newer list of the same ones.
-  return target && "list" in spec ? Object.keys(target.resourceVersions).sort().join(",") : ""
+  if (!("list" in spec)) return ""
+  return Object.keys((q.state.data as ListResult | undefined)?.resourceVersions ?? {})
+    .sort()
+    .join(",")
 }
 
 const sameObject = (a: ClusterObject, b: ClusterObject) =>
@@ -267,7 +284,7 @@ export function connectWatches(qc: QueryClient): () => void {
         onError: failed,
       })
     } else {
-      const target = targetOf(spec, q.state.data)
+      const target = targetOf(qc, spec, q.state.data)
       if (!target) {
         // Nothing answered (every cluster of a fan-out failed): poll.
         entry.failed = { retryAt: Date.now() + RETRY_MS.unavailable }

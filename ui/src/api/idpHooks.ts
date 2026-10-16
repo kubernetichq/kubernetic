@@ -1,9 +1,9 @@
 // Hooks for the IDP's own custom resources. They are plain Kubernetes lists
 // on the hub cluster — the same hooks any other resource uses.
 
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useMemo } from "react"
-import { can, canSeePage } from "@/lib/access"
+import { can, canSeePage, glob } from "@/lib/access"
 import { formOf, isPrimaryOf, valuesFromObjects } from "@/lib/formValues"
 import { parseApiVersion, typeOfObject } from "@/lib/k8s"
 import { servedTypes, unmetRequirements, type ServedTypes } from "@/lib/requires"
@@ -11,9 +11,9 @@ import { paths } from "@/lib/routing"
 import { renderDeep } from "@/lib/template"
 import { api } from "./client"
 import { DISCOVERY_STALE_MS, useAccess, useResource, useResourceList, useWhoami } from "./hooks"
-import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, type Cluster, type Page, type Profile, type ResourceForm, type ResourceView, type Theme } from "./idp"
+import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, typesCluster, type Cluster, type Page, type Profile, type ResourceForm, type ResourceView, type Theme } from "./idp"
 import { queryKeys } from "./queryKeys"
-import type { ClusterObject, K8sObject, ObjectRef } from "./types"
+import type { ClusterObject, K8sObject, ObjectRef, ResourceType } from "./types"
 
 const idp = (resource: string) => ({ cluster: HUB_CLUSTER, group: IDP_GROUP, version: IDP_VERSION, resource })
 
@@ -31,6 +31,37 @@ export const IDP_TYPES = {
 export function useClusters() {
   const q = useResourceList(IDP_TYPES.clusters)
   return { ...q, clusters: (q.data?.items ?? []) as ClusterObject<Cluster>[] }
+}
+
+/**
+ * The types a list of `cluster` may hold: its own, or for a pattern (`*`,
+ * `prod-*`) those of every cluster it matches, each listed once, so a type
+ * only some serve (OpenShift's Routes) is known. A cluster that doesn't
+ * answer adds none. The portal's own (`group`), and any while no `Cluster`
+ * matches (they can't be read, or none does), come from `typesCluster`.
+ */
+export function useFleetDiscovery(cluster: string, group?: string): { data: ResourceType[] | undefined } {
+  const { clusters } = useClusters()
+  const fanOut = cluster.includes("*")
+  const matched = fanOut ? clusters.map((c) => c.metadata.name).filter((name) => glob(cluster, name)) : [cluster]
+  // The portal's own types are the hub's alone, which run locally is no `Cluster`.
+  const names = (fanOut && group === IDP_GROUP) || matched.length === 0 ? [typesCluster(group)] : matched
+  const results = useQueries({
+    queries: names.map((name) => ({ queryKey: queryKeys.discovery(name), queryFn: () => api.discovery(name), staleTime: DISCOVERY_STALE_MS })),
+  })
+  // By what each cluster last answered, not by the array of them, which is new every render.
+  const answered = results.map((r, i) => `${names[i]}@${r.dataUpdatedAt}`).join()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const data = useMemo(() => {
+    if (results.every((r) => !r.data)) return undefined
+    const byKey = new Map<string, ResourceType>()
+    for (const t of results.flatMap((r) => r.data ?? [])) {
+      const key = `${t.group}/${t.version}/${t.resource}`
+      if (!byKey.has(key)) byKey.set(key, t)
+    }
+    return [...byKey.values()]
+  }, [answered])
+  return { data }
 }
 
 export function usePages() {
