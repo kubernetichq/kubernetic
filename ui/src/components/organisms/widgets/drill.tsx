@@ -1,5 +1,8 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react"
 import type { ClusterObject } from "@/api/types"
+import { rowRefOf, type RowRef } from "@/lib/listRows"
+
+export type { RowRef }
 
 /**
  * The Page whose tables drill in: a row's name opens the object under the
@@ -37,18 +40,12 @@ export function currentTable(page: string): string | undefined {
 
 export const TABLE_KEY = "v"
 
-export interface RowRef {
-  cluster: string
-  namespace?: string
-  name: string
-}
-
 // The rows each Page table last showed, in display order (searched, filtered,
 // sorted), so an object drilled into steps through what the table showed.
 const shown = new Map<string, RowRef[]>()
 
 export function rememberRows(page: string, widget: string, rows: ClusterObject[]) {
-  shown.set(`${page}/${widget}`, rows.map((o) => ({ cluster: o.$cluster, namespace: o.metadata.namespace, name: o.metadata.name })))
+  shown.set(`${page}/${widget}`, rows.map(rowRefOf))
 }
 
 export function rememberedRows(page: string, widget: string): RowRef[] | undefined {

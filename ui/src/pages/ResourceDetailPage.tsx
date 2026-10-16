@@ -1,12 +1,15 @@
-import { Navigate, useParams, useSearchParams } from "react-router"
-import { useDiscovery } from "@/api/hooks"
+import { useMemo } from "react"
+import { Navigate, useNavigate, useParams, useSearchParams } from "react-router"
+import { useDiscovery, useResourceList } from "@/api/hooks"
 import { useScreenScope } from "@/app/scope"
 import { EXPLORE_ICON } from "@/components/atoms/DynamicIcon"
 import { PageHeader } from "@/components/molecules/PageHeader"
+import { RowSteps, useArrowSteps } from "@/components/molecules/RowSteps"
 import { DetailsPanelProvider } from "@/components/organisms/detailsPanel"
 import { ResourceDetail } from "@/components/organisms/ResourceDetail"
 import { CLUSTER_SCOPED, isClusterObject, paths, segmentToGroup } from "@/lib/routing"
 import { typeKey } from "@/lib/k8s"
+import { rememberedListRows, rowRefOf, sameRow, type RowRef } from "@/lib/listRows"
 
 export function ResourceDetailPage() {
   const p = useParams()
@@ -39,6 +42,19 @@ export function ResourceDetailPage() {
   // Its type by its Kind, as its list's title names it; by its key until discovery answers.
   const discovery = useDiscovery(ref.cluster)
   const kind = discovery.data?.find((t) => t.group === ref.group && t.resource === ref.resource)?.kind ?? typeKey(ref)
+  // ↑/↓ go through the rows of the list it was opened from; opened by URL, its namespace's.
+  const navigate = useNavigate()
+  const siblings = useSiblings(ref)
+  const index = siblings.findIndex((r) => sameRow(r, ref))
+  // Stepping keeps the open tab, so the same view of each row can be read in turn.
+  const go = (r: RowRef | undefined) => {
+    if (!r) return
+    const to = paths.object({ ...ref, ...r })
+    navigate(tab ? `${to}?tab=${encodeURIComponent(tab)}` : to, { replace: true })
+  }
+  const prev = index > 0 ? siblings[index - 1] : undefined
+  const next = index >= 0 ? siblings[index + 1] : undefined
+  useArrowSteps(() => go(prev), () => go(next))
   // One page per cluster: its explorer.
   if (isClusterObject(ref)) return <Navigate to={paths.explore(ref.name)} replace />
   return (
@@ -51,10 +67,19 @@ export function ResourceDetailPage() {
           { label: kind, to: paths.list(ref, ref.namespace) },
           { label: ref.name },
         ]}
+        actions={index >= 0 && <RowSteps index={index} count={siblings.length} onPrev={prev && (() => go(prev))} onNext={next && (() => go(next))} />}
       />
       <DetailsPanelProvider>
         <ResourceDetail key={paths.object(ref)} objRef={ref} titled tab={tab} onTabChange={setTab} />
       </DetailsPanelProvider>
     </div>
   )
+}
+
+/** The rows its type's list last showed, when this object is among them; else its namespace's (or cluster's), as listed. */
+function useSiblings(ref: RowRef & { group: string; version: string; resource: string }): RowRef[] {
+  const remembered = rememberedListRows(typeKey(ref))
+  const among = remembered?.some((r) => sameRow(r, ref)) ? remembered : undefined
+  const list = useResourceList(among ? null : { cluster: ref.cluster, group: ref.group, version: ref.version, resource: ref.resource, namespace: ref.namespace })
+  return useMemo(() => among ?? (list.data?.items ?? []).map(rowRefOf), [among, list.data])
 }

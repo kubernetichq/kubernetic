@@ -261,6 +261,14 @@ export function ResourceTable({
   }
   const [shown, setShown] = useState<ClusterObject[]>([])
   const trackRows = useCallback((next: ClusterObject[]) => setShown((prev) => (prev.length === next.length && prev.every((r, i) => r === next[i]) ? prev : next)), [])
+  // The panel's rows, and the caller's too.
+  const rowsChanged = useCallback(
+    (next: ClusterObject[]) => {
+      if (details) trackRows(next)
+      onRowsChange?.(next)
+    },
+    [details, trackRows, onRowsChange],
+  )
   const index = opened ? shown.findIndex((r) => rowKey(r) === rowKey(opened)) : -1
   const nav =
     index >= 0
@@ -293,7 +301,7 @@ export function ResourceTable({
         searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.filter((c) => !usageField(c.path)).map((c) => columnText(c, o))].join(" ") : undefined}
         selectedId={details ? (opened && rowKey(opened)) : selectedKey}
         onSelect={details ? select : selectable ? onSelect : undefined}
-        onRowsChange={details ? trackRows : onRowsChange}
+        onRowsChange={rowsChanged}
         keyboardNav
         detailsOpen={details ? showPanel && !!opened : detailsOpen}
         onCloseDetails={details ? closePanel : onCloseDetails}
