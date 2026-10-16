@@ -255,16 +255,21 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   the cluster, then a type by its singular Kind (never its plural resource or
   key), then the object. The namespace is never a crumb: the picker says it.
 - Every namespaced object's screen has a Topology tab (`TOPOLOGY_TAB` in
-  `ResourceDetail`, the `tree` widget's `owners` mode): its `ownerReferences`
-  climbed to the top owner it may read, and all that owns in turn, listed
-  in its namespace (`DEFAULT_OWNED_TYPES`, plus the types climbed through),
-  the object marked. Nothing selects by owner, so those lists are matched
-  in the browser; only Pods (and a Deployment's ReplicaSets) are narrowed,
-  by the top owner's pod selector where it states one (`podSelectorOf`:
-  `status.selector`, a scale subresource's, or a built-in workload's
-  `spec.selector`). Never narrow by a guessed label: it drops children. So a CR an operator reconciles (an Alertmanager) shows
-  what it made without a view of its own. A view's tab of id `topology`
-  replaces it; don't add per-type topology tabs.
+  `ResourceDetail`, the `tree` widget's `owners` mode,
+  `OwnershipTopology.tsx`): climbed to the topmost object it may read that
+  manages it, and all that manages in turn, the object marked and in view.
+  What relates a type to others is its ResourceView's `topology`, never
+  code: `pods` (the selector of the pods it runs: Pods are listed by these
+  alone, since nothing selects by owner and a namespace can hold thousands),
+  `resources`/`entries` (what it lists as managed: Flux's inventory) and
+  `labels` (what names it on what it applies, climbed by where no
+  `ownerReference` is: Flux's Kustomizations and HelmReleases). Only the
+  namespaces climbed through are listed (`DEFAULT_OWNED_TYPES`, matched by
+  `ownerReferences` in the browser); elsewhere what the top lists shows as
+  listed. So a type that runs pods or applies objects says so in its view,
+  and a CR an operator reconciles (an Alertmanager) needs nothing more.
+  Never narrow by a guessed label: it drops children. A view's tab of id
+  `topology` replaces the tab; don't add per-type topology tabs.
 - An object's screen says each thing once: its name is the title, its Kind a
   crumb, its cluster and namespace the scope. So `ResourceDetail` under a top
   bar is `titled`: its header keeps the type's icon, the name, the status and

@@ -502,18 +502,15 @@ export interface TreeWidget extends WidgetBase {
   /** Path in `source` to the resources it manages. Unused with `owners`. */
   resources?: string
   /**
-   * Draw the source's ownership tree instead of a list it holds: climb its
-   * `ownerReferences` (the controller's, else the first) to the topmost
-   * owner it may read, and show that and everything it owns, the source
-   * marked (a Pod: its Deployment, the ReplicaSets, every replica). Children
-   * are listed in the source's namespace, the types climbed through added
-   * to `children`, whose default is then what operators typically create
-   * (workloads, Pods, Jobs, Services, PVCs, ConfigMaps, PDBs). Pods are
-   * narrowed to the top owner's own where it says which: `status.selector`
-   * (a scale subresource's, as an Alertmanager's), or a built-in workload's
-   * `spec.selector`. Every namespaced object's page has this as its
-   * Topology tab. `resources`, `entries`, `liveStatus`, `badges` and
-   * `cluster` are unused.
+   * Draw the source's topology instead of a list it holds: climb from it to
+   * the topmost object it may read that manages it, and show that and
+   * everything it manages, the source marked (a Pod: its Deployment, the
+   * ReplicaSets, every replica; a Deployment Flux applied: its Kustomization
+   * and theirs). What relates each type to others is its ResourceView's
+   * `topology`, beside `ownerReferences`. Every namespaced object's page has
+   * this as its Topology tab. `resources`, `entries`, `liveStatus`, `badges`
+   * and `cluster` are unused; `children` replaces the types listed in each
+   * namespace the tree reaches (Pods are found by `topology.pods` instead).
    */
   owners?: boolean
   /**
@@ -713,6 +710,43 @@ export interface ResourceViewSpec {
   /** Extra tabs on the detail page, placed before Overview; the first one opens by default. */
   tabs?: DetailTab[]
   actions?: ActionSpec[]
+  /** How the type's objects relate to others, for every object's Topology tab. */
+  topology?: TopologySpec
+}
+
+/**
+ * What a type's objects manage beyond `ownerReferences`, which the Topology
+ * tab always follows: the pods they run, the resources they list, the labels
+ * that name them on what they apply. Nothing selects by owner, so a type
+ * that runs pods says which here, or its pods are not listed.
+ */
+export interface TopologySpec {
+  /**
+   * The selector of the pods it runs, templated against it as `{{object}}`,
+   * as a widget query's `labelSelector` is: `{{object.status.selector}}` (a
+   * scale subresource's, as an Alertmanager's),
+   * `{{object.spec.selector.matchLabels}}` (a map becomes `k=v,…`), or
+   * `cnpg.io/cluster={{object.metadata.name}}`. Pods beneath it are listed
+   * with it, in its namespace.
+   */
+  pods?: string
+  /** Path to the resources it lists as managed: Flux's `status.inventory.entries`, Argo CD's `status.resources`. */
+  resources?: string
+  /** How `resources` names each object: see `TreeWidget.entries`. */
+  entries?: "reference" | "flux"
+  /**
+   * The labels on what it applies that name it: its name, and its namespace
+   * where that isn't theirs (Flux's `kustomize.toolkit.fluxcd.io/name` and
+   * `/namespace`). An object with no owner carrying them is climbed from to
+   * it, and those found beneath it are its children.
+   */
+  labels?: { name: string; namespace?: string }
+  /**
+   * Where what it applies by `labels` lives, templated as `pods` is, when
+   * not its own namespace: `{{object.spec.targetNamespace ?? object.metadata.namespace}}`.
+   * That namespace is listed for them.
+   */
+  namespace?: string
 }
 
 export type ResourceView = Typed<ResourceViewSpec>

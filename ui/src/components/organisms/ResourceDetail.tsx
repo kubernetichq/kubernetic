@@ -252,8 +252,8 @@ const METADATA_TAB: DetailTab = {
 }
 
 /**
- * Every namespaced object's ownership tree: what owns it up to the top, and
- * everything that owns in turn (an Alertmanager's StatefulSet and its pods).
+ * Every namespaced object's topology: what manages it up to the top, and
+ * everything that manages in turn, as ResourceViews' `topology` relate them.
  * The app's own, as Metadata is; a view's tab of the same id replaces it.
  */
 const TOPOLOGY_TAB: DetailTab = {
@@ -266,7 +266,7 @@ const TOPOLOGY_TAB: DetailTab = {
       owners: true,
       fill: true,
       colSpan: 12,
-      description: "What owns it, up to the top, and everything that owns in turn. Click an object for its details.",
+      description: "What manages it, up to the top, and everything that manages in turn. Click an object for its details.",
       source: "{{object}}",
     },
   ],

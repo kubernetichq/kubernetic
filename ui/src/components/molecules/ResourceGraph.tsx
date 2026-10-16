@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from "lucide-react"
-import { useMemo, useState, type CSSProperties, type Ref } from "react"
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from "react"
 import { Link } from "react-router"
 import type { Intent } from "@/api/idp"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
@@ -74,6 +74,34 @@ function layout(root: GraphNode, collapsed: Set<string>) {
   return { placed, edges, width: depths * (W + GAP_X) - GAP_X, height: Math.max(1, rows) * (H + GAP_Y) - GAP_Y }
 }
 
+/** The nodes from the root down to `id`, or none when it isn't in the tree. */
+function pathTo(root: GraphNode, id: string): Set<string> {
+  const walk = (n: GraphNode, seen: Set<string>): string[] | undefined => {
+    if (n.id === id) return [n.id]
+    if (seen.has(n.id)) return undefined
+    const next = new Set(seen).add(n.id)
+    for (const c of n.children ?? []) {
+      const p = walk(c, next)
+      if (p) return [n.id, ...p]
+    }
+    return undefined
+  }
+  return new Set(walk(root, new Set()) ?? [])
+}
+
+/** Every node with children that isn't on `path`, nor beneath its end: the branches beside it. */
+function besidePath(root: GraphNode, path: Set<string>, end: string): Set<string> {
+  const out = new Set<string>()
+  const walk = (n: GraphNode, seen: Set<string>) => {
+    if (seen.has(n.id) || n.id === end) return
+    seen.add(n.id)
+    if (n.children?.length && !path.has(n.id)) out.add(n.id)
+    for (const c of n.children ?? []) walk(c, seen)
+  }
+  walk(root, new Set())
+  return out
+}
+
 const RANK: Record<Intent, number> = { critical: 4, warning: 3, info: 2, good: 1, neutral: 0 }
 const BAR: Record<Intent, string> = {
   good: "bg-status-good",
@@ -119,7 +147,10 @@ function NodeBody({ node }: { node: GraphNode }) {
  * A tree of Kubernetes objects drawn as a graph, the way Argo CD draws an
  * application's resources. Nodes open through `onOpen`, else follow `href`;
  * nodes with children can be collapsed. `currentId` marks the object the
- * graph is seen from (the page it is on), apart from the one selected.
+ * graph is seen from (the page it is on), apart from the one selected, and
+ * the graph opens on it: the branches beside its path start collapsed (not
+ * what is beneath it), and
+ * it is scrolled into view, inside the graph only, until the reader scrolls.
  */
 export function ResourceGraph({
   root,
@@ -138,18 +169,54 @@ export function ResourceGraph({
   style?: CSSProperties
   ref?: Ref<HTMLDivElement>
 }) {
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  // What the reader toggled, against the default: with `currentId`, the branches beside its path collapsed.
+  const [toggled, setToggled] = useState<Set<string>>(new Set())
+  const collapsed = useMemo(() => {
+    const out = currentId ? besidePath(root, pathTo(root, currentId), currentId) : new Set<string>()
+    for (const id of toggled) if (!out.delete(id)) out.add(id)
+    return out
+  }, [root, currentId, toggled])
   const { placed, edges, width, height } = useMemo(() => layout(root, collapsed), [root, collapsed])
   const toggle = (id: string) =>
-    setCollapsed((s) => {
+    setToggled((s) => {
       const next = new Set(s)
       if (!next.delete(id)) next.add(id)
       return next
     })
 
+  // The current node in the middle of the view as the tree fills in, until the reader moves it.
+  const scroller = useRef<HTMLDivElement | null>(null)
+  const moved = useRef(false)
+  const at = currentId ? placed.find((p) => p.node.id === currentId) : undefined
+  const center = useRef(() => {})
+  center.current = () => {
+    const el = scroller.current
+    if (!el || !at || moved.current) return
+    el.scrollTop = Math.max(0, at.y + H / 2 - el.clientHeight / 2)
+    el.scrollLeft = Math.max(0, at.x + W / 2 - el.clientWidth / 2)
+  }
+  useLayoutEffect(() => center.current(), [at?.x, at?.y])
+  // Its box is sized after it first lays out (down to the bottom of the screen): centre again then.
+  const hasCurrent = !!currentId
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el || !hasCurrent) return
+    const observer = new ResizeObserver(() => center.current())
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [hasCurrent])
+  const setRef = (el: HTMLDivElement | null) => {
+    scroller.current = el
+    if (typeof ref === "function") ref(el)
+    else if (ref) ref.current = el
+  }
+  const userMoved = () => {
+    moved.current = true
+  }
+
   return (
     // The padding keeps the rings of nodes on the edge (focus, selection) clear of the scroll clip.
-    <div ref={ref} className={cn("-m-1 overflow-auto p-1", className)} style={style}>
+    <div ref={setRef} onWheel={userMoved} onPointerDown={userMoved} onKeyDown={userMoved} onTouchMove={userMoved} className={cn("-m-1 overflow-auto p-1", className)} style={style}>
       <div className="relative" style={{ width, height }}>
         <svg aria-hidden width={width} height={height} className="absolute inset-0 overflow-visible">
           {edges.map((e, i) => {

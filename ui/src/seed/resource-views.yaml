@@ -83,6 +83,8 @@ metadata:
 spec:
   target: { group: apps, resource: deployments }
   icon: layers
+  topology:
+    pods: "{{object.spec.selector.matchLabels}}"
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
@@ -175,10 +177,22 @@ spec:
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
+  name: replicasets
+spec:
+  target: { group: apps, resource: replicasets }
+  icon: layers
+  topology:
+    pods: "{{object.spec.selector.matchLabels}}"
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
   name: statefulsets
 spec:
   target: { group: apps, resource: statefulsets }
   icon: database
+  topology:
+    pods: "{{object.spec.selector.matchLabels}}"
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
@@ -211,6 +225,8 @@ metadata:
 spec:
   target: { group: apps, resource: daemonsets }
   icon: boxes
+  topology:
+    pods: "{{object.spec.selector.matchLabels}}"
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
@@ -1160,6 +1176,8 @@ metadata:
 spec:
   target: { group: batch, resource: jobs }
   icon: play
+  topology:
+    pods: "{{object.spec.selector.matchLabels}}"
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Failed].message" }
@@ -1187,6 +1205,10 @@ metadata:
 spec:
   target: { group: kustomize.toolkit.fluxcd.io, resource: kustomizations }
   icon: workflow
+  topology:
+    resources: status.inventory.entries
+    entries: flux
+    labels: { name: kustomize.toolkit.fluxcd.io/name, namespace: kustomize.toolkit.fluxcd.io/namespace }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -1253,6 +1275,9 @@ metadata:
 spec:
   target: { group: helm.toolkit.fluxcd.io, resource: helmreleases }
   icon: package
+  topology:
+    labels: { name: helm.toolkit.fluxcd.io/name, namespace: helm.toolkit.fluxcd.io/namespace }
+    namespace: "{{object.spec.targetNamespace ?? object.metadata.namespace}}"
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -1396,6 +1421,8 @@ metadata:
 spec:
   target: { group: postgresql.cnpg.io, resource: clusters }
   icon: database
+  topology:
+    pods: "cnpg.io/cluster={{object.metadata.name}}"
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -2597,6 +2624,8 @@ metadata:
 spec:
   target: { group: monitoring.coreos.com, resource: prometheuses }
   icon: flame
+  topology:
+    pods: "{{object.status.selector}}"
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -2729,6 +2758,8 @@ metadata:
 spec:
   target: { group: monitoring.coreos.com, resource: alertmanagers }
   icon: siren
+  topology:
+    pods: "{{object.status.selector}}"
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }

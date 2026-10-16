@@ -385,7 +385,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
               ]}
               onChange={(source) => set({ source })}
             />
-            <SwitchField label="Its ownership tree: climb to the top owner" checked={widget.owners} onChange={(owners) => set({ owners: owners || undefined })} />
+            <SwitchField label="Its topology: climb to what manages it (ResourceViews' topology)" checked={widget.owners} onChange={(owners) => set({ owners: owners || undefined })} />
             {!widget.owners && (
               <>
                 <TextField label="Resources (path in the root)" value={widget.resources} onChange={(resources) => set({ resources })} mono hint="e.g. status.resources (Argo CD), status.inventory.entries (Flux)" />
