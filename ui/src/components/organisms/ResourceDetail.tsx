@@ -190,9 +190,11 @@ function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: Re
   const summary = view?.spec.summary ?? []
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-col gap-4 rounded-xl border p-4">
+      <section className="flex flex-col gap-2 rounded-xl border px-4 py-3">
         <h3 className="text-sm font-semibold">Summary</h3>
         <KeyValueList
+          dense
+          truncate
           items={[
             ...summary.map((c) => ({ label: c.header, value: <CellValue column={c} obj={obj} type={objRef} /> })),
             ...(summary.length ? [] : [{ label: "Status", value: <StatusBadge value={displayStatus(obj)} /> }]),
