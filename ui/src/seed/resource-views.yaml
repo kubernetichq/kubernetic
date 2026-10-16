@@ -1229,20 +1229,17 @@ spec:
     - { header: Prune, template: "{{spec.prune ?? false}}", format: status, intents: { "true": good, "false": neutral } }
     - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
   tabs:
-    - id: tree
-      label: Resources
+    - id: topology
+      label: Topology
       widgets:
-        - id: resources
+        - id: owners
           type: tree
+          owners: true
+          climb: false
           fill: true
           colSpan: 12
-          description: What the Kustomization applied (its inventory), each with its live status, and what those own in turn.
+          description: What the Kustomization applied (its inventory), each with its live status, and what those own in turn; or the whole hierarchy it belongs to.
           source: "{{object}}"
-          resources: status.inventory.entries
-          entries: flux
-          liveStatus: true
-          rootBadges:
-            - { header: Status, path: $status, format: status }
           emptyText: This Kustomization hasn't applied anything yet.
   actions:
     - name: reconcile
@@ -1295,6 +1292,19 @@ spec:
     - { header: Release, template: "{{spec.targetNamespace ?? metadata.namespace}}/{{spec.releaseName ?? metadata.name}} v{{status.history[0].version ?? '?'}}", format: mono }
     - { header: Source, template: "{{spec.chart.spec.sourceRef.kind}}/{{spec.chart.spec.sourceRef.name}}" }
     - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+  tabs:
+    - id: topology
+      label: Topology
+      widgets:
+        - id: owners
+          type: tree
+          owners: true
+          climb: false
+          fill: true
+          colSpan: 12
+          description: What the release installed, found by Flux's labels in its target namespace, and what those own in turn; or the whole hierarchy it belongs to.
+          source: "{{object}}"
+          emptyText: Nothing in the target namespace carries this release's labels.
   actions:
     - name: reconcile
       key: "r"

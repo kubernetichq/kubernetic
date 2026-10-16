@@ -514,6 +514,12 @@ export interface TreeWidget extends WidgetBase {
    */
   owners?: boolean
   /**
+   * With `owners`: start from the top of what manages the source (default),
+   * or `false`, from the source down (a Kustomization: what it applied).
+   * The viewer switches between them beside the graph, remembered per type.
+   */
+  climb?: boolean
+  /**
    * How each entry names its object. `reference` (default): fields
    * `{group, version, kind, namespace, name}`, as in Argo CD's
    * `status.resources`, or `{apiVersion, kind, name}`, as in Crossplane's

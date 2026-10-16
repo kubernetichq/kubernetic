@@ -268,8 +268,14 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `ownerReferences` in the browser); elsewhere what the top lists shows as
   listed. So a type that runs pods or applies objects says so in its view,
   and a CR an operator reconciles (an Alertmanager) needs nothing more.
-  Never narrow by a guessed label: it drops children. A view's tab of id
-  `topology` replaces the tab; don't add per-type topology tabs.
+  Never narrow by a guessed label: it drops children. Beside the graph the
+  viewer switches between the whole hierarchy and from the object down
+  (`climb`, the widget's default; the pick remembered per type, per browser,
+  `lib/topologyPrefs.ts`). So what an object manages is its Topology from
+  here, never a second tree tab: Flux's views replace the tab (id
+  `topology`, first, `climb: false`); don't add per-type topology tabs.
+  Argo CD's Resources tree stays while Topology lists one cluster only (its
+  objects are in the destination); Crossplane's is yet to move.
 - An object's screen says each thing once: its name is the title, its Kind a
   crumb, its cluster and namespace the scope. So `ResourceDetail` under a top
   bar is `titled`: its header keeps the type's icon, the name, the status and
