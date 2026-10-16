@@ -280,6 +280,10 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   (`DataTable`). Only the rows in view are rendered, and the focused and
   selected ones wherever they are, since the keyboard and the details panel
   find those in the DOM (`tableFocus.ts`): never look up another row there.
+  Scrolling renders the table each frame, so a row (`DataRow`) renders again
+  only when its object, its columns or its state change: memoize a table's
+  columns, and keep hooks out of cells that don't need them (a query per
+  cell, or a closed dialog per row's actions, is what made 1k rows crawl).
 - Tables filter by column in the browser, not by a widget's own list of
   options: the filters menu (left of the columns menu) lists every shown
   column, opening its values to tick, any number

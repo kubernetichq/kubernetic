@@ -1,6 +1,6 @@
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual"
 import { ArrowDown, ArrowUp } from "lucide-react"
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -317,6 +317,26 @@ export function DataTable<T>({
     }
   }
 
+  // What a row does, read when it happens: the same object every render, so rows
+  // that didn't change aren't rendered again as the table scrolls.
+  const latest = useRef<RowHandlers<T>>(undefined!)
+  latest.current = {
+    keyDown: onRowKeyDown,
+    focus: setActive,
+    click: (e, index, row) => {
+      if ((e.target as HTMLElement).closest("a,button,[role=menuitem]")) return
+      setActive(index)
+      // Clicking a row hands it the keyboard too, so Esc and the arrows carry on from here.
+      if (navigable) e.currentTarget.focus()
+      activate(row)
+    },
+  }
+  const [handlers] = useState<RowHandlers<T>>(() => ({
+    keyDown: (...a) => latest.current.keyDown(...a),
+    focus: (...a) => latest.current.focus(...a),
+    click: (...a) => latest.current.click(...a),
+  }))
+
   const hints = useMemo<KeyHint[]>(() => {
     const out: KeyHint[] = [{ keys: ["↑", "↓"], label: "navigate" }]
     if (filtered.length > pageSize) out.push({ keys: ["←", "→"], label: "page" })
@@ -433,40 +453,19 @@ export function DataTable<T>({
                 const after = i === items.length - 1 ? virtualizer.getTotalSize() - item.end : 0
                 return [
                   gap > 0 && <Spacer key={`${id}^`} height={gap} colSpan={colCount} />,
-                  <TableRow
+                  <DataRow
                     key={id}
-                    ref={virtualizer.measureElement}
-                    data-index={index}
-                    data-state={selected ? "selected" : undefined}
-                    data-row-index={navigable ? index : undefined}
-                    tabIndex={navigable ? (index === clampedActive ? 0 : -1) : undefined}
-                    onKeyDown={navigable ? (e) => onRowKeyDown(e, index, row) : undefined}
-                    onFocus={navigable ? () => setActive(index) : undefined}
-                    className={cn(
-                      onSelect && "cursor-pointer",
-                      selected && "bg-primary/5 shadow-[inset_2px_0_0_var(--primary)]",
-                      navigable && "outline-none focus:bg-accent/60 focus:shadow-[inset_2px_0_0_var(--ring)]",
-                    )}
-                    onClick={onSelect ? (e) => {
-                      if ((e.target as HTMLElement).closest("a,button,[role=menuitem]")) return
-                      setActive(index)
-                      // Clicking a row hands it the keyboard too, so Esc and the arrows carry on from here.
-                      if (navigable) e.currentTarget.focus()
-                      activate(row)
-                    } : undefined}
-                    aria-selected={onSelect ? selected : undefined}
-                  >
-                    {columns.map((c) => (
-                      <TableCell key={c.id} className={cn("max-w-md py-1.5 align-middle", c.align === "right" && "text-right tabular-nums", c.className)}>
-                        {c.cell(row)}
-                      </TableCell>
-                    ))}
-                    {rowActions && (
-                      <TableCell className="w-px py-1 text-right whitespace-nowrap">
-                        <span data-row-actions>{rowActions(row)}</span>
-                      </TableCell>
-                    )}
-                  </TableRow>,
+                    row={row}
+                    index={index}
+                    columns={columns}
+                    rowActions={rowActions}
+                    measure={virtualizer.measureElement}
+                    selected={selected}
+                    navigable={navigable}
+                    tabbable={index === clampedActive}
+                    selectable={!!onSelect}
+                    handlers={handlers}
+                  />,
                   after > 0 && <Spacer key={`${id}$`} height={after} colSpan={colCount} />,
                 ].filter(Boolean)
               })
@@ -487,6 +486,62 @@ export function DataTable<T>({
     </div>
   )
 }
+
+interface RowHandlers<T> {
+  keyDown: (e: KeyboardEvent<HTMLTableRowElement>, index: number, row: T) => void
+  focus: (index: number) => void
+  click: (e: MouseEvent<HTMLTableRowElement>, index: number, row: T) => void
+}
+
+interface DataRowProps<T> {
+  row: T
+  index: number
+  columns: DataColumn<T>[]
+  rowActions?: (row: T) => ReactNode
+  measure: (el: Element | null) => void
+  selected: boolean
+  navigable: boolean
+  /** Holds the roving tabindex. */
+  tabbable: boolean
+  selectable: boolean
+  handlers: RowHandlers<T>
+}
+
+/**
+ * One row, rendered again only when what it shows changes: scrolling renders
+ * the table each frame, and only the rows coming into view are new.
+ */
+const DataRow = memo(function DataRow<T>({ row, index, columns, rowActions, measure, selected, navigable, tabbable, selectable, handlers }: DataRowProps<T>) {
+  return (
+    <TableRow
+      ref={measure}
+      data-index={index}
+      data-state={selected ? "selected" : undefined}
+      data-row-index={navigable ? index : undefined}
+      tabIndex={navigable ? (tabbable ? 0 : -1) : undefined}
+      onKeyDown={navigable ? (e) => handlers.keyDown(e, index, row) : undefined}
+      onFocus={navigable ? () => handlers.focus(index) : undefined}
+      className={cn(
+        selectable && "cursor-pointer",
+        selected && "bg-primary/5 shadow-[inset_2px_0_0_var(--primary)]",
+        navigable && "outline-none focus:bg-accent/60 focus:shadow-[inset_2px_0_0_var(--ring)]",
+      )}
+      onClick={selectable ? (e) => handlers.click(e, index, row) : undefined}
+      aria-selected={selectable ? selected : undefined}
+    >
+      {columns.map((c) => (
+        <TableCell key={c.id} className={cn("max-w-md py-1.5 align-middle", c.align === "right" && "text-right tabular-nums", c.className)}>
+          {c.cell(row)}
+        </TableCell>
+      ))}
+      {rowActions && (
+        <TableCell className="w-px py-1 text-right whitespace-nowrap">
+          <span data-row-actions>{rowActions(row)}</span>
+        </TableCell>
+      )}
+    </TableRow>
+  )
+}) as <T>(props: DataRowProps<T>) => ReactNode
 
 /** The room of the rows not rendered, above or below those that are. */
 function Spacer({ height, colSpan }: { height: number; colSpan: number }) {
