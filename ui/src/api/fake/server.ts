@@ -1783,7 +1783,10 @@ function watchFake(target: WatchTarget, h: WatchHandlers): () => void {
   let expired: string | undefined
   for (const [cluster, rv] of Object.entries(target.resourceVersions)) {
     const snap = d.snapshots.get(rv)
-    if (snap) baselines.set(cluster, new Map(snap))
+    // One object watched from a list's version: of that list, only it.
+    const key = `${target.namespace ?? ""}/${target.name}`
+    if (snap && target.name) baselines.set(cluster, new Map(snap.has(key) ? [[key, snap.get(key)!]] : []))
+    else if (snap) baselines.set(cluster, new Map(snap))
     // An object's own resourceVersion: start from "unknown", so the first round sends its state as it is now.
     else if (target.name) baselines.set(cluster, new Map([[`${target.namespace ?? ""}/${target.name}`, ""]]))
     else expired = cluster
