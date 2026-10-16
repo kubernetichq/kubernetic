@@ -42,6 +42,9 @@ export const DEFAULT_OWNED_TYPES: TreeChildType[] = [
 /** Steps climbed at most, past which a chain is taken for a loop. */
 const MAX_STEPS = 8
 
+/** Pod selectors in one namespace from which its pods are listed once instead. */
+const MERGE_SELECTORS_AT = 3
+
 const isPods = (t: { group: string; resource: string }) => t.group === "" && t.resource === "pods"
 const keyFor = (group: string, kind: string, namespace: string | undefined, name: string) => `${group}/${kind}/${namespace ?? ""}/${name}`
 const keyOf = (o: ClusterObject) => keyFor(parseApiVersion(o.apiVersion).group, o.kind, o.metadata.namespace, o.metadata.name)
@@ -246,7 +249,9 @@ function OwnershipTree({ widget, path, unread, actions }: { widget: TreeWidgetSp
     const rows = new Map<string, { row: ClusterObject; type: ResourceType }>()
     const wanted = new Map<string, ListQuery>()
     const seen = new Set<string>()
-    const node = (group: string, version: string | undefined, kind: string, namespace: string | undefined, name: string, obj?: ClusterObject): GraphNode => {
+    // `podsListed`: an object above already lists this one's pods (a Deployment's selector, its ReplicaSets'),
+    // so its own selector would only be another watch of the same pods.
+    const node = (group: string, version: string | undefined, kind: string, namespace: string | undefined, name: string, obj?: ClusterObject, podsListed = false): GraphNode => {
       const key = keyFor(group, kind, namespace, name)
       const id = nodeId(cluster, key)
       seen.add(id)
@@ -257,13 +262,15 @@ function OwnershipTree({ widget, path, unread, actions }: { widget: TreeWidgetSp
       const children: GraphNode[] = []
       const visit = (o: ClusterObject) => {
         const { group: g, version: v } = parseApiVersion(o.apiVersion)
-        if (!seen.has(nodeId(cluster, keyOf(o)))) children.push(node(g, v, o.kind, o.metadata.namespace, o.metadata.name, o))
+        if (!seen.has(nodeId(cluster, keyOf(o)))) children.push(node(g, v, o.kind, o.metadata.namespace, o.metadata.name, o, listed))
       }
-      if (obj && spec?.pods && namespace) {
+      let listed = podsListed
+      if (!listed && obj && spec?.pods && namespace) {
         const labelSelector = rendered(spec.pods, obj)
         if (labelSelector) {
           const q = { cluster, group: "", version: "v1", resource: "pods", namespace, labelSelector }
           wanted.set(queryKey(q), q)
+          listed = true
         }
       }
       // What it lists: live where its namespace is listed, else as listed.
@@ -275,7 +282,7 @@ function OwnershipTree({ widget, path, unread, actions }: { widget: TreeWidgetSp
           if (hidden.has(e.kind) || seen.has(nodeId(cluster, k))) continue
           const o = live.get(k)
           if (o) visit(o)
-          else children.push(node(g, e.version, e.kind, ns, e.name))
+          else children.push(node(g, e.version, e.kind, ns, e.name, undefined, listed))
         }
       }
       for (const o of (obj?.metadata.uid && owned.get(obj.metadata.uid)) || owned.get(key) || []) visit(o)
@@ -293,12 +300,21 @@ function OwnershipTree({ widget, path, unread, actions }: { widget: TreeWidgetSp
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [baseLists.map((l) => l.dataUpdatedAt).join(), path, topo, hidden],
   )
-  // A pod whose owner says nothing of its pods: its namespace's are listed, for its siblings.
+  // A list per selector is a watch per selector, and none is shared: past a few in a namespace, its pods
+  // are listed once instead (as its Pods screen lists them, which shares that list), matched by owner here.
+  // So is a pod's whose owner says nothing of its pods, for its siblings.
   const podQueries = useMemo(() => {
-    const qs = [...first.wanted.values()]
-    const covered = qs.some((q) => q.namespace === current.metadata.namespace && matchesLabelSelector(current.metadata.labels, q.labelSelector))
-    if (current.kind === "Pod" && path.length > 1 && !covered && current.metadata.namespace) qs.push({ cluster, group: "", version: "v1", resource: "pods", namespace: current.metadata.namespace })
-    return qs
+    const wanted = [...first.wanted.values()]
+    const covered = wanted.some((q) => q.namespace === current.metadata.namespace && matchesLabelSelector(current.metadata.labels, q.labelSelector))
+    const whole = new Set<string>()
+    if (current.kind === "Pod" && path.length > 1 && !covered && current.metadata.namespace) whole.add(current.metadata.namespace)
+    const perNamespace = new Map<string, number>()
+    for (const q of wanted) perNamespace.set(q.namespace!, (perNamespace.get(q.namespace!) ?? 0) + 1)
+    for (const [ns, n] of perNamespace) if (n >= MERGE_SELECTORS_AT) whole.add(ns)
+    return [
+      ...[...whole].map((namespace) => ({ cluster, group: "", version: "v1", resource: "pods", namespace })),
+      ...wanted.filter((q) => !whole.has(q.namespace!)),
+    ]
   }, [first, current, path.length, cluster])
   const podLists = useResourceLists(podQueries)
   const lists = [...baseLists, ...podLists]

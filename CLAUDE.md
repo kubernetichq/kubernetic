@@ -260,7 +260,10 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   manages it, and all that manages in turn, the object marked and in view.
   What relates a type to others is its ResourceView's `topology`, never
   code: `pods` (the selector of the pods it runs: Pods are listed by these
-  alone, since nothing selects by owner and a namespace can hold thousands),
+  alone, since nothing selects by owner and a namespace can hold thousands;
+  a selected list is its own cache entry and watch, so one an object above
+  already covers adds none, and from `MERGE_SELECTORS_AT` in a namespace
+  its pods are listed once, as its Pods screen does, sharing that list),
   `resources`/`entries` (what it lists as managed: Flux's inventory) and
   `labels` (what names it on what it applies, climbed by where no
   `ownerReference` is: Flux's Kustomizations and HelmReleases). Only the
