@@ -75,27 +75,40 @@ func (s *Service) watchOne(ctx context.Context, c ClusterAPI, cluster string, q 
 	one.Cluster = cluster
 	rv := q.ResourceVersions[cluster]
 	builtIn := s.isBuiltInType(one.TypeRef)
+	send := func(e domain.WatchEvent) {
+		e.Cluster = cluster
+		if e.Object != nil {
+			e.Object[domain.ClusterField] = cluster
+			if v, _ := e.Object.Metadata()["resourceVersion"].(string); v != "" {
+				e.ResourceVersion = v
+			}
+		}
+		if e.ResourceVersion != "" {
+			rv = e.ResourceVersion
+		}
+		if builtIn {
+			e = s.builtInEvent(one.Resource, e)
+		}
+		emit(e)
+	}
 	for {
 		started := time.Now()
-		err := c.Watch(ctx, one, q.Name, rv, func(e domain.WatchEvent) {
-			e.Cluster = cluster
-			if e.Object != nil {
-				e.Object[domain.ClusterField] = cluster
-				if v, _ := e.Object.Metadata()["resourceVersion"].(string); v != "" {
-					e.ResourceVersion = v
-				}
-			}
-			if e.ResourceVersion != "" {
-				rv = e.ResourceVersion
-			}
-			if builtIn {
-				e = s.builtInEvent(one.Resource, e)
-			}
-			emit(e)
-		})
+		err := c.Watch(ctx, one, q.Name, rv, send)
 		if builtIn && domain.StatusOf(err) == 404 {
 			// The hub doesn't serve the type: what was listed are the originals.
 			return s.awaitServed(ctx, c, one)
+		}
+		if q.Name != "" && rv != "" && !builtIn && domain.StatusOf(err) == 410 {
+			// One object is watched from its own version, which is when it
+			// last changed: one that hasn't in a while is older than the API
+			// server remembers. Its caller would only get it again, at that
+			// same version, and fail again. Catch up from it as it is now
+			// instead, and watch from now.
+			if err = catchUp(ctx, c, domain.ObjectRef{TypeRef: one.TypeRef, Namespace: one.Namespace, Name: q.Name}, rv, send); err != nil || ctx.Err() != nil {
+				return err
+			}
+			rv = ""
+			continue
 		}
 		if err != nil || ctx.Err() != nil {
 			return err
@@ -108,4 +121,24 @@ func (s *Service) watchOne(ctx context.Context, c ClusterAPI, cluster string, q 
 			}
 		}
 	}
+}
+
+// catchUp sends what changed of ref since version rv, read as it is now: a
+// MODIFIED if it changed, a DELETED if it is gone, when it waits for ctx to
+// end, there being nothing more to watch. A watch from "" carries on from
+// now (a cluster sends the object again first, as ADDED).
+func catchUp(ctx context.Context, c ClusterAPI, ref domain.ObjectRef, rv string, send func(domain.WatchEvent)) error {
+	obj, err := c.Get(ctx, ref)
+	if domain.StatusOf(err) == 404 {
+		send(domain.WatchEvent{Type: domain.Deleted})
+		<-ctx.Done()
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if v, _ := obj.Metadata()["resourceVersion"].(string); v != rv {
+		send(domain.WatchEvent{Type: domain.Modified, Object: obj})
+	}
+	return nil
 }

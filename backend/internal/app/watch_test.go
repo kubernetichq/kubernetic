@@ -130,3 +130,69 @@ func TestWatchRefusesClustersOutsideTheQuery(t *testing.T) {
 		})
 	}
 }
+
+func expired() error {
+	return &domain.Error{Status: 410, Reason: "Expired", Message: "too old resource version"}
+}
+
+// One object is watched from its own version, which a cluster forgets once it
+// hasn't changed in a while: the watch catches up from it as it is now and
+// carries on from now, rather than failing for its caller to get it again,
+// at that same version, and fail again.
+func TestWatchOfOneObjectCatchesUpFromAForgottenVersion(t *testing.T) {
+	tests := []struct {
+		name string
+		now  domain.Object
+		want []string
+	}{
+		{"unchanged", modified("web", "100").Object, []string{"prod-eu BOOKMARK 300"}},
+		{"changed", modified("web", "200").Object, []string{"prod-eu MODIFIED 200", "prod-eu BOOKMARK 300"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := &watchCluster{fakeCluster: fakeCluster{objects: map[string][]domain.Object{"deployments": {tt.now}}}, script: []watchStep{
+				{err: expired()},
+				{events: []domain.WatchEvent{{Type: domain.Bookmark, ResourceVersion: "300"}}},
+			}}
+			svc := NewService(watchFleet{"prod-eu": c}, time.Second, nil)
+			q := deployments("prod-eu", map[string]string{"prod-eu": "100"})
+			q.Name = "web"
+			ctx, cancel := context.WithCancel(context.Background())
+			var got []string
+			err := svc.Watch(ctx, q, func(e domain.WatchEvent) {
+				got = append(got, e.Cluster+" "+e.Type+" "+e.ResourceVersion)
+				if e.Type == domain.Bookmark {
+					cancel()
+				}
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("events %v, want %v", got, tt.want)
+			}
+			if !slices.Equal(c.from, []string{"100", ""}) {
+				t.Fatalf("watched from %q, want 100 then now", c.from)
+			}
+		})
+	}
+}
+
+func TestWatchOfOneObjectGoneSinceItsVersionSaysDeleted(t *testing.T) {
+	c := &watchCluster{script: []watchStep{{err: expired()}}}
+	svc := NewService(watchFleet{"prod-eu": c}, time.Second, nil)
+	q := deployments("prod-eu", map[string]string{"prod-eu": "100"})
+	q.Name = "web"
+	ctx, cancel := context.WithCancel(context.Background())
+	var got []string
+	err := svc.Watch(ctx, q, func(e domain.WatchEvent) {
+		got = append(got, e.Type)
+		cancel()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, []string{domain.Deleted}) {
+		t.Fatalf("events %v, want DELETED", got)
+	}
+}
