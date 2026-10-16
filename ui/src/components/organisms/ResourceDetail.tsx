@@ -200,6 +200,7 @@ function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: Re
               ...(summary.length ? [] : [{ label: "Status", value: <StatusBadge value={displayStatus(obj)} /> }]),
               { label: "Cluster", value: <ClusterBadge name={obj.$cluster} environment={envs[obj.$cluster]} /> },
               ...(obj.metadata.namespace ? [{ label: "Namespace", value: <span className="font-mono text-xs">{obj.metadata.namespace}</span> }] : []),
+              { label: "API version", value: <span className="font-mono text-xs">{obj.apiVersion}</span> },
               { label: "Created", value: <Age timestamp={obj.metadata.creationTimestamp} /> },
               { label: "UID", value: <span className="font-mono text-xs text-muted-foreground">{obj.metadata.uid}</span> },
             ]}
@@ -281,18 +282,22 @@ function idpTabs(obj: ClusterObject): { id: string; label: string; content: Reac
  * `onDeleted` replaces the default of navigating back to the list, e.g. to close a sheet.
  * `tab`/`onTabChange` hand the open tab to the caller, so a panel can keep it while
  * stepping through a list; `linkTitle` makes the name a link to this object's own page,
- * or to the one given (the object under a Page).
+ * or to the one given (the object under a Page). `titled` is for a screen whose top bar
+ * already says what the header would: the name (its title), the Kind (a crumb), the cluster
+ * and the namespace (the scope), so the header keeps only the status and the actions.
  */
 export function ResourceDetail({
   objRef,
   onDeleted,
   linkTitle,
+  titled,
   tab,
   onTabChange,
 }: {
   objRef: ObjectRef
   onDeleted?: () => void
   linkTitle?: boolean | string
+  titled?: boolean
   tab?: string
   onTabChange?: (tab: string) => void
 }) {
@@ -310,7 +315,7 @@ export function ResourceDetail({
   if (q.isPending) {
     return (
       <div className="flex flex-col gap-4">
-        <Skeleton className="h-10 w-80" />
+        {!titled && <Skeleton className="h-10 w-80" />}
         <Skeleton className="h-8 w-96" />
         <Skeleton className="h-64" />
       </div>
@@ -333,11 +338,33 @@ export function ResourceDetail({
   const tabIds = [...first.map((t) => t.id), "overview", ...after.map((t) => t.id), "yaml", "events", ...(hasLogs ? ["logs"] : []), ...(hasRelated ? ["related"] : [])]
   const wanted = tab ?? ownTab
   const selectedTab = wanted && tabIds.includes(wanted) ? wanted : (first[0]?.id ?? "overview")
+  // Edit, and everything else this object offers behind its chevron.
+  const actions = (
+    <DetailActions
+      objRef={objRef}
+      obj={obj}
+      namespaced={type?.namespaced ?? !!objRef.namespace}
+      actions={view?.spec.actions}
+      terminal={hasLogs ? podsOf : undefined}
+      keysWithin={root}
+      onDeleted={onDeleted ?? (() => navigate(paths.list(objRef, objRef.namespace)))}
+    />
+  )
 
   return (
     // Tables in its tabs link to objects' own pages, not under a Page this detail is shown on.
     <DrillProvider page={undefined}>
     <div ref={root} className="flex flex-col gap-5">
+      {titled ? (
+        // The top bar names it: what is left is how it is, beside what can be done with it.
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <StatusBadge value={displayStatus(obj)} />
+            <BuiltInBadge obj={obj} />
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">{actions}</div>
+        </header>
+      ) : (
       <header className="flex flex-wrap items-start gap-4">
         <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border bg-muted/50">
           <DynamicIcon name={view?.spec.icon ?? iconForKind(obj.kind, parseApiVersion(obj.apiVersion).group)} className="size-5" />
@@ -367,19 +394,9 @@ export function ResourceDetail({
             <BuiltInBadge obj={obj} />
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {/* Edit, and everything else this object offers behind its chevron. */}
-          <DetailActions
-            objRef={objRef}
-            obj={obj}
-            namespaced={type?.namespaced ?? !!objRef.namespace}
-            actions={view?.spec.actions}
-            terminal={hasLogs ? podsOf : undefined}
-            keysWithin={root}
-            onDeleted={onDeleted ?? (() => navigate(paths.list(objRef, objRef.namespace)))}
-          />
-        </div>
+        <div className="flex flex-wrap items-center gap-1.5">{actions}</div>
       </header>
+      )}
       <Tabs value={selectedTab} onValueChange={onTabChange ?? setOwnTab} className="gap-4">
         <TabsList>
           {first.map((t) => (

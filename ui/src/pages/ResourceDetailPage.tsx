@@ -53,7 +53,7 @@ export function ResourceDetailPage() {
         ]}
       />
       <DetailsPanelProvider>
-        <ResourceDetail key={paths.object(ref)} objRef={ref} tab={tab} onTabChange={setTab} />
+        <ResourceDetail key={paths.object(ref)} objRef={ref} titled tab={tab} onTabChange={setTab} />
       </DetailsPanelProvider>
     </div>
   )
