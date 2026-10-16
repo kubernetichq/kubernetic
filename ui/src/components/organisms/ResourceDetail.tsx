@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { parse } from "yaml"
 import { useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
 import { useFleetDiscovery, useResourceView } from "@/api/idpHooks"
-import { IDP_GROUP, onTheHub, type ActionSpec, type Cluster, type DetailTab, type Page, type ResourceForm, type ResourceView } from "@/api/idp"
+import { IDP_GROUP, onTheHub, type ActionSpec, type Cluster, type DetailTab, type Page, type ResourceForm, type ResourceView, type Widget } from "@/api/idp"
 import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
@@ -15,7 +15,6 @@ import { StatusBadge } from "@/components/atoms/StatusBadge"
 import { ConditionsTable } from "@/components/molecules/ConditionsTable"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { KeyValueList } from "@/components/molecules/KeyValueList"
-import { MetadataTable } from "@/components/molecules/MetadataTable"
 import { YamlEditor } from "@/components/molecules/YamlEditor"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -225,24 +224,29 @@ function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: Re
   )
 }
 
-/** Labels and annotations, each a table of keys and values, side by side where there is room. */
-function MetadataTab({ obj }: { obj: ClusterObject }) {
-  return (
-    // By its own width, not the window's: in the details panel they stack.
-    <div className="@container">
-      <div className="grid grid-cols-1 gap-6 @3xl:grid-cols-2">
-        {/* Cards side by side stretch to the row: the same height whatever each holds. */}
-        <section className="flex min-w-0 flex-col gap-3 rounded-xl border px-4 py-3">
-          <h3 className="text-sm font-semibold">Labels</h3>
-          <MetadataTable entries={obj.metadata.labels} noun="labels" />
-        </section>
-        <section className="flex min-w-0 flex-col gap-3 rounded-xl border px-4 py-3">
-          <h3 className="text-sm font-semibold">Annotations</h3>
-          <MetadataTable entries={obj.metadata.annotations} noun="annotations" />
-        </section>
-      </div>
-    </div>
-  )
+/** A map of the object's as a table of its keys and values. */
+const keyValues = (id: string, title: string, rows: string): Widget => ({
+  id,
+  type: "detail",
+  title,
+  colSpan: 6,
+  source: "{{object}}",
+  rows,
+  search: true,
+  fields: [
+    { header: "Key", path: "key", format: "mono" },
+    { header: "Value", path: "value", format: "mono" },
+  ],
+})
+
+/**
+ * Every object's labels and annotations: a detail tab as a ResourceView's are,
+ * drawn by the same widgets, but the app's own, which no view changes.
+ */
+const METADATA_TAB: DetailTab = {
+  id: "metadata",
+  label: "Metadata",
+  widgets: [keyValues("labels", "Labels", "metadata.labels"), keyValues("annotations", "Annotations", "metadata.annotations")],
 }
 
 /** A ResourceView applied to its target type across the fleet. */
@@ -418,7 +422,7 @@ export function ResourceDetail({
           <OverviewTab obj={obj} view={view} objRef={objRef} pods={hasLogs ? podsOf : undefined} />
         </TabsContent>
         <TabsContent value="metadata">
-          <MetadataTab obj={obj} />
+          <ViewTab tab={METADATA_TAB} obj={obj} />
         </TabsContent>
         <TabsContent value="yaml">
           <YamlTab objRef={objRef} obj={obj} namespaced={type?.namespaced ?? !!objRef.namespace} />

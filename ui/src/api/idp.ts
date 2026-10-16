@@ -473,9 +473,12 @@ export interface DetailWidget extends WidgetBase {
   /**
    * Path in `source` to a list, e.g. `spec.managed.roles`: shows one row per
    * item with `fields` as columns, for things an object lists rather than
-   * separate objects.
+   * separate objects. A map (`metadata.labels`) gives a row per key, sorted,
+   * with its `key` and `value`.
    */
   rows?: string
+  /** With `rows`: a search box over them. */
+  search?: boolean
   emptyText?: string
 }
 
