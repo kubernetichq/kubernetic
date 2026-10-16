@@ -231,11 +231,12 @@ function MetadataTab({ obj }: { obj: ClusterObject }) {
     // By its own width, not the window's: in the details panel they stack.
     <div className="@container">
       <div className="grid grid-cols-1 gap-6 @3xl:grid-cols-2">
-        <section className="flex min-w-0 flex-col gap-3">
+        {/* Cards side by side stretch to the row: the same height whatever each holds. */}
+        <section className="flex min-w-0 flex-col gap-3 rounded-xl border px-4 py-3">
           <h3 className="text-sm font-semibold">Labels</h3>
           <MetadataTable entries={obj.metadata.labels} noun="labels" />
         </section>
-        <section className="flex min-w-0 flex-col gap-3">
+        <section className="flex min-w-0 flex-col gap-3 rounded-xl border px-4 py-3">
           <h3 className="text-sm font-semibold">Annotations</h3>
           <MetadataTable entries={obj.metadata.annotations} noun="annotations" />
         </section>
