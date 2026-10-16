@@ -254,7 +254,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
 - Explore screens' trails read alike: the compass (`EXPLORE_ICON`), Explore,
   the cluster, then a type by its singular Kind (never its plural resource or
   key), then the object. The namespace is never a crumb: the picker says it.
-- Every namespaced object's screen has a Topology tab (`TOPOLOGY_TAB` in
+- Every namespaced object's screen has a Topology tab, right after Overview (`TOPOLOGY_TAB` in
   `ResourceDetail`, the `tree` widget's `owners` mode,
   `OwnershipTopology.tsx`): climbed to the topmost object it may read that
   manages it, and all that manages in turn, the object marked and in view.
@@ -273,7 +273,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   (`climb`, the widget's default; the pick remembered per type, per browser,
   `lib/topologyPrefs.ts`). So what an object manages is its Topology from
   here, never a second tree tab: Flux's views replace the tab (id
-  `topology`, first, `climb: false`); don't add per-type topology tabs.
+  `topology`, which takes its place whatever its `placement`, with
+  `climb: false`); don't add per-type topology tabs.
   Argo CD's Resources tree stays while Topology lists one cluster only (its
   objects are in the destination); Crossplane's is yet to move.
 - An object's screen says each thing once: its name is the title, its Kind a

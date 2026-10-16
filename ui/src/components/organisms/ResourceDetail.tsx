@@ -371,9 +371,12 @@ export function ResourceDetail({
   const podsOf: PodSets = obj.kind === "Pod" ? { applies: true, loading: false, error: undefined, groups: [{ key: obj.metadata.uid ?? obj.metadata.name, kind: "Pod", name: obj.metadata.name, pods: [obj] }] } : podSets
   // A tab kept from another object may not exist on this one (Logs, Preview, Related).
   // The view's tabs go before Overview, or after it (`placement: afterOverview`, such as Metrics).
-  const first = extra.filter((t) => t.placement !== "afterOverview")
-  const after = extra.filter((t) => t.placement === "afterOverview")
-  const tabIds = [...first.map((t) => t.id), "overview", "metadata", ...(hasTopology ? ["topology"] : []), ...after.map((t) => t.id), "yaml", "events", ...(hasLogs ? ["logs"] : []), ...(hasRelated ? ["related"] : [])]
+  // Topology is right after Overview on every object, the view's own (`topology`) wherever it placed it.
+  const viewTopology = extra.find((t) => t.id === `view:${TOPOLOGY_TAB.id}`)
+  const topology = viewTopology ?? (hasTopology ? { id: TOPOLOGY_TAB.id, label: TOPOLOGY_TAB.label } : undefined)
+  const first = extra.filter((t) => t !== viewTopology && t.placement !== "afterOverview")
+  const after = extra.filter((t) => t !== viewTopology && t.placement === "afterOverview")
+  const tabIds = [...first.map((t) => t.id), "overview", ...(topology ? [topology.id] : []), "metadata", ...after.map((t) => t.id), "yaml", "events", ...(hasLogs ? ["logs"] : []), ...(hasRelated ? ["related"] : [])]
   const wanted = tab ?? ownTab
   const selectedTab = wanted && tabIds.includes(wanted) ? wanted : (first[0]?.id ?? "overview")
   // Edit, and everything else this object offers behind its chevron.
@@ -460,8 +463,8 @@ export function ResourceDetail({
             </TabsTrigger>
           ))}
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          {topology && <TabsTrigger value={topology.id}>{topology.label}</TabsTrigger>}
           <TabsTrigger value="metadata">Metadata</TabsTrigger>
-          {hasTopology && <TabsTrigger value="topology">Topology</TabsTrigger>}
           {after.map((t) => (
             <TabsTrigger key={t.id} value={t.id}>
               {t.label}

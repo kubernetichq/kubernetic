@@ -688,6 +688,8 @@ export interface DetailTab {
    * Where it goes: `first`, before Overview, the first of those opening by
    * default (a resource's own view of itself); `afterOverview`, after it, never
    * opening by default (more about it, such as its metrics). Default `first`.
+   * A tab of id `topology` replaces every object's Topology tab and goes
+   * where it does, right after Overview, whatever this says.
    */
   placement?: "first" | "afterOverview"
   widgets: Widget[]
