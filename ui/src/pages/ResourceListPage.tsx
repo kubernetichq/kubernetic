@@ -1,12 +1,15 @@
+import { useCallback } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router"
 import { useFleetDiscovery, useResourceView } from "@/api/idpHooks"
 import { DEFAULT_CLUSTER } from "@/api/idp"
 import { useScope, useScreenScope } from "@/app/scope"
 import { EXPLORE_ICON } from "@/components/atoms/DynamicIcon"
 import { PageHeader } from "@/components/molecules/PageHeader"
+import type { ClusterObject } from "@/api/types"
 import { CreateResourceButton } from "@/components/organisms/CreateResourceButton"
 import { ResourceTable } from "@/components/organisms/ResourceTable"
 import { typeKey } from "@/lib/k8s"
+import { rememberListRows } from "@/lib/listRows"
 import { paths, segmentToGroup } from "@/lib/routing"
 
 /**
@@ -38,6 +41,9 @@ export function ResourceListPage() {
   })
 
   const kind = type?.kind ?? resource
+  // What it shows, in order, for ↑/↓ on the object opened from it.
+  const key = typeKey({ group, resource })
+  const remember = useCallback((rows: ClusterObject[]) => rememberListRows(key, rows), [key])
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
@@ -56,7 +62,7 @@ export function ResourceListPage() {
         icon={EXPLORE_ICON}
         actions={<CreateResourceButton list={typeRef} namespace={namespace || undefined} yaml />}
       />
-      <ResourceTable key={`${cluster}/${typeKey({ group, resource })}/${namespace}`} query={{ ...typeRef, namespace: namespace || undefined }} actions="all" pageSize={20} details />
+      <ResourceTable key={`${cluster}/${typeKey({ group, resource })}/${namespace}`} query={{ ...typeRef, namespace: namespace || undefined }} actions="all" pageSize={20} details onRowsChange={remember} />
     </div>
   )
 }

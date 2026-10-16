@@ -254,6 +254,15 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
 - Explore screens' trails read alike: the compass (`EXPLORE_ICON`), Explore,
   the cluster, then a type by its singular Kind (never its plural resource or
   key), then the object. The namespace is never a crumb: the picker says it.
+- An object's screen says each thing once: its name is the title, its Kind a
+  crumb, its cluster and namespace the scope. So `ResourceDetail` under a top
+  bar is `titled`: its header keeps the type's icon, the name, the status and
+  the actions, and the icon's tooltip says the cluster, Kind, apiVersion and
+  namespace. The details panel has no top bar: it says them in the header.
+- An object opened from a list steps through its rows with ↑/↓ (`RowSteps`,
+  `useArrowSteps`): under a Page, the rows its table showed (`rememberRows`);
+  at `/r/...`, those its type's list screen showed (`lib/listRows.ts`), else
+  its namespace's as listed. A new screen of one object gets the same.
 - The only coded screens are generic (page renderer, any-type list/detail, form
   runner, cluster explorer, Studio). New screens are Page CRs in
   `ui/src/seed/pages.yaml`.

@@ -1,22 +1,19 @@
-import { ChevronDown, ChevronUp } from "lucide-react"
-import { useEffect, useMemo, useRef } from "react"
+import { useMemo } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router"
 import { useResourceList } from "@/api/hooks"
 import type { Page, TableWidget } from "@/api/idp"
 import { useScreenScope } from "@/app/scope"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { PageHeader } from "@/components/molecules/PageHeader"
+import { RowSteps, useArrowSteps } from "@/components/molecules/RowSteps"
 import { DetailsPanelProvider } from "@/components/organisms/detailsPanel"
 import { ResourceDetail } from "@/components/organisms/ResourceDetail"
 import { rememberedRows, TABLE_KEY, type RowRef } from "@/components/organisms/widgets/drill"
 import { PageStateProvider, useBoundQuery } from "@/components/organisms/widgets/pageState"
-import { Button } from "@/components/ui/button"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { paths } from "@/lib/routing"
 import { useKeyShortcut } from "@/lib/useKeyShortcut"
 import { matchesWhere } from "@/lib/where"
 import { PageTableGate, tableLabel } from "./pageTable"
-import { onWindowKey } from "@/lib/frame"
 
 /**
  * An object drilled into from a Page's table (`/p/<page>/<widget>/<name>`):
@@ -81,25 +78,11 @@ function DrilledObject({ page, widget, name }: { page: Page; widget: TableWidget
       <PageHeader
         icon={page.spec.icon}
         crumbs={[{ label: page.spec.title, to: paths.page(pageName) }, { label: tableLabel(widget), to: paths.pageTable(pageName, widget.id) }, { label: name }]}
-        actions={
-          index >= 0 && (
-            <div className="flex items-center gap-1">
-              <StepButton label="Previous item" shortcut="↑" disabled={!prev} onClick={() => go(prev)}>
-                <ChevronUp />
-              </StepButton>
-              <StepButton label="Next item" shortcut="↓" disabled={!next} onClick={() => go(next)}>
-                <ChevronDown />
-              </StepButton>
-              <span className="px-1 text-xs text-muted-foreground tabular-nums">
-                {index + 1} of {siblings.length}
-              </span>
-            </div>
-          )
-        }
+        actions={index >= 0 && <RowSteps index={index} count={siblings.length} onPrev={prev && (() => go(prev))} onNext={next && (() => go(next))} />}
       />
       {ref ? (
         <DetailsPanelProvider>
-          <ResourceDetail key={paths.drill(pageName, widget.id, ref)} objRef={ref} tab={tab} onTabChange={setTab} onDeleted={() => navigate(paths.pageTable(pageName, widget.id))} />
+          <ResourceDetail key={paths.drill(pageName, widget.id, ref)} objRef={ref} titled tab={tab} onTabChange={setTab} onDeleted={() => navigate(paths.pageTable(pageName, widget.id))} />
         </DetailsPanelProvider>
       ) : (
         <EmptyState title="Which cluster?" description={`The link names no cluster for ${name}.`} />
@@ -120,37 +103,5 @@ function useSiblings(page: string, widget: TableWidget, query: TableWidget["quer
       remembered ??
       (list.data?.items ?? []).filter((o) => matchesWhere(o, query?.where)).map((o) => ({ cluster: o.$cluster, namespace: o.metadata.namespace, name: o.metadata.name })),
     [remembered, list.data, query?.where],
-  )
-}
-
-const editing = (el: Element | null) => !!el?.closest("input,textarea,select,[contenteditable='true'],.cm-editor")
-const layered = (el: Element | null) => !!el?.closest("[role='dialog'],[role='alertdialog'],[role='menu'],[role='listbox']")
-
-/** ↑/↓ step through the rows, unless a field, an editor, a menu or a table has the keys. */
-function useArrowSteps(onPrev: () => void, onNext: () => void) {
-  const latest = useRef({ onPrev, onNext })
-  latest.current = { onPrev, onNext }
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
-      const active = document.activeElement
-      if (editing(active) || layered(active)) return
-      e.preventDefault()
-      ;(e.key === "ArrowUp" ? latest.current.onPrev : latest.current.onNext)()
-    }
-    return onWindowKey(handler)
-  }, [])
-}
-
-function StepButton({ label, shortcut, disabled, onClick, children }: { label: string; shortcut: string; disabled: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={label} disabled={disabled} onClick={onClick}>
-          {children}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent shortcut={shortcut}>{label}</TooltipContent>
-    </Tooltip>
   )
 }
