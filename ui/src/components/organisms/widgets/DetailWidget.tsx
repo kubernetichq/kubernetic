@@ -1,3 +1,4 @@
+import { useMemo } from "react"
 import type { Column, DetailWidget as DetailWidgetSpec } from "@/api/idp"
 import { DEFAULT_CLUSTER } from "@/api/idp"
 import type { ClusterObject, K8sObject } from "@/api/types"
@@ -23,7 +24,7 @@ export function DetailWidget({ widget }: { widget: DetailWidgetSpec }) {
       {!obj ? (
         <EmptyState icon="circle-help" title="Nothing selected" description={widget.emptyText} />
       ) : widget.rows ? (
-        <ItemsTable items={getPath(obj, widget.rows)} fields={widget.fields} />
+        <ItemsTable items={getPath(obj, widget.rows)} fields={widget.fields} search={widget.search} />
       ) : (
         <KeyValueList items={widget.fields.map((f) => ({ label: f.header, value: <CellValue column={f} obj={obj} type={type} /> }))} />
       )}
@@ -31,8 +32,17 @@ export function DetailWidget({ widget }: { widget: DetailWidgetSpec }) {
   )
 }
 
-function ItemsTable({ items, fields }: { items: unknown; fields: Column[] }) {
-  const rows = (Array.isArray(items) ? items : []) as K8sObject[]
+/** A row per item of a list, or per key of a map (its `key` and `value`). */
+function itemRows(items: unknown): K8sObject[] {
+  if (Array.isArray(items)) return items
+  if (!items || typeof items !== "object") return []
+  return Object.entries(items)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => ({ key, value }) as unknown as K8sObject)
+}
+
+function ItemsTable({ items, fields, search }: { items: unknown; fields: Column[]; search?: boolean }) {
+  const rows = useMemo(() => itemRows(items), [items])
   const columns: DataColumn<K8sObject>[] = fields.map((f, i) => ({
     id: String(i),
     header: f.header,
@@ -40,5 +50,5 @@ function ItemsTable({ items, fields }: { items: unknown; fields: Column[] }) {
     cell: (row) => <CellValue column={f} obj={row} />,
     sortValue: (row) => columnText(f, row),
   }))
-  return <DataTable rows={rows} columns={columns} getRowId={(row) => String(rows.indexOf(row))} pageSize={10} empty={<EmptyState icon="circle-help" title="None" description="The list is empty." />} />
+  return <DataTable rows={rows} columns={columns} getRowId={(row) => String(rows.indexOf(row))} pageSize={10} searchText={search ? (row) => fields.map((f) => columnText(f, row)).join(" ") : undefined} empty={<EmptyState icon="circle-help" title="None" description="The list is empty." />} />
 }
