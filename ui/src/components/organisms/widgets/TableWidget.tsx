@@ -27,7 +27,7 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   const onSelect = (row: ClusterObject | undefined, reason: SelectReason) => {
     if (!details) return setWidget(widget.id, { selectedRow: row })
     if (!row) return panel.clear()
-    const next = { source: widget.id, type: { group: query.group, version: query.version, resource: query.resource }, row }
+    const next = { source: widget.id, type: { group: query.group, version: query.version, resource: query.resource }, row, drills: true }
     // Arrowing with the panel closed moves the selection without reopening it.
     if (reason === "browse" && !panel.isOpen) panel.select(next)
     else panel.open(next)
