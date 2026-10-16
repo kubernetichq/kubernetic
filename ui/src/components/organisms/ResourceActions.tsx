@@ -178,6 +178,9 @@ export function ResourceActions({
   // The port is on the user's machine: only the portal run locally forwards one.
   const forwardable = LOCAL_MODE ? forwardableOf(obj) : null
   const [forwarding, setForwarding] = useState(false)
+  // A table has a menu in every row: its dialogs mount once one is first opened, and stay for their closing animation.
+  const [dialogsUsed, setDialogsUsed] = useState(false)
+  if (!dialogsUsed && (pending || forwarding)) setDialogsUsed(true)
   const forwardItem = forwardable ? <PortForwardMenuItem key="port-forward" forwardable={forwardable} onOther={() => setForwarding(true)} /> : undefined
 
   const ref = refOf(target, obj)
@@ -277,7 +280,7 @@ export function ResourceActions({
     keysWithin,
   )
 
-  const dialogs = (
+  const dialogs = dialogsUsed && (
     <>
       {forwardable && <PortForwardDialog target={forwardable.target} open={forwarding} onOpenChange={setForwarding} />}
       {allowEdit && form && <ResourceFormDialog form={form} edit={obj} editRef={ref} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />}

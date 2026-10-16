@@ -73,9 +73,14 @@ function RefLink({ column, obj, text }: { column: Column; obj: ClusterObject; te
   )
 }
 
+/** A cluster by its environment: only its cells read the Clusters, not every cell of a table. */
+function ClusterCell({ name }: { name: string }) {
+  const envs = useClusterEnvironments()
+  return <ClusterBadge name={name} environment={envs[name]} />
+}
+
 /** Renders one column of one object, according to the column's format. */
 export function CellValue({ column, obj, type, objectHref }: { column: Column; obj: ClusterObject | K8sObject; type?: TypeRef; objectHref?: ObjectHref }) {
-  const envs = useClusterEnvironments()
   const value = columnValue(column, obj)
   const empty = value === undefined || value === null || value === ""
   switch (column.format) {
@@ -86,7 +91,7 @@ export function CellValue({ column, obj, type, objectHref }: { column: Column; o
     case "labels":
       return <LabelChips labels={value as Record<string, string>} />
     case "cluster":
-      return empty ? <span className="text-muted-foreground">—</span> : <ClusterBadge name={String(value)} environment={envs[String(value)]} />
+      return empty ? <span className="text-muted-foreground">—</span> : <ClusterCell name={String(value)} />
     case "link": {
       if (empty) return <span>—</span>
       if (column.ref) return <RefLink column={column} obj={obj as ClusterObject} text={String(value)} />
