@@ -118,11 +118,13 @@ function NodeBody({ node }: { node: GraphNode }) {
 /**
  * A tree of Kubernetes objects drawn as a graph, the way Argo CD draws an
  * application's resources. Nodes open through `onOpen`, else follow `href`;
- * nodes with children can be collapsed.
+ * nodes with children can be collapsed. `currentId` marks the object the
+ * graph is seen from (the page it is on), apart from the one selected.
  */
 export function ResourceGraph({
   root,
   selectedId,
+  currentId,
   onOpen,
   className,
   style,
@@ -130,6 +132,7 @@ export function ResourceGraph({
 }: {
   root: GraphNode
   selectedId?: string
+  currentId?: string
   onOpen?: (node: GraphNode) => void
   className?: string
   style?: CSSProperties
@@ -159,19 +162,20 @@ export function ResourceGraph({
             "absolute flex items-center gap-2.5 overflow-hidden rounded-lg border bg-card py-2 pr-3 pl-3.5 text-left shadow-xs transition-colors",
             "focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
             (onOpen || node.href) && "hover:border-primary/50 hover:bg-accent/40",
-            node.id === selectedId && "border-primary ring-1 ring-primary",
+            node.id === currentId && "border-dashed border-primary bg-primary/5",
+            node.id === selectedId && "border-solid border-primary ring-1 ring-primary",
           )
           const style = { left: x, top: y, width: W, height: H }
-          const label = `${node.kind} ${node.name}${node.badges?.length ? `, ${node.badges.map((b) => `${b.label} ${b.value}`).join(", ")}` : ""}`
+          const label = `${node.kind} ${node.name}${node.id === currentId ? " (this object)" : ""}${node.badges?.length ? `, ${node.badges.map((b) => `${b.label} ${b.value}`).join(", ")}` : ""}`
           const count = node.children?.length ?? 0
           return (
             <div key={node.id}>
               {onOpen ? (
-                <button type="button" className={box} style={style} aria-label={label} aria-pressed={node.id === selectedId} onClick={() => onOpen(node)}>
+                <button type="button" className={box} style={style} aria-label={label} aria-pressed={node.id === selectedId} aria-current={node.id === currentId || undefined} onClick={() => onOpen(node)}>
                   <NodeBody node={node} />
                 </button>
               ) : node.href ? (
-                <Link to={node.href} className={box} style={style} aria-label={label}>
+                <Link to={node.href} className={box} style={style} aria-label={label} aria-current={node.id === currentId || undefined}>
                   <NodeBody node={node} />
                 </Link>
               ) : (

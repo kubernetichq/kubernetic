@@ -55,3 +55,12 @@ export const Links: Story = { args: { root: { ...app, children: app.children!.ma
 
 /** Nothing reported yet: the root alone. */
 export const RootOnly: Story = { args: { root: { id: "app", kind: "Application", name: "storefront-edge", icon: "git-branch", badges: synced("Unknown", "Unknown") } } }
+
+/** Seen from one of its pods: the Deployment that owns it at the root, the pod it is seen from dashed. */
+export const SeenFromAPod: Story = {
+  args: { root: app.children![1], currentId: "payments-api-7c9d4f5b8e-q8m1z" },
+  render: (args) => {
+    const [selected, setSelected] = useState<string>()
+    return <ResourceGraph {...args} selectedId={selected} onOpen={(n) => setSelected(n.id)} />
+  },
+}

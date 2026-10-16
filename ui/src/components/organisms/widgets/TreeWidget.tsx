@@ -1,7 +1,7 @@
 import { useMemo } from "react"
-import { useDiscovery, useResourceLists } from "@/api/hooks"
+import { useDiscovery, useResource, useResourceLists } from "@/api/hooks"
 import type { Column, TreeChildType, TreeWidget as TreeWidgetSpec } from "@/api/idp"
-import type { ClusterObject, ListQuery, ResourceType } from "@/api/types"
+import type { ClusterObject, ListQuery, ObjectRef, OwnerReference, ResourceType } from "@/api/types"
 import { iconForKind } from "@/components/atoms/DynamicIcon"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { ResourceGraph, type GraphBadge, type GraphNode } from "@/components/molecules/ResourceGraph"
@@ -33,6 +33,11 @@ interface ResourceEntry {
   name: string
   [key: string]: unknown
 }
+
+const NONE: ClusterObject[] = []
+
+/** Owners climbed at most, past which a chain is taken for a loop. */
+const MAX_OWNERS = 8
 
 const ownerKey = (kind: string, namespace: string | undefined, name: string) => `${kind}|${namespace ?? ""}|${name}`
 
@@ -70,11 +75,16 @@ function badgesOf(columns: Column[] | undefined, obj: unknown): GraphBadge[] {
 
 const byKindThenName = (a: GraphNode, b: GraphNode) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name)
 
+const nodeId = (cluster: string, group: string, kind: string, namespace: string | undefined, name: string) => `${cluster}/${group}/${kind}/${namespace ?? ""}/${name}`
+
+/** The owner an object is followed up to: its controller, else the first it names. */
+const ownerOf = (o: ClusterObject): OwnerReference | undefined => o.metadata.ownerReferences?.find((r) => r.controller) ?? o.metadata.ownerReferences?.[0]
+
 /** Shows what an object manages as a graph: see `TreeWidget` in `api/idp.ts`. */
 export function TreeWidget({ widget }: { widget: TreeWidgetSpec }) {
   const { value, missing } = useBound(widget.source)
   const source = !missing.length && value && typeof value === "object" ? (value as ClusterObject) : undefined
-  if (source && !missing.length) return <ResourceTree widget={widget} source={source} />
+  if (source && !missing.length) return widget.owners ? <OwnerClimb key={source.metadata.uid} widget={widget} source={source} at={source} chain={[]} /> : <ResourceTree widget={widget} source={source} />
   return (
     <WidgetFrame title={widget.title} description={widget.description}>
       {missing.length ? (
@@ -86,13 +96,59 @@ export function TreeWidget({ widget }: { widget: TreeWidgetSpec }) {
   )
 }
 
-function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: ClusterObject }) {
+/**
+ * Climbs from `at` to its owner, one level per render (each its own watched
+ * object), and draws the tree from the topmost one it may read, with `source`
+ * marked. `chain` is what was climbed through, so their types are listed too.
+ */
+function OwnerClimb({ widget, source, at, chain }: { widget: TreeWidgetSpec; source: ClusterObject; at: ClusterObject; chain: ClusterObject[] }) {
+  const owner = ownerOf(at)
+  const climbed = [...chain, at]
+  const loops = !!owner && (climbed.length > MAX_OWNERS || climbed.some((o) => o.metadata.uid === owner.uid))
+  const follow = owner && !loops ? owner : undefined
+  const discovery = useDiscovery(follow ? at.$cluster : undefined)
+  const { group, version } = follow ? parseApiVersion(follow.apiVersion) : { group: "", version: "" }
+  const type = follow ? discovery.data?.find((t) => t.group === group && t.kind === follow.kind) : undefined
+  // Owners are in their object's namespace, or cluster-scoped.
+  const ref: ObjectRef | null = type && follow ? { cluster: at.$cluster, group, version, resource: type.resource, ...(type.namespaced ? { namespace: at.metadata.namespace } : {}), name: follow.name } : null
+  const parent = useResource(ref)
+
+  if (follow && (discovery.isPending || (ref && parent.isPending))) {
+    return (
+      <WidgetFrame title={widget.title} description={widget.description}>
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          Finding what owns {at.kind} {at.metadata.name}…
+        </p>
+      </WidgetFrame>
+    )
+  }
+  if (follow && parent.data?.metadata.uid === follow.uid) return <OwnerClimb key={follow.uid} widget={widget} source={source} at={parent.data} chain={climbed} />
+  // The top: nothing owns it, or what does can't be read (no access, gone, a type the cluster doesn't serve).
+  return <ResourceTree widget={widget} source={at} current={source} through={chain} unreadOwner={follow && `${follow.kind} ${follow.name}`} />
+}
+
+function ResourceTree({
+  widget,
+  source,
+  current,
+  through = NONE,
+  unreadOwner,
+}: {
+  widget: TreeWidgetSpec
+  source: ClusterObject
+  /** With `owners`: the object the tree is seen from, marked on it. */
+  current?: ClusterObject
+  /** With `owners`: the objects between `current` and `source`, which owns them. */
+  through?: ClusterObject[]
+  /** With `owners`: the owner of `source` that could not be read. */
+  unreadOwner?: string
+}) {
   const panel = useDetailsPanel()
   // Down to the bottom of the screen, less the card's padding and border and the page's.
   const [graphRef, toBottom] = useFillHeight<HTMLDivElement>({ gap: 44 })
-  const cluster = widget.cluster ? String(getPath(source, widget.cluster) ?? "") : source.$cluster
+  const cluster = widget.cluster && !widget.owners ? String(getPath(source, widget.cluster) ?? "") : source.$cluster
   const hidden = useMemo(() => new Set(widget.hideKinds ?? []), [widget.hideKinds])
-  const listed = getPath(source, widget.resources)
+  const listed = widget.owners || !widget.resources ? undefined : getPath(source, widget.resources)
   const discovery = useDiscovery(cluster || undefined)
   // A reference without a namespace to a namespaced type means the source's own namespace.
   const entries = useMemo(
@@ -106,10 +162,22 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
 
   // Everything is found by listing, as the user: the child types in each namespace the resources
   // live in (to follow ownerReferences), and with `liveStatus` the resources' own types.
-  const childTypes = widget.children ?? DEFAULT_TREE_CHILDREN
+  // With `owners`, also the types of what was climbed through, so the path down to `current` is
+  // there whatever the defaults list (a Deployment an operator owns), in `current`'s namespace.
+  const childTypes = useMemo(() => {
+    const types = [...(widget.children ?? DEFAULT_TREE_CHILDREN)]
+    for (const o of current ? [...through, current] : []) {
+      const { group, version } = parseApiVersion(o.apiVersion)
+      const t = rootDiscovery.data?.find((x) => x.group === group && x.kind === o.kind)
+      if (t && !types.some((x) => x.group === group && x.resource === t.resource)) types.push({ group, version, resource: t.resource })
+    }
+    return types
+  }, [widget.children, current, through, rootDiscovery.data])
   const queries = useMemo<ListQuery[]>(() => {
     if (!cluster) return []
-    const namespaces = [...new Set(entries.map((e) => e.namespace).filter((n): n is string => !!n))]
+    const namespaces = current
+      ? [current.metadata.namespace ?? source.metadata.namespace].filter((n): n is string => !!n)
+      : [...new Set(entries.map((e) => e.namespace).filter((n): n is string => !!n))]
     const children = namespaces.flatMap((namespace) => childTypes.map((t) => ({ cluster, namespace, ...t })))
     const own = widget.liveStatus
       ? entries.flatMap((e) => {
@@ -119,7 +187,7 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
       : []
     const unique = new Map([...children, ...own].map((q) => [JSON.stringify([q.group, q.resource, q.namespace ?? ""]), q]))
     return [...unique.values()]
-  }, [cluster, entries, childTypes, widget.liveStatus, discovery.data])
+  }, [cluster, entries, childTypes, widget.liveStatus, discovery.data, current, source.metadata.namespace])
   const lists = useResourceLists(queries)
 
   // An unreachable cluster fails every list the same way; say it once.
@@ -136,14 +204,14 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
         live.set(ownerKey(obj.kind, obj.metadata.namespace, obj.metadata.name), obj)
         if (hidden.has(obj.kind)) continue
         for (const o of obj.metadata.ownerReferences ?? []) {
-          const k = ownerKey(o.kind, obj.metadata.namespace, o.name)
-          owned.set(k, [...(owned.get(k) ?? []), obj])
+          // By uid too, for live owners: a cluster-scoped one (a mirror pod's Node) isn't in its objects' namespace.
+          for (const k of [ownerKey(o.kind, obj.metadata.namespace, o.name), o.uid]) if (k) owned.set(k, [...(owned.get(k) ?? []), obj])
         }
       }
     }
 
     const node = (group: string, version: string | undefined, kind: string, namespace: string | undefined, name: string, clusterName: string, types: ResourceType[] | undefined, badges: GraphBadge[], live?: ClusterObject): GraphNode => {
-      const id = `${clusterName}/${group}/${kind}/${namespace ?? ""}/${name}`
+      const id = nodeId(clusterName, group, kind, namespace, name)
       const t = typeOf(types, group, kind)
       const ref = t && { cluster: clusterName, group, version: version ?? t.version, resource: t.resource, namespace, name }
       if (t) {
@@ -155,13 +223,13 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
 
     // Owner references can loop in broken clusters; each object appears once.
     const seen = new Set<string>()
-    const childrenOf = (kind: string, namespace: string | undefined, name: string): GraphNode[] =>
-      (owned.get(ownerKey(kind, namespace, name)) ?? [])
+    const childrenOf = (kind: string, namespace: string | undefined, name: string, uid?: string): GraphNode[] =>
+      ((uid && owned.get(uid)) || owned.get(ownerKey(kind, namespace, name)) || [])
         .filter((o) => !seen.has(o.metadata.uid ?? `${o.kind}/${o.metadata.name}`) && seen.add(o.metadata.uid ?? `${o.kind}/${o.metadata.name}`))
         .map((o) => {
           const { group, version } = parseApiVersion(o.apiVersion)
           const n = node(group, version, o.kind, o.metadata.namespace, o.metadata.name, cluster, discovery.data, liveBadge(o), o)
-          return { ...n, children: childrenOf(o.kind, o.metadata.namespace, o.metadata.name).sort(byKindThenName) }
+          return { ...n, children: childrenOf(o.kind, o.metadata.namespace, o.metadata.name, o.metadata.uid).sort(byKindThenName) }
         })
 
     const managed = entries
@@ -173,12 +241,18 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
       .sort(byKindThenName)
 
     const { group, version } = parseApiVersion(source.apiVersion)
-    const top = node(group, version, source.kind, source.metadata.namespace, source.metadata.name, source.$cluster, rootDiscovery.data, badgesOf(widget.rootBadges, source), source)
+    const rootBadges = widget.owners ? [...badgesOf(widget.rootBadges, source), ...liveBadge(source)] : badgesOf(widget.rootBadges, source)
+    const top = node(group, version, source.kind, source.metadata.namespace, source.metadata.name, source.$cluster, rootDiscovery.data, rootBadges, source)
+    if (widget.owners) {
+      seen.add(source.metadata.uid ?? `${source.kind}/${source.metadata.name}`)
+      return { root: { ...top, children: childrenOf(source.kind, source.metadata.namespace, source.metadata.name, source.metadata.uid).sort(byKindThenName) }, rows }
+    }
     return { root: { ...top, children: managed }, rows }
     // `lists` changes identity every render; its data only when a list refetches with changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lists.map((l) => l.dataUpdatedAt).join(), entries, hidden, cluster, discovery.data, rootDiscovery.data, source, widget.badges, widget.rootBadges, widget.liveStatus])
+  }, [lists.map((l) => l.dataUpdatedAt).join(), entries, hidden, cluster, discovery.data, rootDiscovery.data, source, widget.badges, widget.rootBadges, widget.liveStatus, widget.owners])
 
+  const currentId = current && nodeId(current.$cluster, parseApiVersion(current.apiVersion).group, current.kind, current.metadata.namespace, current.metadata.name)
   const opened = panel.isOpen && panel.opened?.source === widget.id ? panel.opened.row : undefined
   const selectedId = opened && [...rows].find(([, { row }]) => row.$cluster === opened.$cluster && row.kind === opened.kind && row.metadata.namespace === opened.metadata.namespace && row.metadata.name === opened.metadata.name)?.[0]
   // Inside the details panel there is no panel left to open into: nodes link to the object's page instead.
@@ -205,8 +279,15 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
           </Alert>
         )}
         {/* Past the bottom of the screen it scrolls inside; `fill` reaches it however small the tree. */}
-        <ResourceGraph ref={graphRef} root={root} selectedId={selectedId} onOpen={onOpen} style={widget.fill ? { height: toBottom } : { maxHeight: toBottom ?? 420 }} />
-        {!entries.length && <p className="text-xs text-muted-foreground">{widget.emptyText ?? `${source.kind} ${source.metadata.name} lists no resources.`}</p>}
+        <ResourceGraph ref={graphRef} root={root} selectedId={selectedId} currentId={currentId} onOpen={onOpen} style={widget.fill ? { height: toBottom } : { maxHeight: toBottom ?? 420 }} />
+        {unreadOwner && (
+          <p className="text-xs text-muted-foreground">
+            {source.kind} {source.metadata.name} is owned by <span className="font-mono">{unreadOwner}</span>, which could not be read.
+          </p>
+        )}
+        {widget.owners
+          ? !root.children?.length && !unreadOwner && <p className="text-xs text-muted-foreground">{widget.emptyText ?? `${source.kind} ${source.metadata.name} has no owner and owns nothing.`}</p>
+          : !entries.length && <p className="text-xs text-muted-foreground">{widget.emptyText ?? `${source.kind} ${source.metadata.name} lists no resources.`}</p>}
       </div>
     </WidgetFrame>
   )

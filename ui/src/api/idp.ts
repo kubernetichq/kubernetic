@@ -492,14 +492,25 @@ export interface TreeChildType {
 /**
  * The objects another object manages, drawn as a graph the way Argo CD draws
  * an application: the root, the resources it lists, and what those own in
- * turn (Deployment → ReplicaSet → Pod), each with its state.
+ * turn (Deployment → ReplicaSet → Pod), each with its state. With `owners`,
+ * the source's ownership tree instead: what owns it, up to the top.
  */
 export interface TreeWidget extends WidgetBase {
   type: "tree"
   /** The root object, templated: `{{object}}` on a detail tab, or a table's `{{widgets.<id>.selectedRow}}`. */
   source: string
-  /** Path in `source` to the resources it manages. */
-  resources: string
+  /** Path in `source` to the resources it manages. Unused with `owners`. */
+  resources?: string
+  /**
+   * Draw the source's ownership tree instead of a list it holds: climb its
+   * `ownerReferences` (the controller's, else the first) to the topmost
+   * owner it may read, and show that and everything it owns, the source
+   * marked (a Pod: its Deployment, the ReplicaSets, every replica). Children
+   * are listed in the source's namespace, the types climbed through added
+   * to `children`. `resources`, `entries`, `liveStatus`, `badges` and
+   * `cluster` are unused.
+   */
+  owners?: boolean
   /**
    * How each entry names its object. `reference` (default): fields
    * `{group, version, kind, namespace, name}`, as in Argo CD's

@@ -385,19 +385,24 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
               ]}
               onChange={(source) => set({ source })}
             />
-            <TextField label="Resources (path in the root)" value={widget.resources} onChange={(resources) => set({ resources })} mono hint="e.g. status.resources (Argo CD), status.inventory.entries (Flux)" />
-            <SelectField
-              label="Entries name their object by"
-              value={widget.entries ?? "reference"}
-              options={[
-                { value: "reference", label: "fields: group, version, kind, namespace, name" },
-                { value: "flux", label: "Flux inventory id: ns_name_group_Kind" },
-              ]}
-              onChange={(v) => set({ entries: v === "flux" ? "flux" : undefined })}
-            />
-            <SwitchField label="Show each resource's live status" checked={widget.liveStatus} onChange={(liveStatus) => set({ liveStatus: liveStatus || undefined })} />
+            <SwitchField label="Its ownership tree: climb to the top owner" checked={widget.owners} onChange={(owners) => set({ owners: owners || undefined })} />
+            {!widget.owners && (
+              <>
+                <TextField label="Resources (path in the root)" value={widget.resources} onChange={(resources) => set({ resources })} mono hint="e.g. status.resources (Argo CD), status.inventory.entries (Flux)" />
+                <SelectField
+                  label="Entries name their object by"
+                  value={widget.entries ?? "reference"}
+                  options={[
+                    { value: "reference", label: "fields: group, version, kind, namespace, name" },
+                    { value: "flux", label: "Flux inventory id: ns_name_group_Kind" },
+                  ]}
+                  onChange={(v) => set({ entries: v === "flux" ? "flux" : undefined })}
+                />
+                <SwitchField label="Show each resource's live status" checked={widget.liveStatus} onChange={(liveStatus) => set({ liveStatus: liveStatus || undefined })} />
+              </>
+            )}
             <SwitchField label="Stretch to the bottom of the screen" checked={widget.fill} onChange={(fill) => set({ fill: fill || undefined })} />
-            <TextField label="Cluster (path in the root)" value={widget.cluster} onChange={(v) => set({ cluster: v || undefined })} mono hint="e.g. spec.destination.name. Empty: the root's own cluster." />
+            {!widget.owners && <TextField label="Cluster (path in the root)" value={widget.cluster} onChange={(v) => set({ cluster: v || undefined })} mono hint="e.g. spec.destination.name. Empty: the root's own cluster." />}
             <ListField
               label="Children listed (group/version/resource)"
               value={widget.children?.map((c) => `${c.group || "core"}/${c.version}/${c.resource}`)}
@@ -417,9 +422,11 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
           <Section title="Root state">
             <ColumnsEditor columns={widget.rootBadges ?? []} onChange={(rootBadges) => set({ rootBadges })} />
           </Section>
-          <Section title="Resource state (read from each entry)">
-            <ColumnsEditor columns={widget.badges ?? []} onChange={(badges) => set({ badges })} />
-          </Section>
+          {!widget.owners && (
+            <Section title="Resource state (read from each entry)">
+              <ColumnsEditor columns={widget.badges ?? []} onChange={(badges) => set({ badges })} />
+            </Section>
+          )}
         </>
       )}
     </div>

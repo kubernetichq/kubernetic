@@ -23,6 +23,17 @@ spec:
     - { header: Image, path: "spec.containers[0].image", format: mono }
     - { header: Controlled by, template: "{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}" }
   tabs:
+    - id: topology
+      label: Topology
+      placement: afterOverview
+      widgets:
+        - id: owners
+          type: tree
+          owners: true
+          fill: true
+          colSpan: 12
+          description: What owns it, up to the top, and everything that owns in turn. Click an object for its details.
+          source: "{{object}}"
     - id: metrics
       label: Metrics
       placement: afterOverview
@@ -115,6 +126,17 @@ spec:
               annotations:
                 kubectl.kubernetes.io/restartedAt: "{{now}}"
   tabs:
+    - id: topology
+      label: Topology
+      placement: afterOverview
+      widgets:
+        - id: owners
+          type: tree
+          owners: true
+          fill: true
+          colSpan: 12
+          description: What owns it, up to the top, and everything that owns in turn. Click an object for its details.
+          source: "{{object}}"
     - id: metrics
       label: Metrics
       placement: afterOverview
@@ -175,6 +197,26 @@ spec:
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
+  name: replicasets
+spec:
+  target: { group: apps, resource: replicasets }
+  icon: layers
+  tabs:
+    - id: topology
+      label: Topology
+      placement: afterOverview
+      widgets:
+        - id: owners
+          type: tree
+          owners: true
+          fill: true
+          colSpan: 12
+          description: What owns it, up to the top, and everything that owns in turn. Click an object for its details.
+          source: "{{object}}"
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
   name: statefulsets
 spec:
   target: { group: apps, resource: statefulsets }
@@ -182,6 +224,18 @@ spec:
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
+  tabs:
+    - id: topology
+      label: Topology
+      placement: afterOverview
+      widgets:
+        - id: owners
+          type: tree
+          owners: true
+          fill: true
+          colSpan: 12
+          description: What owns it, up to the top, and everything that owns in turn. Click an object for its details.
+          source: "{{object}}"
   actions:
     - name: scale
       key: "s"
@@ -232,6 +286,17 @@ spec:
               annotations:
                 kubectl.kubernetes.io/restartedAt: "{{now}}"
   tabs:
+    - id: topology
+      label: Topology
+      placement: afterOverview
+      widgets:
+        - id: owners
+          type: tree
+          owners: true
+          fill: true
+          colSpan: 12
+          description: What owns it, up to the top, and everything that owns in turn. Click an object for its details.
+          source: "{{object}}"
     - id: metrics
       label: Metrics
       placement: afterOverview
@@ -1106,6 +1171,17 @@ spec:
     - { header: Last success, path: status.lastSuccessfulTime, format: age }
     - { header: History kept, template: "{{spec.successfulJobsHistoryLimit ?? 3}} successful, {{spec.failedJobsHistoryLimit ?? 1}} failed" }
   tabs:
+    - id: topology
+      label: Topology
+      placement: afterOverview
+      widgets:
+        - id: owners
+          type: tree
+          owners: true
+          fill: true
+          colSpan: 12
+          description: What owns it, up to the top, and everything that owns in turn. Click an object for its details.
+          source: "{{object}}"
     - id: runs
       label: Runs
       placement: afterOverview
@@ -1170,6 +1246,17 @@ spec:
     - { header: Completed, path: status.completionTime, format: age }
     - { header: Controlled by, template: "{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}" }
   tabs:
+    - id: topology
+      label: Topology
+      placement: afterOverview
+      widgets:
+        - id: owners
+          type: tree
+          owners: true
+          fill: true
+          colSpan: 12
+          description: What owns it, up to the top, and everything that owns in turn. Click an object for its details.
+          source: "{{object}}"
     - id: pods
       label: Pods
       placement: afterOverview
