@@ -302,7 +302,6 @@ spec:
   summary:
     - { header: Type, path: spec.type }
     - { header: Cluster IP, path: spec.clusterIP, format: mono }
-    - { header: Selector, path: spec.selector, format: labels }
   tabs:
     - id: metrics
       label: Metrics
