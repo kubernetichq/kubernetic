@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 )
 
@@ -137,5 +138,30 @@ func TestKubeObjectSchemaDescribesTheShape(t *testing.T) {
 	}
 	if _, ok := schema.Properties["metadata"]; !ok {
 		t.Fatalf("Properties missing metadata: %+v", schema.Properties)
+	}
+}
+
+// A create may name its object by generateName alone (a CronJob's "Run now"
+// creates a Job so), which the request schema must let through.
+func TestKubeObjectSchemaTakesGenerateName(t *testing.T) {
+	s := KubeObject{}.Schema(nil)
+	s.PrecomputeMessages() // as registering it does
+	for _, tc := range []struct {
+		name string
+		obj  map[string]any
+		ok   bool
+	}{
+		{"a name", map[string]any{"apiVersion": "batch/v1", "kind": "Job", "metadata": map[string]any{"name": "run-1"}}, true},
+		{"a generateName", map[string]any{"apiVersion": "batch/v1", "kind": "Job", "metadata": map[string]any{"generateName": "nightly-manual-"}}, true},
+		{"no metadata", map[string]any{"apiVersion": "batch/v1", "kind": "Job"}, false},
+		{"an empty name", map[string]any{"apiVersion": "batch/v1", "kind": "Job", "metadata": map[string]any{"name": ""}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := &huma.ValidateResult{}
+			huma.Validate(nil, s, huma.NewPathBuffer([]byte{}, 0), huma.ModeWriteToServer, tc.obj, res)
+			if ok := len(res.Errors) == 0; ok != tc.ok {
+				t.Fatalf("valid = %v, want %v: %v", ok, tc.ok, res.Errors)
+			}
+		})
 	}
 }

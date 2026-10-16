@@ -81,7 +81,7 @@ export function TerminalDock() {
   const active = t.tabs.find((x) => x.id === t.activeId) ?? t.tabs[0]
   const shown = t.expanded || t.fullscreen
   return (
-    <section ref={ref} aria-label="Terminals" className={cn("flex flex-col border-t bg-background", t.fullscreen ? "fixed inset-0 z-50" : "sticky bottom-0 z-30 shadow-[0_-4px_12px_-8px_rgb(0_0_0/0.25)]")}>
+    <section ref={ref} aria-label="Terminals" className={cn("flex flex-col border-t bg-background", t.fullscreen ? "fixed inset-0 z-50" : "sticky bottom-0 z-30 md:bottom-2 md:border-x shadow-[0_-4px_12px_-8px_rgb(0_0_0/0.25)]")}>
       <div className="flex h-10 shrink-0 items-center gap-1 px-2">
         <SquareTerminal className="mx-1 size-4 shrink-0 text-muted-foreground" />
         <div role="tablist" aria-label="Open terminals" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">

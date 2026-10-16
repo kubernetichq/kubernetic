@@ -104,7 +104,13 @@ func (g *Google) Exchange(ctx context.Context, code, verifier, nonce string) (ap
 	// Refreshed with Google as it expires, one refresh at a time. Not bound
 	// to this request's context, which ends before the session does.
 	src := oauth2.ReuseTokenSource(tok, g.oauth.TokenSource(context.Background(), tok))
-	return identity, tokenCredential{src}, nil
+	return identity, tokenCredential{src: src, refresh: tok.RefreshToken}, nil
+}
+
+// Restore refreshes with Google on first use: there is no access token yet.
+func (g *Google) Restore(refreshToken string) app.Credential {
+	tok := &oauth2.Token{RefreshToken: refreshToken}
+	return tokenCredential{src: oauth2.ReuseTokenSource(nil, g.oauth.TokenSource(context.Background(), tok)), refresh: refreshToken}
 }
 
 // Admit lets in accounts of the allowed Workspace domains, or any when none are set.
@@ -118,7 +124,12 @@ func (g *Google) Admit(id app.Identity) error {
 // tokenCredential is an OAuth access token, refreshed as it expires.
 type tokenCredential struct {
 	src oauth2.TokenSource
+	// refresh is the token src refreshes with. Google keeps it the same for
+	// as long as it lasts; an IdP that rotates it would need the new one kept.
+	refresh string
 }
+
+func (t tokenCredential) RefreshToken() string { return t.refresh }
 
 func (t tokenCredential) BearerToken(context.Context) (string, error) {
 	tok, err := t.src.Token()

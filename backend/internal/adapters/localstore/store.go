@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -131,7 +132,7 @@ func (s *Store) read(file string, t domain.ResourceType) (domain.Object, error) 
 	if want := t.Group + "/" + t.Version; o.APIVersion() != want || o.Kind() != t.Kind {
 		return nil, fmt.Errorf("want a %s %s, got %s %s", want, t.Kind, o.APIVersion(), o.Kind())
 	}
-	if name := strings.TrimSuffix(filepath.Base(file), ".yaml"); o.Name() != name {
+	if name, err := url.PathUnescape(strings.TrimSuffix(filepath.Base(file), ".yaml")); err != nil || o.Name() != name {
 		return nil, fmt.Errorf("metadata.name is %q, want the file's name %q", o.Name(), name)
 	}
 	delete(o, "status")
@@ -197,7 +198,30 @@ func (s *Store) write(resource string, o domain.Object) error {
 }
 
 func (s *Store) file(resource, name string) string {
-	return filepath.Join(s.dir, resource, name+".yaml")
+	return filepath.Join(s.dir, resource, fileName(name)+".yaml")
+}
+
+// fileName is the name of the file that holds the object named name. One
+// named as an object made here must be is that name. Any other is a default
+// named by what it stands for, such as a kubeconfig context, whose name may
+// be anything ("default/api-crc-testing:6443/kube:admin", as `oc login`
+// names one): every byte but a lowercase letter, a digit, '-' and a '.' not
+// leading is escaped as %XX, so it is one file wherever it is kept (no '/',
+// no ':' on a Windows drive, nothing told apart by case alone).
+func fileName(name string) string {
+	if nameRE.MatchString(name) {
+		return name
+	}
+	var b strings.Builder
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.' && i > 0 {
+			b.WriteByte(c)
+		} else {
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+	}
+	return b.String()
 }
 
 // typeOf is the type of resource, a 404 when the store doesn't serve it.
@@ -419,7 +443,7 @@ func (s *Store) Delete(_ context.Context, ref domain.ObjectRef) error {
 		return s.notFound(t, ref.Name)
 	}
 	if !prev.saved {
-		return domain.MethodNotAllowed("%s %q is not saved in the local store, so there is nothing to delete: it is there for as long as what it stands for is (a Cluster: its kubeconfig context).", t.Kind, ref.Name)
+		return domain.MethodNotAllowed("%s %q is not saved in the local store, so there is nothing to delete: it is there for as long as what it stands for is (a Cluster: its kubeconfig context; a Page, view, form, Profile or Theme: its hub, in store.hubs).", t.Kind, ref.Name)
 	}
 	if err := os.Remove(s.file(ref.Resource, ref.Name)); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("local store: %w", err)
@@ -441,6 +465,73 @@ func (s *Store) Delete(_ context.Context, ref domain.ObjectRef) error {
 	gone := copyOf(prev.obj)
 	metadata(gone)["resourceVersion"] = strconv.FormatInt(s.rv, 10)
 	s.record(domain.Deleted, ref.Resource, prev.obj, gone)
+	return nil
+}
+
+// SetDefaults puts objs in the place of resource's defaults, as Open took
+// them, when what they stand for changed (a kubeconfig context added, edited
+// or removed). A default no file has the name of is added, changed or
+// removed, keeping what was last found of it (its status); one a file holds
+// stays as the file has it, and is what deleting the file brings back.
+func (s *Store) SetDefaults(resource string, objs []domain.Object) error {
+	t, err := s.typeOf(resource)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	defaults := s.defaults[resource]
+	next := make(map[string]domain.Object, len(objs))
+	for _, o := range objs {
+		next[o.Name()] = o
+	}
+	for name := range defaults {
+		if _, ok := next[name]; ok {
+			continue
+		}
+		delete(defaults, name)
+		prev, ok := s.objects[resource][name]
+		if !ok || prev.saved {
+			continue
+		}
+		delete(s.objects[resource], name)
+		s.rv++
+		gone := copyOf(prev.obj)
+		metadata(gone)["resourceVersion"] = strconv.FormatInt(s.rv, 10)
+		s.record(domain.Deleted, resource, prev.obj, gone)
+	}
+	for name, o := range next {
+		d := copyOf(o)
+		old, had := defaults[name]
+		if had {
+			if reflect.DeepEqual(body(old), body(d)) {
+				continue
+			}
+			// The same object, changed: who it is stays.
+			meta, oldMeta := metadata(d), old.Metadata()
+			for _, k := range []string{"uid", "creationTimestamp"} {
+				meta[k] = oldMeta[k]
+			}
+			gen, _ := oldMeta["generation"].(float64)
+			meta["generation"] = gen + 1
+		}
+		d = s.stamp(d, t, nil)
+		defaults[name] = d
+		prev, ok := s.objects[resource][name]
+		if ok && prev.saved {
+			continue
+		}
+		obj, kind := copyOf(d), domain.Added
+		var was domain.Object
+		if ok {
+			kind, was = domain.Modified, prev.obj
+			if st, ok := prev.obj["status"]; ok {
+				obj["status"] = st
+			}
+		}
+		s.objects[resource][name] = &entry{obj: obj}
+		s.record(kind, resource, was, obj)
+	}
 	return nil
 }
 

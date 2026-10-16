@@ -1,7 +1,6 @@
 import { useNavigate, useParams, useSearchParams } from "react-router"
-import { useDiscovery } from "@/api/hooks"
-import { useResourceView } from "@/api/idpHooks"
-import { DEFAULT_CLUSTER, typesCluster } from "@/api/idp"
+import { useFleetDiscovery, useResourceView } from "@/api/idpHooks"
+import { DEFAULT_CLUSTER } from "@/api/idp"
 import { useScope, useScreenScope } from "@/app/scope"
 import { EXPLORE_ICON } from "@/components/atoms/DynamicIcon"
 import { PageHeader } from "@/components/molecules/PageHeader"
@@ -26,7 +25,7 @@ export function ResourceListPage() {
   const resource = params.resource ?? "pods"
   const typeRef = { cluster, group, version, resource }
 
-  const discovery = useDiscovery(cluster.includes("*") ? typesCluster(group) : cluster)
+  const discovery = useFleetDiscovery(cluster, group)
   const type = discovery.data?.find((t) => t.group === group && t.resource === resource)
   const namespaced = type?.namespaced ?? true
   const picked = search.get("namespace") ?? scope.namespace

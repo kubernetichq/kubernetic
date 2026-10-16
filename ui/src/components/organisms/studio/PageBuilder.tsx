@@ -250,7 +250,7 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
               type="button"
               onClick={() => add(t.type)}
               title={t.description}
-              className="flex flex-col items-start gap-1 rounded-lg border bg-background p-2 text-left text-xs transition-colors hover:border-primary/50 hover:bg-accent"
+              className="flex flex-col items-start gap-1 rounded-lg border bg-card dark:bg-background p-2 text-left text-xs transition-colors hover:border-primary/50 hover:bg-accent"
             >
               <DynamicIcon name={t.icon} className="size-4 text-muted-foreground" />
               <span className="font-medium">{t.label}</span>
@@ -264,7 +264,7 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
             {draft.widgets.map((w) => (
               <SortableItem key={w.id} id={w.id} label={`Reorder ${w.id}`}>
                 {({ handle, dragging }) => (
-                  <div className={cn("flex items-center rounded-md pl-0.5 hover:bg-accent", selected === w.id && "bg-accent font-medium", dragging && "bg-background shadow-lg ring-1 ring-border")}>
+                  <div className={cn("flex items-center rounded-md pl-0.5 hover:bg-accent", selected === w.id && "bg-accent font-medium", dragging && "bg-card dark:bg-background shadow-lg ring-1 ring-border")}>
                     {handle}
                     <button type="button" onClick={() => setSelected(w.id)} className="flex min-w-0 flex-1 items-center gap-2 py-1 pr-2 pl-1 text-left text-xs">
                       <DynamicIcon name={WIDGET_TEMPLATES.find((t) => t.type === w.type)?.icon} className="size-3.5 shrink-0 text-muted-foreground" />

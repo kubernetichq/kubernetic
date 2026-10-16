@@ -16,7 +16,8 @@ export interface PickerOption {
 /**
  * A compact button naming what is picked, opening a searchable list: for
  * choices a whole screen is looked at through, like the top bar's cluster.
- * `dimmed` marks a choice the screen on show doesn't use.
+ * `readOnly` is a choice that can't be made here (the screen on show doesn't
+ * use it, or fixes it).
  */
 export function PickerMenu({
   label,
@@ -29,7 +30,6 @@ export function PickerMenu({
   onOpenChange,
   tooltip,
   shortcut,
-  dimmed,
   readOnly,
   loading,
   placeholder,
@@ -47,7 +47,6 @@ export function PickerMenu({
   onOpenChange: (open: boolean) => void
   tooltip: string
   shortcut?: string
-  dimmed?: boolean
   /** Only says what is picked: grayed out, and the list doesn't open. */
   readOnly?: boolean
   loading?: boolean
@@ -69,8 +68,7 @@ export function PickerMenu({
               aria-readonly={readOnly || undefined}
               className={cn(
                 "h-7 max-w-56 gap-1.5 px-2 text-xs font-normal",
-                (dimmed || readOnly) && "text-muted-foreground opacity-60",
-                readOnly && "cursor-default hover:bg-transparent hover:text-muted-foreground dark:hover:bg-transparent",
+                readOnly && "cursor-default text-muted-foreground opacity-60 hover:bg-transparent hover:text-muted-foreground dark:hover:bg-transparent",
                 className,
               )}
             >

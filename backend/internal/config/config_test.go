@@ -71,6 +71,21 @@ func TestParseDefaults(t *testing.T) {
 	}
 }
 
+// Run locally, actions may create Jobs and CNPG Backups: a CronJob's Run now and a ScheduledBackup's Back up now.
+func TestParseDefaultCreatableKinds(t *testing.T) {
+	c, err := Parse(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Kind{{Group: "batch", Kind: "Job"}, {Group: "postgresql.cnpg.io", Kind: "Backup"}}
+	if !reflect.DeepEqual(c.Actions.Create, want) {
+		t.Fatalf("got %+v, want %+v", c.Actions.Create, want)
+	}
+	if !(Kind{Group: "rbac.authorization.k8s.io", Kind: "Role"}).Forbidden() || !(Kind{Kind: "Secret"}).Forbidden() || !(Kind{Kind: "ServiceAccount"}).Forbidden() {
+		t.Fatal("RBAC objects, Secrets and ServiceAccounts are always forbidden")
+	}
+}
+
 func TestLoadWithoutFile(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv(EnvFile, "")
@@ -100,6 +115,9 @@ func TestParseRejects(t *testing.T) {
 		{"address without port", "127.0.0.1:8080", "127.0.0.1", "server.address"},
 		{"no store in kubeconfig mode", "path: ~/.kubernetic/store", `path: ""`, "store.path: auth.mode \"kubeconfig\""},
 		{"unnamed store in kubeconfig mode", "name: local", `name: ""`, "store.name: auth.mode \"kubeconfig\""},
+		{"empty hub", "path: ~/.kubernetic/store", "path: ~/.kubernetic/store\n  hubs: [\"\"]", "store.hubs: each must be a kubeconfig context"},
+		{"hub named like the store", "path: ~/.kubernetic/store", "path: ~/.kubernetic/store\n  hubs: [local]", `store.hubs: "local" is the store's own name`},
+		{"hub listed twice", "path: ~/.kubernetic/store", "path: ~/.kubernetic/store\n  hubs: [prod, prod]", `store.hubs: "prod" is listed twice`},
 		{"unknown auth mode", "mode: kubeconfig", "mode: saml", `auth.mode: "saml" is not supported`},
 		{"hub name not a DNS label", "name: hub", "name: Hub_1", "hub.name"},
 		{"no fan-out timeout", "timeout: 10s", "timeout: 0s", "fanOut.timeout"},
@@ -112,6 +130,10 @@ func TestParseRejects(t *testing.T) {
 		{"public metrics in kubeconfig mode", "hub:\n", "metrics:\n  address: 0.0.0.0:9090\nhub:\n", "metrics.address: auth.mode \"kubeconfig\""},
 		{"empty login command", "hub:\n", "kubeconfig:\n  logins:\n    gke-gcloud-auth-plugin: []\nhub:\n", "kubeconfig.logins.gke-gcloud-auth-plugin: must be a command"},
 		{"login keyed by path", "hub:\n", "kubeconfig:\n  logins:\n    /bin/plugin: [login]\nhub:\n", `kubeconfig.logins: "/bin/plugin" must be`},
+		{"action creating a Secret", "hub:\n", "actions:\n  create:\n    - { group: \"\", kind: Secret }\nhub:\n", "actions.create: Secret may never be created"},
+		{"action creating a ServiceAccount", "hub:\n", "actions:\n  create:\n    - { kind: ServiceAccount }\nhub:\n", "actions.create: ServiceAccount may never"},
+		{"action creating RBAC", "hub:\n", "actions:\n  create:\n    - { group: rbac.authorization.k8s.io, kind: ClusterRoleBinding }\nhub:\n", "actions.create: ClusterRoleBinding.rbac.authorization.k8s.io may never"},
+		{"action creating no kind", "hub:\n", "actions:\n  create:\n    - { group: batch, kind: job }\nhub:\n", `actions.create: "job" must be a kind`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -170,7 +192,7 @@ func TestParseOIDCTakesNoDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Store != (Store{}) || len(c.Kubeconfig.Logins) != 0 {
+	if !reflect.DeepEqual(c.Store, Store{}) || len(c.Kubeconfig.Logins) != 0 || len(c.Actions.Create) != 0 {
 		t.Fatalf("want nothing of local mode's, got %+v, %+v", c.Store, c.Kubeconfig)
 	}
 	for _, tt := range []struct{ drop, want string }{
@@ -197,11 +219,44 @@ func TestParseOIDCRejects(t *testing.T) {
 		{"URL with a path", "https://idp.example.com", "https://example.com/idp", "s", "auth.oidc.publicURL"},
 		{"email as domain", "[example.com]", "[me@example.com]", "s", "auth.oidc.allowedDomains"},
 		{"no session age", "sessionMaxAge: 12h", "sessionMaxAge: 0s", "s", "auth.oidc.sessionMaxAge"},
+		{"hubs with no local store", "hub:\n", "store:\n  hubs: [prod]\nhub:\n", "s", `store.hubs: auth.mode "oidc" has no local store`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv(EnvOIDCClientSecret, tt.secret)
 			_, err := Parse([]byte(strings.Replace(validOIDC, tt.from, tt.to, 1)))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("want error containing %q, got %v", tt.want, err)
+			}
+		})
+	}
+}
+
+// Sessions are in memory unless a store is named, which then needs its key.
+func TestParseOIDCSessionStore(t *testing.T) {
+	t.Setenv(EnvOIDCClientSecret, "s")
+	key := strings.Repeat("k", MinSessionKey)
+	withStore := strings.Replace(validOIDC, "sessionMaxAge: 12h", "sessionMaxAge: 12h\n    sessionStore:\n      secret: portal-sessions", 1)
+
+	t.Setenv(EnvOIDCSessionKey, key)
+	c, err := Parse([]byte(validOIDC))
+	if err != nil || c.Auth.OIDC.SessionStore != (SessionStore{}) {
+		t.Fatalf("no store asked for: %+v, %v", c.Auth.OIDC.SessionStore, err)
+	}
+	c, err = Parse([]byte(withStore))
+	if err != nil || c.Auth.OIDC.SessionStore.Secret != "portal-sessions" || c.Auth.OIDC.SessionKey != key {
+		t.Fatalf("got %+v, %v", c.Auth.OIDC.SessionStore, err)
+	}
+
+	for name, tt := range map[string]struct{ config, key, want string }{
+		"no key":          {withStore, "", "$OIDC_SESSION_KEY"},
+		"short key":       {withStore, "hunter2", "at least 32 characters"},
+		"not a name":      {strings.Replace(withStore, "portal-sessions", "Portal/Sessions", 1), key, "auth.oidc.sessionStore.secret"},
+		"key in the file": {strings.Replace(withStore, "secret: portal-sessions", "secret: portal-sessions\n      key: "+key, 1), key, "field key not found"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(EnvOIDCSessionKey, tt.key)
+			_, err := Parse([]byte(tt.config))
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("want error containing %q, got %v", tt.want, err)
 			}

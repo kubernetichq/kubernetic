@@ -33,6 +33,8 @@ type Options struct {
 	Sessions *app.Sessions
 	// PublicURL is where browsers reach the IDP, in oidc mode.
 	PublicURL string
+	// CreateKinds is what a ResourceView's actions may create.
+	CreateKinds []KindModel
 }
 
 // NewHandler serves the API under /api, its docs under /docs (spec at
@@ -47,8 +49,9 @@ func NewHandler(svc *app.Service, opts Options) http.Handler {
 	config.Info.Description = "The API of Kubernetic Portal, an internal developer portal: a multi-cluster proxy over the Kubernetes API. Every call acts as the caller, " +
 		"on the cluster it names; a list may name a glob (`prod-*`) or `*` to fan out across the fleet. " +
 		"In paths, `core` stands for the core API group."
-	api := humago.New(mux, config)
+	api := humago.New(statusOnce{mux}, config)
 	register(api, svc, opts)
+	registerPortForwards(api, svc)
 	if opts.Sessions != nil {
 		registerAuth(api, opts.Sessions, strings.HasPrefix(opts.PublicURL, "https://"))
 	}
@@ -60,7 +63,7 @@ func NewHandler(svc *app.Service, opts Options) http.Handler {
 	})
 	mux.Handle("/", spa(opts.UI))
 
-	var h http.Handler = mux
+	var h http.Handler = noStore(mux)
 	if opts.Sessions != nil {
 		h = sameOrigin(opts.PublicURL, authenticate(opts.Sessions, h))
 	}
@@ -116,7 +119,7 @@ func register(api huma.API, svc *app.Service, opts Options) {
 		OperationID: "get-config", Method: http.MethodGet, Path: "/api/config", Tags: tagIDP,
 		Summary: "Get the portal's configuration", Description: "What the UI needs to know before it starts.",
 	}, func(ctx context.Context, _ *struct{}) (*body[ConfigModel], error) {
-		return &body[ConfigModel]{Body: ConfigModel{Hub: svc.Hub(), DefaultCluster: svc.DefaultCluster(), Store: opts.LocalStore, Auth: opts.AuthMode}}, nil
+		return &body[ConfigModel]{Body: ConfigModel{Hub: svc.Hub(), DefaultCluster: svc.DefaultCluster(), Store: opts.LocalStore, Auth: opts.AuthMode, CreateKinds: append([]KindModel{}, opts.CreateKinds...)}}, nil
 	})
 
 	huma.Register(api, huma.Operation{

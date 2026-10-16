@@ -24,16 +24,49 @@ import {
 } from "@/components/ui/tooltip"
 import { PanelLeftIcon } from "lucide-react"
 import { useKeyShortcut } from "@/lib/useKeyShortcut"
+import { widthFromLeft, widthFromRight } from "@/lib/frame"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
-const SIDEBAR_WIDTH = "16rem"
+const SIDEBAR_WIDTH = 256
+/** The rail drags it between these, and well past the narrowest it collapses. */
+const SIDEBAR_MIN_WIDTH = 200
+const SIDEBAR_MAX_WIDTH = 480
+const SIDEBAR_COLLAPSE_AT = SIDEBAR_MIN_WIDTH - 64
+/** How far the rail moves before a click on it is a drag. */
+const SIDEBAR_DRAG_FROM = 3
+const SIDEBAR_WIDTH_KEY = "idp.sidebar.width"
 const SIDEBAR_WIDTH_MOBILE = "18rem"
 const SIDEBAR_WIDTH_ICON = "3rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "["
 
+const clampSidebarWidth = (w: number) => Math.min(Math.max(Math.round(w), SIDEBAR_MIN_WIDTH), SIDEBAR_MAX_WIDTH)
+
+/** The width the rail was last dragged to, remembered per browser. */
+function storedSidebarWidth(): number {
+  try {
+    const w = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY))
+    return Number.isFinite(w) && w > 0 ? clampSidebarWidth(w) : SIDEBAR_WIDTH
+  } catch {
+    return SIDEBAR_WIDTH
+  }
+}
+
+function storeSidebarWidth(w: number) {
+  try {
+    localStorage.setItem(SIDEBAR_WIDTH_KEY, String(w))
+  } catch {
+    // Storage unavailable: the width lasts for this session only.
+  }
+}
+
 type SidebarContextProps = {
   state: "expanded" | "collapsed"
+  /** The expanded sidebar's width in pixels, which the rail drags. */
+  width: number
+  setWidth: (width: number) => void
+  /** While the rail is dragged: the width follows the pointer, not 200ms behind it. */
+  setResizing: (resizing: boolean) => void
   open: boolean
   setOpen: (open: boolean) => void
   openMobile: boolean
@@ -68,6 +101,13 @@ function SidebarProvider({
 }) {
   const isMobile = useIsMobile()
   const [openMobile, setOpenMobile] = React.useState(false)
+  const [width, setWidthState] = React.useState(storedSidebarWidth)
+  const [resizing, setResizing] = React.useState(false)
+  const setWidth = React.useCallback((w: number) => {
+    const next = clampSidebarWidth(w)
+    setWidthState(next)
+    storeSidebarWidth(next)
+  }, [])
 
   // This is the internal state of the sidebar.
   // We use openProp and setOpenProp for control from outside the component.
@@ -103,6 +143,9 @@ function SidebarProvider({
   const contextValue = React.useMemo<SidebarContextProps>(
     () => ({
       state,
+      width,
+      setWidth,
+      setResizing,
       open,
       setOpen,
       isMobile,
@@ -110,16 +153,17 @@ function SidebarProvider({
       setOpenMobile,
       toggleSidebar,
     }),
-    [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar]
+    [state, width, setWidth, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar]
   )
 
   return (
     <SidebarContext.Provider value={contextValue}>
       <div
         data-slot="sidebar-wrapper"
+        data-resizing={resizing || undefined}
         style={
           {
-            "--sidebar-width": SIDEBAR_WIDTH,
+            "--sidebar-width": `${width}px`,
             "--sidebar-width-icon": SIDEBAR_WIDTH_ICON,
             ...style,
           } as React.CSSProperties
@@ -205,7 +249,7 @@ function Sidebar({
       <div
         data-slot="sidebar-gap"
         className={cn(
-          "relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear",
+          "relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear group-data-resizing/sidebar-wrapper:transition-none",
           "group-data-[collapsible=offcanvas]:w-0",
           "group-data-[side=right]:rotate-180",
           variant === "floating" || variant === "inset"
@@ -217,11 +261,13 @@ function Sidebar({
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          "fixed inset-y-0 z-10 hidden h-(--screen-svh) w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
+          // Over the top bar beside it (z-20): the rail's line is on that card's edge.
+          "fixed inset-y-0 z-30 hidden h-(--screen-svh) w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear group-data-resizing/sidebar-wrapper:transition-none data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
           // Adjust the padding for floating and inset variants.
           variant === "floating" || variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
-            : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
+            : // No border: what is behind the page beside it is the sidebar's own colour.
+              "group-data-[collapsible=icon]:w-(--sidebar-width-icon)",
           className
         )}
         {...props}
@@ -264,8 +310,22 @@ function SidebarTrigger({
   )
 }
 
+/**
+ * The sidebar's edge: a click collapses or expands it, a drag sets how wide it
+ * is (dragged well past its narrowest it collapses, and back out it expands).
+ * Its line shows on hover and fades out towards both ends.
+ */
 function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
-  const { toggleSidebar } = useSidebar()
+  const { toggleSidebar, open, setOpen, setWidth, setResizing } = useSidebar()
+  const drag = React.useRef<{ x: number; moved: boolean } | null>(null)
+  // A drag ends in a click too, which must not toggle what was just resized.
+  const dragged = React.useRef(false)
+  const end = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!drag.current) return
+    drag.current = null
+    setResizing(false)
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+  }
 
   return (
     <button
@@ -273,11 +333,41 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
       data-slot="sidebar-rail"
       aria-label="Toggle Sidebar"
       tabIndex={-1}
-      onClick={toggleSidebar}
-      title="Toggle Sidebar"
+      onPointerDown={(e) => {
+        if (e.button !== 0) return
+        // No text is selected along the way.
+        e.preventDefault()
+        dragged.current = false
+        drag.current = { x: e.clientX, moved: false }
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current
+        if (!d) return
+        if (!d.moved) {
+          if (Math.abs(e.clientX - d.x) < SIDEBAR_DRAG_FROM) return
+          d.moved = true
+          dragged.current = true
+          setResizing(true)
+        }
+        const right = e.currentTarget.closest("[data-side]")?.getAttribute("data-side") === "right"
+        const w = right ? widthFromRight(e.clientX) : widthFromLeft(e.clientX)
+        const wide = w >= SIDEBAR_COLLAPSE_AT
+        if (wide !== open) setOpen(wide)
+        if (wide) setWidth(w)
+      }}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onClick={() => {
+        if (dragged.current) return
+        toggleSidebar()
+      }}
+      title="Toggle sidebar, or drag to resize"
       className={cn(
-        "absolute inset-y-0 z-20 hidden w-4 transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] hover:after:bg-sidebar-border sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
-        "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
+        "absolute inset-y-0 z-20 hidden w-4 cursor-col-resize touch-none transition-all ease-linear group-data-[side=left]:-right-4 group-data-[side=right]:left-0 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
+        // The line: only on hover or while dragged, and the border of the card beside it lit up, no more:
+        // as thin, on it, and gone before its corners start to turn (the gap around it and its radius, 1.5rem).
+        "after:absolute after:inset-y-0 after:start-1/2 after:w-px after:bg-foreground/30 after:opacity-0 after:transition-opacity after:[mask-image:linear-gradient(to_bottom,transparent_1.5rem,black_5rem,black_calc(100%_-_5rem),transparent_calc(100%_-_1.5rem))] hover:after:opacity-100 group-data-resizing/sidebar-wrapper:after:opacity-100",
         "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
         "group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar",
         "[[data-side=left][data-collapsible=offcanvas]_&]:-right-2",

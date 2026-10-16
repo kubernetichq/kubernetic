@@ -23,9 +23,23 @@ auth:
   #     publicURL: https://idp.example.com            # redirect URI: <publicURL>/api/auth/callback
   #     allowedDomains: [example.com]                 # Workspace domains; empty: any Google account
   #     sessionMaxAge: 12h
+  #     # Sessions are in memory: a restart signs everyone out. To keep them
+  #     # through one, name a Secret of the portal's namespace (it must exist,
+  #     # and the ServiceAccount may get and update that one only). What it
+  #     # holds is sealed with the key in the file $OIDC_SESSION_KEY_FILE
+  #     # names (or $OIDC_SESSION_KEY) and each session's own cookie.
+  #     sessionStore:
+  #       secret: kubernetic-portal-sessions
 store:
   name: local                 # what the store goes by where a cluster is named; no context may have it
   path: ~/.kubernetic/store   # one YAML file an object: <resource>/<name>.yaml
+  # Kubeconfig contexts whose cluster is the hub of a shared deployment: its
+  # Pages, ResourceViews, ResourceForms, Profiles and Themes show under the
+  # store's files, read as you there every 30s. Saving one writes a file in its
+  # place (the hub is never written); deleting that brings the hub's back. On
+  # more than one hub, the first's wins.
+  hubs: []
+  #   - gke_my-project_europe-west4-a_hub
 hub:
   name: hub     # `install` only: the hub of a shared deployment
 kubeconfig:
@@ -48,3 +62,13 @@ controllers:
 # Changing it restarts the server. In a shared deployment: 0.0.0.0:9090.
 metrics:
   address: ""
+# What a ResourceView's actions may create (an action's `create`, such as a
+# CronJob's "Run now"), each kind by its API group ("" for the core group),
+# always in the namespace of the object it runs on. An action runs as whoever
+# clicks it and is written by whoever edits views, so this is set here, where
+# they can't change it. RBAC objects, Secrets and ServiceAccounts never.
+# A list replaces this one whole; unset in a shared deployment: none.
+actions:
+  create:
+    - { group: batch, kind: Job }                    # a CronJob's Run now
+    - { group: postgresql.cnpg.io, kind: Backup }    # a ScheduledBackup's Back up now

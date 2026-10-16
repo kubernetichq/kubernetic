@@ -57,6 +57,18 @@ const (
 	EnvOIDCClientSecretFile = "OIDC_CLIENT_SECRET_FILE"
 )
 
+// The key that seals sessions kept through a restart
+// (auth.oidc.sessionStore) comes the same two ways, and never from
+// application.yaml either. A new key ends every session kept.
+const (
+	EnvOIDCSessionKey     = "OIDC_SESSION_KEY"
+	EnvOIDCSessionKeyFile = "OIDC_SESSION_KEY_FILE"
+)
+
+// MinSessionKey is how short the session key may be: 256 bits, such as
+// `openssl rand -base64 32` prints.
+const MinSessionKey = 32
+
 type Config struct {
 	Server      Server      `yaml:"server"`
 	Auth        Auth        `yaml:"auth"`
@@ -67,6 +79,52 @@ type Config struct {
 	FanOut      FanOut      `yaml:"fanOut"`
 	Controllers Controllers `yaml:"controllers"`
 	Metrics     Metrics     `yaml:"metrics"`
+	Actions     Actions     `yaml:"actions"`
+}
+
+// Actions bounds what a ResourceView's actions may do. An action runs as
+// whoever clicks it, and whoever edits views writes it: this is set where
+// they can't change it, and the UI holds every action to it.
+type Actions struct {
+	// Create lists the kinds an action may create (its `create`), always in
+	// the namespace of the object it runs on. Empty: none. Never RBAC
+	// objects, Secrets or ServiceAccounts (forbiddenCreate).
+	Create []Kind `yaml:"create"`
+}
+
+// Kind is a kind of object by its API group, "" for the core group.
+type Kind struct {
+	Group string `yaml:"group"`
+	Kind  string `yaml:"kind"`
+}
+
+// forbiddenCreate is what no action may create, whatever actions.create
+// says: an action that did would grant access, or read it, as whoever
+// clicked it. Every kind of an empty-Kind entry's group.
+var forbiddenCreate = []Kind{
+	{Group: "rbac.authorization.k8s.io"},
+	{Group: "", Kind: "Secret"},
+	{Group: "", Kind: "ServiceAccount"},
+}
+
+// Forbidden says whether no action may create k.
+func (k Kind) Forbidden() bool {
+	for _, f := range forbiddenCreate {
+		if k.Group == f.Group && (f.Kind == "" || strings.EqualFold(k.Kind, f.Kind)) {
+			return true
+		}
+	}
+	return false
+}
+
+var kindName = regexp.MustCompile(`^[A-Z][A-Za-z0-9]*$`)
+
+// String is the kind as kubectl names a type: Job.batch, or Secret for the core group.
+func (k Kind) String() string {
+	if k.Group == "" {
+		return k.Kind
+	}
+	return k.Kind + "." + k.Group
 }
 
 // Metrics is where Prometheus scrapes the IDP's own metrics (the phase of
@@ -108,6 +166,21 @@ type OIDC struct {
 	AllowedDomains []string `yaml:"allowedDomains"`
 	// SessionMaxAge is how long a sign-in lasts before the user signs in again.
 	SessionMaxAge time.Duration `yaml:"sessionMaxAge"`
+	// SessionStore keeps sessions through a restart. Unset, they are in
+	// memory only, and a restart signs everyone out.
+	SessionStore SessionStore `yaml:"sessionStore"`
+	// SessionKey seals what SessionStore keeps. It comes from
+	// $OIDC_SESSION_KEY, never from the file.
+	SessionKey string `yaml:"-"`
+}
+
+// SessionStore is where sessions outlive the process: sealed so that only a
+// request with the session's own cookie opens one, whoever reads the store
+// (docs/design/identity-providers.md).
+type SessionStore struct {
+	// Secret names a Secret in the portal's namespace, which must exist and
+	// which the portal's ServiceAccount may get and update. Empty: none.
+	Secret string `yaml:"secret"`
 }
 
 type Hub struct {
@@ -125,6 +198,11 @@ type Store struct {
 	Name string `yaml:"name"`
 	// Path of the folder; a leading ~/ is your home directory.
 	Path string `yaml:"path"`
+	// Hubs are kubeconfig contexts whose cluster is the hub of a shared
+	// deployment: their Pages, ResourceViews, ResourceForms, Profiles and
+	// Themes show under the store's files, as you read them there. Saving one
+	// writes a file in its place; the hub is never written. Empty: none.
+	Hubs []string `yaml:"hubs"`
 }
 
 // Kubeconfig is where kubeconfig mode finds clusters: every context is the
@@ -229,11 +307,13 @@ func Parse(raw []byte) (Config, error) {
 			}
 		}
 	}
-	secret, err := oidcClientSecret()
-	if err != nil {
+	var err error
+	if c.Auth.OIDC.ClientSecret, err = secretFrom(EnvOIDCClientSecret, EnvOIDCClientSecretFile); err != nil {
 		return Config{}, err
 	}
-	c.Auth.OIDC.ClientSecret = secret
+	if c.Auth.OIDC.SessionKey, err = secretFrom(EnvOIDCSessionKey, EnvOIDCSessionKeyFile); err != nil {
+		return Config{}, err
+	}
 	if rest, ok := strings.CutPrefix(c.Store.Path, "~/"); ok {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -255,22 +335,26 @@ func decode(doc []byte, c *Config) error {
 	return nil
 }
 
-func oidcClientSecret() (string, error) {
-	secret, file := os.Getenv(EnvOIDCClientSecret), os.Getenv(EnvOIDCClientSecretFile)
+// secretFrom is the secret $env holds, or the file $envFile names does.
+func secretFrom(env, envFile string) (string, error) {
+	secret, file := os.Getenv(env), os.Getenv(envFile)
 	if file == "" {
 		return secret, nil
 	}
 	if secret != "" {
-		return "", fmt.Errorf("set $%s or $%s, not both", EnvOIDCClientSecret, EnvOIDCClientSecretFile)
+		return "", fmt.Errorf("set $%s or $%s, not both", env, envFile)
 	}
 	raw, err := os.ReadFile(file)
 	if err != nil {
-		return "", fmt.Errorf("$%s: %w", EnvOIDCClientSecretFile, err)
+		return "", fmt.Errorf("$%s: %w", envFile, err)
 	}
 	return strings.TrimSpace(string(raw)), nil
 }
 
-var dns1123 = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
+var (
+	dns1123          = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
+	dns1123Subdomain = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`)
+)
 
 func (c Config) Validate() error {
 	var errs []error
@@ -291,8 +375,23 @@ func (c Config) Validate() error {
 		if c.Store.Path == "" {
 			errs = append(errs, fmt.Errorf("store.path: auth.mode %q keeps the portal's objects in a folder on this machine: required, such as ~/.kubernetic/store", AuthKubeconfig))
 		}
+		seen := map[string]bool{}
+		for _, h := range c.Store.Hubs {
+			switch {
+			case h == "":
+				errs = append(errs, errors.New("store.hubs: each must be a kubeconfig context, got an empty one"))
+			case h == c.Store.Name:
+				errs = append(errs, fmt.Errorf("store.hubs: %q is the store's own name (store.name), not a kubeconfig context", h))
+			case seen[h]:
+				errs = append(errs, fmt.Errorf("store.hubs: %q is listed twice", h))
+			}
+			seen[h] = true
+		}
 	case AuthOIDC:
 		errs = append(errs, c.Auth.OIDC.validate()...)
+		if len(c.Store.Hubs) > 0 {
+			errs = append(errs, fmt.Errorf("store.hubs: auth.mode %q has no local store: it runs in the hub, which holds the portal's objects", AuthOIDC))
+		}
 	case "":
 		errs = append(errs, errors.New("auth.mode: required, one of [kubeconfig oidc]"))
 	default:
@@ -320,6 +419,16 @@ func (c Config) Validate() error {
 	}
 	if c.Controllers.ClusterStatus.Interval <= 0 {
 		errs = append(errs, fmt.Errorf("controllers.clusterStatus.interval: must be a positive duration such as 30s, got %q", c.Controllers.ClusterStatus.Interval))
+	}
+	for _, k := range c.Actions.Create {
+		switch {
+		case !kindName.MatchString(k.Kind):
+			errs = append(errs, fmt.Errorf("actions.create: %q must be a kind, such as Job", k.Kind))
+		case k.Group != "" && !dns1123Subdomain.MatchString(k.Group):
+			errs = append(errs, fmt.Errorf("actions.create: %q must be an API group, such as batch, or empty for the core group", k.Group))
+		case k.Forbidden():
+			errs = append(errs, fmt.Errorf("actions.create: %s may never be created by an action: RBAC objects, Secrets and ServiceAccounts would act for, or with, whoever clicks it", k))
+		}
 	}
 	if a := c.Metrics.Address; a != "" {
 		mhost, mport, merr := net.SplitHostPort(a)
@@ -359,6 +468,15 @@ func (o OIDC) validate() []error {
 	}
 	if o.SessionMaxAge <= 0 {
 		errs = append(errs, fmt.Errorf("auth.oidc.sessionMaxAge: must be a positive duration such as 12h, got %q", o.SessionMaxAge))
+	}
+	if name := o.SessionStore.Secret; name != "" {
+		if !dns1123Subdomain.MatchString(name) || len(name) > 253 {
+			errs = append(errs, fmt.Errorf("auth.oidc.sessionStore.secret: %q must be a Secret's name, such as kubernetic-portal-sessions", name))
+		}
+		// Without the store the key is unused, and may be there all the same.
+		if len(o.SessionKey) < MinSessionKey {
+			errs = append(errs, fmt.Errorf("auth.oidc.sessionStore: the key that seals sessions must be in $%s, or in the file $%s names, and be at least %d characters (such as `openssl rand -base64 32` prints), got %d", EnvOIDCSessionKey, EnvOIDCSessionKeyFile, MinSessionKey, len(o.SessionKey)))
+		}
 	}
 	return errs
 }

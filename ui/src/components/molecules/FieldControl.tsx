@@ -117,7 +117,7 @@ function ListControl({ id, field, value, onChange, disabled, showErrors }: { id:
                 if (compact) {
                   const f = sub[0]
                   return (
-                    <div className={cn("flex items-start gap-1 rounded-md transition-shadow", dragging && "bg-background shadow-lg ring-1 ring-border")}>
+                    <div className={cn("flex items-start gap-1 rounded-md transition-shadow", dragging && "bg-card dark:bg-background shadow-lg ring-1 ring-border")}>
                       <div className="flex h-8 items-center">{handle}</div>
                       <div className="min-w-0 flex-1">
                         <FieldControl field={f} idPrefix={`${id}-${keys[i]}`} hideLabel value={item[f.name]} onChange={(v) => setItem(i, f.name, v)} error={showErrors ? validateField(f, item[f.name]) : undefined} disabled={disabled} />
@@ -128,7 +128,7 @@ function ListControl({ id, field, value, onChange, disabled, showErrors }: { id:
                 }
                 const title = field.itemTitle ? item[field.itemTitle] : undefined
                 return (
-                  <div className={cn("rounded-lg border bg-muted/20 transition-shadow", dragging && "bg-background shadow-lg ring-1 ring-border")}>
+                  <div className={cn("rounded-lg border bg-muted/20 transition-shadow", dragging && "bg-card dark:bg-background shadow-lg ring-1 ring-border")}>
                     <div className="flex items-center gap-1 border-b py-1 pr-1 pl-1">
                       {handle}
                       <span className="min-w-0 flex-1 truncate text-xs font-medium">

@@ -185,7 +185,7 @@ export function ResourceGraph({
                   onClick={() => toggle(node.id)}
                   aria-label={hidden ? `Show ${count} children of ${node.name}` : `Hide children of ${node.name}`}
                   title={hidden ? `Show ${count}` : "Collapse"}
-                  className="absolute z-10 flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-full border bg-background px-1 text-[10px] text-muted-foreground shadow-xs hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                  className="absolute z-10 flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-full border bg-card dark:bg-background px-1 text-[10px] text-muted-foreground shadow-xs hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
                   style={{ left: x + W - 10, top: y + H / 2 - 10 }}
                 >
                   {hidden ? (

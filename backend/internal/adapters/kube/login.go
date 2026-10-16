@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
+
 	"github.com/harbur/kubernetic-portal/backend/internal/app"
 	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 )
@@ -33,11 +35,16 @@ var _ app.Logins = (*KubeconfigClusters)(nil)
 // renewed its login too.
 func (k *KubeconfigClusters) Login(ctx context.Context, cluster string) error {
 	ctxName := k.contextOf(cluster)
+	k.mu.Lock()
 	kctx, ok := k.raw.Contexts[ctxName]
-	if !ok {
+	var user *clientcmdapi.AuthInfo
+	if ok {
+		user, ok = k.raw.AuthInfos[kctx.AuthInfo]
+	}
+	k.mu.Unlock()
+	if kctx == nil {
 		return domain.NotFound("cluster %s: no kubeconfig context named %q", cluster, ctxName)
 	}
-	user, ok := k.raw.AuthInfos[kctx.AuthInfo]
 	if !ok || user.Exec == nil {
 		return domain.Invalid("cluster %s: kubeconfig user %q has no credential plugin, so there is no login to renew", cluster, kctx.AuthInfo)
 	}

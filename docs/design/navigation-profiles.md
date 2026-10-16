@@ -47,8 +47,9 @@ ordered list of Pages. Each Page shows with its own title and icon.
 - **No page becomes unreachable.** A user with no Profile and no default (or
   who can't read Profiles) gets every visible Page in one alphabetical
   section.
-- `explore: false` hides the cluster explorer section for roles that don't
-  browse whole clusters.
+- `explore: true` adds the cluster explorer section, for roles that browse
+  whole clusters. It is off unless set: of the seed Profiles only Platform
+  sets it.
 
 ## Arranging your own sidebar
 
@@ -59,27 +60,57 @@ A Profile is a role's sidebar; what each person does with it is their own.
   and last entries; no box, no copy of it left behind), and the others give
   way as it passes, so the gap is where it would land. Flicked past the end,
   it lands last. Esc puts it back.
+- **Drag a section** by its title, the same way: the whole of it follows the
+  pointer, and the sections it passes give way by its height.
 - **Right-click the sidebar** for the rest: on an entry, open it in a new tab,
   move it up or down (the keyboard's way to reorder) or hide it; anywhere,
   "Add page" lists the Pages the sidebar doesn't show (hidden, or left out by
-  the Profile) and puts the pick after the entry or in the section clicked;
-  "Reset" brings the Profile's arrangement back.
+  the Profile), under a box that narrows them as one types (Enter takes the
+  first), and puts the pick after the entry or in the section clicked;
+  "New section" adds an empty one after the section clicked, named where it
+  appears (Enter keeps a name the sidebar doesn't have yet, Esc drops it);
+  "Reset" brings the Profile's arrangement back. On a section's title: move
+  it up or down, rename it, or remove it.
 - **It is per browser, like the Profile pick** (`localStorage`, by user and
   Profile; `lib/sidebarLayout.ts`): nothing is written to the hub, so it
   needs no RBAC and no per-user store (see "Why not user opt-in").
-- **It arranges the Profile's sections; it never adds or removes one.** That
-  is the Profile's, shared by everyone it is for: the same menu opens its
-  form in a dialog ("Edit profile…") for users whose RBAC allows changing
-  it. Saving there drops the saver's own arrangement of that Profile, so
-  the sidebar shows what they saved.
+- **Sections are the user's to arrange too**: moved, renamed, removed, and
+  added. A removed section takes its Pages off with it ("Add page" lists
+  them again), and one of the Profile's comes back, empty, by adding a
+  section of its name. Renaming one of the Profile's makes it the user's own, as removing
+  it and adding another with its Pages would: what the Profile adds to that
+  section later doesn't show.
+- **The Profile itself is changed through its form**, for everyone it is
+  for: the same menu opens it in a dialog ("Edit profile…") for users whose
+  RBAC allows changing it. Saving there drops the saver's own arrangement of
+  that Profile, so the sidebar shows what they saved.
 - **A Profile that changes still gets through.** A Page it gains shows where
-  the Profile lists it, a section it gains shows whole, and one it drops
+  the Profile lists it, a section it gains shows whole (after the one it
+  follows in the Profile, when the user moved sections), and one it drops
   goes, its Pages back where the Profile lists them. Only a Page the user
-  hid stays hidden.
+  hid, or a section they removed, stays off.
+- **"Lock sidebar"**, the menu's last entry, keeps it as it is: nothing is
+  dragged and the menu offers no change (nor "Reset") until "Unlock
+  sidebar", there too. Trying to drag says so, in a tooltip beside the row.
+  The lock is per browser and user, across their Profiles.
+- **Any screen can be starred**, from the top bar beside its title: it
+  becomes an entry of a "Favorites" section, first in the sidebar, which
+  isn't shown while it has none. Clicking the star again takes it off. A
+  favorite is an entry like the rest (dragged to another section, moved,
+  hidden) and kept with them. A Page is one by its name; any other screen (a
+  type's list, an API group, an object, a Page's table) by its path, named
+  as its title was. A list's or an explorer's leaves out the cluster and the
+  namespace: followed, it is looked at through the scope, as a Page is. An
+  object is where it is, so its path stays whole. A screen the sidebar
+  already has outside Favorites (or among Explore's clusters) has no star:
+  it would be there twice. Locked, there is no star at all.
 - **It grants nothing either.** "Add page" lists only Pages the user's
   AccessPolicies make visible, each reachable by URL and ⌘K already.
-- A section the user emptied stays, as a place to drag a Page back into; one
-  with no Page the user may see is left out, as before.
+- A section the user emptied stays, as a place to drag a Page back into, and
+  so does one they added; one of the Profile's with no Page the user may see
+  is left out, as before.
+- With every section removed, "New section" and "Reset" show in their place
+  as buttons: Explore takes no right click, so the menu may be out of reach.
 - Explore's clusters aren't arranged, and a user with no Profile (every Page
   in one section) has nothing to arrange.
 

@@ -3,7 +3,7 @@ import { ScopePicker } from "./ScopePicker"
 
 /**
  * The top bar's cluster and namespace; C and N open them. Alone, no screen
- * declares a use for them, so both are dimmed: see Templates/AppShell and
+ * declares a use for them, so both are grayed out and don't open: see Templates/AppShell and
  * Pages for them in context.
  */
 const meta = {

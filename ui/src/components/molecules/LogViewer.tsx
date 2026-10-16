@@ -28,8 +28,8 @@ function sourceTones(lines: LogLine[]): Map<string, string> {
 
 /** Filling the viewport never goes below this, so a short window still shows a useful log. */
 const MIN_FILL_HEIGHT = 320
-/** The page's own bottom padding, left under a pane that fills the viewport. */
-const FILL_GAP = 24
+/** The page's own bottom padding and the shell's frame under it, left under a pane that fills the viewport. */
+const FILL_GAP = 32
 /** How close to the end counts as being at it, for following. */
 const AT_END_PX = 8
 

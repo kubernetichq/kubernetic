@@ -70,6 +70,12 @@ are, so customizing a built-in writes a file and deleting it resets. Every
 context of the kubeconfig is a `Cluster` of its name with no file; editing one
 writes its file, and deleting that brings the context's back. Their status is
 what the status controller, in the same process, last found, kept in memory.
+The store can also show what shared deployments hold: `store.hubs` names
+kubeconfig contexts that are a hub, and their Pages, ResourceViews,
+ResourceForms, Profiles and Themes are the store's defaults, as the contexts'
+`Cluster`s are. They are read as you, every 30s, and the first hub wins a name
+two have. Saving one writes a file in its place, never the hub, and deleting
+that brings the hub's back. The built-ins stay under all of them.
 There is no onboarding, and `install` is only for the hub of a shared
 deployment. On a hub an older version installed,
 it removes the admission policy and the copies of built-ins nobody edited,

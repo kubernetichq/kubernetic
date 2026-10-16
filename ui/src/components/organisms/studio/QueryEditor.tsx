@@ -1,12 +1,13 @@
 import { Plus, X } from "lucide-react"
-import { useDiscovery } from "@/api/hooks"
-import { useClusters } from "@/api/idpHooks"
+import { useClusters, useFleetDiscovery } from "@/api/idpHooks"
 import { typesCluster, type Query, type Where, type WhereOp } from "@/api/idp"
+import { useScope } from "@/app/scope"
 import { SelectField, type SelectOption } from "@/components/molecules/SelectField"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { typeKey } from "@/lib/k8s"
+import { renderString } from "@/lib/template"
 import { Field, TextField } from "./fields"
 
 const OPS: WhereOp[] = ["eq", "neq", "in", "notin", "exists", "missing"]
@@ -53,8 +54,9 @@ export function WhereEditor({ where, onChange, label = "Where" }: { where: Where
  */
 export function QueryEditor({ query, onChange, fixedType }: { query: Query; onChange: (q: Query) => void; fixedType?: boolean }) {
   const { clusters } = useClusters()
-  const concrete = !query.cluster.includes("*") && !query.cluster.includes("{{") ? query.cluster : typesCluster(query.group)
-  const discovery = useDiscovery(concrete)
+  // The types of the clusters the query reads: the top bar's for a binding to it, every match's for a pattern.
+  const { scope } = useScope()
+  const discovery = useFleetDiscovery(String(renderString(query.cluster, { scope }) ?? "") || typesCluster(query.group), query.group)
   const set = (patch: Partial<Query>) => onChange({ ...query, ...patch })
 
   const clusterOptions = [

@@ -43,14 +43,84 @@ session ID, in an HttpOnly, SameSite=Lax cookie; tokens stay on the server.
 
 Settled trade-offs:
 
-- **Sessions are in memory.** A restart signs everyone out, and the IDP runs
-  one replica. See "Backlog" for a shared store.
+- **Sessions are in memory** unless a deployment opts in to keeping them
+  (below). A restart then signs everyone out. Either way the IDP runs one
+  replica.
 - **Google asks for consent at every sign-in** (`prompt=consent`), since that
   is the only way to always get a refresh token. With sessions lasting
   `sessionMaxAge` (12h by default), that is one click a day.
 - **Only the IdP decides who signs in; RBAC decides what they do.**
   `allowedDomains` keeps other accounts out of the UI altogether, but an
   account from an allowed domain with no RBAC sees nothing.
+
+## Sessions kept through a restart
+
+Opt-in, with `auth.oidc.sessionStore.secret`: the name of a Secret in the
+portal's namespace. Left out, sessions are in memory only.
+
+```yaml
+auth:
+  oidc:
+    sessionStore:
+      secret: kubernetic-portal-sessions
+```
+
+What a deployment adds for it:
+
+- **The Secret**, empty, created with the deployment. The portal never
+  creates it, so that RBAC can name it.
+- **A Role** for the portal's ServiceAccount: `get` and `update` on
+  `secrets`, `resourceNames: [kubernetic-portal-sessions]`. No `list`, no
+  other Secret.
+- **A key** of 32 characters or more (`openssl rand -base64 32`), from
+  Secret Manager, in the file `$OIDC_SESSION_KEY_FILE` names (mounted as a
+  directory, like the client secret) or in `$OIDC_SESSION_KEY`. Never in
+  `application.yaml`, and never in the Secret that holds the sessions.
+
+How it stays safe to keep refresh tokens outside the process:
+
+- **A record opens only with its browser's cookie.** Each session is sealed
+  (AES-256-GCM) under a key derived (HKDF-SHA256) from both the session ID,
+  which only the cookie holds, and the server's key. The Secret alone gives
+  nothing away; neither does the Secret with the key. Only a request that
+  brings the cookie opens its own session, as it would have found it in
+  memory.
+- **A record can't be turned into a cookie.** Its name in the Secret is
+  derived from the session ID the same way, never the ID.
+- **A record is its session's alone.** Its name and expiry are sealed in:
+  one copied under another name, or given a later expiry, doesn't open.
+- **Only what a restart needs is kept:** who signed in, the refresh token,
+  when the session ends. The access token is asked for again.
+- **Ending is as before.** Sign-out, `sessionMaxAge` and a refused refresh
+  remove the record; a restart never extends a session. A session read back
+  is admitted again first, so one of a domain since removed from
+  `allowedDomains` ends when its browser returns rather than at the reload
+  (the portal can't read it sooner, by design). Records nobody came back for
+  are swept once expired.
+
+Memory still serves every request; the Secret is written behind it. Each
+update is conditional on the `resourceVersion` read: a conflict is retried
+with backoff on what the Secret holds by then, and a write that still fails
+(or a Secret that is full, at 1MiB: over a thousand sessions) leaves the
+session working from memory, offered to the Secret again every minute. A
+sign-out the Secret hasn't taken yet is owed the same way, and that session
+is never read back meanwhile.
+
+What changes for an operator:
+
+- **A restart no longer signs everyone out.** To do that, change the key (or
+  empty the Secret): the portal restarts on a new key, and nothing sealed
+  with the old one opens.
+- **A compromised pod** is what it was: it can misuse the sessions in its
+  memory, those of users who came back since it started, within their own
+  permissions. The sessions of users who stay away are closed to it too,
+  which they weren't in memory.
+- **Still one replica.** A sign-in under way is in memory, and so is what a
+  sign-out ends; this is for restarts, not for scaling out.
+
+Google keeps a refresh token the same for as long as it lasts. An IdP that
+rotates it needs the new one written back at each refresh, which opens only
+with the cookie: do it on the request that refreshed.
 
 ## Google (implemented)
 
@@ -121,9 +191,11 @@ Identity Service is the simpler one and matches generic OIDC; prefer it.
 
 ## Backlog outside IdPs
 
-- **Shared session store**, for more than one replica and sessions that
-  survive restarts: encrypted at rest (AES-GCM, key from Secret Manager), in
-  a Kubernetes Secret per session or in Redis. Never in the browser.
+- **More than one replica.** Sessions survive restarts already (above), in
+  one Secret. Replicas need the rest shared too: sign-ins under way, a
+  sign-out reaching the replica that has the session in memory, and a store
+  past a Secret's megabyte (Redis), sealed the same way. Never in the
+  browser.
 - **`agent` access mode**, for clusters that can't trust the IdP
   ([access model](access-model.md)).
 - **Cluster status in oidc mode** reaches other clusters anonymously (the

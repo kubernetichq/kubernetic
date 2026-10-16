@@ -56,8 +56,8 @@ type GitHubOrganization struct {
 type GitHubCache struct {
 	// TTL is how old GitHub's answer for an organization may get while
 	// someone is asking: it is read again this often, in the background.
-	// Each read costs a request per hundred repositories and per hundred
-	// open pull requests.
+	// Each read costs a request per fifty repositories and per fifty open
+	// pull requests.
 	TTL time.Duration `yaml:"ttl"`
 	// IdleAfter is how long after the last request those reads stop: with
 	// nobody asking, GitHub isn't read at all. The next request is answered

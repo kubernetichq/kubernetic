@@ -15,6 +15,8 @@ type fakeIdP struct {
 	verifier string
 	// refuse is a domain it no longer admits.
 	refuse string
+	// refresh is the refresh token of the credentials it issues.
+	refresh string
 }
 
 func (f *fakeIdP) Admit(id Identity) error {
@@ -33,13 +35,20 @@ func (f *fakeIdP) Exchange(_ context.Context, code, verifier, nonce string) (Ide
 	if code != "good" || verifier != f.verifier || nonce != f.nonce {
 		return Identity{}, nil, domain.Forbidden("bad exchange")
 	}
-	return Identity{Subject: "1", Email: "me@example.com", Domain: "example.com"}, &fakeCred{token: "t"}, nil
+	return Identity{Subject: "1", Email: "me@example.com", Domain: "example.com"}, &fakeCred{token: "t", refresh: f.refresh}, nil
+}
+
+func (f *fakeIdP) Restore(refresh string) Credential {
+	return &fakeCred{token: "restored with " + refresh, refresh: refresh}
 }
 
 type fakeCred struct {
-	token string
-	err   error
+	token   string
+	refresh string
+	err     error
 }
+
+func (c *fakeCred) RefreshToken() string { return c.refresh }
 
 func (c *fakeCred) BearerToken(context.Context) (string, error) { return c.token, c.err }
 

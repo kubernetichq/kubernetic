@@ -18,6 +18,34 @@ export const StatTrendEmpty: Story = w({ id: "s", type: "stat", title: "Pods hea
 export const StatCritical: Story = w({ id: "s", type: "stat", title: "Pods failing", icon: "triangle-alert", colSpan: 4, intentWhenNonZero: "critical", query: { cluster: "*", group: "", version: "v1", resource: "pods" }, where: [{ path: "$status", op: "notin", value: ["Running", "Completed"] }] })
 export const Table: Story = w({ id: "t", type: "table", title: "Certificates", colSpan: 12, query: { cluster: "*", group: "cert-manager.io", version: "v1", resource: "certificates" }, columns: [{ header: "Name", path: "metadata.name", format: "link", link: "$detail" }, { header: "Cluster", path: "$cluster", format: "cluster" }, { header: "Ready", path: "status.conditions[type=Ready].status", format: "status" }, { header: "Expires", path: "status.notAfter", format: "age" }] })
 /** Clicking a row (not its name link) slides the object's detail page in from the right. */
+/** A list linked item by item (`$value`), next to a single link and an empty list. */
+export const DetailLinks: Story = {
+  args: {
+    context: {
+      object: {
+        apiVersion: "platform.example.com/v1alpha1",
+        kind: "App",
+        metadata: { name: "shop", namespace: "shop" },
+        status: { hostnames: ["shop.example.com", "api.shop.example.com", "admin.shop.example.com"], docs: "docs.shop.example.com", aliases: [] },
+      },
+    },
+    widgets: [
+      {
+        id: "d",
+        type: "detail",
+        title: "App",
+        colSpan: 6,
+        source: "{{object}}",
+        fields: [
+          { header: "Hostnames", path: "status.hostnames", format: "link", link: "https://{{$value}}" },
+          { header: "Docs", path: "status.docs", format: "link", link: "https://{{$value}}" },
+          { header: "Aliases", path: "status.aliases", format: "link", link: "https://{{$value}}" },
+        ],
+      },
+    ],
+  },
+}
+
 /** `rows`: a list inside the object (here a Postgres cluster's managed roles), one row per item. */
 export const DetailRows: Story = {
   args: {

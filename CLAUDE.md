@@ -44,15 +44,40 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   (`server.apply`): everything is rebuilt and the handler swapped, sessions
   kept (`Sessions.Reconfigure`, which ends those `allowedDomains` no longer
   admits). An invalid config is logged and the running one kept. Only
-  `server.address`, `metrics.address` or `auth.mode` changing exits, for
+  `server.address`, `metrics.address`, `auth.mode`, or `auth.oidc.sessionStore`
+  and its key changing exits, for
   Kubernetes to restart it. So mount config and secrets as directories, never `subPath`, which
   Kubernetes doesn't update.
+- Sessions are in memory, and a restart signs everyone out, unless
+  `auth.oidc.sessionStore.secret` names a Secret of the portal's namespace
+  (opt-in; `adapters/kube/sessionstore.go`, `app/sessionstore.go`). Each
+  session is then a record there, sealed under a key derived from both its
+  ID (only the browser's cookie has it) and `$OIDC_SESSION_KEY`(`_FILE`), so
+  neither the Secret nor the key opens one without the cookie: never store a
+  session ID, nor seal with the server's key alone. Memory serves requests
+  and the Secret is written behind it: updates are conditional on the
+  `resourceVersion`, a conflict retried with backoff, and what it still
+  hasn't taken (a record, or the removal of an ended session, which is never
+  read back meanwhile) stays owed and is offered again each minute. The
+  Secret is pre-created so RBAC names it (`get`, `update`, that
+  `resourceName`): the portal never creates or lists Secrets. Still one
+  replica. See `docs/design/identity-providers.md`.
 - When a kubeconfig credential plugin fails (an expired `gcloud` login), the
   cluster answers `401 LoginRequired` naming it, not 503. `ErrorState` and
   `PartialErrorBanner` then offer "Sign in", which calls
   `POST /api/clusters/{cluster}/login`: the backend runs the command
   `kubeconfig.logins` maps the plugin to (`gcloud auth login`, which signs in
   through the browser). Commands come from config only, never the request.
+- Run locally, an object's actions, on its page and its rows alike
+  (`ResourceActions`), offer "Port forward" (`kubectl
+  port-forward`, `app/portforward.go`): to a pod, a Service, or a workload's
+  selector, read from the object's shape (`lib/portForward.ts`), listening on
+  127.0.0.1 only, as you, after checking `create` on `pods/portforward`. A
+  Service's or a workload's moves to a ready pod once its own starts going,
+  keeping its port. Forwards outlive a reload, and the top bar lists them
+  while any runs. oidc mode answers 405: cluster mode is designed, not
+  built (`docs/design/port-forwarding.md`): HTTP through an origin per
+  forward, never the portal's own.
 - Registering a cluster (`/welcome`, `/clusters/new`) runs as the user and
   records nothing until they save. `GET /api/setup/clusters` lists what the
   IDP reaches by name (the hub, and kubeconfig contexts; never a server no
@@ -107,19 +132,31 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   query it reads every repository's name and counts.
 - **Run locally, there is no hub: a local store takes its place**
   (`adapters/localstore`). The portal's own objects are YAML files under
-  `store.path` (`~/.kubernetic/store/<resource>/<name>.yaml`), served as an
+  `store.path` (`~/.kubernetic/store/<resource>/<name>.yaml`, a name no RFC 1123 one, as
+  `oc login`'s contexts are, %-escaped: `fileName`), served as an
   API server would (resourceVersions, 409s, watches with a 410, built-ins on
   top) under the name `store.name` (`local`), which `/api/config` returns as
   `hub`. It is no Kubernetes cluster: it serves `portal.kubernetic.io` only,
   404s the rest, allows its owner everything, and `whoami` there is the OS
   user. So the UI never treats `HUB_CLUSTER` as a cluster to explore: types
-  for a fan-out come from `typesCluster(group)`, and the cluster to start
+  for a fan-out come from `useFleetDiscovery` (those of every cluster the
+  pattern matches, so a type only some serve is known: OpenShift's Routes
+  beside a k3d; the portal's own from `typesCluster(group)`), and the cluster to start
   from is `DEFAULT_CLUSTER` (`/api/config`'s `defaultCluster`: the
   kubeconfig's current context; in oidc mode, the hub). Every kubeconfig
   context is a `Cluster` with no file (the store's defaults): saving one
-  writes its file, deleting that brings the context's back. Status is never
+  writes its file, deleting that brings the context's back. The kubeconfig
+  is read again every 2s (`Clusters.Follow`) and a change applies in place
+  once two reads agree (kubectl rewrites it in place): contexts added and
+  removed come and go as watched changes (`Store.SetDefaults`), an edited
+  one is reached anew, the rest keep their clients. Status is never
   in a file: the status controller, in the same process, probes every one
   and the store keeps what it found in memory, watched like any change.
+  `store.hubs` names contexts that are the hub of a shared deployment: their
+  Pages, ResourceViews, ResourceForms, Profiles and Themes are the store's
+  defaults too (`Clusters.FollowHubs`, read as you every 30s), so saving one
+  writes a file in its place and the hub is never written. A hub that fails
+  keeps what was last read of it.
   Files are read at start; nothing validates them against the CRD schemas.
   `LOCAL_MODE` is the UI's switch: the sidebar's "Local" entry, "in the local
   store" for "on the hub" (`onTheHub()`), no "Add cluster".
@@ -183,11 +220,25 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   falling back to the `default: true` one; Pages carry no navigation;
   it arranges, never grants. See `docs/design/navigation-profiles.md`.
   Each user arranges their own on top (`SidebarNav`, `lib/sidebarLayout.ts`):
-  entries dragged within and across the Profile's sections, hidden or added
-  from the sidebar's right-click menu, remembered per browser by user and
-  Profile, never written to the hub. Sections are the Profile's alone: the
-  menu's "Edit profile…" opens its form for those RBAC allows. Don't write a
-  user's arrangement into a Profile, nor keep it server-side.
+  entries dragged within and across sections, hidden or added from the
+  sidebar's right-click menu, and sections dragged by their title, added
+  (named in place), renamed or removed, remembered per browser
+  by user and Profile, never written to the hub. The menu's "Lock sidebar"
+  turns all of that off until unlocked. The Profile itself is
+  changed through its form: the menu's "Edit profile…" opens it for those
+  RBAC allows. Don't write a user's arrangement into a Profile, nor keep it
+  server-side.
+- Any screen is starred from the top bar, beside its title (`PageHeader`,
+  `app/favorites.tsx`): an outline that fills on hover, filled while starred.
+  It becomes an entry of the user's sidebar in a "Favorites" section, first,
+  which isn't shown while empty, and is dragged to other sections and hidden
+  like any entry, kept in the same arrangement. A Page is one by its name;
+  any other screen by its path (`lib/favorites.ts`, named by the layout's
+  `links`), which leaves out the cluster of a list or an explorer
+  (`/r/:cluster/…`) and the namespace: the scope fills them in when it is
+  followed. An object's path stays whole. A screen the sidebar has in another
+  section, or among Explore's clusters, has no star: never list one twice.
+  Nor has any while the sidebar is locked or has no Profile.
 - No edit can lock admins out because every built-in can be reset: a broken
   customization of the Studio or Profiles page is deleted and the original is
   back. Don't reintroduce immutable objects; ship new screens as built-ins.
@@ -198,6 +249,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `useScreenScope`, and a pick navigates; following a link never changes
   the scope. An object's screen sets `locked`: the pickers say where it is
   (grayed out, no list, C and N do nothing; no lock icon: the bar stays lean).
+  A picker the screen doesn't use (`uses`, read off a Page's templates) is
+  inert the same way: never dim one and leave it opening.
 - Explore screens' trails read alike: the compass (`EXPLORE_ICON`), Explore,
   the cluster, then a type by its singular Kind (never its plural resource or
   key), then the object. The namespace is never a crumb: the picker says it.
@@ -222,6 +275,15 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   (`useColumnPrefs`'s `setAdded`). So a view needs no column for a label.
   A column added so is not in the filters menu: its label is filtered under
   Labels, as every label is.
+- Tables don't page: `pageSize` is how many rows tall one is (no taller than
+  the screen), and the rest scroll inside it under a header that stays
+  (`DataTable`). Only the rows in view are rendered, and the focused and
+  selected ones wherever they are, since the keyboard and the details panel
+  find those in the DOM (`tableFocus.ts`): never look up another row there.
+  Scrolling renders the table each frame, so a row (`DataRow`) renders again
+  only when its object, its columns or its state change: memoize a table's
+  columns, and keep hooks out of cells that don't need them (a query per
+  cell, or a closed dialog per row's actions, is what made 1k rows crawl).
 - Tables filter by column in the browser, not by a widget's own list of
   options: the filters menu (left of the columns menu) lists every shown
   column, opening its values to tick, any number
@@ -292,6 +354,28 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   own width, `@container topbar` in `index.css`) an action with an icon
   shows only that: so give every action an icon, and a tooltip or `title`
   that names it.
+- The page is a card (`AppShell`): the top bar and the content under it share
+  `bg-sidebar` (a step lighter than the background, in light mode and in
+  dark: white on light gray, so the card is in front), rounded, with
+  `bg-background` around it and in the sidebar (`AppSidebar` sets `--sidebar`
+  to it on itself; no colour is new). So `bg-background` is what is behind,
+  never the lightest surface: what stands on the card and must stay white in
+  light mode is `bg-card` (an outline button, the active tab), with
+  `dark:bg-background` where dark mode had it darker. Light or dark is the
+  user menu's pick, remembered per browser (`lib/colorMode.ts`,
+  `idp.colorMode`): dark until they pick, and never remembered from a box on
+  another page, whose `theme` option says which. The page still scrolls
+  as the window does, so the card is as tall as the page and its frame is
+  what sticks: the bar's wrapper covers the gap above and carries the top
+  corners, a strip `sticky bottom-0` the gap below and the bottom ones
+  (`corner`, a radial gradient over what scrolls past). Don't give the card
+  a scroller of its own. The bar is the card's: only a line fading at both
+  ends is under it. The details panel in its column is a second card. A
+  phone gets no frame. The sidebar's rail is clicked to collapse and dragged
+  to resize (`SidebarRail`, `idp.sidebar.width` per browser, collapsing well
+  past its narrowest); its line, and the panel's handle, are the card's own
+  border lit up on hover: 1px, on the border, and gone before the corners
+  start to turn. The sidebar is above the top bar (`z-30`) for that.
 - The details panel (`ResourceDetailSheet`) is a column of the layout, never
   over the page: it renders in `AppShell`'s `data-slot="details-panel"`, a
   flex item beside the page, and only says how wide it would be
@@ -299,7 +383,12 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   page keeps 360px (`lg:min-w-[360px]`) and the column gives way, so the
   panel narrows with the window and is dragged no wider. Don't size the page
   from script to make room for it, nor follow the window: that lags behind a
-  resize. A screen under 1024px is covered instead, as by a sheet. So what a panel or a squeezed page shows lays out by its
+  resize. A screen under 1024px is covered instead, as by a sheet. Full
+  screen (F) keeps the panel in its column, so the object isn't mounted
+  again and the page behind doesn't reflow: the panel sets `data-fullscreen`
+  on the column, which goes over the rest of the shell (`z-50`). The column
+  is a layer of its own (sticky), so never raise the panel alone: it stays
+  under the sidebar and the top bar. So what a panel or a squeezed page shows lays out by its
   own width (`@container`, `@3xl:`), never the window's (`lg:`).
 - A page that changes width keeps what the reader was looking at where it is
   on the screen (`lib/scrollHold.ts`): the row the details panel shows while
@@ -338,6 +427,10 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   keeps no responses: users see different things, and RBAC answers every
   request. The only state a cluster client keeps (client-go's discovery and
   REST mapping) belongs to one caller's `ClusterAPI` and never serves another.
+  Secrets are in no cache: every `/api/` answer is `Cache-Control: no-store`
+  (`noStore`), and the query cache drops a Secret's lists and objects with
+  the last screen showing them (`unkept` in `api/hooks.ts`). Never persist
+  the query cache to storage.
 - Stories run against the fake backend. Use `parameters.persona`,
   `parameters.fakeBackend`, `parameters.route`/`routePath`.
 - `pnpm typecheck` and `pnpm build-storybook` must pass, and so must `make test`
@@ -369,11 +462,21 @@ only enforcer; the IDP never decides on its own whether a user may do something.
   Rancher model). Hub compromise must not mean every cluster is compromised.
 - User requests never fall back to a ServiceAccount. The only IDP-owned identity
   is a narrow ServiceAccount for the IDP's own controllers, limited to
-  `portal.kubernetic.io` resources on the hub.
+  `portal.kubernetic.io` resources on the hub (and, where
+  `auth.oidc.sessionStore` is set, the one Secret it names).
 - `AccessPolicy` grants nothing at request time: a controller renders its
   `rules` into `Role`/`RoleBinding`s on each cluster. `ui.pages`/`ui.studio`
   only gate the IDP's own screens. The UI shows or hides actions based on
   `SelfSubjectAccessReview`/`SelfSubjectRulesReview` made as the user.
+- A ResourceView's actions run as whoever clicks them and are written by
+  whoever edits views, so every action asks first: its confirmation says what
+  it changes, with the exact patch or object behind "Show changes"
+  (`lib/actionPlan.ts`: what runs is what was shown, `{{now}}` included). An
+  action's `create` makes only the kinds config's `actions.create` lists
+  (config, never a CR; Job and CNPG Backup run locally, none when unset in
+  oidc mode), only in its object's own namespace, and never RBAC objects,
+  Secrets or ServiceAccounts, which config load refuses too. Don't let an
+  action run without its confirmation, nor take its limits from the hub.
 - No shared informer cache filtered per user: list/watch calls run as each user.
   Size the multi-cluster fan-out for that.
 - Tokens (ID and refresh) live in an encrypted server-side session, never in

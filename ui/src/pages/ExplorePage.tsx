@@ -30,7 +30,7 @@ export function ExplorePage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader icon={EXPLORE_ICON} crumbs={[{ label: "Explore" }, { label: cluster }]} />
+      <PageHeader icon={EXPLORE_ICON} crumbs={[{ label: "Explore" }, { label: cluster }]} favorite="Explore" />
       {clusterObj.isPending ? (
         <Skeleton className="h-64" />
       ) : clusterObj.isError ? (
