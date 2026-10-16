@@ -225,18 +225,21 @@ function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: Re
   )
 }
 
-/** Labels and annotations, each a table of keys and values. */
+/** Labels and annotations, each a table of keys and values, side by side where there is room. */
 function MetadataTab({ obj }: { obj: ClusterObject }) {
   return (
-    <div className="flex flex-col gap-6">
-      <section className="flex flex-col gap-3">
-        <h3 className="text-sm font-semibold">Labels</h3>
-        <MetadataTable entries={obj.metadata.labels} noun="labels" />
-      </section>
-      <section className="flex flex-col gap-3">
-        <h3 className="text-sm font-semibold">Annotations</h3>
-        <MetadataTable entries={obj.metadata.annotations} noun="annotations" />
-      </section>
+    // By its own width, not the window's: in the details panel they stack.
+    <div className="@container">
+      <div className="grid grid-cols-1 gap-6 @3xl:grid-cols-2">
+        <section className="flex min-w-0 flex-col gap-3">
+          <h3 className="text-sm font-semibold">Labels</h3>
+          <MetadataTable entries={obj.metadata.labels} noun="labels" />
+        </section>
+        <section className="flex min-w-0 flex-col gap-3">
+          <h3 className="text-sm font-semibold">Annotations</h3>
+          <MetadataTable entries={obj.metadata.annotations} noun="annotations" />
+        </section>
+      </div>
     </div>
   )
 }
