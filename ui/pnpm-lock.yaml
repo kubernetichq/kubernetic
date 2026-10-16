@@ -255,7 +255,7 @@ importers:
         specifier: ^6.1.1
         version: 6.1.2(vite@8.3.4(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
       postcss:
-        specifier: ^8.5.28
+        specifier: ^8.5.29
         version: 8.5.30
       storybook:
         specifier: ^10.6.0
