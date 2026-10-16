@@ -507,7 +507,9 @@ export interface TreeWidget extends WidgetBase {
    * owner it may read, and show that and everything it owns, the source
    * marked (a Pod: its Deployment, the ReplicaSets, every replica). Children
    * are listed in the source's namespace, the types climbed through added
-   * to `children`. `resources`, `entries`, `liveStatus`, `badges` and
+   * to `children`, whose default is then what operators typically create
+   * (workloads, Pods, Jobs, Services, PVCs, ConfigMaps, PDBs). Every
+   * namespaced object's page has this as its Topology tab. `resources`, `entries`, `liveStatus`, `badges` and
    * `cluster` are unused.
    */
   owners?: boolean

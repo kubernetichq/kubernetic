@@ -251,6 +251,27 @@ const METADATA_TAB: DetailTab = {
   widgets: [keyValues("labels", "Labels", "metadata.labels"), keyValues("annotations", "Annotations", "metadata.annotations")],
 }
 
+/**
+ * Every namespaced object's ownership tree: what owns it up to the top, and
+ * everything that owns in turn (an Alertmanager's StatefulSet and its pods).
+ * The app's own, as Metadata is; a view's tab of the same id replaces it.
+ */
+const TOPOLOGY_TAB: DetailTab = {
+  id: "topology",
+  label: "Topology",
+  widgets: [
+    {
+      id: "owners",
+      type: "tree",
+      owners: true,
+      fill: true,
+      colSpan: 12,
+      description: "What owns it, up to the top, and everything that owns in turn. Click an object for its details.",
+      source: "{{object}}",
+    },
+  ],
+}
+
 /** A ResourceView applied to its target type across the fleet. */
 function ViewPreview({ view }: { view: ResourceView }) {
   const { group, resource } = view.spec.target
@@ -342,6 +363,8 @@ export function ResourceDetail({
   const isIdp = objRef.group === IDP_GROUP
   const extra = extensionTabs(obj, isIdp, view)
   const hasRelated = (obj.metadata.ownerReferences?.length ?? 0) > 0 || relatedOf(obj).length > 0
+  // Ownership stays within a namespace; a cluster-scoped object's tree would span them all.
+  const hasTopology = !!obj.metadata.namespace && !view?.spec.tabs?.some((t) => t.id === TOPOLOGY_TAB.id)
   // A pod's own logs, or those of the pods it stands for (a workload, a Service, a resource that runs pods).
   const hasLogs = obj.kind === "Pod" || podSets.applies
   // The pods behind the Logs tab, also for a shell in one of them.
@@ -350,7 +373,7 @@ export function ResourceDetail({
   // The view's tabs go before Overview, or after it (`placement: afterOverview`, such as Metrics).
   const first = extra.filter((t) => t.placement !== "afterOverview")
   const after = extra.filter((t) => t.placement === "afterOverview")
-  const tabIds = [...first.map((t) => t.id), "overview", "metadata", ...after.map((t) => t.id), "yaml", "events", ...(hasLogs ? ["logs"] : []), ...(hasRelated ? ["related"] : [])]
+  const tabIds = [...first.map((t) => t.id), "overview", "metadata", ...(hasTopology ? ["topology"] : []), ...after.map((t) => t.id), "yaml", "events", ...(hasLogs ? ["logs"] : []), ...(hasRelated ? ["related"] : [])]
   const wanted = tab ?? ownTab
   const selectedTab = wanted && tabIds.includes(wanted) ? wanted : (first[0]?.id ?? "overview")
   // Edit, and everything else this object offers behind its chevron.
@@ -438,6 +461,7 @@ export function ResourceDetail({
           ))}
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="metadata">Metadata</TabsTrigger>
+          {hasTopology && <TabsTrigger value="topology">Topology</TabsTrigger>}
           {after.map((t) => (
             <TabsTrigger key={t.id} value={t.id}>
               {t.label}
@@ -459,6 +483,11 @@ export function ResourceDetail({
         <TabsContent value="metadata">
           <ViewTab tab={METADATA_TAB} obj={obj} />
         </TabsContent>
+        {hasTopology && (
+          <TabsContent value="topology">
+            <ViewTab tab={TOPOLOGY_TAB} obj={obj} />
+          </TabsContent>
+        )}
         <TabsContent value="yaml">
           <YamlTab objRef={objRef} obj={obj} namespaced={type?.namespaced ?? !!objRef.namespace} />
         </TabsContent>

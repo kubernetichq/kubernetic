@@ -254,6 +254,13 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
 - Explore screens' trails read alike: the compass (`EXPLORE_ICON`), Explore,
   the cluster, then a type by its singular Kind (never its plural resource or
   key), then the object. The namespace is never a crumb: the picker says it.
+- Every namespaced object's screen has a Topology tab (`TOPOLOGY_TAB` in
+  `ResourceDetail`, the `tree` widget's `owners` mode): its `ownerReferences`
+  climbed to the top owner it may read, and all that owns in turn, listed
+  in its namespace (`DEFAULT_OWNED_TYPES`, plus the types climbed through),
+  the object marked. So a CR an operator reconciles (an Alertmanager) shows
+  what it made without a view of its own. A view's tab of id `topology`
+  replaces it; don't add per-type topology tabs.
 - An object's screen says each thing once: its name is the title, its Kind a
   crumb, its cluster and namespace the scope. So `ResourceDetail` under a top
   bar is `titled`: its header keeps the type's icon, the name, the status and

@@ -24,6 +24,27 @@ export const DEFAULT_TREE_CHILDREN: TreeChildType[] = [
   { group: "discovery.k8s.io", version: "v1", resource: "endpointslices" },
 ]
 
+/**
+ * What operators and controllers typically create, listed with `owners` to
+ * find an object's descendants: whatever owns the workloads, Services,
+ * volumes and config it made. Secrets are left out: they stay out of lists
+ * nobody asked for.
+ */
+export const DEFAULT_OWNED_TYPES: TreeChildType[] = [
+  { group: "apps", version: "v1", resource: "deployments" },
+  { group: "apps", version: "v1", resource: "statefulsets" },
+  { group: "apps", version: "v1", resource: "daemonsets" },
+  { group: "apps", version: "v1", resource: "replicasets" },
+  { group: "", version: "v1", resource: "pods" },
+  { group: "batch", version: "v1", resource: "cronjobs" },
+  { group: "batch", version: "v1", resource: "jobs" },
+  { group: "", version: "v1", resource: "services" },
+  { group: "discovery.k8s.io", version: "v1", resource: "endpointslices" },
+  { group: "", version: "v1", resource: "persistentvolumeclaims" },
+  { group: "", version: "v1", resource: "configmaps" },
+  { group: "policy", version: "v1", resource: "poddisruptionbudgets" },
+]
+
 /** An entry in the root's resource list, once parsed. */
 interface ResourceEntry {
   group?: string
@@ -165,7 +186,7 @@ function ResourceTree({
   // With `owners`, also the types of what was climbed through, so the path down to `current` is
   // there whatever the defaults list (a Deployment an operator owns), in `current`'s namespace.
   const childTypes = useMemo(() => {
-    const types = [...(widget.children ?? DEFAULT_TREE_CHILDREN)]
+    const types = [...(widget.children ?? (widget.owners ? DEFAULT_OWNED_TYPES : DEFAULT_TREE_CHILDREN))]
     for (const o of current ? [...through, current] : []) {
       const { group, version } = parseApiVersion(o.apiVersion)
       const t = rootDiscovery.data?.find((x) => x.group === group && x.kind === o.kind)
@@ -178,7 +199,9 @@ function ResourceTree({
     const namespaces = current
       ? [current.metadata.namespace ?? source.metadata.namespace].filter((n): n is string => !!n)
       : [...new Set(entries.map((e) => e.namespace).filter((n): n is string => !!n))]
-    const children = namespaces.flatMap((namespace) => childTypes.map((t) => ({ cluster, namespace, ...t })))
+    // Only what the cluster serves: a type it doesn't would fail the graph's lists for nothing.
+    const served = current ? childTypes.filter((t) => rootDiscovery.data?.some((x) => x.group === t.group && x.resource === t.resource)) : childTypes
+    const children = namespaces.flatMap((namespace) => served.map((t) => ({ cluster, namespace, ...t })))
     const own = widget.liveStatus
       ? entries.flatMap((e) => {
           const t = discovery.data?.find((x) => x.group === (e.group ?? "") && x.kind === e.kind)
@@ -187,7 +210,7 @@ function ResourceTree({
       : []
     const unique = new Map([...children, ...own].map((q) => [JSON.stringify([q.group, q.resource, q.namespace ?? ""]), q]))
     return [...unique.values()]
-  }, [cluster, entries, childTypes, widget.liveStatus, discovery.data, current, source.metadata.namespace])
+  }, [cluster, entries, childTypes, widget.liveStatus, discovery.data, current, source.metadata.namespace, rootDiscovery.data])
   const lists = useResourceLists(queries)
 
   // An unreachable cluster fails every list the same way; say it once.
