@@ -320,12 +320,12 @@ export function ResourceFormRunner({
   )
 
   const submitBar = (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <Button onClick={submit} disabled={create.isPending || preview || (submitted && (invalid || denied.length > 0))}>
         {edit ? (create.isPending ? "Saving…" : "Save changes") : create.isPending ? "Creating…" : `Create${targetCluster ? ` in ${targetCluster}` : ""}`}
       </Button>
-      {preview && <span className="text-xs text-muted-foreground">Preview — submitting is disabled.</span>}
-      {submitted && invalid && !custom && <span className="text-xs text-status-critical">Fix the fields marked above.</span>}
+      {preview && <span className="whitespace-nowrap text-xs text-muted-foreground">Preview — submitting is disabled.</span>}
+      {submitted && invalid && !custom && <span className="whitespace-nowrap text-xs text-status-critical">Fix the fields marked above.</span>}
     </div>
   )
 
