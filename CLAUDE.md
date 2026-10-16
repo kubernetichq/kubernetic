@@ -256,9 +256,9 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   key), then the object. The namespace is never a crumb: the picker says it.
 - An object's screen says each thing once: its name is the title, its Kind a
   crumb, its cluster and namespace the scope. So `ResourceDetail` under a top
-  bar is `titled`, keeping only its status and actions above the tabs (the
-  apiVersion is in the Overview). The details panel has no top bar: it keeps
-  the whole header.
+  bar is `titled`: its header keeps the type's icon, the name, the status and
+  the actions, and the icon's tooltip says the cluster, Kind, apiVersion and
+  namespace. The details panel has no top bar: it says them in the header.
 - An object opened from a list steps through its rows with ↑/↓ (`RowSteps`,
   `useArrowSteps`): under a Page, the rows its table showed (`rememberRows`);
   at `/r/...`, those its type's list screen showed (`lib/listRows.ts`), else

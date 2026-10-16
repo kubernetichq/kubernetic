@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button"
 import { DropdownMenuItem, DropdownMenuShortcut } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { displayStatus, isBuiltIn, parseApiVersion } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { CellValue } from "./CellValue"
@@ -283,8 +284,8 @@ function idpTabs(obj: ClusterObject): { id: string; label: string; content: Reac
  * `tab`/`onTabChange` hand the open tab to the caller, so a panel can keep it while
  * stepping through a list; `linkTitle` makes the name a link to this object's own page,
  * or to the one given (the object under a Page). `titled` is for a screen whose top bar
- * already says what the header would: the name (its title), the Kind (a crumb), the cluster
- * and the namespace (the scope), so the header keeps only the status and the actions.
+ * already says the Kind (a crumb), the cluster and the namespace (the scope): the header
+ * names the object and leaves those to its icon's tooltip.
  */
 export function ResourceDetail({
   objRef,
@@ -315,7 +316,7 @@ export function ResourceDetail({
   if (q.isPending) {
     return (
       <div className="flex flex-col gap-4">
-        {!titled && <Skeleton className="h-10 w-80" />}
+        <Skeleton className="h-10 w-80" />
         <Skeleton className="h-8 w-96" />
         <Skeleton className="h-64" />
       </div>
@@ -355,25 +356,42 @@ export function ResourceDetail({
     // Tables in its tabs link to objects' own pages, not under a Page this detail is shown on.
     <DrillProvider page={undefined}>
     <div ref={root} className="flex flex-col gap-5">
-      {titled ? (
-        // The top bar names it: what is left is how it is, beside what can be done with it.
-        <header className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <StatusBadge value={displayStatus(obj)} />
-            <BuiltInBadge obj={obj} />
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">{actions}</div>
-        </header>
-      ) : (
       <header className="flex flex-wrap items-start gap-4">
-        <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border bg-muted/50">
-          <DynamicIcon name={view?.spec.icon ?? iconForKind(obj.kind, parseApiVersion(obj.apiVersion).group)} className="size-5" />
-        </div>
+        {/* What it is and where, on hover: under a top bar that says so, the header doesn't. */}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <div
+              tabIndex={0}
+              aria-label={`${obj.kind} ${obj.metadata.name}`}
+              className="flex size-11 shrink-0 items-center justify-center rounded-xl border bg-muted/50 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              <DynamicIcon name={view?.spec.icon ?? iconForKind(obj.kind, parseApiVersion(obj.apiVersion).group)} className="size-5" />
+            </div>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" align="start" sideOffset={4}>
+            <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5">
+              <dt className="opacity-70">Cluster</dt>
+              <dd className="font-mono">{obj.$cluster}</dd>
+              <dt className="opacity-70">Kind</dt>
+              <dd>{obj.kind}</dd>
+              <dt className="opacity-70">API version</dt>
+              <dd className="font-mono">{obj.apiVersion}</dd>
+              {obj.metadata.namespace && (
+                <>
+                  <dt className="opacity-70">Namespace</dt>
+                  <dd className="font-mono">{obj.metadata.namespace}</dd>
+                </>
+              )}
+            </dl>
+          </TooltipContent>
+        </Tooltip>
         {/* Wide enough to read the name before the actions give way to their own row. */}
         <div className="min-w-48 flex-1">
-          <p className="text-xs text-muted-foreground">
-            {obj.kind} · <span className="font-mono">{obj.apiVersion}</span>
-          </p>
+          {!titled && (
+            <p className="text-xs text-muted-foreground">
+              {obj.kind} · <span className="font-mono">{obj.apiVersion}</span>
+            </p>
+          )}
           <h1 className="truncate text-xl font-semibold tracking-tight">
             {linkTitle ? (
               <Link
@@ -388,15 +406,14 @@ export function ResourceDetail({
             )}
           </h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <ClusterBadge name={obj.$cluster} environment={envs[obj.$cluster]} />
-            {obj.metadata.namespace && <span className="font-mono">ns/{obj.metadata.namespace}</span>}
+            {!titled && <ClusterBadge name={obj.$cluster} environment={envs[obj.$cluster]} />}
+            {!titled && obj.metadata.namespace && <span className="font-mono">ns/{obj.metadata.namespace}</span>}
             <StatusBadge value={displayStatus(obj)} />
             <BuiltInBadge obj={obj} />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">{actions}</div>
       </header>
-      )}
       <Tabs value={selectedTab} onValueChange={onTabChange ?? setOwnTab} className="gap-4">
         <TabsList>
           {first.map((t) => (
