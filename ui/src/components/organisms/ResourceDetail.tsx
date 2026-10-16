@@ -198,7 +198,7 @@ function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: Re
           <KeyValueList
             items={[
               ...summary.map((c) => ({ label: c.header, value: <CellValue column={c} obj={obj} type={objRef} /> })),
-              ...(summary.length ? [] : [{ label: "Status", value: <StatusBadge value={displayStatus(obj)} /> }]),
+              ...(summary.length || !displayStatus(obj) ? [] : [{ label: "Status", value: <StatusBadge value={displayStatus(obj)} /> }]),
               { label: "Cluster", value: <ClusterBadge name={obj.$cluster} environment={envs[obj.$cluster]} /> },
               ...(obj.metadata.namespace ? [{ label: "Namespace", value: <span className="font-mono text-xs">{obj.metadata.namespace}</span> }] : []),
               { label: "API version", value: <span className="font-mono text-xs">{obj.apiVersion}</span> },
@@ -408,7 +408,8 @@ export function ResourceDetail({
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             {!titled && <ClusterBadge name={obj.$cluster} environment={envs[obj.$cluster]} />}
             {!titled && obj.metadata.namespace && <span className="font-mono">ns/{obj.metadata.namespace}</span>}
-            <StatusBadge value={displayStatus(obj)} />
+            {/* A type with no status (a ConfigMap) shows none, not a dash. */}
+            {displayStatus(obj) && <StatusBadge value={displayStatus(obj)} />}
             <BuiltInBadge obj={obj} />
           </div>
         </div>
