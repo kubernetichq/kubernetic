@@ -258,7 +258,11 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `ResourceDetail`, the `tree` widget's `owners` mode): its `ownerReferences`
   climbed to the top owner it may read, and all that owns in turn, listed
   in its namespace (`DEFAULT_OWNED_TYPES`, plus the types climbed through),
-  the object marked. So a CR an operator reconciles (an Alertmanager) shows
+  the object marked. Nothing selects by owner, so those lists are matched
+  in the browser; only Pods (and a Deployment's ReplicaSets) are narrowed,
+  by the top owner's pod selector where it states one (`podSelectorOf`:
+  `status.selector`, a scale subresource's, or a built-in workload's
+  `spec.selector`). Never narrow by a guessed label: it drops children. So a CR an operator reconciles (an Alertmanager) shows
   what it made without a view of its own. A view's tab of id `topology`
   replaces it; don't add per-type topology tabs.
 - An object's screen says each thing once: its name is the title, its Kind a

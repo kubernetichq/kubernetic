@@ -26,6 +26,7 @@
 // title as the old one it replaces, in the same folder.
 
 import type { K8sObject } from "../../types"
+import { selectorToString } from "@/lib/k8s"
 import { isPodReady, meta, ownerRef, type BuildCtx } from "../objects"
 import { ago, DAY, HOUR, MIN } from "../rand"
 import { isCnpg } from "./cnpg"
@@ -240,8 +241,12 @@ function notReady(p: K8sObject): string {
   return waiting?.length ? `containers with incomplete status: [${waiting.join(" ")}]` : "pod is not ready"
 }
 
-/** A Prometheus's or Alertmanager's status, from its StatefulSet's pods, as Prometheus Operator reports it. */
-export function serverStatus(cr: K8sObject, pods: K8sObject[], at: string): Record<string, unknown> {
+/**
+ * A Prometheus's or Alertmanager's status, from its StatefulSet's pods, as
+ * Prometheus Operator reports it: `selector` is its pods' (the scale
+ * subresource's `labelSelectorPath`).
+ */
+export function serverStatus(cr: K8sObject, sts: K8sObject | undefined, pods: K8sObject[], at: string): Record<string, unknown> {
   const want = cr.spec?.replicas ?? 1
   const available = pods.filter(isPodReady).length
   const status = available >= want ? "True" : available === 0 ? "False" : "Degraded"
@@ -250,9 +255,11 @@ export function serverStatus(cr: K8sObject, pods: K8sObject[], at: string): Reco
   const prev: Condition[] = cr.status?.conditions ?? []
   const since = (type: string, s: string) => (prev.find((c) => c.type === type && c.status === s)?.lastTransitionTime ?? at)
   const counts = { replicas: pods.length, updatedReplicas: pods.length, availableReplicas: available, unavailableReplicas: pods.length - available }
+  const selector = selectorToString(sts?.spec?.selector?.matchLabels)
   return {
     paused: cr.spec?.paused === true,
     ...counts,
+    ...(selector ? { selector } : {}),
     ...(cr.kind === "Prometheus" ? { shards: 1, shardStatuses: [{ shardID: "0", ...counts }] } : {}),
     conditions: [
       { type: "Available", status, reason: status === "True" ? "" : status === "False" ? "NoPodReady" : "SomePodsNotReady", message, observedGeneration: cr.metadata.generation ?? 1, lastTransitionTime: since("Available", status) },
@@ -556,7 +563,7 @@ export function monitoringObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject
     sts.metadata.labels = { ...sts.metadata.labels, "app.kubernetes.io/managed-by": "prometheus-operator", [owner.kind.toLowerCase()]: owner.metadata.name }
     const pods = owned(sts)
     const firstBroken = pods.filter((p) => !isPodReady(p)).map((p) => p.metadata.creationTimestamp!).sort()[0]
-    owner.status = serverStatus(owner, pods, firstBroken ?? owner.metadata.creationTimestamp!)
+    owner.status = serverStatus(owner, sts, pods, firstBroken ?? owner.metadata.creationTimestamp!)
   }
 
   // ---------------------------------------------------------------- scrape targets

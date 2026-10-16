@@ -508,8 +508,11 @@ export interface TreeWidget extends WidgetBase {
    * marked (a Pod: its Deployment, the ReplicaSets, every replica). Children
    * are listed in the source's namespace, the types climbed through added
    * to `children`, whose default is then what operators typically create
-   * (workloads, Pods, Jobs, Services, PVCs, ConfigMaps, PDBs). Every
-   * namespaced object's page has this as its Topology tab. `resources`, `entries`, `liveStatus`, `badges` and
+   * (workloads, Pods, Jobs, Services, PVCs, ConfigMaps, PDBs). Pods are
+   * narrowed to the top owner's own where it says which: `status.selector`
+   * (a scale subresource's, as an Alertmanager's), or a built-in workload's
+   * `spec.selector`. Every namespaced object's page has this as its
+   * Topology tab. `resources`, `entries`, `liveStatus`, `badges` and
    * `cluster` are unused.
    */
   owners?: boolean

@@ -324,7 +324,7 @@ function refreshStatuses(cluster: string) {
   for (const s of all(cluster).filter(isMonitoringServer)) {
     const sts = ownedBy(cluster, "StatefulSet", s)[0]
     const before = JSON.stringify(s.status)
-    s.status = serverStatus(s, sts ? ownedBy(cluster, "Pod", sts) : [], new Date().toISOString())
+    s.status = serverStatus(s, sts, sts ? ownedBy(cluster, "Pod", sts) : [], new Date().toISOString())
     if (JSON.stringify(s.status) !== before) bump(s)
   }
   // Prometheus Operator watches Secrets too, including those External Secrets writes.

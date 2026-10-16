@@ -98,6 +98,32 @@ const byKindThenName = (a: GraphNode, b: GraphNode) => a.kind.localeCompare(b.ki
 
 const nodeId = (cluster: string, group: string, kind: string, namespace: string | undefined, name: string) => `${cluster}/${group}/${kind}/${namespace ?? ""}/${name}`
 
+/** A `LabelSelector` (`matchLabels`, `matchExpressions`) as a query's `labelSelector`. */
+function labelSelectorString(sel: { matchLabels?: Record<string, string>; matchExpressions?: { key: string; operator: string; values?: string[] }[] } | undefined): string | undefined {
+  const terms = [
+    ...Object.entries(sel?.matchLabels ?? {}).map(([k, v]) => `${k}=${v}`),
+    ...(sel?.matchExpressions ?? []).map((e) =>
+      e.operator === "In" ? `${e.key} in (${(e.values ?? []).join(",")})` : e.operator === "NotIn" ? `${e.key} notin (${(e.values ?? []).join(",")})` : e.operator === "Exists" ? e.key : `!${e.key}`,
+    ),
+  ]
+  return terms.length ? terms.join(",") : undefined
+}
+
+/** Built-in types whose `spec.selector` is, by validation, their pods' (and a Deployment's, its ReplicaSets'). */
+const SELECTS_ITS_PODS = new Set(["apps/Deployment", "apps/ReplicaSet", "apps/StatefulSet", "apps/DaemonSet", "batch/Job"])
+
+/**
+ * The selector of the pods an object runs, to list only those: a type with a
+ * scale subresource reports it as a string in `status.selector` (its
+ * `labelSelectorPath`, which HPAs read: an Alertmanager, a Prometheus), and
+ * Kubernetes' own workloads have it in `spec.selector`. A selector of
+ * anything else (a ServiceMonitor's Services) is never taken.
+ */
+function podSelectorOf(o: ClusterObject): string | undefined {
+  if (typeof o.status?.selector === "string" && o.status.selector.trim()) return o.status.selector
+  return SELECTS_ITS_PODS.has(`${parseApiVersion(o.apiVersion).group}/${o.kind}`) ? labelSelectorString(o.spec?.selector) : undefined
+}
+
 /** The owner an object is followed up to: its controller, else the first it names. */
 const ownerOf = (o: ClusterObject): OwnerReference | undefined => o.metadata.ownerReferences?.find((r) => r.controller) ?? o.metadata.ownerReferences?.[0]
 
@@ -201,7 +227,12 @@ function ResourceTree({
       : [...new Set(entries.map((e) => e.namespace).filter((n): n is string => !!n))]
     // Only what the cluster serves: a type it doesn't would fail the graph's lists for nothing.
     const served = current ? childTypes.filter((t) => rootDiscovery.data?.some((x) => x.group === t.group && x.resource === t.resource)) : childTypes
-    const children = namespaces.flatMap((namespace) => served.map((t) => ({ cluster, namespace, ...t })))
+    // A namespace can hold thousands of pods: with `owners`, only the top owner's are listed, where
+    // it says which (and a Deployment's ReplicaSets, which carry its pods' labels). The rest can't be
+    // narrowed: nothing selects by owner, and labels are each operator's own.
+    const pods = current ? podSelectorOf(source) : undefined
+    const narrowed = (t: TreeChildType) => !!pods && ((t.group === "" && t.resource === "pods") || (t.group === "apps" && t.resource === "replicasets" && source.kind === "Deployment"))
+    const children = namespaces.flatMap((namespace) => served.map((t) => ({ cluster, namespace, ...t, ...(narrowed(t) ? { labelSelector: pods } : {}) })))
     const own = widget.liveStatus
       ? entries.flatMap((e) => {
           const t = discovery.data?.find((x) => x.group === (e.group ?? "") && x.kind === e.kind)
@@ -210,7 +241,7 @@ function ResourceTree({
       : []
     const unique = new Map([...children, ...own].map((q) => [JSON.stringify([q.group, q.resource, q.namespace ?? ""]), q]))
     return [...unique.values()]
-  }, [cluster, entries, childTypes, widget.liveStatus, discovery.data, current, source.metadata.namespace, rootDiscovery.data])
+  }, [cluster, entries, childTypes, widget.liveStatus, discovery.data, current, source, rootDiscovery.data])
   const lists = useResourceLists(queries)
 
   // An unreachable cluster fails every list the same way; say it once.
