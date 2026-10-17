@@ -24,6 +24,8 @@ export interface GraphNode {
   /** Where the node links to when the graph has no `onOpen`. */
   href?: string
   children?: GraphNode[]
+  /** How it hangs from its parent: `selects`, picked by a selector without being managed (a Service's pods), is drawn dashed. */
+  relation?: "selects"
 }
 
 /** A point on the screen, as `getBoundingClientRect` measures it. */
@@ -48,6 +50,7 @@ interface Placed {
 interface Edge {
   from: { x: number; y: number }
   to: { x: number; y: number }
+  dashed?: boolean
 }
 
 /**
@@ -72,7 +75,7 @@ function layout(root: GraphNode, collapsed: Set<string>) {
       const next = new Set(seen).add(n.id)
       const ys = kids.map((k) => walk(k, depth + 1, next))
       y = ys[0]
-      for (const cy of ys) edges.push({ from: { x: x + W, y: y + H / 2 }, to: { x: x + W + GAP_X, y: cy + H / 2 } })
+      ys.forEach((cy, i) => edges.push({ from: { x: x + W, y: y + H / 2 }, to: { x: x + W + GAP_X, y: cy + H / 2 }, dashed: kids[i].relation === "selects" }))
     }
     placed.push({ node: n, x, y, hidden: all.length - kids.length })
     return y
@@ -247,7 +250,7 @@ export function ResourceGraph({
         <svg aria-hidden width={width} height={height} className="absolute inset-0 overflow-visible">
           {edges.map((e, i) => {
             const mid = (e.from.x + e.to.x) / 2
-            return <path key={i} d={`M ${e.from.x} ${e.from.y} C ${mid} ${e.from.y}, ${mid} ${e.to.y}, ${e.to.x} ${e.to.y}`} fill="none" className="stroke-border" strokeWidth={1.5} />
+            return <path key={i} d={`M ${e.from.x} ${e.from.y} C ${mid} ${e.from.y}, ${mid} ${e.to.y}, ${e.to.x} ${e.to.y}`} fill="none" className="stroke-border" strokeWidth={1.5} strokeDasharray={e.dashed ? "4 4" : undefined} />
           })}
         </svg>
         {placed.map(({ node, x, y, hidden }) => {
@@ -259,7 +262,7 @@ export function ResourceGraph({
             node.id === selectedId && "border-solid border-primary ring-1 ring-primary",
           )
           const style = { left: x, top: y, width: W, height: H }
-          const label = `${node.kind} ${node.name}${node.id === currentId ? " (this object)" : ""}${node.badges?.length ? `, ${node.badges.map((b) => `${b.label} ${b.value}`).join(", ")}` : ""}`
+          const label = `${node.kind} ${node.name}${node.id === currentId ? " (this object)" : ""}${node.relation === "selects" ? " (selected, not managed)" : ""}${node.badges?.length ? `, ${node.badges.map((b) => `${b.label} ${b.value}`).join(", ")}` : ""}`
           const count = node.children?.length ?? 0
           return (
             <div key={node.id}>

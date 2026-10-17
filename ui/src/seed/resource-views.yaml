@@ -183,6 +183,8 @@ spec:
   icon: layers
   topology:
     pods: "{{object.spec.selector.matchLabels}}"
+    # A ReplicaSet says little by itself: a pod's topology starts at its Deployment.
+    passthrough: true
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
@@ -312,6 +314,8 @@ metadata:
 spec:
   target: { group: "", resource: services }
   icon: network
+  topology:
+    selects: "{{object.spec.selector}}"
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }

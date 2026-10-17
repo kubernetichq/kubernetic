@@ -735,6 +735,18 @@ export interface TopologySpec {
    * with it, in its namespace.
    */
   pods?: string
+  /**
+   * The selector of the pods it sends to without managing them, templated as
+   * `pods` is: a Service's `{{object.spec.selector}}`. On its own topology
+   * they're beneath it, linked dashed; elsewhere they're under what manages
+   * them, so they're never drawn twice.
+   */
+  selects?: string
+  /**
+   * It says little by itself (a ReplicaSet): an object beneath it shows what
+   * is above it too, so a pod's topology starts at its Deployment.
+   */
+  passthrough?: boolean
   /** Path to the resources it lists as managed: Flux's `status.inventory.entries`, Argo CD's `status.resources`. */
   resources?: string
   /** How `resources` names each object: see `TreeWidget.entries`. */

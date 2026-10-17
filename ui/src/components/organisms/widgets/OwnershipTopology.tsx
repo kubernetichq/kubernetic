@@ -8,7 +8,7 @@ import { iconForKind } from "@/components/atoms/DynamicIcon"
 import { ResourceGraph, type GraphNode, type ScreenPoint } from "@/components/molecules/ResourceGraph"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useFillHeight } from "@/hooks/use-fill-height"
-import { parseApiVersion, selectorToString } from "@/lib/k8s"
+import { matchesLabelSelector, parseApiVersion, selectorToString } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
 import { paths } from "@/lib/routing"
 import { renderString } from "@/lib/template"
@@ -154,13 +154,26 @@ export const TOPOLOGY_TAB_ID = "topology"
 export function OwnershipTopology({ widget, source }: { widget: TreeWidgetSpec; source: ClusterObject }) {
   const anchor = (useLocation().state as { topology?: TopologyMove } | null)?.topology?.anchor
   const topo = useTopologies(source.$cluster)
-  const up = topo.ready ? upOf(source, topo.all) : undefined
   // Owners are in their object's namespace, or cluster-scoped.
-  const type = up && topo.types?.find((t) => t.group === up.group && t.kind === up.kind)
-  const ref: ObjectRef | null = type && up ? { cluster: source.$cluster, group: type.group, version: type.version, resource: type.resource, ...(type.namespaced ? { namespace: up.namespace } : {}), name: up.name } : null
-  const parent = useResource(ref)
+  const refOf = (up: Up | undefined): ObjectRef | null => {
+    const type = up && topo.types?.find((t) => t.group === up.group && t.kind === up.kind)
+    return type && up ? { cluster: source.$cluster, group: type.group, version: type.version, resource: type.resource, ...(type.namespaced ? { namespace: up.namespace } : {}), name: up.name } : null
+  }
+  // What manages it may not be readable (no access, gone, a type the cluster doesn't serve).
+  const readable = (up: Up | undefined, o: ClusterObject | undefined) => (up && o && (!up.uid || o.metadata.uid === up.uid) ? o : undefined)
+  const up = topo.ready ? upOf(source, topo.all) : undefined
+  const ref = refOf(up)
+  const parentQuery = useResource(ref)
+  const parent = readable(up, parentQuery.data)
+  // A parent that says little by itself (a ReplicaSet: `topology.passthrough`) has its own above it too.
+  const through = parent && topo.of(parseApiVersion(parent.apiVersion).group, parent.kind)?.passthrough
+  const up2 = through && parent ? upOf(parent, topo.all) : undefined
+  const ref2 = up2 && keyFor(up2.group, up2.kind, up2.namespace, up2.name) !== keyOf(source) ? refOf(up2) : null
+  const grandQuery = useResource(ref2)
+  const grand = readable(up2, grandQuery.data)
+  const above = useMemo(() => [grand, parent].filter((o): o is ClusterObject => !!o), [grand, parent])
 
-  if (!topo.ready || (ref && parent.isPending)) {
+  if (!topo.ready || (ref && parentQuery.isPending) || (ref2 && grandQuery.isPending)) {
     return (
       <WidgetFrame title={widget.title} description={widget.description}>
         <p className="py-8 text-center text-sm text-muted-foreground">
@@ -169,9 +182,7 @@ export function OwnershipTopology({ widget, source }: { widget: TreeWidgetSpec; 
       </WidgetFrame>
     )
   }
-  // What manages it may not be readable (no access, gone, a type the cluster doesn't serve).
-  const found = up && parent.data && (!up.uid || parent.data.metadata.uid === up.uid) ? parent.data : undefined
-  return <OwnershipTree key={found ? keyOf(found) : ""} widget={widget} current={source} parent={found} unread={found ? undefined : up} anchor={anchor} />
+  return <OwnershipTree key={above.map(keyOf).join()} widget={widget} current={source} above={above} unread={parent ? undefined : up} anchor={anchor} />
 }
 
 /**
@@ -179,9 +190,9 @@ export function OwnershipTopology({ widget, source }: { widget: TreeWidgetSpec; 
  * names it by `ownerReferences` or `topology.labels`, and down again, found by
  * listing, as the user, its namespace, where it applies what it labels and
  * where what it lists is, and Pods by the selectors views declare; under
- * `parent`, which shows none of its other children.
+ * `above` (from the top down to its parent), each showing only the next.
  */
-function OwnershipTree({ widget, current, parent, unread, anchor }: { widget: TreeWidgetSpec; current: ClusterObject; parent?: ClusterObject; unread?: Up; anchor?: ScreenPoint }) {
+function OwnershipTree({ widget, current, above, unread, anchor }: { widget: TreeWidgetSpec; current: ClusterObject; above: ClusterObject[]; unread?: Up; anchor?: ScreenPoint }) {
   const cluster = current.$cluster
   const panel = useDetailsPanel()
   const navigate = useNavigate()
@@ -231,7 +242,7 @@ function OwnershipTree({ widget, current, parent, unread, anchor }: { widget: Tr
   // The tree from what's listed: `wanted` is the Pods its objects say are theirs.
   const build = (objects: ClusterObject[]) => {
     const live = new Map<string, ClusterObject>()
-    for (const o of [...(parent ? [parent] : []), current, ...objects]) live.set(keyOf(o), o)
+    for (const o of [...above, current, ...objects]) live.set(keyOf(o), o)
     const owned = new Map<string, ClusterObject[]>()
     const labeled = new Map<string, ClusterObject[]>()
     const push = (m: Map<string, ClusterObject[]>, k: string, o: ClusterObject) => m.set(k, [...(m.get(k) ?? []), o])
@@ -285,25 +296,38 @@ function OwnershipTree({ widget, current, parent, unread, anchor }: { widget: Tr
       }
       for (const o of (obj?.metadata.uid && owned.get(obj.metadata.uid)) || owned.get(key) || []) visit(o)
       for (const o of labeled.get(key) ?? []) visit(o)
+      // What it sends to without managing (a Service's pods): beneath it on its own topology only, where
+      // nothing else draws them; elsewhere they're under what manages them.
+      const selects = obj === current && spec?.selects && namespace ? rendered(spec.selects, obj) : undefined
+      if (selects) {
+        const q = { cluster, group: "", version: "v1", resource: "pods", namespace, labelSelector: selects }
+        wanted.set(queryKey(q), q)
+        for (const o of live.values()) {
+          if (o.kind !== "Pod" || o.metadata.namespace !== namespace || !matchesLabelSelector(o.metadata.labels, selects) || seen.has(nodeId(cluster, keyOf(o)))) continue
+          const { group: g, version: v } = parseApiVersion(o.apiVersion)
+          children.push({ ...node(g, v, o.kind, namespace, o.metadata.name, o, true), relation: "selects" })
+        }
+      }
       return { id, kind, name, icon: iconForKind(kind, group), badges: obj ? liveBadge(obj) : [], href: hrefOf(ref), children: children.sort(byKindThenName) }
     }
-    // Its parent, with it alone beneath: what else the parent manages is the parent's own topology.
-    const parentId = parent && nodeId(cluster, keyOf(parent))
-    if (parentId) seen.add(parentId)
+    // What's above, each with only the next beneath: what else they manage is their own topology.
+    for (const a of above) seen.add(nodeId(cluster, keyOf(a)))
     const { group, version } = parseApiVersion(current.apiVersion)
-    const self = node(group, version, current.kind, current.metadata.namespace, current.metadata.name, current)
-    if (!parent || !parentId) return { root: self, wanted }
-    const p = parseApiVersion(parent.apiVersion)
-    const t = typeOf(p.group, parent.kind)
-    const ref = t && { cluster, group: p.group, version: p.version, resource: t.resource, namespace: parent.metadata.namespace, name: parent.metadata.name }
-    return { root: { id: parentId, kind: parent.kind, name: parent.metadata.name, icon: iconForKind(parent.kind, p.group), badges: liveBadge(parent), href: hrefOf(ref), children: [self] }, wanted }
+    let root = node(group, version, current.kind, current.metadata.namespace, current.metadata.name, current)
+    for (const a of [...above].reverse()) {
+      const p = parseApiVersion(a.apiVersion)
+      const t = typeOf(p.group, a.kind)
+      const ref = t && { cluster, group: p.group, version: p.version, resource: t.resource, namespace: a.metadata.namespace, name: a.metadata.name }
+      root = { id: nodeId(cluster, keyOf(a)), kind: a.kind, name: a.metadata.name, icon: iconForKind(a.kind, p.group), badges: liveBadge(a), href: hrefOf(ref), children: [root] }
+    }
+    return { root, wanted }
   }
 
   const first = useMemo(
     () => build(baseLists.flatMap((l) => l.data?.items ?? [])),
     // `baseLists` changes identity every render; its data only when a list refetches with changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseLists.map((l) => l.dataUpdatedAt).join(), current, parent, topo, hidden],
+    [baseLists.map((l) => l.dataUpdatedAt).join(), current, above, topo, hidden],
   )
   // A list per selector is a watch per selector, and none is shared: past a few in a namespace, its pods
   // are listed once instead (as its Pods screen lists them, which shares that list), matched by owner here.
@@ -364,7 +388,7 @@ function OwnershipTree({ widget, current, parent, unread, anchor }: { widget: Tr
             , which could not be read.
           </p>
         )}
-        {!parent && !root.children?.length && !unread && (
+        {!above.length && !root.children?.length && !unread && (
           <p className="text-xs text-muted-foreground">{widget.emptyText ?? `Nothing manages ${current.kind} ${current.metadata.name}, and it manages nothing.`}</p>
         )}
       </div>

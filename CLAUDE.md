@@ -259,13 +259,17 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `ResourceDetail`, the `tree` widget's `owners` mode,
   `OwnershipTopology.tsx`): what manages it, one level up, with only it
   beneath (never its siblings), and all it manages in turn, the object
-  marked and in view.
+  marked and in view. A parent whose view says `passthrough` (a ReplicaSet,
+  which says little by itself) brings its own parent too: a pod's starts at
+  its Deployment.
   What relates a type to others is its ResourceView's `topology`, never
   code: `pods` (the selector of the pods it runs: Pods are listed by these
   alone, since nothing selects by owner and a namespace can hold thousands;
   a selected list is its own cache entry and watch, so one an object above
   already covers adds none, and from `MERGE_SELECTORS_AT` in a namespace
   its pods are listed once, as its Pods screen does, sharing that list),
+  `selects` (pods it sends to without managing them: a Service's, beneath
+  it on dashed edges, on its own topology only, so never drawn twice),
   `resources`/`entries` (what it lists as managed: Flux's inventory) and
   `labels` (what names it on what it applies, its parent where no
   `ownerReference` is: Flux's Kustomizations and HelmReleases). Only its
