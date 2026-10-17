@@ -36,7 +36,10 @@ export function rankMatch(value: string, search: string, keywords: string[] = []
   return 0
 }
 
-/** A form field picking one option: a button opening a searchable list that scrolls. */
+/**
+ * A form field picking one option: a button opening a searchable list that
+ * scrolls. `custom` lets what is typed be picked though it isn't listed.
+ */
 export function SelectField({
   id,
   describedBy,
@@ -46,6 +49,7 @@ export function SelectField({
   onChange,
   placeholder = "Select…",
   disabled,
+  custom,
   className,
 }: {
   id?: string
@@ -57,10 +61,19 @@ export function SelectField({
   onChange: (v: string) => void
   placeholder?: string
   disabled?: boolean
+  /** The option for what is typed when no option's value is it, or null where it can't be picked. */
+  custom?: (typed: string) => SelectOption | null
   className?: string
 }) {
   const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState("")
   const selected = value === undefined ? undefined : options.find((o) => o.value === value)
+  const typed = search.trim()
+  const extra = custom && typed && !options.some((o) => o.value === typed) ? custom(typed) : null
+  const select = (v: string) => {
+    onChange(v)
+    setOpen(false)
+  }
   return (
     <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
       {label && (
@@ -68,7 +81,14 @@ export function SelectField({
           {label}
         </Label>
       )}
-      <Popover open={open} onOpenChange={setOpen} modal>
+      <Popover
+        open={open}
+        onOpenChange={(o) => {
+          if (o) setSearch("")
+          setOpen(o)
+        }}
+        modal
+      >
         <PopoverTrigger asChild>
           <button
             id={id}
@@ -90,9 +110,10 @@ export function SelectField({
           className="w-max max-w-[min(36rem,var(--radix-popover-content-available-width))] min-w-[max(12rem,var(--radix-popover-trigger-width))] p-0"
         >
           <Command filter={rankMatch}>
-            <CommandInput placeholder={label ? `Find ${label.toLowerCase()}…` : "Find…"} aria-label={label} />
+            <CommandInput placeholder={label ? `Find ${label.toLowerCase()}…` : "Find…"} aria-label={label} value={search} onValueChange={setSearch} />
             <CommandList>
-              <CommandEmpty>No match.</CommandEmpty>
+              {/* cmdk doesn't count what is typed as a match. */}
+              {!extra && <CommandEmpty>{custom && !typed ? "Type a name." : "No match."}</CommandEmpty>}
               <CommandGroup>
                 {options.map((o) => (
                   <CommandItem
@@ -101,16 +122,21 @@ export function SelectField({
                     keywords={[...(typeof o.label === "string" ? [o.label] : []), ...(o.keywords ?? [])]}
                     disabled={o.disabled}
                     data-checked={o.value === value}
-                    onSelect={() => {
-                      onChange(o.value)
-                      setOpen(false)
-                    }}
+                    onSelect={() => select(o.value)}
                     className="text-[13px]"
                   >
                     <span className="flex min-w-0 flex-1 items-center gap-2 truncate">{labelOf(o)}</span>
                   </CommandItem>
                 ))}
               </CommandGroup>
+              {extra && (
+                // Shown whatever the filter makes of it: it is what was typed.
+                <CommandGroup forceMount>
+                  <CommandItem forceMount value={`custom/${extra.value}`} onSelect={() => select(extra.value)} className="text-[13px]">
+                    <span className="flex min-w-0 flex-1 items-center gap-2 truncate">{extra.label}</span>
+                  </CommandItem>
+                </CommandGroup>
+              )}
             </CommandList>
           </Command>
         </PopoverContent>

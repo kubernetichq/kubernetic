@@ -245,6 +245,12 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
 - Cluster and namespace are global: the top bar's scope (`ui/src/app/scope.tsx`,
   keys C and N), remembered per browser. Pages read `{{scope.cluster}}` and
   `{{scope.namespace ?? ''}}`; don't add cluster or namespace filter widgets.
+  The namespace may be several, written `a|b` (`lib/names.ts`; ⌘-click or
+  a row's box adds one in the picker), and a name nobody may list can be
+  typed. A list's query passes it as it is: `useResourceList(s)` fan out
+  over it, a list and watch per namespace, merged; PromQL matches it with
+  `namespace=~"{{scope.namespace ?? '.+'}}"` and a `where` with `in`. What
+  makes one object takes `singleNamespace`, never the set.
   Screens whose URL names a cluster (list, object, explorer) pin it with
   `useScreenScope`, and a pick navigates; following a link never changes
   the scope. An object's screen sets `locked`: the pickers say where it is

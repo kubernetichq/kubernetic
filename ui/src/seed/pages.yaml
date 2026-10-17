@@ -929,7 +929,7 @@ spec:
         group: ""
         version: v1
         resource: persistentvolumes
-        where: [{ path: spec.claimRef.namespace, op: eq, value: "{{scope.namespace ?? ''}}", optional: true }]
+        where: [{ path: spec.claimRef.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }]
       where: [{ path: status.phase, op: in, value: [Released, Failed] }]
       trend:
         query: "sum(kube_persistentvolume_status_phase{phase=~\"Released|Failed\"})"
@@ -965,7 +965,7 @@ spec:
         version: v1
         resource: persistentvolumes
         where:
-          - { path: spec.claimRef.namespace, op: eq, value: "{{scope.namespace ?? ''}}", optional: true }
+          - { path: spec.claimRef.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }
           - { path: spec.claimRef.namespace, op: eq, value: "{{widgets.claims.selectedRow.metadata.namespace ?? ''}}", optional: true }
           - { path: spec.claimRef.name, op: eq, value: "{{widgets.claims.selectedRow.metadata.name ?? ''}}", optional: true }
     - id: classes
