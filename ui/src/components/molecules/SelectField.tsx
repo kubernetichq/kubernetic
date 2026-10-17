@@ -1,6 +1,7 @@
 import { ChevronDownIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
+import { TruncatedText } from "@/components/atoms/TruncatedText"
+import { Command,CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
@@ -12,6 +13,9 @@ export interface SelectOption {
   /** Text typed to find it, besides the value (and the label, when it is text). */
   keywords?: string[]
 }
+
+/** A text label cut short says all of it on hover; any other is shown as it is. */
+const labelOf = (o: SelectOption) => (typeof o.label === "string" ? <TruncatedText text={o.label} className="max-w-full min-w-0" /> : o.label)
 
 /** cmdk falls back to an item's text for an empty value; "" is mapped to a sentinel. */
 const EMPTY = "__empty__"
@@ -76,11 +80,15 @@ export function SelectField({
             disabled={disabled}
             className="flex h-8 w-full min-w-0 items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-left text-[13px] whitespace-nowrap transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 dark:hover:bg-input/50"
           >
-            <span className={cn("flex min-w-0 items-center gap-1.5 truncate", !selected && "text-muted-foreground")}>{selected ? selected.label : placeholder}</span>
+            <span className={cn("flex min-w-0 items-center gap-1.5 truncate", !selected && "text-muted-foreground")}>{selected ? labelOf(selected) : placeholder}</span>
             <ChevronDownIcon className="pointer-events-none size-4 shrink-0 text-muted-foreground" />
           </button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-(--radix-popover-trigger-width) min-w-48 p-0">
+        {/* As wide as its longest option, never narrower than the field nor wider than the room beside it. */}
+        <PopoverContent
+          align="start"
+          className="w-max max-w-[min(36rem,var(--radix-popover-content-available-width))] min-w-[max(12rem,var(--radix-popover-trigger-width))] p-0"
+        >
           <Command filter={rankMatch}>
             <CommandInput placeholder={label ? `Find ${label.toLowerCase()}…` : "Find…"} aria-label={label} />
             <CommandList>
@@ -99,7 +107,7 @@ export function SelectField({
                     }}
                     className="text-[13px]"
                   >
-                    <span className="flex min-w-0 flex-1 items-center gap-2 truncate">{o.label}</span>
+                    <span className="flex min-w-0 flex-1 items-center gap-2 truncate">{labelOf(o)}</span>
                   </CommandItem>
                 ))}
               </CommandGroup>
