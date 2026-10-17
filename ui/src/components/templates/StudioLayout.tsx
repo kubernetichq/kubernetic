@@ -1,6 +1,7 @@
 import { ChevronLeft } from "lucide-react"
 import type { ReactNode } from "react"
 import { Link, useBlocker, useNavigate } from "react-router"
+import { useNavHistory } from "@/app/navHistory"
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
 import { ScopePicker } from "@/components/organisms/ScopePicker"
 import { Button } from "@/components/ui/button"
@@ -10,19 +11,22 @@ import { useEscape } from "@/lib/useKeyShortcut"
 /**
  * Full-screen builder frame: toolbar on top, palette | canvas | inspector below.
  * On a phone the toolbar wraps to its own row and the panes stack, canvas first,
- * scrolling as one. Esc exits to the Studio, as the back button does; leaving
- * with unsaved changes (`dirty`), by either or any other way, asks first.
+ * scrolling as one. Esc exits as the back button does: back to the screen the
+ * builder was opened from, else the Studio. Leaving with unsaved changes
+ * (`dirty`), by either or any other way, asks first.
  */
 export function StudioLayout({ toolbar, left, right, notice, dirty = false, children }: { toolbar: ReactNode; left?: ReactNode; right?: ReactNode; notice?: ReactNode; dirty?: boolean; children: ReactNode }) {
   const navigate = useNavigate()
-  useEscape(() => navigate(paths.page("studio")))
+  const history = useNavHistory()
+  const exit = () => (history.canGoBack ? history.back() : navigate(paths.page("studio")))
+  useEscape(exit)
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname)
   return (
     <div className="flex h-(--screen-svh) flex-col bg-card dark:bg-background">
       {/* A container, so the toolbar fits by its own width (in the embedded demo, the box's, not the window's). */}
       <header className="@container flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2 md:h-12 md:flex-nowrap md:py-0">
-        <Button variant="ghost" size="icon-sm" asChild aria-label="Back to Studio">
-          <Link to={paths.page("studio")}>
+        <Button variant="ghost" size="icon-sm" asChild aria-label="Exit Studio" title="Exit Studio (Esc)">
+          <Link to={paths.page("studio")} onClick={(e) => (e.preventDefault(), exit())}>
             <ChevronLeft />
           </Link>
         </Button>
