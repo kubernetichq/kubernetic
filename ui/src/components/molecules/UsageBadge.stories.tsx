@@ -9,11 +9,7 @@ const meta = {
   args: {
     cpu: { used: 0.184, requested: 0.75, limit: 1.5 },
     memory: { used: 612 * Mi, requested: 768 * Mi, limit: 768 * Mi },
-    rows: [
-      { key: "a", name: "checkout-api-7d9f8c6b5-2xkqp", cpu: 0.061, memory: 204 * Mi },
-      { key: "b", name: "checkout-api-7d9f8c6b5-8hzvn", cpu: 0.072, memory: 198 * Mi },
-      { key: "c", name: "checkout-api-7d9f8c6b5-qw4rt", cpu: 0.051, memory: 210 * Mi },
-    ],
+    rows: [],
   },
 } satisfies Meta<typeof UsageBadge>
 export default meta

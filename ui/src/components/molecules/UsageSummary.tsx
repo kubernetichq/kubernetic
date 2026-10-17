@@ -42,23 +42,21 @@ export interface UsageRow {
 const exact = (v: number, unit: QuantityUnit) => (unit === "cpu" ? `${Math.round(v * 1000)}m` : `${Math.round(v / 2 ** 20)}Mi`)
 
 /**
- * What a set of pods (or one pod's containers) uses now, as `kubectl top`
- * reads it: CPU and memory against requests and limits, each a stat card as
- * a Page's are, then one row each.
+ * What a set of pods uses now, as `kubectl top` reads it: CPU and memory
+ * against requests and limits, each a stat card as a Page's are, then for
+ * one pod a row per container (`rows`; none per pod: a Pods table has them).
  * `note` says why there's nothing to show: no running pods, no metrics-server.
  */
 export function UsageSummary({
   cpu,
   memory,
   rows,
-  rowLabel = "Pod",
   loading,
   note,
 }: {
   cpu?: UsageFigure
   memory?: UsageFigure
   rows: UsageRow[]
-  rowLabel?: string
   loading?: boolean
   note?: string
 }) {
@@ -74,7 +72,7 @@ export function UsageSummary({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>{rowLabel}</TableHead>
+              <TableHead>Container</TableHead>
               <TableHead className="text-right">CPU</TableHead>
               <TableHead className="text-right">Memory</TableHead>
             </TableRow>
@@ -130,13 +128,13 @@ function Tile({ label, icon, unit, figure }: { label: string; icon: string; unit
 /**
  * What runs uses now, small enough to sit beside an object's name: CPU and
  * memory, each with a meter against its limit (else its request), and the
- * whole `UsageSummary` (tiles, trend, a row each) on hover or focus.
+ * whole `UsageSummary` (tiles, trend, a pod's containers) on hover or focus.
  * Nothing at all while it loads or has nothing to show (no metrics-server,
  * no running pods): the header doesn't make room for what isn't there.
  * Open, it stays open for the next object stepped to with ↑/↓, so pods
  * compare one after another (`useCarriedOpen`).
  */
-export function UsageBadge({ cpu, memory, rows, rowLabel, loading, note }: Parameters<typeof UsageSummary>[0]) {
+export function UsageBadge({ cpu, memory, rows, loading, note }: Parameters<typeof UsageSummary>[0]) {
   const { open, onOpenChange, carried } = useCarriedOpen("usage")
   if (loading || note || !cpu || !memory) return null
   return (
@@ -155,9 +153,9 @@ export function UsageBadge({ cpu, memory, rows, rowLabel, loading, note }: Param
         <p className="text-sm font-semibold">
           Usage <span className="font-normal text-muted-foreground">· now, from metrics-server</span>
         </p>
-        {/* A workload of many pods scrolls its rows inside the card, not past the screen. */}
+        {/* A pod of many containers scrolls its rows inside the card, not past the screen. */}
         <div className="max-h-[calc(var(--screen-vh)-10rem)] overflow-y-auto">
-          <UsageSummary cpu={cpu} memory={memory} rows={rows} rowLabel={rowLabel} />
+          <UsageSummary cpu={cpu} memory={memory} rows={rows} />
         </div>
       </HoverCardContent>
     </HoverCard>

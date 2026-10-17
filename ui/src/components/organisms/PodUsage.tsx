@@ -23,6 +23,7 @@ function figure(pods: K8sObject[], field: "cpu" | "memory", used: number): Usage
  * and limits are theirs too, so the two compare. Behind each figure, the
  * last hour from the cluster's Prometheus, when it has monitoring set up.
  * Shown beside the object's name, the details on hover; nothing when there's nothing to show.
+ * No row per pod: the screen's Pods table has them. A pod's containers, which nothing else shows, have one each.
  */
 export function PodUsage({ sets, pod }: { sets: PodGroup[]; pod?: boolean }) {
   const pods = sets.flatMap((g) => g.pods)
@@ -44,7 +45,7 @@ export function PodUsage({ sets, pod }: { sets: PodGroup[]; pod?: boolean }) {
         cpu: parseQuantity(c.usage?.cpu),
         memory: parseQuantity(c.usage?.memory),
       }))
-    : running.map((p, i) => ({ key: keyOf(p), name: p.metadata.name, cpu: used[i].cpu, memory: used[i].memory }))
+    : []
 
   return (
     <UsageBadge
@@ -53,7 +54,6 @@ export function PodUsage({ sets, pod }: { sets: PodGroup[]; pod?: boolean }) {
       cpu={running.length ? { ...figure(running, "cpu", total.cpu), history: history.cpu, historyLoading: history.loading } : undefined}
       memory={running.length ? { ...figure(running, "memory", total.memory), history: history.memory, historyLoading: history.loading } : undefined}
       rows={rows}
-      rowLabel={pod ? "Container" : "Pod"}
     />
   )
 }

@@ -40,7 +40,7 @@ import { keyLabel, ResourceActions, type MoreAction } from "./ResourceActions"
 import { FormRunner } from "./FormRunner"
 import { ResourceTable } from "./ResourceTable"
 import { useClusterEnvironments } from "./useClusterEnvironments"
-import { usePodSets, type PodSets } from "./usePodSets"
+import { useNamespacePods, usePodSets, type PodSets } from "./usePodSets"
 import { DrillProvider } from "./widgets/drill"
 import { TOPOLOGY_TAB_ID } from "./widgets/OwnershipTopology"
 import { PageCanvas } from "./widgets/PageCanvas"
@@ -405,6 +405,7 @@ export function ResourceDetail({
   const view = useView(objRef.group, objRef.resource)
   const envs = useClusterEnvironments()
   const podSets = usePodSets(q.data)
+  const namespacePods = useNamespacePods(q.data)
   // What it is and where, on hover, stays open while ↑/↓ step to the next object.
   const typeTip = useCarriedOpen("object-type")
 
@@ -510,6 +511,7 @@ export function ResourceDetail({
             {displayStatus(obj) && <StatusBadge value={displayStatus(obj)} />}
             <BuiltInBadge obj={obj} />
             {hasLogs && <PodUsage sets={podsOf.groups} pod={obj.kind === "Pod"} />}
+            {namespacePods.length > 0 && <PodUsage sets={namespacePods} />}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">{actions}</div>

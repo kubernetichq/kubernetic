@@ -191,3 +191,14 @@ export function usePodSets(obj: ClusterObject | undefined): PodSets {
   const loading = results.some((r) => r.isPending)
   return { applies: source.always || sorted.length > 0, loading, error: pods.error ?? undefined, groups: sorted }
 }
+
+/**
+ * Every pod in a Namespace, as one group, for what they use: the list its
+ * Pods screen shares. Empty for anything else; a namespace has no Logs tab.
+ */
+export function useNamespacePods(obj: ClusterObject | undefined): PodGroup[] {
+  const ns = obj?.kind === "Namespace" && parseApiVersion(obj.apiVersion).group === "" ? obj.metadata.name : undefined
+  const [pods] = useResourceLists(obj && ns ? [list(obj.$cluster, "", "pods", { namespace: ns })] : [])
+  if (!obj || !ns) return []
+  return [{ key: obj.metadata.uid ?? ns, kind: "Namespace", name: ns, pods: [...(pods?.data?.items ?? [])].sort((a, b) => a.metadata.name.localeCompare(b.metadata.name)) }]
+}
