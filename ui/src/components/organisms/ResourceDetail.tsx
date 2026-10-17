@@ -212,6 +212,7 @@ const OVERVIEW_LINK = "font-medium text-foreground underline-offset-4 hover:text
 function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: View | undefined; objRef: ObjectRef; pods?: PodSets }) {
   const envs = useClusterEnvironments()
   const summary = view?.spec.summary ?? []
+  const context = useMemo(() => ({ object: obj }), [obj])
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-2 rounded-xl border px-4 py-3">
@@ -264,6 +265,7 @@ function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: Vi
           <ConditionsTable conditions={obj.status.conditions} />
         </section>
       )}
+      {!!view?.spec.overview?.length && <PageCanvas widgets={view.spec.overview} context={context} />}
     </div>
   )
 }

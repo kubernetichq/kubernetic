@@ -387,6 +387,13 @@ spec:
     contains: "{{object.metadata.name}}"
   summary:
     - { header: Status, path: $status, format: status }
+  overview:
+    - id: pods
+      type: table
+      title: Pods
+      colSpan: 12
+      search: true
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.name}}", group: "", version: v1, resource: pods }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: View

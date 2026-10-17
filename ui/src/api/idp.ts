@@ -712,6 +712,11 @@ export interface ViewSpec {
   extraColumns?: Column[]
   /** Fields shown on the Overview tab of the detail page. */
   summary?: Column[]
+  /**
+   * Widgets on the Overview tab, under the summary, binding to the object as
+   * `{{object}}` as a tab's do (a Namespace's pods).
+   */
+  overview?: Widget[]
   /** Extra tabs on the detail page, placed before Overview; the first one opens by default. */
   tabs?: DetailTab[]
   actions?: ActionSpec[]
