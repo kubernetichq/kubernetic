@@ -126,6 +126,7 @@ export function ResourceFormRunner({
   const nsField = form.spec.fields.find((f) => f.type === "namespace")
   const nsCluster = nsField?.clusterField ? (values[nsField.clusterField] as string | undefined) : undefined
   const namespaces = useResourceList(nsCluster ? { cluster: nsCluster, group: "", version: "v1", resource: "namespaces" } : null)
+  const namespacesForbidden = !!nsCluster && (namespaces.error as { status?: number } | null)?.status === 403
 
   const ctx = { values, user }
   const targetCluster = String(renderString(form.spec.cluster, ctx) ?? "")
@@ -247,7 +248,9 @@ export function ResourceFormRunner({
                     autoFocus={f.name === focused && !preview}
                     options={{
                       clusters: clusters.map((c) => ({ name: c.metadata.name, environment: c.spec.environment, disabled: c.status?.phase === "Unreachable" })),
-                      namespaces: namespaces.data?.items.map((n) => n.metadata.name),
+                      // A namespace the user may not list namespaces to find is typed instead.
+                      namespaces: namespaces.data?.items.map((n) => n.metadata.name) ?? (namespacesForbidden ? [] : undefined),
+                      namespacesForbidden,
                       loading: f.type === "cluster" ? clustersLoading : f.type === "namespace" ? namespaces.isFetching : false,
                     }}
                   />

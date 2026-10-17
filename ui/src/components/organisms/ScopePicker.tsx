@@ -5,12 +5,11 @@ import { useClusters } from "@/api/idpHooks"
 import { useScopeControls } from "@/app/scope"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
 import { PickerMenu, type PickerOption } from "@/components/molecules/PickerMenu"
+import { isNamespaceName } from "@/lib/names"
 import { useKeyShortcut } from "@/lib/useKeyShortcut"
 
 const CLUSTER_KEY = "c"
 const NAMESPACE_KEY = "n"
-/** A namespace's name: an RFC 1123 label. */
-const NAMESPACE_NAME = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/
 
 /**
  * The top bar's cluster and namespace: what every screen is looked at through.
@@ -48,7 +47,7 @@ export function ScopePicker() {
   const forbidden = (namespaces.error as { status?: number } | null)?.status === 403
   const customNamespace = useCallback(
     (typed: string): PickerOption | null =>
-      NAMESPACE_NAME.test(typed)
+      isNamespaceName(typed)
         ? {
             value: typed,
             label: (

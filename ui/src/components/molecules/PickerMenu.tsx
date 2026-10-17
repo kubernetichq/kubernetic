@@ -107,7 +107,8 @@ export function PickerMenu({
           <CommandInput placeholder={placeholder ?? `Find ${label.toLowerCase()}…`} aria-label={label} value={search} onValueChange={setSearch} />
           {note && <p className="border-b px-3 py-2 text-xs text-muted-foreground">{note}</p>}
           <CommandList>
-            <CommandEmpty>{loading ? "Loading…" : "No match."}</CommandEmpty>
+            {/* cmdk doesn't count what is typed as a match. */}
+            {!extra && <CommandEmpty>{loading ? "Loading…" : "No match."}</CommandEmpty>}
             <CommandGroup>
               {options.map((o) => (
                 <CommandItem key={o.value} value={`${o.value} ${o.keywords?.join(" ") ?? ""}`} data-checked={o.value === value} onSelect={() => select(o.value)}>

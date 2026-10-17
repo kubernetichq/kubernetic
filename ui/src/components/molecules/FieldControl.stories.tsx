@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useState } from "react"
 import type { FieldSpec } from "@/api/idp"
-import { FieldControl, validateField } from "./FieldControl"
+import { FieldControl, validateField, type FieldOptions } from "./FieldControl"
 
 const clusters = [
   { name: "prod-eu-west-1", environment: "production" as const },
@@ -9,12 +9,12 @@ const clusters = [
   { name: "dev-kind", environment: "development" as const },
 ]
 
-function Harness({ field, initial }: { field: FieldSpec; initial?: unknown }) {
+function Harness({ field, initial, options = { clusters, namespaces: ["default", "payments", "storefront"] } }: { field: FieldSpec; initial?: unknown; options?: FieldOptions }) {
   const [value, setValue] = useState<unknown>(initial ?? field.default)
   const [touched, setTouched] = useState(false)
   return (
     <div className="flex w-80 flex-col gap-3" onBlur={() => setTouched(true)}>
-      <FieldControl field={field} value={value} onChange={setValue} error={touched ? validateField(field, value) : undefined} options={{ clusters, namespaces: ["default", "payments", "storefront"] }} />
+      <FieldControl field={field} value={value} onChange={setValue} error={touched ? validateField(field, value) : undefined} options={options} />
       <pre className="rounded bg-muted p-2 font-mono text-xs">{JSON.stringify(value)}</pre>
     </div>
   )
@@ -33,6 +33,8 @@ export const SoleOption: Story = { args: { field: { name: "tier", label: "Tier",
 export const Boolean: Story = { args: { field: { name: "expose", label: "Create a Service", type: "boolean", default: true } } }
 export const Cluster: Story = { args: { field: { name: "cluster", label: "Cluster", type: "cluster", required: true } } }
 export const Namespace: Story = { args: { field: { name: "namespace", label: "Namespace", type: "namespace", required: true } } }
+/** The user may not list namespaces in the cluster: they type the name of one they work in. */
+export const NamespaceUnlisted: Story = { args: { field: { name: "namespace", label: "Namespace", type: "namespace", required: true }, options: { clusters, namespaces: [], namespacesForbidden: true } } }
 export const KeyValue: Story = { args: { field: { name: "annotations", label: "Annotations", type: "keyvalue", default: { owner: "sam@acme.io" } } } }
 export const Textarea: Story = { args: { field: { name: "notes", label: "Notes", type: "textarea" } } }
 export const Icon: Story = { args: { field: { name: "icon", label: "Icon", type: "icon" }, initial: "server" } }
