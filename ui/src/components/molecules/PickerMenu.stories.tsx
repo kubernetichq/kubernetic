@@ -62,3 +62,27 @@ export const TypedValue: Story = {
   },
   parameters: { layout: "padded" },
 }
+
+const NAMESPACES = ["default", "payments", "storefront", "search"]
+/** Several can be picked: a click picks one alone; its box, ⌘-click or ⌘Enter adds it or takes it off. */
+export const Several: Story = {
+  args: { label: "Namespace", open: true },
+  parameters: { layout: "padded" },
+  render: function Render(args) {
+    const [open, setOpen] = useState(args.open)
+    const [picked, setPicked] = useState(["payments", "storefront"])
+    return (
+      <PickerMenu
+        {...args}
+        open={open}
+        onOpenChange={setOpen}
+        value={picked.join("|")}
+        display={picked.length > 1 ? `${picked[0]} +${picked.length - 1}` : picked[0] || "All namespaces"}
+        options={[{ value: "", label: "All namespaces", single: true }, ...NAMESPACES.map((n) => ({ value: n, label: n }))]}
+        selected={picked}
+        onChange={(v) => setPicked(v ? [v] : [])}
+        onToggle={(v) => setPicked((p) => (p.includes(v) ? p.filter((x) => x !== v) : [...p, v].sort()))}
+      />
+    )
+  },
+}

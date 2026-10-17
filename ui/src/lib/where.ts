@@ -1,8 +1,9 @@
 import type { Where } from "@/api/idp"
 import { getPath } from "./path"
 
+/** `a,b`, or `a|b` as several namespaces are written (`{{scope.namespace}}`). */
 function asList(v: Where["value"]): string[] {
-  return v === undefined ? [] : Array.isArray(v) ? v : String(v).split(",").map((s) => s.trim())
+  return v === undefined ? [] : Array.isArray(v) ? v : String(v).split(/[,|]/).map((s) => s.trim())
 }
 
 /** An optional condition whose value rendered empty: it matches everything. */

@@ -18,6 +18,7 @@ import { can } from "@/lib/access"
 import { planEdit, planYamlEdit } from "@/lib/formEdit"
 import { FORM_ANNOTATION, isEnabled, placementFields, prunable } from "@/lib/formValues"
 import { parseApiVersion, typeOfObject } from "@/lib/k8s"
+import { singleNamespace } from "@/lib/names"
 import { paths } from "@/lib/routing"
 import { renderDeep, renderString } from "@/lib/template"
 import { cn } from "@/lib/utils"
@@ -96,7 +97,7 @@ export function ResourceFormRunner({
   const [initial] = useState<Values>(() => {
     // Where things are created starts at what the top bar looks at, as the screen
     // shows it ("all" leaves it to pick), never at a default the form names.
-    const placement = { cluster: shown.cluster === "*" ? undefined : shown.cluster, namespace: shown.namespace || undefined }
+    const placement = { cluster: shown.cluster === "*" ? undefined : shown.cluster, namespace: singleNamespace(shown.namespace) }
     return Object.fromEntries(
       form.spec.fields.map((f) => {
         const given = initialValues?.[f.name]

@@ -6,6 +6,7 @@ import type { TypeRef } from "@/api/types"
 import { PermissionGate } from "@/components/molecules/PermissionGate"
 import { Button } from "@/components/ui/button"
 import { can, canSomewhere } from "@/lib/access"
+import { singleNamespace } from "@/lib/names"
 import { CreateFromYamlDialog } from "./CreateFromYamlDialog"
 import { ResourceFormDialog } from "./ResourceFormDialog"
 
@@ -17,7 +18,9 @@ const valueRef = (tpl: unknown) => (typeof tpl === "string" ? /^\s*\{\{\s*values
  * the type, else (or additionally, with `yaml`) a YAML editor. Disabled, with
  * the reason, when the user's AccessPolicies allow no create for the type.
  */
-export function CreateResourceButton({ list, namespace, yaml = false }: { list: TypeRef; namespace?: string; yaml?: boolean }) {
+export function CreateResourceButton({ list, namespace: listed, yaml = false }: { list: TypeRef; namespace?: string; yaml?: boolean }) {
+  // An object is made in one namespace: a list of several leaves it to pick.
+  const namespace = singleNamespace(listed)
   const access = useAccess()
   const [open, setOpen] = useState(false)
   const fanOut = list.cluster.includes("*")
