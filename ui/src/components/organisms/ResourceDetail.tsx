@@ -362,8 +362,11 @@ function WhereRow({ label, value, mono }: { label: string; value: string; mono?:
   return (
     <div className="group contents">
       <dt className="opacity-70">{label}</dt>
-      <dd className={cn("min-w-0 truncate", mono && "font-mono")}>{value}</dd>
-      <CopyButton text={value} className="-my-1 opacity-0 group-hover:opacity-100 focus-visible:opacity-100" />
+      {/* The button right after the text, however long it is, not lined up at the end of the longest. */}
+      <dd className="flex min-w-0 items-center">
+        <span className={cn("truncate", mono && "font-mono")}>{value}</span>
+        <CopyButton text={value} className="-my-1 ml-0.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100" />
+      </dd>
     </div>
   )
 }
@@ -472,7 +475,7 @@ export function ResourceDetail({
             align="start"
             className={cn("w-fit max-w-[min(32rem,calc(var(--screen-vw)-2rem))] rounded-md px-3 py-1.5 text-xs", typeTip.carried && "data-open:animate-none")}
           >
-            <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
+            <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5">
               <WhereRow label="Cluster" value={obj.$cluster} mono />
               <WhereRow label="Kind" value={obj.kind} />
               <WhereRow label="API version" value={obj.apiVersion} mono />
