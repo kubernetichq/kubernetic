@@ -491,7 +491,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `$usage.memory` columns (`lib/usage.ts`), matched by a pod selector or the
   column's `pods` template; detail pages sum an object's pods (`PodUsage`: beside its name, the details on hover);
   a Namespace's are every pod in it (`useNamespacePods`, the list its Pods
-  screen shares), its history every pod there ever ran.
+  screen shares), its history every pod there ever ran, with no row per
+  pod: its Pods table has them.
   Prometheus (`Cluster.spec.metrics`) is for history and PromQL:
   `GET /api/clusters/{cluster}/metrics/query_range` queries the Service the
   `Cluster` names (never one the request names) through `services/proxy`, as

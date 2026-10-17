@@ -23,8 +23,9 @@ function figure(pods: K8sObject[], field: "cpu" | "memory", used: number): Usage
  * and limits are theirs too, so the two compare. Behind each figure, the
  * last hour from the cluster's Prometheus, when it has monitoring set up.
  * Shown beside the object's name, the details on hover; nothing when there's nothing to show.
+ * `perPod` false leaves out a row per pod, where the screen's Pods table has them (a Namespace's).
  */
-export function PodUsage({ sets, pod }: { sets: PodGroup[]; pod?: boolean }) {
+export function PodUsage({ sets, pod, perPod = true }: { sets: PodGroup[]; pod?: boolean; perPod?: boolean }) {
   const pods = sets.flatMap((g) => g.pods)
   const metrics = usePodMetricsOf(pods)
   const history = useUsageHistory(sets)
@@ -44,7 +45,9 @@ export function PodUsage({ sets, pod }: { sets: PodGroup[]; pod?: boolean }) {
         cpu: parseQuantity(c.usage?.cpu),
         memory: parseQuantity(c.usage?.memory),
       }))
-    : running.map((p, i) => ({ key: keyOf(p), name: p.metadata.name, cpu: used[i].cpu, memory: used[i].memory }))
+    : perPod
+      ? running.map((p, i) => ({ key: keyOf(p), name: p.metadata.name, cpu: used[i].cpu, memory: used[i].memory }))
+      : []
 
   return (
     <UsageBadge

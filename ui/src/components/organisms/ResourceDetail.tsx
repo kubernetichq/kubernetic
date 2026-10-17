@@ -511,7 +511,7 @@ export function ResourceDetail({
             {displayStatus(obj) && <StatusBadge value={displayStatus(obj)} />}
             <BuiltInBadge obj={obj} />
             {hasLogs && <PodUsage sets={podsOf.groups} pod={obj.kind === "Pod"} />}
-            {namespacePods.length > 0 && <PodUsage sets={namespacePods} />}
+            {namespacePods.length > 0 && <PodUsage sets={namespacePods} perPod={false} />}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">{actions}</div>
