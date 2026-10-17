@@ -31,7 +31,7 @@ import { objectYaml } from "./EditYamlDialog"
 import { EventsPanel } from "./EventsPanel"
 import { LogsPanel, PodSetLogsPanel } from "./LogsPanel"
 import { MonitoringMenuItem, MonitoringSetupDialog } from "./MonitoringSetupDialog"
-import { PodUsagePanel } from "./PodUsagePanel"
+import { PodUsage } from "./PodUsage"
 import { TerminalMenuItem, useTerminal } from "./TerminalMenuItem"
 import { RelatedPanel, relatedOf } from "./RelatedPanel"
 import { keyLabel, ResourceActions, type MoreAction } from "./ResourceActions"
@@ -209,7 +209,7 @@ function YamlTab({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: ClusterO
 /** The Overview's cluster and namespace open what they name, as a table's links do. */
 const OVERVIEW_LINK = "font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
 
-function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: View | undefined; objRef: ObjectRef; pods?: PodSets }) {
+function OverviewTab({ obj, view, objRef }: { obj: ClusterObject; view: View | undefined; objRef: ObjectRef }) {
   const envs = useClusterEnvironments()
   const summary = view?.spec.summary ?? []
   const context = useMemo(() => ({ object: obj }), [obj])
@@ -251,14 +251,6 @@ function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: Vi
           ]}
         />
       </section>
-      {pods?.applies && (
-        <section className="flex flex-col gap-3 rounded-xl border p-4">
-          <h3 className="text-sm font-semibold">
-            Usage <span className="font-normal text-muted-foreground">· now, from metrics-server</span>
-          </h3>
-          <PodUsagePanel sets={pods.groups} pod={obj.kind === "Pod"} />
-        </section>
-      )}
       {Array.isArray(obj.status?.conditions) && (
         <section className="flex flex-col gap-3 rounded-xl border px-4 py-3">
           <h3 className="text-sm font-semibold">Conditions</h3>
@@ -497,6 +489,7 @@ export function ResourceDetail({
             {/* A type with no status (a ConfigMap) shows none, not a dash. */}
             {displayStatus(obj) && <StatusBadge value={displayStatus(obj)} />}
             <BuiltInBadge obj={obj} />
+            {hasLogs && <PodUsage sets={podsOf.groups} pod={obj.kind === "Pod"} />}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">{actions}</div>
@@ -527,7 +520,7 @@ export function ResourceDetail({
           </TabsContent>
         ))}
         <TabsContent value="overview">
-          <OverviewTab obj={obj} view={view} objRef={objRef} pods={hasLogs ? podsOf : undefined} />
+          <OverviewTab obj={obj} view={view} objRef={objRef} />
         </TabsContent>
         <TabsContent value="metadata">
           <ViewTab tab={METADATA_TAB} obj={obj} />

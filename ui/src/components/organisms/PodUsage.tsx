@@ -1,5 +1,5 @@
 import type { K8sObject } from "@/api/types"
-import { UsageSummary, type UsageFigure, type UsageRow } from "@/components/molecules/UsageSummary"
+import { UsageBadge, type UsageFigure, type UsageRow } from "@/components/molecules/UsageSummary"
 import { parseQuantity, sumAndCount } from "@/lib/quantity"
 import { podUsage } from "@/lib/usage"
 import { usePodMetricsOf } from "./usePodMetrics"
@@ -22,8 +22,9 @@ function figure(pods: K8sObject[], field: "cpu" | "memory", used: number): Usage
  * or, for a pod, its containers. `sets` are those pods, by workload. Only running pods report usage; requests
  * and limits are theirs too, so the two compare. Behind each figure, the
  * last hour from the cluster's Prometheus, when it has monitoring set up.
+ * Shown beside the object's name, the details on hover; nothing when there's nothing to show.
  */
-export function PodUsagePanel({ sets, pod }: { sets: PodGroup[]; pod?: boolean }) {
+export function PodUsage({ sets, pod }: { sets: PodGroup[]; pod?: boolean }) {
   const pods = sets.flatMap((g) => g.pods)
   const metrics = usePodMetricsOf(pods)
   const history = useUsageHistory(sets)
@@ -46,7 +47,7 @@ export function PodUsagePanel({ sets, pod }: { sets: PodGroup[]; pod?: boolean }
     : running.map((p, i) => ({ key: keyOf(p), name: p.metadata.name, cpu: used[i].cpu, memory: used[i].memory }))
 
   return (
-    <UsageSummary
+    <UsageBadge
       loading={metrics.loading && !running.length}
       note={note}
       cpu={running.length ? { ...figure(running, "cpu", total.cpu), history: history.cpu } : undefined}

@@ -489,7 +489,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   (`metrics.k8s.io`), never Prometheus: RBAC scopes it per namespace, and it
   can't be watched, so its lists poll. Tables show it with `$usage.cpu` and
   `$usage.memory` columns (`lib/usage.ts`), matched by a pod selector or the
-  column's `pods` template; detail pages sum an object's pods (`PodUsagePanel`).
+  column's `pods` template; detail pages sum an object's pods (`PodUsage`: beside its name, the details on hover).
   Prometheus (`Cluster.spec.metrics`) is for history and PromQL:
   `GET /api/clusters/{cluster}/metrics/query_range` queries the Service the
   `Cluster` names (never one the request names) through `services/proxy`, as
