@@ -1,9 +1,10 @@
-import { ChevronDown } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { Check, ChevronDown } from "lucide-react"
+import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { MOD, modKey } from "@/lib/platform"
 import { cn } from "@/lib/utils"
 
 export interface PickerOption {
@@ -11,13 +12,33 @@ export interface PickerOption {
   label: ReactNode
   /** Text typed to find it; defaults to the value. */
   keywords?: string[]
+  /** Picked only by itself, never one of several (all of them). */
+  single?: boolean
+}
+
+/** A row's box, ticked while it is one of those picked. */
+function CheckBox({ checked }: { checked: boolean }) {
+  return (
+    <span
+      data-slot="picker-check"
+      aria-hidden
+      className={cn("flex size-3.5 shrink-0 items-center justify-center rounded-[4px] border border-input", checked && "border-primary bg-primary text-primary-foreground")}
+    >
+      {checked && <Check className="size-2.5!" />}
+    </span>
+  )
 }
 
 /**
  * A compact button naming what is picked, opening a searchable list: for
  * choices a whole screen is looked at through, like the top bar's cluster.
  * `readOnly` is a choice that can't be made here (the screen on show doesn't
- * use it, or fixes it).
+ * use it, or fixes it). `custom` lets what is typed be picked though it isn't
+ * listed (a namespace the user may not list namespaces to find).
+ *
+ * With `onToggle`, several can be picked: a click (or Enter) picks one alone
+ * and closes the list; its box, a ⌘-click or ⌘Enter adds it to those picked
+ * (`selected`) or takes it off, and the list stays open.
  */
 export function PickerMenu({
   label,
@@ -26,6 +47,8 @@ export function PickerMenu({
   display,
   options,
   onChange,
+  selected,
+  onToggle,
   open,
   onOpenChange,
   tooltip,
@@ -33,6 +56,8 @@ export function PickerMenu({
   readOnly,
   loading,
   placeholder,
+  custom,
+  note,
   className,
 }: {
   /** What is being picked, e.g. "Cluster"; names the button and the search field. */
@@ -43,6 +68,10 @@ export function PickerMenu({
   display: ReactNode
   options: PickerOption[]
   onChange: (value: string) => void
+  /** Those picked, where several can be. */
+  selected?: string[]
+  /** Adds one to those picked, or takes it off. */
+  onToggle?: (value: string) => void
   open: boolean
   onOpenChange: (open: boolean) => void
   tooltip: string
@@ -51,13 +80,60 @@ export function PickerMenu({
   readOnly?: boolean
   loading?: boolean
   placeholder?: string
+  /** The option for what is typed when no option's value is it, or null where it can't be picked. */
+  custom?: (typed: string) => PickerOption | null
+  /** Said above the list, e.g. why it may be short. */
+  note?: ReactNode
   className?: string
 }) {
   // The tooltip stays away while the list is open, so it doesn't cover it.
   const [tip, setTip] = useState(false)
+  const [search, setSearch] = useState("")
+  // Whether the pick under way adds to those picked: its box, or ⌘ held as it was clicked or Enter pressed.
+  const adding = useRef(false)
   open = open && !readOnly
+  const typed = search.trim()
+  const extra = custom && typed && !options.some((o) => o.value === typed) ? custom(typed) : null
+  const select = (o: PickerOption) => {
+    const add = adding.current && !!onToggle && !o.single
+    adding.current = false
+    if (add) {
+      onToggle(o.value)
+      if (o === extra) setSearch("")
+      return
+    }
+    onChange(o.value)
+    onOpenChange(false)
+  }
+  const pointerDown = (e: PointerEvent) => {
+    adding.current = e.metaKey || e.ctrlKey || !!(e.target as Element).closest("[data-slot=picker-check]")
+  }
+  const keyDown = (e: KeyboardEvent) => {
+    if (e.key === "Enter") adding.current = e.metaKey || e.ctrlKey
+  }
+  const isPicked = (o: PickerOption) => (selected?.length ? selected.includes(o.value) : o.value === value)
+  const row = (o: PickerOption, itemValue: string, forceMount?: boolean) => (
+    <CommandItem
+      key={itemValue}
+      forceMount={forceMount}
+      value={itemValue}
+      // Where several can be picked, the boxes say which.
+      data-checked={!onToggle || o.single ? isPicked(o) : undefined}
+      onPointerDown={pointerDown}
+      onSelect={() => select(o)}
+    >
+      {onToggle && !o.single && <CheckBox checked={isPicked(o)} />}
+      {o.label}
+    </CommandItem>
+  )
   return (
-    <Popover open={open} onOpenChange={(o) => onOpenChange(o && !readOnly)}>
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        if (o) setSearch("")
+        onOpenChange(o && !readOnly)
+      }}
+    >
       <Tooltip open={tip && !open} onOpenChange={setTip}>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
@@ -83,26 +159,23 @@ export function PickerMenu({
         </TooltipContent>
       </Tooltip>
       <PopoverContent align="start" className="w-64 p-0">
-        <Command>
-          <CommandInput placeholder={placeholder ?? `Find ${label.toLowerCase()}…`} aria-label={label} />
+        <Command onKeyDown={keyDown}>
+          <CommandInput placeholder={placeholder ?? `Find ${label.toLowerCase()}…`} aria-label={label} value={search} onValueChange={setSearch} />
+          {note && <p className="border-b px-3 py-2 text-xs text-muted-foreground">{note}</p>}
           <CommandList>
-            <CommandEmpty>{loading ? "Loading…" : "No match."}</CommandEmpty>
-            <CommandGroup>
-              {options.map((o) => (
-                <CommandItem
-                  key={o.value}
-                  value={`${o.value} ${o.keywords?.join(" ") ?? ""}`}
-                  data-checked={o.value === value}
-                  onSelect={() => {
-                    onChange(o.value)
-                    onOpenChange(false)
-                  }}
-                >
-                  {o.label}
-                </CommandItem>
-              ))}
-            </CommandGroup>
+            {/* cmdk doesn't count what is typed as a match. */}
+            {!extra && <CommandEmpty>{loading ? "Loading…" : "No match."}</CommandEmpty>}
+            <CommandGroup>{options.map((o) => row(o, `${o.value} ${o.keywords?.join(" ") ?? ""}`))}</CommandGroup>
+            {extra && (
+              // Shown whatever the filter makes of it: it is what was typed.
+              <CommandGroup forceMount>{row(extra, `custom:${extra.value}`, true)}</CommandGroup>
+            )}
           </CommandList>
+          {onToggle && (
+            <p className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">
+              {MOD}-click or {modKey("↵")} to pick several
+            </p>
+          )}
         </Command>
       </PopoverContent>
     </Popover>

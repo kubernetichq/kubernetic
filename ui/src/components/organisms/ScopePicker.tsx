@@ -1,10 +1,11 @@
 import { FolderTree, Server } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { useResourceList } from "@/api/hooks"
 import { useClusters } from "@/api/idpHooks"
 import { useScopeControls } from "@/app/scope"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
 import { PickerMenu, type PickerOption } from "@/components/molecules/PickerMenu"
+import { isNamespaceName, joinNamespaces, splitNamespaces } from "@/lib/names"
 import { useKeyShortcut } from "@/lib/useKeyShortcut"
 
 const CLUSTER_KEY = "c"
@@ -35,12 +36,32 @@ export function ScopePicker() {
     ],
     [clusters, screen?.singleCluster],
   )
+  // One namespace or several (`a|b`), which every list fans out over.
+  const picked = useMemo(() => splitNamespaces(shown.namespace), [shown.namespace])
   const namespaceOptions = useMemo<PickerOption[]>(() => {
     const names = new Set((namespaces.data?.items ?? []).map((n) => n.metadata.name))
-    // The picked one stays listed even where it doesn't exist, so it can be seen and changed.
-    if (shown.namespace) names.add(shown.namespace)
-    return [{ value: "", label: "All namespaces", keywords: ["all"] }, ...[...names].sort().map((n) => ({ value: n, label: <span className="font-mono text-xs">{n}</span> }))]
-  }, [namespaces.data, shown.namespace])
+    // The picked ones stay listed even where they don't exist, so they can be seen and changed.
+    for (const n of picked) names.add(n)
+    return [{ value: "", label: "All namespaces", keywords: ["all"], single: true }, ...[...names].sort().map((n) => ({ value: n, label: <span className="font-mono text-xs">{n}</span> }))]
+  }, [namespaces.data, picked])
+  const toggleNamespace = (n: string) => pick({ namespace: joinNamespaces(picked.includes(n) ? picked.filter((p) => p !== n) : [...picked, n]) })
+
+  // Whoever may not list namespaces may still work in one: they type its name.
+  const forbidden = (namespaces.error as { status?: number } | null)?.status === 403
+  const customNamespace = useCallback(
+    (typed: string): PickerOption | null =>
+      isNamespaceName(typed)
+        ? {
+            value: typed,
+            label: (
+              <span>
+                Use <span className="font-mono text-xs">{typed}</span>
+              </span>
+            ),
+          }
+        : null,
+    [],
+  )
 
   const environment = clusters.find((c) => c.metadata.name === shown.cluster)?.spec.environment
   const unused = (what: string) => `${what} · not used on this screen`
@@ -66,15 +87,20 @@ export function ScopePicker() {
         label="Namespace"
         icon={<FolderTree className="size-3.5" />}
         value={shown.namespace}
-        display={shown.namespace || "All namespaces"}
+        display={picked.length > 1 ? `${picked[0]} +${picked.length - 1}` : picked[0] || "All namespaces"}
         options={namespaceOptions}
         onChange={(namespace) => pick({ namespace })}
+        selected={picked}
+        onToggle={locked ? undefined : toggleNamespace}
         open={open === "namespace"}
         onOpenChange={(o) => setOpen(o ? "namespace" : null)}
-        tooltip={tip("Namespace", screen?.uses.namespace)}
+        tooltip={tip(picked.length > 1 ? `Namespaces: ${picked.join(", ")}` : "Namespace", screen?.uses.namespace)}
         readOnly={inert.namespace}
         shortcut={NAMESPACE_KEY.toUpperCase()}
         loading={namespaces.isPending}
+        custom={customNamespace}
+        placeholder={forbidden ? "Type a namespace…" : undefined}
+        note={forbidden ? "You may not list namespaces here: type the name of one." : undefined}
         className="min-w-0 shrink"
       />
     </div>

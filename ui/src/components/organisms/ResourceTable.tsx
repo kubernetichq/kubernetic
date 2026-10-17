@@ -15,6 +15,7 @@ import { focusSelectedRow } from "@/components/molecules/tableFocus"
 import { columnFilterOptions, matchesColumnFilter, matchesMetadataFilter, metadataFilterOptions, metadataFilterText, metadataKeyCounts, metadataKeyOptions } from "@/lib/columnFilters"
 import { columnsKey, useColumnPrefs, type MetadataField } from "@/lib/columnPrefs"
 import { typeColumns } from "@/lib/columns"
+import { singleNamespace, splitNamespaces } from "@/lib/names"
 import { getPath } from "@/lib/path"
 import { quantityOf } from "@/lib/quantity"
 import { renderString } from "@/lib/template"
@@ -108,7 +109,7 @@ export function ResourceTable({
     const base = columns?.map(described) ?? typeColumns(view, type, { showCluster: true, table: list.data?.columns })
     if (columns) return base
     // A list of one cluster doesn't need a cluster column, nor one of a single namespace a namespace column: as `kubectl get` without -A.
-    return base.filter((c) => (fanOut || c.path !== "$cluster") && (!query.namespace || c.path !== "metadata.namespace"))
+    return base.filter((c) => (fanOut || c.path !== "$cluster") && (!singleNamespace(query.namespace) || c.path !== "metadata.namespace"))
   }, [columns, view, type, fanOut, query.namespace, list.data?.columns])
   const picks = useColumnPrefs(columnsKey(query, columns), ownCols)
   // With the labels and annotations the viewer added as columns.
@@ -296,7 +297,7 @@ export function ResourceTable({
             <ErrorState error={list.error} />
           )
         }
-        empty={<EmptyState icon="search" title={filtering ? "Nothing matches the active filters" : (emptyText ?? "Nothing here")} description={query.namespace ? `No ${query.resource} in ${query.namespace}.` : `No ${query.resource} match.`} />}
+        empty={<EmptyState icon="search" title={filtering ? "Nothing matches the active filters" : (emptyText ?? "Nothing here")} description={query.namespace ? `No ${query.resource} in ${splitNamespaces(query.namespace).join(", ")}.` : `No ${query.resource} match.`} />}
         pageSize={pageSize}
         searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.filter((c) => !usageField(c.path)).map((c) => columnText(c, o))].join(" ") : undefined}
         selectedId={details ? (opened && rowKey(opened)) : selectedKey}

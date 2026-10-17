@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
+import { isNamespaceName } from "@/lib/names"
 import { getPath } from "@/lib/path"
 import { cn } from "@/lib/utils"
 import { SelectField } from "./SelectField"
@@ -17,7 +18,10 @@ import { SortableItem, SortableList } from "./SortableList"
 
 export interface FieldOptions {
   clusters?: { name: string; environment?: ClusterEnvironment; disabled?: boolean }[]
+  /** Undefined until a cluster is picked; empty where they may not be listed. */
   namespaces?: string[]
+  /** The namespaces may not be listed: one is typed instead. */
+  namespacesForbidden?: boolean
   loading?: boolean
 }
 
@@ -272,19 +276,24 @@ export function FieldControl({
         />
       )
       break
-    case "namespace":
+    case "namespace": {
+      const names = [...(options?.namespaces ?? [])]
+      // One typed rather than listed stays picked: who may not list namespaces may still create in one.
+      if (typeof value === "string" && value && !names.includes(value)) names.unshift(value)
       control = (
         <SelectField
           id={id}
           describedBy={describedBy}
           value={value as string | undefined}
-          disabled={disabled || options?.loading || !options?.namespaces?.length}
-          placeholder={options?.loading ? "Loading namespaces…" : options?.namespaces?.length ? "Select a namespace" : "Pick a cluster first"}
-          options={(options?.namespaces ?? []).map((n) => ({ value: n, label: n }))}
+          disabled={disabled || options?.loading || !options?.namespaces}
+          placeholder={options?.loading ? "Loading namespaces…" : !options?.namespaces ? "Pick a cluster first" : options.namespacesForbidden ? "Type a namespace" : "Select a namespace"}
+          options={names.map((n) => ({ value: n, label: n }))}
+          custom={(typed) => (isNamespaceName(typed) ? { value: typed, label: <span>Use <span className="font-mono text-xs">{typed}</span></span> } : null)}
           onChange={onChange}
         />
       )
       break
+    }
     case "keyvalue": {
       const entries = Object.entries((value as Record<string, string>) ?? {})
       const set = (next: [string, string][]) => onChange(Object.fromEntries(next))

@@ -18,6 +18,7 @@ import { can } from "@/lib/access"
 import { planEdit, planYamlEdit } from "@/lib/formEdit"
 import { FORM_ANNOTATION, isEnabled, placementFields, prunable } from "@/lib/formValues"
 import { parseApiVersion, typeOfObject } from "@/lib/k8s"
+import { singleNamespace } from "@/lib/names"
 import { paths } from "@/lib/routing"
 import { renderDeep, renderString } from "@/lib/template"
 import { cn } from "@/lib/utils"
@@ -96,7 +97,7 @@ export function FormRunner({
   const [initial] = useState<Values>(() => {
     // Where things are created starts at what the top bar looks at, as the screen
     // shows it ("all" leaves it to pick), never at a default the form names.
-    const placement = { cluster: shown.cluster === "*" ? undefined : shown.cluster, namespace: shown.namespace || undefined }
+    const placement = { cluster: shown.cluster === "*" ? undefined : shown.cluster, namespace: singleNamespace(shown.namespace) }
     return Object.fromEntries(
       form.spec.fields.map((f) => {
         const given = initialValues?.[f.name]
@@ -126,6 +127,7 @@ export function FormRunner({
   const nsField = form.spec.fields.find((f) => f.type === "namespace")
   const nsCluster = nsField?.clusterField ? (values[nsField.clusterField] as string | undefined) : undefined
   const namespaces = useResourceList(nsCluster ? { cluster: nsCluster, group: "", version: "v1", resource: "namespaces" } : null)
+  const namespacesForbidden = !!nsCluster && (namespaces.error as { status?: number } | null)?.status === 403
 
   const ctx = { values, user }
   const targetCluster = String(renderString(form.spec.cluster, ctx) ?? "")
@@ -247,7 +249,9 @@ export function FormRunner({
                     autoFocus={f.name === focused && !preview}
                     options={{
                       clusters: clusters.map((c) => ({ name: c.metadata.name, environment: c.spec.environment, disabled: c.status?.phase === "Unreachable" })),
-                      namespaces: namespaces.data?.items.map((n) => n.metadata.name),
+                      // A namespace the user may not list namespaces to find is typed instead.
+                      namespaces: namespaces.data?.items.map((n) => n.metadata.name) ?? (namespacesForbidden ? [] : undefined),
+                      namespacesForbidden,
                       loading: f.type === "cluster" ? clustersLoading : f.type === "namespace" ? namespaces.isFetching : false,
                     }}
                   />

@@ -1,10 +1,12 @@
-import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, type Query, type QueryClient, type QueryKey } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, type Query, type QueryClient, type QueryKey, type UseQueryResult } from "@tanstack/react-query"
+import { useMemo } from "react"
 import { can, type AccessTarget } from "@/lib/access"
 import { isCustomized, parseApiVersion } from "@/lib/k8s"
+import { splitNamespaces } from "@/lib/names"
 import { api } from "./client"
 import { IDP_GROUP, LOCAL_MODE, type Verb } from "./idp"
 import { DEPENDENT_TYPES, queryKeys } from "./queryKeys"
-import type { ClusterObject, K8sObject, ListQuery, ListResult, ObjectRef, PortForward, PortForwardTarget } from "./types"
+import type { ClusterObject, K8sObject, ListQuery, ListResult, ObjectRef, PortForward, PortForwardTarget, TableColumn } from "./types"
 import { capLogs, isWatched, watchFailed, type WatchSpec } from "./watch"
 
 /**
@@ -118,22 +120,97 @@ export function useMetricsDiscovery(cluster: string) {
   })
 }
 
-/** Lists objects, and watches them while on screen; `cluster` may be a glob. Pass `null` to wait for inputs. */
+/**
+ * The lists a query is: one per namespace where it names several (`a|b`),
+ * each cached and watched as a list of that namespace alone (and shared with
+ * screens of it), else itself.
+ */
+function perNamespace(q: ListQuery): ListQuery[] {
+  const ns = splitNamespaces(q.namespace)
+  return ns.length > 1 ? ns.map((namespace) => ({ ...q, namespace })) : [q]
+}
+
+const listOptions = (q: ListQuery) => ({ queryKey: queryKeys.list(q), queryFn: () => api.list(q), ...watched<ListResult>({ list: q }), ...unkept(q) })
+
+/**
+ * The lists of a query's namespaces as one: what they hold, in their order
+ * (each sorted by namespace already). One that fails is said in `errors`, as
+ * a cluster of a fan-out is; only if all do does the whole fail.
+ */
+function mergeLists(qs: ListQuery[], results: UseQueryResult<ListResult>[]): UseQueryResult<ListResult> {
+  const first = results[0]
+  const pending = results.some((r) => r.isPending)
+  const failed = results.every((r) => r.isError)
+  const data: ListResult | undefined =
+    pending || failed
+      ? undefined
+      : {
+          items: results.flatMap((r) => r.data?.items ?? []),
+          columns: results.reduce<TableColumn[]>((cols, r) => [...cols, ...(r.data?.columns ?? []).filter((c) => !cols.some((x) => x.name === c.name))], []),
+          errors: results.flatMap((r, i) => [
+            ...(r.data?.errors ?? []),
+            ...(r.isError ? [{ cluster: qs[i].cluster, status: (r.error as { status?: number }).status ?? 500, message: `${qs[i].namespace}: ${r.error.message}` }] : []),
+          ]),
+          resourceVersions: Object.assign({}, ...results.map((r) => r.data?.resourceVersions ?? {})),
+        }
+  const error = failed ? first.error : null
+  return {
+    ...first,
+    data,
+    error,
+    status: pending ? "pending" : failed ? "error" : "success",
+    isPending: pending,
+    isLoading: results.some((r) => r.isLoading),
+    isError: failed,
+    isSuccess: !!data,
+    isFetching: results.some((r) => r.isFetching),
+    isPlaceholderData: false,
+    fetchStatus: results.some((r) => r.isFetching) ? "fetching" : "idle",
+    dataUpdatedAt: Math.max(...results.map((r) => r.dataUpdatedAt)),
+    refetch: async () => {
+      await Promise.all(results.map((r) => r.refetch()))
+      return mergeLists(qs, results)
+    },
+  } as UseQueryResult<ListResult>
+}
+
+/** What a merge depends on: it is made again only when one of its lists changed. */
+const resultsKey = (results: UseQueryResult<unknown>[]) => results.map((r) => `${r.status}/${r.fetchStatus}/${r.dataUpdatedAt}/${r.errorUpdatedAt}`).join(",")
+
+/**
+ * Lists objects, and watches them while on screen; `cluster` may be a glob,
+ * `namespace` several (`a|b`). Pass `null` to wait for inputs.
+ */
 export function useResourceList(q: ListQuery | null) {
-  return useQuery({
-    queryKey: q ? queryKeys.list(q) : ["k8s", "disabled"],
+  const qs = q ? perNamespace(q) : []
+  const several = qs.length > 1
+  const one = useQuery({
+    queryKey: q && !several ? queryKeys.list(q) : ["k8s", "disabled"],
     queryFn: () => api.list(q!),
-    enabled: !!q,
-    ...watched<ListResult>(q && { list: q }),
+    enabled: !!q && !several,
+    ...watched<ListResult>(q && !several ? { list: q } : null),
     ...unkept(q),
   })
+  const each = useQueries({ queries: several ? qs.map(listOptions) : [] })
+  const key = resultsKey(each)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const merged = useMemo(() => (several ? mergeLists(qs, each) : undefined), [several, key])
+  return merged ?? one
 }
 
 /** Several lists at once, each cached and watched as `useResourceList` would. */
 export function useResourceLists(qs: ListQuery[]) {
-  return useQueries({
-    queries: qs.map((q) => ({ queryKey: queryKeys.list(q), queryFn: () => api.list(q), ...watched<ListResult>({ list: q }), ...unkept(q) })),
-  })
+  const parts = qs.map(perNamespace)
+  const each = useQueries({ queries: parts.flat().map(listOptions) })
+  const key = resultsKey(each)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => {
+    let at = 0
+    return parts.map((p) => {
+      const results = each.slice(at, (at += p.length))
+      return p.length > 1 ? mergeLists(p, results) : results[0]
+    })
+  }, [JSON.stringify(parts), key])
 }
 
 /** One object, watched while on screen. Starts from a list in the cache that holds it, if any. */
