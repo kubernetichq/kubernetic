@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react"
 import type { MeterThreshold } from "@/api/idp"
 import { Quantity } from "@/components/atoms/Quantity"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
@@ -130,11 +131,20 @@ function Tile({ label, icon, unit, figure }: { label: string; icon: string; unit
  * whole `UsageSummary` (tiles, trend, a row each) on hover or focus.
  * Nothing at all while it loads or has nothing to show (no metrics-server,
  * no running pods): the header doesn't make room for what isn't there.
+ * Open, it stays open for the next object stepped to with ↑/↓, so pods
+ * compare one after another (`keptOpenUntil`).
  */
 export function UsageBadge({ cpu, memory, rows, rowLabel, loading, note }: Parameters<typeof UsageSummary>[0]) {
+  const [open, setOpen] = useState(() => Date.now() < keptOpenUntil)
+  const openRef = useRef(open)
+  openRef.current = open
+  // Stepping renders the next object's screen before this one goes: so while open, a badge that mounts opens.
+  useEffect(() => void (open && (keptOpenUntil = Infinity)), [open])
+  // Once gone, only for a moment.
+  useEffect(() => () => void (openRef.current && (keptOpenUntil = Date.now() + KEEP_OPEN_MS)), [])
   if (loading || note || !cpu || !memory) return null
   return (
-    <HoverCard>
+    <HoverCard open={open} onOpenChange={(o) => (o || (keptOpenUntil = 0), setOpen(o))}>
       <HoverCardTrigger asChild>
         <button
           type="button"
@@ -157,6 +167,14 @@ export function UsageBadge({ cpu, memory, rows, rowLabel, loading, note }: Param
     </HoverCard>
   )
 }
+
+/**
+ * Until when a badge that mounts opens its card: for as long as one is open,
+ * then, once it unmounts, long enough for the next object's metrics to
+ * arrive, so leaving the screen for good doesn't open the card on a later one.
+ */
+let keptOpenUntil = 0
+const KEEP_OPEN_MS = 5000
 
 /** One figure, with a meter only when there is something to hold it to. */
 function Chip({ icon, unit, figure }: { icon: string; unit: QuantityUnit; figure: UsageFigure }) {
