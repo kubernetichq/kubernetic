@@ -1,19 +1,17 @@
-import { FileCode, LayoutTemplate, PackageX } from "lucide-react"
+import { LayoutTemplate, PackageX } from "lucide-react"
 import { Link, useNavigate, useParams } from "react-router"
 import { useAccess } from "@/api/hooks"
 import type { Page, Widget } from "@/api/idp"
-import { IDP_TYPES, usePage, useServedTypes } from "@/api/idpHooks"
+import { usePage, useServedTypes } from "@/api/idpHooks"
 import { scopeUses, useScreenScope } from "@/app/scope"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { PageHeader } from "@/components/molecules/PageHeader"
-import { SplitButton } from "@/components/molecules/SplitButton"
 import { hoveredTable, DrillProvider, TABLE_KEY } from "@/components/organisms/widgets/drill"
 import { PageCanvas } from "@/components/organisms/widgets/PageCanvas"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { DropdownMenuItem, DropdownMenuShortcut } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { canSeePage } from "@/lib/access"
@@ -22,7 +20,6 @@ import { paths } from "@/lib/routing"
 import { useKeyShortcut } from "@/lib/useKeyShortcut"
 
 const STUDIO_KEY = "e"
-const RESOURCE_KEY = "r"
 
 /** Renders a Page CR. Everything on screen comes from its spec. */
 export function PageViewPage() {
@@ -32,9 +29,7 @@ export function PageViewPage() {
   const navigate = useNavigate()
   const ready = page.isSuccess && !!access && canSeePage(access, name)
   const studioPath = paths.studio(name)
-  const resourcePath = paths.object({ ...IDP_TYPES.pages, name })
   useKeyShortcut(STUDIO_KEY, () => navigate(studioPath), ready && !!access?.studio)
-  useKeyShortcut(RESOURCE_KEY, () => navigate(resourcePath), ready)
   // The table under the pointer, else the first, full screen.
   const firstTable = page.data?.spec.widgets?.find((w: Widget) => w.type === "table")?.id
   useKeyShortcut(TABLE_KEY, () => navigate(paths.pageTable(name, hoveredTable(name) ?? firstTable!)), ready && !!firstTable)
@@ -65,33 +60,16 @@ export function PageViewPage() {
         actions={
           <>
           <BuiltInBadge obj={page.data} />
-          {access.studio ? (
-            <SplitButton
-              menuLabel="More page actions"
-              tooltip={{ children: "Edit this page's widgets and layout", shortcut: STUDIO_KEY.toUpperCase() }}
-              menu={
-                <DropdownMenuItem asChild>
-                  <Link to={resourcePath}>
-                    <FileCode /> View resource
-                    <DropdownMenuShortcut>{RESOURCE_KEY.toUpperCase()}</DropdownMenuShortcut>
-                  </Link>
-                </DropdownMenuItem>
-              }
-            >
-              <Link to={studioPath}>
-                <LayoutTemplate /> Edit in Studio
-              </Link>
-            </SplitButton>
-          ) : (
+          {access.studio && (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button size="sm" variant="ghost" asChild>
-                  <Link to={resourcePath}>
-                    <FileCode /> View resource
+                <Button size="sm" variant="outline" asChild>
+                  <Link to={studioPath}>
+                    <LayoutTemplate /> Edit in Studio
                   </Link>
                 </Button>
               </TooltipTrigger>
-              <TooltipContent shortcut={RESOURCE_KEY.toUpperCase()}>The Page resource behind this screen</TooltipContent>
+              <TooltipContent shortcut={STUDIO_KEY.toUpperCase()}>Edit this page's widgets and layout</TooltipContent>
             </Tooltip>
           )}
           </>
