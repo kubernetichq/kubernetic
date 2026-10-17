@@ -102,6 +102,9 @@ export function pageTop(el: HTMLElement) {
   return (el.getBoundingClientRect().top - frame.root.getBoundingClientRect().top) / frame.zoom + frame.root.scrollTop
 }
 
+/** How tall the page is, in the app's pixels: what it scrolls through, the screen included. */
+export const pageHeight = () => (frame ? frame.root.scrollHeight : document.documentElement.scrollHeight)
+
 /** Whether the focus is the app's to move: always on the whole page, in a box only while it's ours. */
 export const focusIsOurs = () => ours(document.activeElement)
 

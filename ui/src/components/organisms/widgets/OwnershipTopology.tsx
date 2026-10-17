@@ -249,7 +249,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
   const panel = useDetailsPanel()
   const navigate = useNavigate()
   // Down to the bottom of the screen, less the card's padding and border and the page's.
-  const [graphRef, toBottom] = useFillHeight<HTMLDivElement>({ gap: 44 })
+  const [graphRef, toBottom] = useFillHeight<HTMLDivElement>({ gap: 45 })
   const topo = useTopologies(cluster)
   const hidden = useMemo(() => new Set(widget.hideKinds ?? []), [widget.hideKinds])
   const typeOf = (group: string, kind: string): ResourceType | undefined => topo.types?.find((t) => t.group === group && t.kind === kind)
