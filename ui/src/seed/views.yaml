@@ -589,6 +589,21 @@ metadata:
 spec:
   target: { group: "", resource: nodes }
   icon: server
+  topology:
+    # The pods scheduled on it, which it holds without managing.
+    hosts: [{ path: spec.nodeName, op: eq, value: "{{object.metadata.name}}" }]
+  overview:
+    - id: pods
+      type: table
+      title: Pods
+      colSpan: 12
+      search: true
+      query:
+        cluster: "{{object.$cluster}}"
+        group: ""
+        version: v1
+        resource: pods
+        where: [{ path: spec.nodeName, op: eq, value: "{{object.metadata.name}}" }]
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
@@ -1063,6 +1078,22 @@ spec:
     - { header: Kubernetes, path: status.kubernetesVersion, format: mono }
     - { header: Nodes, path: status.nodeCount }
     - { header: Heartbeat, path: status.lastHeartbeat, format: age }
+  topology:
+    # The cluster it registers: its Nodes beneath it.
+    nodesIn: "{{object.metadata.name}}"
+  overview:
+    - id: nodes
+      type: table
+      title: Nodes
+      colSpan: 6
+      search: true
+      query: { cluster: "{{object.metadata.name}}", group: "", version: v1, resource: nodes }
+    - id: namespaces
+      type: table
+      title: Namespaces
+      colSpan: 6
+      search: true
+      query: { cluster: "{{object.metadata.name}}", group: "", version: v1, resource: namespaces }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: View

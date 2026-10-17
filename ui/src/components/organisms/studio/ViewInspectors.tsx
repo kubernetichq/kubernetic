@@ -222,6 +222,8 @@ export function TopologyInspector({ topology = {}, onChange }: { topology: Topol
         </div>
         <TextField label="Where it applies them" value={topology.namespace} onChange={(namespace) => set({ namespace: text(namespace) })} mono placeholder="e.g. {{object.spec.targetNamespace ?? object.metadata.namespace}}" />
         <TextField label="Namespace it holds" value={topology.contains} onChange={(contains) => set({ contains: text(contains) })} mono placeholder="e.g. {{object.metadata.name}}" hint="As a Namespace: everything there that nothing there manages is beneath it." />
+        <WhereEditor label="Pods it hosts, of every pod in its cluster" where={topology.hosts} onChange={(hosts) => set({ hosts: hosts.length ? hosts : undefined })} />
+        <TextField label="Cluster it stands for" value={topology.nodesIn} onChange={(nodesIn) => set({ nodesIn: text(nodesIn) })} mono placeholder="e.g. {{object.metadata.name}}" hint="As a portal Cluster: that cluster's Nodes are beneath it." />
       </Section>
       <Section title="Traffic">
         <YamlField label="What it sends to" value={topology.sendsTo} onChange={(sendsTo) => set({ sendsTo: sendsTo as TopologySpec["sendsTo"] })} rows={4} hint="Its rules' backends, as an HTTPRoute's: rules, refs, kind, and label {items, path}." />

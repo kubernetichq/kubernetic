@@ -36,7 +36,6 @@ import { LogsPanel, PodSetLogsPanel } from "./LogsPanel"
 import { MonitoringMenuItem, MonitoringSetupDialog } from "./MonitoringSetupDialog"
 import { PodUsage } from "./PodUsage"
 import { TerminalMenuItem, useTerminal } from "./TerminalMenuItem"
-import { RelatedPanel, relatedOf } from "./RelatedPanel"
 import { keyLabel, ResourceActions, type MoreAction } from "./ResourceActions"
 import { FormRunner } from "./FormRunner"
 import { ResourceTable } from "./ResourceTable"
@@ -268,13 +267,14 @@ function OverviewTab({ obj, view, objRef }: { obj: ClusterObject; view: View | u
           ]}
         />
       </section>
+      {/* The view's own (a Node's pods) before what every object has. */}
+      {!!view?.spec.overview?.length && <PageCanvas widgets={view.spec.overview} context={context} />}
       {Array.isArray(obj.status?.conditions) && (
         <section className="flex flex-col gap-3 rounded-xl border px-4 py-3">
           <h3 className="text-sm font-semibold">Conditions</h3>
           <ConditionsTable conditions={obj.status.conditions} />
         </section>
       )}
-      {!!view?.spec.overview?.length && <PageCanvas widgets={view.spec.overview} context={context} />}
     </div>
   )
 }
@@ -386,7 +386,7 @@ function WhereRow({ label, value, mono }: { label: string; value: string; mono?:
   )
 }
 
-/** Everything about one object, in any cluster: overview, YAML, events, logs, related objects. */
+/** Everything about one object, in any cluster: overview, topology, YAML, events, logs. */
 /**
  * `onDeleted` replaces the default of navigating back to the list, e.g. to close a sheet.
  * `tab`/`onTabChange` hand the open tab to the caller, so a panel can keep it while
@@ -438,22 +438,22 @@ export function ResourceDetail({
   const obj = q.data
   const isIdp = objRef.group === IDP_GROUP
   const extra = extensionTabs(obj, isIdp, view)
-  const hasRelated = (obj.metadata.ownerReferences?.length ?? 0) > 0 || relatedOf(obj).length > 0
   // Cluster-scoped objects too (a ClusterRole Flux applied has its Kustomization above); not the portal's
-  // own, on a hub or the local store, which serves none of what a tree lists.
-  const hasTopology = !isIdp && !view?.spec.tabs?.some((t) => t.id === TOPOLOGY_TAB.id)
+  // own, on a hub or the local store, which serves none of what a tree lists, unless their view says what
+  // they relate to (a Cluster's Nodes).
+  const hasTopology = (!isIdp || !!view?.spec.topology) && !view?.spec.tabs?.some((t) => t.id === TOPOLOGY_TAB.id)
   // A pod's own logs, or those of the pods it stands for (a workload, a Service, a resource that runs pods).
   const hasLogs = obj.kind === "Pod" || podSets.applies
   // The pods behind the Logs tab, also for a shell in one of them.
   const podsOf: PodSets = obj.kind === "Pod" ? { applies: true, loading: false, error: undefined, groups: [{ key: obj.metadata.uid ?? obj.metadata.name, kind: "Pod", name: obj.metadata.name, pods: [obj] }] } : podSets
-  // A tab kept from another object may not exist on this one (Logs, Preview, Related).
+  // A tab kept from another object may not exist on this one (Logs, Preview, Topology).
   // The view's tabs go before Overview, or after it (`placement: afterOverview`, such as Metrics).
   // Topology is right after Overview on every object, the view's own (`topology`) wherever it placed it.
   const viewTopology = extra.find((t) => t.id === TOPOLOGY_TAB.id)
   const topology = viewTopology ?? (hasTopology ? { id: TOPOLOGY_TAB.id, label: TOPOLOGY_TAB.label } : undefined)
   const first = extra.filter((t) => t !== viewTopology && t.placement !== "afterOverview")
   const after = extra.filter((t) => t !== viewTopology && t.placement === "afterOverview")
-  const tabIds = [...first.map((t) => t.id), "overview", ...(topology ? [topology.id] : []), "metadata", ...after.map((t) => t.id), "yaml", "events", ...(hasLogs ? ["logs"] : []), ...(hasRelated ? ["related"] : [])]
+  const tabIds = [...first.map((t) => t.id), "overview", ...(topology ? [topology.id] : []), "metadata", ...after.map((t) => t.id), "yaml", "events", ...(hasLogs ? ["logs"] : [])]
   const wanted = tab ?? ownTab
   const selectedTab = wanted && tabIds.includes(wanted) ? wanted : (first[0]?.id ?? "overview")
   // Edit, and everything else this object offers behind its chevron.
@@ -549,7 +549,6 @@ export function ResourceDetail({
           <TabsTrigger value="yaml">YAML</TabsTrigger>
           <TabsTrigger value="events">Events</TabsTrigger>
           {hasLogs && <TabsTrigger value="logs">Logs</TabsTrigger>}
-          {hasRelated && <TabsTrigger value="related">Related</TabsTrigger>}
         </TabsList>
         {extra.map((t) => (
           <TabsContent key={t.id} value={t.id}>
@@ -575,11 +574,6 @@ export function ResourceDetail({
         </TabsContent>
         {hasLogs && (
           <TabsContent value="logs">{obj.kind === "Pod" ? <LogsPanel objRef={objRef} pod={obj} /> : <PodSetLogsPanel sets={podSets} kind={obj.kind} />}</TabsContent>
-        )}
-        {hasRelated && (
-          <TabsContent value="related">
-            <RelatedPanel obj={obj} />
-          </TabsContent>
         )}
       </Tabs>
     </div>

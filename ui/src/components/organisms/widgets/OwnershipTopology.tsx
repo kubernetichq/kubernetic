@@ -1,7 +1,7 @@
 import { useMemo } from "react"
 import { useLocation, useNavigate } from "react-router"
-import { useDiscovery, useResource, useResourceLists } from "@/api/hooks"
-import type { TopologySpec, TreeChildType, TreeWidget as TreeWidgetSpec } from "@/api/idp"
+import { useDiscovery, useResource, useResourceList, useResourceLists } from "@/api/hooks"
+import type { TopologySpec, TreeChildType, TreeWidget as TreeWidgetSpec, Where } from "@/api/idp"
 import { useViews } from "@/api/idpHooks"
 import type { ApiError, ClusterObject, ListQuery, ObjectRef, ResourceType } from "@/api/types"
 import { iconForKind } from "@/components/atoms/DynamicIcon"
@@ -12,7 +12,7 @@ import { matchesLabelSelector, parseApiVersion, selectorToString } from "@/lib/k
 import { getPath } from "@/lib/path"
 import { matchesWhere } from "@/lib/where"
 import { paths } from "@/lib/routing"
-import { renderString } from "@/lib/template"
+import { renderDeep, renderString } from "@/lib/template"
 import { useDetailsPanel } from "../detailsPanel"
 import { byKindThenName, liveBadge, parseEntries } from "./treeNodes"
 import { WidgetFrame } from "./WidgetFrame"
@@ -126,6 +126,14 @@ function rendered(tpl: string | undefined, obj: ClusterObject): string | undefin
   // A label map (`spec.selector.matchLabels`) becomes `k=v,…`; an empty one selects nothing here, not everything.
   if (v && typeof v === "object") return selectorToString(v as Record<string, string>) || undefined
   return typeof v === "string" && v.trim() ? v : undefined
+}
+
+/** A `topology` `where` rendered against an object, or nothing where it reads what isn't there. */
+function renderedWhere(where: Where[] | undefined, obj: ClusterObject): Where[] | undefined {
+  if (!where?.length) return undefined
+  const missing: string[] = []
+  const v = renderDeep(where, { object: obj }, missing)
+  return missing.length ? undefined : v
 }
 
 /** What an object sends traffic to (`topology.sendsTo`), each once, with the labels of every rule naming it. */
@@ -304,10 +312,16 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
       if (!type.namespaced || hidden.has(type.kind) || NAMESPACE_SKIPPED.some((x) => x.group === type.group && (!x.resource || x.resource === type.resource))) continue
       insideLists.push({ cluster, group: type.group, version: type.version, resource: type.resource, namespace: inside })
     }
-    const all = [...[...namespaces, ...(inside ? [inside] : [])].flatMap((namespace) => served.map((t) => ({ cluster, namespace, ...t }))), ...entryLists, ...labeledLists, ...targetLists, ...insideLists]
+    // The pods it hosts (a Node's): every pod in the cluster, matched by its `where` here.
+    const hostLists: ListQuery[] = own?.hosts?.length ? [{ cluster, group: "", version: "v1", resource: "pods" }] : []
+    const all = [...[...namespaces, ...(inside ? [inside] : [])].flatMap((namespace) => served.map((t) => ({ cluster, namespace, ...t }))), ...entryLists, ...labeledLists, ...targetLists, ...insideLists, ...hostLists]
     return [...new Map(all.map((q) => [queryKey(q), q])).values()]
   }, [current, topo, hidden, widget.children, cluster])
   const baseLists = useResourceLists(base)
+  // The cluster it stands for (a portal Cluster's), whose Nodes are beneath it.
+  const own = topo.of(parseApiVersion(current.apiVersion).group, current.kind)
+  const nodesIn = rendered(own?.nodesIn, current)
+  const nodeList = useResourceList(nodesIn ? { cluster: nodesIn, group: "", version: "v1", resource: "nodes" } : null)
   // The types and namespaces read in full: what isn't in one of them isn't there.
   const read = new Set(base.flatMap((q, i) => (!q.labelSelector && baseLists[i]?.data && !baseLists[i].error ? [`${q.group}/${q.resource}/${q.namespace ?? ""}`] : [])))
 
@@ -408,6 +422,22 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
           if (!seen.has(nodeId(cluster, keyOf(o)))) children.push({ ...node(g, v, o.kind, o.metadata.namespace, o.metadata.name, o, listed), relation: "contains" })
         }
       }
+      // The pods it hosts without managing them (a Node's), those nothing beneath it already drew.
+      const hosts = obj === current ? renderedWhere(spec?.hosts, current) : undefined
+      if (hosts) {
+        for (const o of live.values()) {
+          if (o.kind !== "Pod" || !matchesWhere(o, hosts) || seen.has(nodeId(cluster, keyOf(o)))) continue
+          const { group: g, version: v } = parseApiVersion(o.apiVersion)
+          children.push({ ...node(g, v, o.kind, o.metadata.namespace, o.metadata.name, o, true), relation: "contains" })
+        }
+      }
+      // The Nodes of the cluster it stands for, each opening there.
+      if (obj === current && nodesIn) {
+        for (const n of nodeList.data?.items ?? []) {
+          const ref = { cluster: nodesIn, group: "", version: "v1", resource: "nodes", name: n.metadata.name }
+          children.push({ id: nodeId(nodesIn, keyOf(n)), kind: n.kind, name: n.metadata.name, icon: iconForKind(n.kind, ""), badges: liveBadge(n), href: hrefOf(ref), relation: "contains" })
+        }
+      }
       const history = !!obj && !!spec?.history?.length && matchesWhere(obj, spec.history)
       return { id, kind, name, icon: iconForKind(kind, group), badges: obj ? liveBadge(obj) : [], href: hrefOf(ref), children: children.sort(byKindThenName), history }
     }
@@ -428,7 +458,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
     () => build(baseLists.flatMap((l) => l.data?.items ?? [])),
     // `baseLists` changes identity every render; its data only when a list refetches with changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseLists.map((l) => l.dataUpdatedAt).join(), current, above, topo, hidden, read.size],
+    [baseLists.map((l) => l.dataUpdatedAt).join(), nodeList.dataUpdatedAt, current, above, topo, hidden, read.size],
   )
   // A list per selector is a watch per selector, and none is shared: past a few in a namespace, its pods
   // are listed once instead (as its Pods screen lists them, which shares that list), matched by owner here.
@@ -455,16 +485,18 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
 
   // An unreachable cluster fails every list the same way; say it once. In the namespace it holds, a type the
   // user may not list is one they don't see, not a gap: it's listed only because the cluster serves it.
-  const holds = rendered(topo.of(parseApiVersion(current.apiVersion).group, current.kind)?.contains, current)
+  const holds = rendered(own?.contains, current)
   const allQueries = [...base, ...podQueries]
   const failures = [
-    ...new Set(
-      lists.flatMap((l, i) => {
+    ...new Set([
+      ...lists.flatMap((l, i) => {
         const optional = !!holds && allQueries[i]?.namespace === holds
         const errs = [...(l.error ? [{ status: (l.error as ApiError).status, message: (l.error as Error).message }] : []), ...(l.data?.errors ?? [])]
         return errs.filter((e) => !(optional && e.status === 403)).map((e) => e.message)
       }),
-    ),
+      // The Nodes are another cluster's: say which.
+      ...(nodeList.error ? [`${nodesIn}: ${(nodeList.error as Error).message}`] : []),
+    ]),
   ]
 
   const currentId = nodeId(cluster, keyOf(current))
@@ -503,7 +535,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
           </p>
         )}
         {!above.length && !root.children?.length && !unread && (
-          <p className="text-xs text-muted-foreground">{widget.emptyText ?? (topo.of(parseApiVersion(current.apiVersion).group, current.kind)?.contains ? `${current.kind} ${current.metadata.name} holds nothing.` : `Nothing manages ${current.kind} ${current.metadata.name}, and it manages nothing.`)}</p>
+          <p className="text-xs text-muted-foreground">{widget.emptyText ?? (own?.contains || own?.hosts?.length || own?.nodesIn ?`${current.kind} ${current.metadata.name} holds nothing.` : `Nothing manages ${current.kind} ${current.metadata.name}, and it manages nothing.`)}</p>
         )}
       </div>
     </WidgetFrame>
