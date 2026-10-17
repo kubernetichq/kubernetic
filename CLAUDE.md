@@ -518,14 +518,18 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   the object's other tabs, every table, stat, chart and template. So the
   printed Type and Data (how many keys) are there, never the keys or
   values: read them as `$cells.Type` and `$cells.Data`, never `type` or
-  `data`. Those two places ask for the object `whole` (`ObjectRef.whole`),
-  a cache entry apart that is dropped with the last screen showing it
-  (`unkept`); the metadata is cached as any type's is. And `getPath` (what
-  every column, template, `where` and widget reads through) gives nothing
-  for a Secret's `data`/`stringData` and strips them from a Secret it
-  returns, so no Page, View or Form can show or send them on; only a Form's
-  edit reads them back (`secretData`). Never set `whole` anywhere else, nor
-  pass `secretData` outside `formValues`.
+  `data`. Those two places ask for the object whole (`wholeRef`, which sets
+  the symbol `WHOLE` in `api/types.ts`: a symbol, so a Page's or Form's
+  query, which is YAML passed on as written, can never carry it; a list is
+  never whole, whatever it carries: `listMetadataOnly`). That is a cache
+  entry apart, which scans of a type's lists never read (`isList`), dropped
+  with the last screen showing it (`unkept`); the metadata is cached as any
+  type's is. And `getPath` (what every column, template, `where` and widget
+  reads through) gives nothing for a Secret's `data`/`stringData` and
+  strips them from a Secret it returns, so no Page, View or Form can show or
+  send them on; only a Form's edit reads them back (`secretData`). Never
+  call `wholeRef` anywhere else, never make "whole" a plain field a query
+  could carry, nor pass `secretData` outside `formValues`.
 - Stories run against the fake backend. Use `parameters.persona`,
   `parameters.fakeBackend`, `parameters.route`/`routePath`.
 - `pnpm typecheck` and `pnpm build-storybook` must pass, and so must `make test`

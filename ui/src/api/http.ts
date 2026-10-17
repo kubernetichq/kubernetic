@@ -1,7 +1,7 @@
 // The real backend: the Go server in `backend/`, same origin (or proxied by
 // Vite in `pnpm dev`). Its OpenAPI docs are at /docs.
 
-import { metadataOnly, type Backend } from "./client"
+import { listMetadataOnly, metadataOnly, type Backend } from "./client"
 import { ApiError, type ExecSession, type ObjectRef, type TypeRef } from "./types"
 import { followLogsOverSocket, watchOverSocket } from "./watchSocket"
 
@@ -94,7 +94,7 @@ export const httpBackend: Backend = {
   discoverMetrics: (cluster) => request("GET", `/api/clusters/${seg(cluster)}/metrics/discovery`),
   queryRange: (cluster, q) =>
     request("GET", `/api/clusters/${seg(cluster)}/metrics/query_range${query({ query: q.query, start: String(q.start), end: String(q.end), step: String(q.step) })}`),
-  list: (q) => request("GET", `${typePath(q)}${query({ namespace: q.namespace, labelSelector: q.labelSelector, metadataOnly: metadataOnly(q) ? "true" : undefined })}`),
+  list: (q) => request("GET", `${typePath(q)}${query({ namespace: q.namespace, labelSelector: q.labelSelector, metadataOnly: listMetadataOnly(q) ? "true" : undefined })}`),
   get: (ref) => request("GET", objectPath(ref, "", { metadataOnly: metadataOnly(ref) ? "true" : undefined })),
   create: (cluster, obj) => request("POST", `/api/clusters/${seg(cluster)}/objects`, obj),
   update: (cluster, obj) => request("PUT", `/api/clusters/${seg(cluster)}/objects`, obj),

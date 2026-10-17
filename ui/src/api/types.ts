@@ -110,16 +110,25 @@ export interface ListQuery extends TypeRef {
   labelSelector?: string
 }
 
+/**
+ * Marks a ref as asking for its object whole, even of a type served by its
+ * metadata alone (a Secret: `metadataOnly`). A symbol, so that no Page,
+ * View or Form can set it: what they say is YAML, which has none, and
+ * reaches the API as it is written. Only code sets it, through `wholeRef`,
+ * and only two places do: the YAML tab, and an edit (as YAML, or through the
+ * Form that created it).
+ */
+export const WHOLE: unique symbol = Symbol("whole")
+
 export interface ObjectRef extends TypeRef {
   namespace?: string
   name: string
-  /**
-   * The object whole, even of a type served by its metadata alone (a Secret:
-   * `metadataOnly`). Only two places ask for it: the YAML tab, and an edit
-   * (as YAML, or through the Form that created it). Never set it anywhere a
-   * Page, View or Form renders from.
-   */
-  whole?: boolean
+  [WHOLE]?: true
+}
+
+/** `ref`, asking for its object whole: see `WHOLE`. */
+export function wholeRef(ref: ObjectRef): ObjectRef {
+  return { ...ref, [WHOLE]: true }
 }
 
 export interface ClusterError {
@@ -149,8 +158,8 @@ export interface ListResult<T extends K8sObject = K8sObject> {
  */
 export interface WatchTarget extends ListQuery {
   name?: string
-  /** The object named, whole: see `ObjectRef.whole`. */
-  whole?: boolean
+  /** The object named, whole: see `WHOLE`. */
+  [WHOLE]?: true
   resourceVersions: Record<string, string>
 }
 

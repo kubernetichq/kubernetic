@@ -19,7 +19,7 @@
 
 import type { Query, QueryClient } from "@tanstack/react-query"
 import { api } from "./client"
-import { queryKeys } from "./queryKeys"
+import { isList, queryKeys } from "./queryKeys"
 import { ApiError, type ClusterObject, type ListQuery, type ListResult, type ObjectRef, type WatchEvent, type WatchTarget } from "./types"
 import { IDP_GROUP } from "./idp"
 
@@ -109,7 +109,7 @@ function targetOf(qc: QueryClient, spec: { list: ListQuery } | { object: ObjectR
  * last changed, which the cluster may have long forgotten, answering 410.
  */
 function listVersionHolding(qc: QueryClient, ref: ObjectRef, rv: string): string | undefined {
-  for (const q of qc.getQueryCache().findAll({ queryKey: queryKeys.type(ref.group, ref.resource) })) {
+  for (const q of qc.getQueryCache().findAll({ queryKey: queryKeys.type(ref.group, ref.resource), predicate: isList })) {
     const list = q.state.data as Partial<ListResult> | undefined
     const at = list?.resourceVersions?.[ref.cluster]
     if (!at || !list?.items) continue

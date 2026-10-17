@@ -4,7 +4,7 @@
 // in-memory fake (`./fake/server`). Nothing above this file knows which.
 
 import type { EffectiveAccess } from "@/lib/access"
-import type { ClusterCandidate, ClusterObject, ExecSession, PortForward, PortForwardTarget, K8sObject, ListQuery, ListResult, LogStreamHandlers, MetricsCandidate, ObjectRef, PromMatrix, RangeQuery, ResourceType, User, WatchHandlers, WatchTarget } from "./types"
+import { WHOLE, type ClusterCandidate, type ClusterObject, type ExecSession, type PortForward, type PortForwardTarget, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PromMatrix, type RangeQuery, type ResourceType, type User, type WatchHandlers, type WatchTarget } from "./types"
 
 export interface Backend {
   /** GET /api/whoami — the caller and their effective AccessPolicies. */
@@ -94,13 +94,18 @@ export interface Backend {
 
 /**
  * Whether objects of `t` come by their metadata and their row's cells alone
- * (the backend's `metadataOnly`): Secrets, unless a ref asks for one `whole`.
- * So a Secret's values reach the browser only for its YAML tab and an edit,
- * and no list, table, widget or template has them to show. Both backends
- * answer by this.
+ * (the backend's `metadataOnly`): Secrets, unless one object is asked for
+ * whole (`WHOLE`, which only code can set; a list never is). So a Secret's
+ * values reach the browser only for its YAML tab and an edit, and no list,
+ * table, widget or template has them to show. Both backends answer by this.
  */
-export function metadataOnly(t: { group: string; resource: string; whole?: boolean }): boolean {
-  return t.group === "" && t.resource === "secrets" && !t.whole
+export function metadataOnly(t: { group: string; resource: string; [WHOLE]?: true }): boolean {
+  return t.group === "" && t.resource === "secrets" && t[WHOLE] !== true
+}
+
+/** `metadataOnly` for a list, which is never whole, whatever it carries. */
+export function listMetadataOnly(q: ListQuery): boolean {
+  return metadataOnly({ group: q.group, resource: q.resource })
 }
 
 let backend: Backend | undefined

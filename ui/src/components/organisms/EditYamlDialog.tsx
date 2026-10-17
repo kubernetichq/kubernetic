@@ -4,7 +4,7 @@ import { toast } from "sonner"
 import { parse, stringify } from "yaml"
 import { metadataOnly } from "@/api/client"
 import { useResource, useUpdateResource } from "@/api/hooks"
-import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
+import { wholeRef, type ClusterObject, type K8sObject, type ObjectRef } from "@/api/types"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { LargeDialog } from "@/components/molecules/LargeDialog"
 import { YamlEditor } from "@/components/molecules/YamlEditor"
@@ -67,10 +67,10 @@ function Editor({ obj, onClose }: { obj: ClusterObject; onClose: () => void }) {
 /**
  * The editor of an object the screen has by its metadata alone (a Secret),
  * fetched whole for it while the dialog is open: an edit is one of the two
- * places a Secret's values are read (`ObjectRef.whole`).
+ * places a Secret's values are read (`WHOLE`).
  */
 function WholeEditor({ objRef, onClose }: { objRef: ObjectRef; onClose: () => void }) {
-  const whole = useResource({ ...objRef, whole: true })
+  const whole = useResource(wholeRef(objRef))
   if (whole.isPending) return <Skeleton className="h-full" />
   if (whole.isError) return <ErrorState error={whole.error} />
   return <Editor obj={whole.data} onClose={onClose} />

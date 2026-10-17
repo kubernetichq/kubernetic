@@ -4,9 +4,9 @@
 // pods and syncing Argo CD applications visibly change the fleet.
 
 import { parseAllDocuments } from "yaml"
-import { metadataOnly } from "../client"
+import { listMetadataOnly, metadataOnly } from "../client"
 import { HUB_CLUSTER, IDP_GROUP, LOCAL_MODE, type AccessPolicy } from "../idp"
-import { ApiError, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PortForward, type PortForwardTarget, type PromMatrix, type RangeQuery, type ResourceType, type TableColumn, type User, type WatchHandlers, type WatchTarget } from "../types"
+import { ApiError, WHOLE, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PortForward, type PortForwardTarget, type PromMatrix, type RangeQuery, type ResourceType, type TableColumn, type User, type WatchHandlers, type WatchTarget } from "../types"
 import { can, effectiveAccess, glob, unconfiguredAccess, type EffectiveAccess } from "@/lib/access"
 import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { parseQuantity } from "@/lib/quantity"
@@ -1727,14 +1727,14 @@ function metadataRow(cluster: string, t: ResourceType, obj: K8sObject): ClusterO
 }
 
 /** What the user may `verb` of `q` in one cluster; throws as the API server would. */
-function listCluster(a: EffectiveAccess, verb: "list" | "watch", cluster: string, q: ListQuery & { name?: string; whole?: boolean }): ClusterObject[] {
+function listCluster(a: EffectiveAccess, verb: "list" | "watch", cluster: string, q: ListQuery & { name?: string; [WHOLE]?: true }): ClusterObject[] {
   const s = store(cluster)
   const t = typeOf(cluster, q.group, q.resource)
   authorize(a, verb, cluster, t, t.namespaced ? q.namespace || undefined : undefined)
   const items: ClusterObject[] = []
   // A list's objects come as the rows of the type's table; one object watched by name comes alone,
   // unless its metadata is all it may be.
-  const partial = metadataOnly(q)
+  const partial = q.name ? metadataOnly(q) : listMetadataOnly(q)
   const row = (obj: K8sObject): ClusterObject => {
     if (partial) return metadataRow(cluster, t, obj)
     const out = tagged(cluster, obj)
