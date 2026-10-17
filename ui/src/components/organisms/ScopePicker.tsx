@@ -1,5 +1,5 @@
 import { FolderTree, Server } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { useResourceList } from "@/api/hooks"
 import { useClusters } from "@/api/idpHooks"
 import { useScopeControls } from "@/app/scope"
@@ -9,6 +9,8 @@ import { useKeyShortcut } from "@/lib/useKeyShortcut"
 
 const CLUSTER_KEY = "c"
 const NAMESPACE_KEY = "n"
+/** A namespace's name: an RFC 1123 label. */
+const NAMESPACE_NAME = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/
 
 /**
  * The top bar's cluster and namespace: what every screen is looked at through.
@@ -41,6 +43,23 @@ export function ScopePicker() {
     if (shown.namespace) names.add(shown.namespace)
     return [{ value: "", label: "All namespaces", keywords: ["all"] }, ...[...names].sort().map((n) => ({ value: n, label: <span className="font-mono text-xs">{n}</span> }))]
   }, [namespaces.data, shown.namespace])
+
+  // Whoever may not list namespaces may still work in one: they type its name.
+  const forbidden = (namespaces.error as { status?: number } | null)?.status === 403
+  const customNamespace = useCallback(
+    (typed: string): PickerOption | null =>
+      NAMESPACE_NAME.test(typed)
+        ? {
+            value: typed,
+            label: (
+              <span>
+                Use <span className="font-mono text-xs">{typed}</span>
+              </span>
+            ),
+          }
+        : null,
+    [],
+  )
 
   const environment = clusters.find((c) => c.metadata.name === shown.cluster)?.spec.environment
   const unused = (what: string) => `${what} · not used on this screen`
@@ -75,6 +94,9 @@ export function ScopePicker() {
         readOnly={inert.namespace}
         shortcut={NAMESPACE_KEY.toUpperCase()}
         loading={namespaces.isPending}
+        custom={customNamespace}
+        placeholder={forbidden ? "Type a namespace…" : undefined}
+        note={forbidden ? "You may not list namespaces here: type the name of one." : undefined}
         className="min-w-0 shrink"
       />
     </div>

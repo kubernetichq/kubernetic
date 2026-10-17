@@ -49,3 +49,16 @@ export const Open: Story = { args: { open: true, value: "prod-eu-west-1" }, para
 /** The screen on show doesn't use this choice: it doesn't open. */
 export const ReadOnly: Story = { args: { readOnly: true, tooltip: "Cluster · not used on this screen" } }
 export const Loading: Story = { args: { open: true, options: [], loading: true } }
+/** What is typed can be picked though it isn't listed: a namespace the user may not list namespaces to find. */
+export const TypedValue: Story = {
+  args: {
+    open: true,
+    label: "Namespace",
+    value: "",
+    options: [{ value: "", label: "All namespaces" }],
+    placeholder: "Type a namespace…",
+    note: "You may not list namespaces here: type the name of one.",
+    custom: (typed) => ({ value: typed, label: `Use ${typed}` }),
+  },
+  parameters: { layout: "padded" },
+}
