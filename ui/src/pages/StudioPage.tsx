@@ -1,7 +1,7 @@
 import { useParams } from "react-router"
 import { useAccess, useResource } from "@/api/hooks"
 import { IDP_TYPES, usePage } from "@/api/idpHooks"
-import type { ResourceView } from "@/api/idp"
+import type { View } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { ErrorState } from "@/components/molecules/ErrorState"
@@ -23,13 +23,13 @@ export function StudioPage() {
   return <PageBuilder key={page.data.metadata.uid} page={page.data} />
 }
 
-/** Edit a ResourceView CR visually, as a Page is. */
+/** Edit a View CR visually, as a Page is. */
 export function StudioViewPage() {
   const { view: name } = useParams()
   const access = useAccess()
-  const view = useResource(name ? { ...IDP_TYPES.resourceViews, name } : null)
+  const view = useResource(name ? { ...IDP_TYPES.views, name } : null)
   if (view.isPending || !access) return loading
   if (view.isError) return <ErrorState error={view.error} className="mt-20" />
   if (!access.studio) return disabled
-  return <ViewBuilder key={view.data.metadata.uid} view={view.data as ClusterObject<ResourceView>} />
+  return <ViewBuilder key={view.data.metadata.uid} view={view.data as ClusterObject<View>} />
 }

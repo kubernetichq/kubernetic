@@ -6,7 +6,7 @@ import { parseAllDocuments, stringify } from "yaml"
 import { useAccess, useCreateResources, useDiscovery, useEditResources, useResourceList, useWhoami } from "@/api/hooks"
 import { useClusters } from "@/api/idpHooks"
 import { useScopeControls } from "@/app/scope"
-import type { ResourceForm } from "@/api/idp"
+import type { Form } from "@/api/idp"
 import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { FieldControl, validateField, WIDE } from "@/components/molecules/FieldControl"
@@ -26,7 +26,7 @@ import { randomUUID } from "@/lib/uuid"
 type Values = Record<string, unknown>
 
 /** Renders each of a form's manifest templates, `$when` included. */
-function renderTemplates(form: ResourceForm, ctx: Record<string, unknown>): K8sObject[] {
+function renderTemplates(form: Form, ctx: Record<string, unknown>): K8sObject[] {
   return form.spec.resources.map((tpl) => renderDeep(tpl, ctx))
 }
 
@@ -39,19 +39,19 @@ function parseManifests(text: string): { objects: K8sObject[]; error?: string } 
 }
 
 /** A rendered template as it is applied: stamped with the form's name, so the object can be edited with it later. */
-function stamp(form: ResourceForm, { $when: _w, ...rest }: K8sObject): K8sObject {
+function stamp(form: Form, { $when: _w, ...rest }: K8sObject): K8sObject {
   return { ...rest, metadata: { ...rest.metadata, annotations: { ...rest.metadata?.annotations, [FORM_ANNOTATION]: form.metadata.name } } } as K8sObject
 }
 
 /** The manifests a form applies: templates whose `$when` is falsy dropped, each stamped. */
-export function renderManifests(form: ResourceForm, ctx: Record<string, unknown>): K8sObject[] {
+export function renderManifests(form: Form, ctx: Record<string, unknown>): K8sObject[] {
   return renderTemplates(form, ctx)
     .filter(isEnabled)
     .map((m) => stamp(form, m))
 }
 
 /**
- * Runs a ResourceForm: fields → validated values → rendered manifests →
+ * Runs a Form: fields → validated values → rendered manifests →
  * created in the target cluster. The YAML preview is exactly what is applied.
  *
  * With `edit` (an object this form created), submitting patches the objects
@@ -61,7 +61,7 @@ export function renderManifests(form: ResourceForm, ctx: Record<string, unknown>
  * deletes the objects it created that are now switched off. `initialValues`
  * and `live` come from `useFormEditValues`.
  */
-export function ResourceFormRunner({
+export function FormRunner({
   form,
   layout = "full",
   fill = false,
@@ -71,7 +71,7 @@ export function ResourceFormRunner({
   live,
   onCreated,
 }: {
-  form: ResourceForm
+  form: Form
   layout?: "full" | "compact"
   /**
    * Fills a parent of fixed height (a dialog's body, which then mustn't scroll):

@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ChevronRight, Plus, Trash2, X } from "lucide-react"
-import type { ActionSpec, DetailTab, ResourceViewSpec, TopologySpec } from "@/api/idp"
+import type { ActionSpec, DetailTab, ViewSpec, TopologySpec } from "@/api/idp"
 import { DynamicIcon, ICON_NAMES } from "@/components/atoms/DynamicIcon"
 import { SelectField } from "@/components/molecules/SelectField"
 import { Button } from "@/components/ui/button"
@@ -17,7 +17,7 @@ function compact<T extends object>(o: T): T | undefined {
   return Object.keys(kept).length ? (kept as T) : undefined
 }
 
-export function ViewSettings({ spec, onChange, kind }: { spec: ResourceViewSpec; onChange: (s: ResourceViewSpec) => void; kind: string | undefined }) {
+export function ViewSettings({ spec, onChange, kind }: { spec: ViewSpec; onChange: (s: ViewSpec) => void; kind: string | undefined }) {
   return (
     <Section title="View">
       <TextField label="API group" value={spec.target.group} onChange={(group) => onChange({ ...spec, target: { ...spec.target, group } })} mono hint="Empty for Kubernetes' core types (pods, services)." />
@@ -28,7 +28,7 @@ export function ViewSettings({ spec, onChange, kind }: { spec: ResourceViewSpec;
 }
 
 /** The list's columns: the type's own with some added, or the view's in their place. */
-export function ListInspector({ spec, onChange }: { spec: ResourceViewSpec; onChange: (s: ResourceViewSpec) => void }) {
+export function ListInspector({ spec, onChange }: { spec: ViewSpec; onChange: (s: ViewSpec) => void }) {
   const replacing = !!spec.columns
   return (
     <Section title="List">
@@ -57,7 +57,7 @@ export function ListInspector({ spec, onChange }: { spec: ResourceViewSpec; onCh
   )
 }
 
-export function OverviewInspector({ spec, onChange }: { spec: ResourceViewSpec; onChange: (s: ResourceViewSpec) => void }) {
+export function OverviewInspector({ spec, onChange }: { spec: ViewSpec; onChange: (s: ViewSpec) => void }) {
   return (
     <Section title="Overview">
       <p className="text-[11px] text-muted-foreground">Fields of the Overview tab's summary, before what every object has (its cluster, namespace, age).</p>

@@ -8,7 +8,7 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-/** Icons CRs may reference by name (Pages, ResourceViews, ResourceForms, actions). */
+/** Icons CRs may reference by name (Pages, Views, Forms, actions). */
 export const ICONS: Record<string, LucideIcon> = {
   activity: Activity, ban: Ban, box: Box, boxes: Boxes, "circle-check": CircleCheck, "circle-help": CircleHelp, "circle-play": CirclePlay,
   clock: Clock, cloud: Cloud, compass: Compass, container: Container, cpu: Cpu, "credit-card": CreditCard, database: Database,
@@ -39,7 +39,7 @@ const KIND_ICONS: Record<string, string> = {
   Node: "server", PersistentVolumeClaim: "hard-drive", PersistentVolume: "hard-drive", StorageClass: "hard-drive",
   Event: "activity", Job: "play", CronJob: "clock", Application: "git-branch", AppProject: "folder",
   Certificate: "shield-check", ClusterIssuer: "shield", Cluster: "globe", Page: "layout-dashboard",
-  ResourceView: "layers", ResourceForm: "sparkles", AccessPolicy: "shield", CustomResourceDefinition: "puzzle",
+  View: "layers", Form: "sparkles", AccessPolicy: "shield", CustomResourceDefinition: "puzzle",
   EndpointSlice: "network", NetworkPolicy: "shield", Kustomization: "workflow", GitRepository: "git-branch", OCIRepository: "container",
   HelmRepository: "package", HelmChart: "package", HelmRelease: "package", Provider: "send", Alert: "bell", Receiver: "webhook",
   Backup: "archive", ScheduledBackup: "clock", Database: "database", Pooler: "waypoints",

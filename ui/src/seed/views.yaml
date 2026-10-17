@@ -1,4 +1,4 @@
-# ResourceViews describe how a resource type is listed, what its detail page
+# Views describe how a resource type is listed, what its detail page
 # summarises, and which actions it offers. A view without `columns` lists its
 # type as `kubectl get` prints it (the table its API server defines, a CRD's
 # printer columns; `-o wide`'s are optional), with Cluster and Namespace
@@ -6,7 +6,7 @@
 # the server can't print (usage, how full a volume is). Types without a view
 # are listed the same way.
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: pods
 spec:
@@ -77,7 +77,7 @@ spec:
               legend: "Sent"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: deployments
 spec:
@@ -175,7 +175,7 @@ spec:
               legend: "Sent"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: replicasets
 spec:
@@ -189,7 +189,7 @@ spec:
     history: [{ path: spec.replicas, op: eq, value: "0" }]
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: statefulsets
 spec:
@@ -223,7 +223,7 @@ spec:
                 kubectl.kubernetes.io/restartedAt: "{{now}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: daemonsets
 spec:
@@ -310,7 +310,7 @@ spec:
               legend: "Sent"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: services
 spec:
@@ -377,7 +377,7 @@ spec:
               legend: "Sent"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: namespaces
 spec:
@@ -389,7 +389,7 @@ spec:
     - { header: Status, path: $status, format: status }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: resourcequotas
 spec:
@@ -400,7 +400,7 @@ spec:
     - { header: Used, path: status.used, format: labels }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: ingresses
 spec:
@@ -415,7 +415,7 @@ spec:
     - { header: Issuer, description: "The cert-manager ClusterIssuer issuing its certificates.", path: 'metadata.annotations["cert-manager.io/cluster-issuer"]' }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: endpointslices
 spec:
@@ -423,7 +423,7 @@ spec:
   icon: network
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: networkpolicies
 spec:
@@ -437,7 +437,7 @@ spec:
     - { header: Egress ports, path: "spec.egress[*].ports[*].port" }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: configmaps
 spec:
@@ -450,7 +450,7 @@ spec:
     - { header: Owner, path: "metadata.ownerReferences[*].kind" }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: secrets
 spec:
@@ -464,7 +464,7 @@ spec:
     - { header: Certificate, description: "The cert-manager Certificate issuing into it.", path: 'metadata.annotations["cert-manager.io/certificate-name"]' }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: persistentvolumeclaims
 spec:
@@ -501,7 +501,7 @@ spec:
               legend: "inodes"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: persistentvolumes
 spec:
@@ -547,7 +547,7 @@ spec:
               legend: "inodes"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: storageclasses
 spec:
@@ -576,7 +576,7 @@ spec:
             where: [{ path: spec.storageClassName, op: eq, value: "{{object.metadata.name}}" }]
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: nodes
 spec:
@@ -666,7 +666,7 @@ spec:
           unschedulable: null
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: events
 spec:
@@ -683,7 +683,7 @@ spec:
     - { header: Namespace, path: metadata.namespace }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: argocd-applications
 spec:
@@ -747,7 +747,7 @@ spec:
             argocd.argoproj.io/refresh: hard
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: certificates
 spec:
@@ -803,7 +803,7 @@ spec:
             - { header: Age, path: metadata.creationTimestamp, format: age }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: certificaterequests
 spec:
@@ -855,7 +855,7 @@ spec:
             - { header: Age, path: metadata.creationTimestamp, format: age }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: clusterissuers
 spec:
@@ -900,7 +900,7 @@ spec:
             - { header: Expires, path: status.notAfter, format: age }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: issuers
 spec:
@@ -943,7 +943,7 @@ spec:
             - { header: Expires, path: status.notAfter, format: age }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: acme-orders
 spec:
@@ -1001,7 +1001,7 @@ spec:
             - { header: Reason, path: status.reason }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: acme-challenges
 spec:
@@ -1029,7 +1029,7 @@ spec:
     - { header: Authorization, path: spec.authorizationURL, format: mono }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: clusters
 spec:
@@ -1058,7 +1058,7 @@ spec:
     - { header: Heartbeat, path: status.lastHeartbeat, format: age }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: pages
 spec:
@@ -1071,7 +1071,7 @@ spec:
     - { header: Age, path: metadata.creationTimestamp, format: age }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: profiles
 spec:
@@ -1114,7 +1114,7 @@ spec:
             - { header: Name, path: name, format: mono }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: cronjobs
 spec:
@@ -1177,7 +1177,7 @@ spec:
         spec: "{{spec.jobTemplate.spec}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: jobs
 spec:
@@ -1206,7 +1206,7 @@ spec:
           query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: flux-kustomizations
 spec:
@@ -1260,7 +1260,7 @@ spec:
       patch: { spec: { suspend: false } }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: flux-helmreleases
 spec:
@@ -1311,7 +1311,7 @@ spec:
       patch: { spec: { suspend: false } }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: flux-gitrepositories
 spec:
@@ -1345,7 +1345,7 @@ spec:
             reconcile.fluxcd.io/requestedAt: "{{now}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: flux-ocirepositories
 spec:
@@ -1376,7 +1376,7 @@ spec:
             reconcile.fluxcd.io/requestedAt: "{{now}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: flux-helmrepositories
 spec:
@@ -1406,7 +1406,7 @@ spec:
             reconcile.fluxcd.io/requestedAt: "{{now}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: cnpg-clusters
 spec:
@@ -1598,7 +1598,7 @@ spec:
                 passwordSecret: { name: "{{metadata.name}}-{{inputs.name}}" }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: cnpg-backups
 spec:
@@ -1627,7 +1627,7 @@ spec:
     - { header: Scheduled by, path: 'metadata.labels["cnpg.io/scheduled-backup"]' }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: cnpg-scheduledbackups
 spec:
@@ -1709,7 +1709,7 @@ spec:
           pluginConfiguration: "{{spec.pluginConfiguration}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: cnpg-databases
 spec:
@@ -1734,7 +1734,7 @@ spec:
     - { header: On delete, path: spec.databaseReclaimPolicy }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: cnpg-poolers
 spec:
@@ -1757,7 +1757,7 @@ spec:
     - { header: Service, template: "{{metadata.name}}.{{metadata.namespace}}.svc:5432", format: mono }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: externalsecrets
 spec:
@@ -1813,7 +1813,7 @@ spec:
             force-sync: "{{now}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: clusterexternalsecrets
 spec:
@@ -1855,7 +1855,7 @@ spec:
             - { header: Last sync, path: status.refreshTime, format: age }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: clustersecretstores
 spec:
@@ -1901,7 +1901,7 @@ spec:
             - { header: Last sync, path: status.refreshTime, format: age }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: secretstores
 spec:
@@ -1949,7 +1949,7 @@ spec:
             - { header: Last sync, path: status.refreshTime, format: age }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: pushsecrets
 spec:
@@ -1992,7 +1992,7 @@ spec:
             - { header: Property, path: match.remoteRef.property, format: mono }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: clusterpolicies
 spec:
@@ -2096,7 +2096,7 @@ spec:
             - { header: Images, path: "verifyImages[0].imageReferences" }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: kyverno-policies
 spec:
@@ -2180,7 +2180,7 @@ spec:
             - { header: Signed by, path: "verifyImages[0].attestors[0].entries[0].keyless.subject", format: mono }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: policyreports
 spec:
@@ -2239,7 +2239,7 @@ spec:
             - { header: Count, path: count, align: right }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: clusterpolicyreports
 spec:
@@ -2275,7 +2275,7 @@ spec:
             - { header: Message, path: message }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: policyexceptions
 spec:
@@ -2320,7 +2320,7 @@ spec:
             - { header: Names, path: resources.names }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: crossplane-xrds
 spec:
@@ -2382,7 +2382,7 @@ spec:
             - { header: What it builds, path: 'metadata.annotations["platform.acme.io/description"]' }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: crossplane-compositions
 spec:
@@ -2430,7 +2430,7 @@ spec:
             - { header: Input, path: input.kind }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: crossplane-providers
 spec:
@@ -2472,7 +2472,7 @@ spec:
             - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: crossplane-functions
 spec:
@@ -2491,7 +2491,7 @@ spec:
     - { header: Installed, path: "status.conditions[type=Installed].reason" }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: platform-kubernetesclusters
 spec:
@@ -2540,7 +2540,7 @@ spec:
       patch: { metadata: { annotations: { crossplane.io/paused: null } } }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: platform-buckets
 spec:
@@ -2585,7 +2585,7 @@ spec:
       patch: { metadata: { annotations: { crossplane.io/paused: null } } }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: prometheuses
 spec:
@@ -2719,7 +2719,7 @@ spec:
       patch: { spec: { paused: null } }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: alertmanagers
 spec:
@@ -2791,7 +2791,7 @@ spec:
       patch: { spec: { paused: null } }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: servicemonitors
 spec:
@@ -2830,7 +2830,7 @@ spec:
             - { header: Keeps target labels, template: "{{honorLabels ?? false}}" }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: podmonitors
 spec:
@@ -2865,7 +2865,7 @@ spec:
             - { header: Interval, template: "{{interval ?? 'default'}}" }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: prometheusrules
 spec:
@@ -2902,7 +2902,7 @@ spec:
             - { header: Expression, path: expr, format: mono }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: alertmanagerconfigs
 spec:
@@ -2951,7 +2951,7 @@ spec:
             - { header: PagerDuty key from, path: "pagerdutyConfigs[0].routingKey.name", format: mono }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: grafanas
 spec:
@@ -3002,7 +3002,7 @@ spec:
             - { header: Status, path: $status, format: status }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: grafanadashboards
 spec:
@@ -3038,7 +3038,7 @@ spec:
       patch: { spec: { allowCrossNamespaceImport: true } }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: grafanadatasources
 spec:
@@ -3062,7 +3062,7 @@ spec:
     - { header: Instances with, path: spec.instanceSelector.matchLabels, format: labels }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: grafanaalertrulegroups
 spec:
@@ -3100,7 +3100,7 @@ spec:
             - { header: Without data, path: noDataState }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: gateways
 spec:
@@ -3166,7 +3166,7 @@ spec:
             where: [{ path: "spec.parentRefs[0].name", op: eq, value: "{{object.metadata.name}}" }]
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: httproutes
 spec:
@@ -3248,7 +3248,7 @@ spec:
             - { header: Accepted, path: "status.ancestors[0].conditions[type=Accepted].status", format: status }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: tlsroutes
 spec:
@@ -3276,7 +3276,7 @@ spec:
     - { header: References, path: "status.parents[0].conditions[type=ResolvedRefs].message" }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: imagepolicies
 spec:
@@ -3299,7 +3299,7 @@ spec:
     - { header: Previous tag, path: status.observedPreviousRef.tag, format: mono }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: imagerepositories
 spec:
@@ -3352,7 +3352,7 @@ spec:
 # GitHub, as `kubernetic-portal github` serves it (see the `github` Page):
 # everything GitHub says is under `spec`, and nothing here can be changed.
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: github-repositories
 spec:
@@ -3431,7 +3431,7 @@ spec:
               legend: Open
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceView
+kind: View
 metadata:
   name: github-pullrequests
 spec:

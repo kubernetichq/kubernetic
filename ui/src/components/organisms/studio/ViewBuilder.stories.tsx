@@ -1,15 +1,15 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useResource } from "@/api/hooks"
 import { IDP_TYPES } from "@/api/idpHooks"
-import type { ResourceView } from "@/api/idp"
+import type { View } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ViewBuilder } from "./ViewBuilder"
 
 function BuilderFor({ name }: { name: string }) {
-  const view = useResource({ ...IDP_TYPES.resourceViews, name })
+  const view = useResource({ ...IDP_TYPES.views, name })
   if (!view.data) return <Skeleton className="h-screen" />
-  return <ViewBuilder view={view.data as ClusterObject<ResourceView>} />
+  return <ViewBuilder view={view.data as ClusterObject<View>} />
 }
 
 const meta = {

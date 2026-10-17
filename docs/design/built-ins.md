@@ -16,8 +16,8 @@ so no edit could lock admins out.
 
 ## Decision
 
-**The IDP serves its built-ins itself.** Every Page, ResourceView,
-ResourceForm, Profile and Theme in the seed is embedded in the binary and
+**The IDP serves its built-ins itself.** Every Page, View,
+Form, Profile and Theme in the seed is embedded in the binary and
 served on the hub as if the hub held it. The hub's own objects come first:
 
 - **A hub object with a built-in's type and name replaces it.** It is a
@@ -71,8 +71,8 @@ context of the kubeconfig is a `Cluster` of its name with no file; editing one
 writes its file, and deleting that brings the context's back. Their status is
 what the status controller, in the same process, last found, kept in memory.
 The store can also show what shared deployments hold: `store.hubs` names
-kubeconfig contexts that are a hub, and their Pages, ResourceViews,
-ResourceForms, Profiles and Themes are the store's defaults, as the contexts'
+kubeconfig contexts that are a hub, and their Pages, Views,
+Forms, Profiles and Themes are the store's defaults, as the contexts'
 `Cluster`s are. They are read as you, every 30s, and the first hub wins a name
 two have. Saving one writes a file in its place, never the hub, and deleting
 that brings the hub's back. The built-ins stay under all of them.

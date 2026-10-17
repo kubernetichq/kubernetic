@@ -86,6 +86,9 @@ func Open(dir string, types []domain.ResourceType, defaults map[string][]domain.
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("local store: %w", err)
 	}
+	if err := moveRenamed(dir); err != nil {
+		return nil, fmt.Errorf("local store: %w", err)
+	}
 	for _, t := range types {
 		s.types[t.Resource] = t
 		s.resources[t.Kind] = t.Resource
@@ -109,6 +112,57 @@ func Open(dir string, types []domain.ResourceType, defaults map[string][]domain.
 		}
 	}
 	return s, nil
+}
+
+// renamed are the folders of types an older version named otherwise, by the
+// folder and kind they are now: ResourceViews and ResourceForms are Views
+// and Forms.
+var renamed = map[string]struct{ resource, kind string }{
+	"resourceviews": {"views", "View"},
+	"resourceforms": {"forms", "Form"},
+}
+
+// moveRenamed moves the files of a renamed type to its new folder, as its new
+// kind, then removes the old folder. A file the new folder already has by
+// that name is kept, and the old one dropped.
+func moveRenamed(dir string) error {
+	for from, to := range renamed {
+		files, err := filepath.Glob(filepath.Join(dir, from, "*.yaml"))
+		if err != nil {
+			return err
+		}
+		if len(files) > 0 {
+			if err := os.MkdirAll(filepath.Join(dir, to.resource), 0o700); err != nil {
+				return err
+			}
+		}
+		for _, f := range files {
+			dst := filepath.Join(dir, to.resource, filepath.Base(f))
+			if _, err := os.Stat(dst); err == nil {
+				continue
+			}
+			raw, err := os.ReadFile(f)
+			if err != nil {
+				return err
+			}
+			var o domain.Object
+			if err := yaml.Unmarshal(raw, &o); err != nil {
+				return fmt.Errorf("%s: %w", f, err)
+			}
+			o["kind"] = to.kind
+			out, err := yaml.Marshal(o)
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(dst, out, 0o600); err != nil {
+				return err
+			}
+		}
+		if err := os.RemoveAll(filepath.Join(dir, from)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Dir is the folder the store keeps its files in.

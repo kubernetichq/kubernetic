@@ -1,4 +1,4 @@
-// Editing an existing object with a ResourceForm: the form that created it
+// Editing an existing object with a Form: the form that created it
 // (every manifest a form renders carries FORM_ANNOTATION, and the first
 // manifest is the form's primary object), else the one creating its type.
 // Saving patches only what the user changes (`formEdit.ts`).
@@ -10,14 +10,14 @@
 // that prefix; `$when: "{{values.expose}}"` means `expose` is whether that
 // object exists.
 
-import type { FieldSpec, ResourceForm } from "@/api/idp"
+import type { FieldSpec, Form } from "@/api/idp"
 import type { K8sObject } from "@/api/types"
 import { parseApiVersion } from "./k8s"
 import { getPath } from "./path"
 
 type Values = Record<string, unknown>
 
-/** Names the ResourceForm that created an object. Stamped on every manifest a form renders. */
+/** Names the Form that created an object. Stamped on every manifest a form renders. */
 export const FORM_ANNOTATION = "portal.kubernetic.io/form"
 
 export function formOf(obj: K8sObject | undefined): string | undefined {
@@ -69,13 +69,13 @@ function refsIn(tpl: unknown): string[] {
  * it, and of the kind of its first manifest. A Service the form created
  * alongside a Deployment is edited through the Deployment, never on its own.
  */
-export function isPrimaryOf(form: ResourceForm, obj: K8sObject): boolean {
+export function isPrimaryOf(form: Form, obj: K8sObject): boolean {
   const tpl = form.spec.resources[0]
   return !!tpl && formOf(obj) === form.metadata.name && tpl.kind === obj.kind && parseApiVersion(tpl.apiVersion).group === parseApiVersion(obj.apiVersion).group
 }
 
 /** Fields that decide where the primary object lives. Changing them would make a different object, so edits lock them. */
-export function placementFields(form: ResourceForm): Set<string> {
+export function placementFields(form: Form): Set<string> {
   const tpl = form.spec.resources[0]
   return new Set([...refsIn(form.spec.cluster), ...refsIn(tpl?.metadata?.name), ...refsIn(tpl?.metadata?.generateName), ...refsIn(tpl?.metadata?.namespace)])
 }
@@ -116,7 +116,7 @@ function extract(obj: K8sObject, b: Binding): unknown {
  * object tells anything about are returned in `unknown`; the caller keeps
  * their defaults.
  */
-export function valuesFromObjects(form: ResourceForm, live: (K8sObject | undefined)[], cluster: string): { values: Values; unknown: string[] } {
+export function valuesFromObjects(form: Form, live: (K8sObject | undefined)[], cluster: string): { values: Values; unknown: string[] } {
   const bindings = form.spec.resources.map((tpl) => {
     const out = new Map<string, Binding[]>()
     collect(tpl, "", out)
@@ -167,7 +167,7 @@ export function isEnabled(rendered: K8sObject): boolean {
  * `$when` is now off (e.g. "Expose with a Service" turned off). An object
  * that exists under the same name but wasn't created by the form is left alone.
  */
-export function prunable(form: ResourceForm, rendered: K8sObject[], live: (K8sObject | undefined)[]): K8sObject[] {
+export function prunable(form: Form, rendered: K8sObject[], live: (K8sObject | undefined)[]): K8sObject[] {
   return rendered.flatMap((r, i) => {
     const obj = live[i]
     return i > 0 && !isEnabled(r) && obj && formOf(obj) === form.metadata.name ? [obj] : []

@@ -9,7 +9,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Columns are the type's own, as `kubectl get deployments` prints it, with Cluster and Namespace; CPU and Memory are the `deployments` ResourceView's `extraColumns`, as its actions are. */
+/** Columns are the type's own, as `kubectl get deployments` prints it, with Cluster and Namespace; CPU and Memory are the `deployments` View's `extraColumns`, as its actions are. */
 export const DeploymentsAcrossFleet: Story = {}
 /** `kubectl get nodes`: Status, Roles, Age and Version, and `-o wide`'s addresses, OS, kernel and runtime in the columns menu. */
 export const Nodes: Story = { args: { query: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "nodes" } } }
@@ -19,9 +19,9 @@ export const PersistentVolumeClaims: Story = { args: { query: { cluster: "prod-e
 export const WithDetailsPanel: Story = { args: { details: true } }
 /** `kubectl get pods -n payments`: no Namespace column, and IP, Node, Nominated Node and Readiness Gates (`-o wide`) in the columns menu. */
 export const PodsInOneNamespace: Story = { args: { query: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "pods", namespace: "payments" } } }
-/** A CRD with a ResourceView (Argo CD). */
+/** A CRD with a View (Argo CD). */
 export const ArgoApplications: Story = { args: { query: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications" } } }
-/** A CRD without a ResourceView falls back to its printer columns. */
+/** A CRD without a View falls back to its printer columns. */
 /** One cluster that doesn't serve the type: not an error, as a fan-out skips it too. */
 export const NotInstalled: Story = { args: { query: { cluster: "dev-kind", group: "argoproj.io", version: "v1alpha1", resource: "applications" } } }
 export const CrdWithoutView: Story = { args: { query: { cluster: "*", group: "grafana.integreatly.org", version: "v1beta1", resource: "grafanafolders" } } }

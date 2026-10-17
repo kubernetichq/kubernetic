@@ -1,7 +1,7 @@
 import { useQueries } from "@tanstack/react-query"
 import { useCallback, useMemo, useState, type ReactNode } from "react"
 import { promRangeOptions, useResourceList } from "@/api/hooks"
-import { useClusters, useFleetDiscovery, useResourceView } from "@/api/idpHooks"
+import { useClusters, useFleetDiscovery, useView } from "@/api/idpHooks"
 import type { Column, Where } from "@/api/idp"
 import type { ClusterObject, ListQuery } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
@@ -29,7 +29,7 @@ export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespac
 
 /**
  * Lists any resource type, in one cluster or across many. Actions come from
- * the type's ResourceView. So do columns where it sets them; else they are
+ * the type's View. So do columns where it sets them; else they are
  * the type's own, as `kubectl get` prints it (`typeColumns`). Those with a
  * `priority` are optional, as `-o wide`'s are: the viewer turns columns on
  * and off, which their browser remembers, and adds a label or an annotation
@@ -68,7 +68,7 @@ export function ResourceTable({
   /** Action names to offer per row; `"all"` for every action in the view. */
   actions?: string[] | "all"
   allowDelete?: boolean
-  /** Offers "Edit": the type's ResourceForm, else its YAML. */
+  /** Offers "Edit": the type's Form, else its YAML. */
   allowEdit?: boolean
   /** Opens the clicked row in a details panel this table owns. */
   details?: boolean
@@ -95,7 +95,7 @@ export function ResourceTable({
   const list = useResourceList(query)
   const discovery = useFleetDiscovery(query.cluster, query.group)
   const type = discovery.data?.find((t) => t.group === query.group && t.resource === query.resource)
-  const view = useResourceView(query.group, query.resource)
+  const view = useView(query.group, query.resource)
   const fanOut = query.cluster.includes("*")
 
   const ownCols = useMemo(() => {

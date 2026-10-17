@@ -82,7 +82,7 @@ type Config struct {
 	Actions     Actions     `yaml:"actions"`
 }
 
-// Actions bounds what a ResourceView's actions may do. An action runs as
+// Actions bounds what a View's actions may do. An action runs as
 // whoever clicks it, and whoever edits views writes it: this is set where
 // they can't change it, and the UI holds every action to it.
 type Actions struct {
@@ -199,7 +199,7 @@ type Store struct {
 	// Path of the folder; a leading ~/ is your home directory.
 	Path string `yaml:"path"`
 	// Hubs are kubeconfig contexts whose cluster is the hub of a shared
-	// deployment: their Pages, ResourceViews, ResourceForms, Profiles and
+	// deployment: their Pages, Views, Forms, Profiles and
 	// Themes show under the store's files, as you read them there. Saving one
 	// writes a file in its place; the hub is never written. Empty: none.
 	Hubs []string `yaml:"hubs"`

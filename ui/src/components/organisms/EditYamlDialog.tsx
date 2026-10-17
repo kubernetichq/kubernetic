@@ -63,7 +63,7 @@ function Editor({ obj, onClose }: { obj: ClusterObject; onClose: () => void }) {
 
 /**
  * Edits any object as YAML, in the same large dialog as a form: the way to
- * edit objects no ResourceForm created.
+ * edit objects no Form created.
  */
 export function EditYamlDialog({ obj, open, onOpenChange }: { obj: ClusterObject; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (

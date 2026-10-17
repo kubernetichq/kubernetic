@@ -1,13 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useResource } from "@/api/hooks"
-import { useResourceView } from "@/api/idpHooks"
+import { useView } from "@/api/idpHooks"
 import type { ObjectRef } from "@/api/types"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ResourceActions } from "./ResourceActions"
 
 function ActionsFor({ objRef, variant }: { objRef: ObjectRef; variant: "menu" | "buttons" }) {
   const obj = useResource(objRef)
-  const view = useResourceView(objRef.group, objRef.resource)
+  const view = useView(objRef.group, objRef.resource)
   if (!obj.data) return <Skeleton className="h-8 w-60" />
   return <ResourceActions target={{ ...objRef, namespaced: !!objRef.namespace }} obj={obj.data} actions={view?.spec.actions} variant={variant} />
 }
@@ -18,7 +18,7 @@ const meta = { title: "Organisms/ResourceActions", component: ActionsFor, args: 
 export default meta
 type Story = StoryObj<typeof meta>
 
-/** Edit, with the rest behind its chevron: Scale opens an input dialog, Restart asks for confirmation (both ResourceView actions), then Delete. */
+/** Edit, with the rest behind its chevron: Scale opens an input dialog, Restart asks for confirmation (both View actions), then Delete. */
 export const DeploymentButtons: Story = {}
 export const DeploymentMenu: Story = { args: { variant: "menu" } }
 const argoApp: ObjectRef = { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "payments-staging" }
@@ -30,7 +30,7 @@ export const ArgoEditWithForm: Story = { args: { objRef: argoApp } }
 export const ArgoNotFromForm: Story = { args: { objRef: { ...argoApp, name: "kubernetic-portal" }, variant: "menu" } }
 /** Sam may create and patch applications but not delete them. */
 export const ArgoNoDeleteForSam: Story = { args: { objRef: argoApp, variant: "menu" }, parameters: { persona: "sam" } }
-/** No ResourceForm targets pods, so a row's Edit is the object's YAML (the detail page has its YAML tab instead). */
+/** No Form targets pods, so a row's Edit is the object's YAML (the detail page has its YAML tab instead). */
 export const PodEditYaml: Story = { args: { objRef: pod, variant: "menu" } }
 /** On-call may delete pods but not replace them: Edit (as YAML, an update) is disabled, with the reason. */
 export const PodDeleteOnlyForOnCall: Story = { args: { objRef: pod, variant: "menu" }, parameters: { persona: "jordan" } }

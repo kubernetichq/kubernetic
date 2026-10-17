@@ -6,7 +6,7 @@
 # is for falls back to the one marked `default`. Each seed Profile follows the
 # AccessPolicy of its role, so whoever that policy is for (including the admin
 # `install` adds to platform-admins) gets it. Each is stamped as
-# made by the `profile` ResourceForm, so "Edit" opens that form.
+# made by the `profile` Form, so "Edit" opens that form.
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: Profile
 metadata:

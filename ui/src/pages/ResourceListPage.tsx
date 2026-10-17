@@ -2,7 +2,7 @@ import { LayoutTemplate } from "lucide-react"
 import { useCallback } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router"
 import { useAccess } from "@/api/hooks"
-import { useFleetDiscovery, useResourceView } from "@/api/idpHooks"
+import { useFleetDiscovery, useView } from "@/api/idpHooks"
 import { DEFAULT_CLUSTER } from "@/api/idp"
 import { useScope, useScreenScope } from "@/app/scope"
 import { EXPLORE_ICON } from "@/components/atoms/DynamicIcon"
@@ -37,7 +37,7 @@ export function ResourceListPage() {
   const namespaced = type?.namespaced ?? true
   const picked = search.get("namespace") ?? scope.namespace
   const namespace = namespaced ? picked : ""
-  const view = useResourceView(group, resource)
+  const view = useView(group, resource)
   const access = useAccess()
   useScreenScope({
     uses: { cluster: true, namespace: namespaced },

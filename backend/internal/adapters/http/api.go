@@ -33,7 +33,7 @@ type Options struct {
 	Sessions *app.Sessions
 	// PublicURL is where browsers reach the IDP, in oidc mode.
 	PublicURL string
-	// CreateKinds is what a ResourceView's actions may create.
+	// CreateKinds is what a View's actions may create.
 	CreateKinds []KindModel
 }
 

@@ -1,4 +1,4 @@
-import type { Column, ResourceView } from "@/api/idp"
+import type { Column, View } from "@/api/idp"
 import type { PrinterColumn, ResourceType, TableColumn } from "@/api/types"
 
 /** Converts a kubectl JSONPath (`.status.conditions[?(@.type=="Ready")].status`) to our path syntax. */
@@ -53,12 +53,12 @@ export function defaultColumns(type: ResourceType | undefined, opts: { showClust
 }
 
 /**
- * The columns a type is listed with: its ResourceView's `columns`, else its
+ * The columns a type is listed with: its View's `columns`, else its
  * own (`defaultColumns`) with the view's `extraColumns`. An extra column with
  * the header of one of the type's takes its place; the others go before Age
  * when it closes the columns shown by default, else after the last of those.
  */
-export function typeColumns(view: ResourceView | undefined, type: ResourceType | undefined, opts: { showCluster: boolean; table?: TableColumn[] }): Column[] {
+export function typeColumns(view: View | undefined, type: ResourceType | undefined, opts: { showCluster: boolean; table?: TableColumn[] }): Column[] {
   if (view?.spec.columns) return view.spec.columns
   const cols = defaultColumns(type, opts)
   const added: Column[] = []

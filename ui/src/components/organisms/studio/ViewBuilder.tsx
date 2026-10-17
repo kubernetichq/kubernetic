@@ -5,7 +5,7 @@ import { Link } from "react-router"
 import { parse, stringify } from "yaml"
 import { useResourceList } from "@/api/hooks"
 import { DraftViewContext, IDP_TYPES, useFleetDiscovery } from "@/api/idpHooks"
-import { HUB_CLUSTER, IDP_GROUP, type DetailTab, type ResourceView, type ResourceViewSpec, type Widget } from "@/api/idp"
+import { HUB_CLUSTER, IDP_GROUP, type DetailTab, type View, type ViewSpec, type Widget } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import { useScope, useScreenScope } from "@/app/scope"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
@@ -52,15 +52,15 @@ function OutlineEntry({ active, icon, label, detail, onClick }: { active: boolea
 }
 
 /**
- * The Studio for a ResourceView: how a type is listed, what its objects'
+ * The Studio for a View: how a type is listed, what its objects'
  * pages show (the Overview's summary, its own tabs, laid out as a Page is),
  * the actions they offer and how they relate to others. It previews on the
  * real list and object screens, which read the draft in place of the saved
  * view (`DraftViewContext`), with live objects of the type in scope; saving
  * writes it back to the hub.
  */
-export function ViewBuilder({ view }: { view: ClusterObject<ResourceView> }) {
-  const [draft, setDraft] = useState<ResourceViewSpec>(view.spec)
+export function ViewBuilder({ view }: { view: ClusterObject<View> }) {
+  const [draft, setDraft] = useState<ViewSpec>(view.spec)
   const [part, setPart] = useState<Part>({ kind: "view" })
   const [widget, setWidget] = useState<string>()
   const [action, setAction] = useState<number>()
@@ -72,12 +72,12 @@ export function ViewBuilder({ view }: { view: ClusterObject<ResourceView> }) {
   const [ownDetailTab, setOwnDetailTab] = useState<string>()
 
   const { base, dirty, manifest, actions, notice } = useStudioSave({
-    type: IDP_TYPES.resourceViews,
+    type: IDP_TYPES.views,
     object: view,
     draft,
     invalid: !!yamlError,
     noun: "view",
-    plural: "ResourceViews",
+    plural: "Views",
     saved: `View “${view.metadata.name}” saved`,
     onDiscard: (spec) => {
       setDraft(spec)
@@ -137,7 +137,7 @@ export function ViewBuilder({ view }: { view: ClusterObject<ResourceView> }) {
     setYamlText(text)
     try {
       const obj = parse(text)
-      if (obj?.kind !== "ResourceView" || typeof obj?.spec?.target?.resource !== "string") throw new Error("Expected a ResourceView with spec.target")
+      if (obj?.kind !== "View" || typeof obj?.spec?.target?.resource !== "string") throw new Error("Expected a View with spec.target")
       setDraft(obj.spec)
       setYamlError(undefined)
     } catch (e) {
@@ -150,7 +150,7 @@ export function ViewBuilder({ view }: { view: ClusterObject<ResourceView> }) {
       <div className="flex min-w-0 items-center gap-2 overflow-hidden">
         <DynamicIcon name={draft.icon ?? iconForKind(type?.kind ?? "", group)} />
         <span className="truncate text-sm font-semibold">{type?.kind ?? resource}</span>
-        <span className="hidden shrink-0 font-mono text-xs text-muted-foreground @6xl:inline">resourceviews/{view.metadata.name}</span>
+        <span className="hidden shrink-0 font-mono text-xs text-muted-foreground @6xl:inline">views/{view.metadata.name}</span>
         {/* The notice under the toolbar says it too, where there's no room for both. */}
         <span className="hidden shrink-0 @6xl:inline-flex">
           <BuiltInBadge obj={base} />

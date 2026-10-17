@@ -419,14 +419,14 @@ export const IDP_CRDS = [
       age,
     ],
   }),
-  crd("portal.kubernetic.io", "v1alpha1", "ResourceView", "resourceviews", "Cluster", {
+  crd("portal.kubernetic.io", "v1alpha1", "View", "views", "Cluster", {
     categories: ["portal"],
     columns: [
       { name: "Group", type: "string", jsonPath: ".spec.target.group" },
       { name: "Resource", type: "string", jsonPath: ".spec.target.resource" },
     ],
   }),
-  crd("portal.kubernetic.io", "v1alpha1", "ResourceForm", "resourceforms", "Cluster", {
+  crd("portal.kubernetic.io", "v1alpha1", "Form", "forms", "Cluster", {
     categories: ["portal"],
     columns: [{ name: "Title", type: "string", jsonPath: ".spec.title" }],
   }),

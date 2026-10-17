@@ -382,3 +382,38 @@ func TestStoreSavesAContextWhoseNameIsNoFileName(t *testing.T) {
 		t.Errorf("after deleting: %v", files)
 	}
 }
+
+func TestStoreMovesRenamedTypes(t *testing.T) {
+	dir := t.TempDir()
+	write := func(folder, name, kind, title string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(dir, folder), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		raw := "apiVersion: portal.kubernetic.io/v1alpha1\nkind: " + kind + "\nmetadata:\n  name: " + name + "\nspec:\n  title: " + title + "\n"
+		if err := os.WriteFile(filepath.Join(dir, folder, name+".yaml"), []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("resourceviews", "pods", "ResourceView", "old")
+	write("resourceviews", "nodes", "ResourceView", "old")
+	write("views", "nodes", "View", "new") // Already moved: kept.
+
+	s, err := Open(dir, append(slices.Clone(types), domain.ResourceType{Group: domain.IDPGroup, Version: domain.IDPVersion, Resource: "views", Kind: "View"}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, s, "views"); !slices.Equal(slices.Sorted(slices.Values(got)), []string{"nodes", "pods"}) {
+		t.Errorf("views %v, want nodes and pods", got)
+	}
+	nodes, err := s.Get(context.Background(), ref("views", "nodes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nodes.Lookup("spec", "title") != "new" {
+		t.Errorf("nodes: %v, want the one already moved", nodes["spec"])
+	}
+	if _, err := os.Stat(filepath.Join(dir, "resourceviews")); !os.IsNotExist(err) {
+		t.Errorf("the old folder is still there: %v", err)
+	}
+}

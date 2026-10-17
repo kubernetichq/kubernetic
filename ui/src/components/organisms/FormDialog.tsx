@@ -1,20 +1,20 @@
 import { useFormEditValues } from "@/api/idpHooks"
-import type { ResourceForm } from "@/api/idp"
+import type { Form } from "@/api/idp"
 import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { LargeDialog } from "@/components/molecules/LargeDialog"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ResourceFormRunner } from "./ResourceFormRunner"
+import { FormRunner } from "./FormRunner"
 
 /**
- * A ResourceForm in a large dialog over the page, so creating or editing an
+ * A Form in a large dialog over the page, so creating or editing an
  * object doesn't leave the page listing it; it can cover the whole window,
  * and Escape closes it. Closes once the objects are applied.
  * Editing takes an object the form edits (see `useFormOf`), and `editRef`
  * (its type) to read back the objects created with it.
  */
-export function ResourceFormDialog({
+export function FormDialog({
   form,
   edit,
   editRef,
@@ -23,7 +23,7 @@ export function ResourceFormDialog({
   onOpenChange,
   onDone,
 }: {
-  form: ResourceForm
+  form: Form
   edit?: ClusterObject
   editRef?: ObjectRef
   initialValues?: Record<string, unknown>
@@ -57,7 +57,7 @@ export function ResourceFormDialog({
       )}
       {open && edit && editValues.isError && <ErrorState error={editValues.error} />}
       {open && !loading && !(edit && editValues.isError) && (
-        <ResourceFormRunner
+        <FormRunner
           form={form}
           fill
           edit={edit}

@@ -31,7 +31,7 @@ spec:
   rules:
     - clusters: [mgmt-eu-west]
       apiGroups: [portal.kubernetic.io]
-      resources: [clusters, pages, resourceviews, resourceforms, themes, profiles]
+      resources: [clusters, pages, views, forms, themes, profiles]
       verbs: [get, list]
     - clusters: ["*"]
       apiGroups: [""]
@@ -185,7 +185,7 @@ spec:
   rules:
     - clusters: [mgmt-eu-west]
       apiGroups: [portal.kubernetic.io]
-      resources: [clusters, pages, resourceviews, resourceforms, themes, profiles]
+      resources: [clusters, pages, views, forms, themes, profiles]
       verbs: [get, list]
     - clusters: ["staging-*"]
       apiGroups: ["", apps, batch]

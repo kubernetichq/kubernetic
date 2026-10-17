@@ -16,7 +16,7 @@ import (
 type Bundle struct {
 	// CRDs are the IDP's CustomResourceDefinitions.
 	CRDs []domain.Object
-	// BuiltIns are the Pages, ResourceViews, forms, Profiles and Themes the IDP
+	// BuiltIns are the Pages, Views, forms, Profiles and Themes the IDP
 	// serves itself (see BuiltIns). An install doesn't create them.
 	BuiltIns []domain.Object
 	// Seed is the hub's starting content: its AccessPolicies.
@@ -108,6 +108,11 @@ func (i *Installer) Install(ctx context.Context, b Bundle, opts InstallOptions, 
 		}
 	}
 
+	// Before built-ins are retired: what moves is retired under its new kind.
+	if err := moveRenamed(ctx, hub, report); err != nil {
+		return err
+	}
+
 	types := typesOf(b.CRDs)
 	for _, obj := range b.BuiltIns {
 		action, err := retireCopy(ctx, hub, types, obj, opts.Replace)
@@ -128,6 +133,76 @@ func (i *Installer) Install(ctx context.Context, b Bundle, opts InstallOptions, 
 			return fmt.Errorf("install %s %s: %w", obj.Kind(), obj.Name(), err)
 		}
 		report(InstallStep{Kind: obj.Kind(), Name: obj.Name(), Action: action})
+	}
+	return nil
+}
+
+// renamedTypes are the IDP's types an older install named otherwise:
+// ResourceViews and ResourceForms are Views and Forms.
+var renamedTypes = []struct {
+	from string
+	to   domain.TypeRef
+	kind string
+}{
+	{"resourceviews", domain.TypeRef{Group: domain.IDPGroup, Version: "v1alpha1", Resource: "views"}, "View"},
+	{"resourceforms", domain.TypeRef{Group: domain.IDPGroup, Version: "v1alpha1", Resource: "forms"}, "Form"},
+}
+
+var crds = domain.TypeRef{Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions"}
+
+// moveRenamed copies what the hub holds of a renamed type into its new
+// kind, under the same name, then removes the old CustomResourceDefinition,
+// and every object of it with it. A copy of a built-in an older install
+// made and nobody edited isn't moved: the portal serves the built-in, as
+// retireCopy would have it. One that was edited stays edited, so --replace
+// still removes it; one made in the portal stays a customization. An object
+// the new kind already holds by that name is kept.
+func moveRenamed(ctx context.Context, hub ClusterAPI, report func(InstallStep)) error {
+	for _, r := range renamedTypes {
+		from := domain.TypeRef{Group: r.to.Group, Version: r.to.Version, Resource: r.from}
+		old, err := hub.List(ctx, domain.ListQuery{TypeRef: from})
+		if domain.StatusOf(err) == 404 {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("list %s to move them to %ss: %w", r.from, r.kind, err)
+		}
+		for _, o := range old.Items {
+			installed, byInstall := installedAt(o)
+			edited := generation(o) != installed
+			if byInstall && !edited {
+				report(InstallStep{Kind: r.kind, Name: o.Name(), Action: "not moved from " + r.from + ": the portal serves it"})
+				continue
+			}
+			annotations, _ := o.Metadata()["annotations"].(map[string]any)
+			annotations = maps.Clone(annotations)
+			if byInstall {
+				// The copy starts at generation 1: an installed generation it never had keeps it edited.
+				annotations[InstalledGeneration] = "0"
+			}
+			meta := map[string]any{"name": o.Name()}
+			if len(annotations) > 0 {
+				meta["annotations"] = annotations
+			}
+			if labels := o.Labels(); len(labels) > 0 {
+				meta["labels"] = maps.Clone(labels)
+			}
+			moved := domain.Object{"apiVersion": r.to.Group + "/" + r.to.Version, "kind": r.kind, "metadata": meta, "spec": o["spec"]}
+			_, err := hub.Create(ctx, moved)
+			switch domain.StatusOf(err) {
+			case 0:
+				report(InstallStep{Kind: r.kind, Name: o.Name(), Action: "moved from " + r.from})
+			case 409:
+				report(InstallStep{Kind: r.kind, Name: o.Name(), Action: "already a " + r.kind + ", the one in " + r.from + " dropped"})
+			default:
+				return fmt.Errorf("move %s %s to a %s: %w", r.from, o.Name(), r.kind, err)
+			}
+		}
+		name := r.from + "." + domain.IDPGroup
+		if err := hub.Delete(ctx, domain.ObjectRef{TypeRef: crds, Name: name}); err != nil && domain.StatusOf(err) != 404 {
+			return fmt.Errorf("remove CustomResourceDefinition %s: %w", name, err)
+		}
+		report(InstallStep{Kind: "CustomResourceDefinition", Name: name, Action: "removed: renamed " + r.to.Resource})
 	}
 	return nil
 }
