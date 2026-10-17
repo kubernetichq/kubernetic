@@ -22,7 +22,7 @@ import { WidgetFrame } from "./WidgetFrame"
  * the tree reaches to find what its objects own: workloads, Jobs, Services,
  * volumes and config. Pods aren't: they're listed by the selectors views
  * declare (`topology.pods`), since a namespace can hold thousands. Secrets
- * are left out: they stay out of lists nobody asked for.
+ * are listed by their metadata alone (`metadataOnly`), as everywhere.
  */
 export const DEFAULT_OWNED_TYPES: TreeChildType[] = [
   { group: "apps", version: "v1", resource: "deployments" },
@@ -35,6 +35,7 @@ export const DEFAULT_OWNED_TYPES: TreeChildType[] = [
   { group: "discovery.k8s.io", version: "v1", resource: "endpointslices" },
   { group: "", version: "v1", resource: "persistentvolumeclaims" },
   { group: "", version: "v1", resource: "configmaps" },
+  { group: "", version: "v1", resource: "secrets" },
   { group: "policy", version: "v1", resource: "poddisruptionbudgets" },
 ]
 
@@ -43,10 +44,11 @@ export const DEFAULT_OWNED_TYPES: TreeChildType[] = [
  * where it lists nothing itself (a HelmRelease): selected by the API server,
  * so only what names it comes back. RBAC, ServiceAccounts, CRDs, webhooks,
  * API services and classes; cluster-scoped ones cluster-wide, the rest where
- * it applies them. Secrets are left out, as above.
+ * it applies them, and Secrets, by their metadata alone.
  */
 export const DEFAULT_LABELED_TYPES: TreeChildType[] = [
   { group: "", version: "v1", resource: "serviceaccounts" },
+  { group: "", version: "v1", resource: "secrets" },
   { group: "rbac.authorization.k8s.io", version: "v1", resource: "roles" },
   { group: "rbac.authorization.k8s.io", version: "v1", resource: "rolebindings" },
   { group: "rbac.authorization.k8s.io", version: "v1", resource: "clusterroles" },
@@ -62,13 +64,13 @@ export const DEFAULT_LABELED_TYPES: TreeChildType[] = [
 
 /**
  * What a namespace's topology (`topology.contains`) leaves out of the types
- * listed there, which are all the namespaced ones the cluster serves:
- * Secrets, as above; what records rather than runs (Events, Endpoints the
- * slices repeat, a StatefulSet's ControllerRevisions, controllers' Leases,
- * policy reports on each object); metrics-server's; the portal's own.
+ * listed there, which are all the namespaced ones the cluster serves: what
+ * records rather than runs (Events, Endpoints the slices repeat, a
+ * StatefulSet's ControllerRevisions, controllers' Leases, policy reports on
+ * each object); metrics-server's; the portal's own. Secrets are in, by
+ * their metadata alone.
  */
 export const NAMESPACE_SKIPPED: { group: string; resource?: string }[] = [
-  { group: "", resource: "secrets" },
   { group: "", resource: "events" },
   { group: "", resource: "endpoints" },
   { group: "events.k8s.io", resource: "events" },

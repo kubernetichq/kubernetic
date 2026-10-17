@@ -289,8 +289,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   own namespace, where it applies what it labels and where what it lists is
   are listed (`DEFAULT_OWNED_TYPES`, matched by `ownerReferences` in the
   browser); elsewhere what it lists shows as listed. What applies by `labels` and lists nothing (a HelmRelease) also has
-  `DEFAULT_LABELED_TYPES` listed by those labels (RBAC, CRDs, webhooks:
-  cluster-scoped ones cluster-wide), so both directions find the same
+  `DEFAULT_LABELED_TYPES` listed by those labels (RBAC, CRDs, webhooks,
+  Secrets: cluster-scoped ones cluster-wide), so both directions find the same
   objects. So a type that runs pods or applies objects says so in its view,
   and a CR an operator reconciles (an Alertmanager) needs nothing more.
   Never narrow by a guessed label: it drops children. So what an object
@@ -306,7 +306,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   manages none) is everything there that nothing there manages, each with all it
   manages in turn, listed for every namespaced type the cluster serves
   (CRDs too: a Pooler, a Certificate, an ExternalSecret) but
-  `NAMESPACE_SKIPPED` (Secrets, Events, Leases, ControllerRevisions…), its
+  `NAMESPACE_SKIPPED` (Events, Leases, ControllerRevisions…; Secrets are
+  in, by their metadata alone, as everywhere), its
   pods whole, as its Pods screen lists them; a type the user may not list
   is left out quietly, never a "may be incomplete". What is managed from another namespace (by a
   Kustomization in `flux-system`), or by what applied the namespace itself
