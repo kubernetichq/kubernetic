@@ -39,11 +39,6 @@ export function relatedOf(obj: ClusterObject): Related[] {
       return obj.spec?.selector ? [{ title: "Pods behind this service", query: q(c, "", "v1", "pods", { namespace: ns, labelSelector: selectorToString(obj.spec.selector) }) }] : []
     case "Node":
       return [{ title: "Pods on this node", query: q(c, "", "v1", "pods"), where: [{ path: "spec.nodeName", op: "eq", value: obj.metadata.name }] }]
-    case "Namespace":
-      return [
-        { title: "Deployments", query: q(c, "apps", "v1", "deployments", { namespace: obj.metadata.name }) },
-        { title: "Pods", query: q(c, "", "v1", "pods", { namespace: obj.metadata.name }) },
-      ]
     case "Application": {
       // Argo CD applications deploy into another cluster: follow them there.
       const dest = obj.spec?.destination
