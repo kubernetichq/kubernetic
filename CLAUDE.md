@@ -270,7 +270,10 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `ownerReference` is: Flux's Kustomizations and HelmReleases). Only the
   namespaces climbed through are listed (`DEFAULT_OWNED_TYPES`, matched by
   `ownerReferences` in the browser); elsewhere what the top lists shows as
-  listed. So a type that runs pods or applies objects says so in its view,
+  listed. What applies by `labels` and lists nothing (a HelmRelease) also has
+  `DEFAULT_LABELED_TYPES` listed by those labels (RBAC, CRDs, webhooks:
+  cluster-scoped ones cluster-wide), so both directions find the same
+  objects. So a type that runs pods or applies objects says so in its view,
   and a CR an operator reconciles (an Alertmanager) needs nothing more.
   Never narrow by a guessed label: it drops children. Beside the graph the
   viewer switches between the whole hierarchy and from the object down

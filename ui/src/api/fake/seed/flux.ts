@@ -292,5 +292,34 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
   )
   // Its own entry: the root Kustomization applies itself.
   root.status.inventory.entries.push(entry(root))
+  // What the metrics-server chart installs cluster-wide, as Helm labels it for the release: in no
+  // inventory, found by its labels. After the root's inventory, which doesn't apply it.
+  out.push(...helmClusterRbac(c, ctx, objs, age))
   return out
+}
+
+/** The chart's ClusterRole and its binding to the release's ServiceAccount, on its own random stream. */
+function helmClusterRbac(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[], age: number): K8sObject[] {
+  if (!objs.some((o) => o.kind === "Deployment" && o.metadata.namespace === "kube-system" && o.metadata.name === "metrics-server")) return []
+  const g: BuildCtx = { ...ctx, r: rng(`helm-rbac:${c.name}`) }
+  const labels = { "helm.toolkit.fluxcd.io/name": "metrics-server", "helm.toolkit.fluxcd.io/namespace": NS, "app.kubernetes.io/managed-by": "Helm", "app.kubernetes.io/name": "metrics-server" }
+  const name = "system:metrics-server"
+  return [
+    {
+      apiVersion: "rbac.authorization.k8s.io/v1",
+      kind: "ClusterRole",
+      metadata: meta(g, name, undefined, age, { labels }),
+      rules: [
+        { apiGroups: [""], resources: ["nodes/metrics"], verbs: ["get"] },
+        { apiGroups: [""], resources: ["pods", "nodes"], verbs: ["get", "list", "watch"] },
+      ],
+    },
+    {
+      apiVersion: "rbac.authorization.k8s.io/v1",
+      kind: "ClusterRoleBinding",
+      metadata: meta(g, name, undefined, age, { labels }),
+      roleRef: { apiGroup: "rbac.authorization.k8s.io", kind: "ClusterRole", name },
+      subjects: [{ kind: "ServiceAccount", name: "metrics-server", namespace: "kube-system" }],
+    },
+  ]
 }

@@ -40,6 +40,28 @@ export const DEFAULT_OWNED_TYPES: TreeChildType[] = [
   { group: "policy", version: "v1", resource: "poddisruptionbudgets" },
 ]
 
+/**
+ * What charts apply beside workloads, listed by an object's `topology.labels`
+ * where it lists nothing itself (a HelmRelease): selected by the API server,
+ * so only what names it comes back. RBAC, ServiceAccounts, CRDs, webhooks,
+ * API services and classes; cluster-scoped ones cluster-wide, the rest where
+ * it applies them. Secrets are left out, as above.
+ */
+export const DEFAULT_LABELED_TYPES: TreeChildType[] = [
+  { group: "", version: "v1", resource: "serviceaccounts" },
+  { group: "rbac.authorization.k8s.io", version: "v1", resource: "roles" },
+  { group: "rbac.authorization.k8s.io", version: "v1", resource: "rolebindings" },
+  { group: "rbac.authorization.k8s.io", version: "v1", resource: "clusterroles" },
+  { group: "rbac.authorization.k8s.io", version: "v1", resource: "clusterrolebindings" },
+  { group: "apiextensions.k8s.io", version: "v1", resource: "customresourcedefinitions" },
+  { group: "admissionregistration.k8s.io", version: "v1", resource: "mutatingwebhookconfigurations" },
+  { group: "admissionregistration.k8s.io", version: "v1", resource: "validatingwebhookconfigurations" },
+  { group: "apiregistration.k8s.io", version: "v1", resource: "apiservices" },
+  { group: "scheduling.k8s.io", version: "v1", resource: "priorityclasses" },
+  { group: "networking.k8s.io", version: "v1", resource: "ingressclasses" },
+  { group: "storage.k8s.io", version: "v1", resource: "storageclasses" },
+]
+
 /** Steps climbed at most, past which a chain is taken for a loop. */
 const MAX_STEPS = 8
 
@@ -240,7 +262,21 @@ function OwnershipTree({ widget, path, unread, actions, move }: { widget: TreeWi
     }
     // Only what the cluster serves: a type it doesn't would fail the graph's lists for nothing.
     const served = types.filter((t) => !isPods(t) && topo.types?.some((x) => x.group === t.group && x.resource === t.resource))
-    const all = [...[...namespaces].flatMap((namespace) => served.map((t) => ({ cluster, namespace, ...t }))), ...entryLists]
+    // What applies by labels and lists nothing (a HelmRelease) has the rest of what it applied listed by
+    // those labels: cluster-scoped objects (its ClusterRoles, CRDs) are in no namespace listed above.
+    const labeledLists: ListQuery[] = []
+    for (const o of path) {
+      const t = topo.of(parseApiVersion(o.apiVersion).group, o.kind)
+      if (!t?.labels || t.resources) continue
+      const labelSelector = [`${t.labels.name}=${o.metadata.name}`, ...(t.labels.namespace && o.metadata.namespace ? [`${t.labels.namespace}=${o.metadata.namespace}`] : [])].join(",")
+      const where = rendered(t.namespace, o) ?? o.metadata.namespace
+      for (const want of DEFAULT_LABELED_TYPES) {
+        const type = topo.types?.find((x) => x.group === want.group && x.resource === want.resource)
+        if (!type || (type.namespaced && !where)) continue
+        labeledLists.push({ cluster, group: type.group, version: type.version, resource: type.resource, labelSelector, ...(type.namespaced ? { namespace: where } : {}) })
+      }
+    }
+    const all = [...[...namespaces].flatMap((namespace) => served.map((t) => ({ cluster, namespace, ...t }))), ...entryLists, ...labeledLists]
     return [...new Map(all.map((q) => [queryKey(q), q])).values()]
   }, [path, current, topo, hidden, widget.children, cluster])
   const baseLists = useResourceLists(base)
