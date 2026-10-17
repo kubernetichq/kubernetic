@@ -12,7 +12,7 @@ import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
-import { TruncatedText } from "@/components/atoms/TruncatedText"
+import { CopyButton } from "@/components/atoms/CopyButton"
 import { ConditionsTable } from "@/components/molecules/ConditionsTable"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { KeyValueList } from "@/components/molecules/KeyValueList"
@@ -352,6 +352,22 @@ function idpTabs(obj: ClusterObject): { id: string; label: string; content: Reac
   }
 }
 
+/**
+ * One line of what an object is and where, in its icon's card: the value cut
+ * short when it doesn't fit, and a button to copy all of it while the line is
+ * hovered (its room kept, so nothing moves). No tooltip: there's no room for
+ * one beside the card.
+ */
+function WhereRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="group contents">
+      <dt className="opacity-70">{label}</dt>
+      <dd className={cn("min-w-0 truncate", mono && "font-mono")}>{value}</dd>
+      <CopyButton text={value} className="-my-1 opacity-0 group-hover:opacity-100 focus-visible:opacity-100" />
+    </div>
+  )
+}
+
 /** Everything about one object, in any cluster: overview, YAML, events, logs, related objects. */
 /**
  * `onDeleted` replaces the default of navigating back to the list, e.g. to close a sheet.
@@ -456,27 +472,11 @@ export function ResourceDetail({
             align="start"
             className={cn("w-fit max-w-[min(32rem,calc(var(--screen-vw)-2rem))] rounded-md px-3 py-1.5 text-xs", typeTip.carried && "data-open:animate-none")}
           >
-            <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
-              <dt className="opacity-70">Cluster</dt>
-              <dd className="min-w-0 font-mono">
-                <TruncatedText text={obj.$cluster} />
-              </dd>
-              <dt className="opacity-70">Kind</dt>
-              <dd className="min-w-0">
-                <TruncatedText text={obj.kind} />
-              </dd>
-              <dt className="opacity-70">API version</dt>
-              <dd className="min-w-0 font-mono">
-                <TruncatedText text={obj.apiVersion} />
-              </dd>
-              {obj.metadata.namespace && (
-                <>
-                  <dt className="opacity-70">Namespace</dt>
-                  <dd className="min-w-0 font-mono">
-                    <TruncatedText text={obj.metadata.namespace} />
-                  </dd>
-                </>
-              )}
+            <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
+              <WhereRow label="Cluster" value={obj.$cluster} mono />
+              <WhereRow label="Kind" value={obj.kind} />
+              <WhereRow label="API version" value={obj.apiVersion} mono />
+              {obj.metadata.namespace && <WhereRow label="Namespace" value={obj.metadata.namespace} mono />}
             </dl>
           </HoverCardContent>
         </HoverCard>
