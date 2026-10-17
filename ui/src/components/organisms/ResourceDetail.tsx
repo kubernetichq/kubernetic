@@ -39,6 +39,7 @@ import { ResourceTable } from "./ResourceTable"
 import { useClusterEnvironments } from "./useClusterEnvironments"
 import { usePodSets, type PodSets } from "./usePodSets"
 import { DrillProvider } from "./widgets/drill"
+import { TOPOLOGY_TAB_ID } from "./widgets/OwnershipTopology"
 import { PageCanvas } from "./widgets/PageCanvas"
 
 const NO_PODS: PodSets = { applies: false, loading: false, error: undefined, groups: [] }
@@ -257,7 +258,7 @@ const METADATA_TAB: DetailTab = {
  * The app's own, as Metadata is; a view's tab of the same id replaces it.
  */
 const TOPOLOGY_TAB: DetailTab = {
-  id: "topology",
+  id: TOPOLOGY_TAB_ID,
   label: "Topology",
   widgets: [
     {
@@ -266,7 +267,7 @@ const TOPOLOGY_TAB: DetailTab = {
       owners: true,
       fill: true,
       colSpan: 12,
-      description: "What manages it, up to the top, and everything that manages in turn. Click an object for its details.",
+      description: "What manages it, up to the top, and everything that manages in turn. Click an object to switch to it.",
       source: "{{object}}",
     },
   ],
@@ -292,7 +293,8 @@ function ViewTab({ tab, obj }: { tab: DetailTab; obj: ClusterObject }) {
  * IDP's own resources a preview of what they define.
  */
 function extensionTabs(obj: ClusterObject, isIdp: boolean, view: ResourceView | undefined): { id: string; label: string; content: ReactNode; placement?: DetailTab["placement"] }[] {
-  const own = (view?.spec.tabs ?? []).map((t) => ({ id: `view:${t.id}`, label: t.label, content: <ViewTab tab={t} obj={obj} />, placement: t.placement }))
+  // A view's Topology takes the place of every object's, under the same id: so `?tab=topology`, which its graph's nodes open, is it.
+  const own = (view?.spec.tabs ?? []).map((t) => ({ id: t.id === TOPOLOGY_TAB.id ? t.id : `view:${t.id}`, label: t.label, content: <ViewTab tab={t} obj={obj} />, placement: t.placement }))
   return isIdp ? [...idpTabs(obj), ...own] : own
 }
 
@@ -372,7 +374,7 @@ export function ResourceDetail({
   // A tab kept from another object may not exist on this one (Logs, Preview, Related).
   // The view's tabs go before Overview, or after it (`placement: afterOverview`, such as Metrics).
   // Topology is right after Overview on every object, the view's own (`topology`) wherever it placed it.
-  const viewTopology = extra.find((t) => t.id === `view:${TOPOLOGY_TAB.id}`)
+  const viewTopology = extra.find((t) => t.id === TOPOLOGY_TAB.id)
   const topology = viewTopology ?? (hasTopology ? { id: TOPOLOGY_TAB.id, label: TOPOLOGY_TAB.label } : undefined)
   const first = extra.filter((t) => t !== viewTopology && t.placement !== "afterOverview")
   const after = extra.filter((t) => t !== viewTopology && t.placement === "afterOverview")

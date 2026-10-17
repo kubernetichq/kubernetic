@@ -4,6 +4,7 @@ import { Link } from "react-router"
 import type { Intent } from "@/api/idp"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { StatusDot } from "@/components/atoms/StatusBadge"
+import { scrollPageBy } from "@/lib/frame"
 import { cn } from "@/lib/utils"
 
 export interface GraphBadge {
@@ -23,6 +24,12 @@ export interface GraphNode {
   /** Where the node links to when the graph has no `onOpen`. */
   href?: string
   children?: GraphNode[]
+}
+
+/** A point on the screen, as `getBoundingClientRect` measures it. */
+export interface ScreenPoint {
+  left: number
+  top: number
 }
 
 const W = 264
@@ -149,13 +156,16 @@ function NodeBody({ node }: { node: GraphNode }) {
  * nodes with children can be collapsed. `currentId` marks the object the
  * graph is seen from (the page it is on), apart from the one selected, and
  * the graph opens on it: the branches beside its path start collapsed (not
- * what is beneath it), and
- * it is scrolled into view, inside the graph only, until the reader scrolls.
+ * what is beneath it), and it is scrolled into view, inside the graph only,
+ * until the reader scrolls; or with `anchor`, to where it was on the screen
+ * in the graph it was opened from, so moving between objects through their
+ * graphs keeps each where it was clicked.
  */
 export function ResourceGraph({
   root,
   selectedId,
   currentId,
+  anchor,
   onOpen,
   className,
   style,
@@ -164,7 +174,10 @@ export function ResourceGraph({
   root: GraphNode
   selectedId?: string
   currentId?: string
-  onOpen?: (node: GraphNode) => void
+  /** Where on the screen (as rects are measured) the current node goes, instead of the middle. */
+  anchor?: ScreenPoint
+  /** Opens a node; `at` is where it is on the screen, for the next graph's `anchor`. */
+  onOpen?: (node: GraphNode, at: ScreenPoint) => void
   className?: string
   style?: CSSProperties
   ref?: Ref<HTMLDivElement>
@@ -192,6 +205,19 @@ export function ResourceGraph({
   center.current = () => {
     const el = scroller.current
     if (!el || !at || moved.current) return
+    if (anchor) {
+      const node = el.querySelector<HTMLElement>(`[data-graph-node="${CSS.escape(at.node.id)}"]`)
+      if (!node) return
+      // Rects are in the page's pixels, scrolling in the graph's: they differ in a zoomed box.
+      const zoom = el.getBoundingClientRect().width / el.offsetWidth || 1
+      const before = node.getBoundingClientRect()
+      el.scrollTop += (before.top - anchor.top) / zoom
+      el.scrollLeft += (before.left - anchor.left) / zoom
+      // What the graph couldn't scroll (near its top), the page does.
+      const dy = node.getBoundingClientRect().top - anchor.top
+      if (Math.abs(dy) >= 1) scrollPageBy(dy)
+      return
+    }
     el.scrollTop = Math.max(0, at.y + H / 2 - el.clientHeight / 2)
     el.scrollLeft = Math.max(0, at.x + W / 2 - el.clientWidth / 2)
   }
@@ -238,15 +264,27 @@ export function ResourceGraph({
           return (
             <div key={node.id}>
               {onOpen ? (
-                <button type="button" className={box} style={style} aria-label={label} aria-pressed={node.id === selectedId} aria-current={node.id === currentId || undefined} onClick={() => onOpen(node)}>
+                <button
+                  type="button"
+                  data-graph-node={node.id}
+                  className={box}
+                  style={style}
+                  aria-label={label}
+                  aria-pressed={node.id === selectedId}
+                  aria-current={node.id === currentId || undefined}
+                  onClick={(e) => {
+                    const { left, top } = e.currentTarget.getBoundingClientRect()
+                    onOpen(node, { left, top })
+                  }}
+                >
                   <NodeBody node={node} />
                 </button>
               ) : node.href ? (
-                <Link to={node.href} className={box} style={style} aria-label={label} aria-current={node.id === currentId || undefined}>
+                <Link to={node.href} data-graph-node={node.id} className={box} style={style} aria-label={label} aria-current={node.id === currentId || undefined}>
                   <NodeBody node={node} />
                 </Link>
               ) : (
-                <div className={box} style={style} aria-label={label}>
+                <div data-graph-node={node.id} className={box} style={style} aria-label={label}>
                   <NodeBody node={node} />
                 </div>
               )}

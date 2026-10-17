@@ -511,6 +511,8 @@ export interface TreeWidget extends WidgetBase {
    * this as its Topology tab. `resources`, `entries`, `liveStatus`, `badges`
    * and `cluster` are unused; `children` replaces the types listed in each
    * namespace the tree reaches (Pods are found by `topology.pods` instead).
+   * A node switches to its object, on its Topology tab, seen the same way
+   * and placed where it was clicked, so the graph is walked object by object.
    */
   owners?: boolean
   /**

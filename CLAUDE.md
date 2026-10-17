@@ -277,7 +277,11 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `lib/topologyPrefs.ts`). So what an object manages is its Topology from
   here, never a second tree tab: Flux's views replace the tab (id
   `topology`, which takes its place whatever its `placement`, with
-  `climb: false`); don't add per-type topology tabs.
+  `climb: false`); don't add per-type topology tabs. A node switches to
+  its object on that tab (`?tab=topology`, a view's own under the same id),
+  the graph seen the same way and the node kept where it was clicked
+  (`TopologyMove` in the navigation's state, `ResourceGraph`'s `anchor`):
+  the graph is walked, never opened in the details panel.
   Argo CD's Resources tree stays while Topology lists one cluster only (its
   objects are in the destination); Crossplane's is yet to move.
 - An object's screen says each thing once: its name is the title, its Kind a
