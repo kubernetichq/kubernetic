@@ -25,11 +25,12 @@ export interface GraphNode {
   href?: string
   children?: GraphNode[]
   /**
-   * How it hangs from its parent, when not managed by it: traffic, drawn
-   * dashed and flowing. `selects`: picked by a selector (a Service's pods);
-   * `routes`: named as a backend (an HTTPRoute's Services).
+   * How it hangs from its parent, when not managed by it, drawn dashed.
+   * Traffic flows: `selects`, picked by a selector (a Service's pods);
+   * `routes`, named as a backend (an HTTPRoute's Services). `contains`
+   * stays still: in it (a Namespace's objects).
    */
-  relation?: "selects" | "routes"
+  relation?: "selects" | "routes" | "contains"
   /** Written on the edge from its parent: the paths an HTTPRoute sends to it. */
   edgeLabel?: string
   /**
@@ -104,6 +105,8 @@ interface Edge {
   from: { x: number; y: number }
   to: { x: number; y: number }
   dashed?: boolean
+  /** Traffic: the dashes move from the sender, where motion isn't reduced. */
+  flowing?: boolean
   label?: string
   /** The gap the edge crosses, for its label's room. */
   gap: number
@@ -155,7 +158,7 @@ function layout(root: GraphNode, collapsed: Set<string>, stacks: Map<string, Sta
       const ys = kids.map((k) => walk(k, depth + 1, next))
       y = ys[0]
       const gap = gapBefore(depth + 1)
-      ys.forEach((cy, i) => edges.push({ from: { x: x + W, y: y + H / 2 }, to: { x: x + W + gap, y: cy + H / 2 }, dashed: !!kids[i].relation, label: kids[i].edgeLabel, gap }))
+      ys.forEach((cy, i) => edges.push({ from: { x: x + W, y: y + H / 2 }, to: { x: x + W + gap, y: cy + H / 2 }, dashed: !!kids[i].relation, flowing: kids[i].relation === "selects" || kids[i].relation === "routes", label: kids[i].edgeLabel, gap }))
     }
     if (stacks.has(n.id)) nextY = Math.max(nextY, y + H + STACK_SPACE + GAP_Y)
     placed.push({ node: n, x, y, hidden: all.length - kids.length })
@@ -341,7 +344,7 @@ export function ResourceGraph({
         <svg aria-hidden width={width} height={height} className="absolute inset-0 overflow-visible">
           {edges.map((e, i) => {
             const mid = (e.from.x + e.to.x) / 2
-            return <path key={i} d={`M ${e.from.x} ${e.from.y} C ${mid} ${e.from.y}, ${mid} ${e.to.y}, ${e.to.x} ${e.to.y}`} fill="none" className={cn("stroke-border", e.dashed && "motion-safe:animate-[graph-flow_1s_linear_infinite]")} strokeWidth={1.5} strokeDasharray={e.dashed ? "4 4" : undefined} />
+            return <path key={i} d={`M ${e.from.x} ${e.from.y} C ${mid} ${e.from.y}, ${mid} ${e.to.y}, ${e.to.x} ${e.to.y}`} fill="none" className={cn("stroke-border", e.flowing && "motion-safe:animate-[graph-flow_1s_linear_infinite]")} strokeWidth={1.5} strokeDasharray={e.dashed ? "4 4" : undefined} />
           })}
         </svg>
         {/* What an edge carries (an HTTPRoute's paths), above its end. */}
@@ -362,7 +365,7 @@ export function ResourceGraph({
           )
           const style = { left: x, top: y, width: W, height: H }
           const stack = stacked.stacks.get(node.id)
-          const label = `${node.kind} ${node.name}${node.id === currentId ? " (this object)" : ""}${stack?.folded ? `, ${stack.count} earlier behind it` : ""}${node.relation === "selects" ? " (selected, not managed)" : node.relation === "routes" ? ` (sent traffic${node.edgeLabel ? ` for ${node.edgeLabel}` : ""})` : ""}${node.badges?.length ? `, ${node.badges.map((b) => `${b.label} ${b.value}`).join(", ")}` : ""}`
+          const label = `${node.kind} ${node.name}${node.id === currentId ? " (this object)" : ""}${stack?.folded ? `, ${stack.count} earlier behind it` : ""}${node.relation === "selects" ? " (selected, not managed)" : node.relation === "routes" ? ` (sent traffic${node.edgeLabel ? ` for ${node.edgeLabel}` : ""})` : node.relation === "contains" ? " (in it, not managed)" : ""}${node.badges?.length ? `, ${node.badges.map((b) => `${b.label} ${b.value}`).join(", ")}` : ""}`
           const count = node.children?.length ?? 0
           return (
             <div key={node.id}>

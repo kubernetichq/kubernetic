@@ -295,6 +295,18 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   the navigation's state, `ResourceGraph`'s `anchor`): the hierarchy is
   walked a level at a time through the parent's node, never opened in the
   details panel, and never drawn whole.
+  A Namespace's view says `contains: "{{object.metadata.name}}"`: beneath
+  it, on dashed edges that stay still (`relation: contains`: it holds them,
+  manages none) is everything there that nothing there manages, each with all it
+  manages in turn, listed for every namespaced type the cluster serves
+  (CRDs too: a Pooler, a Certificate, an ExternalSecret) but
+  `NAMESPACE_SKIPPED` (Secrets, Events, Leases, ControllerRevisions…), its
+  pods whole, as its Pods screen lists them; a type the user may not list
+  is left out quietly, never a "may be incomplete". What is managed from another namespace (by a
+  Kustomization in `flux-system`), or by what applied the namespace itself
+  (drawn above it, showing only it), is beneath it too, and what its objects
+  reach in another namespace shows as listed, never listed there: that
+  namespace is its own Topology.
   Argo CD's Resources tree stays while Topology lists one cluster only (its
   objects are in the destination); Crossplane composites declare
   `resources: spec.crossplane.resourceRefs` instead of a tree tab.

@@ -383,6 +383,8 @@ metadata:
 spec:
   target: { group: "", resource: namespaces }
   icon: folder
+  topology:
+    contains: "{{object.metadata.name}}"
   summary:
     - { header: Status, path: $status, format: status }
 ---

@@ -785,6 +785,14 @@ export interface TopologySpec {
    * That namespace is listed for them.
    */
   namespace?: string
+  /**
+   * The namespace it holds, templated as `pods` is: a Namespace's
+   * `{{object.metadata.name}}`. Everything there that nothing in it manages
+   * is beneath it, each with what it manages in turn (a Deployment, its
+   * ReplicaSets, their pods), listed for every namespaced type the cluster
+   * serves but `NAMESPACE_SKIPPED`.
+   */
+  contains?: string
 }
 
 export type ResourceView = Typed<ResourceViewSpec>

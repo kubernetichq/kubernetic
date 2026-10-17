@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router"
 import { useDiscovery, useResource, useResourceLists } from "@/api/hooks"
 import type { TopologySpec, TreeChildType, TreeWidget as TreeWidgetSpec } from "@/api/idp"
 import { useResourceViews } from "@/api/idpHooks"
-import type { ClusterObject, ListQuery, ObjectRef, ResourceType } from "@/api/types"
+import type { ApiError, ClusterObject, ListQuery, ObjectRef, ResourceType } from "@/api/types"
 import { iconForKind } from "@/components/atoms/DynamicIcon"
 import { ResourceGraph, type GraphNode, type ScreenPoint } from "@/components/molecules/ResourceGraph"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -58,6 +58,25 @@ export const DEFAULT_LABELED_TYPES: TreeChildType[] = [
   { group: "scheduling.k8s.io", version: "v1", resource: "priorityclasses" },
   { group: "networking.k8s.io", version: "v1", resource: "ingressclasses" },
   { group: "storage.k8s.io", version: "v1", resource: "storageclasses" },
+]
+
+/**
+ * What a namespace's topology (`topology.contains`) leaves out of the types
+ * listed there, which are all the namespaced ones the cluster serves:
+ * Secrets, as above; what records rather than runs (Events, Endpoints the
+ * slices repeat, a StatefulSet's ControllerRevisions, controllers' Leases,
+ * policy reports on each object); metrics-server's; the portal's own.
+ */
+export const NAMESPACE_SKIPPED: { group: string; resource?: string }[] = [
+  { group: "", resource: "secrets" },
+  { group: "", resource: "events" },
+  { group: "", resource: "endpoints" },
+  { group: "events.k8s.io", resource: "events" },
+  { group: "apps", resource: "controllerrevisions" },
+  { group: "coordination.k8s.io", resource: "leases" },
+  { group: "wgpolicyk8s.io" },
+  { group: "metrics.k8s.io" },
+  { group: "portal.kubernetic.io" },
 ]
 
 /** Pod selectors in one namespace from which its pods are listed once instead. */
@@ -276,7 +295,14 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
       if (namespace) namespaces.add(namespace)
       targetLists.push({ cluster, group: t.group, version: t.version, resource: t.resource, ...(namespace ? { namespace } : {}) })
     }
-    const all = [...[...namespaces].flatMap((namespace) => served.map((t) => ({ cluster, namespace, ...t }))), ...entryLists, ...labeledLists, ...targetLists]
+    // The namespace it holds (a Namespace's): every namespaced type there, its pods whole (as its Pods screen lists them).
+    const inside = rendered(own?.contains, current)
+    const insideLists: ListQuery[] = []
+    for (const type of inside ? (topo.types ?? []) : []) {
+      if (!type.namespaced || hidden.has(type.kind) || NAMESPACE_SKIPPED.some((x) => x.group === type.group && (!x.resource || x.resource === type.resource))) continue
+      insideLists.push({ cluster, group: type.group, version: type.version, resource: type.resource, namespace: inside })
+    }
+    const all = [...[...namespaces, ...(inside ? [inside] : [])].flatMap((namespace) => served.map((t) => ({ cluster, namespace, ...t }))), ...entryLists, ...labeledLists, ...targetLists, ...insideLists]
     return [...new Map(all.map((q) => [queryKey(q), q])).values()]
   }, [current, topo, hidden, widget.children, cluster])
   const baseLists = useResourceLists(base)
@@ -287,6 +313,10 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
   const build = (objects: ClusterObject[]) => {
     const live = new Map<string, ClusterObject>()
     for (const o of [...above, current, ...objects]) live.set(keyOf(o), o)
+    // What can be drawn beneath the current object: what's above it shows only the next one down.
+    const aboveKeys = new Set(above.map(keyOf))
+    const below = new Map([...live].filter(([k]) => !aboveKeys.has(k)))
+    const uids = new Set([...below.values()].flatMap((o) => (o.metadata.uid ? [o.metadata.uid] : [])))
     const owned = new Map<string, ClusterObject[]>()
     const labeled = new Map<string, ClusterObject[]>()
     const push = (m: Map<string, ClusterObject[]>, k: string, o: ClusterObject) => m.set(k, [...(m.get(k) ?? []), o])
@@ -363,6 +393,19 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
         const missing = !o && !!tt && read.has(`${tt.group}/${tt.resource}/${tt.namespaced ? (target.namespace ?? "") : ""}`)
         children.push({ ...n, relation: "routes", edgeLabel: target.labels.join(", ") || undefined, ...(missing ? { badges: [{ label: "Status", value: "Not found", intent: "critical" as const }] } : {}) })
       }
+      // What it holds (a Namespace's objects): those nothing beneath it manages, each with what it manages beneath.
+      // An object managed from elsewhere (by a Kustomization in flux-system), or by what applied the namespace
+      // itself (drawn above it), is one of them.
+      const inside = obj === current ? rendered(spec?.contains, current) : undefined
+      if (inside) {
+        for (const o of live.values()) {
+          if (o.metadata.namespace !== inside || hidden.has(o.kind)) continue
+          const up = upOf(o, topo.all)
+          if (up && ((up.uid && uids.has(up.uid)) || below.has(keyFor(up.group, up.kind, typeOf(up.group, up.kind)?.namespaced === false ? undefined : up.namespace, up.name)))) continue
+          const { group: g, version: v } = parseApiVersion(o.apiVersion)
+          if (!seen.has(nodeId(cluster, keyOf(o)))) children.push({ ...node(g, v, o.kind, o.metadata.namespace, o.metadata.name, o, listed), relation: "contains" })
+        }
+      }
       const history = !!obj && !!spec?.history?.length && matchesWhere(obj, spec.history)
       return { id, kind, name, icon: iconForKind(kind, group), badges: obj ? liveBadge(obj) : [], href: hrefOf(ref), children: children.sort(byKindThenName), history }
     }
@@ -388,7 +431,9 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
   // A list per selector is a watch per selector, and none is shared: past a few in a namespace, its pods
   // are listed once instead (as its Pods screen lists them, which shares that list), matched by owner here.
   const podQueries = useMemo(() => {
-    const wanted = [...first.wanted.values()]
+    // A namespace whose pods are listed whole already (a Namespace's topology) needs no selector there.
+    const listedWhole = new Set(base.flatMap((q) => (isPods(q) && !q.labelSelector ? [q.namespace] : [])))
+    const wanted = [...first.wanted.values()].filter((q) => !listedWhole.has(q.namespace))
     const whole = new Set<string>()
     const perNamespace = new Map<string, number>()
     for (const q of wanted) perNamespace.set(q.namespace!, (perNamespace.get(q.namespace!) ?? 0) + 1)
@@ -397,7 +442,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
       ...[...whole].map((namespace) => ({ cluster, group: "", version: "v1", resource: "pods", namespace })),
       ...wanted.filter((q) => !whole.has(q.namespace!)),
     ]
-  }, [first, cluster])
+  }, [first, base, cluster])
   const podLists = useResourceLists(podQueries)
   const lists = [...baseLists, ...podLists]
   const { root } = useMemo(
@@ -406,8 +451,19 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
     [first, podQueries, podLists.map((l) => l.dataUpdatedAt).join()],
   )
 
-  // An unreachable cluster fails every list the same way; say it once.
-  const failures = [...new Set(lists.flatMap((l) => [...(l.error ? [(l.error as Error).message] : []), ...(l.data?.errors ?? []).map((e) => e.message)]))]
+  // An unreachable cluster fails every list the same way; say it once. In the namespace it holds, a type the
+  // user may not list is one they don't see, not a gap: it's listed only because the cluster serves it.
+  const holds = rendered(topo.of(parseApiVersion(current.apiVersion).group, current.kind)?.contains, current)
+  const allQueries = [...base, ...podQueries]
+  const failures = [
+    ...new Set(
+      lists.flatMap((l, i) => {
+        const optional = !!holds && allQueries[i]?.namespace === holds
+        const errs = [...(l.error ? [{ status: (l.error as ApiError).status, message: (l.error as Error).message }] : []), ...(l.data?.errors ?? [])]
+        return errs.filter((e) => !(optional && e.status === 403)).map((e) => e.message)
+      }),
+    ),
+  ]
 
   const currentId = nodeId(cluster, keyOf(current))
   // A node switches to its object, on this tab, the node where it was clicked: so the graph is walked
@@ -445,7 +501,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
           </p>
         )}
         {!above.length && !root.children?.length && !unread && (
-          <p className="text-xs text-muted-foreground">{widget.emptyText ?? `Nothing manages ${current.kind} ${current.metadata.name}, and it manages nothing.`}</p>
+          <p className="text-xs text-muted-foreground">{widget.emptyText ?? (topo.of(parseApiVersion(current.apiVersion).group, current.kind)?.contains ? `${current.kind} ${current.metadata.name} holds nothing.` : `Nothing manages ${current.kind} ${current.metadata.name}, and it manages nothing.`)}</p>
         )}
       </div>
     </WidgetFrame>
