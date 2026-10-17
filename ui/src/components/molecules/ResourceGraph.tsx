@@ -347,7 +347,7 @@ export function ResourceGraph({
         {/* What an edge carries (an HTTPRoute's paths), above its end. */}
         {edges.map((e, i) =>
           e.label ? (
-            <div key={`label-${i}`} title={e.label} className="absolute truncate rounded bg-card px-1 font-mono text-[10px] leading-4 text-muted-foreground" style={{ left: e.to.x - e.gap + 12, top: e.to.y - 20, maxWidth: e.gap - 20 }}>
+            <div key={`label-${i}`} title={e.label} className="absolute truncate rounded bg-card px-1 font-mono text-[10px] leading-4 text-muted-foreground dark:text-muted-foreground/70" style={{ left: e.to.x - e.gap + 12, top: e.to.y - 20, maxWidth: e.gap - 20 }}>
               {e.label}
             </div>
           ) : null,

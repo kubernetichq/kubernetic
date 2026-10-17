@@ -123,7 +123,8 @@ function targetsOf(obj: ClusterObject, spec: TopologySpec | undefined): Target[]
   const rules = getPath(obj, s.rules)
   for (const rule of Array.isArray(rules) ? rules : []) {
     const items = s.label ? getPath(rule, s.label.items) : undefined
-    const labels = s.label && Array.isArray(items) ? items.map((i) => getPath(i, s.label!.path)).filter((v): v is string => typeof v === "string" && !!v) : []
+    // `/` matches everything: on the edge it would say nothing.
+    const labels = s.label && Array.isArray(items) ? items.map((i) => getPath(i, s.label!.path)).filter((v): v is string => typeof v === "string" && !!v && v !== "/") : []
     const refs = getPath(rule, s.refs)
     for (const r of (Array.isArray(refs) ? refs : []) as { group?: string; kind?: string; namespace?: string; name?: string }[]) {
       const kind = r?.kind ?? s.kind

@@ -75,6 +75,23 @@ export const StackedHistory: Story = {
   },
 }
 
+/** Traffic: an HTTPRoute's backends on flowing dashed edges labelled with their paths, and each Service's pods. */
+export const Traffic: Story = {
+  args: {
+    currentId: "route",
+    root: {
+      id: "route",
+      kind: "HTTPRoute",
+      name: "payments-api",
+      icon: "route",
+      children: [
+        { id: "svc", kind: "Service", name: "payments-api", icon: "network", relation: "routes", edgeLabel: "/api, /v1", children: [{ ...pod("payments-api-7c9d4f5b8e-x2k4p", "Running"), relation: "selects" }, { ...pod("payments-api-7c9d4f5b8e-q8m1z", "Running"), relation: "selects" }] },
+        { id: "svc-legacy", kind: "Service", name: "payments-legacy", icon: "network", relation: "routes", edgeLabel: "/legacy", badges: [{ label: "Status", value: "Not found", intent: "critical" }] },
+      ],
+    },
+  },
+}
+
 /** Seen from one of its pods: the Deployment that owns it at the root, the pod it is seen from dashed. */
 export const SeenFromAPod: Story = {
   args: { root: app.children![1], currentId: "payments-api-7c9d4f5b8e-q8m1z" },
