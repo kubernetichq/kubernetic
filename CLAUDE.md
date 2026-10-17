@@ -257,8 +257,9 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
 - Every object's screen has a Topology tab, right after Overview (cluster-scoped
   ones too; not the portal's own types) (`TOPOLOGY_TAB` in
   `ResourceDetail`, the `tree` widget's `owners` mode,
-  `OwnershipTopology.tsx`): climbed to the topmost object it may read that
-  manages it, and all that manages in turn, the object marked and in view.
+  `OwnershipTopology.tsx`): what manages it, one level up, with only it
+  beneath (never its siblings), and all it manages in turn, the object
+  marked and in view.
   What relates a type to others is its ResourceView's `topology`, never
   code: `pods` (the selector of the pods it runs: Pods are listed by these
   alone, since nothing selects by owner and a namespace can hold thousands;
@@ -266,26 +267,23 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   already covers adds none, and from `MERGE_SELECTORS_AT` in a namespace
   its pods are listed once, as its Pods screen does, sharing that list),
   `resources`/`entries` (what it lists as managed: Flux's inventory) and
-  `labels` (what names it on what it applies, climbed by where no
-  `ownerReference` is: Flux's Kustomizations and HelmReleases). Only the
-  namespaces climbed through are listed (`DEFAULT_OWNED_TYPES`, matched by
-  `ownerReferences` in the browser); elsewhere what the top lists shows as
-  listed. What applies by `labels` and lists nothing (a HelmRelease) also has
+  `labels` (what names it on what it applies, its parent where no
+  `ownerReference` is: Flux's Kustomizations and HelmReleases). Only its
+  own namespace, where it applies what it labels and where what it lists is
+  are listed (`DEFAULT_OWNED_TYPES`, matched by `ownerReferences` in the
+  browser); elsewhere what it lists shows as listed. What applies by `labels` and lists nothing (a HelmRelease) also has
   `DEFAULT_LABELED_TYPES` listed by those labels (RBAC, CRDs, webhooks:
   cluster-scoped ones cluster-wide), so both directions find the same
   objects. So a type that runs pods or applies objects says so in its view,
   and a CR an operator reconciles (an Alertmanager) needs nothing more.
-  Never narrow by a guessed label: it drops children. Beside the graph the
-  viewer switches between the whole hierarchy and from the object down
-  (`climb`, the widget's default; the pick remembered per type, per browser,
-  `lib/topologyPrefs.ts`). So what an object manages is its Topology from
-  here, never a second tree tab: Flux's views replace the tab (id
-  `topology`, which takes its place whatever its `placement`, with
-  `climb: false`); don't add per-type topology tabs. A node switches to
-  its object on that tab (`?tab=topology`, a view's own under the same id),
-  the graph seen the same way and the node kept where it was clicked
-  (`TopologyMove` in the navigation's state, `ResourceGraph`'s `anchor`):
-  the graph is walked, never opened in the details panel.
+  Never narrow by a guessed label: it drops children. So what an object
+  manages is its Topology, never a second tree tab; a view's tab of id
+  `topology` replaces it, in its place whatever its `placement`; don't add
+  per-type topology tabs. A node switches to its object on that tab
+  (`?tab=topology`), the node kept where it was clicked (`TopologyMove` in
+  the navigation's state, `ResourceGraph`'s `anchor`): the hierarchy is
+  walked a level at a time through the parent's node, never opened in the
+  details panel, and never drawn whole.
   Argo CD's Resources tree stays while Topology lists one cluster only (its
   objects are in the destination); Crossplane's is yet to move.
 - An object's screen says each thing once: its name is the title, its Kind a

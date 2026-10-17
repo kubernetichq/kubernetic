@@ -502,25 +502,20 @@ export interface TreeWidget extends WidgetBase {
   /** Path in `source` to the resources it manages. Unused with `owners`. */
   resources?: string
   /**
-   * Draw the source's topology instead of a list it holds: climb from it to
-   * the topmost object it may read that manages it, and show that and
-   * everything it manages, the source marked (a Pod: its Deployment, the
-   * ReplicaSets, every replica; a Deployment Flux applied: its Kustomization
-   * and theirs). What relates each type to others is its ResourceView's
+   * Draw the source's topology instead of a list it holds: what manages it,
+   * one level up, with only it beneath, and everything it manages in turn,
+   * the source marked (a Pod: its ReplicaSet; a ReplicaSet: its Deployment
+   * and its pods; a Kustomization: the one that applied it and its
+   * inventory). What relates each type to others is its ResourceView's
    * `topology`, beside `ownerReferences`. Every object's page (but the
-   * portal's own types') has this as its Topology tab. `resources`, `entries`, `liveStatus`, `badges`
-   * and `cluster` are unused; `children` replaces the types listed in each
-   * namespace the tree reaches (Pods are found by `topology.pods` instead).
-   * A node switches to its object, on its Topology tab, seen the same way
-   * and placed where it was clicked, so the graph is walked object by object.
+   * portal's own types') has this as its Topology tab. `resources`,
+   * `entries`, `liveStatus`, `badges` and `cluster` are unused; `children`
+   * replaces the types listed in the namespaces the tree reaches (Pods are
+   * found by `topology.pods` instead). A node switches to its object, on its
+   * Topology tab, placed where it was clicked, so the hierarchy is walked a
+   * level at a time.
    */
   owners?: boolean
-  /**
-   * With `owners`: start from the top of what manages the source (default),
-   * or `false`, from the source down (a Kustomization: what it applied).
-   * The viewer switches between them beside the graph, remembered per type.
-   */
-  climb?: boolean
   /**
    * How each entry names its object. `reference` (default): fields
    * `{group, version, kind, namespace, name}`, as in Argo CD's
@@ -747,8 +742,8 @@ export interface TopologySpec {
   /**
    * The labels on what it applies that name it: its name, and its namespace
    * where that isn't theirs (Flux's `kustomize.toolkit.fluxcd.io/name` and
-   * `/namespace`). An object with no owner carrying them is climbed from to
-   * it, and those found beneath it are its children.
+   * `/namespace`). It is the parent of an object with no owner carrying
+   * them, and those found beneath it are its children.
    */
   labels?: { name: string; namespace?: string }
   /**
