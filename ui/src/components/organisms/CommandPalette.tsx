@@ -1,5 +1,5 @@
 import { Compass, Plus } from "lucide-react"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { useNavigate } from "react-router"
 import { useDiscovery } from "@/api/hooks"
 import { useClusters, useForms, useVisiblePages } from "@/api/idpHooks"
@@ -41,10 +41,15 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     navigate(to)
   }
 
+  // A new search starts at the top: cmdk selects the first result but leaves the list
+  // scrolled where arrowing down took it, out of sight of it.
+  const list = useRef<HTMLDivElement>(null)
+  const toTop = () => requestAnimationFrame(() => list.current?.scrollTo({ top: 0 }))
+
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange} title="Search" description="Pages, forms, clusters and resource types">
-      <CommandInput placeholder="Search pages, clusters, resource types…" />
-      <CommandList>
+      <CommandInput placeholder="Search pages, clusters, resource types…" onValueChange={toTop} />
+      <CommandList ref={list}>
         <CommandEmpty>No results.</CommandEmpty>
         <CommandGroup heading="Pages">
           {pages.map((p) => (

@@ -1,5 +1,7 @@
 import { MousePointerClick } from "lucide-react"
 import type { ReactNode } from "react"
+import { Link } from "react-router"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
 /** Explains why a widget is waiting: it is bound to something that has no value yet. */
@@ -24,6 +26,7 @@ export function WaitingForInput({ missing }: { missing: string[] }) {
 export function WidgetFrame({
   title,
   description,
+  titleLink,
   actions,
   children,
   bare,
@@ -31,6 +34,8 @@ export function WidgetFrame({
 }: {
   title?: string
   description?: string
+  /** Where the title leads (a table full screen), with its tooltip and the key that does the same. */
+  titleLink?: { to: string; label: string; shortcut?: string }
   actions?: ReactNode
   children: ReactNode
   /** No card chrome (stats, filters, markdown). */
@@ -52,7 +57,22 @@ export function WidgetFrame({
           {/* Floated: the text flows around the actions only as far down as they reach, so a
               chip no taller than the title (a chart's filter) never rewraps the description. */}
           {actions && <div className="float-right ml-3 flex items-center gap-2">{actions}</div>}
-          {title && <h3 className="truncate text-sm font-semibold">{title}</h3>}
+          {title && (
+            <h3 className="truncate text-sm font-semibold">
+              {titleLink ? (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Link to={titleLink.to} className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">
+                      {title}
+                    </Link>
+                  </TooltipTrigger>
+                  <TooltipContent shortcut={titleLink.shortcut}>{titleLink.label}</TooltipContent>
+                </Tooltip>
+              ) : (
+                title
+              )}
+            </h3>
+          )}
           {description && <p className="text-xs text-muted-foreground">{description}</p>}
         </header>
       )}

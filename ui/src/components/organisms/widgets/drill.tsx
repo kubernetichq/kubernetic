@@ -27,15 +27,16 @@ export function useDrillTable() {
   return useContext(DrillContext).table
 }
 
-// The table last focused or clicked on each Page: the one V opens full screen.
-const current = new Map<string, string>()
+// The table under the pointer on each Page: the one V opens full screen.
+const hovered = new Map<string, string>()
 
-export function noteCurrentTable(page: string, widget: string) {
-  current.set(page, widget)
+export function hoverTable(page: string, widget: string, over: boolean) {
+  if (over) hovered.set(page, widget)
+  else if (hovered.get(page) === widget) hovered.delete(page)
 }
 
-export function currentTable(page: string): string | undefined {
-  return current.get(page)
+export function hoveredTable(page: string): string | undefined {
+  return hovered.get(page)
 }
 
 export const TABLE_KEY = "v"

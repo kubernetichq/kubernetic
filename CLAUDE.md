@@ -402,8 +402,9 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   same tables (`api/fake/printers.ts`): keep it in step with kubectl's.
 - On a Page, tables drill in under it: `/p/<page>/<widget>` is the table
   full screen (`PageTablePage`, with the filters it binds to, its rows
-  opening the details panel whatever its `rowClick`; V opens the
-  table last focused), and a row's name opens
+  opening the details panel whatever its `rowClick`; a table's title
+  opens it, as V does the table under the pointer, else the first), and
+  a row's name opens
   `/p/<page>/<widget>/<name>?cluster=&namespace=` (`PageObjectPage`), whose
   type comes from the widget's query, with breadcrumbs back through the table
   and ↑/↓ through the rows it last showed (`widgets/drill.tsx`), else its
