@@ -55,7 +55,7 @@ export function TreeWidget({ widget }: { widget: TreeWidgetSpec }) {
 function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: ClusterObject }) {
   const panel = useDetailsPanel()
   // Down to the bottom of the screen, less the card's padding and border and the page's.
-  const [graphRef, toBottom] = useFillHeight<HTMLDivElement>({ gap: 44 })
+  const [graphRef, toBottom] = useFillHeight<HTMLDivElement>({ gap: 45 })
   const cluster = widget.cluster ? String(getPath(source, widget.cluster) ?? "") : source.$cluster
   const hidden = useMemo(() => new Set(widget.hideKinds ?? []), [widget.hideKinds])
   const listed = widget.resources ? getPath(source, widget.resources) : undefined
