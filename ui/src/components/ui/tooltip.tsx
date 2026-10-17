@@ -27,6 +27,12 @@ function TooltipProvider({
 }
 
 const HoverableContext = React.createContext(false)
+/**
+ * Where tooltips inside a hover card render: inside it, not beside, so moving
+ * onto one the pointer hasn't left the card, which closes once it is anywhere
+ * else. (A tooltip can't hold another: Radix closes one as the next opens.)
+ */
+const TooltipContainerContext = React.createContext<HTMLElement | null>(null)
 
 /**
  * `hoverable` is for tooltips that carry details to act on, like an exact value
@@ -65,8 +71,9 @@ function TooltipContent({
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content> & { shortcut?: string }) {
   const hoverable = React.useContext(HoverableContext)
+  const container = React.useContext(TooltipContainerContext)
   return (
-    <TooltipPrimitive.Portal container={portalContainer()}>
+    <TooltipPrimitive.Portal container={container ?? portalContainer()}>
       <TooltipPrimitive.Content
         data-slot="tooltip-content"
         side={side ?? (hoverable ? "right" : undefined)}
@@ -86,4 +93,4 @@ function TooltipContent({
   )
 }
 
-export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger }
+export { Tooltip, TooltipContainerContext, TooltipContent, TooltipProvider, TooltipTrigger }

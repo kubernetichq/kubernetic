@@ -12,6 +12,7 @@ import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
+import { CopyButton } from "@/components/atoms/CopyButton"
 import { ConditionsTable } from "@/components/molecules/ConditionsTable"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { KeyValueList } from "@/components/molecules/KeyValueList"
@@ -21,7 +22,8 @@ import { Button } from "@/components/ui/button"
 import { DropdownMenuItem, DropdownMenuShortcut } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
+import { useCarriedOpen } from "@/lib/carriedOpen"
 import { displayStatus, isBuiltIn, parseApiVersion } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { cn } from "@/lib/utils"
@@ -31,7 +33,7 @@ import { objectYaml } from "./EditYamlDialog"
 import { EventsPanel } from "./EventsPanel"
 import { LogsPanel, PodSetLogsPanel } from "./LogsPanel"
 import { MonitoringMenuItem, MonitoringSetupDialog } from "./MonitoringSetupDialog"
-import { PodUsagePanel } from "./PodUsagePanel"
+import { PodUsage } from "./PodUsage"
 import { TerminalMenuItem, useTerminal } from "./TerminalMenuItem"
 import { RelatedPanel, relatedOf } from "./RelatedPanel"
 import { keyLabel, ResourceActions, type MoreAction } from "./ResourceActions"
@@ -209,7 +211,7 @@ function YamlTab({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: ClusterO
 /** The Overview's cluster and namespace open what they name, as a table's links do. */
 const OVERVIEW_LINK = "font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
 
-function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: View | undefined; objRef: ObjectRef; pods?: PodSets }) {
+function OverviewTab({ obj, view, objRef }: { obj: ClusterObject; view: View | undefined; objRef: ObjectRef }) {
   const envs = useClusterEnvironments()
   const summary = view?.spec.summary ?? []
   const context = useMemo(() => ({ object: obj }), [obj])
@@ -251,14 +253,6 @@ function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: Vi
           ]}
         />
       </section>
-      {pods?.applies && (
-        <section className="flex flex-col gap-3 rounded-xl border p-4">
-          <h3 className="text-sm font-semibold">
-            Usage <span className="font-normal text-muted-foreground">· now, from metrics-server</span>
-          </h3>
-          <PodUsagePanel sets={pods.groups} pod={obj.kind === "Pod"} />
-        </section>
-      )}
       {Array.isArray(obj.status?.conditions) && (
         <section className="flex flex-col gap-3 rounded-xl border px-4 py-3">
           <h3 className="text-sm font-semibold">Conditions</h3>
@@ -358,6 +352,25 @@ function idpTabs(obj: ClusterObject): { id: string; label: string; content: Reac
   }
 }
 
+/**
+ * One line of what an object is and where, in its icon's card: the value cut
+ * short when it doesn't fit, and a button to copy all of it while the line is
+ * hovered (its room kept, so nothing moves). No tooltip: there's no room for
+ * one beside the card.
+ */
+function WhereRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="group contents">
+      <dt className="opacity-70">{label}</dt>
+      {/* The button right after the text, however long it is, not lined up at the end of the longest. */}
+      <dd className="flex min-w-0 items-center">
+        <span className={cn("truncate", mono && "font-mono")}>{value}</span>
+        <CopyButton text={value} className="-my-1 ml-0.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100" />
+      </dd>
+    </div>
+  )
+}
+
 /** Everything about one object, in any cluster: overview, YAML, events, logs, related objects. */
 /**
  * `onDeleted` replaces the default of navigating back to the list, e.g. to close a sheet.
@@ -392,6 +405,8 @@ export function ResourceDetail({
   const view = useView(objRef.group, objRef.resource)
   const envs = useClusterEnvironments()
   const podSets = usePodSets(q.data)
+  // What it is and where, on hover, stays open while ↑/↓ step to the next object.
+  const typeTip = useCarriedOpen("object-type")
 
   if (q.isPending) {
     return (
@@ -444,8 +459,9 @@ export function ResourceDetail({
     <div ref={root} className="flex flex-col gap-5">
       <header className="flex flex-wrap items-start gap-4">
         {/* What it is and where, on hover: under a top bar that says so, the header doesn't. */}
-        <Tooltip>
-          <TooltipTrigger asChild>
+        {/* A card, not a tooltip: a value cut short shows all of it on hover, to copy, in a tooltip of its own. */}
+        <HoverCard openDelay={0} closeDelay={100} open={typeTip.open} onOpenChange={typeTip.onOpenChange}>
+          <HoverCardTrigger asChild>
             <div
               tabIndex={0}
               aria-label={`${obj.kind} ${obj.metadata.name}`}
@@ -453,24 +469,20 @@ export function ResourceDetail({
             >
               <DynamicIcon name={view?.spec.icon ?? iconForKind(obj.kind, parseApiVersion(obj.apiVersion).group)} className="size-5" />
             </div>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" align="start" sideOffset={4}>
-            <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5">
-              <dt className="opacity-70">Cluster</dt>
-              <dd className="font-mono">{obj.$cluster}</dd>
-              <dt className="opacity-70">Kind</dt>
-              <dd>{obj.kind}</dd>
-              <dt className="opacity-70">API version</dt>
-              <dd className="font-mono">{obj.apiVersion}</dd>
-              {obj.metadata.namespace && (
-                <>
-                  <dt className="opacity-70">Namespace</dt>
-                  <dd className="font-mono">{obj.metadata.namespace}</dd>
-                </>
-              )}
+          </HoverCardTrigger>
+          <HoverCardContent
+            side="bottom"
+            align="start"
+            className={cn("w-fit max-w-[min(32rem,calc(var(--screen-vw)-2rem))] rounded-md px-3 py-1.5 text-xs", typeTip.carried && "data-open:animate-none")}
+          >
+            <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5">
+              <WhereRow label="Cluster" value={obj.$cluster} mono />
+              <WhereRow label="Kind" value={obj.kind} />
+              <WhereRow label="API version" value={obj.apiVersion} mono />
+              {obj.metadata.namespace && <WhereRow label="Namespace" value={obj.metadata.namespace} mono />}
             </dl>
-          </TooltipContent>
-        </Tooltip>
+          </HoverCardContent>
+        </HoverCard>
         {/* Wide enough to read the name before the actions give way to their own row. */}
         <div className="min-w-48 flex-1">
           {!titled && (
@@ -497,6 +509,7 @@ export function ResourceDetail({
             {/* A type with no status (a ConfigMap) shows none, not a dash. */}
             {displayStatus(obj) && <StatusBadge value={displayStatus(obj)} />}
             <BuiltInBadge obj={obj} />
+            {hasLogs && <PodUsage sets={podsOf.groups} pod={obj.kind === "Pod"} />}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">{actions}</div>
@@ -527,7 +540,7 @@ export function ResourceDetail({
           </TabsContent>
         ))}
         <TabsContent value="overview">
-          <OverviewTab obj={obj} view={view} objRef={objRef} pods={hasLogs ? podsOf : undefined} />
+          <OverviewTab obj={obj} view={view} objRef={objRef} />
         </TabsContent>
         <TabsContent value="metadata">
           <ViewTab tab={METADATA_TAB} obj={obj} />

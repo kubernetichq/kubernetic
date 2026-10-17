@@ -1,9 +1,13 @@
 import type { MeterThreshold } from "@/api/idp"
 import { Quantity } from "@/components/atoms/Quantity"
+import { DynamicIcon } from "@/components/atoms/DynamicIcon"
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { useCarriedOpen } from "@/lib/carriedOpen"
 import { formatQuantity, type QuantityUnit } from "@/lib/quantity"
-import { StatCard } from "./StatCard"
+import { cn } from "@/lib/utils"
+import { METER_FILL, meterIntent, StatCard } from "./StatCard"
 import { StatTrend } from "./StatTrend"
 
 /** What a figure was over time: a value at each step's Unix seconds, oldest first, a step with none left out. */
@@ -24,6 +28,8 @@ export interface UsageFigure {
   limit?: number
   /** What it used over time: drawn behind, as a stat's trend is. */
   history?: UsageTrend
+  /** The history is still on its way: its room is kept, so nothing jumps when it comes. */
+  historyLoading?: boolean
 }
 
 export interface UsageRow {
@@ -103,7 +109,7 @@ function Tile({ label, icon, unit, figure }: { label: string; icon: string; unit
   const hint = [
     requested !== undefined ? `${pctOf(used, requested)} of ${formatQuantity(requested, unit)} requested` : "No requests set",
     limit !== undefined ? `limit ${formatQuantity(limit, unit)}` : "no limit",
-    history && `trend: last ${Math.round((history.end - history.start) / 60)} min`,
+    history ? `trend: last ${Math.round((history.end - history.start) / 60)} min` : figure.historyLoading && "trend: loading",
   ]
   return (
     <StatCard
@@ -116,7 +122,61 @@ function Tile({ label, icon, unit, figure }: { label: string; icon: string; unit
       hint={hint.filter(Boolean).join(" · ")}
       trend={history && <StatTrend label={label} unit={unit} {...history} />}
       // Room for the trend under the hint, which a Page's stats don't carry over one.
-      className={history && "pb-14"}
+      className={history || figure.historyLoading ? "pb-14" : undefined}
     />
+  )
+}
+
+/**
+ * What runs uses now, small enough to sit beside an object's name: CPU and
+ * memory, each with a meter against its limit (else its request), and the
+ * whole `UsageSummary` (tiles, trend, a row each) on hover or focus.
+ * Nothing at all while it loads or has nothing to show (no metrics-server,
+ * no running pods): the header doesn't make room for what isn't there.
+ * Open, it stays open for the next object stepped to with ↑/↓, so pods
+ * compare one after another (`useCarriedOpen`).
+ */
+export function UsageBadge({ cpu, memory, rows, rowLabel, loading, note }: Parameters<typeof UsageSummary>[0]) {
+  const { open, onOpenChange, carried } = useCarriedOpen("usage")
+  if (loading || note || !cpu || !memory) return null
+  return (
+    <HoverCard open={open} onOpenChange={onOpenChange}>
+      <HoverCardTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Usage: CPU ${formatQuantity(cpu.used, "cpu")}, memory ${formatQuantity(memory.used, "bytes")}`}
+          className="inline-flex h-5 items-center gap-2.5 rounded-md border bg-card px-1.5 text-xs text-muted-foreground tabular-nums outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-background"
+        >
+          <Chip icon="cpu" unit="cpu" figure={cpu} />
+          <Chip icon="memory-stick" unit="bytes" figure={memory} />
+        </button>
+      </HoverCardTrigger>
+      <HoverCardContent align="start" className={cn("flex w-[36rem] max-w-[calc(var(--screen-vw)-2rem)] flex-col gap-3 p-3", carried && "data-open:animate-none")}>
+        <p className="text-sm font-semibold">
+          Usage <span className="font-normal text-muted-foreground">· now, from metrics-server</span>
+        </p>
+        {/* A workload of many pods scrolls its rows inside the card, not past the screen. */}
+        <div className="max-h-[calc(var(--screen-vh)-10rem)] overflow-y-auto">
+          <UsageSummary cpu={cpu} memory={memory} rows={rows} rowLabel={rowLabel} />
+        </div>
+      </HoverCardContent>
+    </HoverCard>
+  )
+}
+
+/** One figure, with a meter only when there is something to hold it to. */
+function Chip({ icon, unit, figure }: { icon: string; unit: QuantityUnit; figure: UsageFigure }) {
+  const of = figure.limit ?? figure.requested
+  const pct = of ? Math.round((figure.used / of) * 100) : undefined
+  return (
+    <span className="inline-flex items-center gap-1">
+      <DynamicIcon name={icon} className="size-3" />
+      <span className="text-foreground">{formatQuantity(figure.used, unit)}</span>
+      {pct !== undefined && (
+        <span aria-hidden className="h-1 w-6 overflow-hidden rounded-full bg-muted">
+          <span className={cn("block h-full rounded-full", METER_FILL[meterIntent(TONE, pct)])} style={{ width: `${Math.min(pct, 100)}%` }} />
+        </span>
+      )}
+    </span>
   )
 }
