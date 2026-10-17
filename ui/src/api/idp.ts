@@ -747,6 +747,12 @@ export interface TopologySpec {
    * is above it too, so a pod's topology starts at its Deployment.
    */
   passthrough?: boolean
+  /**
+   * When an object of it is history, replaced by a sibling of the same kind
+   * (a ReplicaSet a rollout scaled down: `spec.replicas` is 0): stacked behind
+   * the active one, a layered card a `+` unfolds, so it takes no room.
+   */
+  history?: Where[]
   /** Path to the resources it lists as managed: Flux's `status.inventory.entries`, Argo CD's `status.resources`. */
   resources?: string
   /** How `resources` names each object: see `TreeWidget.entries`. */

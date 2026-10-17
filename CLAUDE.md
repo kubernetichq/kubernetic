@@ -261,7 +261,10 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   beneath (never its siblings), and all it manages in turn, the object
   marked and in view. A parent whose view says `passthrough` (a ReplicaSet,
   which says little by itself) brings its own parent too: a pod's starts at
-  its Deployment.
+  its Deployment. Objects a view's `history` matches (a ReplicaSet a rollout
+  scaled down) stack behind their active sibling of the same kind, a layered
+  card a `+` beneath unfolds (`ResourceGraph`'s `history`), never hiding the
+  object or the path to it.
   What relates a type to others is its ResourceView's `topology`, never
   code: `pods` (the selector of the pods it runs: Pods are listed by these
   alone, since nothing selects by owner and a namespace can hold thousands;

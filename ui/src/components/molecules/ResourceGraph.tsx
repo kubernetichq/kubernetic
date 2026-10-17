@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from "lucide-react"
+import { ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react"
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from "react"
 import { Link } from "react-router"
 import type { Intent } from "@/api/idp"
@@ -26,6 +26,11 @@ export interface GraphNode {
   children?: GraphNode[]
   /** How it hangs from its parent: `selects`, picked by a selector without being managed (a Service's pods), is drawn dashed. */
   relation?: "selects"
+  /**
+   * Replaced by a sibling of the same kind (a ReplicaSet a rollout scaled
+   * down): stacked behind the active one, a layered card, until unfolded.
+   */
+  history?: boolean
 }
 
 /** A point on the screen, as `getBoundingClientRect` measures it. */
@@ -38,6 +43,42 @@ const W = 264
 const H = 64
 const GAP_X = 56
 const GAP_Y = 12
+/** Below a stack's front card: the cards layered behind it, and its button. */
+const STACK_SPACE = 32
+/** How far each card of a stack is offset behind the one in front. */
+const LAYER = 4
+
+/** A front node's stack: how many are behind it, and whether they are folded away. */
+interface Stack {
+  count: number
+  folded: boolean
+}
+
+/**
+ * Folds each node's history children behind a sibling of the same kind: the
+ * first that isn't history, else the first. A group holding a node in `keep`
+ * (the current one, or the path to it) stays unfolded, so it is never hidden.
+ */
+function stackHistory(root: GraphNode, unfolded: Set<string>, keep: Set<string>) {
+  const stacks = new Map<string, Stack>()
+  const walk = (n: GraphNode, seen: Set<string>): GraphNode => {
+    if (seen.has(n.id) || !n.children?.length) return n
+    const next = new Set(seen).add(n.id)
+    const hidden = new Set<string>()
+    for (const kind of new Set(n.children.map((c) => c.kind))) {
+      const group = n.children.filter((c) => c.kind === kind)
+      if (!group.some((c) => c.history) || group.some((c) => keep.has(c.id))) continue
+      const front = group.find((c) => !c.history) ?? group[0]
+      const behind = group.filter((c) => c !== front && c.history)
+      if (!behind.length) continue
+      const folded = !unfolded.has(front.id)
+      stacks.set(front.id, { count: behind.length, folded })
+      if (folded) for (const c of behind) hidden.add(c.id)
+    }
+    return { ...n, children: n.children.filter((c) => !hidden.has(c.id)).map((c) => walk(c, next)) }
+  }
+  return { root: walk(root, new Set()), stacks }
+}
 
 interface Placed {
   node: GraphNode
@@ -58,10 +99,11 @@ interface Edge {
  * with its first child (so the root is in view on a tall graph), and every
  * depth is a column.
  */
-function layout(root: GraphNode, collapsed: Set<string>) {
+function layout(root: GraphNode, collapsed: Set<string>, stacks: Map<string, Stack>) {
   const placed: Placed[] = []
   const edges: Edge[] = []
-  let rows = 0
+  // Where the next leaf goes: a row each, and a stack's front room beneath for its layers and button.
+  let nextY = 0
   let depths = 0
   const walk = (n: GraphNode, depth: number, seen: Set<string>): number => {
     depths = Math.max(depths, depth + 1)
@@ -70,18 +112,20 @@ function layout(root: GraphNode, collapsed: Set<string>) {
     const x = depth * (W + GAP_X)
     let y: number
     if (!kids.length) {
-      y = rows++ * (H + GAP_Y)
+      y = nextY
+      nextY += H + GAP_Y
     } else {
       const next = new Set(seen).add(n.id)
       const ys = kids.map((k) => walk(k, depth + 1, next))
       y = ys[0]
       ys.forEach((cy, i) => edges.push({ from: { x: x + W, y: y + H / 2 }, to: { x: x + W + GAP_X, y: cy + H / 2 }, dashed: kids[i].relation === "selects" }))
     }
+    if (stacks.has(n.id)) nextY = Math.max(nextY, y + H + STACK_SPACE + GAP_Y)
     placed.push({ node: n, x, y, hidden: all.length - kids.length })
     return y
   }
   walk(root, 0, new Set())
-  return { placed, edges, width: depths * (W + GAP_X) - GAP_X, height: Math.max(1, rows) * (H + GAP_Y) - GAP_Y }
+  return { placed, edges, width: depths * (W + GAP_X) - GAP_X, height: Math.max(H, nextY - GAP_Y) }
 }
 
 /** The nodes from the root down to `id`, or none when it isn't in the tree. */
@@ -162,7 +206,8 @@ function NodeBody({ node }: { node: GraphNode }) {
  * what is beneath it), and it is scrolled into view, inside the graph only,
  * until the reader scrolls; or with `anchor`, to where it was on the screen
  * in the graph it was opened from, so moving between objects through their
- * graphs keeps each where it was clicked.
+ * graphs keeps each where it was clicked. `history` nodes stack behind their
+ * active sibling of the same kind, a `+` beneath unfolding them.
  */
 export function ResourceGraph({
   root,
@@ -192,7 +237,16 @@ export function ResourceGraph({
     for (const id of toggled) if (!out.delete(id)) out.add(id)
     return out
   }, [root, currentId, toggled])
-  const { placed, edges, width, height } = useMemo(() => layout(root, collapsed), [root, collapsed])
+  // Stacks the reader unfolded, by their front node.
+  const [unfolded, setUnfolded] = useState<Set<string>>(new Set())
+  const stacked = useMemo(() => stackHistory(root, unfolded, currentId ? pathTo(root, currentId) : new Set()), [root, unfolded, currentId])
+  const { placed, edges, width, height } = useMemo(() => layout(stacked.root, collapsed, stacked.stacks), [stacked, collapsed])
+  const unfold = (id: string) =>
+    setUnfolded((s) => {
+      const next = new Set(s)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
   const toggle = (id: string) =>
     setToggled((s) => {
       const next = new Set(s)
@@ -262,10 +316,21 @@ export function ResourceGraph({
             node.id === selectedId && "border-solid border-primary ring-1 ring-primary",
           )
           const style = { left: x, top: y, width: W, height: H }
-          const label = `${node.kind} ${node.name}${node.id === currentId ? " (this object)" : ""}${node.relation === "selects" ? " (selected, not managed)" : ""}${node.badges?.length ? `, ${node.badges.map((b) => `${b.label} ${b.value}`).join(", ")}` : ""}`
+          const stack = stacked.stacks.get(node.id)
+          const label = `${node.kind} ${node.name}${node.id === currentId ? " (this object)" : ""}${stack?.folded ? `, ${stack.count} earlier behind it` : ""}${node.relation === "selects" ? " (selected, not managed)" : ""}${node.badges?.length ? `, ${node.badges.map((b) => `${b.label} ${b.value}`).join(", ")}` : ""}`
           const count = node.children?.length ?? 0
           return (
             <div key={node.id}>
+              {/* The earlier ones, layered behind the front card while folded. */}
+              {stack?.folded &&
+                [2, 1].map((i) => (
+                  <div
+                    key={i}
+                    aria-hidden
+                    className={cn("absolute rounded-lg border bg-card shadow-xs", i === 2 ? "opacity-50" : "opacity-80")}
+                    style={{ left: x + i * LAYER, top: y + i * LAYER, width: W, height: H }}
+                  />
+                ))}
               {onOpen ? (
                 <button
                   type="button"
@@ -290,6 +355,25 @@ export function ResourceGraph({
                 <div data-graph-node={node.id} className={box} style={style} aria-label={label}>
                   <NodeBody node={node} />
                 </div>
+              )}
+              {stack && (
+                <button
+                  type="button"
+                  onClick={() => unfold(node.id)}
+                  aria-label={stack.folded ? `Show ${stack.count} earlier ${node.kind}${stack.count === 1 ? "" : "s"} behind ${node.name}` : `Stack the earlier ${node.kind}s behind ${node.name}`}
+                  title={stack.folded ? `Show ${stack.count} earlier` : "Stack them"}
+                  className="absolute z-10 flex h-5 -translate-x-1/2 items-center justify-center gap-0.5 rounded-full border bg-card dark:bg-background px-1.5 text-[10px] text-muted-foreground shadow-xs hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                  style={{ left: x + W / 2, top: y + H + 2 * LAYER + 4 }}
+                >
+                  {stack.folded ? (
+                    <>
+                      <Plus className="size-3" />
+                      {stack.count}
+                    </>
+                  ) : (
+                    <Minus className="size-3" />
+                  )}
+                </button>
               )}
               {count > 0 && (
                 <button

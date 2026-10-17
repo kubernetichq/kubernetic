@@ -10,6 +10,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useFillHeight } from "@/hooks/use-fill-height"
 import { matchesLabelSelector, parseApiVersion, selectorToString } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
+import { matchesWhere } from "@/lib/where"
 import { paths } from "@/lib/routing"
 import { renderString } from "@/lib/template"
 import { useDetailsPanel } from "../detailsPanel"
@@ -308,7 +309,8 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
           children.push({ ...node(g, v, o.kind, namespace, o.metadata.name, o, true), relation: "selects" })
         }
       }
-      return { id, kind, name, icon: iconForKind(kind, group), badges: obj ? liveBadge(obj) : [], href: hrefOf(ref), children: children.sort(byKindThenName) }
+      const history = !!obj && !!spec?.history?.length && matchesWhere(obj, spec.history)
+      return { id, kind, name, icon: iconForKind(kind, group), badges: obj ? liveBadge(obj) : [], href: hrefOf(ref), children: children.sort(byKindThenName), history }
     }
     // What's above, each with only the next beneath: what else they manage is their own topology.
     for (const a of above) seen.add(nodeId(cluster, keyOf(a)))

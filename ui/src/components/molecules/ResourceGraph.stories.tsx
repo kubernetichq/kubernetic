@@ -56,6 +56,25 @@ export const Links: Story = { args: { root: { ...app, children: app.children!.ma
 /** Nothing reported yet: the root alone. */
 export const RootOnly: Story = { args: { root: { id: "app", kind: "Application", name: "storefront-edge", icon: "git-branch", badges: synced("Unknown", "Unknown") } } }
 
+/** Rollout history: the scaled-down ReplicaSets stack behind the active one, unfolded by the + beneath it. */
+export const StackedHistory: Story = {
+  args: {
+    root: {
+      id: "deploy",
+      kind: "Deployment",
+      name: "payments-api",
+      icon: "layers",
+      badges: [{ label: "Status", value: "Available", intent: "good" }],
+      children: [
+        { id: "rs-1", kind: "ReplicaSet", name: "payments-api-5d8f9c7b6a", icon: "layers", badges: [{ label: "Status", value: "ScaledDown", intent: "neutral" }], history: true },
+        { id: "rs-2", kind: "ReplicaSet", name: "payments-api-6e9a0d8c7b", icon: "layers", badges: [{ label: "Status", value: "ScaledDown", intent: "neutral" }], history: true },
+        { id: "rs", kind: "ReplicaSet", name: "payments-api-7c9d4f5b8e", icon: "layers", badges: [{ label: "Status", value: "Available", intent: "good" }], children: [pod("payments-api-7c9d4f5b8e-x2k4p", "Running"), pod("payments-api-7c9d4f5b8e-q8m1z", "Running")] },
+        { id: "svc", kind: "Service", name: "payments-api", icon: "network" },
+      ],
+    },
+  },
+}
+
 /** Seen from one of its pods: the Deployment that owns it at the root, the pod it is seen from dashed. */
 export const SeenFromAPod: Story = {
   args: { root: app.children![1], currentId: "payments-api-7c9d4f5b8e-q8m1z" },
