@@ -253,7 +253,7 @@ const METADATA_TAB: DetailTab = {
 }
 
 /**
- * Every namespaced object's topology: what manages it up to the top, and
+ * Every object's topology (but the portal's own): what manages it up to the top, and
  * everything that manages in turn, as ResourceViews' `topology` relate them.
  * The app's own, as Metadata is; a view's tab of the same id replaces it.
  */
@@ -365,8 +365,9 @@ export function ResourceDetail({
   const isIdp = objRef.group === IDP_GROUP
   const extra = extensionTabs(obj, isIdp, view)
   const hasRelated = (obj.metadata.ownerReferences?.length ?? 0) > 0 || relatedOf(obj).length > 0
-  // Ownership stays within a namespace; a cluster-scoped object's tree would span them all.
-  const hasTopology = !!obj.metadata.namespace && !view?.spec.tabs?.some((t) => t.id === TOPOLOGY_TAB.id)
+  // Cluster-scoped objects too (a ClusterRole Flux applied climbs to its Kustomization); not the portal's
+  // own, on a hub or the local store, which serves none of what a tree lists.
+  const hasTopology = !isIdp && !view?.spec.tabs?.some((t) => t.id === TOPOLOGY_TAB.id)
   // A pod's own logs, or those of the pods it stands for (a workload, a Service, a resource that runs pods).
   const hasLogs = obj.kind === "Pod" || podSets.applies
   // The pods behind the Logs tab, also for a shell in one of them.

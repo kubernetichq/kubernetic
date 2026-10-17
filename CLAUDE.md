@@ -254,7 +254,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
 - Explore screens' trails read alike: the compass (`EXPLORE_ICON`), Explore,
   the cluster, then a type by its singular Kind (never its plural resource or
   key), then the object. The namespace is never a crumb: the picker says it.
-- Every namespaced object's screen has a Topology tab, right after Overview (`TOPOLOGY_TAB` in
+- Every object's screen has a Topology tab, right after Overview (cluster-scoped
+  ones too; not the portal's own types) (`TOPOLOGY_TAB` in
   `ResourceDetail`, the `tree` widget's `owners` mode,
   `OwnershipTopology.tsx`): climbed to the topmost object it may read that
   manages it, and all that manages in turn, the object marked and in view.

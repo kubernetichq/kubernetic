@@ -507,8 +507,8 @@ export interface TreeWidget extends WidgetBase {
    * everything it manages, the source marked (a Pod: its Deployment, the
    * ReplicaSets, every replica; a Deployment Flux applied: its Kustomization
    * and theirs). What relates each type to others is its ResourceView's
-   * `topology`, beside `ownerReferences`. Every namespaced object's page has
-   * this as its Topology tab. `resources`, `entries`, `liveStatus`, `badges`
+   * `topology`, beside `ownerReferences`. Every object's page (but the
+   * portal's own types') has this as its Topology tab. `resources`, `entries`, `liveStatus`, `badges`
    * and `cluster` are unused; `children` replaces the types listed in each
    * namespace the tree reaches (Pods are found by `topology.pods` instead).
    * A node switches to its object, on its Topology tab, seen the same way
