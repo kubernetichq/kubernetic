@@ -273,6 +273,10 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   its pods are listed once, as its Pods screen does, sharing that list),
   `selects` (pods it sends to without managing them: a Service's, beneath
   it on dashed edges, on its own topology only, so never drawn twice),
+  `sendsTo` (what its rules name as backends: an HTTPRoute's Services,
+  labelled with the paths, each with what it selects beneath; one that
+  isn't there says "Not found"; dashed edges are traffic, flowing from the
+  sender, still where motion is reduced),
   `resources`/`entries` (what it lists as managed: Flux's inventory) and
   `labels` (what names it on what it applies, its parent where no
   `ownerReference` is: Flux's Kustomizations and HelmReleases). Only its

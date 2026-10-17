@@ -743,6 +743,21 @@ export interface TopologySpec {
    */
   selects?: string
   /**
+   * What it sends traffic to, named in its rules (an HTTPRoute's backends):
+   * on its own topology they're beneath it, linked dashed and labelled, each
+   * with what it `selects` (a Service's pods) beneath in turn.
+   */
+  sendsTo?: {
+    /** Path to its rules: `spec.rules`. */
+    rules: string
+    /** Path in a rule to what it sends to, references `{group, kind, namespace, name}`: `backendRefs`. */
+    refs: string
+    /** The kind of a reference that names none (Gateway API's default: `Service`). */
+    kind?: string
+    /** The edge's label: each of a rule's `items` (`matches`) read at `path` (`path.value`), joined. */
+    label?: { items: string; path: string }
+  }
+  /**
    * It says little by itself (a ReplicaSet): an object beneath it shows what
    * is above it too, so a pod's topology starts at its Deployment.
    */

@@ -24,8 +24,14 @@ export interface GraphNode {
   /** Where the node links to when the graph has no `onOpen`. */
   href?: string
   children?: GraphNode[]
-  /** How it hangs from its parent: `selects`, picked by a selector without being managed (a Service's pods), is drawn dashed. */
-  relation?: "selects"
+  /**
+   * How it hangs from its parent, when not managed by it: traffic, drawn
+   * dashed and flowing. `selects`: picked by a selector (a Service's pods);
+   * `routes`: named as a backend (an HTTPRoute's Services).
+   */
+  relation?: "selects" | "routes"
+  /** Written on the edge from its parent: the paths an HTTPRoute sends to it. */
+  edgeLabel?: string
   /**
    * Replaced by a sibling of the same kind (a ReplicaSet a rollout scaled
    * down): stacked behind the active one, a layered card, until unfolded.
@@ -42,6 +48,8 @@ export interface ScreenPoint {
 const W = 264
 const H = 64
 const GAP_X = 56
+/** Between columns when an edge carries a label, so the label fits. */
+const GAP_X_LABELED = 148
 const GAP_Y = 12
 /** Below a stack's front card: the cards layered behind it, and its button. */
 const STACK_SPACE = 32
@@ -96,6 +104,22 @@ interface Edge {
   from: { x: number; y: number }
   to: { x: number; y: number }
   dashed?: boolean
+  label?: string
+  /** The gap the edge crosses, for its label's room. */
+  gap: number
+}
+
+/** The depths whose nodes hang from their parent by a labelled edge: the gap before them widens. */
+function labelledDepths(root: GraphNode): Set<number> {
+  const out = new Set<number>()
+  const walk = (n: GraphNode, depth: number, seen: Set<string>) => {
+    if (seen.has(n.id)) return
+    seen.add(n.id)
+    if (n.edgeLabel) out.add(depth)
+    for (const c of n.children ?? []) walk(c, depth + 1, seen)
+  }
+  walk(root, 0, new Set())
+  return out
 }
 
 /**
@@ -104,6 +128,14 @@ interface Edge {
  * depth is a column.
  */
 function layout(root: GraphNode, collapsed: Set<string>, stacks: Map<string, Stack>) {
+  // Each column's x: a wider gap before one reached by a labelled edge (an HTTPRoute's paths).
+  const labelled = labelledDepths(root)
+  const gapBefore = (depth: number) => (labelled.has(depth) ? GAP_X_LABELED : GAP_X)
+  const xs = [0]
+  const xOf = (depth: number) => {
+    while (xs.length <= depth) xs.push(xs[xs.length - 1] + W + gapBefore(xs.length))
+    return xs[depth]
+  }
   const placed: Placed[] = []
   const edges: Edge[] = []
   // Where the next leaf goes: a row each, and a stack's front room beneath for its layers and button.
@@ -113,7 +145,7 @@ function layout(root: GraphNode, collapsed: Set<string>, stacks: Map<string, Sta
     depths = Math.max(depths, depth + 1)
     const all = (n.children ?? []).filter((c) => !seen.has(c.id))
     const kids = collapsed.has(n.id) ? [] : all
-    const x = depth * (W + GAP_X)
+    const x = xOf(depth)
     let y: number
     if (!kids.length) {
       y = nextY
@@ -122,14 +154,15 @@ function layout(root: GraphNode, collapsed: Set<string>, stacks: Map<string, Sta
       const next = new Set(seen).add(n.id)
       const ys = kids.map((k) => walk(k, depth + 1, next))
       y = ys[0]
-      ys.forEach((cy, i) => edges.push({ from: { x: x + W, y: y + H / 2 }, to: { x: x + W + GAP_X, y: cy + H / 2 }, dashed: kids[i].relation === "selects" }))
+      const gap = gapBefore(depth + 1)
+      ys.forEach((cy, i) => edges.push({ from: { x: x + W, y: y + H / 2 }, to: { x: x + W + gap, y: cy + H / 2 }, dashed: !!kids[i].relation, label: kids[i].edgeLabel, gap }))
     }
     if (stacks.has(n.id)) nextY = Math.max(nextY, y + H + STACK_SPACE + GAP_Y)
     placed.push({ node: n, x, y, hidden: all.length - kids.length })
     return y
   }
   walk(root, 0, new Set())
-  return { placed, edges, width: depths * (W + GAP_X) - GAP_X, height: Math.max(H, nextY - GAP_Y) }
+  return { placed, edges, width: xOf(Math.max(0, depths - 1)) + W, height: Math.max(H, nextY - GAP_Y) }
 }
 
 /** The nodes from the root down to `id`, or none when it isn't in the tree. */
@@ -308,9 +341,17 @@ export function ResourceGraph({
         <svg aria-hidden width={width} height={height} className="absolute inset-0 overflow-visible">
           {edges.map((e, i) => {
             const mid = (e.from.x + e.to.x) / 2
-            return <path key={i} d={`M ${e.from.x} ${e.from.y} C ${mid} ${e.from.y}, ${mid} ${e.to.y}, ${e.to.x} ${e.to.y}`} fill="none" className="stroke-border" strokeWidth={1.5} strokeDasharray={e.dashed ? "4 4" : undefined} />
+            return <path key={i} d={`M ${e.from.x} ${e.from.y} C ${mid} ${e.from.y}, ${mid} ${e.to.y}, ${e.to.x} ${e.to.y}`} fill="none" className={cn("stroke-border", e.dashed && "motion-safe:animate-[graph-flow_1s_linear_infinite]")} strokeWidth={1.5} strokeDasharray={e.dashed ? "4 4" : undefined} />
           })}
         </svg>
+        {/* What an edge carries (an HTTPRoute's paths), above its end. */}
+        {edges.map((e, i) =>
+          e.label ? (
+            <div key={`label-${i}`} title={e.label} className="absolute truncate rounded bg-card px-1 font-mono text-[10px] leading-4 text-muted-foreground" style={{ left: e.to.x - e.gap + 12, top: e.to.y - 20, maxWidth: e.gap - 20 }}>
+              {e.label}
+            </div>
+          ) : null,
+        )}
         {placed.map(({ node, x, y, hidden }) => {
           const box = cn(
             "absolute flex items-center gap-2.5 overflow-hidden rounded-lg border bg-card py-2 pr-3 pl-3.5 text-left shadow-xs transition-colors",
@@ -321,7 +362,7 @@ export function ResourceGraph({
           )
           const style = { left: x, top: y, width: W, height: H }
           const stack = stacked.stacks.get(node.id)
-          const label = `${node.kind} ${node.name}${node.id === currentId ? " (this object)" : ""}${stack?.folded ? `, ${stack.count} earlier behind it` : ""}${node.relation === "selects" ? " (selected, not managed)" : ""}${node.badges?.length ? `, ${node.badges.map((b) => `${b.label} ${b.value}`).join(", ")}` : ""}`
+          const label = `${node.kind} ${node.name}${node.id === currentId ? " (this object)" : ""}${stack?.folded ? `, ${stack.count} earlier behind it` : ""}${node.relation === "selects" ? " (selected, not managed)" : node.relation === "routes" ? ` (sent traffic${node.edgeLabel ? ` for ${node.edgeLabel}` : ""})` : ""}${node.badges?.length ? `, ${node.badges.map((b) => `${b.label} ${b.value}`).join(", ")}` : ""}`
           const count = node.children?.length ?? 0
           return (
             <div key={node.id}>

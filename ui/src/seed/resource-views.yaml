@@ -3174,6 +3174,13 @@ metadata:
 spec:
   target: { group: gateway.networking.k8s.io, resource: httproutes }
   icon: route
+  topology:
+    # Its backends, labelled with the paths each rule matches, and their pods beneath.
+    sendsTo:
+      rules: spec.rules
+      refs: backendRefs
+      kind: Service
+      label: { items: matches, path: path.value }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Host, description: "The first hostname it matches.", path: "spec.hostnames[0]", format: link, link: "https://{{spec.hostnames[0]}}" }
@@ -3249,6 +3256,11 @@ metadata:
 spec:
   target: { group: gateway.networking.k8s.io, resource: tlsroutes }
   icon: shield-check
+  topology:
+    sendsTo:
+      rules: spec.rules
+      refs: backendRefs
+      kind: Service
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Host, description: "The first hostname (SNI) it matches.", path: "spec.hostnames[0]", format: mono }

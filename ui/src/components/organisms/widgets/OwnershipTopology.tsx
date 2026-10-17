@@ -107,6 +107,37 @@ function rendered(tpl: string | undefined, obj: ClusterObject): string | undefin
   return typeof v === "string" && v.trim() ? v : undefined
 }
 
+/** What an object sends traffic to (`topology.sendsTo`), each once, with the labels of every rule naming it. */
+interface Target {
+  group: string
+  kind: string
+  namespace?: string
+  name: string
+  labels: string[]
+}
+
+function targetsOf(obj: ClusterObject, spec: TopologySpec | undefined): Target[] {
+  const s = spec?.sendsTo
+  if (!s) return []
+  const out = new Map<string, Target>()
+  const rules = getPath(obj, s.rules)
+  for (const rule of Array.isArray(rules) ? rules : []) {
+    const items = s.label ? getPath(rule, s.label.items) : undefined
+    const labels = s.label && Array.isArray(items) ? items.map((i) => getPath(i, s.label!.path)).filter((v): v is string => typeof v === "string" && !!v) : []
+    const refs = getPath(rule, s.refs)
+    for (const r of (Array.isArray(refs) ? refs : []) as { group?: string; kind?: string; namespace?: string; name?: string }[]) {
+      const kind = r?.kind ?? s.kind
+      if (!r?.name || !kind) continue
+      const t = { group: r.group ?? "", kind, namespace: r.namespace ?? obj.metadata.namespace, name: r.name }
+      const key = keyFor(t.group, t.kind, t.namespace, t.name)
+      const known = out.get(key) ?? { ...t, labels: [] }
+      for (const l of labels) if (!known.labels.includes(l)) known.labels.push(l)
+      out.set(key, known)
+    }
+  }
+  return [...out.values()]
+}
+
 /** What an object is managed by, one step up. */
 interface Up {
   group: string
@@ -235,10 +266,21 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
         labeledLists.push({ cluster, group: type.group, version: type.version, resource: type.resource, labelSelector, ...(type.namespaced ? { namespace: at } : {}) })
       }
     }
-    const all = [...[...namespaces].flatMap((namespace) => served.map((t) => ({ cluster, namespace, ...t }))), ...entryLists, ...labeledLists]
+    // What it sends traffic to (an HTTPRoute's Services), where they are, for their state and what they select.
+    const targetLists: ListQuery[] = []
+    for (const target of targetsOf(current, own)) {
+      const t = topo.types?.find((x) => x.group === target.group && x.kind === target.kind)
+      if (!t || isPods(t)) continue
+      const namespace = t.namespaced ? target.namespace : undefined
+      if (namespace) namespaces.add(namespace)
+      targetLists.push({ cluster, group: t.group, version: t.version, resource: t.resource, ...(namespace ? { namespace } : {}) })
+    }
+    const all = [...[...namespaces].flatMap((namespace) => served.map((t) => ({ cluster, namespace, ...t }))), ...entryLists, ...labeledLists, ...targetLists]
     return [...new Map(all.map((q) => [queryKey(q), q])).values()]
   }, [current, topo, hidden, widget.children, cluster])
   const baseLists = useResourceLists(base)
+  // The types and namespaces read in full: what isn't in one of them isn't there.
+  const read = new Set(base.flatMap((q, i) => (!q.labelSelector && baseLists[i]?.data && !baseLists[i].error ? [`${q.group}/${q.resource}/${q.namespace ?? ""}`] : [])))
 
   // The tree from what's listed: `wanted` is the Pods its objects say are theirs.
   const build = (objects: ClusterObject[]) => {
@@ -262,7 +304,8 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
     const seen = new Set<string>()
     // `podsListed`: an object above already lists this one's pods (a Deployment's selector, its ReplicaSets'),
     // so its own selector would only be another watch of the same pods.
-    const node = (group: string, version: string | undefined, kind: string, namespace: string | undefined, name: string, obj?: ClusterObject, podsListed = false): GraphNode => {
+    // `traffic`: reached by the current object's traffic (an HTTPRoute's Service), so what it selects shows too.
+    const node = (group: string, version: string | undefined, kind: string, namespace: string | undefined, name: string, obj?: ClusterObject, podsListed = false, traffic = false): GraphNode => {
       const key = keyFor(group, kind, namespace, name)
       const id = nodeId(cluster, key)
       seen.add(id)
@@ -297,9 +340,9 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
       }
       for (const o of (obj?.metadata.uid && owned.get(obj.metadata.uid)) || owned.get(key) || []) visit(o)
       for (const o of labeled.get(key) ?? []) visit(o)
-      // What it sends to without managing (a Service's pods): beneath it on its own topology only, where
-      // nothing else draws them; elsewhere they're under what manages them.
-      const selects = obj === current && spec?.selects && namespace ? rendered(spec.selects, obj) : undefined
+      // What it sends to without managing (a Service's pods): beneath it on its own topology only (and under
+      // what its traffic reaches), where nothing else draws them; elsewhere they're under what manages them.
+      const selects = obj && (obj === current || traffic) && spec?.selects && namespace ? rendered(spec.selects, obj) : undefined
       if (selects) {
         const q = { cluster, group: "", version: "v1", resource: "pods", namespace, labelSelector: selects }
         wanted.set(queryKey(q), q)
@@ -308,6 +351,16 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
           const { group: g, version: v } = parseApiVersion(o.apiVersion)
           children.push({ ...node(g, v, o.kind, namespace, o.metadata.name, o, true), relation: "selects" })
         }
+      }
+      // What it sends traffic to (an HTTPRoute's backends), labelled with the paths; one not there says so.
+      for (const target of obj === current ? targetsOf(current, spec) : []) {
+        const k = keyFor(target.group, target.kind, target.namespace, target.name)
+        if (seen.has(nodeId(cluster, k))) continue
+        const o = live.get(k)
+        const n = o ? node(target.group, parseApiVersion(o.apiVersion).version, target.kind, target.namespace, target.name, o, false, true) : node(target.group, undefined, target.kind, target.namespace, target.name, undefined, false, true)
+        const tt = typeOf(target.group, target.kind)
+        const missing = !o && !!tt && read.has(`${tt.group}/${tt.resource}/${tt.namespaced ? (target.namespace ?? "") : ""}`)
+        children.push({ ...n, relation: "routes", edgeLabel: target.labels.join(", ") || undefined, ...(missing ? { badges: [{ label: "Status", value: "Not found", intent: "critical" as const }] } : {}) })
       }
       const history = !!obj && !!spec?.history?.length && matchesWhere(obj, spec.history)
       return { id, kind, name, icon: iconForKind(kind, group), badges: obj ? liveBadge(obj) : [], href: hrefOf(ref), children: children.sort(byKindThenName), history }
@@ -329,7 +382,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
     () => build(baseLists.flatMap((l) => l.data?.items ?? [])),
     // `baseLists` changes identity every render; its data only when a list refetches with changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseLists.map((l) => l.dataUpdatedAt).join(), current, above, topo, hidden],
+    [baseLists.map((l) => l.dataUpdatedAt).join(), current, above, topo, hidden, read.size],
   )
   // A list per selector is a watch per selector, and none is shared: past a few in a namespace, its pods
   // are listed once instead (as its Pods screen lists them, which shares that list), matched by owner here.
