@@ -83,6 +83,8 @@ metadata:
 spec:
   target: { group: apps, resource: deployments }
   icon: layers
+  topology:
+    pods: "{{object.spec.selector.matchLabels}}"
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
@@ -175,10 +177,26 @@ spec:
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
 metadata:
+  name: replicasets
+spec:
+  target: { group: apps, resource: replicasets }
+  icon: layers
+  topology:
+    pods: "{{object.spec.selector.matchLabels}}"
+    # A ReplicaSet says little by itself: a pod's topology starts at its Deployment.
+    passthrough: true
+    # One a rollout scaled down is history: stacked behind the active one.
+    history: [{ path: spec.replicas, op: eq, value: "0" }]
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: ResourceView
+metadata:
   name: statefulsets
 spec:
   target: { group: apps, resource: statefulsets }
   icon: database
+  topology:
+    pods: "{{object.spec.selector.matchLabels}}"
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
@@ -211,6 +229,8 @@ metadata:
 spec:
   target: { group: apps, resource: daemonsets }
   icon: boxes
+  topology:
+    pods: "{{object.spec.selector.matchLabels}}"
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
@@ -296,6 +316,8 @@ metadata:
 spec:
   target: { group: "", resource: services }
   icon: network
+  topology:
+    selects: "{{object.spec.selector}}"
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
@@ -1160,6 +1182,8 @@ metadata:
 spec:
   target: { group: batch, resource: jobs }
   icon: play
+  topology:
+    pods: "{{object.spec.selector.matchLabels}}"
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Failed].message" }
@@ -1187,6 +1211,10 @@ metadata:
 spec:
   target: { group: kustomize.toolkit.fluxcd.io, resource: kustomizations }
   icon: workflow
+  topology:
+    resources: status.inventory.entries
+    entries: flux
+    labels: { name: kustomize.toolkit.fluxcd.io/name, namespace: kustomize.toolkit.fluxcd.io/namespace }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -1206,22 +1234,6 @@ spec:
     - { header: Interval, path: spec.interval, format: mono }
     - { header: Prune, template: "{{spec.prune ?? false}}", format: status, intents: { "true": good, "false": neutral } }
     - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
-  tabs:
-    - id: tree
-      label: Resources
-      widgets:
-        - id: resources
-          type: tree
-          fill: true
-          colSpan: 12
-          description: What the Kustomization applied (its inventory), each with its live status, and what those own in turn.
-          source: "{{object}}"
-          resources: status.inventory.entries
-          entries: flux
-          liveStatus: true
-          rootBadges:
-            - { header: Status, path: $status, format: status }
-          emptyText: This Kustomization hasn't applied anything yet.
   actions:
     - name: reconcile
       key: "r"
@@ -1253,6 +1265,9 @@ metadata:
 spec:
   target: { group: helm.toolkit.fluxcd.io, resource: helmreleases }
   icon: package
+  topology:
+    labels: { name: helm.toolkit.fluxcd.io/name, namespace: helm.toolkit.fluxcd.io/namespace }
+    namespace: "{{object.spec.targetNamespace ?? object.metadata.namespace}}"
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -1396,6 +1411,8 @@ metadata:
 spec:
   target: { group: postgresql.cnpg.io, resource: clusters }
   icon: database
+  topology:
+    pods: "cnpg.io/cluster={{object.metadata.name}}"
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -2479,6 +2496,9 @@ metadata:
 spec:
   target: { group: platform.acme.io, resource: kubernetesclusters }
   icon: globe
+  topology:
+    resources: spec.crossplane.resourceRefs
+    entries: reference
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Namespace, path: metadata.namespace }
@@ -2503,21 +2523,6 @@ spec:
       template: "{{metadata.name}}"
       format: link
       link: "/r/mgmt-eu-west/portal.kubernetic.io/v1alpha1/clusters/{{metadata.name}}"
-  tabs:
-    - id: resources
-      label: Resources
-      widgets:
-        - id: tree
-          type: tree
-          fill: true
-          colSpan: 12
-          description: What Crossplane composed for this cluster, with each resource's live status. Open one for the cloud's error.
-          source: "{{object}}"
-          resources: spec.crossplane.resourceRefs
-          liveStatus: true
-          children: []
-          rootBadges:
-            - { header: Status, path: $status, format: status }
   actions:
     - name: pause
       key: "z"
@@ -2540,6 +2545,9 @@ metadata:
 spec:
   target: { group: platform.acme.io, resource: buckets }
   icon: cylinder
+  topology:
+    resources: spec.crossplane.resourceRefs
+    entries: reference
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Namespace, path: metadata.namespace }
@@ -2560,21 +2568,6 @@ spec:
     - { header: Versioning, path: spec.versioning }
     - { header: Encryption key, template: "{{spec.encryptionKey ?? 'managed by the cloud'}}", format: mono }
     - { header: Composition, path: spec.crossplane.compositionRef.name, format: mono }
-  tabs:
-    - id: resources
-      label: Resources
-      widgets:
-        - id: tree
-          type: tree
-          fill: true
-          colSpan: 12
-          description: What Crossplane composed for this bucket, with each resource's live status. Open one for the cloud's error.
-          source: "{{object}}"
-          resources: spec.crossplane.resourceRefs
-          liveStatus: true
-          children: []
-          rootBadges:
-            - { header: Status, path: $status, format: status }
   actions:
     - name: pause
       key: "z"
@@ -2597,6 +2590,8 @@ metadata:
 spec:
   target: { group: monitoring.coreos.com, resource: prometheuses }
   icon: flame
+  topology:
+    pods: "{{object.status.selector}}"
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -2729,6 +2724,8 @@ metadata:
 spec:
   target: { group: monitoring.coreos.com, resource: alertmanagers }
   icon: siren
+  topology:
+    pods: "{{object.status.selector}}"
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -3177,6 +3174,13 @@ metadata:
 spec:
   target: { group: gateway.networking.k8s.io, resource: httproutes }
   icon: route
+  topology:
+    # Its backends, labelled with the paths each rule matches, and their pods beneath.
+    sendsTo:
+      rules: spec.rules
+      refs: backendRefs
+      kind: Service
+      label: { items: matches, path: path.value }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Host, description: "The first hostname it matches.", path: "spec.hostnames[0]", format: link, link: "https://{{spec.hostnames[0]}}" }
@@ -3252,6 +3256,11 @@ metadata:
 spec:
   target: { group: gateway.networking.k8s.io, resource: tlsroutes }
   icon: shield-check
+  topology:
+    sendsTo:
+      rules: spec.rules
+      refs: backendRefs
+      kind: Service
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Host, description: "The first hostname (SNI) it matches.", path: "spec.hostnames[0]", format: mono }

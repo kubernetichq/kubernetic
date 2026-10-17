@@ -244,6 +244,13 @@
   }
 }
 
+/* Traffic along the topology graph's dashed edges, from the sender to what it sends to. */
+@keyframes graph-flow {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+
 /*
  * iOS zooms the page into any field it focuses whose text is under 16px, and most
  * of ours are smaller. On touch screens they get 16px. Unlayered, so it wins over

@@ -37,6 +37,7 @@ export const BUILTIN_TYPES: ResourceType[] = [
   t("rbac.authorization.k8s.io", "v1", "roles", "Role", true, [], ["rbac"]),
   t("rbac.authorization.k8s.io", "v1", "rolebindings", "RoleBinding", true, [], ["rbac"]),
   t("rbac.authorization.k8s.io", "v1", "clusterroles", "ClusterRole", false, [], ["rbac"]),
+  t("rbac.authorization.k8s.io", "v1", "clusterrolebindings", "ClusterRoleBinding", false, [], ["rbac"]),
   t("apiextensions.k8s.io", "v1", "customresourcedefinitions", "CustomResourceDefinition", false, ["crd"], ["cluster"]),
   // metrics-server's aggregated API: what each node and pod uses now. Listed, never stored or watched.
   t("metrics.k8s.io", "v1beta1", "nodes", "NodeMetrics", false),

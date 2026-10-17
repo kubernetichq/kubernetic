@@ -492,14 +492,30 @@ export interface TreeChildType {
 /**
  * The objects another object manages, drawn as a graph the way Argo CD draws
  * an application: the root, the resources it lists, and what those own in
- * turn (Deployment → ReplicaSet → Pod), each with its state.
+ * turn (Deployment → ReplicaSet → Pod), each with its state. With `owners`,
+ * the source's ownership tree instead: what owns it, up to the top.
  */
 export interface TreeWidget extends WidgetBase {
   type: "tree"
   /** The root object, templated: `{{object}}` on a detail tab, or a table's `{{widgets.<id>.selectedRow}}`. */
   source: string
-  /** Path in `source` to the resources it manages. */
-  resources: string
+  /** Path in `source` to the resources it manages. Unused with `owners`. */
+  resources?: string
+  /**
+   * Draw the source's topology instead of a list it holds: what manages it,
+   * one level up, with only it beneath, and everything it manages in turn,
+   * the source marked (a Pod: its ReplicaSet; a ReplicaSet: its Deployment
+   * and its pods; a Kustomization: the one that applied it and its
+   * inventory). What relates each type to others is its ResourceView's
+   * `topology`, beside `ownerReferences`. Every object's page (but the
+   * portal's own types') has this as its Topology tab. `resources`,
+   * `entries`, `liveStatus`, `badges` and `cluster` are unused; `children`
+   * replaces the types listed in the namespaces the tree reaches (Pods are
+   * found by `topology.pods` instead). A node switches to its object, on its
+   * Topology tab, placed where it was clicked, so the hierarchy is walked a
+   * level at a time.
+   */
+  owners?: boolean
   /**
    * How each entry names its object. `reference` (default): fields
    * `{group, version, kind, namespace, name}`, as in Argo CD's
@@ -669,6 +685,8 @@ export interface DetailTab {
    * Where it goes: `first`, before Overview, the first of those opening by
    * default (a resource's own view of itself); `afterOverview`, after it, never
    * opening by default (more about it, such as its metrics). Default `first`.
+   * A tab of id `topology` replaces every object's Topology tab and goes
+   * where it does, right after Overview, whatever this says.
    */
   placement?: "first" | "afterOverview"
   widgets: Widget[]
@@ -697,6 +715,76 @@ export interface ResourceViewSpec {
   /** Extra tabs on the detail page, placed before Overview; the first one opens by default. */
   tabs?: DetailTab[]
   actions?: ActionSpec[]
+  /** How the type's objects relate to others, for every object's Topology tab. */
+  topology?: TopologySpec
+}
+
+/**
+ * What a type's objects manage beyond `ownerReferences`, which the Topology
+ * tab always follows: the pods they run, the resources they list, the labels
+ * that name them on what they apply. Nothing selects by owner, so a type
+ * that runs pods says which here, or its pods are not listed.
+ */
+export interface TopologySpec {
+  /**
+   * The selector of the pods it runs, templated against it as `{{object}}`,
+   * as a widget query's `labelSelector` is: `{{object.status.selector}}` (a
+   * scale subresource's, as an Alertmanager's),
+   * `{{object.spec.selector.matchLabels}}` (a map becomes `k=v,…`), or
+   * `cnpg.io/cluster={{object.metadata.name}}`. Pods beneath it are listed
+   * with it, in its namespace.
+   */
+  pods?: string
+  /**
+   * The selector of the pods it sends to without managing them, templated as
+   * `pods` is: a Service's `{{object.spec.selector}}`. On its own topology
+   * they're beneath it, linked dashed; elsewhere they're under what manages
+   * them, so they're never drawn twice.
+   */
+  selects?: string
+  /**
+   * What it sends traffic to, named in its rules (an HTTPRoute's backends):
+   * on its own topology they're beneath it, linked dashed and labelled, each
+   * with what it `selects` (a Service's pods) beneath in turn.
+   */
+  sendsTo?: {
+    /** Path to its rules: `spec.rules`. */
+    rules: string
+    /** Path in a rule to what it sends to, references `{group, kind, namespace, name}`: `backendRefs`. */
+    refs: string
+    /** The kind of a reference that names none (Gateway API's default: `Service`). */
+    kind?: string
+    /** The edge's label: each of a rule's `items` (`matches`) read at `path` (`path.value`), joined. */
+    label?: { items: string; path: string }
+  }
+  /**
+   * It says little by itself (a ReplicaSet): an object beneath it shows what
+   * is above it too, so a pod's topology starts at its Deployment.
+   */
+  passthrough?: boolean
+  /**
+   * When an object of it is history, replaced by a sibling of the same kind
+   * (a ReplicaSet a rollout scaled down: `spec.replicas` is 0): stacked behind
+   * the active one, a layered card a `+` unfolds, so it takes no room.
+   */
+  history?: Where[]
+  /** Path to the resources it lists as managed: Flux's `status.inventory.entries`, Argo CD's `status.resources`. */
+  resources?: string
+  /** How `resources` names each object: see `TreeWidget.entries`. */
+  entries?: "reference" | "flux"
+  /**
+   * The labels on what it applies that name it: its name, and its namespace
+   * where that isn't theirs (Flux's `kustomize.toolkit.fluxcd.io/name` and
+   * `/namespace`). It is the parent of an object with no owner carrying
+   * them, and those found beneath it are its children.
+   */
+  labels?: { name: string; namespace?: string }
+  /**
+   * Where what it applies by `labels` lives, templated as `pods` is, when
+   * not its own namespace: `{{object.spec.targetNamespace ?? object.metadata.namespace}}`.
+   * That namespace is listed for them.
+   */
+  namespace?: string
 }
 
 export type ResourceView = Typed<ResourceViewSpec>

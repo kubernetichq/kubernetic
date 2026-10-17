@@ -11,6 +11,12 @@ interface Opened {
   source: string
   type: Omit<TypeRef, "cluster">
   row: ClusterObject
+  /**
+   * `source` is a Page's table: on a Page, the panel's title drills in under
+   * it (`/p/<page>/<source>/<name>`). Else (a tree's node, a related list)
+   * the title is the object's own page.
+   */
+  drills?: boolean
 }
 
 interface DetailsPanelValue {
@@ -79,10 +85,10 @@ export function DetailsPanelProvider({ children }: { children: ReactNode }) {
       ? { index, count: list.length, onPrev: index > 0 ? () => go(index - 1) : undefined, onNext: index < list.length - 1 ? () => go(index + 1) : undefined }
       : undefined
 
-  // On a Page, the panel's title drills in under it, like the table's names.
+  // On a Page, the panel's title drills in under it, like the table's names; only through a table.
   const drillPage = useDrillPage()
   const objRef = isOpen && opened ? { ...opened.type, cluster: opened.row.$cluster, namespace: opened.row.metadata.namespace, name: opened.row.metadata.name } : undefined
-  const pageHref = opened && objRef && drillPage && !isClusterObject(objRef) ? paths.drill(drillPage, opened.source, objRef) : undefined
+  const pageHref = opened?.drills && objRef && drillPage && !isClusterObject(objRef) ? paths.drill(drillPage, opened.source, objRef) : undefined
 
   if (outer.inPanel) return <>{children}</>
   return (

@@ -7,13 +7,15 @@ import { EmptyState } from "@/components/atoms/EmptyState"
 import { ResourceGraph, type GraphBadge, type GraphNode } from "@/components/molecules/ResourceGraph"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useFillHeight } from "@/hooks/use-fill-height"
-import { displayStatus, parseApiVersion } from "@/lib/k8s"
+import { parseApiVersion } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
 import { paths } from "@/lib/routing"
 import { intentOf } from "@/lib/status"
 import { columnText } from "../CellValue"
 import { useDetailsPanel } from "../detailsPanel"
+import { OwnershipTopology } from "./OwnershipTopology"
 import { useBound } from "./pageState"
+import { byKindThenName, liveBadge, parseEntries } from "./treeNodes"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
 
 /** What a controller typically creates beneath the objects it is given. */
@@ -24,41 +26,7 @@ export const DEFAULT_TREE_CHILDREN: TreeChildType[] = [
   { group: "discovery.k8s.io", version: "v1", resource: "endpointslices" },
 ]
 
-/** An entry in the root's resource list, once parsed. */
-interface ResourceEntry {
-  group?: string
-  version?: string
-  kind: string
-  namespace?: string
-  name: string
-  [key: string]: unknown
-}
-
 const ownerKey = (kind: string, namespace: string | undefined, name: string) => `${kind}|${namespace ?? ""}|${name}`
-
-/** Reads the root's resource list in either format (see `TreeWidget.entries`). */
-function parseEntries(listed: unknown, format: TreeWidgetSpec["entries"]): ResourceEntry[] {
-  if (!Array.isArray(listed)) return []
-  if (format !== "flux") {
-    // Object references (`{apiVersion, kind, name}`, as in Crossplane's `resourceRefs`) name the group and version together.
-    return (listed as (ResourceEntry & { apiVersion?: string })[])
-      .filter((e) => e?.kind && e.name)
-      .map((e) => (e.group === undefined && typeof e.apiVersion === "string" ? { ...e, ...parseApiVersion(e.apiVersion) } : e))
-  }
-  // Flux: `<namespace>_<name>_<group>_<Kind>`; none of those may contain `_`, and cluster-scoped objects have no namespace.
-  return (listed as { id?: unknown; v?: string }[]).flatMap((e) => {
-    const parts = typeof e?.id === "string" ? e.id.split("_") : []
-    if (parts.length !== 4 || !parts[1] || !parts[3]) return []
-    const [namespace, name, group, kind] = parts
-    return [{ ...e, namespace: namespace || undefined, name, group, kind, version: e.v }]
-  })
-}
-
-/** A live object's status word. A ReplicaSet left scaled down by a rollout is history, not a problem. */
-function liveBadge(o: ClusterObject): GraphBadge[] {
-  const status = displayStatus(o)
-  return status ? [{ label: "Status", value: status, intent: intentOf(status, o.kind === "ReplicaSet" ? { ScaledDown: "neutral" } : undefined) }] : []
-}
 
 function badgesOf(columns: Column[] | undefined, obj: unknown): GraphBadge[] {
   return (columns ?? []).flatMap((c) => {
@@ -68,13 +36,11 @@ function badgesOf(columns: Column[] | undefined, obj: unknown): GraphBadge[] {
   })
 }
 
-const byKindThenName = (a: GraphNode, b: GraphNode) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name)
-
 /** Shows what an object manages as a graph: see `TreeWidget` in `api/idp.ts`. */
 export function TreeWidget({ widget }: { widget: TreeWidgetSpec }) {
   const { value, missing } = useBound(widget.source)
   const source = !missing.length && value && typeof value === "object" ? (value as ClusterObject) : undefined
-  if (source && !missing.length) return <ResourceTree widget={widget} source={source} />
+  if (source && !missing.length) return widget.owners ? <OwnershipTopology key={source.metadata.uid} widget={widget} source={source} /> : <ResourceTree widget={widget} source={source} />
   return (
     <WidgetFrame title={widget.title} description={widget.description}>
       {missing.length ? (
@@ -92,7 +58,7 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
   const [graphRef, toBottom] = useFillHeight<HTMLDivElement>({ gap: 44 })
   const cluster = widget.cluster ? String(getPath(source, widget.cluster) ?? "") : source.$cluster
   const hidden = useMemo(() => new Set(widget.hideKinds ?? []), [widget.hideKinds])
-  const listed = getPath(source, widget.resources)
+  const listed = widget.resources ? getPath(source, widget.resources) : undefined
   const discovery = useDiscovery(cluster || undefined)
   // A reference without a namespace to a namespaced type means the source's own namespace.
   const entries = useMemo(
