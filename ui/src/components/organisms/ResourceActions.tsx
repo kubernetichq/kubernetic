@@ -112,8 +112,8 @@ function ActionChanges({ plan }: { plan: ActionPlan }) {
   const text = stringify(plan.op === "create" ? plan.manifest : plan.body, { lineWidth: 0 })
   return (
     <div className="flex min-w-0 flex-col gap-2 text-sm">
-      <p className="text-muted-foreground">{plan.summary}</p>
-      {plan.refusal && <p className="text-xs text-destructive">{plan.refusal}</p>}
+      <p className="wrap-anywhere text-muted-foreground">{plan.summary}</p>
+      {plan.refusal && <p className="text-xs wrap-anywhere text-destructive">{plan.refusal}</p>}
       <Collapsible>
         <CollapsibleTrigger className="group flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
           <ChevronDown className="size-3.5 transition-transform group-data-[state=closed]:-rotate-90" /> Show changes ({plan.op === "create" ? "object to create" : "patch"})
@@ -287,7 +287,7 @@ export function ResourceActions({
       {allowEdit && !form && <EditYamlDialog obj={obj} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />}
       {pending?.kind === "action" && pending.action.inputs?.length ? (
         <Dialog open onOpenChange={(o) => !o && setPending(undefined)}>
-          <DialogContent className="sm:max-w-md">
+          <DialogContent className="sm:max-w-md" showCloseButton={false}>
             <DialogHeader>
               <DialogTitle>
                 <ActionTitle label={pending.action.label} obj={obj} cluster={ref.cluster} />

@@ -150,7 +150,7 @@ export function PortForwardDialog({ target, open, onOpenChange }: { target: Targ
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" showCloseButton={false}>
         <form onSubmit={submit} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>Port forward</DialogTitle>

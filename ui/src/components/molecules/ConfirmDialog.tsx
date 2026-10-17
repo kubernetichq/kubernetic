@@ -34,7 +34,8 @@ export function ConfirmDialog({
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className={className}>
+      {/* A click outside cancels, as it closes any other dialog. */}
+      <AlertDialogContent className={className} onOverlayClick={() => onOpenChange(false)}>
         <AlertDialogHeader>
           {/* As wide as the dialog, for a title with something floated right. */}
           <AlertDialogTitle className="w-full">{title}</AlertDialogTitle>
