@@ -2,12 +2,15 @@ import { FileCode } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 import { parse, stringify } from "yaml"
-import { useUpdateResource } from "@/api/hooks"
-import type { ClusterObject, K8sObject } from "@/api/types"
+import { metadataOnly } from "@/api/client"
+import { useResource, useUpdateResource } from "@/api/hooks"
+import { wholeRef, type ClusterObject, type K8sObject, type ObjectRef } from "@/api/types"
+import { ErrorState } from "@/components/molecules/ErrorState"
 import { LargeDialog } from "@/components/molecules/LargeDialog"
 import { YamlEditor } from "@/components/molecules/YamlEditor"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 
 /** The object as a user would `kubectl get -o yaml` it: no client-side fields. */
 export function objectYaml(obj: ClusterObject): string {
@@ -62,10 +65,22 @@ function Editor({ obj, onClose }: { obj: ClusterObject; onClose: () => void }) {
 }
 
 /**
+ * The editor of an object the screen has by its metadata alone (a Secret),
+ * fetched whole for it while the dialog is open: an edit is one of the two
+ * places a Secret's values are read (`WHOLE`).
+ */
+function WholeEditor({ objRef, onClose }: { objRef: ObjectRef; onClose: () => void }) {
+  const whole = useResource(wholeRef(objRef))
+  if (whole.isPending) return <Skeleton className="h-full" />
+  if (whole.isError) return <ErrorState error={whole.error} />
+  return <Editor obj={whole.data} onClose={onClose} />
+}
+
+/**
  * Edits any object as YAML, in the same large dialog as a form: the way to
  * edit objects no Form created.
  */
-export function EditYamlDialog({ obj, open, onOpenChange }: { obj: ClusterObject; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function EditYamlDialog({ obj, objRef, open, onOpenChange }: { obj: ClusterObject; objRef: ObjectRef; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <LargeDialog
       open={open}
@@ -84,7 +99,7 @@ export function EditYamlDialog({ obj, open, onOpenChange }: { obj: ClusterObject
       }
       bodyClassName="overflow-hidden"
     >
-      {open && <Editor obj={obj} onClose={() => onOpenChange(false)} />}
+      {open && (metadataOnly(objRef) ? <WholeEditor objRef={objRef} onClose={() => onOpenChange(false)} /> : <Editor obj={obj} onClose={() => onOpenChange(false)} />)}
     </LargeDialog>
   )
 }

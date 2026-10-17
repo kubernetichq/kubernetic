@@ -464,9 +464,9 @@ spec:
   target: { group: "", resource: secrets }
   icon: key
   summary:
-    - { header: Type, path: type }
-    - { header: Keys, path: data.$keys }
-    - { header: Immutable, description: "Its data can't change: a new value takes a new Secret.", path: immutable }
+    # A Secret comes by its metadata and its row's cells alone: its YAML tab has the rest.
+    - { header: Type, path: "$cells.Type" }
+    - { header: Keys, description: "How many it holds. Its YAML tab shows them.", path: "$cells.Data" }
     - { header: Owner, path: "metadata.ownerReferences[*].kind" }
     - { header: Certificate, description: "The cert-manager Certificate issuing into it.", path: 'metadata.annotations["cert-manager.io/certificate-name"]' }
 ---

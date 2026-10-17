@@ -104,7 +104,7 @@ func (s *Service) watchOne(ctx context.Context, c ClusterAPI, cluster string, q 
 			// server remembers. Its caller would only get it again, at that
 			// same version, and fail again. Catch up from it as it is now
 			// instead, and watch from now.
-			if err = catchUp(ctx, c, domain.ObjectRef{TypeRef: one.TypeRef, Namespace: one.Namespace, Name: q.Name}, rv, send); err != nil || ctx.Err() != nil {
+			if err = catchUp(ctx, c, domain.ObjectRef{TypeRef: one.TypeRef, Namespace: one.Namespace, Name: q.Name, MetadataOnly: one.MetadataOnly}, rv, send); err != nil || ctx.Err() != nil {
 				return err
 			}
 			rv = ""

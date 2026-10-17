@@ -3,10 +3,10 @@ import { useMemo } from "react"
 import { can, type AccessTarget } from "@/lib/access"
 import { isCustomized, parseApiVersion } from "@/lib/k8s"
 import { splitNamespaces } from "@/lib/names"
-import { api } from "./client"
+import { api, metadataOnly } from "./client"
 import { IDP_GROUP, LOCAL_MODE, type Verb } from "./idp"
-import { DEPENDENT_TYPES, queryKeys } from "./queryKeys"
-import type { ClusterObject, K8sObject, ListQuery, ListResult, ObjectRef, PortForward, PortForwardTarget, TableColumn } from "./types"
+import { DEPENDENT_TYPES, isList, queryKeys } from "./queryKeys"
+import { WHOLE, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type ObjectRef, type PortForward, type PortForwardTarget, type TableColumn } from "./types"
 import { capLogs, isWatched, watchFailed, type WatchSpec } from "./watch"
 
 /**
@@ -31,16 +31,19 @@ function watched<T>(spec: WatchSpec | null) {
 }
 
 /**
- * Secrets are never kept: their lists and objects leave the cache with the
- * last screen showing them, rather than waiting there to be come back to.
+ * A Secret's values are never kept: an object asked `whole` of a type that
+ * otherwise comes by its metadata alone leaves the cache with the last screen
+ * showing it (its YAML tab, an edit), rather than waiting there to be come
+ * back to. Its metadata, which is all its lists and other screens hold, is
+ * cached as any type's is.
  */
-function unkept(t: { group: string; resource: string } | null) {
-  return t && t.group === "" && t.resource === "secrets" ? { gcTime: 0 } : {}
+function unkept(t: { group: string; resource: string; [WHOLE]?: true } | null) {
+  return t?.[WHOLE] && metadataOnly({ group: t.group, resource: t.resource }) ? { gcTime: 0 } : {}
 }
 
 /** The object as a list already in the cache has it, to show without a GET of its own. */
 function fromCachedLists(qc: QueryClient, ref: ObjectRef): { data: ClusterObject; updatedAt: number } | undefined {
-  for (const q of qc.getQueryCache().findAll({ queryKey: queryKeys.type(ref.group, ref.resource) })) {
+  for (const q of qc.getQueryCache().findAll({ queryKey: queryKeys.type(ref.group, ref.resource), predicate: isList })) {
     const items = (q.state.data as Partial<ListResult> | undefined)?.items
     const obj = items?.find((o) => o.$cluster === ref.cluster && o.metadata.name === ref.name && (o.metadata.namespace ?? "") === (ref.namespace ?? ""))
     if (obj) return { data: obj, updatedAt: q.state.dataUpdatedAt }
@@ -213,10 +216,13 @@ export function useResourceLists(qs: ListQuery[]) {
   }, [JSON.stringify(parts), key])
 }
 
-/** One object, watched while on screen. Starts from a list in the cache that holds it, if any. */
+/**
+ * One object, watched while on screen. Starts from a list in the cache that
+ * holds it, if any, unless it is asked `whole`, which a list may not have it.
+ */
 export function useResource(ref: ObjectRef | null) {
   const qc = useQueryClient()
-  const cached = ref ? fromCachedLists(qc, ref) : undefined
+  const cached = ref && !ref[WHOLE] ? fromCachedLists(qc, ref) : undefined
   return useQuery({
     queryKey: ref ? queryKeys.object(ref) : ["k8s", "disabled"],
     queryFn: () => api.get(ref!),

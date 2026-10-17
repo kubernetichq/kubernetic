@@ -1,4 +1,4 @@
-import type { ListQuery, ObjectRef } from "./types"
+import { WHOLE, type ListQuery, type ObjectRef } from "./types"
 
 /**
  * Keys are prefixed by resource type so a mutation can invalidate every list
@@ -14,13 +14,21 @@ export const queryKeys = {
   promRange: (cluster: string, query: string, windowSec: number, stepSec: number) => ["prometheus", cluster, query, windowSec, stepSec] as const,
   type: (group: string, resource: string) => ["k8s", group, resource] as const,
   list: (q: ListQuery) => [...queryKeys.type(q.group, q.resource), "list", q.cluster, q.namespace ?? "", q.labelSelector ?? ""] as const,
-  object: (r: ObjectRef) => [...queryKeys.type(r.group, r.resource), "object", r.cluster, r.namespace ?? "", r.name] as const,
+  /** A `whole` one is an entry apart, which only what asked for it reads. */
+  object: (r: ObjectRef) => [...queryKeys.type(r.group, r.resource), "object", r.cluster, r.namespace ?? "", r.name, ...(r[WHOLE] ? ["whole"] : [])] as const,
   /** Under `k8s` so any write refreshes it. */
   formEdit: (form: string, r: ObjectRef) => ["k8s", "form-edit", form, r.cluster, r.group, r.resource, r.namespace ?? "", r.name] as const,
   /** The user's own port forwards, local mode only: not under `k8s`, as no write to a cluster changes them. */
   portForwards: () => ["portforwards"] as const,
   logs: (r: ObjectRef, container: string) => ["logs", r.cluster, r.namespace ?? "", r.name, container] as const,
 }
+
+/**
+ * Whether a query is a list (`queryKeys.list`): what scans of a type's
+ * queries read objects from, never an object's own entry, which may be one
+ * asked for whole.
+ */
+export const isList = (q: { queryKey: readonly unknown[] }) => q.queryKey[3] === "list"
 
 /** Types whose state a controller changes when an object of `resource` changes. */
 export const DEPENDENT_TYPES: Record<string, [string, string][]> = {

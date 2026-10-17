@@ -103,7 +103,8 @@ function coerce(field: FieldSpec, v: unknown): unknown {
 }
 
 function extract(obj: K8sObject, b: Binding): unknown {
-  const v = getPath(obj, b.path)
+  // A form edit reads back what it wrote, a Secret's values too: one of the two places they're read.
+  const v = getPath(obj, b.path, { secretData: true })
   if (!b.prefix && !b.suffix) return v
   if (typeof v !== "string" || !v.startsWith(b.prefix) || !v.endsWith(b.suffix) || v.length < b.prefix.length + b.suffix.length) return undefined
   return v.slice(b.prefix.length, v.length - b.suffix.length)
@@ -131,7 +132,7 @@ export function valuesFromObjects(form: Form, live: (K8sObject | undefined)[], c
       continue
     }
     if (f.path) {
-      values[f.name] = coerce(f, getPath(live[0], f.path))
+      values[f.name] = coerce(f, getPath(live[0], f.path, { secretData: true }))
       continue
     }
     // The first live object that places the field and has a value for it wins.

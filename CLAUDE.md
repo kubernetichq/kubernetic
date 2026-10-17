@@ -289,8 +289,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   own namespace, where it applies what it labels and where what it lists is
   are listed (`DEFAULT_OWNED_TYPES`, matched by `ownerReferences` in the
   browser); elsewhere what it lists shows as listed. What applies by `labels` and lists nothing (a HelmRelease) also has
-  `DEFAULT_LABELED_TYPES` listed by those labels (RBAC, CRDs, webhooks:
-  cluster-scoped ones cluster-wide), so both directions find the same
+  `DEFAULT_LABELED_TYPES` listed by those labels (RBAC, CRDs, webhooks,
+  Secrets: cluster-scoped ones cluster-wide), so both directions find the same
   objects. So a type that runs pods or applies objects says so in its view,
   and a CR an operator reconciles (an Alertmanager) needs nothing more.
   Never narrow by a guessed label: it drops children. So what an object
@@ -306,7 +306,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   manages none) is everything there that nothing there manages, each with all it
   manages in turn, listed for every namespaced type the cluster serves
   (CRDs too: a Pooler, a Certificate, an ExternalSecret) but
-  `NAMESPACE_SKIPPED` (Secrets, Events, Leases, ControllerRevisions…), its
+  `NAMESPACE_SKIPPED` (Events, Leases, ControllerRevisions…; Secrets are
+  in, by their metadata alone, as everywhere), its
   pods whole, as its Pods screen lists them; a type the user may not list
   is left out quietly, never a "may be incomplete". What is managed from another namespace (by a
   Kustomization in `flux-system`), or by what applied the namespace itself
@@ -508,10 +509,28 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   keeps no responses: users see different things, and RBAC answers every
   request. The only state a cluster client keeps (client-go's discovery and
   REST mapping) belongs to one caller's `ClusterAPI` and never serves another.
-  Secrets are in no cache: every `/api/` answer is `Cache-Control: no-store`
-  (`noStore`), and the query cache drops a Secret's lists and objects with
-  the last screen showing them (`unkept` in `api/hooks.ts`). Never persist
-  the query cache to storage.
+  Every `/api/` answer is `Cache-Control: no-store` (`noStore`). Never
+  persist the query cache to storage.
+- **A Secret's values are read in two places only: its YAML tab, and an
+  edit** (the Edit YAML dialog, or the Form that created it, several objects
+  and all). Everything else has Secrets by their metadata and their row's
+  cells alone (`metadataOnly` in `api/client.ts`, the backend's
+  `metadataOnly`, a Table with `includeObject=Metadata`): lists, watches,
+  the object's other tabs, every table, stat, chart and template. So the
+  printed Type and Data (how many keys) are there, never the keys or
+  values: read them as `$cells.Type` and `$cells.Data`, never `type` or
+  `data`. Those two places ask for the object whole (`wholeRef`, which sets
+  the symbol `WHOLE` in `api/types.ts`: a symbol, so a Page's or Form's
+  query, which is YAML passed on as written, can never carry it; a list is
+  never whole, whatever it carries: `listMetadataOnly`). That is a cache
+  entry apart, which scans of a type's lists never read (`isList`), dropped
+  with the last screen showing it (`unkept`); the metadata is cached as any
+  type's is. And `getPath` (what every column, template, `where` and widget
+  reads through) gives nothing for a Secret's `data`/`stringData` and
+  strips them from a Secret it returns, so no Page, View or Form can show or
+  send them on; only a Form's edit reads them back (`secretData`). Never
+  call `wholeRef` anywhere else, never make "whole" a plain field a query
+  could carry, nor pass `secretData` outside `formValues`.
 - Stories run against the fake backend. Use `parameters.persona`,
   `parameters.fakeBackend`, `parameters.route`/`routePath`.
 - `pnpm typecheck` and `pnpm build-storybook` must pass, and so must `make test`

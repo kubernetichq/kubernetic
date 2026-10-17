@@ -3,10 +3,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { Link, useNavigate } from "react-router"
 import { toast } from "sonner"
 import { parse } from "yaml"
+import { metadataOnly } from "@/api/client"
 import { useAccess, useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
 import { useFleetDiscovery, useView } from "@/api/idpHooks"
 import { IDP_GROUP, onTheHub, type Cluster, type DetailTab, type Page, type Form, type View, type Widget } from "@/api/idp"
-import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
+import { wholeRef, type ClusterObject, type K8sObject, type ObjectRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
@@ -137,7 +138,21 @@ function DetailActions({
   )
 }
 
+/**
+ * The object as YAML. One the screen has by its metadata alone (a Secret) is
+ * fetched and watched whole here, only while this tab is open: one of the two
+ * places a Secret's values are read (`WHOLE`), the other an edit.
+ */
 function YamlTab({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: ClusterObject; namespaced: boolean }) {
+  const partial = metadataOnly(objRef)
+  const whole = useResource(partial ? wholeRef(objRef) : null)
+  if (!partial) return <LiveYaml objRef={objRef} obj={obj} namespaced={namespaced} />
+  if (whole.isPending) return <Skeleton className="h-[560px]" />
+  if (whole.isError) return <ErrorState error={whole.error} />
+  return <LiveYaml objRef={objRef} obj={whole.data} namespaced={namespaced} />
+}
+
+function LiveYaml({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: ClusterObject; namespaced: boolean }) {
   // Saving a built-in creates the hub's customized copy of it.
   const builtIn = isBuiltIn(obj)
   const canUpdate = useCan(builtIn ? "create" : "update", { cluster: objRef.cluster, group: objRef.group, resource: objRef.resource, namespace: objRef.namespace, namespaced })

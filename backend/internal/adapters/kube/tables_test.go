@@ -62,6 +62,18 @@ func tableServer(t *testing.T, partial bool, asked *[]string) *Cluster {
 			default:
 				fmt.Fprintf(w, `{"kind":"Table","apiVersion":"meta.k8s.io/v1","metadata":{"resourceVersion":"10"},"columnDefinitions":%s,"rows":[%s]}`, podColumns, podRow("web", "9", "1/1", "10.0.0.7", object))
 			}
+		case "/api/v1/namespaces/a/pods/web":
+			table := strings.Contains(r.Header.Get("Accept"), "as=Table")
+			*asked = append(*asked, fmt.Sprintf("get table=%t includeObject=%s", table, r.URL.Query().Get("includeObject")))
+			object := `{"kind":"Pod","apiVersion":"v1","metadata":{"name":"web","namespace":"a","resourceVersion":"9"},"spec":{"nodeName":"n1"}}`
+			if !table {
+				fmt.Fprint(w, object)
+				return
+			}
+			if partial {
+				object = `{"kind":"PartialObjectMetadata","apiVersion":"meta.k8s.io/v1","metadata":{"name":"web","namespace":"a","resourceVersion":"9"}}`
+			}
+			fmt.Fprintf(w, `{"kind":"Table","apiVersion":"meta.k8s.io/v1","columnDefinitions":%s,"rows":[%s]}`, podColumns, podRow("web", "9", "1/1", "10.0.0.7", object))
 		default:
 			http.NotFound(w, r)
 		}
@@ -172,5 +184,83 @@ func TestWatchOfOneObjectIsPlain(t *testing.T) {
 	watchPods(t, c, "web")
 	if want := []string{"table=false includeObject= watch=true"}; !slices.Equal(asked, want) {
 		t.Fatalf("asked %q, want %q", asked, want)
+	}
+}
+
+// A metadata-only list asks for rows of metadata, and keeps no more than
+// that even from a server that sends its objects whole.
+func TestMetadataOnlyListKeepsMetadataAndCells(t *testing.T) {
+	q := podsQuery
+	q.MetadataOnly = true
+	for _, partial := range []bool{true, false} {
+		var asked []string
+		c := tableServer(t, partial, &asked)
+		l, err := c.List(context.Background(), q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{"table=true includeObject=Metadata watch=false"}; !slices.Equal(asked, want) {
+			t.Fatalf("asked %q, want %q", asked, want)
+		}
+		o := l.Items[0]
+		if o.Kind() != "Pod" || o.APIVersion() != "v1" || o.Name() != "web" || o["spec"] != nil {
+			t.Fatalf("partial=%t: the row should be the object's metadata alone: %+v", partial, o)
+		}
+		if cells, _ := o[domain.CellsField].(map[string]any); cells["Ready"] != "1/1" {
+			t.Fatalf("cells %+v", cells)
+		}
+	}
+}
+
+// Even one object is watched as its row, when its metadata is all it may be.
+func TestMetadataOnlyWatchOfOneObject(t *testing.T) {
+	var asked []string
+	c := tableServer(t, false, &asked)
+	q := podsQuery
+	q.MetadataOnly = true
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var objs []domain.Object
+	if err := c.Watch(ctx, q, "web", "10", func(e domain.WatchEvent) {
+		if e.Object != nil {
+			objs = append(objs, e.Object)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"table=true includeObject=Metadata watch=true"}; !slices.Equal(asked, want) {
+		t.Fatalf("asked %q, want %q", asked, want)
+	}
+	if len(objs) != 2 || objs[0].Kind() != "Pod" || objs[0]["spec"] != nil {
+		t.Fatalf("events %+v", objs)
+	}
+}
+
+func TestMetadataOnlyGet(t *testing.T) {
+	ref := domain.ObjectRef{TypeRef: podsQuery.TypeRef, Namespace: "a", Name: "web", MetadataOnly: true}
+	for _, partial := range []bool{true, false} {
+		var asked []string
+		c := tableServer(t, partial, &asked)
+		o, err := c.Get(context.Background(), ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{"get table=true includeObject=Metadata"}; !slices.Equal(asked, want) {
+			t.Fatalf("asked %q, want %q", asked, want)
+		}
+		if o.Kind() != "Pod" || o.Name() != "web" || o["spec"] != nil {
+			t.Fatalf("partial=%t: got %+v", partial, o)
+		}
+		if cells, _ := o[domain.CellsField].(map[string]any); cells["IP"] != "10.0.0.7" {
+			t.Fatalf("cells %+v", cells)
+		}
+	}
+	// Whole, as ever.
+	var asked []string
+	c := tableServer(t, false, &asked)
+	ref.MetadataOnly = false
+	o, err := c.Get(context.Background(), ref)
+	if err != nil || o.Lookup("spec", "nodeName") != "n1" {
+		t.Fatalf("got %+v, %v", o, err)
 	}
 }
