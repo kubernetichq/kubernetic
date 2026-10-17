@@ -2494,6 +2494,9 @@ metadata:
 spec:
   target: { group: platform.acme.io, resource: kubernetesclusters }
   icon: globe
+  topology:
+    resources: spec.crossplane.resourceRefs
+    entries: reference
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Namespace, path: metadata.namespace }
@@ -2518,21 +2521,6 @@ spec:
       template: "{{metadata.name}}"
       format: link
       link: "/r/mgmt-eu-west/portal.kubernetic.io/v1alpha1/clusters/{{metadata.name}}"
-  tabs:
-    - id: resources
-      label: Resources
-      widgets:
-        - id: tree
-          type: tree
-          fill: true
-          colSpan: 12
-          description: What Crossplane composed for this cluster, with each resource's live status. Open one for the cloud's error.
-          source: "{{object}}"
-          resources: spec.crossplane.resourceRefs
-          liveStatus: true
-          children: []
-          rootBadges:
-            - { header: Status, path: $status, format: status }
   actions:
     - name: pause
       key: "z"
@@ -2555,6 +2543,9 @@ metadata:
 spec:
   target: { group: platform.acme.io, resource: buckets }
   icon: cylinder
+  topology:
+    resources: spec.crossplane.resourceRefs
+    entries: reference
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Namespace, path: metadata.namespace }
@@ -2575,21 +2566,6 @@ spec:
     - { header: Versioning, path: spec.versioning }
     - { header: Encryption key, template: "{{spec.encryptionKey ?? 'managed by the cloud'}}", format: mono }
     - { header: Composition, path: spec.crossplane.compositionRef.name, format: mono }
-  tabs:
-    - id: resources
-      label: Resources
-      widgets:
-        - id: tree
-          type: tree
-          fill: true
-          colSpan: 12
-          description: What Crossplane composed for this bucket, with each resource's live status. Open one for the cloud's error.
-          source: "{{object}}"
-          resources: spec.crossplane.resourceRefs
-          liveStatus: true
-          children: []
-          rootBadges:
-            - { header: Status, path: $status, format: status }
   actions:
     - name: pause
       key: "z"

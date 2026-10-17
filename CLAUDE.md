@@ -289,7 +289,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   walked a level at a time through the parent's node, never opened in the
   details panel, and never drawn whole.
   Argo CD's Resources tree stays while Topology lists one cluster only (its
-  objects are in the destination); Crossplane's is yet to move.
+  objects are in the destination); Crossplane composites declare
+  `resources: spec.crossplane.resourceRefs` instead of a tree tab.
 - An object's screen says each thing once: its name is the title, its Kind a
   crumb, its cluster and namespace the scope. So `ResourceDetail` under a top
   bar is `titled`: its header keeps the type's icon, the name, the status and
