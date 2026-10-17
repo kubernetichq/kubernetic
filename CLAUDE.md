@@ -322,6 +322,12 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
 - The only coded screens are generic (page renderer, any-type list/detail, form
   runner, cluster explorer, Studio). New screens are Page CRs in
   `ui/src/seed/pages.yaml`.
+- The Studio edits Pages (`/studio/<page>`, `PageBuilder`) and ResourceViews
+  (`/studio/views/<view>`, `ViewBuilder`) alike: Design, Preview and YAML,
+  saving and resetting built-ins through `useStudioSave`. A view previews
+  on the real list and object screens with a live object of its type in
+  scope: under `DraftViewContext` every `useResourceViews` reads the draft
+  in place of the saved view, so read views only through it.
 - A `table` widget names a type, not its columns: leaving out `columns` takes
   the type's own as its list screen shows them (its ResourceView's `columns`
   or `extraColumns`, `used` capacity and `$usage` included), so it follows that view. Set `columns` only when the

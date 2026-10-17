@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { Link, useNavigate } from "react-router"
 import { toast } from "sonner"
 import { parse } from "yaml"
-import { useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
+import { useAccess, useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
 import { useFleetDiscovery, useResourceView } from "@/api/idpHooks"
-import { IDP_GROUP, onTheHub, type ActionSpec, type Cluster, type DetailTab, type Page, type ResourceForm, type ResourceView, type Widget } from "@/api/idp"
+import { IDP_GROUP, onTheHub, type Cluster, type DetailTab, type Page, type ResourceForm, type ResourceView, type Widget } from "@/api/idp"
 import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
@@ -49,15 +49,16 @@ const TERMINAL_KEY = "t"
 
 /**
  * An object's actions, on its page: `ResourceActions`' Edit and menu, with
- * what this object offers on top, each with its key: a Page's Studio (S) and
- * page (P), a cluster's monitoring, a shell in what it runs (T); and
+ * what this object offers on top, each with its key: a Page's or a
+ * ResourceView's Studio (S), else that of its type's view for those with the
+ * Studio, a Page's page (P), a cluster's monitoring, a shell in what it runs (T); and
  * `ResourceActions`' own port forward, run locally.
  */
 function DetailActions({
   objRef,
   obj,
   namespaced,
-  actions,
+  view,
   terminal,
   keysWithin,
   onDeleted,
@@ -65,7 +66,8 @@ function DetailActions({
   objRef: ObjectRef
   obj: ClusterObject
   namespaced: boolean
-  actions: ActionSpec[] | undefined
+  /** Its type's view, whose actions it offers. */
+  view: ResourceView | undefined
   /** The pods to open a shell in, when the object runs any. */
   terminal?: PodSets
   keysWithin: RefObject<HTMLDivElement | null>
@@ -74,7 +76,10 @@ function DetailActions({
   const navigate = useNavigate()
   const [monitoring, setMonitoring] = useState(false)
   const shell = useTerminal(terminal ?? NO_PODS)
+  const access = useAccess()
   const isPage = objRef.group === IDP_GROUP && obj.kind === "Page"
+  // What the Studio edits here: the view itself, else the one this object is shown by.
+  const studioView = objRef.group === IDP_GROUP && obj.kind === "ResourceView" ? obj.metadata.name : access?.studio ? view?.metadata.name : undefined
   // A registered cluster's monitoring; the hub's built-in stand-in has none to set up.
   const isCluster = objRef.group === IDP_GROUP && obj.kind === "Cluster" && obj.$builtIn !== "original"
   const more: MoreAction[] = [
@@ -102,6 +107,20 @@ function DetailActions({
           },
         ]
       : []),
+    ...(studioView && !isPage
+      ? [
+          {
+            node: (
+              <DropdownMenuItem asChild>
+                <Link to={paths.studioView(studioView)}>
+                  <LayoutTemplate /> {obj.kind === "ResourceView" ? "Open in Studio" : "Edit view in Studio"} <DropdownMenuShortcut>{keyLabel(STUDIO_KEY)}</DropdownMenuShortcut>
+                </Link>
+              </DropdownMenuItem>
+            ),
+            shortcut: { key: STUDIO_KEY, run: () => navigate(paths.studioView(studioView)) },
+          },
+        ]
+      : []),
     ...(isCluster ? [{ node: <MonitoringMenuItem cluster={obj as ClusterObject<Cluster>} onSelect={() => setMonitoring(true)} /> }] : []),
     ...(terminal
       ? [{ node: <TerminalMenuItem sets={terminal} shortcut={keyLabel(TERMINAL_KEY)} />, shortcut: { key: TERMINAL_KEY, run: shell.openFirst, enabled: !!shell.first } }]
@@ -109,7 +128,7 @@ function DetailActions({
   ]
   return (
     <>
-      <ResourceActions variant="buttons" target={{ ...objRef, namespaced }} obj={obj} actions={actions} more={more} keysWithin={keysWithin} onDeleted={onDeleted} />
+      <ResourceActions variant="buttons" target={{ ...objRef, namespaced }} obj={obj} actions={view?.spec.actions} more={more} keysWithin={keysWithin} onDeleted={onDeleted} />
       {isCluster && <MonitoringSetupDialog cluster={obj as ClusterObject<Cluster>} open={monitoring} onOpenChange={setMonitoring} />}
     </>
   )
@@ -388,7 +407,7 @@ export function ResourceDetail({
       objRef={objRef}
       obj={obj}
       namespaced={type?.namespaced ?? !!objRef.namespace}
-      actions={view?.spec.actions}
+      view={view}
       terminal={hasLogs ? podsOf : undefined}
       keysWithin={root}
       onDeleted={onDeleted ?? (() => navigate(paths.list(objRef, objRef.namespace)))}

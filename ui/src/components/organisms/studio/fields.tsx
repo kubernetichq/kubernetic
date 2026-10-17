@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react"
+import { parse, stringify } from "yaml"
 import type { TypeRequirement } from "@/api/idp"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -64,6 +65,31 @@ export function AreaField({ label, value, onChange, rows = 6 }: { label: string;
   return (
     <Field label={label}>
       <Textarea value={value ?? ""} onChange={(e) => onChange(e.target.value)} rows={rows} className="font-mono text-xs" />
+    </Field>
+  )
+}
+
+/**
+ * A value too structured for its own controls (a patch, a list of conditions),
+ * as YAML: read when the field loses focus, and kept as typed until it parses.
+ * Empty is unset.
+ */
+export function YamlField({ label, value, onChange, hint, rows = 5 }: { label: string; value: unknown; onChange: (v: unknown) => void; hint?: ReactNode; rows?: number }) {
+  const text = value === undefined ? "" : stringify(value, { lineWidth: 0 })
+  const [draft, setDraft] = useState(text)
+  const [error, setError] = useState<string>()
+  useEffect(() => setDraft(text), [text])
+  const commit = () => {
+    try {
+      onChange(draft.trim() ? parse(draft) : undefined)
+      setError(undefined)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  return (
+    <Field label={label} hint={error ? <span className="text-destructive">{error}</span> : hint}>
+      <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit} rows={rows} spellCheck={false} aria-invalid={!!error} className="font-mono text-xs" />
     </Field>
   )
 }

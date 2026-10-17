@@ -2,7 +2,7 @@
 // on the hub cluster — the same hooks any other resource uses.
 
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useEffect, useMemo } from "react"
+import { createContext, useContext, useEffect, useMemo } from "react"
 import { can, canSeePage, glob } from "@/lib/access"
 import { formOf, isPrimaryOf, valuesFromObjects } from "@/lib/formValues"
 import { parseApiVersion, typeOfObject } from "@/lib/k8s"
@@ -101,9 +101,23 @@ export function usePage(name: string | undefined) {
   return useResource(name ? { ...IDP_TYPES.pages, name } : null) as ReturnType<typeof useResource> & { data?: ClusterObject<Page> }
 }
 
+/**
+ * A ResourceView being edited in the Studio, unsaved: under it, every screen
+ * reads it in place of the saved one of its name, and of its target's, so the
+ * Studio previews with the real list and object screens.
+ */
+export const DraftViewContext = createContext<ClusterObject<ResourceView> | undefined>(undefined)
+
 export function useResourceViews() {
   const q = useResourceList(IDP_TYPES.resourceViews)
-  return { ...q, views: (q.data?.items ?? []) as ClusterObject<ResourceView>[] }
+  const draft = useContext(DraftViewContext)
+  const views = useMemo(() => {
+    const saved = (q.data?.items ?? []) as ClusterObject<ResourceView>[]
+    if (!draft) return saved
+    const { group, resource } = draft.spec.target
+    return [draft, ...saved.filter((v) => v.metadata.name !== draft.metadata.name && !(v.spec.target.group === group && v.spec.target.resource === resource))]
+  }, [q.data, draft])
+  return { ...q, views }
 }
 
 export function useResourceView(group: string, resource: string): ResourceView | undefined {
