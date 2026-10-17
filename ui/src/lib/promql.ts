@@ -17,8 +17,8 @@ const RAND = "[bcdfghjklmnpqrstvwxz2456789]"
  * gives them: a Deployment's `<name>-<pod-template-hash>-<suffix>` (through
  * any of its ReplicaSets), a StatefulSet's `<name>-<ordinal>`, a CronJob's
  * `<name>-<scheduled minute>-<suffix>`, and `<name>-<suffix>` for a
- * DaemonSet, a ReplicaSet or a Job. Undefined for any other owner, whose
- * naming isn't known: its current pods are then all there is.
+ * DaemonSet, a ReplicaSet or a Job; any name for a Namespace's. Undefined for
+ * any other owner, whose naming isn't known: its current pods are then all there is.
  */
 export function workloadPods(kind: string, name: string): string | undefined {
   const n = re(name)
@@ -33,6 +33,8 @@ export function workloadPods(kind: string, name: string): string | undefined {
     case "ReplicaSet":
     case "Job":
       return `${n}-${RAND}{5}`
+    case "Namespace":
+      return ".+"
   }
 }
 
