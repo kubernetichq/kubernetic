@@ -4,6 +4,7 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 import { HoverCard as HoverCardPrimitive } from "radix-ui"
 import { portalContainer } from "@/lib/frame"
+import { TooltipContainerContext } from "./tooltip"
 
 function HoverCard({
   openDelay = 150,
@@ -19,15 +20,19 @@ function HoverCardTrigger({
   return <HoverCardPrimitive.Trigger data-slot="hover-card-trigger" {...props} />
 }
 
+/** Tooltips inside it (a `TruncatedText` value) render inside it: `TooltipContainerContext`. */
 function HoverCardContent({
   className,
   align = "center",
   sideOffset = 4,
+  children,
   ...props
 }: React.ComponentProps<typeof HoverCardPrimitive.Content>) {
+  const [self, setSelf] = React.useState<HTMLDivElement | null>(null)
   return (
     <HoverCardPrimitive.Portal container={portalContainer()}>
       <HoverCardPrimitive.Content
+        ref={setSelf}
         data-slot="hover-card-content"
         align={align}
         sideOffset={sideOffset}
@@ -36,7 +41,9 @@ function HoverCardContent({
           className
         )}
         {...props}
-      />
+      >
+        <TooltipContainerContext.Provider value={self}>{children}</TooltipContainerContext.Provider>
+      </HoverCardPrimitive.Content>
     </HoverCardPrimitive.Portal>
   )
 }

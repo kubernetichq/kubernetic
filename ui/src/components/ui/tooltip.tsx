@@ -27,6 +27,12 @@ function TooltipProvider({
 }
 
 const HoverableContext = React.createContext(false)
+/**
+ * Where tooltips inside a hover card render: inside it, not beside, so moving
+ * onto one the pointer hasn't left the card, which closes once it is anywhere
+ * else. (A tooltip can't hold another: Radix closes one as the next opens.)
+ */
+const TooltipContainerContext = React.createContext<HTMLElement | null>(null)
 
 /**
  * `hoverable` is for tooltips that carry details to act on, like an exact value
@@ -55,8 +61,6 @@ function TooltipTrigger({
  *
  * A hoverable tooltip opens to the right: its values sit in table rows, and
  * above or below it would cover the next row while moving up and down.
- *
- * `arrow={false}` leaves out the arrow, for a tooltip that is a card of details.
  */
 function TooltipContent({
   className,
@@ -64,12 +68,12 @@ function TooltipContent({
   side,
   children,
   shortcut,
-  arrow = true,
   ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Content> & { shortcut?: string; arrow?: boolean }) {
+}: React.ComponentProps<typeof TooltipPrimitive.Content> & { shortcut?: string }) {
   const hoverable = React.useContext(HoverableContext)
+  const container = React.useContext(TooltipContainerContext)
   return (
-    <TooltipPrimitive.Portal container={portalContainer()}>
+    <TooltipPrimitive.Portal container={container ?? portalContainer()}>
       <TooltipPrimitive.Content
         data-slot="tooltip-content"
         side={side ?? (hoverable ? "right" : undefined)}
@@ -83,10 +87,10 @@ function TooltipContent({
       >
         {children}
         {shortcut && <Kbd className="bg-muted">{shortcut}</Kbd>}
-        {arrow && <TooltipPrimitive.Arrow className="z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] border-r border-b bg-popover fill-popover" />}
+        <TooltipPrimitive.Arrow className="z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] border-r border-b bg-popover fill-popover" />
       </TooltipPrimitive.Content>
     </TooltipPrimitive.Portal>
   )
 }
 
-export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger }
+export { Tooltip, TooltipContainerContext, TooltipContent, TooltipProvider, TooltipTrigger }

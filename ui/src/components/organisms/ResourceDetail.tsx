@@ -12,6 +12,7 @@ import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
+import { TruncatedText } from "@/components/atoms/TruncatedText"
 import { ConditionsTable } from "@/components/molecules/ConditionsTable"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { KeyValueList } from "@/components/molecules/KeyValueList"
@@ -21,7 +22,7 @@ import { Button } from "@/components/ui/button"
 import { DropdownMenuItem, DropdownMenuShortcut } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { useCarriedOpen } from "@/lib/carriedOpen"
 import { displayStatus, isBuiltIn, parseApiVersion } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
@@ -439,8 +440,9 @@ export function ResourceDetail({
     <div ref={root} className="flex flex-col gap-5">
       <header className="flex flex-wrap items-start gap-4">
         {/* What it is and where, on hover: under a top bar that says so, the header doesn't. */}
-        <Tooltip open={typeTip.open} onOpenChange={typeTip.onOpenChange}>
-          <TooltipTrigger asChild>
+        {/* A card, not a tooltip: a value cut short shows all of it on hover, to copy, in a tooltip of its own. */}
+        <HoverCard openDelay={0} closeDelay={100} open={typeTip.open} onOpenChange={typeTip.onOpenChange}>
+          <HoverCardTrigger asChild>
             <div
               tabIndex={0}
               aria-label={`${obj.kind} ${obj.metadata.name}`}
@@ -448,24 +450,36 @@ export function ResourceDetail({
             >
               <DynamicIcon name={view?.spec.icon ?? iconForKind(obj.kind, parseApiVersion(obj.apiVersion).group)} className="size-5" />
             </div>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" align="start" sideOffset={4} arrow={false}>
-            <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5">
+          </HoverCardTrigger>
+          <HoverCardContent
+            side="bottom"
+            align="start"
+            className={cn("w-fit max-w-[min(32rem,calc(var(--screen-vw)-2rem))] rounded-md px-3 py-1.5 text-xs", typeTip.carried && "data-open:animate-none")}
+          >
+            <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
               <dt className="opacity-70">Cluster</dt>
-              <dd className="font-mono">{obj.$cluster}</dd>
+              <dd className="min-w-0 font-mono">
+                <TruncatedText text={obj.$cluster} />
+              </dd>
               <dt className="opacity-70">Kind</dt>
-              <dd>{obj.kind}</dd>
+              <dd className="min-w-0">
+                <TruncatedText text={obj.kind} />
+              </dd>
               <dt className="opacity-70">API version</dt>
-              <dd className="font-mono">{obj.apiVersion}</dd>
+              <dd className="min-w-0 font-mono">
+                <TruncatedText text={obj.apiVersion} />
+              </dd>
               {obj.metadata.namespace && (
                 <>
                   <dt className="opacity-70">Namespace</dt>
-                  <dd className="font-mono">{obj.metadata.namespace}</dd>
+                  <dd className="min-w-0 font-mono">
+                    <TruncatedText text={obj.metadata.namespace} />
+                  </dd>
                 </>
               )}
             </dl>
-          </TooltipContent>
-        </Tooltip>
+          </HoverCardContent>
+        </HoverCard>
         {/* Wide enough to read the name before the actions give way to their own row. */}
         <div className="min-w-48 flex-1">
           {!titled && (
