@@ -261,7 +261,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   the cluster, then a type by its singular Kind (never its plural resource or
   key), then the object. The namespace is never a crumb: the picker says it.
 - Every object's screen has a Topology tab, right after Overview (cluster-scoped
-  ones too; not the portal's own types) (`TOPOLOGY_TAB` in
+  ones too; not the portal's own types, unless their view declares a
+  `topology`: a Cluster's) (`TOPOLOGY_TAB` in
   `ResourceDetail`, the `tree` widget's `owners` mode,
   `OwnershipTopology.tsx`): what manages it, one level up, with only it
   beneath (never its siblings), and all it manages in turn, the object
@@ -314,6 +315,13 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   (drawn above it, showing only it), is beneath it too, and what its objects
   reach in another namespace shows as listed, never listed there: that
   namespace is its own Topology.
+  A Node's view says `hosts` (a `where` on every pod in its cluster:
+  `spec.nodeName` is its name), its pods beneath it the same way; a portal
+  Cluster's says `nodesIn: "{{object.metadata.name}}"`, that cluster's
+  Nodes beneath it, each opening there. There is no Related tab: what an
+  object relates to is its Topology, and lists of it go on its view's
+  `overview` (between Summary and Conditions: a Node's pods, a Cluster's
+  Nodes and Namespaces).
   Argo CD's Resources tree stays while Topology lists one cluster only (its
   objects are in the destination); Crossplane composites declare
   `resources: spec.crossplane.resourceRefs` instead of a tree tab.

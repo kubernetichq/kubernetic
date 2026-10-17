@@ -13,7 +13,7 @@ interface Opened {
   row: ClusterObject
   /**
    * `source` is a Page's table: on a Page, the panel's title drills in under
-   * it (`/p/<page>/<source>/<name>`). Else (a tree's node, a related list)
+   * it (`/p/<page>/<source>/<name>`). Else (a tree's node, an object's table)
    * the title is the object's own page.
    */
   drills?: boolean

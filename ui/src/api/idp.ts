@@ -508,7 +508,8 @@ export interface TreeWidget extends WidgetBase {
    * and its pods; a Kustomization: the one that applied it and its
    * inventory). What relates each type to others is its View's
    * `topology`, beside `ownerReferences`. Every object's page (but the
-   * portal's own types') has this as its Topology tab. `resources`,
+   * portal's own types', unless their View declares a `topology`: a
+   * Cluster's) has this as its Topology tab. `resources`,
    * `entries`, `liveStatus`, `badges` and `cluster` are unused; `children`
    * replaces the types listed in the namespaces the tree reaches (Pods are
    * found by `topology.pods` instead). A node switches to its object, on its
@@ -713,8 +714,9 @@ export interface ViewSpec {
   /** Fields shown on the Overview tab of the detail page. */
   summary?: Column[]
   /**
-   * Widgets on the Overview tab, under the summary, binding to the object as
-   * `{{object}}` as a tab's do (a Namespace's pods).
+   * Widgets on the Overview tab, under the summary and before the
+   * conditions, binding to the object as `{{object}}` as a tab's do (a
+   * Namespace's pods, a Node's).
    */
   overview?: Widget[]
   /** Extra tabs on the detail page, placed before Overview; the first one opens by default. */
@@ -798,6 +800,20 @@ export interface TopologySpec {
    * serves but `NAMESPACE_SKIPPED`.
    */
   contains?: string
+  /**
+   * The pods it hosts without managing them, a `where` on every pod in its
+   * cluster, templated as `pods` is: a Node's
+   * `[{ path: spec.nodeName, op: eq, value: "{{object.metadata.name}}" }]`.
+   * On its own topology they're beneath it, on dashed edges that stay still
+   * (it holds them); elsewhere they're under what manages them.
+   */
+  hosts?: Where[]
+  /**
+   * The cluster it stands for, templated as `pods` is: a portal Cluster's
+   * `{{object.metadata.name}}`. That cluster's Nodes are beneath it, each
+   * opening there.
+   */
+  nodesIn?: string
 }
 
 export type View = Typed<ViewSpec>
