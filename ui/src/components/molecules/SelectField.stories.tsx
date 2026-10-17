@@ -23,3 +23,18 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
+
+const WORKLOADS = ["kube-prometheus-stack-prometheus-node-exporter", "kube-prometheus-stack-kube-state-metrics", "external-secrets-cert-controller", "coredns"]
+
+/** Names longer than the field: the list widens to fit them, and one still cut short says all of it on hover. */
+export const LongNames: Story = {
+  args: { label: "Workload", value: WORKLOADS[0], options: WORKLOADS.map((w) => ({ value: w, label: `DaemonSet ${w} (3)` })) },
+  render: function Render(args) {
+    const [value, setValue] = useState(args.value)
+    return (
+      <div className="w-56">
+        <SelectField {...args} value={value} onChange={setValue} />
+      </div>
+    )
+  },
+}

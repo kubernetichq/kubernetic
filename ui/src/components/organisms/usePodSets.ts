@@ -1,4 +1,4 @@
-import { useResourceLists } from "@/api/hooks"
+import { useDiscovery, useResourceLists } from "@/api/hooks"
 import { IDP_GROUP } from "@/api/idp"
 import type { ClusterObject, K8sObject, ListQuery, ObjectRef, OwnerReference } from "@/api/types"
 import { parseApiVersion, selectorToString } from "@/lib/k8s"
@@ -39,8 +39,11 @@ const WORKLOADS = new Set(["apps/Deployment", "apps/ReplicaSet", "apps/StatefulS
 
 const list = (cluster: string, group: string, resource: string, extra: Partial<ListQuery> = {}): ListQuery => ({ cluster, group, version: "v1", resource, ...extra })
 
+const KUSTOMIZE = "kustomize.toolkit.fluxcd.io"
+const HELM = "helm.toolkit.fluxcd.io"
 /** Flux labels each object it applies with the Kustomization or HelmRelease behind it: `<group>/name`, `<group>/namespace`. */
-const FLUX_APPLIERS = new Set(["kustomize.toolkit.fluxcd.io/Kustomization", "helm.toolkit.fluxcd.io/HelmRelease"])
+const FLUX_APPLIERS = new Set([`${KUSTOMIZE}/Kustomization`, `${HELM}/HelmRelease`])
+const FLUX_WORKLOADS = ["deployments", "statefulsets", "daemonsets"]
 
 /**
  * The workloads Flux applied for `obj`, found by its origin labels in any
@@ -52,7 +55,7 @@ function fluxWorkloadsOf(obj: ClusterObject): ListQuery[] | null {
   const { group } = parseApiVersion(obj.apiVersion)
   if (!FLUX_APPLIERS.has(`${group}/${obj.kind}`)) return null
   const labelSelector = `${group}/name=${obj.metadata.name},${group}/namespace=${obj.metadata.namespace}`
-  return [list(obj.$cluster, "apps", "deployments", { labelSelector }), list(obj.$cluster, "apps", "statefulsets", { labelSelector }), list(obj.$cluster, "apps", "daemonsets", { labelSelector })]
+  return FLUX_WORKLOADS.map((r) => list(obj.$cluster, "apps", r, { labelSelector }))
 }
 
 function sourceOf(obj: ClusterObject): Source | null {
@@ -93,10 +96,32 @@ function sourceOf(obj: ClusterObject): Source | null {
   return null
 }
 
-/** One group per workload Flux applied, with the pods its selector picks. Null for anything Flux doesn't apply with. */
-function useFluxPodSets(workloadQueries: ListQuery[] | null): PodSets | null {
+/**
+ * One group per workload Flux applied, with the pods its selector picks. Null for anything Flux doesn't apply with.
+ * A Kustomization's include those of the HelmReleases it applied, whose charts' workloads carry the release's
+ * labels, not its own: listed once for every release, by the label's presence, and matched to them here.
+ */
+function useFluxPodSets(obj: ClusterObject | undefined): PodSets | null {
+  const workloadQueries = obj ? fluxWorkloadsOf(obj) : null
+  const kustomization = !!obj && obj.kind === "Kustomization" && parseApiVersion(obj.apiVersion).group === KUSTOMIZE
+  const discovery = useDiscovery(kustomization ? obj.$cluster : undefined)
+  const releaseType = discovery.data?.find((t) => t.group === HELM && t.kind === "HelmRelease")
+  const releaseLists = useResourceLists(
+    kustomization && releaseType
+      ? [list(obj.$cluster, HELM, releaseType.resource, { version: releaseType.version, labelSelector: `${KUSTOMIZE}/name=${obj.metadata.name},${KUSTOMIZE}/namespace=${obj.metadata.namespace}` })]
+      : [],
+  )
+  const releases = new Set(releaseLists.flatMap((r) => r.data?.items ?? []).map((hr) => `${hr.metadata.namespace}/${hr.metadata.name}`))
+  const releasedLists = useResourceLists(obj && releases.size ? FLUX_WORKLOADS.map((r) => list(obj.$cluster, "apps", r, { labelSelector: `${HELM}/name` })) : [])
+  const released = releasedLists.flatMap((r) => r.data?.items ?? []).filter((w) => releases.has(`${w.metadata.labels?.[`${HELM}/namespace`]}/${w.metadata.labels?.[`${HELM}/name`]}`))
   const workloadLists = useResourceLists(workloadQueries ?? [])
-  const workloads = workloadLists.flatMap((r) => r.data?.items ?? []).filter((w) => selectorToString(w.spec?.selector?.matchLabels))
+  const seen = new Set<string>()
+  const workloads = [...workloadLists.flatMap((r) => r.data?.items ?? []), ...released].filter((w) => {
+    const key = w.metadata.uid ?? `${w.metadata.namespace}/${w.kind}/${w.metadata.name}`
+    if (seen.has(key) || !selectorToString(w.spec?.selector?.matchLabels)) return false
+    seen.add(key)
+    return true
+  })
   const podLists = useResourceLists(
     workloads.map((w) => list(w.$cluster, "", "pods", { namespace: w.metadata.namespace, labelSelector: selectorToString(w.spec.selector.matchLabels) })),
   )
@@ -109,7 +134,8 @@ function useFluxPodSets(workloadQueries: ListQuery[] | null): PodSets | null {
       pods: [...(podLists[i]?.data?.items ?? [])].sort((a, b) => a.metadata.name.localeCompare(b.metadata.name)),
     }))
     .sort((a, b) => a.name.localeCompare(b.name))
-  const loading = workloadLists.some((r) => r.isPending) || podLists.some((r) => r.isPending)
+  const loading = (kustomization && discovery.isPending) || [...workloadLists, ...releaseLists, ...releasedLists, ...podLists].some((r) => r.isPending)
+  // The releases' own workloads are an addition: one the user may not list is left out quietly.
   const error = workloadLists.find((r) => r.error)?.error ?? podLists.find((r) => r.error)?.error ?? undefined
   return { applies: groups.length > 0, loading, error, groups }
 }
@@ -141,7 +167,7 @@ function workloadOf(pod: K8sObject, byUid: Map<string, K8sObject>): Pick<PodGrou
 export function usePodSets(obj: ClusterObject | undefined): PodSets {
   const source = obj ? sourceOf(obj) : null
   const results = useResourceLists(source ? [source.pods, ...source.owners] : [])
-  const flux = useFluxPodSets(obj ? fluxWorkloadsOf(obj) : null)
+  const flux = useFluxPodSets(obj)
   if (flux) return flux
   if (!obj || !source) return { applies: false, loading: false, error: undefined, groups: [] }
   const [pods, ...owners] = results
