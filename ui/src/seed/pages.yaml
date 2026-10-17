@@ -778,7 +778,7 @@ metadata:
   name: configuration
 spec:
   title: Configuration
-  description: The ConfigMaps and Secrets pods read their settings and credentials from. Lists show what each one holds by key, never a Secret's values.
+  description: The ConfigMaps and Secrets pods read their settings and credentials from. Secrets are listed by their metadata, type and how many keys they hold, never their values.
   icon: settings
   widgets:
     - id: configmaps-count
@@ -806,14 +806,14 @@ spec:
       icon: triangle-alert
       intentWhenNonZero: warning
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: secrets }
-      where: [{ path: type, op: eq, value: kubernetes.io/service-account-token }]
+      where: [{ path: "$cells.Type", op: eq, value: kubernetes.io/service-account-token }]
     - id: by-type
       type: chart
       title: Secrets by type
       colSpan: 3
       chart: stacked
       selectable: true
-      groupBy: type
+      groupBy: "$cells.Type"
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: secrets }
     - id: configmaps
       type: table

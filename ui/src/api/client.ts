@@ -92,6 +92,17 @@ export interface Backend {
   signOut?(): Promise<void>
 }
 
+/**
+ * Whether objects of `t` come by their metadata and their row's cells alone
+ * (the backend's `metadataOnly`): Secrets, unless a ref asks for one `whole`.
+ * So a Secret's values reach the browser only for its YAML tab and an edit,
+ * and no list, table, widget or template has them to show. Both backends
+ * answer by this.
+ */
+export function metadataOnly(t: { group: string; resource: string; whole?: boolean }): boolean {
+  return t.group === "" && t.resource === "secrets" && !t.whole
+}
+
 let backend: Backend | undefined
 
 /** Plugs in the backend every call goes to. Called once, before the app renders. */

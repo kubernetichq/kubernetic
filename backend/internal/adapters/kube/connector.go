@@ -200,7 +200,10 @@ type Cluster struct {
 	dynamic dynamic.Interface
 	// tables is dynamic asking for Tables (see tableTransport): what lists and
 	// watches go through. Nil in tests, which use dynamic.
-	tables    dynamic.Interface
+	tables dynamic.Interface
+	// partial is tables with rows of metadata alone: what metadata-only
+	// lists, watches and gets go through. Nil in tests too.
+	partial   dynamic.Interface
 	typed     kubernetes.Interface
 	discovery discovery.CachedDiscoveryInterface
 	mapper    *restmapper.DeferredDiscoveryRESTMapper
@@ -223,9 +226,16 @@ func NewCluster(name string, cfg *rest.Config, limits Limits) (*Cluster, error) 
 	if err != nil {
 		return nil, err
 	}
-	tcfg := rest.CopyConfig(cfg)
-	tcfg.Wrap(func(rt http.RoundTripper) http.RoundTripper { return tableTransport{rt} })
-	tables, err := dynamic.NewForConfig(tcfg)
+	tableClient := func(include string) (dynamic.Interface, error) {
+		tcfg := rest.CopyConfig(cfg)
+		tcfg.Wrap(func(rt http.RoundTripper) http.RoundTripper { return tableTransport{rt, include} })
+		return dynamic.NewForConfig(tcfg)
+	}
+	tables, err := tableClient("Object")
+	if err != nil {
+		return nil, err
+	}
+	partial, err := tableClient("Metadata")
 	if err != nil {
 		return nil, err
 	}
@@ -239,15 +249,19 @@ func NewCluster(name string, cfg *rest.Config, limits Limits) (*Cluster, error) 
 		config:    cfg,
 		dynamic:   dyn,
 		tables:    tables,
+		partial:   partial,
 		typed:     typed,
 		discovery: disc,
 		mapper:    restmapper.NewDeferredDiscoveryRESTMapper(disc),
 	}, nil
 }
 
-// tabled is the client lists and watches go through.
-func (c *Cluster) tabled() dynamic.Interface {
-	if c.tables != nil {
+// tabled is the client lists and watches go through, and metadata-only gets.
+func (c *Cluster) tabled(metadataOnly bool) dynamic.Interface {
+	if metadataOnly && c.partial != nil {
+		return c.partial
+	}
+	if !metadataOnly && c.tables != nil {
 		return c.tables
 	}
 	return c.dynamic

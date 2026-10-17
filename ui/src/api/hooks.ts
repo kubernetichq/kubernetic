@@ -3,7 +3,7 @@ import { useMemo } from "react"
 import { can, type AccessTarget } from "@/lib/access"
 import { isCustomized, parseApiVersion } from "@/lib/k8s"
 import { splitNamespaces } from "@/lib/names"
-import { api } from "./client"
+import { api, metadataOnly } from "./client"
 import { IDP_GROUP, LOCAL_MODE, type Verb } from "./idp"
 import { DEPENDENT_TYPES, queryKeys } from "./queryKeys"
 import type { ClusterObject, K8sObject, ListQuery, ListResult, ObjectRef, PortForward, PortForwardTarget, TableColumn } from "./types"
@@ -31,11 +31,14 @@ function watched<T>(spec: WatchSpec | null) {
 }
 
 /**
- * Secrets are never kept: their lists and objects leave the cache with the
- * last screen showing them, rather than waiting there to be come back to.
+ * A Secret's values are never kept: an object asked `whole` of a type that
+ * otherwise comes by its metadata alone leaves the cache with the last screen
+ * showing it (its YAML tab, an edit), rather than waiting there to be come
+ * back to. Its metadata, which is all its lists and other screens hold, is
+ * cached as any type's is.
  */
-function unkept(t: { group: string; resource: string } | null) {
-  return t && t.group === "" && t.resource === "secrets" ? { gcTime: 0 } : {}
+function unkept(t: { group: string; resource: string; whole?: boolean } | null) {
+  return t?.whole && metadataOnly({ ...t, whole: false }) ? { gcTime: 0 } : {}
 }
 
 /** The object as a list already in the cache has it, to show without a GET of its own. */
@@ -213,10 +216,13 @@ export function useResourceLists(qs: ListQuery[]) {
   }, [JSON.stringify(parts), key])
 }
 
-/** One object, watched while on screen. Starts from a list in the cache that holds it, if any. */
+/**
+ * One object, watched while on screen. Starts from a list in the cache that
+ * holds it, if any, unless it is asked `whole`, which a list may not have it.
+ */
 export function useResource(ref: ObjectRef | null) {
   const qc = useQueryClient()
-  const cached = ref ? fromCachedLists(qc, ref) : undefined
+  const cached = ref && !ref.whole ? fromCachedLists(qc, ref) : undefined
   return useQuery({
     queryKey: ref ? queryKeys.object(ref) : ["k8s", "disabled"],
     queryFn: () => api.get(ref!),

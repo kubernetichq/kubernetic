@@ -4,6 +4,7 @@
 // pods and syncing Argo CD applications visibly change the fleet.
 
 import { parseAllDocuments } from "yaml"
+import { metadataOnly } from "../client"
 import { HUB_CLUSTER, IDP_GROUP, LOCAL_MODE, type AccessPolicy } from "../idp"
 import { ApiError, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PortForward, type PortForwardTarget, type PromMatrix, type RangeQuery, type ResourceType, type TableColumn, type User, type WatchHandlers, type WatchTarget } from "../types"
 import { can, effectiveAccess, glob, unconfiguredAccess, type EffectiveAccess } from "@/lib/access"
@@ -1717,14 +1718,25 @@ function findObject(ref: ObjectRef): { t: ResourceType; obj: K8sObject } {
   return { t, obj }
 }
 
+/** `obj` as a metadata-only answer has it: its metadata and its row's cells, nothing else. */
+function metadataRow(cluster: string, t: ResourceType, obj: K8sObject): ClusterObject {
+  const out = tagged(cluster, { apiVersion: obj.apiVersion, kind: obj.kind, metadata: obj.metadata } as K8sObject)
+  const cells = tableCells(t, obj)
+  if (cells) out.$cells = cells
+  return out
+}
+
 /** What the user may `verb` of `q` in one cluster; throws as the API server would. */
-function listCluster(a: EffectiveAccess, verb: "list" | "watch", cluster: string, q: ListQuery & { name?: string }): ClusterObject[] {
+function listCluster(a: EffectiveAccess, verb: "list" | "watch", cluster: string, q: ListQuery & { name?: string; whole?: boolean }): ClusterObject[] {
   const s = store(cluster)
   const t = typeOf(cluster, q.group, q.resource)
   authorize(a, verb, cluster, t, t.namespaced ? q.namespace || undefined : undefined)
   const items: ClusterObject[] = []
-  // A list's objects come as the rows of the type's table; one object watched by name comes alone.
+  // A list's objects come as the rows of the type's table; one object watched by name comes alone,
+  // unless its metadata is all it may be.
+  const partial = metadataOnly(q)
   const row = (obj: K8sObject): ClusterObject => {
+    if (partial) return metadataRow(cluster, t, obj)
     const out = tagged(cluster, obj)
     const cells = q.name ? undefined : tableCells(t, out)
     if (cells) out.$cells = cells
@@ -2055,7 +2067,7 @@ export const fakeServer = {
     respond(() => {
       const { t, obj } = findObject(ref)
       authorize(access(), "get", ref.cluster, t, ref.namespace)
-      return tagged(ref.cluster, obj)
+      return metadataOnly(ref) ? metadataRow(ref.cluster, t, obj) : tagged(ref.cluster, obj)
     }),
 
   create: (cluster: string, input: K8sObject) =>

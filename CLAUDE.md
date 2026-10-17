@@ -508,10 +508,24 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   keeps no responses: users see different things, and RBAC answers every
   request. The only state a cluster client keeps (client-go's discovery and
   REST mapping) belongs to one caller's `ClusterAPI` and never serves another.
-  Secrets are in no cache: every `/api/` answer is `Cache-Control: no-store`
-  (`noStore`), and the query cache drops a Secret's lists and objects with
-  the last screen showing them (`unkept` in `api/hooks.ts`). Never persist
-  the query cache to storage.
+  Every `/api/` answer is `Cache-Control: no-store` (`noStore`). Never
+  persist the query cache to storage.
+- **A Secret's values are read in two places only: its YAML tab, and an
+  edit** (the Edit YAML dialog, or the Form that created it, several objects
+  and all). Everything else has Secrets by their metadata and their row's
+  cells alone (`metadataOnly` in `api/client.ts`, the backend's
+  `metadataOnly`, a Table with `includeObject=Metadata`): lists, watches,
+  the object's other tabs, every table, stat, chart and template. So the
+  printed Type and Data (how many keys) are there, never the keys or
+  values: read them as `$cells.Type` and `$cells.Data`, never `type` or
+  `data`. Those two places ask for the object `whole` (`ObjectRef.whole`),
+  a cache entry apart that is dropped with the last screen showing it
+  (`unkept`); the metadata is cached as any type's is. And `getPath` (what
+  every column, template, `where` and widget reads through) gives nothing
+  for a Secret's `data`/`stringData` and strips them from a Secret it
+  returns, so no Page, View or Form can show or send them on; only a Form's
+  edit reads them back (`secretData`). Never set `whole` anywhere else, nor
+  pass `secretData` outside `formValues`.
 - Stories run against the fake backend. Use `parameters.persona`,
   `parameters.fakeBackend`, `parameters.route`/`routePath`.
 - `pnpm typecheck` and `pnpm build-storybook` must pass, and so must `make test`

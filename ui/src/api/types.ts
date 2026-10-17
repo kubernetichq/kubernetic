@@ -113,6 +113,13 @@ export interface ListQuery extends TypeRef {
 export interface ObjectRef extends TypeRef {
   namespace?: string
   name: string
+  /**
+   * The object whole, even of a type served by its metadata alone (a Secret:
+   * `metadataOnly`). Only two places ask for it: the YAML tab, and an edit
+   * (as YAML, or through the Form that created it). Never set it anywhere a
+   * Page, View or Form renders from.
+   */
+  whole?: boolean
 }
 
 export interface ClusterError {
@@ -142,6 +149,8 @@ export interface ListResult<T extends K8sObject = K8sObject> {
  */
 export interface WatchTarget extends ListQuery {
   name?: string
+  /** The object named, whole: see `ObjectRef.whole`. */
+  whole?: boolean
   resourceVersions: Record<string, string>
 }
 

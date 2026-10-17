@@ -119,6 +119,10 @@ type ListQuery struct {
 	TypeRef
 	Namespace     string
 	LabelSelector string
+	// MetadataOnly asks for each object's metadata and its row's cells, never
+	// the rest: how the UI lists and shows a Secret, whose values it reads
+	// only to show its YAML or edit it.
+	MetadataOnly bool
 }
 
 // ObjectRef identifies one object. Namespace is empty for cluster-scoped types.
@@ -126,6 +130,9 @@ type ObjectRef struct {
 	TypeRef
 	Namespace string
 	Name      string
+	// MetadataOnly gets its metadata and its row's cells, as ListQuery's does.
+	// Only Get reads it.
+	MetadataOnly bool
 }
 
 // ClusterError is a cluster that failed during a fan-out list.

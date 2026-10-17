@@ -187,7 +187,8 @@ export function useFormEditValues(form: ClusterObject<Form> | Form | undefined, 
       const f = form!
       const cluster = obj!.$cluster
       // Read from the cluster, not the cached object, which a watch may not have caught up with yet.
-      const primary = await api.get(ref!)
+      // Whole, a Secret too: an edit is one of the two places its values are read (`ObjectRef.whole`).
+      const primary = await api.get({ ...ref!, whole: true })
       const live: (K8sObject | undefined)[] = f.spec.resources.map((_, i) => (i === 0 ? primary : undefined))
       const known = valuesFromObjects(f, live, cluster).values
       const others = f.spec.resources.map((_, i) => i).slice(1)
@@ -199,7 +200,7 @@ export function useFormEditValues(form: ClusterObject<Form> | Form | undefined, 
             const t = typeOfObject(types, m)
             if (!t || !m.metadata?.name) return
             try {
-              const got = await api.get({ cluster, group: t.group, version: t.version, resource: t.resource, namespace: t.namespaced ? m.metadata.namespace || "default" : undefined, name: m.metadata.name })
+              const got = await api.get({ cluster, group: t.group, version: t.version, resource: t.resource, namespace: t.namespaced ? m.metadata.namespace || "default" : undefined, name: m.metadata.name, whole: true })
               // Something under that name the form didn't create tells nothing about the form's values.
               if (formOf(got) === f.metadata.name) live[i] = got
             } catch (err) {

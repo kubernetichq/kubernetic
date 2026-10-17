@@ -4,6 +4,7 @@
 // handful of HTTP/1.1 connections per host: it opens with the first stream
 // and closes a little after the last.
 
+import { metadataOnly } from "./client"
 import { ApiError, type ClusterObject, type LogStreamHandlers, type ObjectRef, type WatchEvent, type WatchHandlers, type WatchTarget } from "./types"
 
 /** How long the socket stays open with no streams, so navigating between pages reuses it. */
@@ -83,9 +84,9 @@ function open(request: object, stream: Stream): () => void {
   }
 }
 
-export function watchOverSocket(target: WatchTarget, h: WatchHandlers): () => void {
+export function watchOverSocket({ whole: _whole, ...target }: WatchTarget, h: WatchHandlers): () => void {
   return open(
-    { type: "watch", ...target },
+    { type: "watch", ...target, metadataOnly: metadataOnly({ ...target, whole: _whole }) || undefined },
     {
       onMessage: (m) => m.type === "event" && h.onEvent({ type: m.event, cluster: m.cluster, resourceVersion: m.resourceVersion, object: m.object }),
       // A watch runs until stopped: its ending is a failure.

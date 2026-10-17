@@ -54,7 +54,8 @@ type watchMessage struct {
 	Resource         string            `json:"resource,omitempty"`
 	Namespace        string            `json:"namespace,omitempty"`
 	LabelSelector    string            `json:"labelSelector,omitempty"`
-	Name             string            `json:"name,omitempty"`
+	MetadataOnly     bool              `json:"metadataOnly,omitempty"`
+	Name          string            `json:"name,omitempty"`
 	ResourceVersions map[string]string `json:"resourceVersions,omitempty"`
 	Container        string            `json:"container,omitempty"`
 	SinceTime        string            `json:"sinceTime,omitempty"`
@@ -76,7 +77,7 @@ func (m watchMessage) query() domain.WatchQuery {
 	return domain.WatchQuery{
 		ListQuery: domain.ListQuery{
 			TypeRef:   domain.TypeRef{Cluster: m.Cluster, Group: group, Version: m.Version, Resource: m.Resource},
-			Namespace: m.Namespace, LabelSelector: m.LabelSelector,
+			Namespace: m.Namespace, LabelSelector: m.LabelSelector, MetadataOnly: m.MetadataOnly,
 		},
 		Name:             m.Name,
 		ResourceVersions: m.ResourceVersions,

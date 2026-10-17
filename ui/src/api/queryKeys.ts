@@ -14,7 +14,8 @@ export const queryKeys = {
   promRange: (cluster: string, query: string, windowSec: number, stepSec: number) => ["prometheus", cluster, query, windowSec, stepSec] as const,
   type: (group: string, resource: string) => ["k8s", group, resource] as const,
   list: (q: ListQuery) => [...queryKeys.type(q.group, q.resource), "list", q.cluster, q.namespace ?? "", q.labelSelector ?? ""] as const,
-  object: (r: ObjectRef) => [...queryKeys.type(r.group, r.resource), "object", r.cluster, r.namespace ?? "", r.name] as const,
+  /** A `whole` one is an entry apart, which only what asked for it reads. */
+  object: (r: ObjectRef) => [...queryKeys.type(r.group, r.resource), "object", r.cluster, r.namespace ?? "", r.name, ...(r.whole ? ["whole"] : [])] as const,
   /** Under `k8s` so any write refreshes it. */
   formEdit: (form: string, r: ObjectRef) => ["k8s", "form-edit", form, r.cluster, r.group, r.resource, r.namespace ?? "", r.name] as const,
   /** The user's own port forwards, local mode only: not under `k8s`, as no write to a cluster changes them. */

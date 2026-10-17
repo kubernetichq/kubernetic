@@ -209,8 +209,9 @@ func register(api huma.API, svc *app.Service, opts Options) {
 		TypePath
 		Namespace     string `query:"namespace" doc:"Only this namespace; empty for all."`
 		LabelSelector string `query:"labelSelector" example:"app=web"`
+		MetadataOnly  bool   `query:"metadataOnly" doc:"Each object's metadata and its row's cells alone, never the rest: how Secrets are listed."`
 	}) (*body[ListModel], error) {
-		l, err := svc.List(ctx, domain.ListQuery{TypeRef: in.typeRef(), Namespace: in.Namespace, LabelSelector: in.LabelSelector})
+		l, err := svc.List(ctx, domain.ListQuery{TypeRef: in.typeRef(), Namespace: in.Namespace, LabelSelector: in.LabelSelector, MetadataOnly: in.MetadataOnly})
 		if err != nil {
 			return nil, toHTTP(err)
 		}
@@ -220,8 +221,13 @@ func register(api huma.API, svc *app.Service, opts Options) {
 	huma.Register(api, huma.Operation{
 		OperationID: "get-object", Method: http.MethodGet, Path: objects + "/{name}", Tags: tagObjects,
 		Summary: "Get an object",
-	}, func(ctx context.Context, in *ObjectPath) (*body[KubeObject], error) {
-		o, err := svc.Get(ctx, in.ref())
+	}, func(ctx context.Context, in *struct {
+		ObjectPath
+		MetadataOnly bool `query:"metadataOnly" doc:"Its metadata and its row's cells alone, never the rest: how a Secret is shown."`
+	}) (*body[KubeObject], error) {
+		ref := in.ref()
+		ref.MetadataOnly = in.MetadataOnly
+		o, err := svc.Get(ctx, ref)
 		return objectOut(o, err)
 	})
 

@@ -222,12 +222,12 @@ func (c *Cluster) List(ctx context.Context, q domain.ListQuery) (domain.ObjectLi
 		return domain.ObjectList{}, err
 	}
 	opts := metav1.ListOptions{LabelSelector: q.LabelSelector}
-	keep := func(u *unstructured.Unstructured) domain.Object { return toObject(withKind(u, m)) }
-	list, err := resourceOf(c.tabled(), m, q.Namespace).List(ctx, opts)
+	keep := keeper(m, q.MetadataOnly)
+	list, err := resourceOf(c.tabled(q.MetadataOnly), m, q.Namespace).List(ctx, opts)
 	if err != nil {
 		return domain.ObjectList{}, c.toDomain(err)
 	}
-	if t, ok := tableOf(list.Object); ok {
+	if t, ok := tableOf(list.Object, q.MetadataOnly); ok {
 		return domain.ObjectList{Items: t.objects(t.Columns, keep), Columns: t.Columns, ResourceVersion: list.GetResourceVersion()}, nil
 	}
 	if list.GetKind() == "Table" {
@@ -238,7 +238,7 @@ func (c *Cluster) List(ctx context.Context, q domain.ListQuery) (domain.ObjectLi
 	}
 	out := make([]domain.Object, 0, len(list.Items))
 	for i := range list.Items {
-		out = append(out, toObject(withKind(&list.Items[i], m)))
+		out = append(out, keep(&list.Items[i]))
 	}
 	return domain.ObjectList{Items: out, ResourceVersion: list.GetResourceVersion()}, nil
 }
@@ -252,20 +252,21 @@ func (c *Cluster) Watch(ctx context.Context, q domain.ListQuery, name, resourceV
 	if name != "" {
 		opts.FieldSelector = fields.OneTermEqualSelector("metadata.name", name).String()
 	}
-	// One object is watched for itself, not for its row in a table.
-	if name != "" {
-		return c.watch(ctx, c.dynamic, m, q.Namespace, opts, fn)
+	// One object is watched for itself, not for its row in a table, unless
+	// all it may be is its metadata and its row's cells.
+	if name != "" && !q.MetadataOnly {
+		return c.watch(ctx, c.dynamic, m, q.Namespace, opts, false, fn)
 	}
-	return c.watch(ctx, c.tabled(), m, q.Namespace, opts, fn)
+	return c.watch(ctx, c.tabled(q.MetadataOnly), m, q.Namespace, opts, q.MetadataOnly, fn)
 }
 
-func (c *Cluster) watch(ctx context.Context, client dynamic.Interface, m *meta.RESTMapping, namespace string, opts metav1.ListOptions, fn func(domain.WatchEvent)) error {
+func (c *Cluster) watch(ctx context.Context, client dynamic.Interface, m *meta.RESTMapping, namespace string, opts metav1.ListOptions, metadataOnly bool, fn func(domain.WatchEvent)) error {
 	w, err := resourceOf(client, m, namespace).Watch(ctx, opts)
 	if err != nil {
 		return c.toDomain(err)
 	}
 	defer w.Stop()
-	keep := func(u *unstructured.Unstructured) domain.Object { return toObject(withKind(u, m)) }
+	keep := keeper(m, metadataOnly)
 	// The columns of the table the events are rows of: only the first event names them.
 	var cols []domain.TableColumn
 	for {
@@ -284,11 +285,11 @@ func (c *Cluster) watch(ctx context.Context, client dynamic.Interface, m *meta.R
 				continue
 			}
 			if u.GetKind() == "Table" {
-				t, ok := tableOf(u.Object)
+				t, ok := tableOf(u.Object, metadataOnly)
 				if !ok {
 					// Rows without their objects: the watch, plainly.
 					w.Stop()
-					return c.watch(ctx, c.dynamic, m, namespace, opts, fn)
+					return c.watch(ctx, c.dynamic, m, namespace, opts, metadataOnly, fn)
 				}
 				if len(t.Columns) > 0 {
 					cols = t.Columns
@@ -315,6 +316,15 @@ func (c *Cluster) watch(ctx context.Context, client dynamic.Interface, m *meta.R
 	}
 }
 
+// keeper turns what the API server sent into objects: whole, or cut to their
+// metadata when that is all that was asked.
+func keeper(m *meta.RESTMapping, metadataOnly bool) func(*unstructured.Unstructured) domain.Object {
+	if metadataOnly {
+		return func(u *unstructured.Unstructured) domain.Object { return toObject(stripped(u, m)) }
+	}
+	return func(u *unstructured.Unstructured) domain.Object { return toObject(withKind(u, m)) }
+}
+
 // withKind fills in the kind the API server leaves out of list items.
 func withKind(u *unstructured.Unstructured, m *meta.RESTMapping) *unstructured.Unstructured {
 	if u.GetKind() == "" {
@@ -325,11 +335,31 @@ func withKind(u *unstructured.Unstructured, m *meta.RESTMapping) *unstructured.U
 }
 
 func (c *Cluster) Get(ctx context.Context, ref domain.ObjectRef) (domain.Object, error) {
+	if ref.MetadataOnly {
+		return c.getMetadata(ctx, ref)
+	}
 	r, err := c.forRef(ref)
 	if err != nil {
 		return nil, err
 	}
 	return c.result(r.Get(ctx, ref.Name, metav1.GetOptions{}))
+}
+
+// getMetadata gets the object's row of its type's table: its metadata and
+// its cells, as a metadata-only list has it.
+func (c *Cluster) getMetadata(ctx context.Context, ref domain.ObjectRef) (domain.Object, error) {
+	m, err := c.mapping(gvrOf(ref.TypeRef))
+	if err != nil {
+		return nil, err
+	}
+	u, err := resourceOf(c.tabled(true), m, ref.Namespace).Get(ctx, ref.Name, metav1.GetOptions{})
+	if err != nil {
+		return nil, c.toDomain(err)
+	}
+	if t, ok := tableOf(u.Object, true); ok && len(t.Rows) == 1 {
+		return t.objects(t.Columns, keeper(m, true))[0], nil
+	}
+	return keeper(m, true)(u), nil
 }
 
 // named refuses an object without a name, where the API server needs one to find it.
