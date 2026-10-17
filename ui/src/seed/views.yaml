@@ -17,7 +17,7 @@ spec:
     - { header: Memory, path: $usage.memory }
   summary:
     - { header: Status, path: $status, format: status }
-    - { header: Node, path: spec.nodeName, format: mono }
+    - { header: Node, path: spec.nodeName, format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
     - { header: Pod IP, path: status.podIP, format: mono }
     - { header: QoS class, path: status.qosClass }
     - { header: Image, path: "spec.containers[0].image", format: mono }

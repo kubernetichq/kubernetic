@@ -24,6 +24,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { displayStatus, isBuiltIn, parseApiVersion } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
+import { cn } from "@/lib/utils"
 import { CellValue } from "./CellValue"
 import { ClusterResources } from "./ClusterResources"
 import { objectYaml } from "./EditYamlDialog"
@@ -205,6 +206,9 @@ function YamlTab({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: ClusterO
   )
 }
 
+/** The Overview's cluster and namespace open what they name, as a table's links do. */
+const OVERVIEW_LINK = "font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
+
 function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: View | undefined; objRef: ObjectRef; pods?: PodSets }) {
   const envs = useClusterEnvironments()
   const summary = view?.spec.summary ?? []
@@ -218,8 +222,26 @@ function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: Vi
           items={[
             ...summary.map((c) => ({ label: c.header, value: <CellValue column={c} obj={obj} type={objRef} /> })),
             ...(summary.length || !displayStatus(obj) ? [] : [{ label: "Status", value: <StatusBadge value={displayStatus(obj)} /> }]),
-            { label: "Cluster", value: <ClusterBadge name={obj.$cluster} environment={envs[obj.$cluster]} /> },
-            ...(obj.metadata.namespace ? [{ label: "Namespace", value: <span className="font-mono text-xs">{obj.metadata.namespace}</span> }] : []),
+            {
+              label: "Cluster",
+              value: (
+                <Link to={paths.explore(obj.$cluster)} className={OVERVIEW_LINK}>
+                  <ClusterBadge name={obj.$cluster} environment={envs[obj.$cluster]} />
+                </Link>
+              ),
+            },
+            ...(obj.metadata.namespace
+              ? [
+                  {
+                    label: "Namespace",
+                    value: (
+                      <Link to={paths.object({ cluster: obj.$cluster, group: "", version: "v1", resource: "namespaces", name: obj.metadata.namespace })} className={cn(OVERVIEW_LINK, "font-mono text-xs")}>
+                        {obj.metadata.namespace}
+                      </Link>
+                    ),
+                  },
+                ]
+              : []),
             { label: "API version", value: <span className="font-mono text-xs">{obj.apiVersion}</span> },
             { label: "Created", value: <Age timestamp={obj.metadata.creationTimestamp} /> },
             { label: "UID", value: <span className="font-mono text-xs text-muted-foreground">{obj.metadata.uid}</span> },
