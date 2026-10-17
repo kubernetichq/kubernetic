@@ -1707,6 +1707,17 @@ spec:
         - { header: Title, path: spec.title }
         - { header: Fields, path: spec.fields.length, align: right }
         - { header: Creates, path: spec.resources.length, align: right }
+    - id: profiles
+      type: table
+      title: Profiles
+      colSpan: 12
+      query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: profiles }
+      columns:
+        - { header: Profile, path: metadata.name, format: link, link: $detail }
+        - { header: Title, path: spec.displayName }
+        - { header: Sections, path: spec.sections.length, align: right }
+        - { header: Default, template: "{{spec.default ?? false}}", format: status, intents: { "true": info, "false": neutral } }
+        - { header: Origin, template: "{{$builtIn ?? 'own'}}", format: status, intents: { original: info, customized: warning, own: neutral } }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
