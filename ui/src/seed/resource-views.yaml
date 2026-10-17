@@ -385,7 +385,6 @@ spec:
   icon: folder
   summary:
     - { header: Status, path: $status, format: status }
-    - { header: Labels, path: metadata.labels, format: labels }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: ResourceView
@@ -2808,7 +2807,6 @@ spec:
     - { header: Status, path: $status, format: status }
     - { header: Problem, path: "status.bindings[0].conditions[type=Accepted].message" }
     - { header: Scraped by, template: "{{status.bindings[0].namespace ?? ''}}/{{status.bindings[0].name ?? 'no Prometheus selects it'}}", format: mono }
-    - { header: Labels, path: metadata.labels, format: labels }
     - { header: Services with, path: spec.selector.matchLabels, format: labels }
     - { header: In namespace, template: "{{spec.namespaceSelector.matchNames[0] ?? metadata.namespace}}" }
     - { header: Job label from, path: spec.jobLabel, format: mono }
@@ -2848,7 +2846,6 @@ spec:
     - { header: Status, path: $status, format: status }
     - { header: Problem, path: "status.bindings[0].conditions[type=Accepted].message" }
     - { header: Scraped by, template: "{{status.bindings[0].namespace ?? ''}}/{{status.bindings[0].name ?? 'no Prometheus selects it'}}", format: mono }
-    - { header: Labels, path: metadata.labels, format: labels }
     - { header: Pods with, path: spec.selector.matchLabels, format: labels }
     - { header: In namespace, template: "{{spec.namespaceSelector.matchNames[0] ?? metadata.namespace}}" }
   tabs:
@@ -2885,7 +2882,6 @@ spec:
     - { header: Loaded by, template: "{{status.bindings[0].namespace ?? ''}}/{{status.bindings[0].name ?? 'no Prometheus selects it'}}", format: mono }
     - { header: Since, path: "status.bindings[0].conditions[type=Accepted].lastTransitionTime", format: age }
     - { header: Group, path: "spec.groups[0].name", format: mono }
-    - { header: Labels, path: metadata.labels, format: labels }
   tabs:
     - id: rules
       label: Rules
