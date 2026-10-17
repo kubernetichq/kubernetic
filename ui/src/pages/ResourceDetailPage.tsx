@@ -9,7 +9,7 @@ import { DetailsPanelProvider } from "@/components/organisms/detailsPanel"
 import { ResourceDetail } from "@/components/organisms/ResourceDetail"
 import { CLUSTER_SCOPED, isClusterObject, paths, segmentToGroup } from "@/lib/routing"
 import { typeKey } from "@/lib/k8s"
-import { rememberedListRows, rowRefOf, sameRow, type RowRef } from "@/lib/listRows"
+import { rememberedListRows, rowRefOf, sameRow, type ListPlace, type RowRef } from "@/lib/listRows"
 
 export function ResourceDetailPage() {
   const p = useParams()
@@ -44,7 +44,7 @@ export function ResourceDetailPage() {
   const kind = discovery.data?.find((t) => t.group === ref.group && t.resource === ref.resource)?.kind ?? typeKey(ref)
   // ↑/↓ go through the rows of the list it was opened from; opened by URL, its namespace's.
   const navigate = useNavigate()
-  const siblings = useSiblings(ref)
+  const { siblings, place } = useSiblings(ref)
   const index = siblings.findIndex((r) => sameRow(r, ref))
   // Stepping keeps the open tab, so the same view of each row can be read in turn.
   const go = (r: RowRef | undefined) => {
@@ -64,7 +64,8 @@ export function ResourceDetailPage() {
         crumbs={[
           { label: "Explore", to: paths.explore(ref.cluster) },
           { label: ref.cluster, to: paths.explore(ref.cluster) },
-          { label: kind, to: paths.list(ref, ref.namespace) },
+          // Back to the list it was opened from (all namespaces, every cluster), else its namespace's.
+          { label: kind, to: place ? paths.list({ ...ref, cluster: place.cluster }, place.namespace || undefined) : paths.list(ref, ref.namespace) },
           { label: ref.name },
         ]}
         actions={index >= 0 && <RowSteps index={index} count={siblings.length} onPrev={prev && (() => go(prev))} onNext={next && (() => go(next))} />}
@@ -76,10 +77,13 @@ export function ResourceDetailPage() {
   )
 }
 
-/** The rows its type's list last showed, when this object is among them; else its namespace's (or cluster's), as listed. */
-function useSiblings(ref: RowRef & { group: string; version: string; resource: string }): RowRef[] {
+/**
+ * The rows its type's list last showed and where that list was, when this
+ * object is among them; else its namespace's (or cluster's), as listed, and no place.
+ */
+function useSiblings(ref: RowRef & { group: string; version: string; resource: string }): { siblings: RowRef[]; place?: ListPlace } {
   const remembered = rememberedListRows(typeKey(ref))
-  const among = remembered?.some((r) => sameRow(r, ref)) ? remembered : undefined
+  const among = remembered?.rows.some((r) => sameRow(r, ref)) ? remembered : undefined
   const list = useResourceList(among ? null : { cluster: ref.cluster, group: ref.group, version: ref.version, resource: ref.resource, namespace: ref.namespace })
-  return useMemo(() => among ?? (list.data?.items ?? []).map(rowRefOf), [among, list.data])
+  return useMemo(() => (among ? { siblings: among.rows, place: among.place } : { siblings: (list.data?.items ?? []).map(rowRefOf) }), [among, list.data])
 }

@@ -43,7 +43,7 @@ export function ResourceListPage() {
   const kind = type?.kind ?? resource
   // What it shows, in order, for ↑/↓ on the object opened from it.
   const key = typeKey({ group, resource })
-  const remember = useCallback((rows: ClusterObject[]) => rememberListRows(key, rows), [key])
+  const remember = useCallback((rows: ClusterObject[]) => rememberListRows(key, { cluster, namespace }, rows), [key, cluster, namespace])
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
