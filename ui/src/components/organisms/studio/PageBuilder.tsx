@@ -190,6 +190,7 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
       left={mode === "design" ? palette : undefined}
       right={mode === "design" ? inspector : undefined}
       notice={notice}
+      dirty={dirty}
     >
       {mode === "yaml" ? (
         <div className="flex flex-col gap-2">

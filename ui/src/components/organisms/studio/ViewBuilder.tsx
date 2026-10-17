@@ -303,7 +303,7 @@ export function ViewBuilder({ view }: { view: ClusterObject<View> }) {
 
   return (
     <DraftViewContext.Provider value={draftView}>
-      <StudioLayout toolbar={toolbar} left={mode === "design" ? outline : undefined} right={mode === "design" ? inspector : undefined} notice={notice}>
+      <StudioLayout toolbar={toolbar} left={mode === "design" ? outline : undefined} right={mode === "design" ? inspector : undefined} notice={notice} dirty={dirty}>
         {mode === "yaml" ? (
           <div className="flex flex-col gap-2">
             {yamlError && (

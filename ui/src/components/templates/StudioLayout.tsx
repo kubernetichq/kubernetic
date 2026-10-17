@@ -1,16 +1,22 @@
 import { ChevronLeft } from "lucide-react"
 import type { ReactNode } from "react"
-import { Link } from "react-router"
+import { Link, useBlocker, useNavigate } from "react-router"
+import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
 import { ScopePicker } from "@/components/organisms/ScopePicker"
 import { Button } from "@/components/ui/button"
 import { paths } from "@/lib/routing"
+import { useEscape } from "@/lib/useKeyShortcut"
 
 /**
  * Full-screen builder frame: toolbar on top, palette | canvas | inspector below.
  * On a phone the toolbar wraps to its own row and the panes stack, canvas first,
- * scrolling as one.
+ * scrolling as one. Esc exits to the Studio, as the back button does; leaving
+ * with unsaved changes (`dirty`), by either or any other way, asks first.
  */
-export function StudioLayout({ toolbar, left, right, notice, children }: { toolbar: ReactNode; left?: ReactNode; right?: ReactNode; notice?: ReactNode; children: ReactNode }) {
+export function StudioLayout({ toolbar, left, right, notice, dirty = false, children }: { toolbar: ReactNode; left?: ReactNode; right?: ReactNode; notice?: ReactNode; dirty?: boolean; children: ReactNode }) {
+  const navigate = useNavigate()
+  useEscape(() => navigate(paths.page("studio")))
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname)
   return (
     <div className="flex h-(--screen-svh) flex-col bg-card dark:bg-background">
       {/* A container, so the toolbar fits by its own width (in the embedded demo, the box's, not the window's). */}
@@ -33,6 +39,15 @@ export function StudioLayout({ toolbar, left, right, notice, children }: { toolb
         <main className="order-first min-w-0 shrink-0 bg-muted/40 md:order-none md:flex-1 md:shrink md:overflow-auto [background-image:radial-gradient(var(--border)_1px,transparent_1px)] [background-size:16px_16px]">{children}</main>
         {right && <aside className="shrink-0 border-t bg-card dark:bg-background md:w-80 md:overflow-y-auto md:border-t-0 md:border-l">{right}</aside>}
       </div>
+      <ConfirmDialog
+        open={blocker.state === "blocked"}
+        onOpenChange={(open) => !open && blocker.reset?.()}
+        title="Leave with unsaved changes?"
+        description="What you changed here and haven't saved is lost."
+        confirmLabel="Leave"
+        destructive
+        onConfirm={() => blocker.proceed?.()}
+      />
     </div>
   )
 }
