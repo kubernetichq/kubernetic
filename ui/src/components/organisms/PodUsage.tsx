@@ -23,9 +23,9 @@ function figure(pods: K8sObject[], field: "cpu" | "memory", used: number): Usage
  * and limits are theirs too, so the two compare. Behind each figure, the
  * last hour from the cluster's Prometheus, when it has monitoring set up.
  * Shown beside the object's name, the details on hover; nothing when there's nothing to show.
- * `perPod` false leaves out a row per pod, where the screen's Pods table has them (a Namespace's).
+ * No row per pod: the screen's Pods table has them. A pod's containers, which nothing else shows, have one each.
  */
-export function PodUsage({ sets, pod, perPod = true }: { sets: PodGroup[]; pod?: boolean; perPod?: boolean }) {
+export function PodUsage({ sets, pod }: { sets: PodGroup[]; pod?: boolean }) {
   const pods = sets.flatMap((g) => g.pods)
   const metrics = usePodMetricsOf(pods)
   const history = useUsageHistory(sets)
@@ -45,9 +45,7 @@ export function PodUsage({ sets, pod, perPod = true }: { sets: PodGroup[]; pod?:
         cpu: parseQuantity(c.usage?.cpu),
         memory: parseQuantity(c.usage?.memory),
       }))
-    : perPod
-      ? running.map((p, i) => ({ key: keyOf(p), name: p.metadata.name, cpu: used[i].cpu, memory: used[i].memory }))
-      : []
+    : []
 
   return (
     <UsageBadge
@@ -56,7 +54,6 @@ export function PodUsage({ sets, pod, perPod = true }: { sets: PodGroup[]; pod?:
       cpu={running.length ? { ...figure(running, "cpu", total.cpu), history: history.cpu, historyLoading: history.loading } : undefined}
       memory={running.length ? { ...figure(running, "memory", total.memory), history: history.memory, historyLoading: history.loading } : undefined}
       rows={rows}
-      rowLabel={pod ? "Container" : "Pod"}
     />
   )
 }
