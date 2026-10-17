@@ -27,7 +27,7 @@ import { renderDeep, renderString } from "@/lib/template"
 import { matchesWhere } from "@/lib/where"
 import { EditYamlDialog } from "./EditYamlDialog"
 import { PortForwardDialog, PortForwardMenuItem } from "./PortForwardMenuItem"
-import { ResourceFormDialog } from "./ResourceFormDialog"
+import { FormDialog } from "./FormDialog"
 
 export interface ActionTarget extends TypeRef {
   namespaced: boolean
@@ -127,8 +127,8 @@ function ActionChanges({ plan }: { plan: ActionPlan }) {
 }
 
 /**
- * The actions a ResourceView offers for an object, plus the built-in edit and
- * delete. Edit opens the ResourceForm that created the object, or the one
+ * The actions a View offers for an object, plus the built-in edit and
+ * delete. Edit opens the Form that created the object, or the one
  * creating its type (patching what the user changes, so it needs `patch`;
  * its manifest can be edited too), else the object's YAML (replaced, so it
  * needs `update`). Actions the user's AccessPolicies don't allow are shown
@@ -283,7 +283,7 @@ export function ResourceActions({
   const dialogs = dialogsUsed && (
     <>
       {forwardable && <PortForwardDialog target={forwardable.target} open={forwarding} onOpenChange={setForwarding} />}
-      {allowEdit && form && <ResourceFormDialog form={form} edit={obj} editRef={ref} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />}
+      {allowEdit && form && <FormDialog form={form} edit={obj} editRef={ref} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />}
       {allowEdit && !form && <EditYamlDialog obj={obj} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />}
       {pending?.kind === "action" && pending.action.inputs?.length ? (
         <Dialog open onOpenChange={(o) => !o && setPending(undefined)}>

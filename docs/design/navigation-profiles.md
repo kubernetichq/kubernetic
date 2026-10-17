@@ -208,14 +208,14 @@ AccessPolicy can be added later as a second way to assign Profiles.
 ## Managing Profiles
 
 Profiles are managed like any other CR, with no screen of their own. The
-`profiles` Page lists them. The `profile` ResourceForm creates them and, for
+`profiles` Page lists them. The `profile` Form creates them and, for
 Profiles it created, edits them. Sections and pages are `list` fields: add,
 remove, and reorder them with arrows or by dragging. Delete is the built-in
 table action. The profile switcher links there for users whose RBAC allows
 creating, changing or deleting Profiles. Kubernetes RBAC on `profiles` is the
 only gate. `ui.pages` decides who sees the Page itself.
 
-The ResourceForm engine gained three generic field features for this, usable
+The Form engine gained three generic field features for this, usable
 by any form:
 
 - `type: list`: repeatable, nestable groups of fields.
@@ -235,7 +235,7 @@ admins out of the screens that fix it. See [Built-ins](built-ins.md).
   removing it from one section and adding it to the other.
 - Clearing the description or icon on edit. Saving is a server-side apply,
   which keeps top-level keys the form leaves out. This affects every
-  ResourceForm, not just this one.
+  Form, not just this one.
 - A server-side default per user, once there is somewhere to keep user
   preferences.
 - Non-Page entries (external links, a pinned cluster).

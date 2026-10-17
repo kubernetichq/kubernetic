@@ -26,7 +26,7 @@ import { navSections, type NavEntry } from "@/lib/profile"
 import { paths } from "@/lib/routing"
 import { addSection, arrangedSections, hidePage, movePage, moveSection, removeSection, renameSection } from "@/lib/sidebarLayout"
 import { cn } from "@/lib/utils"
-import { ResourceFormDialog } from "./ResourceFormDialog"
+import { FormDialog } from "./FormDialog"
 
 /**
  * Hovered, an entry says what its Page is for (its description); collapsed to
@@ -761,7 +761,7 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
         )}
       </ContextMenuContent>
       {active && form && (
-        <ResourceFormDialog
+        <FormDialog
           form={form}
           edit={active}
           editRef={refOf(IDP_TYPES.profiles, active)}

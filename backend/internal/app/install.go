@@ -16,7 +16,7 @@ import (
 type Bundle struct {
 	// CRDs are the IDP's CustomResourceDefinitions.
 	CRDs []domain.Object
-	// BuiltIns are the Pages, ResourceViews, forms, Profiles and Themes the IDP
+	// BuiltIns are the Pages, Views, forms, Profiles and Themes the IDP
 	// serves itself (see BuiltIns). An install doesn't create them.
 	BuiltIns []domain.Object
 	// Seed is the hub's starting content: its AccessPolicies.

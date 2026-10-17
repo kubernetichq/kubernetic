@@ -65,7 +65,7 @@ export const ResourceDetailDeployment: Story = {
 }
 const DETAIL = "/r/:cluster/:group/:version/:resource/:namespace/:name"
 /**
- * Metrics tabs: `timeseries` widgets in each type's ResourceView, over the top
+ * Metrics tabs: `timeseries` widgets in each type's View, over the top
  * bar's time range, from the cluster's Prometheus. A Deployment's by pod, past
  * pods included.
  */

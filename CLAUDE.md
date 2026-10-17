@@ -153,14 +153,14 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   in a file: the status controller, in the same process, probes every one
   and the store keeps what it found in memory, watched like any change.
   `store.hubs` names contexts that are the hub of a shared deployment: their
-  Pages, ResourceViews, ResourceForms, Profiles and Themes are the store's
+  Pages, Views, Forms, Profiles and Themes are the store's
   defaults too (`Clusters.FollowHubs`, read as you every 30s), so saving one
   writes a file in its place and the hub is never written. A hub that fails
   keeps what was last read of it.
   Files are read at start; nothing validates them against the CRD schemas.
   `LOCAL_MODE` is the UI's switch: the sidebar's "Local" entry, "in the local
   store" for "on the hub" (`onTheHub()`), no "Add cluster".
-- **Built-ins need no install.** Every seed Page, ResourceView, ResourceForm,
+- **Built-ins need no install.** Every seed Page, View, Form,
   Profile and Theme is embedded in the binary and served on the hub under
   whatever the hub holds (`app.BuiltIns`): a hub object of the same name
   replaces one (`$builtIn: customized`, else `original`), changing an original
@@ -214,7 +214,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
 
 - **Everything is a Kubernetes resource.** The IDP's own screens, list views,
   actions, forms and permissions are CRs in `portal.kubernetic.io/v1alpha1`
-  (`Page`, `ResourceView`, `ResourceForm`, `AccessPolicy`, `Profile`, `Cluster`, `Theme`) on the hub
+  (`Page`, `View`, `Form`, `AccessPolicy`, `Profile`, `Cluster`, `Theme`) on the hub
   cluster. Do not hard-code per-resource-type UI; extend the CRDs instead.
 - The sidebar is a `Profile` (sections of Pages) assigned by IdP group subjects,
   falling back to the `default: true` one; Pages carry no navigation;
@@ -271,7 +271,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   scaled down) stack behind their active sibling of the same kind, a layered
   card a `+` beneath unfolds (`ResourceGraph`'s `history`), never hiding the
   object or the path to it.
-  What relates a type to others is its ResourceView's `topology`, never
+  What relates a type to others is its View's `topology`, never
   code: `pods` (the selector of the pods it runs: Pods are listed by these
   alone, since nothing selects by owner and a namespace can hold thousands;
   a selected list is its own cache entry and watch, so one an object above
@@ -328,8 +328,14 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
 - The only coded screens are generic (page renderer, any-type list/detail, form
   runner, cluster explorer, Studio). New screens are Page CRs in
   `ui/src/seed/pages.yaml`.
+- The Studio edits Pages (`/studio/<page>`, `PageBuilder`) and Views
+  (`/studio/views/<view>`, `ViewBuilder`) alike: Design, Preview and YAML,
+  saving and resetting built-ins through `useStudioSave`. A view previews
+  on the real list and object screens with a live object of its type in
+  scope: under `DraftViewContext` every `useViews` reads the draft
+  in place of the saved view, so read views only through it.
 - A `table` widget names a type, not its columns: leaving out `columns` takes
-  the type's own as its list screen shows them (its ResourceView's `columns`
+  the type's own as its list screen shows them (its View's `columns`
   or `extraColumns`, `used` capacity and `$usage` included), so it follows that view. Set `columns` only when the
   page needs columns the view doesn't have; add ones every list needs to the view.
   The first column is the one that opens the object (its name, `link: $detail`),
@@ -385,7 +391,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   list spans more than one), and Age counts on: by itself, each `Age` rendering
   again only as its text changes, off the one timer of `lib/clock.ts`
   (`useAgeText`; never a timer per row, nor a render of the table per second).
-  So ResourceViews of
+  So Views of
   Kubernetes' own types set no `columns`: only `extraColumns`, for what the
   server can't print (`$usage.cpu`, `$usage.memory`, a capacity with its
   `used` meter, which takes the place of the column of the same header).
@@ -492,7 +498,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   Charts over time are `timeseries` widgets (templated PromQL, escaped for
   PromQL strings, reading `range.rate`, `range.step` and `pods`), drawn by
   `TimeseriesCard` over the top bar's time range (`app/timeRange.tsx`, key
-  M), which appears while one is on screen. Metrics tabs are ResourceView
+  M), which appears while one is on screen. Metrics tabs are View
   `tabs` with `placement: afterOverview`, not code: add a type's there.
 - Caching lives in the browser's query cache, which is per user. The backend
   keeps no responses: users see different things, and RBAC answers every
@@ -539,7 +545,7 @@ only enforcer; the IDP never decides on its own whether a user may do something.
   `rules` into `Role`/`RoleBinding`s on each cluster. `ui.pages`/`ui.studio`
   only gate the IDP's own screens. The UI shows or hides actions based on
   `SelfSubjectAccessReview`/`SelfSubjectRulesReview` made as the user.
-- A ResourceView's actions run as whoever clicks them and are written by
+- A View's actions run as whoever clicks them and are written by
   whoever edits views, so every action asks first: its confirmation says what
   it changes, with the exact patch or object behind "Show changes"
   (`lib/actionPlan.ts`: what runs is what was shown, `{{now}}` included). An

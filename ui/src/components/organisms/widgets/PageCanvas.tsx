@@ -121,7 +121,7 @@ const hiddenWhenForbidden = (w: Widget): Query | undefined => (w.hideWhenForbidd
  * Lays out a Page's widgets on a 12-column grid and wires their shared state.
  * With `editing`, widgets become selectable and sortable (the Studio canvas);
  * they stay live, so the builder always shows real data. `context` adds values
- * templates can read, e.g. `object` on a ResourceView's detail tab. `only`
+ * templates can read, e.g. `object` on a View's detail tab. `only`
  * shows one widget full width (a table full screen) with the filters it binds
  * to, the others still holding the state it reads.
  */

@@ -1,13 +1,13 @@
-import { useResourceForm } from "@/api/idpHooks"
+import { useForm } from "@/api/idpHooks"
 import type { FormWidget as FormWidgetSpec } from "@/api/idp"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ResourceFormRunner } from "../ResourceFormRunner"
+import { FormRunner } from "../FormRunner"
 import { WidgetFrame } from "./WidgetFrame"
 
-/** Embeds a ResourceForm in a page. */
+/** Embeds a Form in a page. */
 export function FormWidget({ widget }: { widget: FormWidgetSpec }) {
-  const form = useResourceForm(widget.form)
+  const form = useForm(widget.form)
   return (
     <WidgetFrame title={widget.title ?? form.data?.spec.title} description={widget.description ?? form.data?.spec.description}>
       {form.isPending ? (
@@ -18,7 +18,7 @@ export function FormWidget({ widget }: { widget: FormWidgetSpec }) {
       ) : form.isError ? (
         <ErrorState error={form.error} />
       ) : (
-        <ResourceFormRunner form={form.data} layout="compact" />
+        <FormRunner form={form.data} layout="compact" />
       )}
     </WidgetFrame>
   )

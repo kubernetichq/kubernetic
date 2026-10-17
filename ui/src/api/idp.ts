@@ -3,8 +3,8 @@
 //
 //   Cluster        a connected cluster (the fleet)
 //   Page           a screen: a grid of widgets bound to queries
-//   ResourceView   how a resource type is listed and which actions it offers
-//   ResourceForm   a creation form that renders one or more manifests
+//   View   how a resource type is listed and which actions it offers
+//   Form   a creation form that renders one or more manifests
 //   AccessPolicy   who may do what, on which clusters, and which pages they see
 //   Profile        a sidebar layout (sections of pages) for the groups it names
 //   Theme          the IDP's color scheme: a built-in preset and/or custom colors
@@ -54,7 +54,7 @@ export interface GroupKind {
 }
 
 /**
- * What a ResourceView's actions may create (an action's `create`), from the
+ * What a View's actions may create (an action's `create`), from the
  * portal's config (`actions.create`), never from a view: an action runs as
  * whoever clicks it and is written by whoever edits views. Local mode's
  * defaults until `/api/config` says otherwise (the fake's too).
@@ -375,19 +375,19 @@ export interface TableWidget extends WidgetBase {
   type: "table"
   query: Query
   /**
-   * Unset: the columns of the type's ResourceView (else its CRD's printer
+   * Unset: the columns of the type's View (else its CRD's printer
    * columns), as its list screen shows them, so the table follows the view:
    * its `used` capacity, `$usage` columns and later edits. Set it only for
    * columns this page needs and the view doesn't have.
    */
   columns?: Column[]
   /**
-   * Names of actions from the type's ResourceView to offer per row, plus the
-   * built-ins `edit` (the type's ResourceForm, else its YAML) and `delete`.
+   * Names of actions from the type's View to offer per row, plus the
+   * built-ins `edit` (the type's Form, else its YAML) and `delete`.
    * Each is enabled only when the user's AccessPolicies allow it.
    */
   actions?: string[]
-  /** Offers "New" above the table: the type's ResourceForm, else a YAML editor. */
+  /** Offers "New" above the table: the type's Form, else a YAML editor. */
   create?: boolean
   /**
    * What clicking a row (outside its links and buttons) does. `select`
@@ -461,7 +461,7 @@ export interface MarkdownWidget extends WidgetBase {
 
 export interface FormWidget extends WidgetBase {
   type: "form"
-  /** Name of a ResourceForm. */
+  /** Name of a Form. */
   form: string
 }
 
@@ -506,7 +506,7 @@ export interface TreeWidget extends WidgetBase {
    * one level up, with only it beneath, and everything it manages in turn,
    * the source marked (a Pod: its ReplicaSet; a ReplicaSet: its Deployment
    * and its pods; a Kustomization: the one that applied it and its
-   * inventory). What relates each type to others is its ResourceView's
+   * inventory). What relates each type to others is its View's
    * `topology`, beside `ownerReferences`. Every object's page (but the
    * portal's own types') has this as its Topology tab. `resources`,
    * `entries`, `liveStatus`, `badges` and `cluster` are unused; `children`
@@ -580,7 +580,7 @@ export interface PageSpec {
 
 export type Page = Typed<PageSpec>
 
-// ---------------------------------------------------------------- ResourceView
+// ---------------------------------------------------------------- View
 
 /** Select options listed from the cluster: one per object `query` returns. */
 export interface OptionsFrom {
@@ -692,7 +692,7 @@ export interface DetailTab {
   widgets: Widget[]
 }
 
-export interface ResourceViewSpec {
+export interface ViewSpec {
   target: { group: string; resource: string }
   icon?: string
   /**
@@ -795,11 +795,11 @@ export interface TopologySpec {
   contains?: string
 }
 
-export type ResourceView = Typed<ResourceViewSpec>
+export type View = Typed<ViewSpec>
 
-// ---------------------------------------------------------------- ResourceForm
+// ---------------------------------------------------------------- Form
 
-export interface ResourceFormSpec {
+export interface FormSpec {
   title: string
   description?: string
   icon?: string
@@ -825,7 +825,7 @@ export interface ResourceFormSpec {
   resources: K8sObject[]
 }
 
-export type ResourceForm = Typed<ResourceFormSpec>
+export type Form = Typed<FormSpec>
 
 // ---------------------------------------------------------------- AccessPolicy
 

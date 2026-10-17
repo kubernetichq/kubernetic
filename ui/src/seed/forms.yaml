@@ -1,4 +1,4 @@
-# ResourceForms are the golden paths: a form whose values render one or more
+# Forms are the golden paths: a form whose values render one or more
 # manifests. `$when` on a resource template makes it conditional. Forms with a
 # `target` become the "Create" action on lists of that type.
 #
@@ -7,7 +7,7 @@
 # "Edit" through the form (fields read back from them); anything else of the
 # same type is edited as YAML.
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceForm
+kind: Form
 metadata:
   name: web-service
 spec:
@@ -73,7 +73,7 @@ spec:
         ports: [{ name: http, port: 80, targetPort: "{{values.port}}" }]
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceForm
+kind: Form
 metadata:
   name: namespace
 spec:
@@ -95,7 +95,7 @@ spec:
         annotations: { portal.kubernetic.io/created-by: "{{user.email}}" }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceForm
+kind: Form
 metadata:
   name: persistent-volume
 spec:
@@ -123,7 +123,7 @@ spec:
           requests: { storage: "{{values.size}}" }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceForm
+kind: Form
 metadata:
   name: argocd-application
 spec:
@@ -158,7 +158,7 @@ spec:
           syncOptions: [CreateNamespace=true]
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceForm
+kind: Form
 metadata:
   name: payments-preview
 spec:
@@ -186,7 +186,7 @@ spec:
         syncPolicy: { automated: { prune: true, selfHeal: true }, syncOptions: [CreateNamespace=true] }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceForm
+kind: Form
 metadata:
   name: page
 spec:
@@ -218,7 +218,7 @@ spec:
 # remove and drag them into order. Saving applies to everyone the Profile's
 # subjects match, the next time their sidebar loads.
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceForm
+kind: Form
 metadata:
   name: profile
 spec:
@@ -296,7 +296,7 @@ spec:
         sections: "{{values.sections}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceForm
+kind: Form
 metadata:
   name: postgres-cluster
 spec:
@@ -374,7 +374,7 @@ spec:
         target: prefer-standby
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceForm
+kind: Form
 metadata:
   name: postgres-database
 spec:
@@ -406,7 +406,7 @@ spec:
         databaseReclaimPolicy: "{{values.reclaim}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceForm
+kind: Form
 metadata:
   name: postgres-backup
 spec:
@@ -435,7 +435,7 @@ spec:
         target: "{{values.target}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceForm
+kind: Form
 metadata:
   name: postgres-backup-schedule
 spec:
@@ -472,7 +472,7 @@ spec:
         immediate: "{{values.immediate}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceForm
+kind: Form
 metadata:
   name: postgres-pooler
 spec:
@@ -509,7 +509,7 @@ spec:
             default_pool_size: "{{values.poolSize}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceForm
+kind: Form
 metadata:
   name: external-secret
 spec:
@@ -563,7 +563,7 @@ spec:
               property: "{{values.property}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceForm
+kind: Form
 metadata:
   name: bucket
 spec:
@@ -604,7 +604,7 @@ spec:
               provider: "{{values.cloud}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceForm
+kind: Form
 metadata:
   name: alert-rule
 spec:
@@ -658,7 +658,7 @@ spec:
                   runbook_url: "{{values.runbook}}"
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
-kind: ResourceForm
+kind: Form
 metadata:
   name: service-monitor
 spec:

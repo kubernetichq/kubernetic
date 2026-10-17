@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useResourceForms, useResourceView } from "@/api/idpHooks"
+import { useForms, useView } from "@/api/idpHooks"
 import type { Intent, MeterThreshold, PageSpec, StatWidget as StatWidgetSpec, TableWidget, Widget } from "@/api/idp"
 import { ICON_NAMES } from "@/components/atoms/DynamicIcon"
 import { SelectField } from "@/components/molecules/SelectField"
@@ -53,7 +53,7 @@ function MeterEditor({ meter, onChange }: { meter: StatWidgetSpec["meter"]; onCh
 }
 
 function ActionsPicker({ widget, onChange }: { widget: Extract<Widget, { type: "table" }>; onChange: (w: Widget) => void }) {
-  const view = useResourceView(widget.query.group, widget.query.resource)
+  const view = useView(widget.query.group, widget.query.resource)
   // Edit and delete are built in: every type has them, gated by the user's permissions.
   const actions = [...(view?.spec.actions ?? []), { name: "edit", label: "Edit" }, { name: "delete", label: "Delete" }]
   const selected = new Set(widget.actions ?? [])
@@ -77,9 +77,9 @@ function ActionsPicker({ widget, onChange }: { widget: Extract<Widget, { type: "
   )
 }
 
-/** A table's columns: its type's ResourceView's, unless customized for the page. */
+/** A table's columns: its type's View's, unless customized for the page. */
 function TableColumns({ widget, onChange }: { widget: Extract<Widget, { type: "table" }>; onChange: (w: Widget) => void }) {
-  const view = useResourceView(widget.query.group, widget.query.resource)
+  const view = useView(widget.query.group, widget.query.resource)
   const source = view ? `view “${view.metadata.name}”` : "type's printer columns"
   const link = "self-start text-[11px] text-primary hover:underline"
   if (!widget.columns)
@@ -129,7 +129,7 @@ function FilterByPicker({ widget, page, onChange }: { widget: Extract<Widget, { 
 
 /** Edits the selected widget. Every change is a change to the Page CR's spec. */
 export function WidgetInspector({ widget, page, onChange }: { widget: Widget; page: PageSpec; onChange: (w: Widget) => void }) {
-  const { forms } = useResourceForms()
+  const { forms } = useForms()
   const set = (patch: Partial<Widget>) => onChange({ ...widget, ...patch } as Widget)
   const tables = page.widgets.filter((w) => w.type === "table" && w.rowClick === "select" && w.id !== widget.id).map((w) => w.id)
   const hasQuery = widget.type === "stat" || widget.type === "table" || widget.type === "chart" || widget.type === "cards"
@@ -350,7 +350,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
 
       {widget.type === "form" && (
         <Section title="Form">
-          <SelectField label="ResourceForm" value={widget.form} options={forms.map((f) => ({ value: f.metadata.name, label: f.spec.title }))} onChange={(form) => set({ form })} />
+          <SelectField label="Form" value={widget.form} options={forms.map((f) => ({ value: f.metadata.name, label: f.spec.title }))} onChange={(form) => set({ form })} />
         </Section>
       )}
 
@@ -381,11 +381,11 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
               value={widget.source}
               options={[
                 ...tables.map((id) => ({ value: `{{widgets.${id}.selectedRow}}`, label: `selected row of table “${id}”` })),
-                { value: "{{object}}", label: "the object (on a ResourceView tab)" },
+                { value: "{{object}}", label: "the object (on a View tab)" },
               ]}
               onChange={(source) => set({ source })}
             />
-            <SwitchField label="Its topology: what manages it and what it manages (ResourceViews' topology)" checked={widget.owners} onChange={(owners) => set({ owners: owners || undefined })} />
+            <SwitchField label="Its topology: what manages it and what it manages (Views' topology)" checked={widget.owners} onChange={(owners) => set({ owners: owners || undefined })} />
             {!widget.owners && (
               <>
                 <TextField label="Resources (path in the root)" value={widget.resources} onChange={(resources) => set({ resources })} mono hint="e.g. status.resources (Argo CD), status.inventory.entries (Flux)" />

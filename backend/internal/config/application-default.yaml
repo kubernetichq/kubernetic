@@ -34,7 +34,7 @@ store:
   name: local                 # what the store goes by where a cluster is named; no context may have it
   path: ~/.kubernetic/store   # one YAML file an object: <resource>/<name>.yaml
   # Kubeconfig contexts whose cluster is the hub of a shared deployment: its
-  # Pages, ResourceViews, ResourceForms, Profiles and Themes show under the
+  # Pages, Views, Forms, Profiles and Themes show under the
   # store's files, read as you there every 30s. Saving one writes a file in its
   # place (the hub is never written); deleting that brings the hub's back. On
   # more than one hub, the first's wins.
@@ -62,7 +62,7 @@ controllers:
 # Changing it restarts the server. In a shared deployment: 0.0.0.0:9090.
 metrics:
   address: ""
-# What a ResourceView's actions may create (an action's `create`, such as a
+# What a View's actions may create (an action's `create`, such as a
 # CronJob's "Run now"), each kind by its API group ("" for the core group),
 # always in the namespace of the object it runs on. An action runs as whoever
 # clicks it and is written by whoever edits views, so this is set here, where

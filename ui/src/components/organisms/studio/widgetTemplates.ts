@@ -120,7 +120,7 @@ export const WIDGET_TEMPLATES: WidgetTemplate[] = [
     type: "form",
     label: "Form",
     icon: "sparkles",
-    description: "Embeds a ResourceForm.",
+    description: "Embeds a Form.",
     create: (id) => ({ id, type: "form", colSpan: 6, form: "web-service" }),
   },
   {

@@ -2,7 +2,7 @@
 // on the hub cluster — the same hooks any other resource uses.
 
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useEffect, useMemo } from "react"
+import { createContext, useContext, useEffect, useMemo } from "react"
 import { can, canSeePage, glob } from "@/lib/access"
 import { formOf, isPrimaryOf, valuesFromObjects } from "@/lib/formValues"
 import { parseApiVersion, typeOfObject } from "@/lib/k8s"
@@ -11,7 +11,7 @@ import { paths } from "@/lib/routing"
 import { renderDeep } from "@/lib/template"
 import { api } from "./client"
 import { DISCOVERY_STALE_MS, useAccess, useResource, useResourceList, useWhoami } from "./hooks"
-import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, typesCluster, type Cluster, type Page, type Profile, type ResourceForm, type ResourceView, type Theme } from "./idp"
+import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, typesCluster, type Cluster, type Page, type Profile, type Form, type View, type Theme } from "./idp"
 import { queryKeys } from "./queryKeys"
 import type { ClusterObject, K8sObject, ObjectRef, ResourceType } from "./types"
 
@@ -21,8 +21,8 @@ const idp = (resource: string) => ({ cluster: HUB_CLUSTER, group: IDP_GROUP, ver
 export const IDP_TYPES = {
   get clusters() { return idp("clusters") },
   get pages() { return idp("pages") },
-  get resourceViews() { return idp("resourceviews") },
-  get resourceForms() { return idp("resourceforms") },
+  get views() { return idp("views") },
+  get forms() { return idp("forms") },
   get accessPolicies() { return idp("accesspolicies") },
   get themes() { return idp("themes") },
   get profiles() { return idp("profiles") },
@@ -101,28 +101,42 @@ export function usePage(name: string | undefined) {
   return useResource(name ? { ...IDP_TYPES.pages, name } : null) as ReturnType<typeof useResource> & { data?: ClusterObject<Page> }
 }
 
-export function useResourceViews() {
-  const q = useResourceList(IDP_TYPES.resourceViews)
-  return { ...q, views: (q.data?.items ?? []) as ClusterObject<ResourceView>[] }
+/**
+ * A View being edited in the Studio, unsaved: under it, every screen
+ * reads it in place of the saved one of its name, and of its target's, so the
+ * Studio previews with the real list and object screens.
+ */
+export const DraftViewContext = createContext<ClusterObject<View> | undefined>(undefined)
+
+export function useViews() {
+  const q = useResourceList(IDP_TYPES.views)
+  const draft = useContext(DraftViewContext)
+  const views = useMemo(() => {
+    const saved = (q.data?.items ?? []) as ClusterObject<View>[]
+    if (!draft) return saved
+    const { group, resource } = draft.spec.target
+    return [draft, ...saved.filter((v) => v.metadata.name !== draft.metadata.name && !(v.spec.target.group === group && v.spec.target.resource === resource))]
+  }, [q.data, draft])
+  return { ...q, views }
 }
 
-export function useResourceView(group: string, resource: string): ResourceView | undefined {
-  const { views } = useResourceViews()
+export function useView(group: string, resource: string): View | undefined {
+  const { views } = useViews()
   return views.find((v) => v.spec.target.group === group && v.spec.target.resource === resource)
 }
 
-export function useResourceForms() {
-  const q = useResourceList(IDP_TYPES.resourceForms)
-  return { ...q, forms: (q.data?.items ?? []) as ClusterObject<ResourceForm>[] }
+export function useForms() {
+  const q = useResourceList(IDP_TYPES.forms)
+  return { ...q, forms: (q.data?.items ?? []) as ClusterObject<Form>[] }
 }
 
-export function useResourceForm(name: string | undefined) {
-  return useResource(name ? { ...IDP_TYPES.resourceForms, name } : null) as ReturnType<typeof useResource> & { data?: ClusterObject<ResourceForm> }
+export function useForm(name: string | undefined) {
+  return useResource(name ? { ...IDP_TYPES.forms, name } : null) as ReturnType<typeof useResource> & { data?: ClusterObject<Form> }
 }
 
 /** The form offered as "Create" for a resource type, if any. */
-export function useFormForType(group: string, resource: string): ResourceForm | undefined {
-  const { forms } = useResourceForms()
+export function useFormForType(group: string, resource: string): Form | undefined {
+  const { forms } = useForms()
   return forms.find((f) => f.spec.target?.group === group && f.spec.target?.resource === resource)
 }
 
@@ -133,8 +147,8 @@ export function useFormForType(group: string, resource: string): ResourceForm | 
  * Deployment made by hand or by a pipeline keeps everything the form doesn't
  * touch.
  */
-export function useFormOf(obj: ClusterObject | undefined): ResourceForm | undefined {
-  const { forms } = useResourceForms()
+export function useFormOf(obj: ClusterObject | undefined): Form | undefined {
+  const { forms } = useForms()
   if (!obj) return undefined
   const name = formOf(obj)
   const creator = name ? forms.find((f) => f.metadata.name === name) : undefined
@@ -153,7 +167,7 @@ export function useFormOf(obj: ClusterObject | undefined): ResourceForm | undefi
  * Deployment's Service, a Namespace's ResourceQuota), fetched by the names
  * `obj` implies. `live[i]` is what manifest `i` created, if it still exists.
  */
-export function useFormEditValues(form: ClusterObject<ResourceForm> | ResourceForm | undefined, obj: ClusterObject | undefined, ref: ObjectRef | undefined) {
+export function useFormEditValues(form: ClusterObject<Form> | Form | undefined, obj: ClusterObject | undefined, ref: ObjectRef | undefined) {
   const user = useWhoami().data?.user
   const qc = useQueryClient()
   const key = form && ref ? queryKeys.formEdit(form.metadata.name, ref) : undefined

@@ -123,7 +123,7 @@ metadata:
   name: self-service
 spec:
   title: Self-service
-  description: Golden paths for creating things. Every form here is a ResourceForm.
+  description: Golden paths for creating things. Every form here is a Form.
   icon: sparkles
   widgets:
     - id: intro
@@ -135,7 +135,7 @@ spec:
     - id: catalog
       type: cards
       colSpan: 12
-      query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: resourceforms }
+      query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: forms }
       card:
         title: spec.title
         subtitle: spec.description
@@ -1720,7 +1720,7 @@ spec:
       colSpan: 12
       content: |
         Every screen, list, action, form and permission in this portal is a Kubernetes custom resource in `portal.kubernetic.io/v1alpha1` on **mgmt-eu-west**.
-        Open a Page to edit it visually, or open any resource to edit its YAML. Changes apply immediately to everyone.
+        Open a Page or a view to edit it visually, or open any resource to edit its YAML. Changes apply immediately to everyone.
         **Built-in** pages, views, forms, profiles and themes ship with Kubernetic Portal, which serves them itself. Changing one saves a **customized** copy on the hub in its place; resetting it deletes the copy and brings the built-in back, so nothing you change can lock you out.
     - id: pages
       type: table
@@ -1734,26 +1734,29 @@ spec:
         - { header: Widgets, path: spec.widgets.length, align: right }
         - { header: Origin, template: "{{$builtIn ?? 'own'}}", format: status, intents: { original: info, customized: warning, own: neutral } }
         - { header: YAML, template: "open", format: link, link: $detail }
+    - id: views
+      type: table
+      title: Views
+      colSpan: 12
+      search: true
+      query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: views }
+      columns:
+        - { header: View, path: metadata.name, format: link, link: "/studio/views/{{metadata.name}}" }
+        - { header: Resource, template: "{{spec.target.resource}}.{{spec.target.group ?? ''}}", format: mono }
+        - { header: Tabs, template: "{{spec.tabs.length ?? 0}}", align: right }
+        - { header: Actions, template: "{{spec.actions.length ?? 0}}", align: right }
+        - { header: Origin, template: "{{$builtIn ?? 'own'}}", format: status, intents: { original: info, customized: warning, own: neutral } }
+        - { header: YAML, template: "open", format: link, link: $detail }
     - id: forms
       type: table
       title: Forms
-      colSpan: 6
-      query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: resourceforms }
+      colSpan: 12
+      query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: forms }
       columns:
         - { header: Form, path: metadata.name, format: link, link: $detail }
         - { header: Title, path: spec.title }
         - { header: Fields, path: spec.fields.length, align: right }
         - { header: Creates, path: spec.resources.length, align: right }
-    - id: views
-      type: table
-      title: Resource views
-      colSpan: 6
-      query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: resourceviews }
-      columns:
-        - { header: View, path: metadata.name, format: link, link: $detail }
-        - { header: Resource, template: "{{spec.target.resource}}.{{spec.target.group ?? ''}}", format: mono }
-        - { header: Columns, path: spec.columns.length, align: right }
-        - { header: Actions, template: "{{spec.actions.length ?? 0}}", align: right }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page
@@ -2277,7 +2280,7 @@ spec:
         cluster: mgmt-eu-west
         group: portal.kubernetic.io
         version: v1alpha1
-        resource: resourceforms
+        resource: forms
         where: [{ path: spec.category, op: eq, value: Databases }]
       card:
         title: spec.title

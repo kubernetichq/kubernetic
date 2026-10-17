@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { Link, useNavigate } from "react-router"
 import { toast } from "sonner"
 import { parse } from "yaml"
-import { useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
-import { useFleetDiscovery, useResourceView } from "@/api/idpHooks"
-import { IDP_GROUP, onTheHub, type ActionSpec, type Cluster, type DetailTab, type Page, type ResourceForm, type ResourceView, type Widget } from "@/api/idp"
+import { useAccess, useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
+import { useFleetDiscovery, useView } from "@/api/idpHooks"
+import { IDP_GROUP, onTheHub, type Cluster, type DetailTab, type Page, type Form, type View, type Widget } from "@/api/idp"
 import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
@@ -34,7 +34,7 @@ import { PodUsagePanel } from "./PodUsagePanel"
 import { TerminalMenuItem, useTerminal } from "./TerminalMenuItem"
 import { RelatedPanel, relatedOf } from "./RelatedPanel"
 import { keyLabel, ResourceActions, type MoreAction } from "./ResourceActions"
-import { ResourceFormRunner } from "./ResourceFormRunner"
+import { FormRunner } from "./FormRunner"
 import { ResourceTable } from "./ResourceTable"
 import { useClusterEnvironments } from "./useClusterEnvironments"
 import { usePodSets, type PodSets } from "./usePodSets"
@@ -49,15 +49,16 @@ const TERMINAL_KEY = "t"
 
 /**
  * An object's actions, on its page: `ResourceActions`' Edit and menu, with
- * what this object offers on top, each with its key: a Page's Studio (S) and
- * page (P), a cluster's monitoring, a shell in what it runs (T); and
+ * what this object offers on top, each with its key: a Page's or a
+ * View's Studio (S), else that of its type's view for those with the
+ * Studio, a Page's page (P), a cluster's monitoring, a shell in what it runs (T); and
  * `ResourceActions`' own port forward, run locally.
  */
 function DetailActions({
   objRef,
   obj,
   namespaced,
-  actions,
+  view,
   terminal,
   keysWithin,
   onDeleted,
@@ -65,7 +66,8 @@ function DetailActions({
   objRef: ObjectRef
   obj: ClusterObject
   namespaced: boolean
-  actions: ActionSpec[] | undefined
+  /** Its type's view, whose actions it offers. */
+  view: View | undefined
   /** The pods to open a shell in, when the object runs any. */
   terminal?: PodSets
   keysWithin: RefObject<HTMLDivElement | null>
@@ -74,7 +76,10 @@ function DetailActions({
   const navigate = useNavigate()
   const [monitoring, setMonitoring] = useState(false)
   const shell = useTerminal(terminal ?? NO_PODS)
+  const access = useAccess()
   const isPage = objRef.group === IDP_GROUP && obj.kind === "Page"
+  // What the Studio edits here: the view itself, else the one this object is shown by.
+  const studioView = objRef.group === IDP_GROUP && obj.kind === "View" ? obj.metadata.name : access?.studio ? view?.metadata.name : undefined
   // A registered cluster's monitoring; the hub's built-in stand-in has none to set up.
   const isCluster = objRef.group === IDP_GROUP && obj.kind === "Cluster" && obj.$builtIn !== "original"
   const more: MoreAction[] = [
@@ -102,6 +107,20 @@ function DetailActions({
           },
         ]
       : []),
+    ...(studioView && !isPage
+      ? [
+          {
+            node: (
+              <DropdownMenuItem asChild>
+                <Link to={paths.studioView(studioView)}>
+                  <LayoutTemplate /> {obj.kind === "View" ? "Open in Studio" : "Edit view in Studio"} <DropdownMenuShortcut>{keyLabel(STUDIO_KEY)}</DropdownMenuShortcut>
+                </Link>
+              </DropdownMenuItem>
+            ),
+            shortcut: { key: STUDIO_KEY, run: () => navigate(paths.studioView(studioView)) },
+          },
+        ]
+      : []),
     ...(isCluster ? [{ node: <MonitoringMenuItem cluster={obj as ClusterObject<Cluster>} onSelect={() => setMonitoring(true)} /> }] : []),
     ...(terminal
       ? [{ node: <TerminalMenuItem sets={terminal} shortcut={keyLabel(TERMINAL_KEY)} />, shortcut: { key: TERMINAL_KEY, run: shell.openFirst, enabled: !!shell.first } }]
@@ -109,7 +128,7 @@ function DetailActions({
   ]
   return (
     <>
-      <ResourceActions variant="buttons" target={{ ...objRef, namespaced }} obj={obj} actions={actions} more={more} keysWithin={keysWithin} onDeleted={onDeleted} />
+      <ResourceActions variant="buttons" target={{ ...objRef, namespaced }} obj={obj} actions={view?.spec.actions} more={more} keysWithin={keysWithin} onDeleted={onDeleted} />
       {isCluster && <MonitoringSetupDialog cluster={obj as ClusterObject<Cluster>} open={monitoring} onOpenChange={setMonitoring} />}
     </>
   )
@@ -186,7 +205,7 @@ function YamlTab({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: ClusterO
   )
 }
 
-function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: ResourceView | undefined; objRef: ObjectRef; pods?: PodSets }) {
+function OverviewTab({ obj, view, objRef, pods }: { obj: ClusterObject; view: View | undefined; objRef: ObjectRef; pods?: PodSets }) {
   const envs = useClusterEnvironments()
   const summary = view?.spec.summary ?? []
   return (
@@ -243,7 +262,7 @@ const keyValues = (id: string, title: string, rows: string): Widget => ({
 })
 
 /**
- * Every object's labels and annotations: a detail tab as a ResourceView's are,
+ * Every object's labels and annotations: a detail tab as a View's are,
  * drawn by the same widgets, but the app's own, which no view changes.
  */
 const METADATA_TAB: DetailTab = {
@@ -254,7 +273,7 @@ const METADATA_TAB: DetailTab = {
 
 /**
  * Every object's topology (but the portal's own): what manages it, one level up, and
- * everything it manages in turn, as ResourceViews' `topology` relate them.
+ * everything it manages in turn, as Views' `topology` relate them.
  * The app's own, as Metadata is; a view's tab of the same id replaces it.
  */
 const TOPOLOGY_TAB: DetailTab = {
@@ -273,8 +292,8 @@ const TOPOLOGY_TAB: DetailTab = {
   ],
 }
 
-/** A ResourceView applied to its target type across the fleet. */
-function ViewPreview({ view }: { view: ResourceView }) {
+/** A View applied to its target type across the fleet. */
+function ViewPreview({ view }: { view: View }) {
   const { group, resource } = view.spec.target
   const discovery = useFleetDiscovery("*", group)
   const version = discovery.data?.find((t) => t.group === group && t.resource === resource)?.version
@@ -282,17 +301,17 @@ function ViewPreview({ view }: { view: ResourceView }) {
   return <ResourceTable query={{ cluster: "*", group, version, resource }} columns={view.spec.columns} actions="all" allowDelete={false} allowEdit={false} />
 }
 
-/** A ResourceView's own detail tab: its widgets, bound to the object as `{{object}}`. */
+/** A View's own detail tab: its widgets, bound to the object as `{{object}}`. */
 function ViewTab({ tab, obj }: { tab: DetailTab; obj: ClusterObject }) {
   const context = useMemo(() => ({ object: obj }), [obj])
   return <PageCanvas widgets={tab.widgets ?? []} context={context} />
 }
 
 /**
- * Tabs before Overview: those the type's ResourceView defines, and for the
+ * Tabs before Overview: those the type's View defines, and for the
  * IDP's own resources a preview of what they define.
  */
-function extensionTabs(obj: ClusterObject, isIdp: boolean, view: ResourceView | undefined): { id: string; label: string; content: ReactNode; placement?: DetailTab["placement"] }[] {
+function extensionTabs(obj: ClusterObject, isIdp: boolean, view: View | undefined): { id: string; label: string; content: ReactNode; placement?: DetailTab["placement"] }[] {
   // A view's Topology takes the place of every object's, under the same id: so `?tab=topology`, which its graph's nodes open, is it.
   const own = (view?.spec.tabs ?? []).map((t) => ({ id: t.id === TOPOLOGY_TAB.id ? t.id : `view:${t.id}`, label: t.label, content: <ViewTab tab={t} obj={obj} />, placement: t.placement }))
   return isIdp ? [...idpTabs(obj), ...own] : own
@@ -302,12 +321,12 @@ function idpTabs(obj: ClusterObject): { id: string; label: string; content: Reac
   switch (obj.kind) {
     case "Page":
       return [{ id: "preview", label: "Preview", content: <PageCanvas widgets={(obj as unknown as Page).spec.widgets ?? []} /> }]
-    case "ResourceForm":
-      return [{ id: "preview", label: "Preview", content: <ResourceFormRunner form={obj as unknown as ResourceForm} preview /> }]
+    case "Form":
+      return [{ id: "preview", label: "Preview", content: <FormRunner form={obj as unknown as Form} preview /> }]
     case "Cluster":
       return [{ id: "resources", label: "Resources", content: <ClusterResources cluster={obj.metadata.name} /> }]
-    case "ResourceView": {
-      const v = obj as unknown as ResourceView
+    case "View": {
+      const v = obj as unknown as View
       return [{ id: "preview", label: "Preview", content: <ViewPreview view={v} /> }]
     }
     default:
@@ -346,7 +365,7 @@ export function ResourceDetail({
   const q = useResource(objRef)
   const discovery = useDiscovery(objRef.cluster)
   const type = discovery.data?.find((t) => t.group === objRef.group && t.resource === objRef.resource)
-  const view = useResourceView(objRef.group, objRef.resource)
+  const view = useView(objRef.group, objRef.resource)
   const envs = useClusterEnvironments()
   const podSets = usePodSets(q.data)
 
@@ -388,7 +407,7 @@ export function ResourceDetail({
       objRef={objRef}
       obj={obj}
       namespaced={type?.namespaced ?? !!objRef.namespace}
-      actions={view?.spec.actions}
+      view={view}
       terminal={hasLogs ? podsOf : undefined}
       keysWithin={root}
       onDeleted={onDeleted ?? (() => navigate(paths.list(objRef, objRef.namespace)))}

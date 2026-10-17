@@ -1,15 +1,15 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useResource } from "@/api/hooks"
-import { useFormEditValues, useFormOf, useResourceForm } from "@/api/idpHooks"
-import type { ResourceForm } from "@/api/idp"
+import { useFormEditValues, useFormOf, useForm } from "@/api/idpHooks"
+import type { Form } from "@/api/idp"
 import type { K8sObject, ObjectRef } from "@/api/types"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ResourceFormRunner } from "./ResourceFormRunner"
+import { FormRunner } from "./FormRunner"
 
 function FormByName({ name, layout, preview, initialValues }: { name: string; layout?: "full" | "compact"; preview?: boolean; initialValues?: Record<string, unknown> }) {
-  const form = useResourceForm(name)
+  const form = useForm(name)
   if (!form.data) return <Skeleton className="h-96" />
-  return <ResourceFormRunner form={form.data} layout={layout} preview={preview} initialValues={initialValues} />
+  return <FormRunner form={form.data} layout={layout} preview={preview} initialValues={initialValues} />
 }
 
 /** Edit mode: the form that created a live object, fields read back from it (and the objects created with it). */
@@ -18,11 +18,11 @@ function EditForm({ objRef }: { objRef: ObjectRef }) {
   const form = useFormOf(obj.data)
   const values = useFormEditValues(form, obj.data, objRef)
   if (!form || !obj.data || !values.data) return <Skeleton className="h-96" />
-  return <ResourceFormRunner form={form} edit={obj.data} initialValues={values.data.values} live={values.data.live} />
+  return <FormRunner form={form} edit={obj.data} initialValues={values.data.values} live={values.data.live} />
 }
 
 const meta = {
-  title: "Organisms/ResourceFormRunner",
+  title: "Organisms/FormRunner",
   component: FormByName,
   args: { name: "web-service" },
   // Forms default their cluster to the top bar's.
@@ -46,9 +46,9 @@ export const EditArgoCDApplication: Story = {
   render: () => <EditForm objRef={{ cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "payments-staging" }} />,
 }
 
-const TEAM_FORM: ResourceForm = {
+const TEAM_FORM: Form = {
   apiVersion: "portal.kubernetic.io/v1alpha1",
-  kind: "ResourceForm",
+  kind: "Form",
   metadata: { name: "team" },
   spec: {
     title: "Team",
@@ -62,9 +62,9 @@ const TEAM_FORM: ResourceForm = {
 }
 
 /** `metadata.generateName`: nobody names the object; the server does, `team-` and a suffix, shown once it is created. */
-export const GeneratedName: Story = { render: () => <ResourceFormRunner form={TEAM_FORM} /> }
+export const GeneratedName: Story = { render: () => <FormRunner form={TEAM_FORM} /> }
 
-const TEAM_ID_FORM: ResourceForm = {
+const TEAM_ID_FORM: Form = {
   ...TEAM_FORM,
   metadata: { name: "team-id" },
   spec: {
@@ -81,4 +81,4 @@ const TEAM_ID_FORM: ResourceForm = {
 }
 
 /** `generate: uuid`: the ID is made up when the form opens, shown and not typed, for the manifests to use in more than one place (here the name and a label), which a `generateName` can't be. */
-export const GeneratedID: Story = { render: () => <ResourceFormRunner form={TEAM_ID_FORM} /> }
+export const GeneratedID: Story = { render: () => <FormRunner form={TEAM_ID_FORM} /> }

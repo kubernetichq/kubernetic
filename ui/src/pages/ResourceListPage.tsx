@@ -1,6 +1,8 @@
+import { LayoutTemplate } from "lucide-react"
 import { useCallback } from "react"
-import { useNavigate, useParams, useSearchParams } from "react-router"
-import { useFleetDiscovery, useResourceView } from "@/api/idpHooks"
+import { Link, useNavigate, useParams, useSearchParams } from "react-router"
+import { useAccess } from "@/api/hooks"
+import { useFleetDiscovery, useView } from "@/api/idpHooks"
 import { DEFAULT_CLUSTER } from "@/api/idp"
 import { useScope, useScreenScope } from "@/app/scope"
 import { EXPLORE_ICON } from "@/components/atoms/DynamicIcon"
@@ -8,6 +10,8 @@ import { PageHeader } from "@/components/molecules/PageHeader"
 import type { ClusterObject } from "@/api/types"
 import { CreateResourceButton } from "@/components/organisms/CreateResourceButton"
 import { ResourceTable } from "@/components/organisms/ResourceTable"
+import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { typeKey } from "@/lib/k8s"
 import { rememberListRows } from "@/lib/listRows"
 import { paths, segmentToGroup } from "@/lib/routing"
@@ -33,7 +37,8 @@ export function ResourceListPage() {
   const namespaced = type?.namespaced ?? true
   const picked = search.get("namespace") ?? scope.namespace
   const namespace = namespaced ? picked : ""
-  const view = useResourceView(group, resource)
+  const view = useView(group, resource)
+  const access = useAccess()
   useScreenScope({
     uses: { cluster: true, namespace: namespaced },
     pinned: { cluster, namespace: picked },
@@ -60,7 +65,23 @@ export function ResourceListPage() {
           </>
         }
         icon={EXPLORE_ICON}
-        actions={<CreateResourceButton list={typeRef} namespace={namespace || undefined} yaml />}
+        actions={
+          <>
+            {view && access?.studio && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button size="sm" variant="ghost" asChild>
+                    <Link to={paths.studioView(view.metadata.name)}>
+                      <LayoutTemplate /> Edit view
+                    </Link>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Edit this type's columns, tabs and actions in the Studio</TooltipContent>
+              </Tooltip>
+            )}
+            <CreateResourceButton list={typeRef} namespace={namespace || undefined} yaml />
+          </>
+        }
       />
       <ResourceTable key={`${cluster}/${typeKey({ group, resource })}/${namespace}`} query={{ ...typeRef, namespace: namespace || undefined }} actions="all" pageSize={20} details onRowsChange={remember} />
     </div>

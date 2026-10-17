@@ -2,7 +2,7 @@ import { useMemo } from "react"
 import { useLocation, useNavigate } from "react-router"
 import { useDiscovery, useResource, useResourceLists } from "@/api/hooks"
 import type { TopologySpec, TreeChildType, TreeWidget as TreeWidgetSpec } from "@/api/idp"
-import { useResourceViews } from "@/api/idpHooks"
+import { useViews } from "@/api/idpHooks"
 import type { ApiError, ClusterObject, ListQuery, ObjectRef, ResourceType } from "@/api/types"
 import { iconForKind } from "@/components/atoms/DynamicIcon"
 import { ResourceGraph, type GraphNode, type ScreenPoint } from "@/components/molecules/ResourceGraph"
@@ -88,15 +88,15 @@ const keyOf = (o: ClusterObject) => keyFor(parseApiVersion(o.apiVersion).group, 
 const queryKey = (q: ListQuery) => JSON.stringify([q.group, q.resource, q.namespace ?? "", q.labelSelector ?? ""])
 const nodeId = (cluster: string, key: string) => `${cluster}/${key}`
 
-/** A type's `topology`, from its ResourceView, with the kind that view targets. */
+/** A type's `topology`, from its View, with the kind that view targets. */
 interface TypeTopology extends TopologySpec {
   group: string
   kind: string
 }
 
-/** The topologies ResourceViews declare, by the kinds `cluster` serves them as. */
+/** The topologies Views declare, by the kinds `cluster` serves them as. */
 function useTopologies(cluster: string) {
-  const views = useResourceViews()
+  const views = useViews()
   const discovery = useDiscovery(cluster)
   return useMemo(() => {
     const all: TypeTopology[] = []

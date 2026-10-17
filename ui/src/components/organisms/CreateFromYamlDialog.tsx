@@ -27,7 +27,7 @@ function skeleton(t: ResourceType, namespace?: string): string {
 }
 
 /**
- * The escape hatch for any type without a ResourceForm: write the manifest.
+ * The escape hatch for any type without a Form: write the manifest.
  * `cluster` may be a glob (a fleet-wide list); the user then picks one of its clusters.
  */
 export function CreateFromYamlDialog({ cluster: listCluster, type, namespace, disabled }: { cluster: string; type: ResourceType; namespace?: string; disabled?: boolean }) {

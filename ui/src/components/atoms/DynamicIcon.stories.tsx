@@ -13,7 +13,7 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {}
 export const Unknown: Story = { args: { name: "does-not-exist" } }
 
-/** The icons a Page, ResourceView or ResourceForm can reference by name. */
+/** The icons a Page, View or Form can reference by name. */
 export const Catalog: Story = {
   render: () => (
     <div className="grid grid-cols-6 gap-3">

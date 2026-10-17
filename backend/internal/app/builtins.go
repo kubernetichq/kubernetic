@@ -13,8 +13,8 @@ import (
 	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 )
 
-// BuiltIns are the IDP objects that ship with it: its Pages, ResourceViews,
-// ResourceForms, Profiles and Themes. The IDP serves them on the hub as if the
+// BuiltIns are the IDP objects that ship with it: its Pages, Views,
+// Forms, Profiles and Themes. The IDP serves them on the hub as if the
 // hub held them, so it comes fully furnished with nothing installed. An object
 // of the same type and name on the hub replaces one, customizing it; deleting
 // that brings the original back. Originals can't be deleted, only replaced.

@@ -27,7 +27,7 @@ func TestLoad(t *testing.T) {
 			t.Errorf("seed %s %s is not an IDP resource", o.Kind(), o.Name())
 		}
 	}
-	for _, k := range []string{"Page", "ResourceView", "ResourceForm", "AccessPolicy", "Profile", "Theme"} {
+	for _, k := range []string{"Page", "View", "Form", "AccessPolicy", "Profile", "Theme"} {
 		if kinds[k] == 0 {
 			t.Errorf("no %s in the seed", k)
 		}
@@ -55,7 +55,7 @@ func TestFormFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, o := range b.BuiltIns {
-		if o.Kind() != "ResourceForm" {
+		if o.Kind() != "Form" {
 			continue
 		}
 		fields, _ := o.Lookup("spec", "fields").([]any)
@@ -63,28 +63,28 @@ func TestFormFields(t *testing.T) {
 		for _, f := range fields {
 			f, _ := f.(map[string]any)
 			if _, ok := f["default"]; ok && (f["type"] == "cluster" || f["type"] == "namespace") {
-				t.Errorf("ResourceForm %s: field %v is a %v with a default; it starts at the top bar's instead", o.Name(), f["name"], f["type"])
+				t.Errorf("Form %s: field %v is a %v with a default; it starts at the top bar's instead", o.Name(), f["name"], f["type"])
 			}
 			if _, ok := f["generate"]; ok {
 				if f["type"] != "text" {
-					t.Errorf("ResourceForm %s: field %v is a %v with generate; only text fields take it", o.Name(), f["name"], f["type"])
+					t.Errorf("Form %s: field %v is a %v with generate; only text fields take it", o.Name(), f["name"], f["type"])
 				}
 				if _, ok := f["default"]; ok {
-					t.Errorf("ResourceForm %s: field %v has generate and a default; generate fills it", o.Name(), f["name"])
+					t.Errorf("Form %s: field %v has generate and a default; generate fills it", o.Name(), f["name"])
 				}
 				if f["autofocus"] == true {
-					t.Errorf("ResourceForm %s: field %v has generate and autofocus; a generated field isn't typed", o.Name(), f["name"])
+					t.Errorf("Form %s: field %v has generate and autofocus; a generated field isn't typed", o.Name(), f["name"])
 				}
 			}
 			if f["autofocus"] == true {
 				focused++
 				if f["type"] != "text" && f["type"] != "number" && f["type"] != "textarea" {
-					t.Errorf("ResourceForm %s: field %v is a %v with autofocus; only text, number and textarea fields take it", o.Name(), f["name"], f["type"])
+					t.Errorf("Form %s: field %v is a %v with autofocus; only text, number and textarea fields take it", o.Name(), f["name"], f["type"])
 				}
 			}
 		}
 		if focused > 1 {
-			t.Errorf("ResourceForm %s: %d fields have autofocus; at most one does", o.Name(), focused)
+			t.Errorf("Form %s: %d fields have autofocus; at most one does", o.Name(), focused)
 		}
 	}
 }

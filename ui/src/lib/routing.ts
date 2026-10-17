@@ -33,6 +33,8 @@ export const paths = {
   exploreGroup: (cluster: string, group: string, namespace?: string) =>
     `/explore/${e(cluster)}/${e(groupToSegment(group))}${namespace ? `?namespace=${e(namespace)}` : ""}`,
   studio: (page: string) => `/studio/${e(page)}`,
+  /** A View in the Studio. */
+  studioView: (view: string) => `/studio/views/${e(view)}`,
   /** Onboarding, while the hub has no `Cluster`: register the hub. */
   welcome: () => "/welcome",
   /** Register another cluster the IDP reaches by name. */

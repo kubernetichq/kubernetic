@@ -6,7 +6,7 @@ backend (see the last section).
 ## Deployment: in-cluster is the product, with a local mode
 
 This product only makes sense for teams. A platform team writes `Page`,
-`ResourceForm` and `AccessPolicy` objects, and developers use them. A desktop
+`Form` and `AccessPolicy` objects, and developers use them. A desktop
 app for one person has nobody to write pages for.
 
 The product must still be easy to try. Installing a closed-source tool with

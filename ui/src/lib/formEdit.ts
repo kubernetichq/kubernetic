@@ -1,4 +1,4 @@
-// Saving an edit made through a ResourceForm as patches of only what the
+// Saving an edit made through a Form as patches of only what the
 // user changed. The form rendered `base` from the values it read back when it
 // opened, and renders `next` from the values now: what differs between the two
 // is the edit, and it is made on the live object. Everything else on it (what

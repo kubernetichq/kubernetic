@@ -37,8 +37,8 @@ hub cluster (`mgmt-eu-west`). Seed manifests are plain YAML in
 |---|---|---|
 | `Cluster` | The fleet: one per connected cluster | generated |
 | `Page` | A screen: sidebar entry + a 12-column grid of widgets bound to queries | `pages.yaml` |
-| `ResourceView` | How a type is listed, what its detail page summarises, which actions it offers | `resource-views.yaml` |
-| `ResourceForm` | A golden-path form that renders one or more manifests | `resource-forms.yaml` |
+| `View` | How a type is listed, what its detail page summarises, which actions it offers | `views.yaml` |
+| `Form` | A golden-path form that renders one or more manifests | `forms.yaml` |
 | `AccessPolicy` | Who can do what on which clusters/namespaces, and which Pages they see | `access-policies.yaml` |
 
 Only five screens are code, and they are all generic: the Page renderer

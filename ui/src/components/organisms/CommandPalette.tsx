@@ -2,7 +2,7 @@ import { Compass, Plus } from "lucide-react"
 import { useEffect, useMemo } from "react"
 import { useNavigate } from "react-router"
 import { useDiscovery } from "@/api/hooks"
-import { useClusters, useResourceForms, useVisiblePages } from "@/api/idpHooks"
+import { useClusters, useForms, useVisiblePages } from "@/api/idpHooks"
 import { DEFAULT_CLUSTER } from "@/api/idp"
 import { useProfileState } from "@/app/profile"
 import { useScope } from "@/app/scope"
@@ -20,7 +20,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const { active, layout } = useProfileState()
   // Each page's section in the sidebar the user sees; pages it leaves out show none.
   const sectionOf = useMemo(() => new Map(navSections(active, pages, layout).flatMap((s) => s.items.map((it) => [it.page, s.title] as const))), [active, pages, layout])
-  const { forms } = useResourceForms()
+  const { forms } = useForms()
   const { clusters } = useClusters()
   // Types open in the scope's cluster, listed from it when it is one.
   const { scope } = useScope()

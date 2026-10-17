@@ -13,7 +13,7 @@ import (
 // HubResources are the IDP's types a hub's objects stand in for under the
 // store's files: its screens. Clusters stay the kubeconfig's, and access is
 // the store's own (everything is yours).
-var HubResources = []string{"pages", "resourceviews", "resourceforms", "profiles", "themes"}
+var HubResources = []string{"pages", "views", "forms", "profiles", "themes"}
 
 // HubInterval is how often FollowHubs reads the hubs again.
 const HubInterval = 30 * time.Second

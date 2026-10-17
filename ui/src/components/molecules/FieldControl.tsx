@@ -172,7 +172,7 @@ function ListControl({ id, field, value, onChange, disabled, showErrors }: { id:
 /** Field types laid out across the full width of a form. */
 export const WIDE = new Set<FieldSpec["type"]>(["keyvalue", "textarea", "list"])
 
-/** Renders one field of a ResourceForm or action. Options for cluster/namespace are passed in. */
+/** Renders one field of a Form or action. Options for cluster/namespace are passed in. */
 export function FieldControl({
   field,
   value,
