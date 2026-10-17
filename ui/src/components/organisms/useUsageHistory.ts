@@ -15,6 +15,8 @@ export interface UsageHistory {
   /** A point per step some pod reported at. Undefined: no history to show. */
   cpu?: UsageTrend
   memory?: UsageTrend
+  /** Asked and not answered yet: a trend may be coming. */
+  loading?: boolean
 }
 
 /** Adds series step by step, over the `HISTORY_WINDOW_SEC` ending at the latest step any answered. */
@@ -73,5 +75,5 @@ export function useUsageHistory(groups: PodGroup[]): UsageHistory {
     })),
   })
   const of = (field: "cpu" | "memory") => sumSeries(results.filter((_, i) => asks[i].field === field).map((r) => r.data))
-  return asks.length ? { cpu: of("cpu"), memory: of("memory") } : {}
+  return asks.length ? { cpu: of("cpu"), memory: of("memory"), loading: results.some((r) => r.isPending) } : {}
 }

@@ -28,6 +28,8 @@ export interface UsageFigure {
   limit?: number
   /** What it used over time: drawn behind, as a stat's trend is. */
   history?: UsageTrend
+  /** The history is still on its way: its room is kept, so nothing jumps when it comes. */
+  historyLoading?: boolean
 }
 
 export interface UsageRow {
@@ -107,7 +109,7 @@ function Tile({ label, icon, unit, figure }: { label: string; icon: string; unit
   const hint = [
     requested !== undefined ? `${pctOf(used, requested)} of ${formatQuantity(requested, unit)} requested` : "No requests set",
     limit !== undefined ? `limit ${formatQuantity(limit, unit)}` : "no limit",
-    history && `trend: last ${Math.round((history.end - history.start) / 60)} min`,
+    history ? `trend: last ${Math.round((history.end - history.start) / 60)} min` : figure.historyLoading && "trend: loading",
   ]
   return (
     <StatCard
@@ -120,7 +122,7 @@ function Tile({ label, icon, unit, figure }: { label: string; icon: string; unit
       hint={hint.filter(Boolean).join(" · ")}
       trend={history && <StatTrend label={label} unit={unit} {...history} />}
       // Room for the trend under the hint, which a Page's stats don't carry over one.
-      className={history && "pb-14"}
+      className={history || figure.historyLoading ? "pb-14" : undefined}
     />
   )
 }
@@ -136,6 +138,8 @@ function Tile({ label, icon, unit, figure }: { label: string; icon: string; unit
  */
 export function UsageBadge({ cpu, memory, rows, rowLabel, loading, note }: Parameters<typeof UsageSummary>[0]) {
   const [open, setOpen] = useState(() => Date.now() < keptOpenUntil)
+  // A card carried over from the object before is already open: it doesn't fade in again.
+  const [carried, setCarried] = useState(open)
   const openRef = useRef(open)
   openRef.current = open
   // Stepping renders the next object's screen before this one goes: so while open, a badge that mounts opens.
@@ -144,7 +148,7 @@ export function UsageBadge({ cpu, memory, rows, rowLabel, loading, note }: Param
   useEffect(() => () => void (openRef.current && (keptOpenUntil = Date.now() + KEEP_OPEN_MS)), [])
   if (loading || note || !cpu || !memory) return null
   return (
-    <HoverCard open={open} onOpenChange={(o) => (o || (keptOpenUntil = 0), setOpen(o))}>
+    <HoverCard open={open} onOpenChange={(o) => (o || (keptOpenUntil = 0), setOpen(o), setCarried(false))}>
       <HoverCardTrigger asChild>
         <button
           type="button"
@@ -155,7 +159,7 @@ export function UsageBadge({ cpu, memory, rows, rowLabel, loading, note }: Param
           <Chip icon="memory-stick" unit="bytes" figure={memory} />
         </button>
       </HoverCardTrigger>
-      <HoverCardContent align="start" className="flex w-[36rem] max-w-[calc(var(--screen-vw)-2rem)] flex-col gap-3 p-3">
+      <HoverCardContent align="start" className={cn("flex w-[36rem] max-w-[calc(var(--screen-vw)-2rem)] flex-col gap-3 p-3", carried && "data-open:animate-none")}>
         <p className="text-sm font-semibold">
           Usage <span className="font-normal text-muted-foreground">· now, from metrics-server</span>
         </p>

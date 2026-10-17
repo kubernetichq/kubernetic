@@ -50,8 +50,8 @@ export function PodUsage({ sets, pod }: { sets: PodGroup[]; pod?: boolean }) {
     <UsageBadge
       loading={metrics.loading && !running.length}
       note={note}
-      cpu={running.length ? { ...figure(running, "cpu", total.cpu), history: history.cpu } : undefined}
-      memory={running.length ? { ...figure(running, "memory", total.memory), history: history.memory } : undefined}
+      cpu={running.length ? { ...figure(running, "cpu", total.cpu), history: history.cpu, historyLoading: history.loading } : undefined}
+      memory={running.length ? { ...figure(running, "memory", total.memory), history: history.memory, historyLoading: history.loading } : undefined}
       rows={rows}
       rowLabel={pod ? "Container" : "Pod"}
     />
