@@ -23,7 +23,7 @@ From the repository root, `make run` builds everything and serves the app with
 your `~/.kube/config` on http://127.0.0.1:8080 (API docs at `/docs`); run
 `make install-hub` once first to put the IDP's CRDs and seed on the cluster.
 
-Start with **App › Fleet overview**. Switch persona from the user menu (bottom of
+Start with **App › Overview**. Switch persona from the user menu (bottom of
 the sidebar) or the Storybook toolbar; navigation, data and actions all follow
 the persona's AccessPolicies.
 

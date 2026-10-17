@@ -19,7 +19,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const FleetOverview: Story = {}
+export const Overview: Story = {}
 /** Tables publish selectedRow; the pods table and detail pane bind to it. */
 export const WithBindings: Story = { args: { name: "workloads" } }
 /** Jordan can open the builder component but cannot save (no ui.studio / update on pages). */

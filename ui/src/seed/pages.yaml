@@ -6,7 +6,7 @@ kind: Page
 metadata:
   name: home
 spec:
-  title: Fleet overview
+  title: Overview
   description: Every cluster, node and workload the portal manages, at a glance.
   icon: layout-dashboard
   widgets:
@@ -96,6 +96,15 @@ spec:
       chart: bar
       groupBy: $status
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: pods }
+    - id: namespaces
+      type: table
+      title: Namespaces
+      colSpan: 12
+      pageSize: 8
+      rowClick: details
+      search: true
+      create: true
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
     - id: warnings
       type: table
       title: Recent warnings
@@ -676,65 +685,6 @@ spec:
         version: v1
         resource: pods
         where: [{ path: spec.nodeName, op: eq, value: "{{widgets.nodes.selectedRow.metadata.name}}" }]
----
-apiVersion: portal.kubernetic.io/v1alpha1
-kind: Page
-metadata:
-  name: namespaces
-spec:
-  title: Namespaces
-  description: The namespaces of the top bar's cluster, and the quotas that cap what they may request.
-  icon: folder
-  widgets:
-    - id: namespaces-count
-      type: stat
-      title: Namespaces
-      colSpan: 4
-      icon: folder
-      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
-      trend:
-        query: 'sum(kube_namespace_status_phase{phase="Active"})'
-    - id: terminating
-      type: stat
-      selectable: true
-      title: Terminating
-      description: Namespaces being deleted. One stuck here is usually waiting on a finalizer of something it holds.
-      colSpan: 4
-      icon: hourglass
-      intentWhenNonZero: warning
-      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
-      where: [{ path: $status, op: eq, value: Terminating }]
-    - id: quotas-count
-      type: stat
-      title: ResourceQuotas
-      description: Quotas capping what a namespace's pods may request, in all.
-      colSpan: 4
-      icon: gauge
-      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: resourcequotas }
-      trend:
-        query: "count(kube_resourcequota_created{namespace=~\"{{scope.namespace ?? '.+'}}\"})"
-    - id: namespaces
-      type: table
-      title: Namespaces
-      description: Select a namespace to find its quotas below.
-      colSpan: 12
-      rowClick: select
-      search: true
-      create: true
-      filterBy: [terminating]
-      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
-    - id: quotas
-      type: table
-      title: ResourceQuotas
-      description: What each namespace may request in all, and how much of it its pods take. Only the selected namespace's, when one is.
-      colSpan: 12
-      search: true
-      query:
-        cluster: "{{widgets.namespaces.selectedRow.$cluster ?? scope.cluster}}"
-        namespace: "{{widgets.namespaces.selectedRow.metadata.name ?? scope.namespace ?? ''}}"
-        group: ""
-        version: v1
-        resource: resourcequotas
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: Page

@@ -75,8 +75,7 @@ spec:
       items:
         - page: home
         - page: self-service
-        - page: namespaces
-    - title: Operations
+    - title: Apps
       items:
         - page: workloads
         - page: configuration

@@ -15,7 +15,7 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-export const FleetOverview: Story = {}
+export const Overview: Story = {}
 export const Workloads: Story = { args: { initialPath: "/p/workloads" } }
 export const ArgoCD: Story = { args: { initialPath: "/p/argocd" } }
 export const Nodes: Story = { args: { initialPath: "/p/nodes" } }
@@ -49,6 +49,6 @@ export const ThemeCR: Story = { name: "Detail › A Theme is a CR too", args: { 
 
 // On a phone: the sidebar is a sheet, headers wrap their actions, the Studio stacks its panes.
 const phone = { viewport: { value: "mobile2", isRotated: false } }
-export const PhoneFleetOverview: Story = { name: "Phone › Fleet overview", args: { initialPath: "/p/home" }, globals: phone }
+export const PhoneOverview: Story = { name: "Phone › Overview", args: { initialPath: "/p/home" }, globals: phone }
 export const PhonePodDetail: Story = { name: "Phone › Pod detail", args: { initialPath: "/r/mgmt-eu-west/core/v1/pods/argocd/argocd-application-controller-0" }, globals: phone }
 export const PhoneStudioBuilder: Story = { name: "Phone › Studio page builder", args: { initialPath: "/studio/home" }, globals: phone }
