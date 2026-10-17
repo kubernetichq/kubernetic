@@ -179,10 +179,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   resources are upgraded unless edited since install (their `generation` moved past the
   `portal.kubernetic.io/installed-generation` annotation); `--replace` overwrites
   those too. It removes what older installs left for built-ins: the admission
-  policy, and copies nobody edited. ResourceViews and ResourceForms, the old
-  names of Views and Forms, are moved to them, edited ones still edited, and
-  their CRDs removed (`moveRenamed`); the local store moves their folders on
-  start. The seed lives in `ui/src/seed/` (real,
+  policy, and copies nobody edited. The seed lives in `ui/src/seed/` (real,
   not the fake's: the fake runs on it too) and is copied at build time
   (`make seed`, which `serve` needs too), renaming the fake's hub
   `mgmt-eu-west` to `hub.name`. Keep the CRD YAML
