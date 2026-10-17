@@ -65,6 +65,8 @@ function stackHistory(root: GraphNode, unfolded: Set<string>, keep: Set<string>)
     if (seen.has(n.id) || !n.children?.length) return n
     const next = new Set(seen).add(n.id)
     const hidden = new Set<string>()
+    // Unfolded, a stack's front stays first and the rest follow it, so its button is where it was.
+    const following = new Map<string, GraphNode[]>()
     for (const kind of new Set(n.children.map((c) => c.kind))) {
       const group = n.children.filter((c) => c.kind === kind)
       if (!group.some((c) => c.history) || group.some((c) => keep.has(c.id))) continue
@@ -73,9 +75,11 @@ function stackHistory(root: GraphNode, unfolded: Set<string>, keep: Set<string>)
       if (!behind.length) continue
       const folded = !unfolded.has(front.id)
       stacks.set(front.id, { count: behind.length, folded })
-      if (folded) for (const c of behind) hidden.add(c.id)
+      for (const c of behind) hidden.add(c.id)
+      if (!folded) following.set(front.id, behind)
     }
-    return { ...n, children: n.children.filter((c) => !hidden.has(c.id)).map((c) => walk(c, next)) }
+    const children = n.children.filter((c) => !hidden.has(c.id)).flatMap((c) => [c, ...(following.get(c.id) ?? [])])
+    return { ...n, children: children.map((c) => walk(c, next)) }
   }
   return { root: walk(root, new Set()), stacks }
 }
