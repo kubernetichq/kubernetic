@@ -22,6 +22,7 @@ import { DropdownMenuItem, DropdownMenuShortcut } from "@/components/ui/dropdown
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { useCarriedOpen } from "@/lib/carriedOpen"
 import { displayStatus, isBuiltIn, parseApiVersion } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { cn } from "@/lib/utils"
@@ -384,6 +385,8 @@ export function ResourceDetail({
   const view = useView(objRef.group, objRef.resource)
   const envs = useClusterEnvironments()
   const podSets = usePodSets(q.data)
+  // What it is and where, on hover, stays open while ↑/↓ step to the next object.
+  const typeTip = useCarriedOpen("object-type")
 
   if (q.isPending) {
     return (
@@ -436,7 +439,7 @@ export function ResourceDetail({
     <div ref={root} className="flex flex-col gap-5">
       <header className="flex flex-wrap items-start gap-4">
         {/* What it is and where, on hover: under a top bar that says so, the header doesn't. */}
-        <Tooltip>
+        <Tooltip open={typeTip.open} onOpenChange={typeTip.onOpenChange}>
           <TooltipTrigger asChild>
             <div
               tabIndex={0}
@@ -446,7 +449,7 @@ export function ResourceDetail({
               <DynamicIcon name={view?.spec.icon ?? iconForKind(obj.kind, parseApiVersion(obj.apiVersion).group)} className="size-5" />
             </div>
           </TooltipTrigger>
-          <TooltipContent side="bottom" align="start" sideOffset={4}>
+          <TooltipContent side="bottom" align="start" sideOffset={4} arrow={false}>
             <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5">
               <dt className="opacity-70">Cluster</dt>
               <dd className="font-mono">{obj.$cluster}</dd>

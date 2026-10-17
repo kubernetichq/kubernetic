@@ -55,6 +55,8 @@ function TooltipTrigger({
  *
  * A hoverable tooltip opens to the right: its values sit in table rows, and
  * above or below it would cover the next row while moving up and down.
+ *
+ * `arrow={false}` leaves out the arrow, for a tooltip that is a card of details.
  */
 function TooltipContent({
   className,
@@ -62,8 +64,9 @@ function TooltipContent({
   side,
   children,
   shortcut,
+  arrow = true,
   ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Content> & { shortcut?: string }) {
+}: React.ComponentProps<typeof TooltipPrimitive.Content> & { shortcut?: string; arrow?: boolean }) {
   const hoverable = React.useContext(HoverableContext)
   return (
     <TooltipPrimitive.Portal container={portalContainer()}>
@@ -80,7 +83,7 @@ function TooltipContent({
       >
         {children}
         {shortcut && <Kbd className="bg-muted">{shortcut}</Kbd>}
-        <TooltipPrimitive.Arrow className="z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] border-r border-b bg-popover fill-popover" />
+        {arrow && <TooltipPrimitive.Arrow className="z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] border-r border-b bg-popover fill-popover" />}
       </TooltipPrimitive.Content>
     </TooltipPrimitive.Portal>
   )
