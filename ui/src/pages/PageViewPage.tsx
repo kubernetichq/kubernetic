@@ -9,7 +9,7 @@ import { EmptyState } from "@/components/atoms/EmptyState"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { SplitButton } from "@/components/molecules/SplitButton"
-import { currentTable, DrillProvider, TABLE_KEY } from "@/components/organisms/widgets/drill"
+import { hoveredTable, DrillProvider, TABLE_KEY } from "@/components/organisms/widgets/drill"
 import { PageCanvas } from "@/components/organisms/widgets/PageCanvas"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -35,9 +35,9 @@ export function PageViewPage() {
   const resourcePath = paths.object({ ...IDP_TYPES.pages, name })
   useKeyShortcut(STUDIO_KEY, () => navigate(studioPath), ready && !!access?.studio)
   useKeyShortcut(RESOURCE_KEY, () => navigate(resourcePath), ready)
-  // The table last focused or clicked, else the first, full screen.
+  // The table under the pointer, else the first, full screen.
   const firstTable = page.data?.spec.widgets?.find((w: Widget) => w.type === "table")?.id
-  useKeyShortcut(TABLE_KEY, () => navigate(paths.pageTable(name, currentTable(name) ?? firstTable!)), ready && !!firstTable)
+  useKeyShortcut(TABLE_KEY, () => navigate(paths.pageTable(name, hoveredTable(name) ?? firstTable!)), ready && !!firstTable)
   useScreenScope({ uses: scopeUses(page.data?.spec.widgets) })
 
   if (page.isPending || !access) {
