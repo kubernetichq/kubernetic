@@ -50,7 +50,8 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   const fullScreen = useDrillTable() === widget.id
   const titleLink =
     drillPage && !fullScreen ? { to: paths.pageTable(drillPage, widget.id), label: "Open the table full screen", shortcut: TABLE_KEY.toUpperCase() } : undefined
-  const header = widget.create && !missing.length ? <CreateResourceButton list={query} namespace={query.namespace} /> : undefined
+  // Full screen, "New" is the top bar's, as on a list screen.
+  const header = widget.create && !fullScreen && !missing.length ? <CreateResourceButton list={query} namespace={query.namespace} /> : undefined
   // The table under the pointer is the one V opens.
   const hover = drillPage ? (over: boolean) => () => hoverTable(drillPage, widget.id, over) : undefined
   return (
