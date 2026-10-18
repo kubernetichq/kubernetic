@@ -1678,6 +1678,7 @@ spec:
       colSpan: 12
       search: true
       create: true
+      actions: [delete]
       query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: pages }
       columns:
         - { header: Page, path: metadata.name, format: link, link: "/studio/{{metadata.name}}" }

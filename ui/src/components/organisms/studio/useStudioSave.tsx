@@ -1,5 +1,6 @@
-import { RotateCcw, Save, Undo2 } from "lucide-react"
+import { RotateCcw, Save, Trash2, Undo2 } from "lucide-react"
 import { useState } from "react"
+import { useNavigate } from "react-router"
 import { toast } from "sonner"
 import { useCan, useCreateResources, useDeleteResource, useUpdateResource } from "@/api/hooks"
 import { HUB_CLUSTER, onTheHub } from "@/api/idp"
@@ -8,6 +9,7 @@ import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { customizedReason, isBuiltIn, isCustomized } from "@/lib/k8s"
+import { paths } from "@/lib/routing"
 
 /**
  * What every Studio builder does with the object it edits: the saved one
@@ -15,7 +17,8 @@ import { customizedReason, isBuiltIn, isCustomized } from "@/lib/k8s"
  * Reset to built-in and Save, with the notice of what saving may do. Saving a
  * built-in creates the hub's customized copy of it; a customized one resets by
  * deleting that copy, after which it is fetched again as the built-in, and the
- * builder opens on that (its screen keys it by uid). With `onCreated` the
+ * builder opens on that (its screen keys it by uid). One of the hub's own
+ * (no built-in) is deleted from here too, back to the Studio. With `onCreated` the
  * object is new: nothing is saved yet, so Save creates it (`object` names it
  * as it is now) and hands over what was created.
  */
@@ -55,6 +58,8 @@ export function useStudioSave<S>({
   const canReset = useCan("delete", target)
   const reset = useDeleteResource()
   const [confirmReset, setConfirmReset] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const navigate = useNavigate()
   const name = object.metadata.name
   // Once created, the new object's builder is left for its own: nothing is unsaved.
   const dirty = JSON.stringify(draft) !== JSON.stringify(base.spec) && !create.isSuccess
@@ -97,6 +102,18 @@ export function useStudioSave<S>({
         onError: (err) => toast.error("Reset failed", { description: (err as Error).message }),
       },
     )
+  // Only once nothing is unsaved (Delete waits for that), so leaving for the Studio doesn't ask.
+  const doDelete = () =>
+    reset.mutate(
+      { ...type, name },
+      {
+        onSuccess: () => {
+          toast.success(`${noun[0].toUpperCase()}${noun.slice(1)} “${name}” deleted`)
+          navigate(paths.page("studio"), { replace: true })
+        },
+        onError: (err) => toast.error("Delete failed", { description: (err as Error).message }),
+      },
+    )
 
   const actions = (
     <>
@@ -118,6 +135,30 @@ export function useStudioSave<S>({
         onConfirm={() => {
           setConfirmReset(false)
           doReset()
+        }}
+      />
+      {/* A built-in can't be deleted (one customized resets instead); a new one isn't there yet. */}
+      {!builtIn && !customized && !isNew && (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!canReset || dirty || reset.isPending}
+          onClick={() => setConfirmDelete(true)}
+          title={!canReset ? `Your access policies don't allow deleting ${plural}.` : dirty ? "Save or discard your changes first." : `Delete this ${noun}`}
+        >
+          <Trash2 /> Delete
+        </Button>
+      )}
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={`Delete ${noun} ${name}?`}
+        description={`It is deleted ${onTheHub()}, for everyone, and can't be brought back.`}
+        confirmLabel="Delete"
+        destructive
+        onConfirm={() => {
+          setConfirmDelete(false)
+          doDelete()
         }}
       />
       <Button
