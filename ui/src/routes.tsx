@@ -12,7 +12,7 @@ import { PageTablePage } from "@/pages/PageTablePage"
 import { PageViewPage } from "@/pages/PageViewPage"
 import { ResourceDetailPage } from "@/pages/ResourceDetailPage"
 import { ResourceListPage } from "@/pages/ResourceListPage"
-import { StudioPage, StudioViewPage } from "@/pages/StudioPage"
+import { StudioNewPage, StudioPage, StudioViewPage } from "@/pages/StudioPage"
 import { WelcomePage } from "@/pages/WelcomePage"
 
 /**
@@ -28,6 +28,7 @@ export const routes: RouteObject[] = [
     children: [
       { path: "studio/:page", element: <StudioPage /> },
       { path: "studio/views/:view", element: <StudioViewPage /> },
+      { path: "studio/pages/new", element: <StudioNewPage /> },
       { path: "welcome", element: <WelcomePage /> },
       {
         element: (

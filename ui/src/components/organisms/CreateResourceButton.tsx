@@ -1,12 +1,15 @@
 import { Plus } from "lucide-react"
 import { useState } from "react"
+import { Link } from "react-router"
 import { useAccess } from "@/api/hooks"
-import { useFleetDiscovery, useFormForType } from "@/api/idpHooks"
+import { IDP_GROUP } from "@/api/idp"
+import { IDP_TYPES, useFleetDiscovery, useFormForType } from "@/api/idpHooks"
 import type { TypeRef } from "@/api/types"
 import { PermissionGate } from "@/components/molecules/PermissionGate"
 import { Button } from "@/components/ui/button"
 import { can, canSomewhere } from "@/lib/access"
 import { singleNamespace } from "@/lib/names"
+import { paths } from "@/lib/routing"
 import { CreateFromYamlDialog } from "./CreateFromYamlDialog"
 import { FormDialog } from "./FormDialog"
 
@@ -17,6 +20,7 @@ const valueRef = (tpl: unknown) => (typeof tpl === "string" ? /^\s*\{\{\s*values
  * "New" for a list of any type: its Form in a dialog when one targets
  * the type, else (or additionally, with `yaml`) a YAML editor. Disabled, with
  * the reason, when the user's AccessPolicies allow no create for the type.
+ * A Page instead opens the Studio's builder on a new one.
  */
 export function CreateResourceButton({ list, namespace: listed, yaml = false }: { list: TypeRef; namespace?: string; yaml?: boolean }) {
   // An object is made in one namespace: a list of several leaves it to pick.
@@ -39,6 +43,26 @@ export function CreateResourceButton({ list, namespace: listed, yaml = false }: 
   const initialValues = {
     ...(clusterField && !fanOut ? { [clusterField.name]: list.cluster } : {}),
     ...(nsField && namespace && !fanOut ? { [nsField.name]: namespace } : {}),
+  }
+
+  // A Page is made where it is edited: in the Studio's builder, whatever the list.
+  if (list.group === IDP_GROUP && list.resource === IDP_TYPES.pages.resource) {
+    const open = allowed && !!access?.studio
+    return (
+      <PermissionGate allowed={open} reason={access?.studio ? undefined : "The Studio isn't enabled for you: ask a platform admin for an AccessPolicy with ui.studio: true."}>
+        {open ? (
+          <Button size="sm" asChild title="New page">
+            <Link to={paths.newPage()}>
+              <Plus /> New page
+            </Link>
+          </Button>
+        ) : (
+          <Button size="sm" disabled title="New page">
+            <Plus /> New page
+          </Button>
+        )}
+      </PermissionGate>
+    )
   }
 
   return (

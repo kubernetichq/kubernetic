@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { usePage } from "@/api/idpHooks"
 import { Skeleton } from "@/components/ui/skeleton"
-import { PageBuilder } from "./PageBuilder"
+import { blankPage, PageBuilder } from "./PageBuilder"
 
 function BuilderFor({ name }: { name: string }) {
   const page = usePage(name)
@@ -24,3 +24,5 @@ export const Overview: Story = {}
 export const WithBindings: Story = { args: { name: "workloads" } }
 /** Jordan can open the builder component but cannot save (no ui.studio / update on pages). */
 export const CannotSave: Story = { parameters: { persona: "jordan" } }
+/** A page nobody has saved: the same builder, a Name that follows the title, and Save creates it. */
+export const NewPage: Story = { render: () => <PageBuilder page={blankPage("Payments team")} onCreated={() => {}} /> }

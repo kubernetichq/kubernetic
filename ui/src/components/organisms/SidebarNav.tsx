@@ -1,9 +1,9 @@
 import { DndContext, PointerSensor, useDraggable, useSensor, useSensors } from "@dnd-kit/core"
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
-import { ArrowDown, ArrowUp, ExternalLink, EyeOff, ListPlus, Lock, LockOpen, Pencil, Plus, RotateCcw, Settings2, TextCursorInput, Trash2 } from "lucide-react"
+import { ArrowDown, ArrowUp, ExternalLink, EyeOff, FilePlus, ListPlus, Lock, LockOpen, Pencil, Plus, RotateCcw, Settings2, TextCursorInput, Trash2 } from "lucide-react"
 import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react"
-import { Link, NavLink, useMatch } from "react-router"
-import { useCan } from "@/api/hooks"
+import { Link, NavLink, useMatch, useNavigate } from "react-router"
+import { useAccess, useCan } from "@/api/hooks"
 import { HUB_CLUSTER, IDP_GROUP, type Page } from "@/api/idp"
 import { IDP_TYPES, useFormOf, useManageProfilesLink, useVisiblePages } from "@/api/idpHooks"
 import { useProfileState } from "@/app/profile"
@@ -23,7 +23,7 @@ import { FAVORITES, favoritePath, favoritePattern, isLink } from "@/lib/favorite
 import { embedded, frameZoom } from "@/lib/frame"
 import { isBuiltIn, refOf } from "@/lib/k8s"
 import { navSections, type NavEntry } from "@/lib/profile"
-import { paths } from "@/lib/routing"
+import { paths, type NewPageState } from "@/lib/routing"
 import { addSection, arrangedSections, hidePage, movePage, moveSection, removeSection, renameSection } from "@/lib/sidebarLayout"
 import { cn } from "@/lib/utils"
 import { FormDialog } from "./FormDialog"
@@ -283,9 +283,10 @@ function Section({
  * "Add page" and its menu: the Pages the sidebar doesn't show, to pick one to
  * add, under a box that narrows them by title or name. A letter typed while it
  * is open goes to the box wherever the focus is (the pointer moves it), Enter
- * there takes the first left, and ↓ goes on to the list.
+ * there takes the first left, and ↓ goes on to the list. With `onNew`, the
+ * last entry makes a new Page instead, titled what was typed.
  */
-function AddPageMenu({ pages, disabled, onAdd }: { pages: Page[]; disabled: boolean; onAdd: (page: string) => void }) {
+function AddPageMenu({ pages, disabled, onAdd, onNew }: { pages: Page[]; disabled: boolean; onAdd: (page: string) => void; onNew?: (title?: string) => void }) {
   const [open, setOpen] = useState(false)
   const [filter, setFilter] = useState("")
   const box = useRef<HTMLInputElement>(null)
@@ -339,7 +340,15 @@ function AddPageMenu({ pages, disabled, onAdd }: { pages: Page[]; disabled: bool
               <DynamicIcon name={p.spec.icon} /> <span className="truncate">{p.spec.title}</span>
             </ContextMenuItem>
           ))}
-          {!shown.length && <p className="px-2 py-1.5 text-xs text-muted-foreground">No pages match</p>}
+          {!shown.length && <p className="px-2 py-1.5 text-xs text-muted-foreground">{pages.length ? "No pages match" : "Every page is in the sidebar"}</p>}
+          {onNew && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem onSelect={() => onNew(filter.trim() || undefined)}>
+                <FilePlus /> <span className="truncate">{filter.trim() ? `New page “${filter.trim()}”` : "New page…"}</span>
+              </ContextMenuItem>
+            </>
+          )}
         </div>
       </ContextMenuSubContent>
     </ContextMenuSub>
@@ -398,6 +407,8 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
   }, [sections, pages])
 
   const manage = useManageProfilesLink()
+  const access = useAccess()
+  const navigate = useNavigate()
   const form = useFormOf(active)
   // Changing a built-in saves a copy of it, which takes `create` (see `ResourceActions`).
   const canEdit = useCan(active && isBuiltIn(active) ? "create" : form ? "patch" : "update", active && { cluster: HUB_CLUSTER, group: IDP_GROUP, resource: "profiles", namespaced: false })
@@ -718,8 +729,16 @@ export function SidebarNav({ children }: { children?: ReactNode }) {
           <>
             <AddPageMenu
               pages={hidden}
-              disabled={!hidden.length || addTo === undefined}
+              disabled={(!hidden.length && !access?.studio) || addTo === undefined}
               onAdd={(page) => move(page, undefined, addTo!, target.index === undefined ? Infinity : target.index + 1)}
+              onNew={
+                access?.studio
+                  ? (title) => {
+                      const before = target.index === undefined ? undefined : itemsOf(addTo)[target.index + 1]?.page
+                      navigate(paths.newPage(title), { state: { addTo: { section: addTo!, before } } satisfies NewPageState })
+                    }
+                  : undefined
+              }
             />
             <ContextMenuItem onSelect={() => (toName.current = { after: target.section })}>
               <ListPlus /> New section

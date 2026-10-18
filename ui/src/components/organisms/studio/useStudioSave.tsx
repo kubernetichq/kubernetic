@@ -1,7 +1,7 @@
 import { RotateCcw, Save, Undo2 } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
-import { useCan, useDeleteResource, useUpdateResource } from "@/api/hooks"
+import { useCan, useCreateResources, useDeleteResource, useUpdateResource } from "@/api/hooks"
 import { HUB_CLUSTER, onTheHub } from "@/api/idp"
 import type { ClusterObject, TypeRef, Typed } from "@/api/types"
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
@@ -15,7 +15,9 @@ import { customizedReason, isBuiltIn, isCustomized } from "@/lib/k8s"
  * Reset to built-in and Save, with the notice of what saving may do. Saving a
  * built-in creates the hub's customized copy of it; a customized one resets by
  * deleting that copy, after which it is fetched again as the built-in, and the
- * builder opens on that (its screen keys it by uid).
+ * builder opens on that (its screen keys it by uid). With `onCreated` the
+ * object is new: nothing is saved yet, so Save creates it (`object` names it
+ * as it is now) and hands over what was created.
  */
 export function useStudioSave<S>({
   type,
@@ -26,6 +28,7 @@ export function useStudioSave<S>({
   plural,
   saved,
   onDiscard,
+  onCreated,
 }: {
   type: TypeRef
   object: ClusterObject<Typed<S>>
@@ -39,28 +42,44 @@ export function useStudioSave<S>({
   /** What the toast says was saved. */
   saved: string
   onDiscard: (spec: S) => void
+  onCreated?: (obj: ClusterObject<Typed<S>>) => void
 }) {
   const update = useUpdateResource()
+  const create = useCreateResources()
   const [base, setBase] = useState(object)
+  const isNew = !!onCreated
   const builtIn = isBuiltIn(base)
   const target = { cluster: HUB_CLUSTER, group: type.group, resource: type.resource, namespaced: false }
-  const canUpdate = useCan(builtIn ? "create" : "update", target)
+  const canUpdate = useCan(builtIn || isNew ? "create" : "update", target)
   const customized = isCustomized(base)
   const canReset = useCan("delete", target)
   const reset = useDeleteResource()
   const [confirmReset, setConfirmReset] = useState(false)
   const name = object.metadata.name
-  const dirty = JSON.stringify(draft) !== JSON.stringify(base.spec)
+  // Once created, the new object's builder is left for its own: nothing is unsaved.
+  const dirty = JSON.stringify(draft) !== JSON.stringify(base.spec) && !create.isSuccess
+  const pending = update.isPending || create.isPending
 
   const manifest = (spec: S) => {
-    const { $cluster: _c, $builtIn: _b, ...rest } = base
+    const { $cluster: _c, $builtIn: _b, ...rest } = isNew ? object : base
     void _c
     void _b
     return { ...rest, spec }
   }
 
   const save = () =>
-    update.mutate(
+    onCreated
+      ? create.mutate(
+          { cluster: HUB_CLUSTER, objects: [manifest(draft)] },
+          {
+            onSuccess: ([obj]) => {
+              toast.success(saved, { description: "Live for everyone who can see it." })
+              onCreated(obj as ClusterObject<Typed<S>>)
+            },
+            onError: (err) => toast.error("Create failed", { description: (err as Error).message }),
+          },
+        )
+      : update.mutate(
       { cluster: HUB_CLUSTER, object: manifest(draft) },
       {
         onSuccess: (obj) => {
@@ -101,8 +120,13 @@ export function useStudioSave<S>({
           doReset()
         }}
       />
-      <Button size="sm" disabled={!dirty || !canUpdate || update.isPending || invalid} onClick={save} title={canUpdate ? (builtIn ? `Saves a customized copy of this built-in ${noun} ${onTheHub()}` : undefined) : `Your access policies don't allow ${builtIn ? "creating" : "updating"} ${plural}.`}>
-        <Save /> {update.isPending ? "Saving…" : "Save"}
+      <Button
+        size="sm"
+        disabled={!(dirty || isNew) || !canUpdate || pending || create.isSuccess || invalid}
+        onClick={save}
+        title={canUpdate ? (builtIn ? `Saves a customized copy of this built-in ${noun} ${onTheHub()}` : isNew ? `Creates this ${noun} ${onTheHub()}` : undefined) : `Your access policies don't allow ${builtIn || isNew ? "creating" : "updating"} ${plural}.`}
+      >
+        <Save /> {pending ? "Saving…" : "Save"}
       </Button>
     </>
   )
@@ -110,7 +134,9 @@ export function useStudioSave<S>({
   const notice = !canUpdate ? (
     <Alert variant="warning" className="py-2">
       <AlertDescription className="text-xs">
-        {builtIn
+        {isNew
+          ? `You can build this ${noun} here, but your access policies don't allow creating ${plural}, so you can't save it.`
+          : builtIn
           ? `This ${noun} is built in, and saving it would make a customized copy ${onTheHub()}, which your access policies don't allow. You can experiment here, but not save.`
           : `You can experiment here, but your access policies don't allow saving ${plural}.`}
       </AlertDescription>
