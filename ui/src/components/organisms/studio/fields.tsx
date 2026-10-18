@@ -114,3 +114,35 @@ export function Section({ title, children, action }: { title: string; children: 
     </section>
   )
 }
+
+/** A portal object's name, as in its URL: an RFC 1123 label. */
+const OBJECT_NAME = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/
+
+/** A name from what it is called: `Payments team` → `payments-team`. */
+export const nameFrom = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 63)
+    .replace(/^-+|-+$/g, "")
+
+/** Why `name` can't name a new object, if it can't: `taken` are the names it may not have. */
+export function newNameError(name: string, taken: string[], noun: string): string | undefined {
+  if (!name) return `A ${noun} needs a name.`
+  if (!OBJECT_NAME.test(name)) return "Lowercase letters, digits and dashes, starting and ending with a letter or digit."
+  if (taken.includes(name)) return `A ${noun} named “${name}” already exists.`
+  return undefined
+}
+
+/** A new object's name, while it can still be given one: saved, it is fixed. */
+export function NameField({ value, error, onChange, hint }: { value: string; error?: string; onChange: (v: string) => void; hint?: ReactNode }) {
+  return (
+    <TextField
+      label="Name"
+      mono
+      value={value}
+      onChange={onChange}
+      hint={error ? <span className="text-destructive">{error}</span> : <>{hint} It can't be changed once saved.</>}
+    />
+  )
+}

@@ -5,7 +5,7 @@ import { SelectField } from "@/components/molecules/SelectField"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { ColumnsEditor } from "./ColumnsEditor"
-import { AreaField, Section, SwitchField, TextField, YamlField } from "./fields"
+import { AreaField, NameField, Section, SwitchField, TextField, YamlField } from "./fields"
 import { WhereEditor } from "./QueryEditor"
 import { uniqueId } from "./widgetTemplates"
 
@@ -17,11 +17,23 @@ function compact<T extends object>(o: T): T | undefined {
   return Object.keys(kept).length ? (kept as T) : undefined
 }
 
-export function ViewSettings({ spec, onChange, kind }: { spec: ViewSpec; onChange: (s: ViewSpec) => void; kind: string | undefined }) {
+export function ViewSettings({
+  spec,
+  onChange,
+  kind,
+  rename,
+}: {
+  spec: ViewSpec
+  onChange: (s: ViewSpec) => void
+  kind: string | undefined
+  /** A new View's name, while it can still be given one. */
+  rename?: { name: string; onChange: (name: string) => void; error?: string }
+}) {
   return (
     <Section title="View">
       <TextField label="API group" value={spec.target.group} onChange={(group) => onChange({ ...spec, target: { ...spec.target, group } })} mono hint="Empty for Kubernetes' core types (pods, services)." />
       <TextField label="Resource" value={spec.target.resource} onChange={(resource) => onChange({ ...spec, target: { ...spec.target, resource } })} mono hint={kind ? `Lists and opens ${kind} objects.` : "No cluster in scope serves this type."} />
+      {rename && <NameField value={rename.name} onChange={rename.onChange} error={rename.error} />}
       <SelectField label="Icon" value={spec.icon ?? ""} options={ICONS} onChange={(icon) => onChange({ ...spec, icon: icon || undefined })} />
     </Section>
   )

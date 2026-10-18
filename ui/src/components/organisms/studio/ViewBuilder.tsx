@@ -5,7 +5,7 @@ import { Link } from "react-router"
 import { parse, stringify } from "yaml"
 import { useResourceList } from "@/api/hooks"
 import { DraftViewContext, IDP_TYPES, useFleetDiscovery } from "@/api/idpHooks"
-import { HUB_CLUSTER, IDP_GROUP, type DetailTab, type View, type ViewSpec, type Widget } from "@/api/idp"
+import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, type DetailTab, type View, type ViewSpec, type Widget } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import { useScope, useScreenScope } from "@/app/scope"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
@@ -25,7 +25,7 @@ import { ResourceDetail } from "../ResourceDetail"
 import { ResourceTable } from "../ResourceTable"
 import { TOPOLOGY_TAB_ID } from "../widgets/OwnershipTopology"
 import { PageCanvas } from "../widgets/PageCanvas"
-import { Section } from "./fields"
+import { nameFrom, newNameError, Section } from "./fields"
 import { useStudioSave } from "./useStudioSave"
 import { ActionsInspector, ListInspector, newTab, OverviewInspector, TabInspector, TopologyInspector, ViewSettings } from "./ViewInspectors"
 import { WidgetInspector } from "./WidgetInspector"
@@ -37,6 +37,21 @@ type Mode = "design" | "preview" | "yaml"
 type Part = { kind: "view" } | { kind: "list" } | { kind: "overview" } | { kind: "tab"; index: number } | { kind: "actions" } | { kind: "topology" }
 
 const objectKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespace ?? ""}/${o.metadata.name}`
+
+/** A View nobody has saved, of the type `target`, for `ViewBuilder` to build and create. */
+export function blankView(target = { group: "", resource: "" }): ClusterObject<View> {
+  return { $cluster: HUB_CLUSTER, apiVersion: `${IDP_GROUP}/${IDP_VERSION}`, kind: "View", metadata: { name: "" }, spec: { target } }
+}
+
+/** Why a new View can't be saved as `name` for `target`, if it can't: a type has one View, which every list and object of it reads. */
+function useNewViewError(name: string, target: ViewSpec["target"], isNew: boolean) {
+  const saved = (useResourceList(isNew ? IDP_TYPES.views : null).data?.items ?? []) as ClusterObject<View>[]
+  if (!isNew) return undefined
+  if (!target.resource) return "Name the resource it is the view of."
+  const other = saved.find((v) => v.spec.target.group === target.group && v.spec.target.resource === target.resource)
+  if (other) return `${typeKey(target)} has a view already: “${other.metadata.name}”. Edit that one instead.`
+  return newNameError(name, saved.map((v) => v.metadata.name), "view")
+}
 
 /** The id an object's screen gives a view's tab. */
 const detailTabId = (t: DetailTab) => (t.id === TOPOLOGY_TAB_ID ? t.id : `view:${t.id}`)
@@ -57,10 +72,16 @@ function OutlineEntry({ active, icon, label, detail, onClick }: { active: boolea
  * the actions they offer and how they relate to others. It previews on the
  * real list and object screens, which read the draft in place of the saved
  * view (`DraftViewContext`), with live objects of the type in scope; saving
- * writes it back to the hub.
+ * writes it back to the hub. With `onCreated`, `view` is new (`blankView`):
+ * it is named here, Save creates it, and `onCreated` gets it.
  */
-export function ViewBuilder({ view }: { view: ClusterObject<View> }) {
+export function ViewBuilder({ view, onCreated }: { view: ClusterObject<View>; onCreated?: (view: ClusterObject<View>) => void }) {
   const [draft, setDraft] = useState<ViewSpec>(view.spec)
+  const isNew = !!onCreated
+  // A new View's name follows its resource until it is given one of its own.
+  const [ownName, setOwnName] = useState<string>()
+  const name = isNew ? (ownName ?? nameFrom(draft.target.resource)) : view.metadata.name
+  const nameError = useNewViewError(name, draft.target, isNew)
   const [part, setPart] = useState<Part>({ kind: "view" })
   const [widget, setWidget] = useState<string>()
   const [action, setAction] = useState<number>()
@@ -73,12 +94,13 @@ export function ViewBuilder({ view }: { view: ClusterObject<View> }) {
 
   const { base, dirty, manifest, actions, notice } = useStudioSave({
     type: IDP_TYPES.views,
-    object: view,
+    object: isNew ? { ...view, metadata: { ...view.metadata, name } } : view,
     draft,
-    invalid: !!yamlError,
+    invalid: !!yamlError || !!nameError,
     noun: "view",
     plural: "Views",
-    saved: `View “${view.metadata.name}” saved`,
+    saved: `View “${name}” ${isNew ? "created" : "saved"}`,
+    onCreated: onCreated as ((obj: ClusterObject<View>) => void) | undefined,
     onDiscard: (spec) => {
       setDraft(spec)
       setPart({ kind: "view" })
@@ -139,6 +161,7 @@ export function ViewBuilder({ view }: { view: ClusterObject<View> }) {
       const obj = parse(text)
       if (obj?.kind !== "View" || typeof obj?.spec?.target?.resource !== "string") throw new Error("Expected a View with spec.target")
       setDraft(obj.spec)
+      if (isNew && typeof obj.metadata?.name === "string" && obj.metadata.name !== name) setOwnName(obj.metadata.name)
       setYamlError(undefined)
     } catch (e) {
       setYamlError((e as Error).message)
@@ -150,7 +173,8 @@ export function ViewBuilder({ view }: { view: ClusterObject<View> }) {
       <div className="flex min-w-0 items-center gap-2 overflow-hidden">
         <DynamicIcon name={draft.icon ?? iconForKind(type?.kind ?? "", group)} />
         <span className="truncate text-sm font-semibold">{type?.kind ?? resource}</span>
-        <span className="hidden shrink-0 font-mono text-xs text-muted-foreground @6xl:inline">views/{view.metadata.name}</span>
+        <span className="hidden shrink-0 font-mono text-xs text-muted-foreground @6xl:inline">views/{name || "…"}</span>
+        {isNew && <span className="shrink-0 rounded-full bg-muted px-2 text-[11px] font-medium">New</span>}
         {/* The notice under the toolbar says it too, where there's no room for both. */}
         <span className="hidden shrink-0 @6xl:inline-flex">
           <BuiltInBadge obj={base} />
@@ -259,7 +283,7 @@ export function ViewBuilder({ view }: { view: ClusterObject<View> }) {
         }}
       />
     ) : (
-      <ViewSettings spec={draft} onChange={setDraft} kind={type?.kind} />
+      <ViewSettings spec={draft} onChange={setDraft} kind={type?.kind} rename={isNew ? { name, onChange: setOwnName, error: nameError } : undefined} />
     )
 
   const noSample = (

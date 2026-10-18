@@ -8,7 +8,7 @@ import { useProfileState } from "@/app/profile"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { blankPage, PageBuilder } from "@/components/organisms/studio/PageBuilder"
-import { ViewBuilder } from "@/components/organisms/studio/ViewBuilder"
+import { blankView, ViewBuilder } from "@/components/organisms/studio/ViewBuilder"
 import { Skeleton } from "@/components/ui/skeleton"
 import { paths, type NewPageState } from "@/lib/routing"
 import { movePage } from "@/lib/sidebarLayout"
@@ -55,6 +55,21 @@ export function StudioNewPage() {
       }}
     />
   )
+}
+
+/** A new View, built as one that exists is (of `?group=&resource=` when given), then edited on at its own URL. */
+export function StudioNewView() {
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const access = useAccess()
+  const [blank] = useState(() => blankView({ group: params.get("group") ?? "", resource: params.get("resource") ?? "" }))
+  const [created, setCreated] = useState<string>()
+  useEffect(() => {
+    if (created) navigate(paths.studioView(created), { replace: true })
+  }, [created, navigate])
+  if (!access) return loading
+  if (!access.studio) return disabled
+  return <ViewBuilder view={blank} onCreated={(view) => setCreated(view.metadata.name)} />
 }
 
 /** Edit a View CR visually, as a Page is. */

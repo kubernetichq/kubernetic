@@ -38,8 +38,10 @@ export const paths = {
   exploreGroup: (cluster: string, group: string, namespace?: string) =>
     `/explore/${e(cluster)}/${e(groupToSegment(group))}${namespace ? `?namespace=${e(namespace)}` : ""}`,
   studio: (page: string) => `/studio/${e(page)}`,
-  /** A new Page in the Studio, unsaved until it is, `title` its title. Three segments, so it takes no Page's name. */
-  newPage: (title?: string) => `/studio/pages/new${title ? `?title=${e(title)}` : ""}`,
+  /** A new Page in the Studio, unsaved until it is, `title` its title. Under `new/`, so it takes no Page's or View's name. */
+  newPage: (title?: string) => `/studio/new/page${title ? `?title=${e(title)}` : ""}`,
+  /** A new View in the Studio, of the type `target` when it is known. */
+  newView: (target?: { group: string; resource: string }) => `/studio/new/view${target ? `?group=${e(target.group)}&resource=${e(target.resource)}` : ""}`,
   /** A View in the Studio. */
   studioView: (view: string) => `/studio/views/${e(view)}`,
   /** Onboarding, while the hub has no `Cluster`: register the hub. */

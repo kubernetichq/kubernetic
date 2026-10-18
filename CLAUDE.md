@@ -339,11 +339,14 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `ui/src/seed/pages.yaml`.
 - The Studio edits Pages (`/studio/<page>`, `PageBuilder`) and Views
   (`/studio/views/<view>`, `ViewBuilder`) alike: Design, Preview and YAML,
-  saving and resetting built-ins through `useStudioSave`. A new Page is
-  made in the same builder (`/studio/pages/new`, `blankPage`, named there,
-  Save creates it): every "New" for Pages leads there (`CreateResourceButton`,
-  the sidebar's "Add page" menu, which adds it where it was asked), never a
-  YAML dialog. A view previews
+  saving and resetting built-ins through `useStudioSave`. An object is
+  created the way it is edited: a new Page or View in the same builder
+  (`/studio/new/page`, `/studio/new/view`, `blankPage`/`blankView`, named
+  there, Save creates it), so every "New" for them leads there
+  (`CreateResourceButton`; the sidebar's "Add page" menu, which adds the Page
+  where it was asked; a list with no View offers "Create view"), never a YAML
+  dialog; a Profile through its Form, a Form as YAML. One of the hub's own
+  is deleted from its builder or its Studio table's row. A view previews
   on the real list and object screens with a live object of its type in
   scope: under `DraftViewContext` every `useViews` reads the draft
   in place of the saved view, so read views only through it.

@@ -18,23 +18,12 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { glob } from "@/lib/access"
 import { paths } from "@/lib/routing"
 import { PageCanvas } from "../widgets/PageCanvas"
-import { AreaField, RequiresField, Section, TextField } from "./fields"
+import { AreaField, NameField, nameFrom, newNameError, RequiresField, Section, TextField } from "./fields"
 import { useStudioSave } from "./useStudioSave"
 import { AddWidgetGrid, widgetEdits, WidgetOutline } from "./WidgetPalette"
 import { WidgetInspector } from "./WidgetInspector"
 
 type Mode = "design" | "preview" | "yaml"
-
-/** A Page's name, as in its URL (`/p/<name>`): an RFC 1123 label. */
-const PAGE_NAME = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/
-
-/** A name from a title: `Payments team` → `payments-team`. */
-const nameOf = (title: string) =>
-  title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .slice(0, 63)
-    .replace(/^-+|-+$/g, "")
 
 /** A Page nobody has saved, for `PageBuilder` to build and create. */
 export function blankPage(title = "New page"): ClusterObject<Page> {
@@ -44,11 +33,7 @@ export function blankPage(title = "New page"): ClusterObject<Page> {
 /** Why `name` can't name a new Page, if it can't. */
 function useNameError(name: string, isNew: boolean) {
   const { pages } = usePages()
-  if (!isNew) return undefined
-  if (!name) return "A page needs a name."
-  if (!PAGE_NAME.test(name)) return "Lowercase letters, digits and dashes, starting and ending with a letter or digit."
-  if (pages.some((p) => p.metadata.name === name)) return `A page named “${name}” already exists.`
-  return undefined
+  return isNew ? newNameError(name, pages.map((p) => p.metadata.name), "page") : undefined
 }
 
 function PageSettings({
@@ -74,15 +59,7 @@ function PageSettings({
     <div className="flex flex-col">
       <Section title="Page">
         <TextField label="Title" value={spec.title} onChange={(title) => onChange({ ...spec, title })} />
-        {rename && (
-          <TextField
-            label="Name"
-            mono
-            value={name}
-            onChange={rename.onChange}
-            hint={rename.error ? <span className="text-destructive">{rename.error}</span> : <>Its URL: <code>/p/{name}</code>. It can't be changed once saved.</>}
-          />
-        )}
+        {rename && <NameField value={name} onChange={rename.onChange} error={rename.error} hint={<>Its URL: <code>/p/{name}</code>.</>} />}
         <AreaField label="Description" value={spec.description} onChange={(description) => onChange({ ...spec, description: description || undefined })} rows={2} />
         <SelectField label="Icon" value={spec.icon ?? ""} options={ICON_NAMES.map((n) => ({ value: n, label: <span className="flex items-center gap-2"><DynamicIcon name={n} />{n}</span> }))} onChange={(icon) => onChange({ ...spec, icon })} />
         <RequiresField
@@ -140,7 +117,7 @@ export function PageBuilder({ page, onCreated }: { page: ClusterObject<Page>; on
   const isNew = !!onCreated
   // A new Page's name follows its title until it is given one of its own.
   const [ownName, setOwnName] = useState<string>()
-  const name = isNew ? (ownName ?? nameOf(draft.title)) : page.metadata.name
+  const name = isNew ? (ownName ?? nameFrom(draft.title)) : page.metadata.name
   const nameError = useNameError(name, isNew)
   useScreenScope({ uses: scopeUses(draft.widgets) })
   const [selected, setSelected] = useState<string>()

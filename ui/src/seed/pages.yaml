@@ -1691,6 +1691,8 @@ spec:
       title: Views
       colSpan: 12
       search: true
+      create: true
+      actions: [delete]
       query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: views }
       columns:
         - { header: View, path: metadata.name, format: link, link: "/studio/views/{{metadata.name}}" }
@@ -1703,6 +1705,9 @@ spec:
       type: table
       title: Forms
       colSpan: 12
+      search: true
+      create: true
+      actions: [edit, delete]
       query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: forms }
       columns:
         - { header: Form, path: metadata.name, format: link, link: $detail }
@@ -1713,6 +1718,8 @@ spec:
       type: table
       title: Profiles
       colSpan: 12
+      create: true
+      actions: [edit, delete]
       query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: profiles }
       columns:
         - { header: Profile, path: metadata.name, format: link, link: $detail }
