@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { parse, stringify } from "yaml"
 import type { TypeRequirement } from "@/api/idp"
+import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
@@ -100,6 +101,17 @@ export function SwitchField({ label, checked, onChange }: { label: string; check
       <span className="text-muted-foreground">{label}</span>
       <Switch checked={!!checked} onCheckedChange={onChange} />
     </label>
+  )
+}
+
+/** A part of what a builder edits, in its outline: picked, the inspector edits it. */
+export function OutlineEntry({ active, icon, label, detail, onClick }: { active: boolean; icon: string; label: string; detail?: ReactNode; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={cn("flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-accent", active && "bg-accent font-medium")}>
+      <DynamicIcon name={icon} className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="truncate">{label}</span>
+      {detail !== undefined && <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">{detail}</span>}
+    </button>
   )
 }
 

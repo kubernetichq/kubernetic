@@ -20,13 +20,14 @@ const valueRef = (tpl: unknown) => (typeof tpl === "string" ? /^\s*\{\{\s*values
 const STUDIO_BUILDERS: Record<string, { noun: string; path: () => string }> = {
   pages: { noun: "page", path: () => paths.newPage() },
   views: { noun: "view", path: () => paths.newView() },
+  forms: { noun: "form", path: () => paths.newForm() },
 }
 
 /**
  * "New" for a list of any type: its Form in a dialog when one targets
  * the type, else (or additionally, with `yaml`) a YAML editor. Disabled, with
  * the reason, when the user's AccessPolicies allow no create for the type.
- * A Page or a View instead opens the Studio's builder on a new one.
+ * A Page, a View or a Form instead opens the Studio's builder on a new one.
  */
 export function CreateResourceButton({ list, namespace: listed, yaml = false }: { list: TypeRef; namespace?: string; yaml?: boolean }) {
   // An object is made in one namespace: a list of several leaves it to pick.
@@ -51,7 +52,7 @@ export function CreateResourceButton({ list, namespace: listed, yaml = false }: 
     ...(nsField && namespace && !fanOut ? { [nsField.name]: namespace } : {}),
   }
 
-  // A Page or a View is made where it is edited: in the Studio's builder, whatever the list.
+  // A Page, a View or a Form is made where it is edited: in the Studio's builder, whatever the list.
   const builder = list.group === IDP_GROUP ? STUDIO_BUILDERS[list.resource] : undefined
   if (builder) {
     const go = allowed && !!access?.studio

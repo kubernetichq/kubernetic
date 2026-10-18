@@ -1707,13 +1707,15 @@ spec:
       colSpan: 12
       search: true
       create: true
-      actions: [edit, delete]
+      actions: [delete]
       query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: forms }
       columns:
-        - { header: Form, path: metadata.name, format: link, link: $detail }
+        - { header: Form, path: metadata.name, format: link, link: "/studio/forms/{{metadata.name}}" }
         - { header: Title, path: spec.title }
         - { header: Fields, path: spec.fields.length, align: right }
         - { header: Creates, path: spec.resources.length, align: right }
+        - { header: Origin, template: "{{$builtIn ?? 'own'}}", format: status, intents: { original: info, customized: warning, own: neutral } }
+        - { header: YAML, template: "open", format: link, link: $detail }
     - id: profiles
       type: table
       title: Profiles

@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react"
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router"
 import { useAccess, useResource } from "@/api/hooks"
-import { IDP_TYPES, usePage } from "@/api/idpHooks"
+import { IDP_TYPES, useForm, usePage } from "@/api/idpHooks"
 import type { View } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import { useProfileState } from "@/app/profile"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { ErrorState } from "@/components/molecules/ErrorState"
+import { blankForm, FormBuilder } from "@/components/organisms/studio/FormBuilder"
 import { blankPage, PageBuilder } from "@/components/organisms/studio/PageBuilder"
 import { blankView, ViewBuilder } from "@/components/organisms/studio/ViewBuilder"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -70,6 +71,31 @@ export function StudioNewView() {
   if (!access) return loading
   if (!access.studio) return disabled
   return <ViewBuilder view={blank} onCreated={(view) => setCreated(view.metadata.name)} />
+}
+
+/** Edit a Form CR visually: its fields, what it creates, and the form as it opens. */
+export function StudioFormPage() {
+  const { form: name } = useParams()
+  const access = useAccess()
+  const form = useForm(name)
+  if (form.isPending || !access) return loading
+  if (form.isError) return <ErrorState error={form.error} className="mt-20" />
+  if (!access.studio) return disabled
+  return <FormBuilder key={form.data.metadata.uid} form={form.data} />
+}
+
+/** A new Form, built as one that exists is, then edited on at its own URL. */
+export function StudioNewForm() {
+  const navigate = useNavigate()
+  const access = useAccess()
+  const [blank] = useState(() => blankForm())
+  const [created, setCreated] = useState<string>()
+  useEffect(() => {
+    if (created) navigate(paths.studioForm(created), { replace: true })
+  }, [created, navigate])
+  if (!access) return loading
+  if (!access.studio) return disabled
+  return <FormBuilder form={blank} onCreated={(form) => setCreated(form.metadata.name)} />
 }
 
 /** Edit a View CR visually, as a Page is. */

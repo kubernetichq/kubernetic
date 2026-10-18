@@ -25,7 +25,7 @@ import { ResourceDetail } from "../ResourceDetail"
 import { ResourceTable } from "../ResourceTable"
 import { TOPOLOGY_TAB_ID } from "../widgets/OwnershipTopology"
 import { PageCanvas } from "../widgets/PageCanvas"
-import { nameFrom, newNameError, Section } from "./fields"
+import { nameFrom, newNameError, OutlineEntry, Section } from "./fields"
 import { useStudioSave } from "./useStudioSave"
 import { ActionsInspector, ListInspector, newTab, OverviewInspector, TabInspector, TopologyInspector, ViewSettings } from "./ViewInspectors"
 import { WidgetInspector } from "./WidgetInspector"
@@ -55,16 +55,6 @@ function useNewViewError(name: string, target: ViewSpec["target"], isNew: boolea
 
 /** The id an object's screen gives a view's tab. */
 const detailTabId = (t: DetailTab) => (t.id === TOPOLOGY_TAB_ID ? t.id : `view:${t.id}`)
-
-function OutlineEntry({ active, icon, label, detail, onClick }: { active: boolean; icon: string; label: string; detail?: ReactNode; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className={cn("flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-accent", active && "bg-accent font-medium")}>
-      <DynamicIcon name={icon} className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="truncate">{label}</span>
-      {detail !== undefined && <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">{detail}</span>}
-    </button>
-  )
-}
 
 /**
  * The Studio for a View: how a type is listed, what its objects'

@@ -40,6 +40,10 @@ export const paths = {
   studio: (page: string) => `/studio/${e(page)}`,
   /** A new Page in the Studio, unsaved until it is, `title` its title. Under `new/`, so it takes no Page's or View's name. */
   newPage: (title?: string) => `/studio/new/page${title ? `?title=${e(title)}` : ""}`,
+  /** A Form in the Studio. */
+  studioForm: (form: string) => `/studio/forms/${e(form)}`,
+  /** A new Form in the Studio. */
+  newForm: () => "/studio/new/form",
   /** A new View in the Studio, of the type `target` when it is known. */
   newView: (target?: { group: string; resource: string }) => `/studio/new/view${target ? `?group=${e(target.group)}&resource=${e(target.resource)}` : ""}`,
   /** A View in the Studio. */
