@@ -10,6 +10,11 @@ export const segmentToGroup = (segment: string) => (segment === "core" ? "" : se
 /** Cluster-scoped objects have no namespace; it is spelled `_` in URLs. */
 export const CLUSTER_SCOPED = "_"
 
+/** `paths.newPage`'s navigation state: where in the sidebar to add the Page once created (its "Add page" menu asked). */
+export interface NewPageState {
+  addTo?: { section: string; before?: string }
+}
+
 export const paths = {
   home: () => "/",
   page: (name: string) => `/p/${e(name)}`,
@@ -33,6 +38,14 @@ export const paths = {
   exploreGroup: (cluster: string, group: string, namespace?: string) =>
     `/explore/${e(cluster)}/${e(groupToSegment(group))}${namespace ? `?namespace=${e(namespace)}` : ""}`,
   studio: (page: string) => `/studio/${e(page)}`,
+  /** A new Page in the Studio, unsaved until it is, `title` its title. Under `new/`, so it takes no Page's or View's name. */
+  newPage: (title?: string) => `/studio/new/page${title ? `?title=${e(title)}` : ""}`,
+  /** A Form in the Studio. */
+  studioForm: (form: string) => `/studio/forms/${e(form)}`,
+  /** A new Form in the Studio. */
+  newForm: () => "/studio/new/form",
+  /** A new View in the Studio, of the type `target` when it is known. */
+  newView: (target?: { group: string; resource: string }) => `/studio/new/view${target ? `?group=${e(target.group)}&resource=${e(target.resource)}` : ""}`,
   /** A View in the Studio. */
   studioView: (view: string) => `/studio/views/${e(view)}`,
   /** Onboarding, while the hub has no `Cluster`: register the hub. */

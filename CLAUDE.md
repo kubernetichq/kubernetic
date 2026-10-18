@@ -337,9 +337,19 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
 - The only coded screens are generic (page renderer, any-type list/detail, form
   runner, cluster explorer, Studio). New screens are Page CRs in
   `ui/src/seed/pages.yaml`.
-- The Studio edits Pages (`/studio/<page>`, `PageBuilder`) and Views
-  (`/studio/views/<view>`, `ViewBuilder`) alike: Design, Preview and YAML,
-  saving and resetting built-ins through `useStudioSave`. A view previews
+- The Studio edits Pages (`/studio/<page>`, `PageBuilder`), Views
+  (`/studio/views/<view>`, `ViewBuilder`) and Forms (`/studio/forms/<form>`,
+  `FormBuilder`: its fields, what it creates, and `FormRunner`'s `preview`
+  as the canvas) alike: Design, Preview and YAML,
+  saving and resetting built-ins through `useStudioSave`. An object is
+  created the way it is edited: a new Page, View or Form in the same builder
+  (`/studio/new/page`, `/studio/new/view`, `/studio/new/form`,
+  `blankPage`/`blankView`/`blankForm`, named there, Save creates it), so
+  every "New" for them leads there
+  (`CreateResourceButton`; the sidebar's "Add page" menu, which adds the Page
+  where it was asked; a list with no View offers "Create view"), never a YAML
+  dialog; a Profile through its Form. One of the hub's own
+  is deleted from its builder or its Studio table's row. A view previews
   on the real list and object screens with a live object of its type in
   scope: under `DraftViewContext` every `useViews` reads the draft
   in place of the saved view, so read views only through it.

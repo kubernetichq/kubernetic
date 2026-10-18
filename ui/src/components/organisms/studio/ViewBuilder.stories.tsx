@@ -4,7 +4,7 @@ import { IDP_TYPES } from "@/api/idpHooks"
 import type { View } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ViewBuilder } from "./ViewBuilder"
+import { blankView, ViewBuilder } from "./ViewBuilder"
 
 function BuilderFor({ name }: { name: string }) {
   const view = useResource({ ...IDP_TYPES.views, name })
@@ -28,3 +28,5 @@ export const Deployments: Story = {}
 export const ArgoApplications: Story = { args: { name: "argocd-applications" } }
 /** Jordan can open the builder component but cannot save. */
 export const CannotSave: Story = { parameters: { persona: "jordan" } }
+/** A view nobody has saved, of a type with none: the same builder, a Name that follows the resource, and Save creates it. */
+export const NewView: Story = { render: () => <ViewBuilder view={blankView({ group: "", resource: "serviceaccounts" })} onCreated={() => {}} /> }

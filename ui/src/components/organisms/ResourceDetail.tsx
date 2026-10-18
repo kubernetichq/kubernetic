@@ -83,6 +83,8 @@ function DetailActions({
   const isPage = objRef.group === IDP_GROUP && obj.kind === "Page"
   // What the Studio edits here: the view itself, else the one this object is shown by.
   const studioView = objRef.group === IDP_GROUP && obj.kind === "View" ? obj.metadata.name : access?.studio ? view?.metadata.name : undefined
+  // A Form has a builder of its own, as a Page has: that, not its type's view.
+  const isForm = objRef.group === IDP_GROUP && obj.kind === "Form"
   // A registered cluster's monitoring; the hub's built-in stand-in has none to set up.
   const isCluster = objRef.group === IDP_GROUP && obj.kind === "Cluster" && obj.$builtIn !== "original"
   const more: MoreAction[] = [
@@ -110,7 +112,21 @@ function DetailActions({
           },
         ]
       : []),
-    ...(studioView && !isPage
+    ...(isForm
+      ? [
+          {
+            node: (
+              <DropdownMenuItem asChild>
+                <Link to={paths.studioForm(obj.metadata.name)}>
+                  <LayoutTemplate /> Open in Studio <DropdownMenuShortcut>{keyLabel(STUDIO_KEY)}</DropdownMenuShortcut>
+                </Link>
+              </DropdownMenuItem>
+            ),
+            shortcut: { key: STUDIO_KEY, run: () => navigate(paths.studioForm(obj.metadata.name)) },
+          },
+        ]
+      : []),
+    ...(studioView && !isPage && !isForm
       ? [
           {
             node: (

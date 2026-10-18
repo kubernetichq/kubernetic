@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { parse, stringify } from "yaml"
 import type { TypeRequirement } from "@/api/idp"
+import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
@@ -103,6 +104,17 @@ export function SwitchField({ label, checked, onChange }: { label: string; check
   )
 }
 
+/** A part of what a builder edits, in its outline: picked, the inspector edits it. */
+export function OutlineEntry({ active, icon, label, detail, onClick }: { active: boolean; icon: string; label: string; detail?: ReactNode; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={cn("flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-accent", active && "bg-accent font-medium")}>
+      <DynamicIcon name={icon} className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="truncate">{label}</span>
+      {detail !== undefined && <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">{detail}</span>}
+    </button>
+  )
+}
+
 export function Section({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
   return (
     <section className="flex flex-col gap-3 border-b px-4 py-4 last:border-b-0">
@@ -112,5 +124,37 @@ export function Section({ title, children, action }: { title: string; children: 
       </div>
       {children}
     </section>
+  )
+}
+
+/** A portal object's name, as in its URL: an RFC 1123 label. */
+const OBJECT_NAME = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/
+
+/** A name from what it is called: `Payments team` → `payments-team`. */
+export const nameFrom = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 63)
+    .replace(/^-+|-+$/g, "")
+
+/** Why `name` can't name a new object, if it can't: `taken` are the names it may not have. */
+export function newNameError(name: string, taken: string[], noun: string): string | undefined {
+  if (!name) return `A ${noun} needs a name.`
+  if (!OBJECT_NAME.test(name)) return "Lowercase letters, digits and dashes, starting and ending with a letter or digit."
+  if (taken.includes(name)) return `A ${noun} named “${name}” already exists.`
+  return undefined
+}
+
+/** A new object's name, while it can still be given one: saved, it is fixed. */
+export function NameField({ value, error, onChange, hint }: { value: string; error?: string; onChange: (v: string) => void; hint?: ReactNode }) {
+  return (
+    <TextField
+      label="Name"
+      mono
+      value={value}
+      onChange={onChange}
+      hint={error ? <span className="text-destructive">{error}</span> : <>{hint} It can't be changed once saved.</>}
+    />
   )
 }

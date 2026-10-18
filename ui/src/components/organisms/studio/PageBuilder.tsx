@@ -3,8 +3,8 @@ import { useState } from "react"
 import { Link } from "react-router"
 import { parse, stringify } from "yaml"
 import { useResourceList } from "@/api/hooks"
-import { IDP_TYPES, useProfiles } from "@/api/idpHooks"
-import { type AccessPolicy, type Page, type PageSpec, type Widget } from "@/api/idp"
+import { IDP_TYPES, usePages, useProfiles } from "@/api/idpHooks"
+import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, type AccessPolicy, type Page, type PageSpec, type Widget } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import { scopeUses, useScreenScope } from "@/app/scope"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
@@ -18,14 +18,36 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { glob } from "@/lib/access"
 import { paths } from "@/lib/routing"
 import { PageCanvas } from "../widgets/PageCanvas"
-import { AreaField, RequiresField, Section, TextField } from "./fields"
+import { AreaField, NameField, nameFrom, newNameError, RequiresField, Section, TextField } from "./fields"
 import { useStudioSave } from "./useStudioSave"
 import { AddWidgetGrid, widgetEdits, WidgetOutline } from "./WidgetPalette"
 import { WidgetInspector } from "./WidgetInspector"
 
 type Mode = "design" | "preview" | "yaml"
 
-function PageSettings({ spec, onChange, name }: { spec: PageSpec; onChange: (s: PageSpec) => void; name: string }) {
+/** A Page nobody has saved, for `PageBuilder` to build and create. */
+export function blankPage(title = "New page"): ClusterObject<Page> {
+  return { $cluster: HUB_CLUSTER, apiVersion: `${IDP_GROUP}/${IDP_VERSION}`, kind: "Page", metadata: { name: "" }, spec: { title, icon: "layout-dashboard", widgets: [] } }
+}
+
+/** Why `name` can't name a new Page, if it can't. */
+function useNameError(name: string, isNew: boolean) {
+  const { pages } = usePages()
+  return isNew ? newNameError(name, pages.map((p) => p.metadata.name), "page") : undefined
+}
+
+function PageSettings({
+  spec,
+  onChange,
+  name,
+  rename,
+}: {
+  spec: PageSpec
+  onChange: (s: PageSpec) => void
+  name: string
+  /** A new Page's name, while it can still be given one. */
+  rename?: { onChange: (name: string) => void; error?: string }
+}) {
   const policies = useResourceList(IDP_TYPES.accessPolicies)
   const visibleTo = (policies.data?.items as AccessPolicy[] | undefined)?.filter((p) => p.spec.ui?.pages?.some((g) => glob(g, name))) ?? []
   // Profiles lay out the sidebar: every section, in every Profile, that lists this page.
@@ -37,6 +59,7 @@ function PageSettings({ spec, onChange, name }: { spec: PageSpec; onChange: (s: 
     <div className="flex flex-col">
       <Section title="Page">
         <TextField label="Title" value={spec.title} onChange={(title) => onChange({ ...spec, title })} />
+        {rename && <NameField value={name} onChange={rename.onChange} error={rename.error} hint={<>Its URL: <code>/p/{name}</code>.</>} />}
         <AreaField label="Description" value={spec.description} onChange={(description) => onChange({ ...spec, description: description || undefined })} rows={2} />
         <SelectField label="Icon" value={spec.icon ?? ""} options={ICON_NAMES.map((n) => ({ value: n, label: <span className="flex items-center gap-2"><DynamicIcon name={n} />{n}</span> }))} onChange={(icon) => onChange({ ...spec, icon })} />
         <RequiresField
@@ -86,10 +109,16 @@ function PageSettings({ spec, onChange, name }: { spec: PageSpec; onChange: (s: 
 /**
  * The Studio: a visual editor for a Page CR. The canvas renders live data;
  * saving writes the Page back to the hub cluster, where it is immediately
- * what everyone sees.
+ * what everyone sees. With `onCreated`, `page` is new (`blankPage`): it is
+ * named here, Save creates it, and `onCreated` gets it.
  */
-export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
+export function PageBuilder({ page, onCreated }: { page: ClusterObject<Page>; onCreated?: (page: ClusterObject<Page>) => void }) {
   const [draft, setDraft] = useState<PageSpec>(page.spec)
+  const isNew = !!onCreated
+  // A new Page's name follows its title until it is given one of its own.
+  const [ownName, setOwnName] = useState<string>()
+  const name = isNew ? (ownName ?? nameFrom(draft.title)) : page.metadata.name
+  const nameError = useNameError(name, isNew)
   useScreenScope({ uses: scopeUses(draft.widgets) })
   const [selected, setSelected] = useState<string>()
   const [mode, setMode] = useState<Mode>("design")
@@ -98,13 +127,14 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
 
   const { base, dirty, manifest, actions, notice } = useStudioSave({
     type: IDP_TYPES.pages,
-    object: page,
+    object: isNew ? { ...page, metadata: { ...page.metadata, name } } : page,
     draft,
-    invalid: !!yamlError,
+    invalid: !!yamlError || !!nameError,
     noun: "page",
     plural: "Pages",
-    saved: `Page “${draft.title}” saved`,
+    saved: `Page “${draft.title}” ${isNew ? "created" : "saved"}`,
     onDiscard: (spec) => (setDraft(spec), setSelected(undefined)),
+    onCreated: onCreated as ((obj: ClusterObject<Page>) => void) | undefined,
   })
   const selectedWidget = draft.widgets.find((w) => w.id === selected)
   const setWidgets = (widgets: Widget[]) => setDraft((d) => ({ ...d, widgets }))
@@ -124,6 +154,7 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
       const obj = parse(text)
       if (obj?.kind !== "Page" || !Array.isArray(obj?.spec?.widgets)) throw new Error("Expected a Page with spec.widgets")
       setDraft(obj.spec)
+      if (isNew && typeof obj.metadata?.name === "string" && obj.metadata.name !== name) setOwnName(obj.metadata.name)
       setYamlError(undefined)
     } catch (e) {
       setYamlError((e as Error).message)
@@ -135,7 +166,8 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
       <div className="flex min-w-0 items-center gap-2 overflow-hidden">
         <DynamicIcon name={draft.icon} />
         <span className="truncate text-sm font-semibold">{draft.title}</span>
-        <span className="hidden shrink-0 font-mono text-xs text-muted-foreground @6xl:inline">pages/{page.metadata.name}</span>
+        <span className="hidden shrink-0 font-mono text-xs text-muted-foreground @6xl:inline">pages/{name || "…"}</span>
+        {isNew && <span className="shrink-0 rounded-full bg-muted px-2 text-[11px] font-medium">New</span>}
         {/* The notice under the toolbar says it too, where there's no room for both. */}
         <span className="hidden shrink-0 @6xl:inline-flex">
           <BuiltInBadge obj={base} />
@@ -149,9 +181,11 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
       </ToggleGroup>
       {/* Where the toolbar is one row, the actions keep it: the title truncates first. */}
       <div className="flex flex-wrap items-center gap-1.5 md:shrink-0 md:flex-nowrap">
-        <Button size="sm" variant="ghost" asChild>
-          <Link to={paths.page(page.metadata.name)}>Open page</Link>
-        </Button>
+        {!isNew && (
+          <Button size="sm" variant="ghost" asChild>
+            <Link to={paths.page(page.metadata.name)}>Open page</Link>
+          </Button>
+        )}
         {actions}
       </div>
     </>
@@ -181,7 +215,7 @@ export function PageBuilder({ page }: { page: ClusterObject<Page> }) {
     // Keyed by position, not id: renaming the widget must not remount the inspector and drop focus from the ID field.
     <WidgetInspector key={draft.widgets.indexOf(selectedWidget)} widget={selectedWidget} page={draft} onChange={(w) => replaceWidget(selectedWidget.id, w)} />
   ) : (
-    <PageSettings spec={draft} onChange={setDraft} name={page.metadata.name} />
+    <PageSettings spec={draft} onChange={setDraft} name={name} rename={isNew ? { onChange: setOwnName, error: nameError } : undefined} />
   )
 
   return (
