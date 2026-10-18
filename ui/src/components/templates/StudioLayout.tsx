@@ -1,5 +1,5 @@
 import { ChevronLeft } from "lucide-react"
-import type { ReactNode } from "react"
+import { useEffect, useRef, type ReactNode } from "react"
 import { Link, useBlocker, useNavigate } from "react-router"
 import { useNavHistory } from "@/app/navHistory"
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
@@ -21,6 +21,12 @@ export function StudioLayout({ toolbar, left, right, notice, dirty = false, chil
   const exit = () => (history.canGoBack ? history.back() : navigate(paths.page("studio")))
   useEscape(exit)
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname)
+  // "Leave" closes the dialog too, and a close resets the blocker: after proceeding, that would block
+  // again what proceeding started. Going back (Esc, the back button) arrives only later, so it was blocked anew.
+  const leaving = useRef(false)
+  useEffect(() => {
+    if (blocker.state === "blocked") leaving.current = false
+  }, [blocker.state])
   return (
     <div className="flex h-(--screen-svh) flex-col bg-card dark:bg-background">
       {/* A container, so the toolbar fits by its own width (in the embedded demo, the box's, not the window's). */}
@@ -45,12 +51,15 @@ export function StudioLayout({ toolbar, left, right, notice, dirty = false, chil
       </div>
       <ConfirmDialog
         open={blocker.state === "blocked"}
-        onOpenChange={(open) => !open && blocker.reset?.()}
+        onOpenChange={(open) => !open && !leaving.current && blocker.reset?.()}
         title="Leave with unsaved changes?"
         description="What you changed here and haven't saved is lost."
         confirmLabel="Leave"
         destructive
-        onConfirm={() => blocker.proceed?.()}
+        onConfirm={() => {
+          leaving.current = true
+          blocker.proceed?.()
+        }}
       />
     </div>
   )
