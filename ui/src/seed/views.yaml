@@ -85,6 +85,13 @@ spec:
   icon: layers
   topology:
     pods: "{{object.spec.selector.matchLabels}}"
+  overview:
+    - id: pods
+      type: table
+      title: Pods
+      colSpan: 12
+      search: true
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
@@ -197,6 +204,13 @@ spec:
   icon: database
   topology:
     pods: "{{object.spec.selector.matchLabels}}"
+  overview:
+    - id: pods
+      type: table
+      title: Pods
+      colSpan: 12
+      search: true
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
@@ -231,6 +245,13 @@ spec:
   icon: boxes
   topology:
     pods: "{{object.spec.selector.matchLabels}}"
+  overview:
+    - id: pods
+      type: table
+      title: Pods
+      colSpan: 12
+      search: true
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
@@ -1166,23 +1187,29 @@ spec:
     - { header: Last schedule, path: status.lastScheduleTime, format: age }
     - { header: Last success, path: status.lastSuccessfulTime, format: age }
     - { header: History kept, template: "{{spec.successfulJobsHistoryLimit ?? 3}} successful, {{spec.failedJobsHistoryLimit ?? 1}} failed" }
-  tabs:
-    - id: runs
-      label: Runs
-      placement: afterOverview
-      widgets:
-        - id: jobs
-          type: table
-          colSpan: 12
-          description: Each run is a Job. The CronJob keeps the latest ones, as many as its history limits say.
-          actions: [delete]
-          query:
-            cluster: "{{object.$cluster}}"
-            namespace: "{{object.metadata.namespace}}"
-            group: batch
-            version: v1
-            resource: jobs
-            where: [{ path: "metadata.ownerReferences[0].name", op: eq, value: "{{object.metadata.name}}" }]
+  overview:
+    - id: jobs
+      type: table
+      title: Jobs
+      colSpan: 12
+      search: true
+      description: Each run is a Job. The CronJob keeps the latest ones, as many as its history limits say.
+      rowClick: select
+      actions: [delete]
+      query:
+        cluster: "{{object.$cluster}}"
+        namespace: "{{object.metadata.namespace}}"
+        group: batch
+        version: v1
+        resource: jobs
+        where: [{ path: "metadata.ownerReferences[0].name", op: eq, value: "{{object.metadata.name}}" }]
+    - id: pods
+      type: table
+      title: Pods
+      colSpan: 12
+      search: true
+      description: The pods of the Job selected above.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{widgets.jobs.selectedRow.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
   actions:
     - name: suspend
       key: "z"
@@ -1232,16 +1259,14 @@ spec:
     - { header: Started, path: status.startTime, format: age }
     - { header: Completed, path: status.completionTime, format: age }
     - { header: Controlled by, template: "{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}" }
-  tabs:
+  overview:
     - id: pods
-      label: Pods
-      placement: afterOverview
-      widgets:
-        - id: pods
-          type: table
-          colSpan: 12
-          description: One pod per attempt. A failed run is retried until its backoff limit.
-          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
+      type: table
+      title: Pods
+      description: One pod per attempt. A failed run is retried until its backoff limit.
+      colSpan: 12
+      search: true
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: View
