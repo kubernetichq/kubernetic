@@ -19,6 +19,7 @@ SEED_SRC  := ui/src/seed
 SEED_DST  := backend/manifests/seed
 LDFLAGS   := -s -w -X main.version=$(VERSION)
 DIST      := bin/dist
+APP       := bin/Kubernetic Portal.app
 PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
 ##@ General
@@ -60,6 +61,17 @@ dist: ui seed ## Cross-compile the release binaries for PLATFORMS into bin/dist,
 			-o ../$(DIST)/kubernetic-portal-$$os-$$arch$$ext ./cmd/kubernetic-portal || exit 1; \
 	done
 	cd $(DIST) && shasum -a 256 kubernetic-portal-* > checksums.txt
+
+.PHONY: desktop
+desktop: ui seed ## Build the desktop app (macOS: bin/Kubernetic Portal.app), with CGO for the system's webview
+	cd backend && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=11.0 go build -tags desktop -trimpath -ldflags "$(LDFLAGS)" \
+		-o ../bin/kubernetic-portal-desktop ./cmd/kubernetic-portal
+	@if [ "$$(uname)" = Darwin ]; then \
+		rm -rf "$(APP)" && mkdir -p "$(APP)/Contents/MacOS" && \
+		cp bin/kubernetic-portal-desktop "$(APP)/Contents/MacOS/kubernetic-portal" && \
+		sed 's/VERSION/$(patsubst v%,%,$(VERSION))/g' desktop/darwin/Info.plist > "$(APP)/Contents/Info.plist" && \
+		echo "Built $(APP)"; \
+	fi
 
 .PHONY: embed
 embed: ui-deps ## Build the demo package (@harbur/kubernetic-portal-demo) into ui/embed/dist

@@ -12,13 +12,18 @@ export default defineConfig({
     alias: { "@": path.resolve(import.meta.dirname, "./src") },
   },
   server: {
-    // Host stays localhost:5173, which the backend checks the Origin against.
+    // Host stays localhost:5173, which the backend checks the Origin against,
+    // and whose port names the cookie its token is traded for: never the
+    // string shorthand, which sets the backend's own.
     proxy: {
+      // The link `serve --token` prints, opened here (:5173 for its :8080):
+      // the backend trades the token for its cookie and sends the page back.
+      "^/[^?]*\\?(.*&)?token=": { target: backend },
       "/api": { target: backend, ws: true },
-      "/docs": backend,
-      "/openapi.json": backend,
-      "/openapi.yaml": backend,
-      "/schemas": backend,
+      "/docs": { target: backend },
+      "/openapi.json": { target: backend },
+      "/openapi.yaml": { target: backend },
+      "/schemas": { target: backend },
     },
   },
 });

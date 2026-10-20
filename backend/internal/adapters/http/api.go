@@ -23,6 +23,10 @@ type Options struct {
 	// LocalOnly refuses requests that don't come from this machine's browser:
 	// for when the server acts with the credentials of whoever runs it.
 	LocalOnly bool
+	// LocalToken, with LocalOnly, is the secret the browser must have been
+	// given (in the link the portal opens with) before it is answered.
+	// Empty: any request localOnly lets through is.
+	LocalToken string
 	// AuthMode is how users are known: kubeconfig or oidc.
 	AuthMode string
 	// LocalStore is the folder the IDP's own objects are files in, when it
@@ -68,7 +72,7 @@ func NewHandler(svc *app.Service, opts Options) http.Handler {
 		h = sameOrigin(opts.PublicURL, authenticate(opts.Sessions, h))
 	}
 	if opts.LocalOnly {
-		h = localOnly(h)
+		h = localOnly(opts.LocalToken, h)
 	}
 	return h
 }

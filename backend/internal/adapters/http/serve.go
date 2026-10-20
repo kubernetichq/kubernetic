@@ -60,8 +60,13 @@ func noStore(next http.Handler) http.Handler {
 
 // localOnly refuses requests that could come from anywhere but this machine's
 // own browser tab: a Host that isn't loopback (DNS rebinding) or an Origin
-// that isn't the Host (another site posting to localhost).
-func localOnly(next http.Handler) http.Handler {
+// that isn't the Host (another site posting to localhost). With a token, it
+// also refuses what the browser that opened the portal didn't send (see
+// localToken): anything else on this machine, another user's process too.
+func localOnly(token string, next http.Handler) http.Handler {
+	if token != "" {
+		next = localToken(token, next)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !isLoopbackHost(r.Host) {
 			writeError(w, &APIError{Status: http.StatusForbidden, Reason: "Forbidden", Message: "this server only answers on localhost"})

@@ -15,6 +15,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -64,7 +65,7 @@ func main() {
 }
 
 func run(ctx context.Context, args []string) error {
-	cmd := "serve"
+	cmd := defaultCommand
 	if len(args) > 0 && args[0] != "" && args[0][0] != '-' {
 		cmd, args = args[0], args[1:]
 	}
@@ -81,10 +82,12 @@ func run(ctx context.Context, args []string) error {
 	case "help":
 		fmt.Print(usage)
 		return nil
-	default:
-		fmt.Fprint(os.Stderr, usage)
-		return fmt.Errorf("unknown command %q", cmd)
 	}
+	if ok, err := extraCommand(ctx, cmd, args); ok {
+		return err
+	}
+	fmt.Fprint(os.Stderr, usage)
+	return fmt.Errorf("unknown command %q", cmd)
 }
 
 // connect loads the config and the clusters it points at: all a command needs.
@@ -107,6 +110,7 @@ func limits(cfg config.Config) kube.Limits {
 
 func serve(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	withToken := fs.Bool("token", false, "run locally, answer only the browser that opens the link printed at start, as the desktop app does")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -114,12 +118,47 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	idp := &server{ctx: ctx, metrics: metrics.NewRegistry()}
+	var opts serveOptions
+	if *withToken {
+		if cfg.Auth.Mode != config.AuthKubeconfig {
+			return fmt.Errorf("--token is for running locally (auth.mode %s), not %s", config.AuthKubeconfig, cfg.Auth.Mode)
+		}
+		opts.token = httpadapter.NewLocalToken()
+	}
+	return runServer(ctx, cfg, opts)
+}
+
+// serveOptions is what runs the portal other than its config.
+type serveOptions struct {
+	// listener, when set, is where the portal serves, whatever
+	// server.address says: the desktop app opens its own.
+	listener net.Listener
+	// token is what a browser must bring to be answered, run locally
+	// (httpadapter.LocalToken): the desktop app's always, the CLI's with
+	// --token. Empty: any request from this machine's browser is.
+	token string
+}
+
+func runServer(ctx context.Context, cfg config.Config, opts serveOptions) error {
+	ln := opts.listener
+	if ln == nil {
+		var err error
+		if ln, err = net.Listen("tcp", cfg.Server.Address); err != nil {
+			return err
+		}
+	}
+	// What the config's file says doesn't move a listener given to us.
+	pinned := opts.listener != nil
+	if pinned {
+		cfg.Server.Address = ln.Addr().String()
+	}
+	idp := &server{ctx: ctx, metrics: metrics.NewRegistry(), token: opts.token}
 	logArgs, err := idp.apply(cfg)
 	if err != nil {
+		ln.Close()
 		return err
 	}
-	srv := &http.Server{Addr: cfg.Server.Address, Handler: idp, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: idp, ReadHeaderTimeout: 10 * time.Second}
 	servers := []*http.Server{srv}
 	if cfg.Metrics.Address != "" {
 		servers = append(servers, &http.Server{Addr: cfg.Metrics.Address, Handler: idp.metrics.Handler(), ReadHeaderTimeout: 10 * time.Second})
@@ -132,6 +171,9 @@ func serve(ctx context.Context, args []string) error {
 	restart := make(chan string, 1)
 	running := cfg
 	go config.Watch(ctx, cfg, config.WatchInterval, slog.Default(), func(next config.Config) error {
+		if pinned {
+			next.Server.Address = running.Server.Address
+		}
 		if next.Server.Address != running.Server.Address || next.Metrics.Address != running.Metrics.Address || next.Auth.Mode != running.Auth.Mode {
 			restart <- "server.address, metrics.address or auth.mode changed"
 			return nil
@@ -151,7 +193,8 @@ func serve(ctx context.Context, args []string) error {
 	})
 
 	errc := make(chan error, len(servers))
-	for _, s := range servers {
+	go func() { errc <- srv.Serve(ln) }()
+	for _, s := range servers[1:] {
 		go func() { errc <- s.ListenAndServe() }()
 	}
 	var why string
@@ -192,6 +235,8 @@ type server struct {
 	metrics *metrics.Registry
 	// forwards, run locally, outlive a reload: their ports stay open.
 	forwards *app.PortForwards
+	// token, run locally, is what the browser that opened the portal brings.
+	token string
 }
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -258,8 +303,12 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 			s.forwards = app.NewPortForwards(s.ctx, slog.Default())
 		}
 		forwards = s.forwards
-		opts.LocalOnly, opts.LocalStore = true, store.Dir()
-		logArgs = append(logArgs, "url", "http://"+cfg.Server.Address, "store", store.Dir(), "clusters", len(contexts.Contexts()))
+		opts.LocalOnly, opts.LocalToken, opts.LocalStore = true, s.token, store.Dir()
+		link := "http://" + cfg.Server.Address
+		if s.token != "" {
+			link = httpadapter.LocalLink(cfg.Server.Address, s.token)
+		}
+		logArgs = append(logArgs, "url", link, "store", store.Dir(), "clusters", len(contexts.Contexts()))
 	case config.AuthOIDC:
 		inCluster, err := rest.InClusterConfig()
 		if err != nil {

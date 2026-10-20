@@ -101,7 +101,45 @@ providers](identity-providers.md#sessions-kept-through-a-restart)).
   server alone doesn't have: half of it is the browser's cookie.
 - **Local mode costs nothing extra.** Run on a laptop, the same binary uses the
   user's kubeconfig, so the same model applies with the credentials coming from
-  the kubeconfig.
+  the kubeconfig. See [Run locally](#run-locally) for who may reach it.
+
+## Run locally
+
+Run locally (`auth.mode: kubeconfig`, the CLI's `serve` or the desktop app),
+the server acts with its user's kubeconfig credentials on every cluster, so
+whoever reaches it is them. Two locks keep it to their browser, and the
+desktop app adds a third:
+
+1. **Loopback.** Config validation pins `server.address` to a loopback
+   address: no other machine reaches it.
+2. **Host and Origin** (`localOnly`). A `Host` that isn't loopback (DNS
+   rebinding) or an `Origin` that isn't the `Host` (another site's page
+   calling localhost; browsers send it on every cross-origin call that isn't
+   a simple GET, every POST and every WebSocket) is a 403.
+3. **A token per run** (`localToken`), in the desktop app, and from the CLI
+   with `serve --token` (opt-in, to try it). The first two leave out nothing that
+   isn't a browser: any process on the machine, another OS user's or a
+   container sharing the host's network, could call the API with no
+   `Origin`. A process of the same user gains nothing (it reads the
+   kubeconfig already); one that can't read the kubeconfig would act as its
+   owner on every cluster. So the server makes 260 random bits when it
+   starts and opens with a link carrying them (`/?token=`), which the desktop
+   app loads in its window (`serve --token` prints it), handing the token over in
+   memory, never in a flag or the environment. The browser that follows it
+   trades it for a cookie, `HttpOnly` and `SameSite=Strict`, named after the
+   port (cookies ignore ports), and loads the page again without it. Every
+   request, WebSockets included, must carry that cookie; one without it is a
+   401, and a page says to open the portal from its link. A new run has a
+   new token, so a restart asks for the link again.
+
+The CLI leaves the token out by default: run in a terminal, it is a
+developer's tool on their own machine, and a link to follow at every restart
+costs more there than the gap it closes. A packaged app is installed on
+machines nobody has looked at, so it always has it.
+
+The desktop app serves on a fixed port (`127.0.0.1:18080`) because the UI
+remembers per origin; if something holds it, the app serves on a free one and
+never talks to what is there.
 
 ## Prior art
 

@@ -160,6 +160,26 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   Files are read at start; nothing validates them against the CRD schemas.
   `LOCAL_MODE` is the UI's switch: the sidebar's "Local" entry, "in the local
   store" for "on the hub" (`onTheHub()`), no "Add cluster".
+- **The desktop app answers only its own window.** Loopback and
+  `localOnly`'s Host and Origin checks keep out other machines and other
+  sites, not other processes (another OS user's). So the desktop app makes a
+  token each run (`httpadapter.NewLocalToken`) and opens a link carrying it
+  (`/?token=`, `LocalLink`), and the browser trades it for an HttpOnly,
+  SameSite=Strict cookie named after the port (`localToken`): every request
+  needs it. The CLI's `serve` has none unless `--token` (opt-in, to try it:
+  it prints the link; under `make dev` open it on :5173, whose proxy passes
+  it on, always keeping the Host, never Vite's string shorthand). Never put
+  the token in a flag's value or the environment. See
+  `docs/design/access-model.md#run-locally`.
+- **The desktop app is the same binary built with `-tags desktop`**
+  (`make desktop`, CGO; `cmd/kubernetic-portal/desktop.go`, Wails v3), whose
+  default command is then `desktop`: it runs `serve`'s `runServer` on
+  `127.0.0.1:18080` (fixed: the UI remembers per origin; a free port when
+  taken) with the token in memory, and a window opens its link. Nothing of
+  Wails' runs in the page (no asset server, no bindings), so the UI needs
+  nothing of its own for it. Started from Finder, it takes PATH and what else
+  it lacks from the login shell (`shellenv.go`), for credential plugins; a
+  second launch focuses the first. The CLI builds stay `CGO_ENABLED=0`.
 - **Built-ins need no install.** Every seed Page, View, Form,
   Profile and Theme is embedded in the binary and served on the hub under
   whatever the hub holds (`app.BuiltIns`): a hub object of the same name
