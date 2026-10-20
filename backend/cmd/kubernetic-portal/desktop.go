@@ -33,8 +33,9 @@ const (
 	// from nothing. If it is taken, the app serves on any free port instead,
 	// and never talks to whatever holds it.
 	desktopAddress = "127.0.0.1:18080"
-	// desktopID is the app's own: a second launch focuses the first's window.
-	desktopID  = "io.kubernetic.portal"
+	// desktopID is the app's bundle ID, Kubernetic.app 4.x's (it replaces
+	// it): a second launch focuses the first's window.
+	desktopID  = "com.kubernetic.desktop"
 	mainWindow = "main"
 )
 
@@ -59,7 +60,7 @@ func desktop(ctx context.Context, args []string) error {
 
 	var app *application.App
 	app = application.New(application.Options{
-		Name:        "Kubernetic Portal",
+		Name:        "Kubernetic",
 		Description: "Your Kubernetes clusters, with your own kubeconfig.",
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		// Exits here when the app already runs, after bringing its window up.

@@ -112,7 +112,7 @@ func locked(w http.ResponseWriter, why string) {
 <h1>Kubernetic Portal</h1>
 ` + why + `
 <p>The portal runs on this machine, as you, and answers only the browser it
-was opened in. Open it from the Kubernetic Portal app, or from the link
+was opened in. Open it from the Kubernetic app, or from the link
 <code>kubernetic-portal serve --token</code> printed when it started.</p>
 `))
 }

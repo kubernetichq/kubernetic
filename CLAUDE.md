@@ -180,6 +180,15 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   nothing of its own for it. Started from Finder, it takes PATH and what else
   it lacks from the login shell (`shellenv.go`), for credential plugins; a
   second launch focuses the first. The CLI builds stay `CGO_ENABLED=0`.
+  It replaces Kubernetic.app 4.x (Electron) in place: the bundle's name
+  (`Kubernetic.app`) and ID (`com.kubernetic.desktop`) are that app's, and it
+  is signed by its Apple team (`W97SF6G9ZU`): never change them. Versions go
+  on from it: one `v*` tag versions everything (image, CLI, app, demo
+  package), and the first is v5.0.0.
+  Its icon is `desktop/icon.png` (1024px, inset on Apple's grid).
+  `make desktop-release` builds it universal, signs it (Developer ID,
+  hardened runtime, no entitlements) and notarizes a `.dmg`
+  (`desktop/darwin/release.sh`; credentials in `desktop/darwin/RELEASING.md`).
 - **Built-ins need no install.** Every seed Page, View, Form,
   Profile and Theme is embedded in the binary and served on the hub under
   whatever the hub holds (`app.BuiltIns`): a hub object of the same name

@@ -1,16 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- The desktop app's bundle, filled in by `make desktop` (VERSION). -->
+<!-- The desktop app's bundle, filled in by `make desktop` (VERSION). Its
+     name and identifier are those of Kubernetic.app 4.x, which it replaces in
+     place: never change them. -->
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key>
-  <string>Kubernetic Portal</string>
+  <string>Kubernetic</string>
   <key>CFBundleDisplayName</key>
-  <string>Kubernetic Portal</string>
+  <string>Kubernetic</string>
   <key>CFBundleIdentifier</key>
-  <string>io.kubernetic.portal</string>
+  <string>com.kubernetic.desktop</string>
   <key>CFBundleExecutable</key>
   <string>kubernetic-portal</string>
+  <key>CFBundleIconFile</key>
+  <string>icon</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleVersion</key>

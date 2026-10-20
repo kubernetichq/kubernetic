@@ -22,7 +22,7 @@ pnpm typecheck
 From the repository root, `make run` builds everything and serves the app with
 your `~/.kube/config` on http://127.0.0.1:8080 (API docs at `/docs`).
 `make desktop` builds the same as an app with a window of its own (macOS:
-`bin/Kubernetic Portal.app`), which answers only its own window: `serve
+`bin/Kubernetic.app`), which answers only its own window: `serve
 --token` does the same from the CLI, letting in only the browser that opens the
 link it prints (under `make dev`, that link on :5173). Run `make install-hub`
 once first to put the IDP's CRDs and seed on the cluster.

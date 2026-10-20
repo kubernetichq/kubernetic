@@ -19,7 +19,9 @@ SEED_SRC  := ui/src/seed
 SEED_DST  := backend/manifests/seed
 LDFLAGS   := -s -w -X main.version=$(VERSION)
 DIST      := bin/dist
-APP       := bin/Kubernetic Portal.app
+# The desktop app replaces Kubernetic.app (4.x) in place: its name and bundle
+# ID (desktop/darwin/Info.plist) are that app's.
+APP       := bin/Kubernetic.app
 PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
 ##@ General
@@ -62,16 +64,40 @@ dist: ui seed ## Cross-compile the release binaries for PLATFORMS into bin/dist,
 	done
 	cd $(DIST) && shasum -a 256 kubernetic-portal-* > checksums.txt
 
+# The desktop app's CPU architectures: arm64 amd64 makes a universal binary.
+DESKTOP_ARCHS ?= $(shell go env GOARCH)
+# Its bundle's version: CFBundleShortVersionString takes numbers only.
+APP_VERSION := $(firstword $(subst -, ,$(patsubst v%,%,$(VERSION))))
+
 .PHONY: desktop
-desktop: ui seed ## Build the desktop app (macOS: bin/Kubernetic Portal.app), with CGO for the system's webview
-	cd backend && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=11.0 go build -tags desktop -trimpath -ldflags "$(LDFLAGS)" \
-		-o ../bin/kubernetic-portal-desktop ./cmd/kubernetic-portal
+desktop: ui seed ## Build the desktop app (macOS: bin/Kubernetic.app), with CGO for the system's webview
+	cd backend && for arch in $(DESKTOP_ARCHS); do \
+		CGO_ENABLED=1 GOARCH=$$arch MACOSX_DEPLOYMENT_TARGET=11.0 go build -tags desktop -trimpath -ldflags "$(LDFLAGS)" \
+			-o ../bin/kubernetic-portal-desktop-$$arch ./cmd/kubernetic-portal || exit 1; \
+	done
 	@if [ "$$(uname)" = Darwin ]; then \
 		rm -rf "$(APP)" && mkdir -p "$(APP)/Contents/MacOS" && \
-		cp bin/kubernetic-portal-desktop "$(APP)/Contents/MacOS/kubernetic-portal" && \
-		sed 's/VERSION/$(patsubst v%,%,$(VERSION))/g' desktop/darwin/Info.plist > "$(APP)/Contents/Info.plist" && \
-		echo "Built $(APP)"; \
+		lipo -create $(foreach a,$(DESKTOP_ARCHS),bin/kubernetic-portal-desktop-$(a)) -output "$(APP)/Contents/MacOS/kubernetic-portal" && \
+		sed 's/VERSION/$(APP_VERSION)/g' desktop/darwin/Info.plist > "$(APP)/Contents/Info.plist" && \
+		$(MAKE) --no-print-directory icns ICNS="$(APP)/Contents/Resources/icon.icns" && \
+		echo "Built $(APP) ($(DESKTOP_ARCHS))"; \
 	fi
+
+.PHONY: desktop-release
+desktop-release: ## Build the universal macOS app, sign, notarize: bin/dist/Kubernetic-<version>.dmg (desktop/darwin/RELEASING.md)
+	$(MAKE) desktop DESKTOP_ARCHS="arm64 amd64"
+	desktop/darwin/release.sh "$(APP)" "$(DIST)/Kubernetic-$(patsubst v%,%,$(VERSION)).dmg"
+
+# desktop/icon.png is the app's icon at 1024px, its shape inset on Apple's
+# grid (824px): macOS draws icons edge to edge.
+.PHONY: icns
+icns:
+	@mkdir -p "$$(dirname "$(ICNS)")" bin/icon.iconset
+	@for s in 16 32 128 256 512; do \
+		sips -z $$s $$s desktop/icon.png --out bin/icon.iconset/icon_$${s}x$${s}.png >/dev/null && \
+		sips -z $$((s*2)) $$((s*2)) desktop/icon.png --out bin/icon.iconset/icon_$${s}x$${s}@2x.png >/dev/null || exit 1; \
+	done
+	@iconutil -c icns bin/icon.iconset -o "$(ICNS)" && rm -rf bin/icon.iconset
 
 .PHONY: embed
 embed: ui-deps ## Build the demo package (@harbur/kubernetic-portal-demo) into ui/embed/dist
