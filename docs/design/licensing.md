@@ -8,8 +8,8 @@ The code lives in one public repo, with the paid features in an `ee/` folder
 under a different license (the GitLab, PostHog and Cal.com model).
 
 - `LICENSE` at the root is Apache-2.0. `ee/LICENSE` is proprietary: the code is
-  readable, free for development and evaluation, and needs a license key in
-  production.
+  readable, free for development and evaluation, and free in production up to
+  the free allowance below. Beyond it, production needs a license key.
 - Paid code lives in `ee/` for Go and `ui/src/ee/` for the UI.
 - **Imports go one way only.** Core never imports `ee`. Paid packages register
   themselves at startup through ports (the hexagonal architecture provides the
@@ -33,15 +33,36 @@ sign-offs alone don't preserve it.
 
 ### What is free and what is paid
 
+The line is one person against a team's shared hub across a fleet. One person,
+any number of clusters, is free. A hub reaching a fleet is paid.
+
 | Free (Apache-2.0) | Paid (`ee/`) |
 |---|---|
-| Page, view and form engine, Studio | `agent` access mode (private or unreachable clusters) |
-| `oidc` access mode | RBAC controller for `AccessPolicy` across clusters |
-| Local mode | Audit log |
-| Up to N clusters | More clusters, support |
+| Local mode and the desktop app, any number of clusters (every kubeconfig context) | Cluster mode beyond 3 clusters, by `limits.clusters` |
+| Cluster mode (the hub, `auth.mode: oidc`) on its own cluster | Reaching other clusters from the hub (`oidc` remote): free up to 3 clusters in all, the hub included |
+| Page, view and form engine, Studio, Profiles, Themes, built-ins | `agent` access mode (private or unreachable clusters) |
+| Cluster status controller, the portal's own metrics | GitHub aggregated API (`kubernetic-portal github`) and its metrics |
+| | RBAC controller for `AccessPolicy` across clusters |
+| | Audit log, other IdPs and groups, support |
+| AI in local mode: the MCP server, assist with the user's own key ([MCP](mcp.md)) | AI in cluster mode: the hub's MCP endpoint, an org-wide model provider, agent policy and audit |
 
-The free version is complete for one team. The paid version adds what an
-organization needs once it depends on the tool.
+- **The free allowance is 3 clusters in cluster mode**, so a team can run dev,
+  staging and prod on the hub without a key. It is a term of `ee/LICENSE`, and
+  the check lives in `ee/`, never in the Apache core: a limit in Apache code is
+  removed by the first fork.
+- **Reaching another cluster from the hub is `ee/` code.** The core hub talks to
+  its own API server only. A `Cluster` with a `spec.server` other than the hub's
+  goes through `ee/`, which applies the allowance or the license. Today that
+  code is in core, and it moves before the first public release: what ships
+  under Apache stays Apache.
+- **Local mode stays complete and unlimited.** It runs as one person with their
+  own kubeconfig, it is the desktop app that replaces Kubernetic 4.x, and it is
+  how people find the hub. Nothing in it is licensed.
+- **The agent and the GitHub API need a key's `features`**, whatever the
+  cluster count: they are not in the free allowance.
+
+The free version is complete for one team on up to 3 clusters. The paid version
+adds what an organization needs once it depends on the tool across a fleet.
 
 ## License format: offline, signed
 
@@ -94,7 +115,7 @@ trials and emails.
   populate from their own secret store. Not a ConfigMap.
 - **At startup:** a malformed license, a bad signature or the wrong product is
   an operator mistake, so startup fails loudly. A missing license means the free
-  version runs normally.
+  version runs normally: the free allowance of 3 clusters, no paid features.
 - **Expiry:**
   - The UI warns for 30 days before expiry.
   - A grace period follows expiry.
@@ -124,7 +145,11 @@ object.
    issued is accepted, whatever the license state.
 
 `oidc` clusters have no agent. They count toward the limit once they are
-accepted by the controller.
+accepted by the controller. The hub's own `Cluster` counts too.
+
+Without a license the limit is the free allowance: 3 clusters, so
+`oidc` clusters only (the agent is a paid feature). A license's
+`limits.clusters` replaces it.
 
 ### A status controller, not an admission webhook
 
@@ -164,7 +189,7 @@ Rules:
 
 - **Once registered, always licensed.** A `Registered` cluster stays `Licensed`
   after expiry or after a renewal lowers the limit. Only new clusters are
-  checked.
+  checked. A lapsed license counts new clusters against the free allowance.
 - **Oldest first.** If more clusters exist than the license allows,
   `creationTimestamp` decides which ones get in. The result is predictable and
   doesn't change between reconciles.
