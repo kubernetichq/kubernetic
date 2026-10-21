@@ -436,7 +436,9 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   name; a CRD's printer columns are read by their JSONPath instead. Those
   `-o wide` shows are optional. The portal adds only what a fleet needs: the
   name opens the object, Cluster and Namespace follow it (each only when the
-  list spans more than one), and Age counts on: by itself, each `Age` rendering
+  list spans more than one; each opening what it names, formats `cluster` and
+  `namespace`: the cluster's Explore screen, the Namespace on the row's
+  cluster; never the local store), and Age counts on: by itself, each `Age` rendering
   again only as its text changes, off the one timer of `lib/clock.ts`
   (`useAgeText`; never a timer per row, nor a render of the table per second).
   So Views of

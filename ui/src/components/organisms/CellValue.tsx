@@ -1,6 +1,6 @@
 import { Fragment } from "react"
 import { Link } from "react-router"
-import type { Column } from "@/api/idp"
+import { HUB_CLUSTER, LOCAL_MODE, type Column } from "@/api/idp"
 import { useDiscovery } from "@/api/hooks"
 import type { ClusterObject, K8sObject, TypeRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
@@ -104,10 +104,32 @@ function RefLink({ column, obj, at, text }: { column: Column; obj: K8sObject; at
   )
 }
 
-/** A cluster by its environment: only its cells read the Clusters, not every cell of a table. */
+/** Run locally, the hub is the local store: no cluster to explore, and no Namespaces in it. */
+const isLocalStore = (cluster: string | undefined) => LOCAL_MODE && cluster === HUB_CLUSTER
+
+/**
+ * A cluster by its environment, opening its Explore screen: only its cells read the Clusters, not every
+ * cell of a table.
+ */
 function ClusterCell({ name }: { name: string }) {
   const envs = useClusterEnvironments()
-  return <ClusterBadge name={name} environment={envs[name]} />
+  const badge = <ClusterBadge name={name} environment={envs[name]} />
+  if (isLocalStore(name)) return badge
+  return (
+    <Link to={paths.explore(name)} title={`Explore ${name}`} className="rounded-sm text-foreground underline-offset-4 hover:text-primary hover:underline">
+      {badge}
+    </Link>
+  )
+}
+
+/** A namespace, opening its Namespace on the row's cluster (`at`'s: the row's, or the object a detail row is of). */
+function NamespaceCell({ name, at }: { name: string; at: ClusterObject }) {
+  if (!at.$cluster || isLocalStore(at.$cluster)) return <TruncatedText text={name} />
+  return (
+    <TruncatedText text={name}>
+      {linkTo(paths.object({ cluster: at.$cluster, group: "", version: "v1", resource: "namespaces", name }), name)}
+    </TruncatedText>
+  )
 }
 
 /**
@@ -126,6 +148,8 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
       return <LabelChips labels={value as Record<string, string>} />
     case "cluster":
       return empty ? <span className="text-muted-foreground">—</span> : <ClusterCell name={String(value)} />
+    case "namespace":
+      return empty ? <span className="text-muted-foreground">—</span> : <NamespaceCell name={String(value)} at={owner ?? (obj as ClusterObject)} />
     case "link": {
       // A `[*]` path over nothing (a route with no middlewares) is an empty list.
       if (empty || (Array.isArray(value) && !value.length)) return <span>—</span>

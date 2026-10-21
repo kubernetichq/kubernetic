@@ -85,7 +85,7 @@ spec:
       columns:
         - { header: Pod, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Status, path: $status, format: status }
         - { header: Restarts, template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
         - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -324,7 +324,7 @@ spec:
       columns:
         - { header: Last seen, path: lastTimestamp, format: age }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Object, template: "{{involvedObject.kind}}/{{involvedObject.name}}", format: link, ref: involvedObject }
         - { header: Reason, path: reason }
         - { header: Message, path: message }
@@ -1002,7 +1002,7 @@ spec:
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Ready, path: $status, format: status }
         - { header: Issuing, path: "status.conditions[type=Issuing].reason", format: status, intents: { Failed: critical } }
         - { header: DNS name, template: "{{spec.dnsNames[0] ?? spec.commonName}}", format: mono }
@@ -1070,7 +1070,7 @@ spec:
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Ready, path: $status, format: status }
         - { header: Message, path: "status.conditions[type=Ready].message" }
     - { id: acme-heading, type: markdown, colSpan: 12, content: "### ACME\nFor ACME issuers such as Let's Encrypt, each request becomes an Order, and each DNS name in it a Challenge that cert-manager solves. Challenges are removed once their order completes, so any listed here are in flight." }
@@ -1085,7 +1085,7 @@ spec:
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: State, path: $status, format: status }
         - { header: DNS names, path: spec.dnsNames }
         - { header: Issuer, path: spec.issuerRef.name }
@@ -1176,7 +1176,7 @@ spec:
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Status, path: $status, format: status }
         - { header: Store, template: "{{spec.secretStoreRef.kind}}/{{spec.secretStoreRef.name}}" }
         - { header: Target, path: spec.target.name, format: mono }
@@ -1260,7 +1260,7 @@ spec:
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Status, path: $status, format: status }
     - { id: fleet-heading, type: markdown, colSpan: 12, content: "### Across namespaces, and back to the store\nA ClusterExternalSecret keeps the same ExternalSecret in every namespace its selectors match. A PushSecret goes the other way: it writes a Secret from the cluster into a store." }
     - id: clusterexternalsecrets
@@ -1285,7 +1285,7 @@ spec:
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Status, path: $status, format: status }
         - { header: Secret, path: spec.selector.secret.name, format: mono }
 ---
@@ -1439,7 +1439,7 @@ spec:
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Status, path: $status, format: status }
         - { header: Action, template: "{{spec.rules[0].validate.failureAction ?? spec.rules[0].verifyImages[0].failureAction ?? ''}}", format: status, intents: { Enforce: info, Audit: neutral } }
     - id: exceptions
@@ -1555,7 +1555,7 @@ spec:
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Status, path: $status, format: status }
         - { header: Composition, path: spec.crossplane.compositionRef.name, format: mono }
         - { header: Synced, path: "status.conditions[type=Synced].status", format: status }
@@ -2120,7 +2120,7 @@ spec:
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Status, path: $status, format: status }
         - { header: Ready, template: "{{status.readyInstances ?? 0}}/{{spec.instances}}", align: right }
         - { header: Primary, path: status.currentPrimary, format: mono }
@@ -2373,7 +2373,7 @@ spec:
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Status, path: $status, format: status }
         - { header: Scraped by, template: "{{status.bindings[0].name ?? '—'}}", format: mono }
         - { header: Labels, path: metadata.labels, format: labels }
@@ -2388,7 +2388,7 @@ spec:
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Status, path: $status, format: status }
         - { header: Port, path: "spec.podMetricsEndpoints[0].port", format: mono }
         - { header: Selector, path: spec.selector.matchLabels, format: labels }
@@ -2406,7 +2406,7 @@ spec:
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Status, path: $status, format: status }
         - { header: Rules, path: "spec.groups[0].rules.length", align: right }
         - { header: Problem, template: "{{status.bindings[0].conditions[status=False].message ?? ''}}" }
@@ -2435,7 +2435,7 @@ spec:
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Status, path: $status, format: status }
         - { header: Sends to, path: spec.route.receiver, format: mono }
         - { header: Problem, template: "{{status.bindings[0].conditions[status=False].message ?? ''}}" }
@@ -2453,7 +2453,7 @@ spec:
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Status, path: $status, format: status }
         - { header: Folder, path: spec.folderRef }
         - { header: Source, template: "{{spec.grafanaCom.id ?? spec.url ?? 'inline JSON'}}", format: mono }
@@ -2469,7 +2469,7 @@ spec:
       columns:
         - { header: Name, path: spec.datasource.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Type, path: spec.datasource.type, format: mono }
         - { header: Status, path: $status, format: status }
     - id: grafana-alerts
@@ -2484,7 +2484,7 @@ spec:
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Rules, path: spec.rules.length, align: right }
         - { header: Status, path: $status, format: status }
 ---
@@ -2586,7 +2586,7 @@ spec:
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Namespace, path: metadata.namespace }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Target, template: "{{spec.targetRefs[0].kind ?? ''}}/{{spec.targetRefs[0].name ?? ''}}", format: mono }
         - { header: OIDC issuer, path: spec.oidc.provider.issuer, format: mono }
         - { header: ExtAuth, path: "spec.extAuth.http.backendRefs[0].name", format: mono }

@@ -107,7 +107,10 @@ export type ColumnFormat =
   | "age"
   | "number"
   | "labels"
+  /** A cluster by its environment, opening its Explore screen. */
   | "cluster"
+  /** A namespace, opening its Namespace on the row's cluster. */
+  | "namespace"
   | "link"
   /** A quantity in binary units (`16Gi` → `16 GiB`); hovering shows the exact value to copy. */
   | "bytes"

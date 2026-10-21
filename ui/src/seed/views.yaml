@@ -723,7 +723,7 @@ spec:
     - { header: Message, path: message }
     - { header: Count, description: "How many times it happened.", path: count, align: right }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: View
@@ -799,7 +799,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Ready, description: "Whether a valid certificate is in its Secret.", path: $status, format: status }
     - { header: Issuing, description: "Why cert-manager is issuing it now, if it is: a first issuance, a renewal, or a changed spec.", path: "status.conditions[type=Issuing].reason", format: status, intents: { Failed: critical } }
     - { header: DNS name, description: "The first name the certificate covers.", template: "{{spec.dnsNames[0] ?? spec.commonName}}", format: mono }
@@ -855,7 +855,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Approved, description: "Whether the request was approved for its issuer to sign.", path: "status.conditions[type=Approved].status", format: status }
     - { header: Ready, description: "Whether the issuer signed it.", path: $status, format: status }
     - { header: Certificate, description: "The Certificate that made this request.", path: 'metadata.annotations["cert-manager.io/certificate-name"]' }
@@ -937,7 +937,7 @@ spec:
               - { path: spec.issuerRef.name, op: eq, value: "{{object.metadata.name}}" }
           columns:
             - { header: Name, path: metadata.name, format: link, link: $detail }
-            - { header: Namespace, path: metadata.namespace }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
             - { header: Ready, path: $status, format: status }
             - { header: DNS name, template: "{{spec.dnsNames[0] ?? spec.commonName}}", format: mono }
             - { header: Expires, path: status.notAfter, format: age }
@@ -952,7 +952,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Ready, description: "Whether it can issue certificates: its account is registered, its CA or Vault is reachable.", path: $status, format: status }
     - { header: Issues from, description: "The ACME server, CA Secret or Vault it signs with.", template: "{{spec.acme.server ?? spec.ca.secretName ?? spec.vault.server ?? 'self-signed'}}", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -995,7 +995,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: State, description: "pending while its challenges are solved, valid once the certificate is issued, invalid or errored when it failed.", path: $status, format: status }
     - { header: DNS names, description: "The names the order asks a certificate for.", path: spec.dnsNames }
     - { header: Issuer, path: spec.issuerRef.name }
@@ -1053,7 +1053,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: State, description: "Whether the ACME server has validated that you control the domain.", path: $status, format: status }
     - { header: Type, description: "How control is proven: HTTP-01 (a file on the site) or DNS-01 (a TXT record).", path: spec.type }
     - { header: Domain, description: "The domain being validated.", path: spec.dnsName, format: mono }
@@ -1282,7 +1282,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether its last reconciliation applied cleanly and what it deployed is healthy.", path: $status, format: status }
     - { header: Source, description: "The repository it takes its manifests from.", template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}" }
     - { header: Path, description: "The directory in the source it applies.", path: spec.path, format: mono }
@@ -1335,7 +1335,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether its last install or upgrade succeeded and the release is healthy.", path: $status, format: status }
     - { header: Chart, description: "The chart and the version installed.", template: "{{spec.chart.spec.chart}}@{{status.history[0].chartVersion ?? spec.chart.spec.version}}", format: mono }
     - { header: Target, description: "The namespace the chart is installed into.", path: spec.targetNamespace }
@@ -1383,7 +1383,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether Flux could fetch it on its last try.", path: $status, format: status }
     - { header: URL, path: spec.url, format: mono }
     - { header: Ref, description: "The branch, tag, semver range or commit it follows.", template: "{{spec.ref.branch ?? spec.ref.tag ?? spec.ref.semver ?? spec.ref.commit}}", format: mono }
@@ -1417,7 +1417,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether Flux could fetch it on its last try.", path: $status, format: status }
     - { header: URL, path: spec.url, format: mono }
     - { header: Ref, description: "The tag, semver range or digest it follows.", template: "{{spec.ref.tag ?? spec.ref.semver ?? spec.ref.digest}}", format: mono }
@@ -1448,7 +1448,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether Flux could fetch its index on its last try.", path: $status, format: status }
     - { header: URL, path: spec.url, format: mono }
     - { header: Fetched, description: "When it last fetched a new index.", path: status.artifact.lastUpdateTime, format: age }
@@ -1480,7 +1480,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "The operator's view of the cluster: healthy, or what it is doing (failing over, upgrading, creating a replica…).", path: $status, format: status }
     - { header: Ready, description: "Postgres instances that are ready, of the instances it wants.", template: "{{status.readyInstances ?? 0}}/{{spec.instances}}", align: right }
     - { header: Primary, description: "The instance that takes writes.", path: status.currentPrimary, format: mono }
@@ -1670,7 +1670,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Postgres, description: "The Postgres cluster it backs up.", path: spec.cluster.name, format: mono }
     - { header: Phase, description: "Where the backup is: running, completed or failed.", path: status.phase, format: status }
     - { header: Method, description: "barmanObjectStore uploads to object storage; volumeSnapshot takes disk snapshots.", path: spec.method }
@@ -1699,7 +1699,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Postgres, description: "The Postgres cluster it backs up.", path: spec.cluster.name, format: mono }
     - { header: Schedule, description: "When it backs up, in cron syntax with seconds.", path: spec.schedule, format: mono }
     - { header: Suspended, description: "Suspended schedules start no new backups.", template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
@@ -1781,7 +1781,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Postgres, description: "The Postgres cluster the database is in.", path: spec.cluster.name, format: mono }
     - { header: Database, description: "The database's name in Postgres.", path: spec.name, format: mono }
     - { header: Owner, description: "The Postgres role that owns it.", path: spec.owner, format: mono }
@@ -1806,7 +1806,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Postgres, description: "The Postgres cluster it pools connections to.", path: spec.cluster.name, format: mono }
     - { header: Type, description: "rw sends to the primary; ro to the replicas.", path: spec.type }
     - { header: Instances, description: "PgBouncer pods that are ready, of those it wants.", template: "{{status.instances ?? 0}}/{{spec.instances}}", align: right }
@@ -1829,7 +1829,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether its Secret was last synced from the store without error.", path: $status, format: status }
     - { header: Store, description: "The SecretStore it reads from.", template: "{{spec.secretStoreRef.kind}}/{{spec.secretStoreRef.name}}" }
     - { header: Refresh, description: "How often it syncs the Secret from the store.", path: spec.refreshInterval, format: mono }
@@ -1913,7 +1913,7 @@ spec:
             where: [{ path: "metadata.ownerReferences[0].uid", op: eq, value: "{{object.metadata.uid}}" }]
           columns:
             - { header: Name, path: metadata.name, format: link, link: $detail }
-            - { header: Namespace, path: metadata.namespace }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
             - { header: Status, path: $status, format: status }
             - { header: Last sync, path: status.refreshTime, format: age }
 ---
@@ -1959,7 +1959,7 @@ spec:
               - { path: spec.secretStoreRef.name, op: eq, value: "{{object.metadata.name}}" }
           columns:
             - { header: Name, path: metadata.name, format: link, link: $detail }
-            - { header: Namespace, path: metadata.namespace }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
             - { header: Status, path: $status, format: status }
             - { header: Last sync, path: status.refreshTime, format: age }
 ---
@@ -1973,7 +1973,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether it could authenticate to its backend.", path: $status, format: status }
     - { header: Backend, description: "The Vault server, GCP project or AWS region it reads from.", template: "{{spec.provider.vault.server ?? spec.provider.gcpsm.projectID ?? spec.provider.aws.region ?? ''}}", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -2021,7 +2021,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether it last pushed the Secret without error.", path: $status, format: status }
     - { header: Secret, description: "The Kubernetes Secret it pushes.", path: spec.selector.secret.name, format: mono }
     - { header: Store, description: "The store it pushes to.", path: "spec.secretStoreRefs[0].name" }
@@ -2101,7 +2101,7 @@ spec:
             where: [{ path: "results[policy={{object.metadata.name}}].result", op: in, value: [fail, warn, error] }]
           columns:
             - { header: Resource, template: "{{scope.kind}}/{{scope.name}}", format: link, link: $detail }
-            - { header: Namespace, path: metadata.namespace }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
             - { header: Result, path: $status, format: status }
             - { header: Fail, path: summary.fail, align: right }
             - { header: Warn, path: summary.warn, align: right }
@@ -2168,7 +2168,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether Kyverno has loaded it and is enforcing it.", path: $status, format: status }
     - { header: Category, description: "The policy's category, from its annotation.", path: 'metadata.annotations["policies.kyverno.io/category"]' }
     - { header: Action, description: "Enforce blocks what violates it; Audit only reports it.", template: "{{spec.rules[0].validate.failureAction ?? spec.rules[0].verifyImages[0].failureAction ?? ''}}", format: status, intents: { Enforce: info, Audit: neutral } }
@@ -2252,7 +2252,7 @@ spec:
   columns:
     - { header: Resource, description: "The resource the report is about.", template: "{{scope.kind}}/{{scope.name}}", format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Result, description: "Its worst result across the rules that apply to it.", path: $status, format: status }
     - { header: Pass, description: "Rules it passes.", path: summary.pass, align: right }
     - { header: Fail, description: "Rules it violates.", path: summary.fail, align: right }
@@ -2347,7 +2347,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Policy, description: "The policy it exempts from.", path: "spec.exceptions[0].policyName" }
     - { header: Resources, description: "The namespace and name it exempts; * is any.", template: "{{spec.match.any[0].resources.namespaces[0] ?? '*'}}/{{spec.match.any[0].resources.names[0] ?? '*'}}", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -2421,7 +2421,7 @@ spec:
             resource: "{{object.spec.names.plural}}"
           columns:
             - { header: Name, path: metadata.name, format: link, link: $detail }
-            - { header: Namespace, path: metadata.namespace }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
             - { header: Status, path: $status, format: status }
             - { header: Composition, path: spec.crossplane.compositionRef.name, format: mono }
             - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -2565,7 +2565,7 @@ spec:
     entries: reference
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether Crossplane has created it and it is ready.", path: $status, format: status }
     - { header: Cloud, description: "The cloud its composition creates it in.", path: spec.crossplane.compositionSelector.matchLabels.provider }
     - { header: Region, path: spec.region }
@@ -2614,7 +2614,7 @@ spec:
     entries: reference
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether Crossplane has created it and it is ready.", path: $status, format: status }
     - { header: Cloud, description: "The cloud its composition creates it in.", path: spec.crossplane.compositionSelector.matchLabels.provider }
     - { header: Location, description: "The region or multi-region it is stored in.", path: spec.location }
@@ -2659,7 +2659,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether the operator reconciled it and its replicas are available.", path: $status, format: status }
     - { header: Ready, description: "Replicas available, of those it wants.", template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}", align: right }
     - { header: Version, path: spec.version, format: mono }
@@ -2697,7 +2697,7 @@ spec:
             where: [{ path: "status.bindings[name={{object.metadata.name}}].name", op: exists }]
           columns:
             - { header: Name, path: metadata.name, format: link, link: $detail }
-            - { header: Namespace, path: metadata.namespace }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
             - { header: Status, path: $status, format: status }
             - { header: Port, path: "spec.endpoints[0].port", format: mono }
             - { header: Problem, template: "{{status.bindings[0].conditions[status=False].message ?? ''}}" }
@@ -2715,7 +2715,7 @@ spec:
             where: [{ path: "status.bindings[name={{object.metadata.name}}].name", op: exists }]
           columns:
             - { header: Name, path: metadata.name, format: link, link: $detail }
-            - { header: Namespace, path: metadata.namespace }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
             - { header: Status, path: $status, format: status }
             - { header: Port, path: "spec.podMetricsEndpoints[0].port", format: mono }
         - id: unselected
@@ -2733,7 +2733,7 @@ spec:
             where: [{ path: $status, op: eq, value: NotSelected }]
           columns:
             - { header: Name, path: metadata.name, format: link, link: $detail }
-            - { header: Namespace, path: metadata.namespace }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
             - { header: Labels, path: metadata.labels, format: labels }
     - id: rules
       label: Rules
@@ -2753,7 +2753,7 @@ spec:
             where: [{ path: "status.bindings[name={{object.metadata.name}}].name", op: exists }]
           columns:
             - { header: Name, path: metadata.name, format: link, link: $detail }
-            - { header: Namespace, path: metadata.namespace }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
             - { header: Status, path: $status, format: status }
             - { header: Rules, path: "spec.groups[0].rules.length", align: right }
             - { header: Problem, template: "{{status.bindings[0].conditions[status=False].message ?? ''}}" }
@@ -2793,7 +2793,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether the operator reconciled it and its replicas are available.", path: $status, format: status }
     - { header: Ready, description: "Replicas available, of those it wants.", template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}", align: right }
     - { header: Version, path: spec.version, format: mono }
@@ -2825,7 +2825,7 @@ spec:
             where: [{ path: "status.bindings[name={{object.metadata.name}}].name", op: exists }]
           columns:
             - { header: Name, path: metadata.name, format: link, link: $detail }
-            - { header: Namespace, path: metadata.namespace }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
             - { header: Status, path: $status, format: status }
             - { header: Sends to, path: spec.route.receiver, format: mono }
             - { header: Problem, template: "{{status.bindings[0].conditions[status=False].message ?? ''}}" }
@@ -2863,7 +2863,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Accepted when a Prometheus selects it and loaded it; NotSelected when none does, so nothing scrapes it.", path: $status, format: status }
     - { header: Scraped by, description: "The Prometheus that selects it.", template: "{{status.bindings[0].name ?? '—'}}", format: mono }
     - { header: Port, description: "The Service port it scrapes.", path: "spec.endpoints[0].port", format: mono }
@@ -2902,7 +2902,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Accepted when a Prometheus selects it and loaded it; NotSelected when none does, so nothing scrapes it.", path: $status, format: status }
     - { header: Scraped by, description: "The Prometheus that selects it.", template: "{{status.bindings[0].name ?? '—'}}", format: mono }
     - { header: Port, description: "The pod port it scrapes.", path: "spec.podMetricsEndpoints[0].port", format: mono }
@@ -2937,7 +2937,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Accepted when a Prometheus selects it and loaded its rules; NotSelected when none does.", path: $status, format: status }
     - { header: Rules, description: "Rules in its first group.", path: "spec.groups[0].rules.length", align: right }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -2974,7 +2974,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Accepted when an Alertmanager selects it and loaded it.", path: $status, format: status }
     - { header: Sends to, description: "The receiver its route sends alerts to.", path: spec.route.receiver, format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -3023,7 +3023,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether the operator has the Grafana instance running.", path: $status, format: status }
     - { header: Version, path: status.version, format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -3048,7 +3048,7 @@ spec:
           query: { cluster: "{{object.$cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadashboards }
           columns:
             - { header: Name, path: metadata.name, format: link, link: $detail }
-            - { header: Namespace, path: metadata.namespace }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
             - { header: Status, path: $status, format: status }
             - { header: Folder, path: spec.folderRef }
         - id: datasources
@@ -3059,7 +3059,7 @@ spec:
           query: { cluster: "{{object.$cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadatasources }
           columns:
             - { header: Name, path: spec.datasource.name, format: link, link: $detail }
-            - { header: Namespace, path: metadata.namespace }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
             - { header: Type, path: spec.datasource.type, format: mono }
             - { header: URL, path: spec.datasource.url, format: mono }
             - { header: Status, path: $status, format: status }
@@ -3074,7 +3074,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether the operator applied it to every Grafana it selects.", path: $status, format: status }
     - { header: Folder, description: "The Grafana folder it goes in.", path: spec.folderRef }
     - { header: Source, description: "Where its JSON comes from: grafana.com, a URL, or inline.", template: "{{spec.grafanaCom.id ?? spec.url ?? 'inline JSON'}}", format: mono }
@@ -3110,7 +3110,7 @@ spec:
   columns:
     - { header: Name, path: spec.datasource.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Type, description: "The kind of data source: Prometheus, Loki…", path: spec.datasource.type, format: mono }
     - { header: Status, description: "Whether the operator applied it to every Grafana it selects.", path: $status, format: status }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -3134,7 +3134,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether the operator applied it to every Grafana it selects.", path: $status, format: status }
     - { header: Rules, description: "How many alert rules it holds.", path: spec.rules.length, align: right }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -3172,7 +3172,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Class, description: "The GatewayClass, which names the controller that runs it.", path: spec.gatewayClassName }
     - { header: Address, description: "The address it listens on.", path: "status.addresses[0].value", format: mono }
     - { header: Programmed, description: "Whether its controller has configured the data plane for it.", path: "status.conditions[type=Programmed].status", format: status }
@@ -3246,7 +3246,7 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Host, description: "The first hostname it matches.", path: "spec.hostnames[0]", format: link, link: "https://{{spec.hostnames[0]}}" }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Listener, description: "The Gateway listener it attaches to.", path: "spec.parentRefs[0].sectionName", format: mono }
     - { header: Backend, description: "The first Service and port it sends to.", template: "{{spec.rules[0].backendRefs[0].name ?? '—'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
     - { header: Accepted, description: "Whether the Gateway accepted it.", path: "status.parents[0].conditions[type=Accepted].status", format: status }
@@ -3326,7 +3326,7 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Host, description: "The first hostname (SNI) it matches.", path: "spec.hostnames[0]", format: mono }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Backend, description: "The first Service and port it sends to.", template: "{{spec.rules[0].backendRefs[0].name ?? '—'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
     - { header: Accepted, description: "Whether the Gateway accepted it.", path: "status.parents[0].conditions[type=Accepted].status", format: status }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -3363,7 +3363,7 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Match, description: "The rule of its first route.", path: "spec.routes[0].match", format: mono }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Entry points, description: "The Traefik entry points it listens on; every one when none is named.", path: spec.entryPoints }
     - { header: Service, description: "The first service and port it sends to.", template: "{{spec.routes[0].services[0].name ?? '—'}}:{{spec.routes[0].services[0].port ?? ''}}", format: mono }
     - { header: Middlewares, description: "The middlewares of every route, in order.", path: "spec.routes[*].middlewares[*].name", format: link, ref: "spec.routes[*].middlewares[*]", refType: { group: traefik.io, kind: Middleware }, priority: 1 }
@@ -3416,7 +3416,7 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Match, description: "The rule of its first route: HostSNI(`*`) for plain TCP.", path: "spec.routes[0].match", format: mono }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Entry points, description: "The Traefik entry points it listens on.", path: spec.entryPoints }
     - { header: Service, description: "The first service and port it sends to.", template: "{{spec.routes[0].services[0].name ?? '—'}}:{{spec.routes[0].services[0].port ?? ''}}", format: mono }
     - { header: Passthrough, description: "Whether TLS goes through to the service undecrypted.", path: spec.tls.passthrough }
@@ -3465,7 +3465,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Entry points, description: "The Traefik entry points it listens on.", path: spec.entryPoints }
     - { header: Service, description: "The first service and port it sends to.", template: "{{spec.routes[0].services[0].name ?? '—'}}:{{spec.routes[0].services[0].port ?? ''}}", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -3487,7 +3487,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Type, description: "What it does: the one setting its spec holds (stripPrefix, forwardAuth, rateLimit…).", path: "spec.$keys[0]", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
@@ -3519,7 +3519,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Type, description: "What it does: the one setting its spec holds (ipAllowList, inFlightConn).", path: "spec.$keys[0]", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
@@ -3554,7 +3554,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Type, description: "Weighted round robin across services, or mirroring a copy of requests to others.", path: "spec.$keys[0]", format: mono }
     - { header: Services, description: "What a weighted one shares requests across.", path: "spec.weighted.services[*].name", format: mono }
     - { header: Mirrors, description: "What a mirroring one copies requests to, besides its main service.", path: "spec.mirroring.mirrors[*].name", format: mono, priority: 1 }
@@ -3599,7 +3599,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Min version, path: spec.minVersion }
     - { header: Max version, path: spec.maxVersion, priority: 1 }
     - { header: Client auth, description: "Whether clients must show a certificate, and whether it is verified.", path: spec.clientAuth.clientAuthType }
@@ -3623,7 +3623,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Default certificate, description: "The Secret served to a client that names no host it has a certificate for.", path: spec.defaultCertificate.secretName, format: mono }
     - { header: Resolver, description: "The resolver that obtains the default certificate instead.", path: spec.defaultGeneratedCert.resolver }
     - { header: Certificates, path: "spec.certificates[*].secretName", format: mono, priority: 1 }
@@ -3644,7 +3644,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Server name, description: "The name Traefik expects on the backends' certificates.", path: spec.serverName, format: mono }
     - { header: Skip verify, description: "Whether the backends' certificates go unchecked.", path: spec.insecureSkipVerify }
     - { header: Root CAs, path: "spec.rootCAs[*].secret", format: mono, priority: 1 }
@@ -3669,7 +3669,7 @@ spec:
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Server name, description: "The name Traefik expects on the backends' certificates.", path: spec.tls.serverName, format: mono }
     - { header: Skip verify, description: "Whether the backends' certificates go unchecked.", path: spec.tls.insecureSkipVerify }
     - { header: Dial timeout, path: spec.dialTimeout }

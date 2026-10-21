@@ -42,7 +42,7 @@ const isAge = (c: Column) => c === AGE
 export function defaultColumns(type: ResourceType | undefined, opts: { showCluster: boolean; table?: TableColumn[] }): Column[] {
   const cols: Column[] = [{ header: "Name", path: "metadata.name", format: "link", link: "$detail" }]
   if (opts.showCluster) cols.push({ header: "Cluster", path: "$cluster", format: "cluster" })
-  if (type?.namespaced !== false) cols.push({ header: "Namespace", path: "metadata.namespace" })
+  if (type?.namespaced !== false) cols.push({ header: "Namespace", path: "metadata.namespace", format: "namespace" })
   const own = type?.printerColumns?.length
     ? type.printerColumns.map((c) => (c.jsonPath === ".metadata.creationTimestamp" ? AGE : printerColumn(c)))
     : (opts.table ?? []).filter((c) => c.format !== "name" && c.name !== "Name").map((c) => (c.name === "Age" ? AGE : tableColumn(c)))
