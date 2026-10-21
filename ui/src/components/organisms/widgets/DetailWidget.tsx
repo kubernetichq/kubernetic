@@ -24,7 +24,7 @@ export function DetailWidget({ widget }: { widget: DetailWidgetSpec }) {
       {!obj ? (
         <EmptyState icon="circle-help" title="Nothing selected" description={widget.emptyText} />
       ) : widget.rows ? (
-        <ItemsTable items={getPath(obj, widget.rows)} fields={widget.fields} search={widget.search} />
+        <ItemsTable owner={obj} items={getPath(obj, widget.rows)} fields={widget.fields} search={widget.search} />
       ) : (
         <KeyValueList items={widget.fields.map((f) => ({ label: f.header, value: <CellValue column={f} obj={obj} type={type} /> }))} />
       )}
@@ -41,13 +41,14 @@ function itemRows(items: unknown): K8sObject[] {
     .map(([key, value]) => ({ key, value }) as unknown as K8sObject)
 }
 
-function ItemsTable({ items, fields, search }: { items: unknown; fields: Column[]; search?: boolean }) {
+/** `owner`: the object the items are of, whose cluster and namespace their references are in. */
+function ItemsTable({ owner, items, fields, search }: { owner: ClusterObject; items: unknown; fields: Column[]; search?: boolean }) {
   const rows = useMemo(() => itemRows(items), [items])
   const columns: DataColumn<K8sObject>[] = fields.map((f, i) => ({
     id: String(i),
     header: f.header,
     align: f.align,
-    cell: (row) => <CellValue column={f} obj={row} />,
+    cell: (row) => <CellValue column={f} obj={row} owner={owner} />,
     sortValue: (row) => columnText(f, row),
   }))
   return <DataTable rows={rows} columns={columns} getRowId={(row) => String(rows.indexOf(row))} pageSize={10} searchText={search ? (row) => fields.map((f) => columnText(f, row)).join(" ") : undefined} empty={<EmptyState icon="circle-help" title="None" description="The list is empty." />} />

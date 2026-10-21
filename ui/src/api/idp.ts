@@ -140,9 +140,17 @@ export interface Column {
    * object (an Event's `involvedObject`, with `apiVersion`, `kind`, `name` and
    * maybe `namespace`), which the cell opens. Its type is looked up in the
    * row's cluster by kind; the row's namespace stands in for one left out.
-   * Plain text while the cluster serves no such kind.
+   * Plain text while the cluster serves no such kind. A list of them (a list
+   * field, or a `[*]` path: a Traefik route's `middlewares`) links each by
+   * its name, comma separated. In a `detail` widget's `rows`, they're in the
+   * cluster and namespace of the object the rows are of.
    */
   ref?: string
+  /**
+   * With `ref`: the type of references that name no `apiVersion` and `kind`,
+   * as a Traefik route's middlewares don't: `{ group: traefik.io, kind: MiddlewareTCP }`.
+   */
+  refType?: { group: string; kind: string }
   /** Overrides the intent of `status`-formatted values. */
   intents?: Record<string, Intent>
   align?: "left" | "right"

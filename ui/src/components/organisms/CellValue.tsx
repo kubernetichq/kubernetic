@@ -56,19 +56,50 @@ function linkTo(href: string, text: string) {
   )
 }
 
-/** What a column's `ref` names, opened: its type is the row's cluster's, found by kind. */
-function RefLink({ column, obj, text }: { column: Column; obj: ClusterObject; text: string }) {
-  const discovery = useDiscovery(obj.$cluster)
-  const ref = getPath(obj, column.ref) as { apiVersion?: string; kind?: string; namespace?: string; name?: string } | undefined
-  const group = parseApiVersion(ref?.apiVersion ?? "").group
-  const t = ref?.name ? discovery.data?.find((x) => x.group === group && x.kind === ref.kind) : undefined
-  if (!t || !ref?.name) return <TruncatedText text={text} className="font-mono text-xs" />
-  const href = paths.object({ cluster: obj.$cluster, group: t.group, version: t.version, resource: t.resource, namespace: t.namespaced ? ref.namespace || obj.metadata.namespace : undefined, name: ref.name })
+/** A reference to another object, as a column's `ref` reads it. */
+type ObjectReference = { apiVersion?: string; kind?: string; namespace?: string; name?: string }
+
+/**
+ * What a reference names, opened: its type is the cluster's of `at` (the row's object), found by kind, or
+ * the column's `refType` where it names none; `at`'s namespace stands in for one left out. Plain text while
+ * the cluster serves no such kind.
+ */
+function RefAnchor({ column, at, target, text }: { column: Column; at: ClusterObject; target: ObjectReference | undefined; text: string }) {
+  const discovery = useDiscovery(at.$cluster)
+  const group = target?.apiVersion ? parseApiVersion(target.apiVersion).group : (column.refType?.group ?? "")
+  const kind = target?.kind ?? column.refType?.kind
+  const t = target?.name && kind ? discovery.data?.find((x) => x.group === group && x.kind === kind) : undefined
+  if (!t || !target?.name) return <span className="font-mono text-xs">{text}</span>
+  const href = paths.object({ cluster: at.$cluster, group: t.group, version: t.version, resource: t.resource, namespace: t.namespaced ? target.namespace || at.metadata?.namespace : undefined, name: target.name })
   return (
-    <TruncatedText text={text}>
-      <Link to={href} className="font-mono text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline">
-        {text}
-      </Link>
+    <Link to={href} className="font-mono text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline">
+      {text}
+    </Link>
+  )
+}
+
+/** What a column's `ref` names: one reference, or a list of them, each linked by its name. */
+function RefLink({ column, obj, at, text }: { column: Column; obj: K8sObject; at: ClusterObject; text: string }) {
+  const refs = column.ref?.includes("[*]") ? pathValues(obj, column.ref) : getPath(obj, column.ref)
+  if (!Array.isArray(refs)) {
+    return (
+      <TruncatedText text={text}>
+        <RefAnchor column={column} at={at} target={refs as ObjectReference | undefined} text={text} />
+      </TruncatedText>
+    )
+  }
+  const items = (refs as (ObjectReference | undefined)[]).filter((r): r is ObjectReference & { name: string } => !!r?.name)
+  if (!items.length) return <span className="text-muted-foreground">—</span>
+  return (
+    <TruncatedText text={items.map((r) => r.name).join(", ")}>
+      <span>
+        {items.map((r, i) => (
+          <Fragment key={i}>
+            {i > 0 && ", "}
+            <RefAnchor column={column} at={at} target={r} text={r.name} />
+          </Fragment>
+        ))}
+      </span>
     </TruncatedText>
   )
 }
@@ -79,8 +110,11 @@ function ClusterCell({ name }: { name: string }) {
   return <ClusterBadge name={name} environment={envs[name]} />
 }
 
-/** Renders one column of one object, according to the column's format. */
-export function CellValue({ column, obj, type, objectHref }: { column: Column; obj: ClusterObject | K8sObject; type?: TypeRef; objectHref?: ObjectHref }) {
+/**
+ * Renders one column of one object, according to the column's format. `owner` is the object a `detail`
+ * row is an item of (a route of an IngressRoute): the cluster and namespace its references are in.
+ */
+export function CellValue({ column, obj, type, objectHref, owner }: { column: Column; obj: ClusterObject | K8sObject; type?: TypeRef; objectHref?: ObjectHref; owner?: ClusterObject }) {
   const value = columnValue(column, obj)
   const empty = value === undefined || value === null || value === ""
   switch (column.format) {
@@ -93,8 +127,9 @@ export function CellValue({ column, obj, type, objectHref }: { column: Column; o
     case "cluster":
       return empty ? <span className="text-muted-foreground">—</span> : <ClusterCell name={String(value)} />
     case "link": {
-      if (empty) return <span>—</span>
-      if (column.ref) return <RefLink column={column} obj={obj as ClusterObject} text={String(value)} />
+      // A `[*]` path over nothing (a route with no middlewares) is an empty list.
+      if (empty || (Array.isArray(value) && !value.length)) return <span>—</span>
+      if (column.ref) return <RefLink column={column} obj={obj} at={owner ?? (obj as ClusterObject)} text={String(value)} />
       // A list (a list field, or a `[*]` path) links each item, comma separated.
       if (Array.isArray(value) && column.link && column.link !== "$detail") {
         const items = value.filter((v) => v != null && v !== "").map(String)

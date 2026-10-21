@@ -3366,13 +3366,13 @@ spec:
     - { header: Namespace, path: metadata.namespace }
     - { header: Entry points, description: "The Traefik entry points it listens on; every one when none is named.", path: spec.entryPoints }
     - { header: Service, description: "The first service and port it sends to.", template: "{{spec.routes[0].services[0].name ?? '—'}}:{{spec.routes[0].services[0].port ?? ''}}", format: mono }
-    - { header: Middlewares, description: "The middlewares of every route, in order.", path: "spec.routes[*].middlewares[*].name", format: mono, priority: 1 }
+    - { header: Middlewares, description: "The middlewares of every route, in order.", path: "spec.routes[*].middlewares[*].name", format: link, ref: "spec.routes[*].middlewares[*]", refType: { group: traefik.io, kind: Middleware }, priority: 1 }
     - { header: TLS, description: "The Secret holding its certificate, or the resolver that obtains one.", template: "{{spec.tls.secretName ?? spec.tls.certResolver ?? ''}}", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Entry points, description: "The Traefik entry points it listens on; every one when none is named.", path: spec.entryPoints }
     - { header: Routers, description: "Each route's rule.", path: "spec.routes[*].match", format: mono }
-    - { header: Middlewares, description: "The middlewares of every route, in order.", path: "spec.routes[*].middlewares[*].name", format: mono }
+    - { header: Middlewares, description: "The middlewares of every route, in order.", path: "spec.routes[*].middlewares[*].name", format: link, ref: "spec.routes[*].middlewares[*]", refType: { group: traefik.io, kind: Middleware } }
     - { header: Services, description: "What every route sends to.", path: "spec.routes[*].services[*].name", format: mono }
     - { header: Certificate, path: spec.tls.secretName, format: mono }
     - { header: Resolver, path: spec.tls.certResolver }
@@ -3388,7 +3388,7 @@ spec:
       fields:
         - { header: Router, path: match, format: mono }
         - { header: Priority, path: priority, align: right }
-        - { header: Middlewares, path: "middlewares[*].name", format: mono }
+        - { header: Middlewares, path: "middlewares[*].name", format: link, ref: middlewares, refType: { group: traefik.io, kind: Middleware } }
         - { header: Services, path: "services[*].name", format: mono }
         - { header: Kinds, path: "services[*].kind" }
         - { header: Ports, path: "services[*].port" }
@@ -3425,7 +3425,7 @@ spec:
   summary:
     - { header: Entry points, description: "The Traefik entry points it listens on.", path: spec.entryPoints }
     - { header: Routers, description: "Each route's rule: HostSNI(`*`) for plain TCP.", path: "spec.routes[*].match", format: mono }
-    - { header: Middlewares, description: "The TCP middlewares of every route, in order.", path: "spec.routes[*].middlewares[*].name", format: mono }
+    - { header: Middlewares, description: "The TCP middlewares of every route, in order.", path: "spec.routes[*].middlewares[*].name", format: link, ref: "spec.routes[*].middlewares[*]", refType: { group: traefik.io, kind: MiddlewareTCP } }
     - { header: Services, description: "What every route sends to.", path: "spec.routes[*].services[*].name", format: mono }
     - { header: Passthrough, path: spec.tls.passthrough }
     - { header: Certificate, path: spec.tls.secretName, format: mono }
@@ -3441,7 +3441,7 @@ spec:
       fields:
         - { header: Router, path: match, format: mono }
         - { header: Priority, path: priority, align: right }
-        - { header: Middlewares, path: "middlewares[*].name", format: mono }
+        - { header: Middlewares, path: "middlewares[*].name", format: link, ref: middlewares, refType: { group: traefik.io, kind: MiddlewareTCP } }
         - { header: Services, path: "services[*].name", format: mono }
         - { header: Ports, path: "services[*].port" }
         - { header: Weights, path: "services[*].weight" }
