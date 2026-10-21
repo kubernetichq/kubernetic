@@ -3413,28 +3413,30 @@ spec:
     - { header: Certificate, description: "The Secret holding its certificate, where Traefik ends TLS.", path: spec.tls.secretName, format: mono, priority: 1 }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
-    - { header: Entry points, path: spec.entryPoints }
-    - { header: Rules, path: "spec.routes[*].match", format: mono }
+    - { header: Entry points, description: "The Traefik entry points it listens on.", path: spec.entryPoints }
+    - { header: Routers, description: "Each route's rule: HostSNI(`*`) for plain TCP.", path: "spec.routes[*].match", format: mono }
+    - { header: Middlewares, description: "The TCP middlewares of every route, in order.", path: "spec.routes[*].middlewares[*].name", format: mono }
+    - { header: Services, description: "What every route sends to.", path: "spec.routes[*].services[*].name", format: mono }
     - { header: Passthrough, path: spec.tls.passthrough }
     - { header: Certificate, path: spec.tls.secretName, format: mono }
     - { header: Resolver, path: spec.tls.certResolver }
-  tabs:
+  overview:
+    # Each router with its own middlewares and services.
     - id: routes
-      label: Routes
-      widgets:
-        - id: routes
-          type: detail
-          colSpan: 12
-          source: "{{object}}"
-          rows: spec.routes
-          fields:
-            - { header: Match, path: match, format: mono }
-            - { header: Priority, path: priority, align: right }
-            - { header: Middlewares, path: "middlewares[*].name", format: mono }
-            - { header: Services, path: "services[*].name", format: mono }
-            - { header: Ports, path: "services[*].port" }
-            - { header: Weights, path: "services[*].weight" }
-            - { header: Proxy protocol, path: "services[*].proxyProtocol.version" }
+      type: detail
+      title: Routers
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.routes
+      fields:
+        - { header: Router, path: match, format: mono }
+        - { header: Priority, path: priority, align: right }
+        - { header: Middlewares, path: "middlewares[*].name", format: mono }
+        - { header: Services, path: "services[*].name", format: mono }
+        - { header: Ports, path: "services[*].port" }
+        - { header: Weights, path: "services[*].weight" }
+        - { header: Transport, path: "services[*].serversTransport", format: mono }
+        - { header: Proxy protocol, path: "services[*].proxyProtocol.version" }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: View
