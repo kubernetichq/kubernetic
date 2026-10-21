@@ -91,7 +91,7 @@ function RefLink({ column, obj, at, text }: { column: Column; obj: K8sObject; at
   const items = (refs as (ObjectReference | undefined)[]).filter((r): r is ObjectReference & { name: string } => !!r?.name)
   if (!items.length) return <span className="text-muted-foreground">—</span>
   return (
-    <TruncatedText text={items.map((r) => r.name).join(", ")}>
+    <TruncatedText text={items.map((r) => r.name).join(", ")} items={items.map((r) => ({ text: r.name, content: <RefAnchor column={column} at={at} target={r} text={r.name} /> }))}>
       <span>
         {items.map((r, i) => (
           <Fragment key={i}>
@@ -134,13 +134,14 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
       if (Array.isArray(value) && column.link && column.link !== "$detail") {
         const items = value.filter((v) => v != null && v !== "").map(String)
         if (!items.length) return <span>—</span>
+        const links = items.map((item) => ({ text: item, content: linkTo(columnHref(column, obj as ClusterObject, type, objectHref, item)!, item) }))
         return (
-          <TruncatedText text={items.join(", ")}>
+          <TruncatedText text={items.join(", ")} items={links}>
             <span>
-              {items.map((item, i) => (
+              {links.map((link, i) => (
                 <Fragment key={i}>
                   {i > 0 && ", "}
-                  {linkTo(columnHref(column, obj as ClusterObject, type, objectHref, item)!, item)}
+                  {link.content}
                 </Fragment>
               ))}
             </span>
@@ -158,15 +159,17 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
       return q === undefined || q === null || q === "" || typeof q === "object" ? <span className="text-muted-foreground">—</span> : <Quantity value={q as string | number} unit={column.format} />
     }
     case "mono": {
-      const text = Array.isArray(value) ? value.filter((v) => v != null && v !== "").join(", ") : empty ? "" : String(value)
-      return text ? <TruncatedText text={text} className="font-mono text-xs" /> : <span className="text-muted-foreground">—</span>
+      const list = Array.isArray(value) ? value.filter((v) => v != null && v !== "").map(String) : undefined
+      const text = list ? list.join(", ") : empty ? "" : String(value)
+      const items = list?.map((v) => ({ text: v, content: <span className="font-mono">{v}</span> }))
+      return text ? <TruncatedText text={text} items={items} className="font-mono text-xs" /> : <span className="text-muted-foreground">—</span>
     }
     default: {
       // A `[*]` path yields a hole for each item without the field: they aren't values.
       const list = Array.isArray(value) ? value.filter((v) => v !== undefined && v !== null && v !== "") : undefined
       if (empty || (list && !list.length)) return <span className="text-muted-foreground">—</span>
       // A list of plain values reads as a list: `pg_read_all_data, pg_monitor`.
-      if (list && list.every((v) => typeof v !== "object")) return <TruncatedText text={list.join(", ")} />
+      if (list && list.every((v) => typeof v !== "object")) return <TruncatedText text={list.join(", ")} items={list.map((v) => ({ text: String(v) }))} />
       if (typeof value === "object") return <span className="font-mono text-xs">{JSON.stringify(value)}</span>
       return <TruncatedText text={String(value)} />
     }
