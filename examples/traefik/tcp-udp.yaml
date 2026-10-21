@@ -1,0 +1,52 @@
+# TCP and UDP to the echo server, on the entry points traefik-config.yaml
+# adds. Try them through Traefik's Service:
+#   kubectl -n kube-system port-forward svc/traefik 9000:9000
+#   echo hello | nc -q1 localhost 9000
+apiVersion: traefik.io/v1alpha1
+kind: MiddlewareTCP
+metadata:
+  name: cluster-only
+  namespace: traefik-demo
+spec:
+  ipAllowList:
+    sourceRange: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.1/32]
+---
+apiVersion: traefik.io/v1alpha1
+kind: MiddlewareTCP
+metadata:
+  name: connection-limit
+  namespace: traefik-demo
+spec:
+  inFlightConn: { amount: 10 }
+---
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransportTCP
+metadata:
+  name: echo
+  namespace: traefik-demo
+spec:
+  dialTimeout: 10s
+  dialKeepAlive: 15s
+  terminationDelay: 100ms
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteTCP
+metadata:
+  name: echo
+  namespace: traefik-demo
+spec:
+  entryPoints: [tcpecho]
+  routes:
+    - match: HostSNI(`*`)
+      middlewares: [{ name: cluster-only }, { name: connection-limit }]
+      services: [{ name: echo, port: 9000, serversTransport: echo }]
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRouteUDP
+metadata:
+  name: echo
+  namespace: traefik-demo
+spec:
+  entryPoints: [udpecho]
+  routes:
+    - services: [{ name: echo, port: 9001 }]

@@ -171,7 +171,7 @@ spec:
       resources: ["*"]
       verbs: [patch]
   ui:
-    pages: [home, workloads, events, monitoring, nodes, storage, gateway, certificates, argocd, flux, cnpg, kyverno, crossplane, payments, access]
+    pages: [home, workloads, events, monitoring, nodes, storage, gateway, traefik, certificates, argocd, flux, cnpg, kyverno, crossplane, payments, access]
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: AccessPolicy

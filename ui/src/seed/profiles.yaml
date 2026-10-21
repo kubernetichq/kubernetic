@@ -38,6 +38,7 @@ spec:
         - page: nodes
         - page: storage
         - page: gateway
+        - page: traefik
         - page: crossplane
         - page: cnpg
     - title: Security

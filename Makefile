@@ -142,6 +142,22 @@ demo: ui-deps ## The UI alone, on the in-memory fake, on :5173
 storybook: ui-deps ## Storybook on :6006
 	pnpm -C ui storybook
 
+# The cluster `traefik-examples` applies to: a k3s one, whose Traefik it configures.
+EXAMPLES_CONTEXT ?= k3d-k3s-default
+
+.PHONY: traefik-examples
+traefik-examples: ## Something of every Traefik kind on k3s/k3d's Traefik (EXAMPLES_CONTEXT), in traefik-demo
+	kubectl --context $(EXAMPLES_CONTEXT) apply -k examples/traefik
+	@# A self-signed certificate for secure.whoami.localhost, made here so no key is committed.
+	@if ! kubectl --context $(EXAMPLES_CONTEXT) -n traefik-demo get secret whoami-tls >/dev/null 2>&1; then \
+		dir=$$(mktemp -d) && \
+		openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=secure.whoami.localhost \
+			-addext subjectAltName=DNS:secure.whoami.localhost,DNS:whoami.localhost \
+			-keyout $$dir/tls.key -out $$dir/tls.crt 2>/dev/null && \
+		kubectl --context $(EXAMPLES_CONTEXT) -n traefik-demo create secret tls whoami-tls --cert=$$dir/tls.crt --key=$$dir/tls.key; \
+		rm -rf $$dir; \
+	fi
+
 .PHONY: test
 test: seed ## go vet, go test, UI typecheck
 	cd backend && go vet ./... && go test ./...

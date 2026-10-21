@@ -2618,6 +2618,122 @@ spec:
         - { header: Target, template: "{{spec.targetRefs[0].kind ?? ''}}/{{spec.targetRefs[0].name ?? ''}}", format: mono }
         - { header: Accepted, path: "status.ancestors[0].conditions[type=Accepted].status", format: status }
 ---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: traefik
+spec:
+  title: Traefik
+  description: How traffic gets in through Traefik, from the routes on each entry point to the middlewares and services they send it through, and the TLS and transport settings beneath.
+  icon: route
+  requires:
+    - { group: traefik.io, resource: ingressroutes }
+  widgets:
+    - id: http-routes
+      type: stat
+      title: HTTP routes
+      colSpan: 3
+      icon: route
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: ingressroutes, namespace: "{{scope.namespace ?? ''}}" }
+    - id: tcp-routes
+      type: stat
+      title: TCP routes
+      colSpan: 3
+      icon: route
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: ingressroutetcps, namespace: "{{scope.namespace ?? ''}}" }
+    - id: udp-routes
+      type: stat
+      title: UDP routes
+      colSpan: 3
+      icon: route
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: ingressrouteudps, namespace: "{{scope.namespace ?? ''}}" }
+    - id: middleware-count
+      type: stat
+      title: Middlewares
+      colSpan: 3
+      icon: blocks
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: middlewares, namespace: "{{scope.namespace ?? ''}}" }
+    - id: ingressroutes
+      type: table
+      title: HTTP routes
+      description: Each one's routers, by rule, on the entry points it names. Its Topology draws each router's middlewares and services.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: ingressroutes, namespace: "{{scope.namespace ?? ''}}" }
+    - id: ingressroutetcps
+      type: table
+      title: TCP routes
+      description: By SNI hostname over TLS, or every connection with HostSNI(`*`).
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: ingressroutetcps, namespace: "{{scope.namespace ?? ''}}" }
+    - id: ingressrouteudps
+      type: table
+      title: UDP routes
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: ingressrouteudps, namespace: "{{scope.namespace ?? ''}}" }
+    - id: middlewares
+      type: table
+      title: Middlewares
+      description: "What a route does to a request on its way: rewrite, authenticate, limit, redirect."
+      colSpan: 6
+      rowClick: details
+      search: true
+      pageSize: 8
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: middlewares, namespace: "{{scope.namespace ?? ''}}" }
+    - id: traefikservices
+      type: table
+      title: Traefik services
+      description: Requests shared across services by weight, or copied to others.
+      colSpan: 6
+      rowClick: details
+      pageSize: 8
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: traefikservices, namespace: "{{scope.namespace ?? ''}}" }
+    - id: middlewaretcps
+      type: table
+      title: TCP middlewares
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: middlewaretcps, namespace: "{{scope.namespace ?? ''}}" }
+    - id: tls-heading
+      type: markdown
+      colSpan: 12
+      content: "### TLS and transports\nHow Traefik ends TLS for clients, and how it reaches the services behind it."
+    - id: tlsoptions
+      type: table
+      title: TLS options
+      colSpan: 6
+      rowClick: details
+      pageSize: 4
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: tlsoptions, namespace: "{{scope.namespace ?? ''}}" }
+    - id: tlsstores
+      type: table
+      title: TLS stores
+      colSpan: 6
+      rowClick: details
+      pageSize: 4
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: tlsstores, namespace: "{{scope.namespace ?? ''}}" }
+    - id: serverstransports
+      type: table
+      title: Server transports
+      colSpan: 6
+      rowClick: details
+      pageSize: 4
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: serverstransports, namespace: "{{scope.namespace ?? ''}}" }
+    - id: serverstransporttcps
+      type: table
+      title: TCP server transports
+      colSpan: 6
+      rowClick: details
+      pageSize: 4
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: serverstransporttcps, namespace: "{{scope.namespace ?? ''}}" }
+---
 # GitHub, served as Kubernetes resources by `kubernetic-portal github`: an
 # aggregated API that answers with what GitHub holds, stores nothing and
 # can't be watched, so these lists poll. "You" is the login typed in the
