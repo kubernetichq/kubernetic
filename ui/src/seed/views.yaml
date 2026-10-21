@@ -3348,13 +3348,17 @@ spec:
   target: { group: traefik.io, resource: ingressroutes }
   icon: route
   topology:
-    # Its services, labelled with the rule of each route naming them, and their pods beneath.
+    # Each route's middlewares in order, then its services and their pods, labelled with the route's rule.
     sendsTo:
       rules: spec.routes
       refs: services
       kind: Service
-      groups: { TraefikService: traefik.io }
+      groups: { TraefikService: traefik.io, Middleware: traefik.io }
       label: { path: match }
+      through: { refs: middlewares, kind: Middleware }
+    # Entry points are Traefik's settings, not objects: its node says them.
+    badges:
+      - { label: Entry points, path: spec.entryPoints }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Match, description: "The rule of its first route.", path: "spec.routes[0].match", format: mono }
@@ -3366,28 +3370,29 @@ spec:
     - { header: TLS, description: "The Secret holding its certificate, or the resolver that obtains one.", template: "{{spec.tls.secretName ?? spec.tls.certResolver ?? ''}}", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
-    - { header: Entry points, path: spec.entryPoints }
-    - { header: Rules, path: "spec.routes[*].match", format: mono }
+    - { header: Entry points, description: "The Traefik entry points it listens on; every one when none is named.", path: spec.entryPoints }
+    - { header: Routers, description: "Each route's rule.", path: "spec.routes[*].match", format: mono }
+    - { header: Middlewares, description: "The middlewares of every route, in order.", path: "spec.routes[*].middlewares[*].name", format: mono }
+    - { header: Services, description: "What every route sends to.", path: "spec.routes[*].services[*].name", format: mono }
     - { header: Certificate, path: spec.tls.secretName, format: mono }
     - { header: Resolver, path: spec.tls.certResolver }
     - { header: TLS options, path: spec.tls.options.name, format: mono }
-  tabs:
+  overview:
+    # Each router with its own middlewares and services.
     - id: routes
-      label: Routes
-      widgets:
-        - id: routes
-          type: detail
-          colSpan: 12
-          source: "{{object}}"
-          rows: spec.routes
-          fields:
-            - { header: Match, path: match, format: mono }
-            - { header: Priority, path: priority, align: right }
-            - { header: Middlewares, path: "middlewares[*].name", format: mono }
-            - { header: Services, path: "services[*].name", format: mono }
-            - { header: Kinds, path: "services[*].kind" }
-            - { header: Ports, path: "services[*].port" }
-            - { header: Weights, path: "services[*].weight" }
+      type: detail
+      title: Routers
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.routes
+      fields:
+        - { header: Router, path: match, format: mono }
+        - { header: Priority, path: priority, align: right }
+        - { header: Middlewares, path: "middlewares[*].name", format: mono }
+        - { header: Services, path: "services[*].name", format: mono }
+        - { header: Kinds, path: "services[*].kind" }
+        - { header: Ports, path: "services[*].port" }
+        - { header: Weights, path: "services[*].weight" }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: View
@@ -3397,11 +3402,16 @@ spec:
   target: { group: traefik.io, resource: ingressroutetcps }
   icon: route
   topology:
+    # Each route's TCP middlewares in order, then its services and their pods, labelled with the route's rule.
     sendsTo:
       rules: spec.routes
       refs: services
       kind: Service
+      groups: { MiddlewareTCP: traefik.io }
       label: { path: match }
+      through: { refs: middlewares, kind: MiddlewareTCP }
+    badges:
+      - { label: Entry points, path: spec.entryPoints }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Match, description: "The rule of its first route: HostSNI(`*`) for plain TCP.", path: "spec.routes[0].match", format: mono }
@@ -3450,6 +3460,8 @@ spec:
       rules: spec.routes
       refs: services
       kind: Service
+    badges:
+      - { label: Entry points, path: spec.entryPoints }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -3458,8 +3470,9 @@ spec:
     - { header: Service, description: "The first service and port it sends to.", template: "{{spec.routes[0].services[0].name ?? '—'}}:{{spec.routes[0].services[0].port ?? ''}}", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
-    - { header: Entry points, path: spec.entryPoints }
-    - { header: Services, path: "spec.routes[*].services[*].name", format: mono }
+    - { header: Entry points, description: "The Traefik entry points it listens on.", path: spec.entryPoints }
+    - { header: Services, description: "What every route sends to.", path: "spec.routes[*].services[*].name", format: mono }
+    - { header: Ports, path: "spec.routes[*].services[*].port" }
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: View
@@ -3468,6 +3481,9 @@ metadata:
 spec:
   target: { group: traefik.io, resource: middlewares }
   icon: blocks
+  topology:
+    badges:
+      - { label: Type, path: "spec.$keys[0]" }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -3497,6 +3513,9 @@ metadata:
 spec:
   target: { group: traefik.io, resource: middlewaretcps }
   icon: blocks
+  topology:
+    badges:
+      - { label: Type, path: "spec.$keys[0]" }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }

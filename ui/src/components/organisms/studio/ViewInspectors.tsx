@@ -238,7 +238,8 @@ export function TopologyInspector({ topology = {}, onChange }: { topology: Topol
         <TextField label="Cluster it stands for" value={topology.nodesIn} onChange={(nodesIn) => set({ nodesIn: text(nodesIn) })} mono placeholder="e.g. {{object.metadata.name}}" hint="As a portal Cluster: that cluster's Nodes are beneath it." />
       </Section>
       <Section title="Traffic">
-        <YamlField label="What it sends to" value={topology.sendsTo} onChange={(sendsTo) => set({ sendsTo: sendsTo as TopologySpec["sendsTo"] })} rows={4} hint="Its rules' backends, as an HTTPRoute's: rules, refs, kind, groups by kind, and label {items, path}." />
+        <YamlField label="What it sends to" value={topology.sendsTo} onChange={(sendsTo) => set({ sendsTo: sendsTo as TopologySpec["sendsTo"] })} rows={4} hint="Its rules' backends, as an HTTPRoute's: rules, refs, kind, groups by kind, label {items, path}, and through {refs, kind}: what traffic passes first (middlewares)." />
+        <YamlField label="Badges on its node" value={topology.badges} onChange={(badges) => set({ badges: badges as TopologySpec["badges"] })} rows={3} hint="Fields its node shows beside its status, each {label, path}: a route's entry points." />
       </Section>
     </div>
   )

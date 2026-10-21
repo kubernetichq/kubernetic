@@ -769,7 +769,20 @@ export interface TopologySpec {
      * route's `match`).
      */
     label?: { items?: string; path: string }
+    /**
+     * What a rule's traffic passes on its way, in order (a Traefik route's
+     * `middlewares`): drawn between it and what it sends to, so a rule reads
+     * route → middleware → … → service. References as `refs`', of `kind`
+     * when they name none. A name with `@`, here or in `refs`, is another
+     * provider's (Traefik's `redirect@file`), not an object, and is left out.
+     */
+    through?: { refs: string; kind: string }
   }
+  /**
+   * Fields its node shows beside its status on any topology, a value each
+   * (a list joined): a Traefik route's entry points, a Middleware's type.
+   */
+  badges?: { label: string; path: string }[]
   /**
    * It says little by itself (a ReplicaSet): an object beneath it shows what
    * is above it too, so a pod's topology starts at its Deployment.

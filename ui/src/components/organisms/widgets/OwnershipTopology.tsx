@@ -5,7 +5,7 @@ import type { TopologySpec, TreeChildType, TreeWidget as TreeWidgetSpec, Where }
 import { useViews } from "@/api/idpHooks"
 import type { ApiError, ClusterObject, ListQuery, ObjectRef, ResourceType } from "@/api/types"
 import { iconForKind } from "@/components/atoms/DynamicIcon"
-import { ResourceGraph, type GraphNode, type ScreenPoint } from "@/components/molecules/ResourceGraph"
+import { ResourceGraph, type GraphBadge, type GraphNode, type ScreenPoint } from "@/components/molecules/ResourceGraph"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useFillHeight } from "@/hooks/use-fill-height"
 import { matchesLabelSelector, parseApiVersion, selectorToString } from "@/lib/k8s"
@@ -136,36 +136,57 @@ function renderedWhere(where: Where[] | undefined, obj: ClusterObject): Where[] 
   return missing.length ? undefined : v
 }
 
-/** What an object sends traffic to (`topology.sendsTo`), each once, with the labels of every rule naming it. */
-interface Target {
+/** An object traffic reaches, named by reference. */
+interface Hop {
   group: string
   kind: string
   namespace?: string
   name: string
+}
+
+/**
+ * What an object sends traffic to (`topology.sendsTo`), each once, with the labels of every rule naming it
+ * and what the first such rule's traffic passes on its way (`through`: a Traefik route's middlewares).
+ */
+interface Target extends Hop {
   labels: string[]
+  through: Hop[]
 }
 
 function targetsOf(obj: ClusterObject, spec: TopologySpec | undefined): Target[] {
   const s = spec?.sendsTo
   if (!s) return []
+  // A name with `@` is another provider's (Traefik's `redirect@file`), not an object.
+  const hops = (refs: unknown, defaultKind: string | undefined): Hop[] =>
+    ((Array.isArray(refs) ? refs : []) as { group?: string; kind?: string; namespace?: string; name?: string }[]).flatMap((r) => {
+      const kind = r?.kind ?? defaultKind
+      if (!r?.name || !kind || r.name.includes("@")) return []
+      return [{ group: r.group ?? s.groups?.[kind] ?? "", kind, namespace: r.namespace ?? obj.metadata.namespace, name: r.name }]
+    })
   const out = new Map<string, Target>()
   const rules = getPath(obj, s.rules)
   for (const rule of Array.isArray(rules) ? rules : rules && typeof rules === "object" ? [rules] : []) {
     const items = s.label ? (s.label.items ? getPath(rule, s.label.items) : [rule]) : undefined
     // `/` matches everything: on the edge it would say nothing.
     const labels = s.label && Array.isArray(items) ? items.map((i) => getPath(i, s.label!.path)).filter((v): v is string => typeof v === "string" && !!v && v !== "/") : []
-    const refs = getPath(rule, s.refs)
-    for (const r of (Array.isArray(refs) ? refs : []) as { group?: string; kind?: string; namespace?: string; name?: string }[]) {
-      const kind = r?.kind ?? s.kind
-      if (!r?.name || !kind) continue
-      const t = { group: r.group ?? s.groups?.[kind] ?? "", kind, namespace: r.namespace ?? obj.metadata.namespace, name: r.name }
+    const through = s.through ? hops(getPath(rule, s.through.refs), s.through.kind) : []
+    for (const t of hops(getPath(rule, s.refs), s.kind)) {
       const key = keyFor(t.group, t.kind, t.namespace, t.name)
-      const known = out.get(key) ?? { ...t, labels: [] }
+      const known = out.get(key) ?? { ...t, labels: [], through }
       for (const l of labels) if (!known.labels.includes(l)) known.labels.push(l)
       out.set(key, known)
     }
   }
   return [...out.values()]
+}
+
+/** A view's `topology.badges` read off its object: a list joined, nothing where empty. */
+function viewBadges(o: ClusterObject, spec: TopologySpec | undefined): GraphBadge[] {
+  return (spec?.badges ?? []).flatMap((b) => {
+    const v = getPath(o, b.path)
+    const value = Array.isArray(v) ? v.filter((x) => x != null && x !== "").join(", ") : v == null || typeof v === "object" ? "" : String(v)
+    return value ? [{ label: b.label, value }] : []
+  })
 }
 
 /** What an object is managed by, one step up. */
@@ -298,7 +319,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
     }
     // What it sends traffic to (an HTTPRoute's Services), where they are, for their state and what they select.
     const targetLists: ListQuery[] = []
-    for (const target of targetsOf(current, own)) {
+    for (const target of targetsOf(current, own).flatMap((t) => [...t.through, t])) {
       const t = topo.types?.find((x) => x.group === target.group && x.kind === target.kind)
       if (!t || isPods(t)) continue
       const namespace = t.namespaced ? target.namespace : undefined
@@ -400,15 +421,43 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
         }
       }
       // What it sends traffic to (an HTTPRoute's backends), labelled with the paths; one not there says so.
+      // What a rule's traffic passes first (a Traefik route's middlewares) is between: each drawn once, the
+      // rules whose chains start alike sharing it, the label on the edge from this object.
+      const routed = (h: Hop): GraphNode => {
+        const k = keyFor(h.group, h.kind, h.namespace, h.name)
+        const o = live.get(k)
+        const n = node(h.group, o ? parseApiVersion(o.apiVersion).version : undefined, h.kind, h.namespace, h.name, o, false, true)
+        const tt = typeOf(h.group, h.kind)
+        const missing = !o && !!tt && read.has(`${tt.group}/${tt.resource}/${tt.namespaced ? (h.namespace ?? "") : ""}`)
+        return { ...n, relation: "routes", ...(missing ? { badges: [{ label: "Status", value: "Not found", intent: "critical" as const }] } : {}) }
+      }
+      const hopNodes = new Map<string, GraphNode>()
+      const labelsOf = new Map<GraphNode, string[]>()
+      const label = (n: GraphNode, labels: string[]) => labelsOf.set(n, [...new Set([...(labelsOf.get(n) ?? []), ...labels])])
       for (const target of obj === current ? targetsOf(current, spec) : []) {
+        let under = children
+        let first = true
+        for (const hop of target.through) {
+          const k = keyFor(hop.group, hop.kind, hop.namespace, hop.name)
+          let n = hopNodes.get(k)
+          if (!n) {
+            if (seen.has(nodeId(cluster, k))) continue
+            n = routed(hop)
+            hopNodes.set(k, n)
+            under.push(n)
+          }
+          if (first) label(n, target.labels)
+          first = false
+          under = n.children ?? (n.children = [])
+        }
         const k = keyFor(target.group, target.kind, target.namespace, target.name)
         if (seen.has(nodeId(cluster, k))) continue
-        const o = live.get(k)
-        const n = o ? node(target.group, parseApiVersion(o.apiVersion).version, target.kind, target.namespace, target.name, o, false, true) : node(target.group, undefined, target.kind, target.namespace, target.name, undefined, false, true)
-        const tt = typeOf(target.group, target.kind)
-        const missing = !o && !!tt && read.has(`${tt.group}/${tt.resource}/${tt.namespaced ? (target.namespace ?? "") : ""}`)
-        children.push({ ...n, relation: "routes", edgeLabel: target.labels.join(", ") || undefined, ...(missing ? { badges: [{ label: "Status", value: "Not found", intent: "critical" as const }] } : {}) })
+        const n = routed(target)
+        if (first) label(n, target.labels)
+        under.push(n)
       }
+      for (const [n, labels] of labelsOf) n.edgeLabel = labels.join(", ") || undefined
+      for (const n of hopNodes.values()) n.children?.sort(byKindThenName)
       // What it holds (a Namespace's objects): those nothing beneath it manages, each with what it manages beneath.
       // An object managed from elsewhere (by a Kustomization in flux-system), or by what applied the namespace
       // itself (drawn above it), is one of them.
@@ -439,7 +488,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
         }
       }
       const history = !!obj && !!spec?.history?.length && matchesWhere(obj, spec.history)
-      return { id, kind, name, icon: iconForKind(kind, group), badges: obj ? liveBadge(obj) : [], href: hrefOf(ref), children: children.sort(byKindThenName), history }
+      return { id, kind, name, icon: iconForKind(kind, group), badges: obj ? [...liveBadge(obj), ...viewBadges(obj, spec)] : [], href: hrefOf(ref), children: children.sort(byKindThenName), history }
     }
     // What's above, each with only the next beneath: what else they manage is their own topology.
     for (const a of above) seen.add(nodeId(cluster, keyOf(a)))
