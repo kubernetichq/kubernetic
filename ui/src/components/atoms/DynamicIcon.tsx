@@ -56,6 +56,8 @@ const KIND_ICONS: Record<string, string> = {
   GatewayClass: "settings", Gateway: "waypoints", HTTPRoute: "route", TLSRoute: "shield-check", GRPCRoute: "route", ReferenceGrant: "key",
   SecurityPolicy: "shield", BackendTrafficPolicy: "gauge", ClientTrafficPolicy: "gauge",
   ImageRepository: "package", ImagePolicy: "package", ImageUpdateAutomation: "refresh-cw",
+  IngressRoute: "route", IngressRouteTCP: "route", IngressRouteUDP: "route", Middleware: "blocks", MiddlewareTCP: "blocks",
+  TraefikService: "scaling", TLSOption: "shield", TLSStore: "key", ServersTransport: "settings", ServersTransportTCP: "settings",
 }
 
 /** Kinds whose name another group also uses, keyed `<group>/<Kind>`. */

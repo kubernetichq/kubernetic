@@ -407,22 +407,20 @@ function WhereRow({ label, value, mono }: { label: string; value: string; mono?:
  * `onDeleted` replaces the default of navigating back to the list, e.g. to close a sheet.
  * `tab`/`onTabChange` hand the open tab to the caller, so a panel can keep it while
  * stepping through a list; `linkTitle` makes the name a link to this object's own page,
- * or to the one given (the object under a Page). `titled` is for a screen whose top bar
- * already says the Kind (a crumb), the cluster and the namespace (the scope): the header
- * names the object and leaves those to its icon's tooltip.
+ * or to the one given (the object under a Page). Its header is the same on a screen and in
+ * the details panel: the Kind over the name, and where it is (the cluster, the namespace)
+ * and its apiVersion in its icon's tooltip.
  */
 export function ResourceDetail({
   objRef,
   onDeleted,
   linkTitle,
-  titled,
   tab,
   onTabChange,
 }: {
   objRef: ObjectRef
   onDeleted?: () => void
   linkTitle?: boolean | string
-  titled?: boolean
   tab?: string
   onTabChange?: (tab: string) => void
 }) {
@@ -434,7 +432,6 @@ export function ResourceDetail({
   const discovery = useDiscovery(objRef.cluster)
   const type = discovery.data?.find((t) => t.group === objRef.group && t.resource === objRef.resource)
   const view = useView(objRef.group, objRef.resource)
-  const envs = useClusterEnvironments()
   const podSets = usePodSets(q.data)
   const namespacePods = useNamespacePods(q.data)
   // What it is and where, on hover, stays open while ↑/↓ step to the next object.
@@ -490,7 +487,7 @@ export function ResourceDetail({
     <DrillProvider page={undefined}>
     <div ref={root} className="flex flex-col gap-5">
       <header className="flex flex-wrap items-start gap-4">
-        {/* What it is and where, on hover: under a top bar that says so, the header doesn't. */}
+        {/* What it is and where, on hover: the top bar or the list behind the panel says where. */}
         {/* A card, not a tooltip: a value cut short shows all of it on hover, to copy, in a tooltip of its own. */}
         <HoverCard openDelay={0} closeDelay={100} open={typeTip.open} onOpenChange={typeTip.onOpenChange}>
           <HoverCardTrigger asChild>
@@ -517,11 +514,7 @@ export function ResourceDetail({
         </HoverCard>
         {/* Wide enough to read the name before the actions give way to their own row. */}
         <div className="min-w-48 flex-1">
-          {!titled && (
-            <p className="text-xs text-muted-foreground">
-              {obj.kind} · <span className="font-mono">{obj.apiVersion}</span>
-            </p>
-          )}
+          <p className="text-xs text-muted-foreground">{obj.kind}</p>
           <h1 className="truncate text-xl font-semibold tracking-tight">
             {linkTitle ? (
               <Link
@@ -536,8 +529,6 @@ export function ResourceDetail({
             )}
           </h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            {!titled && <ClusterBadge name={obj.$cluster} environment={envs[obj.$cluster]} />}
-            {!titled && obj.metadata.namespace && <span className="font-mono">ns/{obj.metadata.namespace}</span>}
             {/* A type with no status (a ConfigMap) shows none, not a dash. */}
             {displayStatus(obj) && <StatusBadge value={displayStatus(obj)} />}
             <BuiltInBadge obj={obj} />

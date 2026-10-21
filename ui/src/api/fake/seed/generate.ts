@@ -22,11 +22,12 @@ import { ago, DAY, HOUR, MIN, rng } from "../rand"
 import { certManagerObjects } from "./certmanager"
 import { cnpgObjects, isCnpg } from "./cnpg"
 import { crossplaneObjects, isManaged } from "./crossplane"
-import { ARGO_CRDS, CERT_MANAGER_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEWAY_CRDS, IDP_CRDS, KYVERNO_CRDS, MONITORING_CRDS } from "./crds"
+import { ARGO_CRDS, CERT_MANAGER_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEWAY_CRDS, IDP_CRDS, KYVERNO_CRDS, MONITORING_CRDS, TRAEFIK_CRDS } from "./crds"
 import { esoObjects } from "./eso"
 import { appliedIn, fluxObjects } from "./flux"
 import { GITHUB_CRDS, githubObjects } from "./github"
 import { GATEWAY_NS, gatewayObjects } from "./gateway"
+import { TRAEFIK_NS, traefikObjects } from "./traefik"
 import { FLEET, shortName, type ClusterSeed } from "./fleet"
 import { kyvernoObjects } from "./kyverno"
 import { monitoringObjects } from "./monitoring"
@@ -106,6 +107,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (nsNames.has("kyverno")) out.push(...structuredClone(KYVERNO_CRDS))
   if (nsNames.has("crossplane-system")) out.push(...structuredClone(CROSSPLANE_CRDS))
   if (nsNames.has(GATEWAY_NS)) out.push(...structuredClone(GATEWAY_CRDS))
+  if (nsNames.has(TRAEFIK_NS)) out.push(...structuredClone(TRAEFIK_CRDS))
   if (c.name === HUB_CLUSTER) out.push(...structuredClone(ARGO_CRDS), ...structuredClone(IDP_CRDS), ...structuredClone(GITHUB_CRDS))
   out.push({
     apiVersion: "storage.k8s.io/v1",
@@ -286,6 +288,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   out.push(...cnpgObjects(c, ctx))
   // After CloudNativePG: it routes to each Postgres cluster.
   out.push(...gatewayObjects(c, ctx, out))
+  out.push(...traefikObjects(c, ctx, out))
   out.push(...esoObjects(c, ctx, out))
   out.push(...crossplaneObjects(c, ctx, FLEET))
   out.push(...githubObjects(c, ctx))

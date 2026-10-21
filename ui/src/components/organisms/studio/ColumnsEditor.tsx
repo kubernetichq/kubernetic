@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 
-const FORMATS: ColumnFormat[] = ["text", "mono", "status", "age", "number", "labels", "cluster", "link", "bytes", "cpu"]
+const FORMATS: ColumnFormat[] = ["text", "mono", "status", "age", "number", "labels", "cluster", "namespace", "link", "bytes", "cpu"]
 
 /** Columns are `header` + a `path` (or `{{ template }}`) + a format, and what they show on hovering the header. */
 export function ColumnsEditor({ columns, onChange, optional }: { columns: Column[]; onChange: (c: Column[]) => void; /** A table's columns: any but the first can be optional, off until the viewer turns it on. */ optional?: boolean }) {

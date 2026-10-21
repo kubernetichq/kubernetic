@@ -107,7 +107,10 @@ export type ColumnFormat =
   | "age"
   | "number"
   | "labels"
+  /** A cluster by its environment, opening its Explore screen. */
   | "cluster"
+  /** A namespace, opening its Namespace on the row's cluster. */
+  | "namespace"
   | "link"
   /** A quantity in binary units (`16Gi` → `16 GiB`); hovering shows the exact value to copy. */
   | "bytes"
@@ -140,9 +143,17 @@ export interface Column {
    * object (an Event's `involvedObject`, with `apiVersion`, `kind`, `name` and
    * maybe `namespace`), which the cell opens. Its type is looked up in the
    * row's cluster by kind; the row's namespace stands in for one left out.
-   * Plain text while the cluster serves no such kind.
+   * Plain text while the cluster serves no such kind. A list of them (a list
+   * field, or a `[*]` path: a Traefik route's `middlewares`) links each by
+   * its name, comma separated. In a `detail` widget's `rows`, they're in the
+   * cluster and namespace of the object the rows are of.
    */
   ref?: string
+  /**
+   * With `ref`: the type of references that name no `apiVersion` and `kind`,
+   * as a Traefik route's middlewares don't: `{ group: traefik.io, kind: MiddlewareTCP }`.
+   */
+  refType?: { group: string; kind: string }
   /** Overrides the intent of `status`-formatted values. */
   intents?: Record<string, Intent>
   align?: "left" | "right"
@@ -755,15 +766,34 @@ export interface TopologySpec {
    * with what it `selects` (a Service's pods) beneath in turn.
    */
   sendsTo?: {
-    /** Path to its rules: `spec.rules`. */
+    /** Path to its rules: `spec.rules`; one object is one rule (a TraefikService's `spec.weighted`). */
     rules: string
     /** Path in a rule to what it sends to, references `{group, kind, namespace, name}`: `backendRefs`. */
     refs: string
     /** The kind of a reference that names none (Gateway API's default: `Service`). */
     kind?: string
-    /** The edge's label: each of a rule's `items` (`matches`) read at `path` (`path.value`), joined. */
-    label?: { items: string; path: string }
+    /** The group of a reference's kind when it names none, by kind: a Traefik route's `TraefikService: traefik.io`. */
+    groups?: Record<string, string>
+    /**
+     * The edge's label: each of a rule's `items` (`matches`) read at `path`
+     * (`path.value`), joined; without `items`, the rule's own (a Traefik
+     * route's `match`).
+     */
+    label?: { items?: string; path: string }
+    /**
+     * What a rule's traffic passes on its way, in order (a Traefik route's
+     * `middlewares`): drawn between it and what it sends to, so a rule reads
+     * route → middleware → … → service. References as `refs`', of `kind`
+     * when they name none. A name with `@`, here or in `refs`, is another
+     * provider's (Traefik's `redirect@file`), not an object, and is left out.
+     */
+    through?: { refs: string; kind: string }
   }
+  /**
+   * Fields its node shows beside its status on any topology, a value each
+   * (a list joined): a Traefik route's entry points, a Middleware's type.
+   */
+  badges?: { label: string; path: string }[]
   /**
    * It says little by itself (a ReplicaSet): an object beneath it shows what
    * is above it too, so a pod's topology starts at its Deployment.
