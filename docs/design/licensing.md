@@ -44,6 +44,7 @@ any number of clusters, is free. A hub reaching a fleet is paid.
 | Cluster status controller, the portal's own metrics | GitHub aggregated API (`kubernetic-portal github`) and its metrics |
 | | RBAC controller for `AccessPolicy` across clusters |
 | | Audit log, other IdPs and groups, support |
+| AI in local mode: the MCP server, assist with the user's own key ([MCP](mcp.md)) | AI in cluster mode: the hub's MCP endpoint, an org-wide model provider, agent policy and audit |
 
 - **The free allowance is 3 clusters in cluster mode**, so a team can run dev,
   staging and prod on the hub without a key. It is a term of `ee/LICENSE`, and
