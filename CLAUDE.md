@@ -354,11 +354,11 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   Argo CD's Resources tree stays while Topology lists one cluster only (its
   objects are in the destination); Crossplane composites declare
   `resources: spec.crossplane.resourceRefs` instead of a tree tab.
-- An object's screen says each thing once: its name is the title, its Kind a
-  crumb, its cluster and namespace the scope. So `ResourceDetail` under a top
-  bar is `titled`: its header keeps the type's icon, the name, the status and
-  the actions, and the icon's tooltip says the cluster, Kind, apiVersion and
-  namespace. The details panel has no top bar: it says them in the header.
+- An object's header is the same on its screen and in the details panel
+  (`ResourceDetail`): the type's icon, its Kind over its name, the status and
+  the actions. Where it is never takes a line of the header: the icon's
+  tooltip says the cluster, Kind, apiVersion and namespace, and on a screen
+  the scope says the cluster and namespace too.
 - An object opened from a list steps through its rows with ↑/↓ (`RowSteps`,
   `useArrowSteps`): under a Page, the rows its table showed (`rememberRows`);
   at `/r/...`, those its type's list screen showed (`lib/listRows.ts`), else

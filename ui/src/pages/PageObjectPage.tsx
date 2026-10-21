@@ -82,7 +82,7 @@ function DrilledObject({ page, widget, name }: { page: Page; widget: TableWidget
       />
       {ref ? (
         <DetailsPanelProvider>
-          <ResourceDetail key={paths.drill(pageName, widget.id, ref)} objRef={ref} titled tab={tab} onTabChange={setTab} onDeleted={() => navigate(paths.pageTable(pageName, widget.id))} />
+          <ResourceDetail key={paths.drill(pageName, widget.id, ref)} objRef={ref} tab={tab} onTabChange={setTab} onDeleted={() => navigate(paths.pageTable(pageName, widget.id))} />
         </DetailsPanelProvider>
       ) : (
         <EmptyState title="Which cluster?" description={`The link names no cluster for ${name}.`} />

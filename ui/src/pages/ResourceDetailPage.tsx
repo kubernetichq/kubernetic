@@ -71,7 +71,7 @@ export function ResourceDetailPage() {
         actions={index >= 0 && <RowSteps index={index} count={siblings.length} onPrev={prev && (() => go(prev))} onNext={next && (() => go(next))} />}
       />
       <DetailsPanelProvider>
-        <ResourceDetail key={paths.object(ref)} objRef={ref} titled tab={tab} onTabChange={setTab} />
+        <ResourceDetail key={paths.object(ref)} objRef={ref} tab={tab} onTabChange={setTab} />
       </DetailsPanelProvider>
     </div>
   )

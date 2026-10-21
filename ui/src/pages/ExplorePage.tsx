@@ -37,7 +37,7 @@ export function ExplorePage() {
         <ClusterResources cluster={cluster} />
       ) : (
         <DetailsPanelProvider>
-          <ResourceDetail key={cluster} objRef={ref} titled />
+          <ResourceDetail key={cluster} objRef={ref} />
         </DetailsPanelProvider>
       )}
     </div>
