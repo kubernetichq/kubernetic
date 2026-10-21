@@ -62,6 +62,13 @@ const envoyGateway: NamespaceSeed = {
   ],
 }
 
+/** Traefik, which staging tries beside ingress-nginx (see `traefik.ts`). */
+const traefik: NamespaceSeed = {
+  name: "traefik",
+  team: "platform",
+  workloads: [{ name: "traefik", kind: "Deployment", image: "docker.io/traefik:v3.5.3", replicas: 2, port: 8000, component: "proxy", cpu: "100m", memory: "128Mi" }],
+}
+
 const certManager: NamespaceSeed = {
   name: "cert-manager",
   team: "platform",
@@ -336,6 +343,7 @@ export const FLEET: ClusterSeed[] = [
       search(1, { pendingVolume: true }),
       monitoring(1, "50Gi"),
       ingressNginx,
+      traefik,
       certManager,
       externalSecrets,
       kyverno(1),

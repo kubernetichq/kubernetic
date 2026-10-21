@@ -247,6 +247,22 @@ export const GATEWAY_CRDS = [
   crd("gateway.envoyproxy.io", "v1alpha1", "ClientTrafficPolicy", "clienttrafficpolicies", "Namespaced", { shortNames: ["ctp"], categories: ["envoy-gateway"], columns: [age] }),
 ]
 
+/** Traefik's own routing. Its CRDs print no columns: `kubectl get` shows a name and an age. */
+export const TRAEFIK_CRDS = (
+  [
+    ["IngressRoute", "ingressroutes"],
+    ["IngressRouteTCP", "ingressroutetcps"],
+    ["IngressRouteUDP", "ingressrouteudps"],
+    ["Middleware", "middlewares"],
+    ["MiddlewareTCP", "middlewaretcps"],
+    ["TraefikService", "traefikservices"],
+    ["TLSOption", "tlsoptions"],
+    ["TLSStore", "tlsstores"],
+    ["ServersTransport", "serverstransports"],
+    ["ServersTransportTCP", "serverstransporttcps"],
+  ] as const
+).map(([kind, plural]) => crd("traefik.io", "v1alpha1", kind, plural, "Namespaced", { categories: ["traefik"] }))
+
 /** CloudNativePG: Postgres clusters and what hangs off them. */
 export const CNPG_CRDS = [
   crd("postgresql.cnpg.io", "v1", "Cluster", "clusters", "Namespaced", {

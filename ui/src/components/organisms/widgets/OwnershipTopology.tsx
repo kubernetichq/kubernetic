@@ -150,15 +150,15 @@ function targetsOf(obj: ClusterObject, spec: TopologySpec | undefined): Target[]
   if (!s) return []
   const out = new Map<string, Target>()
   const rules = getPath(obj, s.rules)
-  for (const rule of Array.isArray(rules) ? rules : []) {
-    const items = s.label ? getPath(rule, s.label.items) : undefined
+  for (const rule of Array.isArray(rules) ? rules : rules && typeof rules === "object" ? [rules] : []) {
+    const items = s.label ? (s.label.items ? getPath(rule, s.label.items) : [rule]) : undefined
     // `/` matches everything: on the edge it would say nothing.
     const labels = s.label && Array.isArray(items) ? items.map((i) => getPath(i, s.label!.path)).filter((v): v is string => typeof v === "string" && !!v && v !== "/") : []
     const refs = getPath(rule, s.refs)
     for (const r of (Array.isArray(refs) ? refs : []) as { group?: string; kind?: string; namespace?: string; name?: string }[]) {
       const kind = r?.kind ?? s.kind
       if (!r?.name || !kind) continue
-      const t = { group: r.group ?? "", kind, namespace: r.namespace ?? obj.metadata.namespace, name: r.name }
+      const t = { group: r.group ?? s.groups?.[kind] ?? "", kind, namespace: r.namespace ?? obj.metadata.namespace, name: r.name }
       const key = keyFor(t.group, t.kind, t.namespace, t.name)
       const known = out.get(key) ?? { ...t, labels: [] }
       for (const l of labels) if (!known.labels.includes(l)) known.labels.push(l)

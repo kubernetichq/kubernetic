@@ -755,14 +755,20 @@ export interface TopologySpec {
    * with what it `selects` (a Service's pods) beneath in turn.
    */
   sendsTo?: {
-    /** Path to its rules: `spec.rules`. */
+    /** Path to its rules: `spec.rules`; one object is one rule (a TraefikService's `spec.weighted`). */
     rules: string
     /** Path in a rule to what it sends to, references `{group, kind, namespace, name}`: `backendRefs`. */
     refs: string
     /** The kind of a reference that names none (Gateway API's default: `Service`). */
     kind?: string
-    /** The edge's label: each of a rule's `items` (`matches`) read at `path` (`path.value`), joined. */
-    label?: { items: string; path: string }
+    /** The group of a reference's kind when it names none, by kind: a Traefik route's `TraefikService: traefik.io`. */
+    groups?: Record<string, string>
+    /**
+     * The edge's label: each of a rule's `items` (`matches`) read at `path`
+     * (`path.value`), joined; without `items`, the rule's own (a Traefik
+     * route's `match`).
+     */
+    label?: { items?: string; path: string }
   }
   /**
    * It says little by itself (a ReplicaSet): an object beneath it shows what
