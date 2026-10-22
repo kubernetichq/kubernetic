@@ -1,7 +1,7 @@
 import { ChevronLeft } from "lucide-react"
 import { useEffect, useRef, type ReactNode } from "react"
 import { Link, useBlocker, useNavigate } from "react-router"
-import { useNavHistory } from "@/app/navHistory"
+import { useNavHistory, useNavTitle } from "@/app/navHistory"
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
 import { ScopePicker } from "@/components/organisms/ScopePicker"
 import { Button } from "@/components/ui/button"
@@ -19,6 +19,8 @@ export function StudioLayout({ toolbar, left, right, notice, dirty = false, chil
   const navigate = useNavigate()
   const history = useNavHistory()
   const exit = () => (history.canGoBack ? history.back() : navigate(paths.page("studio")))
+  // Names the history entry, and the desktop app's tab, as the Studio's own Page is named.
+  useNavTitle("Studio", "palette")
   useEscape(exit)
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname)
   // "Leave" closes the dialog too, and a close resets the blocker: after proceeding, that would block

@@ -5,7 +5,10 @@
 // as the CLI, whose default command is then `desktop`. The window opens the
 // server it starts itself on loopback, as a browser would: nothing of Wails'
 // own runs in the page (no asset server, no bindings), so the UI, its
-// WebSockets and localOnly's checks are those of `serve`.
+// WebSockets and localOnly's checks are those of `serve`. On macOS the window
+// has no title bar: the page draws the window's top (`WindowBar`, with back,
+// forward and tabs), knows it is here by `desktopUserAgent`, and moves the
+// window with the message Wails' own runtime would send (`wails:drag`).
 
 package main
 
@@ -37,6 +40,9 @@ const (
 	// it): a second launch focuses the first's window.
 	desktopID  = "com.kubernetic.desktop"
 	mainWindow = "main"
+	// desktopUserAgent ends the window's user agent: the UI draws the
+	// window's top where it finds it (ui/src/lib/desktopWindow.ts).
+	desktopUserAgent = "KuberneticDesktop"
 )
 
 // extraCommand runs the desktop app, and what it asks of itself.
@@ -75,6 +81,8 @@ func desktop(ctx context.Context, args []string) error {
 			},
 		},
 	})
+
+	app.Menu.Set(appMenu(app))
 
 	// Errors before the window opens are shown in a dialog: started from
 	// Finder, nobody reads stderr.
@@ -136,6 +144,28 @@ func start(ctx context.Context, app *application.App) error {
 		MinWidth:         800,
 		MinHeight:        560,
 		BackgroundColour: application.NewRGB(10, 10, 10),
+		// The traffic lights stay, over the page's own top (`WindowBar`), which moves the window.
+		Mac: application.MacWindow{
+			TitleBar:           application.MacTitleBarHidden,
+			WebviewPreferences: application.MacWebviewPreferences{ApplicationNameForUserAgent: desktopUserAgent},
+		},
 	})
 	return runServer(ctx, cfg, serveOptions{listener: ln, token: token})
+}
+
+// appMenu is Wails' default menu, but for ⌘W: that closes the tab, in the
+// page (as ⌘T opens one), and closing the window is ⇧⌘W, as in a browser.
+func appMenu(app *application.App) *application.Menu {
+	menu := app.Menu.New()
+	menu.AddRole(application.AppMenu)
+	menu.AddSubmenu("File").Add("Close Window").SetAccelerator("CmdOrCtrl+Shift+w").OnClick(func(*application.Context) {
+		if w := app.Window.Current(); w != nil {
+			w.Close()
+		}
+	})
+	menu.AddRole(application.EditMenu)
+	menu.AddRole(application.ViewMenu)
+	menu.AddRole(application.WindowMenu)
+	menu.AddRole(application.HelpMenu)
+	return menu
 }

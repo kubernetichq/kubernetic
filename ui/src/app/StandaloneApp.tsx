@@ -5,6 +5,8 @@ import { fetchConfig, httpBackend, signOut } from "@/api/http"
 import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, setCreateKinds, setHubCluster } from "@/api/idp"
 import { ApiError, type User } from "@/api/types"
 import { ErrorState } from "@/components/molecules/ErrorState"
+import { drawsWindowBar } from "@/lib/desktopWindow"
+import { restoreTabLocation } from "@/lib/tabs"
 import { routes } from "@/routes"
 import { AppProviders } from "./providers"
 import { SignInProvider } from "./signIn"
@@ -29,7 +31,11 @@ async function installed(): Promise<boolean> {
  */
 export function StandaloneApp() {
   const [boot, setBoot] = useState<Boot>({ status: "loading" })
-  const [router] = useState(() => createBrowserRouter(routes))
+  const [router] = useState(() => {
+    // The desktop app opens on the tab it was last on.
+    if (drawsWindowBar()) restoreTabLocation()
+    return createBrowserRouter(routes)
+  })
   // Bumped to boot again, once the user has signed in to the hub.
   const [attempt, setAttempt] = useState(0)
   const retry = useCallback(() => {
