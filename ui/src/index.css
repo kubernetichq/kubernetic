@@ -55,6 +55,8 @@
     --screen-svh: 100svh;
     --screen-dvh: 100dvh;
     --screen-vw: 100vw;
+    /* The top of the desktop app's window, which the app draws (WindowBar): the page starts under it. */
+    --window-bar: 0px;
     --scrollbar-thumb: oklch(0.145 0 0 / 15%);
     --scrollbar-thumb-hover: oklch(0.145 0 0 / 28%);
     --background: oklch(0.965 0 0);
@@ -89,6 +91,20 @@
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.708 0 0);
+}
+
+
+/* In the desktop app the screen is what is under the window's bar (lib/desktopWindow.ts), which the page starts below. */
+html[data-window-bar] {
+    --window-bar: 2.25rem;
+    --screen-vh: calc(100vh - var(--window-bar));
+    --screen-svh: calc(100svh - var(--window-bar));
+    --screen-dvh: calc(100dvh - var(--window-bar));
+    scroll-padding-top: var(--window-bar);
+}
+
+html[data-window-bar] body {
+    padding-top: var(--window-bar);
 }
 
 .dark {

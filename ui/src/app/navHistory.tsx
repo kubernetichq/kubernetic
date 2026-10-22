@@ -1,9 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Outlet, useLocation, useNavigate, useNavigationType } from "react-router"
+import { WindowBar } from "@/components/organisms/WindowBar"
+import { drawsWindowBar } from "@/lib/desktopWindow"
 import { embedded, onWindowKey } from "@/lib/frame"
+import { paths } from "@/lib/routing"
+import { loadTabs, newTabId, saveTabs } from "@/lib/tabs"
 
-/** A session history entry this page load has seen. */
-export type NavEntry = { key: string; path: string; title?: string; icon?: string }
+/** A session history entry this page load has seen, and the navigation state it was reached with. */
+export type NavEntry = { key: string; path: string; title?: string; icon?: string; state?: unknown }
 
 type NavHistory = {
   canGoBack: boolean
@@ -17,9 +21,28 @@ type NavHistory = {
   go: (delta: number) => void
 }
 
+/**
+ * The desktop app's tabs (`WindowBar`): each a screen with a history of its
+ * own, which back and forward walk. In a browser, whose tabs are its own,
+ * there is one and this is null.
+ */
+export type Tabs = {
+  tabs: { id: string; entry: NavEntry }[]
+  active: string
+  /** Opens `path` (else the home screen) in a new tab after the current one, and goes there. */
+  open: (path?: string) => void
+  close: (id: string) => void
+  /** Closes every tab but `id`, which comes to the front. */
+  closeOthers: (id: string) => void
+  select: (id: string) => void
+  /** Moves a tab to `index` among them. */
+  move: (id: string, index: number) => void
+}
+
 type SetTitle = (key: string, title: string | undefined, icon: string | undefined) => void
 
 const NavHistoryContext = createContext<NavHistory | null>(null)
+const TabsContext = createContext<Tabs | null>(null)
 // Separate so pages naming their entry don't re-render on every navigation.
 const SetTitleContext = createContext<SetTitle | null>(null)
 
@@ -28,6 +51,9 @@ export function useNavHistory() {
   if (!ctx) throw new Error("useNavHistory must be used under <NavHistoryRoot>")
   return ctx
 }
+
+/** The desktop app's tabs, or null where the browser has them. */
+export const useTabs = () => useContext(TabsContext)
 
 /** Names the current history entry (and the document) for the back/forward menus. */
 export function useNavTitle(title: string | undefined, icon: string | undefined) {
@@ -50,18 +76,37 @@ function browserIndex(): number | undefined {
   return state && typeof state.idx === "number" && typeof state.key === "string" ? state.idx : undefined
 }
 
+
 type Stack = { entries: (NavEntry | null)[]; index: number }
+type TabStack = { id: string; stack: Stack }
+type State = { tabs: TabStack[]; active: string }
+
+/**
+ * Where a navigation of the tabs' own leads (a tab picked, back or forward in
+ * one): the tab, the entry of its history, and a tab it closes. It rides in
+ * the location's state, so it applies only once the router is there (a
+ * screen with unsaved changes may keep it from going).
+ */
+const TAB_NAV = "kpTab"
+type TabNav = { tab: string; index: number; close?: string[] }
+
+function splitState(state: unknown): { nav?: TabNav; rest?: unknown } {
+  if (!state || typeof state !== "object" || !(TAB_NAV in state)) return { rest: state ?? undefined }
+  const { [TAB_NAV]: nav, ...rest } = state as Record<string, unknown>
+  return { nav: nav as TabNav, rest: Object.keys(rest).length ? rest : undefined }
+}
 
 /** Where the current location sits in the session history, after a navigation of `type`. */
-function advance(s: Stack, entry: NavEntry, type: "PUSH" | "REPLACE" | "POP"): Stack {
+function advance(s: Stack, entry: NavEntry, type: "PUSH" | "REPLACE" | "POP", tabs: boolean): Stack {
   if (s.entries[s.index]?.key === entry.key) return s
   if (type === "PUSH") {
     const entries = [...s.entries.slice(0, s.index + 1), entry]
     return { entries, index: entries.length - 1 }
   }
-  if (type === "REPLACE") {
+  // Tabs walk their own histories: a POP is only the window's first location.
+  if (type === "REPLACE" || tabs) {
     const entries = [...s.entries]
-    entries[s.index] = entry
+    entries[s.index] = { ...entry, title: entries[s.index]?.title, icon: entries[s.index]?.icon }
     return { entries, index: s.index }
   }
   const known = s.entries.findIndex((e) => e?.key === entry.key)
@@ -73,41 +118,124 @@ function advance(s: Stack, entry: NavEntry, type: "PUSH" | "REPLACE" | "POP"): S
   return { entries, index }
 }
 
+function initialState(tabs: boolean, here: NavEntry): State {
+  if (!tabs) {
+    // After a reload the browser still holds the entries before this one.
+    const start = browserIndex() ?? 0
+    return { tabs: [{ id: "main", stack: { entries: [...Array<null>(start).fill(null), here], index: start } }], active: "main" }
+  }
+  const saved = loadTabs()
+  const restored = (saved?.tabs ?? []).map<TabStack>((t) => ({
+    id: t.id,
+    stack: { entries: [{ key: `saved:${t.id}`, path: t.path, title: t.title, icon: t.icon }], index: 0 },
+  }))
+  // The window opens on the tab in front (`restoreTabLocation`), keeping its name until the screen names itself.
+  const front = restored.find((t) => t.id === saved?.active)
+  if (!front) return { tabs: [...restored, { id: newTabId(), stack: { entries: [here], index: 0 } }], active: "" }
+  const was = front.stack.entries[0]
+  front.stack = { entries: [{ ...here, ...(was?.path === here.path && { title: was.title, icon: was.icon }) }], index: 0 }
+  return { tabs: restored, active: front.id }
+}
+
 const isEditable = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || el.closest("input, textarea, select, [contenteditable], .cm-editor") !== null)
+
+/** A link to a screen of the portal's own, as the path to open in a tab. */
+function ownLink(target: EventTarget | null): string | undefined {
+  const a = target instanceof Element ? target.closest("a[href]") : null
+  if (!(a instanceof HTMLAnchorElement) || (a.target && a.target !== "_self") || a.hasAttribute("download")) return undefined
+  const url = new URL(a.href, window.location.href)
+  return url.origin === window.location.origin ? url.pathname + url.search + url.hash : undefined
+}
 
 /**
  * Root route: tracks the session history so back/forward can show where they
  * lead, and binds ⌘[ / ⌘] (and ⌘← / ⌘→) on every screen. Works under both the memory router
- * (Storybook) and the browser router.
+ * (Storybook) and the browser router. In the desktop app it also draws the
+ * window's top (`WindowBar`) and keeps its tabs, each with a history of its own.
  */
 export function NavHistoryRoot() {
   const location = useLocation()
   const type = useNavigationType()
   const navigate = useNavigate()
   const path = location.pathname + location.search
-  const [stack, setStack] = useState<Stack>(() => {
-    // After a reload the browser still holds the entries before this one.
-    const start = browserIndex() ?? 0
-    return { entries: [...Array<null>(start).fill(null), { key: location.key, path }], index: start }
+  const [withTabs] = useState(drawsWindowBar)
+  // The page makes room for the bar (index.css) before it is first painted.
+  useLayoutEffect(() => {
+    if (!withTabs) return
+    document.documentElement.toggleAttribute("data-window-bar", true)
+    return () => void document.documentElement.toggleAttribute("data-window-bar", false)
+  }, [withTabs])
+  const [state, setState] = useState<State>(() => {
+    const s = initialState(withTabs, { key: location.key, path, state: splitState(location.state).rest })
+    return s.active ? s : { ...s, active: s.tabs.at(-1)!.id }
   })
 
   useEffect(() => {
-    setStack((s) => advance(s, { key: location.key, path }, type))
-  }, [location.key, path, type])
+    const { nav, rest } = splitState(location.state)
+    const entry: NavEntry = { key: location.key, path, state: rest }
+    setState((s) => {
+      const target = nav && s.tabs.find((t) => t.id === nav.tab)
+      if (nav && target?.stack.entries[nav.index] !== undefined) {
+        const was = target.stack.entries[nav.index]
+        if (was?.key === entry.key && s.active === target.id) return s
+        const entries = [...target.stack.entries]
+        entries[nav.index] = { ...entry, title: was?.title, icon: was?.icon }
+        const tabs = s.tabs.filter((t) => !nav.close?.includes(t.id)).map((t) => (t === target ? { id: t.id, stack: { entries, index: nav.index } } : t))
+        return { tabs, active: target.id }
+      }
+      const i = s.tabs.findIndex((t) => t.id === s.active)
+      const stack = advance(s.tabs[i].stack, entry, type, withTabs)
+      if (stack === s.tabs[i].stack) return s
+      const tabs = [...s.tabs]
+      tabs[i] = { id: s.active, stack }
+      return { ...s, tabs }
+    })
+  }, [location.key, location.state, path, type, withTabs])
+
+  useEffect(() => {
+    if (!withTabs) return
+    saveTabs({
+      tabs: state.tabs.flatMap((t) => {
+        const e = t.stack.entries[t.stack.index]
+        return e ? [{ id: t.id, path: e.path, title: e.title, icon: e.icon }] : []
+      }),
+      active: state.active,
+    })
+  }, [state, withTabs])
 
   const setTitle = useCallback<SetTitle>(
     (key, title, icon) =>
-      setStack((s) => {
-        const i = s.entries.findIndex((e) => e?.key === key)
-        const e = s.entries[i]
-        if (!e || (e.title === title && e.icon === icon)) return s
-        const entries = [...s.entries]
-        entries[i] = { ...e, title, icon }
-        return { ...s, entries }
+      setState((s) => {
+        for (const [ti, t] of s.tabs.entries()) {
+          const i = t.stack.entries.findIndex((e) => e?.key === key)
+          const e = t.stack.entries[i]
+          if (!e) continue
+          if (e.title === title && e.icon === icon) return s
+          const entries = [...t.stack.entries]
+          entries[i] = { ...e, title, icon }
+          const tabs = [...s.tabs]
+          tabs[ti] = { id: t.id, stack: { ...t.stack, entries } }
+          return { ...s, tabs }
+        }
+        return s
       }),
     [],
   )
+
+  // Into a tab's history, at `index`: where back, forward and a tab picked go in the desktop app.
+  const visit = useCallback(
+    (tab: TabStack, index: number, close?: string[]) => {
+      const entry = tab.stack.entries[index]
+      if (!entry) return
+      const extra = entry.state && typeof entry.state === "object" ? entry.state : {}
+      navigate(entry.path, { replace: true, state: { ...extra, [TAB_NAV]: { tab: tab.id, index, close } satisfies TabNav } })
+    },
+    [navigate],
+  )
+
+  const active = state.tabs.find((t) => t.id === state.active) ?? state.tabs[0]
+  const stack = active.stack
 
   const value = useMemo<NavHistory>(() => {
     const around = (from: number, to: number, step: number) => {
@@ -118,19 +246,69 @@ export function NavHistoryRoot() {
       }
       return out
     }
+    const go = (delta: number) => (withTabs ? visit(active, stack.index + delta) : navigate(delta))
     return {
-      canGoBack: stack.index > 0,
+      canGoBack: stack.index > 0 && (!withTabs || !!stack.entries[stack.index - 1]),
       canGoForward: stack.index < stack.entries.length - 1,
-      back: () => navigate(-1),
-      forward: () => navigate(1),
+      back: () => go(-1),
+      forward: () => go(1),
       backEntries: around(stack.index - 1, -1, -1),
       forwardEntries: around(stack.index + 1, stack.entries.length, 1),
-      go: (delta) => navigate(delta),
+      go,
     }
-  }, [stack, navigate])
+  }, [active, stack, navigate, visit, withTabs])
 
-  const latest = useRef(value)
-  latest.current = value
+  const tabs = useMemo<Tabs | null>(() => {
+    if (!withTabs) return null
+    const select = (id: string) => {
+      const t = state.tabs.find((t) => t.id === id)
+      if (t && id !== state.active) visit(t, t.stack.index)
+    }
+    return {
+      tabs: state.tabs.flatMap((t) => {
+        const entry = t.stack.entries[t.stack.index]
+        return entry ? [{ id: t.id, entry }] : []
+      }),
+      active: state.active,
+      open: (to = paths.home()) => {
+        const tab: TabStack = { id: newTabId(), stack: { entries: [{ key: "", path: to }], index: 0 } }
+        setState((s) => {
+          const tabs = [...s.tabs]
+          tabs.splice(tabs.findIndex((t) => t.id === s.active) + 1, 0, tab)
+          return { ...s, tabs }
+        })
+        navigate(to, { replace: true, state: { [TAB_NAV]: { tab: tab.id, index: 0 } satisfies TabNav } })
+      },
+      close: (id) => {
+        if (state.tabs.length < 2) return
+        if (id !== state.active) return setState((s) => ({ ...s, tabs: s.tabs.filter((t) => t.id !== id) }))
+        // The tab after it comes to the front, else the one before; it goes once that is on screen.
+        const i = state.tabs.findIndex((t) => t.id === id)
+        const next = state.tabs[i + 1] ?? state.tabs[i - 1]
+        visit(next, next.stack.index, [id])
+      },
+      closeOthers: (id) => {
+        const keep = state.tabs.find((t) => t.id === id)
+        if (!keep) return
+        const others = state.tabs.flatMap((t) => (t.id === id ? [] : [t.id]))
+        if (id === state.active) setState((s) => ({ ...s, tabs: s.tabs.filter((t) => t.id === id) }))
+        else visit(keep, keep.stack.index, others)
+      },
+      select,
+      move: (id, index) =>
+        setState((s) => {
+          const from = s.tabs.findIndex((t) => t.id === id)
+          if (from < 0 || from === index) return s
+          const tabs = [...s.tabs]
+          const [t] = tabs.splice(from, 1)
+          tabs.splice(index, 0, t)
+          return { ...s, tabs }
+        }),
+    }
+  }, [withTabs, state, visit, navigate])
+
+  const latest = useRef({ nav: value, tabs })
+  latest.current = { nav: value, tabs }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
@@ -140,17 +318,65 @@ export function NavHistoryRoot() {
       if (isEditable(e.target)) return
       // Keep the browser from leaving the app (or, in Storybook, the story).
       e.preventDefault()
-      const nav = latest.current
+      const nav = latest.current.nav
       if (back && nav.canGoBack) nav.back()
       if (!back && nav.canGoForward) nav.forward()
     }
     return onWindowKey(onKey)
   }, [])
 
+  // The tabs' keys, as a browser's: ⌘T, ⌘W, ⌘1–⌘8 and ⌘9 for the last, ⌃Tab and ⇧⌘[ / ⇧⌘] to the next and previous.
+  // A link ⌘-clicked or middle-clicked opens in a new tab.
+  useEffect(() => {
+    if (!withTabs) return
+    const step = (by: number) => {
+      const t = latest.current.tabs
+      if (!t) return
+      const i = t.tabs.findIndex((x) => x.id === t.active)
+      t.select(t.tabs[(i + by + t.tabs.length) % t.tabs.length].id)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      const t = latest.current.tabs
+      if (!t || e.altKey) return
+      if (e.ctrlKey && !e.metaKey && e.key === "Tab") return e.preventDefault(), step(e.shiftKey ? -1 : 1)
+      if (!e.metaKey || e.ctrlKey) return
+      if (e.shiftKey && (e.key === "[" || e.key === "{" || e.key === "]" || e.key === "}")) return e.preventDefault(), step(e.key === "[" || e.key === "{" ? -1 : 1)
+      if (e.shiftKey) return
+      const key = e.key.toLowerCase()
+      if (key === "t") return e.preventDefault(), t.open()
+      if (key === "w") return e.preventDefault(), t.close(t.active)
+      if (/^[1-9]$/.test(e.key)) {
+        e.preventDefault()
+        const n = Number(e.key)
+        const to = n === 9 ? t.tabs.at(-1) : t.tabs[n - 1]
+        if (to) t.select(to.id)
+      }
+    }
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || !(e.button === 1 || (e.button === 0 && e.metaKey))) return
+      const to = ownLink(e.target)
+      if (!to) return
+      e.preventDefault()
+      latest.current.tabs?.open(to)
+    }
+    const off = onWindowKey(onKey)
+    // Capture: before the router's own link handler, which would follow it here.
+    document.addEventListener("click", onClick, true)
+    document.addEventListener("auxclick", onClick, true)
+    return () => {
+      off()
+      document.removeEventListener("click", onClick, true)
+      document.removeEventListener("auxclick", onClick, true)
+    }
+  }, [withTabs])
+
   return (
     <SetTitleContext.Provider value={setTitle}>
       <NavHistoryContext.Provider value={value}>
-        <Outlet />
+        <TabsContext.Provider value={tabs}>
+          {withTabs && <WindowBar />}
+          <Outlet />
+        </TabsContext.Provider>
       </NavHistoryContext.Provider>
     </SetTitleContext.Provider>
   )

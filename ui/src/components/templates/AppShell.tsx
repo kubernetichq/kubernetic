@@ -49,7 +49,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         Beside the details panel's column the page keeps this much, and the panel gives way.
       */}
       <SidebarInset className="min-w-0 bg-transparent md:pr-2 lg:min-w-[360px]">
-        <div ref={bar} className="sticky top-0 z-20 md:bg-background md:pt-2">
+        <div ref={bar} className="sticky top-(--window-bar) z-20 md:bg-background md:pt-2">
           <div className="@container/topbar relative flex h-11 items-center gap-2 bg-sidebar px-3 md:rounded-t-xl md:border md:border-b-0">
             {/* A phone has no keys: the sidebar's button stays there. Elsewhere it is [ and the rail. */}
             <SidebarTrigger className="md:hidden" />
@@ -86,7 +86,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside
         data-slot="details-panel"
         // It reaches over the gap the card leaves beside it: the panel's handle is there, and would be clipped.
-        className="sticky top-0 h-(--screen-svh) min-w-0 shrink self-start overflow-hidden data-fullscreen:z-50 lg:-ml-2 lg:pl-2"
+        className="sticky top-(--window-bar) h-(--screen-svh) min-w-0 shrink self-start overflow-hidden data-fullscreen:z-50 lg:-ml-2 lg:pl-2"
         style={{ flexBasis: "var(--details-panel-width, 0px)", transition: "flex-basis var(--details-panel-slide, 200ms) ease-in-out" }}
       />
       <CommandPalette open={search} onOpenChange={setSearch} />

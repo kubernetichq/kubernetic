@@ -176,8 +176,20 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   default command is then `desktop`: it runs `serve`'s `runServer` on
   `127.0.0.1:18080` (fixed: the UI remembers per origin; a free port when
   taken) with the token in memory, and a window opens its link. Nothing of
-  Wails' runs in the page (no asset server, no bindings), so the UI needs
-  nothing of its own for it. Started from Finder, it takes PATH and what else
+  Wails' runs in the page (no asset server, no bindings, no runtime). On
+  macOS the window has no title bar, only the traffic lights: the UI draws
+  the window's top (`WindowBar`, from `NavHistoryRoot`), where its user agent
+  says `KuberneticDesktop` (`lib/desktopWindow.ts`), and the page starts
+  under it (`--window-bar`, which `--screen-svh` and the like leave out: what
+  sticks to the top sticks at `top-(--window-bar)`). Its free space moves
+  the window, by the message Wails' runtime would post (`wails:drag`). It
+  holds back and forward and the tabs, as Linear's: each a screen with a
+  history of its own (`useTabs`; back and forward walk the tab's, through
+  `TAB_NAV` in the location's state), ⌘T, ⌘W (the native menu leaves it to
+  the page; ⇧⌘W closes the window), ⌘1–9, ⌃Tab, a link ⌘-clicked or
+  middle-clicked opens one; remembered per browser (`lib/tabs.ts`), the
+  window opening on the one in front. A browser has its own tabs: none
+  there. Started from Finder, it takes PATH and what else
   it lacks from the login shell (`shellenv.go`), for credential plugins; a
   second launch focuses the first. The CLI builds stay `CGO_ENABLED=0`.
   It replaces Kubernetic.app 4.x (Electron) in place: the bundle's name
@@ -479,7 +491,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   for the last crumb (a screen with no title shows its last crumb as one);
   they give way before the title and a phone shows the title alone. The description is the title's
   tooltip, and the tooltip of the Page's sidebar entry. The bar has no
-  sidebar or back/forward buttons: `[` toggles the sidebar (its rail too; a
+  sidebar or back/forward buttons (the desktop app's window bar has back
+  and forward): `[` toggles the sidebar (its rail too; a
   phone keeps the button) and the history keys go back and forward. Outside
   the shell (a story) the header stays in the page. Under 60rem of bar (its
   own width, `@container topbar` in `index.css`) an action with an icon
