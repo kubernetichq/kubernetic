@@ -138,8 +138,12 @@ html[data-page-box] [data-slot="sidebar-wrapper"]:has([data-page-scroller]) {
     min-height: 0;
 }
 
-html[data-page-box] [data-page-scroller] {
+html[data-page-box] [data-slot="sidebar-inset"]:has(> [data-page-scroller]) {
     height: 100%;
+}
+
+html[data-page-box] [data-page-scroller] {
+    min-height: 0;
     overflow-y: auto;
 }
 
