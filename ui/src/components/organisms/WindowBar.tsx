@@ -1,6 +1,10 @@
+import { closestCenter, DndContext, PointerSensor, useSensor, useSensors } from "@dnd-kit/core"
+import { restrictToHorizontalAxis, restrictToParentElement } from "@dnd-kit/modifiers"
+import { horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable"
+import { CSS } from "@dnd-kit/utilities"
 import { ArrowLeft, ArrowRight, Plus, X } from "lucide-react"
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react"
-import { useNavHistory, useTabs, type NavEntry } from "@/app/navHistory"
+import { useNavHistory, useTabs, type NavEntry, type Tabs } from "@/app/navHistory"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu"
@@ -29,8 +33,10 @@ function useFullscreen() {
 const HOLD_MS = 500
 
 /**
- * Whether ⌘ is held by itself, for a moment: anything else pressed with it
- * (a shortcut under way), letting it go, or the window losing the focus ends it.
+ * Whether ⌘ has been held for a moment: until then a key other than a digit
+ * (a shortcut under way) calls it off; once shown, only letting go of ⌘, or
+ * the window losing the focus, ends it, so ⌘1, ⌘2… step through the tabs
+ * with their digits on show.
  */
 function useCommandHeld() {
   const [held, setHeld] = useState(false)
@@ -42,8 +48,15 @@ function useCommandHeld() {
       setHeld(false)
     }
     const offKey = onWindowKey((e) => {
-      if (e.key !== "Meta" || e.repeat) return stop()
-      if (timer === undefined) timer = window.setTimeout(() => setHeld(true), HOLD_MS)
+      if (e.key === "Meta") {
+        if (!e.repeat && timer === undefined) timer = window.setTimeout(() => setHeld(true), HOLD_MS)
+        return
+      }
+      if (!e.metaKey) return stop()
+      if (!/^[1-9]$/.test(e.key)) {
+        window.clearTimeout(timer)
+        timer = undefined
+      }
     })
     // The bar is only ever the window's own (never in a box on another page), so the window's keyup is its.
     const onUp = (e: KeyboardEvent) => e.key === "Meta" && stop()
@@ -69,6 +82,8 @@ export function WindowBar() {
   const history = useNavHistory()
   const tabs = useTabs()
   const fullscreen = useFullscreen()
+  // A tab is dragged once the pointer has moved a little: a press alone picks it.
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
   // Held, ⌘ shows each tab's digit in place of its icon: ⌘1–⌘8, and ⌘9 for the last.
   const numbered = useCommandHeld()
   // A press on the bar itself moves the window once the pointer moves, as Wails' own runtime does:
@@ -92,8 +107,7 @@ export function WindowBar() {
     onDoubleClick: (e: ReactMouseEvent) => onBar(e) && titleBarDoubleClick(),
   }
   if (!tabs) return null
-  const many = tabs.tabs.length > 1
-  const activeIndex = tabs.tabs.findIndex((t) => t.id === tabs.active)
+  const ids = tabs.tabs.map((t) => t.id)
   return (
     <div
       role="toolbar"
@@ -109,107 +123,18 @@ export function WindowBar() {
         <ArrowRight />
       </HistoryButton>
       <div role="tablist" aria-label="Tabs" data-window-drag className="ml-2 flex h-full min-w-0 flex-auto items-center gap-1">
-        {tabs.tabs.map(({ id, entry }, i) => {
-          const active = id === tabs.active
-          return (
-            <ContextMenu key={id}>
-              <ContextMenuTrigger asChild>
-                <div
-                  role="tab"
-                  aria-selected={active}
-                  tabIndex={active ? 0 : -1}
-                  title={entryTitle(entry)}
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.effectAllowed = "move"
-                    e.dataTransfer.setData("application/x-kubernetic-tab", id)
-                  }}
-                  onDragOver={(e) => {
-                    if (!e.dataTransfer.types.includes("application/x-kubernetic-tab")) return
-                    e.preventDefault()
-                    e.dataTransfer.dropEffect = "move"
-                  }}
-                  onDrop={(e) => {
-                    const from = e.dataTransfer.getData("application/x-kubernetic-tab")
-                    if (!from) return
-                    e.preventDefault()
-                    tabs.move(from, i)
-                  }}
-                  onMouseDown={(e) => {
-                    // The middle button closes it, as in a browser; the left one picks it on press.
-                    if (e.button === 1) e.preventDefault()
-                    if (e.button === 0) tabs.select(id)
-                  }}
-                  onAuxClick={(e) => e.button === 1 && tabs.close(id)}
-                  onKeyDown={(e) => {
-                    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
-                    const next = tabs.tabs[i + (e.key === "ArrowLeft" ? -1 : 1)]
-                    if (!next) return
-                    tabs.select(next.id)
-                    const el = e.currentTarget.parentElement?.children[i + (e.key === "ArrowLeft" ? -1 : 1)]
-                    if (el instanceof HTMLElement) el.focus()
-                  }}
-                  className={cn(
-                    "group/tab relative flex h-7 max-w-52 min-w-12 flex-[0_1_13rem] cursor-default items-center gap-1.5 rounded-md border px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-                    active ? "border-border bg-sidebar text-foreground" : "border-transparent text-muted-foreground hover:bg-sidebar/60 hover:text-foreground",
-                  )}
-                >
-                  {numbered && tabKey(i, tabs.tabs.length) ? (
-                    <span aria-hidden className="grid size-3.5 shrink-0 place-items-center font-mono text-[11px] leading-none font-medium text-foreground">
-                      {tabKey(i, tabs.tabs.length)}
-                    </span>
-                  ) : (
-                    <DynamicIcon name={entry.icon} className="size-3.5" />
-                  )}
-                  <span className="min-w-0 flex-1 truncate">{entryTitle(entry)}</span>
-                  {many && (
-                    <button
-                      type="button"
-                      aria-label={`Close ${entryTitle(entry)}`}
-                      title={`Close tab (${modKey("W")})`}
-                      tabIndex={-1}
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onClick={() => tabs.close(id)}
-                      className={cn("-mr-1 grid size-4 shrink-0 place-items-center rounded-sm hover:bg-muted", !active && "invisible group-hover/tab:visible")}
-                    >
-                      <X className="size-3" />
-                    </button>
-                  )}
-                </div>
-              </ContextMenuTrigger>
-              {/* Each key named where it does the same: ⌘W closes the tab in front, ⌘1–⌘8 and ⌘9 pick one. */}
-              <ContextMenuContent>
-                <ContextMenuItem onSelect={() => tabs.open()}>
-                  New tab<ContextMenuShortcut>{modKey("T")}</ContextMenuShortcut>
-                </ContextMenuItem>
-                <ContextMenuItem onSelect={() => tabs.open(entry.path)}>Duplicate tab</ContextMenuItem>
-                {!active && (
-                  <ContextMenuItem onSelect={() => tabs.select(id)}>
-                    Show tab
-                    {tabKey(i, tabs.tabs.length) && <ContextMenuShortcut>{modKey(tabKey(i, tabs.tabs.length)!)}</ContextMenuShortcut>}
-                  </ContextMenuItem>
-                )}
-                <ContextMenuSeparator />
-                <ContextMenuItem disabled={!many} onSelect={() => tabs.close(id)}>
-                  Close tab{active && <ContextMenuShortcut>{modKey("W")}</ContextMenuShortcut>}
-                </ContextMenuItem>
-                <ContextMenuItem disabled={!many} onSelect={() => tabs.closeOthers(id)}>
-                  Close other tabs
-                </ContextMenuItem>
-                <ContextMenuItem disabled={!tabs.canReopen} onSelect={tabs.reopen}>
-                  Reopen closed tab<ContextMenuShortcut>{modKey("⇧T")}</ContextMenuShortcut>
-                </ContextMenuItem>
-                <ContextMenuSeparator />
-                <ContextMenuItem disabled={!many} onSelect={() => tabs.select(tabs.tabs[(activeIndex + 1) % tabs.tabs.length].id)}>
-                  Next tab<ContextMenuShortcut>⌃⇥</ContextMenuShortcut>
-                </ContextMenuItem>
-                <ContextMenuItem disabled={!many} onSelect={() => tabs.select(tabs.tabs[(activeIndex - 1 + tabs.tabs.length) % tabs.tabs.length].id)}>
-                  Previous tab<ContextMenuShortcut>⌃⇧⇥</ContextMenuShortcut>
-                </ContextMenuItem>
-              </ContextMenuContent>
-            </ContextMenu>
-          )
-        })}
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          modifiers={[restrictToHorizontalAxis, restrictToParentElement]}
+          onDragEnd={({ active, over }) => over && tabs.move(String(active.id), ids.indexOf(String(over.id)))}
+        >
+          <SortableContext items={ids} strategy={horizontalListSortingStrategy}>
+            {tabs.tabs.map(({ id, entry }, i) => (
+              <TabPill key={id} tabs={tabs} id={id} entry={entry} index={i} numbered={numbered} />
+            ))}
+          </SortableContext>
+        </DndContext>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button variant="ghost" size="icon-xs" aria-label="New tab" onClick={() => tabs.open()} className="text-muted-foreground">
@@ -220,6 +145,101 @@ export function WindowBar() {
         </Tooltip>
       </div>
     </div>
+  )
+}
+
+/** A tab of the window bar: picked on press, dragged among the others (which make room) to move it. */
+function TabPill({ tabs, id, entry, index, numbered }: { tabs: Tabs; id: string; entry: NavEntry; index: number; numbered: boolean }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
+  const active = id === tabs.active
+  const many = tabs.tabs.length > 1
+  const activeIndex = tabs.tabs.findIndex((t) => t.id === tabs.active)
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div
+          ref={setNodeRef}
+          {...attributes}
+          {...listeners}
+          role="tab"
+          aria-selected={active}
+          tabIndex={active ? 0 : -1}
+          title={entryTitle(entry)}
+          onMouseDown={(e) => {
+            // The middle button closes it, as in a browser; the left one picks it on press.
+            if (e.button === 1) e.preventDefault()
+            if (e.button === 0) tabs.select(id)
+          }}
+          onAuxClick={(e) => e.button === 1 && tabs.close(id)}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
+            const next = tabs.tabs[index + (e.key === "ArrowLeft" ? -1 : 1)]
+            if (!next) return
+            tabs.select(next.id)
+            const el = e.currentTarget.parentElement?.children[index + (e.key === "ArrowLeft" ? -1 : 1)]
+            if (el instanceof HTMLElement) el.focus()
+          }}
+          style={{ transform: CSS.Translate.toString(transform), transition }}
+          className={cn(
+            isDragging && "z-10",
+            "group/tab relative flex h-7 max-w-52 min-w-12 flex-[0_1_13rem] cursor-default items-center gap-1.5 rounded-md border px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+            active ? "border-border bg-sidebar text-foreground" : "border-transparent text-muted-foreground hover:bg-sidebar/60 hover:text-foreground",
+          )}
+        >
+          {numbered && tabKey(index, tabs.tabs.length) ? (
+            <span aria-hidden className="grid size-3.5 shrink-0 place-items-center font-mono text-[11px] leading-none font-medium text-foreground">
+              {tabKey(index, tabs.tabs.length)}
+            </span>
+          ) : (
+            <DynamicIcon name={entry.icon} className="size-3.5" />
+          )}
+          <span className="min-w-0 flex-1 truncate">{entryTitle(entry)}</span>
+          {many && (
+            <button
+              type="button"
+              aria-label={`Close ${entryTitle(entry)}`}
+              title={`Close tab (${modKey("W")})`}
+              tabIndex={-1}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={() => tabs.close(id)}
+              className={cn("-mr-1 grid size-4 shrink-0 place-items-center rounded-sm hover:bg-muted", !active && "invisible group-hover/tab:visible")}
+            >
+              <X className="size-3" />
+            </button>
+          )}
+        </div>
+      </ContextMenuTrigger>
+      {/* Each key named where it does the same: ⌘W closes the tab in front, ⌘1–⌘8 and ⌘9 pick one. */}
+      <ContextMenuContent>
+        <ContextMenuItem onSelect={() => tabs.open()}>
+          New tab<ContextMenuShortcut>{modKey("T")}</ContextMenuShortcut>
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => tabs.open(entry.path)}>Duplicate tab</ContextMenuItem>
+        {!active && (
+          <ContextMenuItem onSelect={() => tabs.select(id)}>
+            Show tab
+            {tabKey(index, tabs.tabs.length) && <ContextMenuShortcut>{modKey(tabKey(index, tabs.tabs.length)!)}</ContextMenuShortcut>}
+          </ContextMenuItem>
+        )}
+        <ContextMenuSeparator />
+        <ContextMenuItem disabled={!many} onSelect={() => tabs.close(id)}>
+          Close tab{active && <ContextMenuShortcut>{modKey("W")}</ContextMenuShortcut>}
+        </ContextMenuItem>
+        <ContextMenuItem disabled={!many} onSelect={() => tabs.closeOthers(id)}>
+          Close other tabs
+        </ContextMenuItem>
+        <ContextMenuItem disabled={!tabs.canReopen} onSelect={tabs.reopen}>
+          Reopen closed tab<ContextMenuShortcut>{modKey("⇧T")}</ContextMenuShortcut>
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem disabled={!many} onSelect={() => tabs.select(tabs.tabs[(activeIndex + 1) % tabs.tabs.length].id)}>
+          Next tab<ContextMenuShortcut>⌃⇥</ContextMenuShortcut>
+        </ContextMenuItem>
+        <ContextMenuItem disabled={!many} onSelect={() => tabs.select(tabs.tabs[(activeIndex - 1 + tabs.tabs.length) % tabs.tabs.length].id)}>
+          Previous tab<ContextMenuShortcut>⌃⇧⇥</ContextMenuShortcut>
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   )
 }
 
