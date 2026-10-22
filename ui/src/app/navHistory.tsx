@@ -85,10 +85,18 @@ type Stack = { entries: (NavEntry | null)[]; index: number }
 type TabStack = { id: string; stack: Stack }
 /** Closed tabs, the last closed last, each with where it stood among the tabs. */
 type Closed = { tab: TabStack; at: number }
-type State = { tabs: TabStack[]; active: string; closed?: Closed[] }
+/**
+ * `pending` is the tab a navigation of the tabs' own is taking to the front:
+ * shown in front at once, as the router gets there a moment later, so the
+ * bar never shows the tab it leaves still in front.
+ */
+type State = { tabs: TabStack[]; active: string; closed?: Closed[]; pending?: string }
 
 /** How many closed tabs come back, as a browser keeps them: this window's, never remembered. */
 const REOPENABLE = 25
+
+/** How long a tab taken to the front waits for the router before the one that stayed is shown in front again. */
+const PENDING_MS = 1000
 
 /** `s` without the tabs of `ids`, which go on the stack of closed ones. */
 function closeTabs(s: State, ids: string[] | undefined): State {
@@ -230,7 +238,7 @@ export function NavHistoryRoot() {
       return { ...s, tabs }
     }
     setState((s) => {
-      const next = move(s)
+      const next = s.pending ? { ...move(s), pending: undefined } : move(s)
       const name = early.current.get(entry.key)
       return (name && nameEntry(next, entry.key, name.title, name.icon)) || next
     })
@@ -261,15 +269,27 @@ export function NavHistoryRoot() {
     [],
   )
 
+  // To a tab, at `index` of its history: in front at once, the router following. A screen with unsaved changes
+  // may keep it from going: then the tab that stayed is back in front.
+  const toTab = useCallback(
+    (tab: string, path: string, nav: TabNav, extra: object = {}) => {
+      setState((s) => (s.pending === tab ? s : { ...s, pending: tab }))
+      void Promise.resolve(navigate(path, { replace: true, state: { ...extra, [TAB_NAV]: nav } })).then(() =>
+        window.setTimeout(() => setState((s) => (s.pending === tab ? { ...s, pending: undefined } : s)), PENDING_MS),
+      )
+    },
+    [navigate],
+  )
+
   // Into a tab's history, at `index`: where back, forward and a tab picked go in the desktop app.
   const visit = useCallback(
     (tab: TabStack, index: number, close?: string[]) => {
       const entry = tab.stack.entries[index]
       if (!entry) return
       const extra = entry.state && typeof entry.state === "object" ? entry.state : {}
-      navigate(entry.path, { replace: true, state: { ...extra, [TAB_NAV]: { tab: tab.id, index, close } satisfies TabNav } })
+      toTab(tab.id, entry.path, { tab: tab.id, index, close }, extra)
     },
-    [navigate],
+    [toTab],
   )
 
   const active = state.tabs.find((t) => t.id === state.active) ?? state.tabs[0]
@@ -307,15 +327,16 @@ export function NavHistoryRoot() {
         const entry = t.stack.entries[t.stack.index]
         return entry ? [{ id: t.id, entry }] : []
       }),
-      active: state.active,
-      open: (to = paths.home()) => {
+      active: state.pending ?? state.active,
+      // The home screen itself, not `/`, which would show nothing before it leads there.
+      open: (to = paths.page("home")) => {
         const tab: TabStack = { id: newTabId(), stack: { entries: [{ key: "", path: to }], index: 0 } }
         setState((s) => {
           const tabs = [...s.tabs]
           tabs.splice(tabs.findIndex((t) => t.id === s.active) + 1, 0, tab)
           return { ...s, tabs }
         })
-        navigate(to, { replace: true, state: { [TAB_NAV]: { tab: tab.id, index: 0 } satisfies TabNav } })
+        toTab(tab.id, to, { tab: tab.id, index: 0 })
       },
       close: (id) => {
         if (state.tabs.length < 2) return
@@ -356,7 +377,7 @@ export function NavHistoryRoot() {
           return { ...s, tabs }
         }),
     }
-  }, [withTabs, state, visit, navigate])
+  }, [withTabs, state, visit, toTab])
 
   const latest = useRef({ nav: value, tabs })
   latest.current = { nav: value, tabs }
