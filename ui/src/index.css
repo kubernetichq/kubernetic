@@ -113,7 +113,8 @@ html[data-window-bar] body {
     color-scheme: dark;
     --scrollbar-thumb: oklch(1 0 0 / 10%);
     --scrollbar-thumb-hover: oklch(1 0 0 / 18%);
-    --background: oklch(0.145 0 0);
+    /* Very dark, but a step off the terminals' black (#09090b, molecules/Terminal.tsx), which sit on it. */
+    --background: oklch(0.175 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.205 0 0);
     --card-foreground: oklch(0.985 0 0);
