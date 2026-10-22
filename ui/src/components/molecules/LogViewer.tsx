@@ -181,7 +181,7 @@ export function LogViewer({
       <Dialog open={fullscreen} onOpenChange={setFullscreen}>
         <DialogContent
           showCloseButton={false}
-          className="top-0 left-0 flex h-(--screen-dvh) w-(--screen-vw) max-w-none translate-x-0 translate-y-0 flex-col gap-3 rounded-none p-4 ring-0 sm:max-w-none"
+          className="top-(--window-bar) left-0 flex h-(--screen-dvh) w-(--screen-vw) max-w-none translate-x-0 translate-y-0 flex-col gap-3 rounded-none p-4 ring-0 sm:max-w-none"
         >
           <DialogTitle className="text-sm">{title}</DialogTitle>
           <DialogDescription className="sr-only">The log in full screen. Press Escape to leave.</DialogDescription>

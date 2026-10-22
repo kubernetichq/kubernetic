@@ -48,7 +48,7 @@ export function LargeDialog({
         }}
         className={cn(
           "flex flex-col gap-0 p-0 sm:max-w-none",
-          fullScreen ? "top-0 left-0 h-(--screen-dvh) w-(--screen-vw) max-w-none translate-x-0 translate-y-0 rounded-none ring-0" : "h-[calc(var(--screen-dvh)*0.85)] max-w-[calc(100%-2rem)] sm:w-[min(72rem,calc(100%-4rem))]",
+          fullScreen ? "top-(--window-bar) left-0 h-(--screen-dvh) w-(--screen-vw) max-w-none translate-x-0 translate-y-0 rounded-none ring-0" : "h-[calc(var(--screen-dvh)*0.85)] max-w-[calc(100%-2rem)] sm:w-[min(72rem,calc(100%-4rem))]",
         )}
       >
         <DialogHeader className="flex-row items-start gap-3 border-b p-4">
