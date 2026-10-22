@@ -7,7 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { DOCK_HEIGHT_VAR } from "@/lib/layout"
 import { cn } from "@/lib/utils"
 import { ExecTerminal, execTitle } from "./ExecTerminal"
-import { themeRoot } from "@/lib/frame"
+import { pageInBox, pageScrollers, themeRoot } from "@/lib/frame"
 
 const DOT: Record<ExecStatus["status"], string> = {
   connecting: "bg-amber-400",
@@ -79,6 +79,20 @@ export function TerminalDock() {
       root.style.removeProperty(DOCK_HEIGHT_VAR)
     }
   }, [docked])
+  // Full screen, it is fixed to the window from inside the page's box, when the page scrolls in one
+  // (the desktop app's column, `pageInBox`): WebKit draws what is in a box that scrolls on a layer
+  // cut to the box, this too, the sidebar beside it showing. So the box stops scrolling meanwhile,
+  // and is put back where it was.
+  useLayoutEffect(() => {
+    if (!t.fullscreen || !pageInBox()) return
+    const box = pageScrollers()[0]
+    const top = box.scrollTop
+    box.style.overflowY = "visible"
+    return () => {
+      box.style.overflowY = ""
+      box.scrollTop = top
+    }
+  }, [t.fullscreen])
   if (!t.tabs.length) return null
   const active = t.tabs.find((x) => x.id === t.activeId) ?? t.tabs[0]
   const shown = t.expanded || t.fullscreen

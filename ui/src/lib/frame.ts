@@ -24,11 +24,14 @@ type Frame = {
 
 let frame: Frame | undefined
 /**
- * On the whole page, what scrolls as the page if not the document: the body, in
- * the desktop app (`scrollInBody` in lib/desktopWindow.ts), whose WebKit bounces
- * the document past its end under the keyboard and a box not at all.
+ * On the whole page, whether the page scrolls in a box, not the document: in
+ * the desktop app (`scrollInBox` in lib/desktopWindow.ts), whose WebKit bounces
+ * the document past its end under the keyboard and a box not at all. The box is
+ * the screen's column (`data-page-scroller`, AppShell's), so the details panel
+ * beside it stays, else the body. Looked up when asked: it is there before the
+ * screen's own effects run, which a ref on it is not.
  */
-let body: HTMLElement | undefined
+let inBox = false
 /** Whether the box was clicked (or tabbed into) since the last click outside it. */
 let active = false
 
@@ -37,13 +40,17 @@ export function setFrame(f: Frame | undefined) {
   active = false
 }
 
-/** The page scrolls in the body, not the document: set once, before the app renders. */
-export function setBodyScrolls() {
-  body = document.body
+/** The page scrolls in a box, not the document: set once, before the app renders. */
+export function setPageInBox() {
+  inBox = true
 }
 
-/** What scrolls as the page when it isn't the window: the box's root, or the body. */
-const pageBox = (): HTMLElement | undefined => frame?.root ?? body
+/** What scrolls as the page when it isn't the window: the box's root, or the screen's column, else the body. */
+const pageBox = (): HTMLElement | undefined =>
+  frame?.root ?? (inBox ? (document.querySelector<HTMLElement>("[data-page-scroller]") ?? document.body) : undefined)
+
+/** Whether the page scrolls in a box of the app's own (the screen's column takes the focus, for the keys). */
+export const pageInBox = () => inBox && !frame
 
 /** Set by `embed.tsx` as the box is clicked into and out of. */
 export function setFrameActive(a: boolean) {
@@ -103,7 +110,7 @@ export function onPageScroll(handler: () => void) {
 export const portalContainer = (): HTMLElement | undefined => frame?.root
 
 /** The screen's height and width, in the app's pixels: the window's, or the box's. */
-export const screenHeight = () => (frame ? frame.box.clientHeight / frame.zoom : window.innerHeight)
+export const screenHeight = () => (frame ? frame.box.clientHeight / frame.zoom : inBox ? pageBox()!.clientHeight : window.innerHeight)
 export const screenWidth = () => (frame ? frame.box.clientWidth / frame.zoom : window.innerWidth)
 /** From a pointer's `clientX` to the screen's right edge, in the app's pixels (a panel dragged wider). */
 export const widthFromRight = (clientX: number) =>

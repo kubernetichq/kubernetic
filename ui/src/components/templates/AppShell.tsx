@@ -7,6 +7,7 @@ import { ScopePicker } from "@/components/organisms/ScopePicker"
 import { TerminalDock } from "@/components/organisms/TerminalDock"
 import { TimeRangePicker } from "@/components/organisms/TimeRangePicker"
 import { selectedRow } from "@/components/molecules/tableFocus"
+import { pageInBox } from "@/lib/frame"
 import { keepTopSteady } from "@/lib/scrollHold"
 
 /**
@@ -48,8 +49,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         ones below. A phone has no room for a frame and gets none.
         Beside the details panel's column the page keeps this much, and the panel gives way.
       */}
-      <SidebarInset className="min-w-0 bg-transparent md:pr-2 lg:min-w-[360px]">
-        <div ref={bar} className="sticky top-(--window-bar) z-20 md:bg-background md:pt-(--card-gap-top,0.5rem)">
+      {/* In the desktop app the page scrolls in here, not the document (`scrollInBox`), the details panel apart. */}
+      <SidebarInset data-page-scroller tabIndex={pageInBox() ? -1 : undefined} className="min-w-0 bg-transparent md:pr-2 lg:min-w-[360px]">
+        <div ref={bar} className="sticky top-(--page-top) z-20 md:bg-background md:pt-(--card-gap-top,0.5rem)">
           <div className="@container/topbar relative flex h-11 items-center gap-2 bg-sidebar px-3 md:rounded-t-xl md:border md:border-b-0">
             {/* A phone has no keys: the sidebar's button stays there. Elsewhere it is [ and the rail. */}
             <SidebarTrigger className="md:hidden" />
