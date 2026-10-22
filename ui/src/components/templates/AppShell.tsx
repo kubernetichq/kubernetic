@@ -7,6 +7,7 @@ import { ScopePicker } from "@/components/organisms/ScopePicker"
 import { TerminalDock } from "@/components/organisms/TerminalDock"
 import { TimeRangePicker } from "@/components/organisms/TimeRangePicker"
 import { selectedRow } from "@/components/molecules/tableFocus"
+import { pageInBox } from "@/lib/frame"
 import { keepTopSteady } from "@/lib/scrollHold"
 
 /**
@@ -49,30 +50,42 @@ export function AppShell({ children }: { children: ReactNode }) {
         Beside the details panel's column the page keeps this much, and the panel gives way.
       */}
       <SidebarInset className="min-w-0 bg-transparent md:pr-2 lg:min-w-[360px]">
-        <div ref={bar} className="sticky top-(--window-bar) z-20 md:bg-background md:pt-(--card-gap-top,0.5rem)">
-          <div className="@container/topbar relative flex h-11 items-center gap-2 bg-sidebar px-3 md:rounded-t-xl md:border md:border-b-0">
-            {/* A phone has no keys: the sidebar's button stays there. Elsewhere it is [ and the rail. */}
-            <SidebarTrigger className="md:hidden" />
-            {/* `PageHeader` renders the screen's title here and its actions there. Short of room, the
-                actions keep only their icons (`index.css`), then the title and the pickers are cut short. */}
-            <div data-slot="top-bar-title" className="flex min-w-0 flex-auto items-center gap-2" />
-            <div data-slot="top-bar-actions" className="flex shrink-0 items-center gap-2 empty:hidden" />
-            <ScopePicker />
-            <TimeRangePicker />
-            <PortForwardsMenu />
-            {/* The bar is the card's own: only a line that fades out at both ends sets it apart from the page. */}
-            <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-border to-transparent" />
+        {/* The card. In the desktop app the page scrolls in here, not the document (`scrollInBox`): the
+            details panel beside it and the terminals under it apart. */}
+        <div data-page-scroller tabIndex={pageInBox() ? -1 : undefined} className="flex min-w-0 flex-1 flex-col">
+          <div ref={bar} className="sticky top-(--page-top) z-20 md:bg-background md:pt-(--card-gap-top,0.5rem)">
+            <div className="@container/topbar relative flex h-11 items-center gap-2 bg-sidebar px-3 md:rounded-t-xl md:border md:border-b-0">
+              {/* A phone has no keys: the sidebar's button stays there. Elsewhere it is [ and the rail. */}
+              <SidebarTrigger className="md:hidden" />
+              {/* `PageHeader` renders the screen's title here and its actions there. Short of room, the
+                  actions keep only their icons (`index.css`), then the title and the pickers are cut short. */}
+              <div data-slot="top-bar-title" className="flex min-w-0 flex-auto items-center gap-2" />
+              <div data-slot="top-bar-actions" className="flex shrink-0 items-center gap-2 empty:hidden" />
+              <ScopePicker />
+              <TimeRangePicker />
+              <PortForwardsMenu />
+              {/* The bar is the card's own: only a line that fades out at both ends sets it apart from the page. */}
+              <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-border to-transparent" />
+            </div>
+          </div>
+          <div ref={content} className="min-w-0 flex-1 bg-sidebar p-4 md:border-x md:p-6">{children}</div>
+          {/* The card's bottom edge, at the bottom of the screen above the terminals (`--terminal-dock-height`,
+              while the page scrolls as the window does): the background under it, and its two corners cut out of
+              what scrolls past. */}
+          <div
+            aria-hidden
+            className="pointer-events-none sticky bottom-(--terminal-dock-height,0px) z-30 hidden h-2 bg-background [--r:calc(var(--radius)*1.4)] md:block"
+          >
+            <div className="absolute bottom-full left-0 size-(--r)" style={{ background: corner("100% 0") }} />
+            <div className="absolute inset-x-(--r) bottom-full h-px bg-sidebar">
+              <div className="size-full bg-border" />
+            </div>
+            <div className="absolute right-0 bottom-full size-(--r)" style={{ background: corner("0 0") }} />
           </div>
         </div>
-        <div ref={content} className="min-w-0 flex-1 bg-sidebar p-4 md:border-x md:p-6">{children}</div>
-        <TerminalDock />
-        {/* The card's bottom edge, at the bottom of the screen: the background under it, and its two corners cut out of what scrolls past. */}
-        <div aria-hidden className="pointer-events-none sticky bottom-0 z-30 hidden h-2 bg-background [--r:calc(var(--radius)*1.4)] md:block">
-          <div className="absolute bottom-full left-0 size-(--r)" style={{ background: corner("100% 0") }} />
-          <div className="absolute inset-x-(--r) bottom-full h-px bg-sidebar">
-            <div className="size-full bg-border" />
-          </div>
-          <div className="absolute right-0 bottom-full size-(--r)" style={{ background: corner("0 0") }} />
+        {/* The terminals, under the card, outside it: at the bottom of the screen. */}
+        <div className="sticky bottom-0 z-30">
+          <TerminalDock />
         </div>
       </SidebarInset>
       {/*

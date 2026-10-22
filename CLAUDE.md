@@ -182,7 +182,24 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   says `KuberneticDesktop` (`lib/desktopWindow.ts`), and the page starts
   under it (`--window-bar`, which `--screen-svh` and the like leave out: what
   sticks to the top sticks at `top-(--window-bar)`). Its free space moves
-  the window, by the message Wails' runtime would post (`wails:drag`). It
+  the window, by the message Wails' runtime would post (`wails:drag`). Its
+  webview opens no tabs or windows (`window.open` does nothing there): a link
+  elsewhere (`target="_blank"`, a port forward) goes to the user's browser,
+  by a message the app takes from its own page only, http(s) only
+  (`openInBrowser`, `openLinksInBrowser` in `lib/desktopWindow.ts`;
+  `kubernetic:open:` in `desktop.go`): open one through `openInBrowser`,
+  never `window.open`. What scrolls in the page (a table) doesn't bounce
+  past its end, as in a browser, by WebKit's feature switch
+  (`stopRubberBanding`, `rubberband_darwin.go`). The document itself
+  bounces under the keyboard whatever any switch or `overscroll-behavior`
+  says, so there it never scrolls: the page scrolls in the card's box
+  (`data-page-scroller` in `AppShell`, under `data-page-box`;
+  `scrollInBox` in `lib/desktopWindow.ts`), the details panel beside it
+  and the terminals under it apart, the layout as tall as the window. What
+  scrolls or measures the page goes through `lib/frame.ts` (`pageBox`),
+  what sticks to its top sticks at `--page-top` (0 there), and the box
+  takes the focus so the keys scroll it. Nothing `fixed` goes inside it:
+  WebKit cuts it to the box. The bar
   holds back and forward and the tabs, as Linear's: each a screen with a
   history of its own (`useTabs`; back and forward walk the tab's, through
   `TAB_NAV` in the location's state), ⌘T, ⌘W (the native menu leaves it to
@@ -517,11 +534,12 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   user menu's pick, remembered per browser (`lib/colorMode.ts`,
   `idp.colorMode`): dark until they pick, and never remembered from a box on
   another page, whose `theme` option says which. The page still scrolls
-  as the window does, so the card is as tall as the page and its frame is
+  as the window does (but in the desktop app, which scrolls the card's box,
+  below), so the card is as tall as the page and its frame is
   what sticks: the bar's wrapper covers the gap above and carries the top
   corners, a strip `sticky bottom-0` the gap below and the bottom ones
   (`corner`, a radial gradient over what scrolls past). Don't give the card
-  a scroller of its own. The bar is the card's: only a line fading at both
+  a scroller of its own outside the desktop app. The bar is the card's: only a line fading at both
   ends is under it. The details panel in its column is a second card. A
   phone gets no frame. The sidebar's rail is clicked to collapse and dragged
   to resize (`SidebarRail`, `idp.sidebar.width` per browser, collapsing well

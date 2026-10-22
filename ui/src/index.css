@@ -57,6 +57,8 @@
     --screen-vw: 100vw;
     /* The top of the desktop app's window, which the app draws (WindowBar): the page starts under it. */
     --window-bar: 0px;
+    /* Where what sticks to the top of the page sticks: under the window's bar, or the top of the box the page scrolls in. */
+    --page-top: var(--window-bar);
     --scrollbar-thumb: oklch(0.145 0 0 / 15%);
     --scrollbar-thumb-hover: oklch(0.145 0 0 / 28%);
     --background: oklch(0.965 0 0);
@@ -109,11 +111,54 @@ html[data-window-bar] body {
     padding-top: var(--window-bar);
 }
 
+/*
+  The desktop app's page scrolls in a box, the document never (lib/desktopWindow.ts' scrollInBox): the
+  screen's column (`data-page-scroller`, AppShell's), else the body. The layout is as tall as the screen,
+  under the window's bar, and what sticks to the page's top sticks to the column's (`--page-top`).
+*/
+html[data-page-box] {
+    --page-top: 0px;
+    height: 100%;
+    overflow: hidden;
+}
+
+html[data-page-box] body {
+    height: 100%;
+    overflow-y: auto;
+    /* Not the body's own: what sticks in a scroller sticks under its padding, so the bar's room would count twice. */
+    padding-top: 0;
+}
+
+html[data-page-box] #root {
+    padding-top: var(--window-bar);
+}
+
+html[data-page-box] [data-slot="sidebar-wrapper"]:has([data-page-scroller]) {
+    height: var(--screen-svh);
+    min-height: 0;
+}
+
+html[data-page-box] [data-slot="sidebar-inset"]:has(> [data-page-scroller]) {
+    height: 100%;
+}
+
+html[data-page-box] [data-page-scroller] {
+    min-height: 0;
+    overflow-y: auto;
+}
+
+/* Focused so the keys scroll it (scrollInBox), which draws no ring: nothing in it is. */
+html[data-page-box] body:focus,
+html[data-page-box] [data-page-scroller]:focus {
+    outline: none;
+}
+
 .dark {
     color-scheme: dark;
     --scrollbar-thumb: oklch(1 0 0 / 10%);
     --scrollbar-thumb-hover: oklch(1 0 0 / 18%);
-    --background: oklch(0.145 0 0);
+    /* Very dark, but a step off the terminals' black (#09090b, molecules/Terminal.tsx), which sit on it. */
+    --background: oklch(0.175 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.205 0 0);
     --card-foreground: oklch(0.985 0 0);

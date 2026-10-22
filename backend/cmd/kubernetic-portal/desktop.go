@@ -19,6 +19,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/url"
+	"strings"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -43,6 +46,11 @@ const (
 	// desktopUserAgent ends the window's user agent: the UI draws the
 	// window's top where it finds it (ui/src/lib/desktopWindow.ts).
 	desktopUserAgent = "KuberneticDesktop"
+	// openMessage, then a link, asks the app to open it in the browser
+	// (ui/src/lib/desktopWindow.ts): the window opens no tabs or windows of
+	// its own, so a link that would (a port forward, `target="_blank"`) goes
+	// there.
+	openMessage = "kubernetic:open:"
 )
 
 // extraCommand runs the desktop app, and what it asks of itself.
@@ -65,10 +73,17 @@ func desktop(ctx context.Context, args []string) error {
 	defer cancel()
 
 	var app *application.App
+	// Where the page is served, once the server listens: only its own page asks the app for anything.
+	var pageAddr atomic.Pointer[string]
 	app = application.New(application.Options{
 		Name:        "Kubernetic",
 		Description: "Your Kubernetes clusters, with your own kubeconfig.",
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		RawMessageHandler: func(_ application.Window, message string, from *application.OriginInfo) {
+			if from != nil && from.IsMainFrame && fromPage(from.Origin, pageAddr.Load()) {
+				openInBrowser(app, message)
+			}
+		},
 		// Exits here when the app already runs, after bringing its window up.
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: desktopID,
@@ -89,7 +104,7 @@ func desktop(ctx context.Context, args []string) error {
 	served := make(chan error, 1)
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		go func() {
-			err := start(ctx, app)
+			err := start(ctx, app, &pageAddr)
 			served <- err
 			if err != nil && ctx.Err() == nil {
 				app.Dialog.Error().SetTitle("Kubernetic Portal stopped").SetMessage(err.Error()).Show()
@@ -114,7 +129,7 @@ func desktop(ctx context.Context, args []string) error {
 
 // start serves the portal as `serve` does, run locally, and opens the window
 // on it; it returns when the server stops.
-func start(ctx context.Context, app *application.App) error {
+func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[string]) error {
 	// Before anything reads PATH or KUBECONFIG: credential plugins (gcloud,
 	// kubelogin, aws) are found through them.
 	importShellEnv(ctx, slog.Default())
@@ -135,7 +150,9 @@ func start(ctx context.Context, app *application.App) error {
 	// Made here and handed over in memory: never in a flag or the
 	// environment, which other processes can read.
 	token := httpadapter.NewLocalToken()
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	addr := ln.Addr().String()
+	pageAddr.Store(&addr)
+	w := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             mainWindow,
 		Title:            "Kubernetic Portal",
 		URL:              httpadapter.LocalLink(ln.Addr().String(), token),
@@ -150,7 +167,32 @@ func start(ctx context.Context, app *application.App) error {
 			WebviewPreferences: application.MacWebviewPreferences{ApplicationNameForUserAgent: desktopUserAgent},
 		},
 	})
+	stopRubberBanding(w)
 	return runServer(ctx, cfg, serveOptions{listener: ln, token: token})
+}
+
+// fromPage is whether a message came from the page the server serves at addr:
+// Wails gives the frame's URL (its "origin"), the token's link included.
+func fromPage(frame string, addr *string) bool {
+	u, err := url.Parse(frame)
+	return err == nil && addr != nil && u.Scheme == "http" && u.Host == *addr
+}
+
+// openInBrowser opens the link an openMessage carries in the user's browser:
+// http and https only, so a page can't have the app run anything else.
+func openInBrowser(app *application.App, message string) {
+	link, ok := strings.CutPrefix(message, openMessage)
+	if !ok {
+		return
+	}
+	u, err := url.Parse(link)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		slog.Warn("not opening a link in the browser", "link", link)
+		return
+	}
+	if err := app.Browser.OpenURL(u.String()); err != nil {
+		slog.Warn("opening a link in the browser", "link", u.String(), "err", err)
+	}
 }
 
 // appMenu is Wails' default menu, but for ⌘W: that closes the tab, in the

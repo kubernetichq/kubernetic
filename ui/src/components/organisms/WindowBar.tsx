@@ -112,7 +112,8 @@ export function WindowBar() {
     <div
       role="toolbar"
       aria-label="Window"
-      // Over the page, which starts under it (`--window-bar`, index.css), and under dialogs and the full-screen panel.
+      // Over the page, which starts under it (`--window-bar`, index.css), and under dialogs. What fills the window
+      // (the full-screen panel, terminals, logs) starts under it too: the traffic lights are over this bar alone.
       className={cn("fixed inset-x-0 top-0 z-40 flex h-(--window-bar) items-center gap-0.5 bg-background pr-2 select-none", fullscreen ? "pl-2" : "pl-[78px]")}
       {...dragProps}
     >

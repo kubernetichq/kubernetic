@@ -23,6 +23,15 @@ type Frame = {
 }
 
 let frame: Frame | undefined
+/**
+ * On the whole page, whether the page scrolls in a box, not the document: in
+ * the desktop app (`scrollInBox` in lib/desktopWindow.ts), whose WebKit bounces
+ * the document past its end under the keyboard and a box not at all. The box is
+ * the screen's column (`data-page-scroller`, AppShell's), so the details panel
+ * beside it stays, else the body. Looked up when asked: it is there before the
+ * screen's own effects run, which a ref on it is not.
+ */
+let inBox = false
 /** Whether the box was clicked (or tabbed into) since the last click outside it. */
 let active = false
 
@@ -30,6 +39,18 @@ export function setFrame(f: Frame | undefined) {
   frame = f
   active = false
 }
+
+/** The page scrolls in a box, not the document: set once, before the app renders. */
+export function setPageInBox() {
+  inBox = true
+}
+
+/** What scrolls as the page when it isn't the window: the box's root, or the screen's column, else the body. */
+const pageBox = (): HTMLElement | undefined =>
+  frame?.root ?? (inBox ? (document.querySelector<HTMLElement>("[data-page-scroller]") ?? document.body) : undefined)
+
+/** Whether the page scrolls in a box of the app's own (the screen's column takes the focus, for the keys). */
+export const pageInBox = () => inBox && !frame
 
 /** Set by `embed.tsx` as the box is clicked into and out of. */
 export function setFrameActive(a: boolean) {
@@ -63,20 +84,24 @@ export const themeRoot = (): HTMLElement => frame?.root ?? document.documentElem
 export const themeSelector = () => (frame ? `.${BOX_CLASS}:not(#kp) .${ROOT_CLASS}.${ROOT_CLASS}` : ":root:root")
 
 /** The elements that scroll as the page: locked while something fills the screen. */
-export const pageScrollers = (): HTMLElement[] => (frame ? [frame.root] : [document.documentElement, document.body])
+export const pageScrollers = (): HTMLElement[] => {
+  const box = pageBox()
+  return box ? [box] : [document.documentElement, document.body]
+}
 
 /**
  * Scrolls the page by `dy`, in the page's pixels (as rects are measured): the
- * window, or in a box its root, never the page the box is on.
+ * window, or in a box its root, never the page the box is on; or the body.
  */
 export function scrollPageBy(dy: number) {
-  if (frame) frame.root.scrollTop += dy / frame.zoom
+  const box = pageBox()
+  if (box) box.scrollTop += dy / frameZoom()
   else window.scrollBy({ top: dy, behavior: "instant" })
 }
 
-/** Listens to the page scrolling: the window, or the box's root. */
+/** Listens to the page scrolling: the window, the box's root, or the body. */
 export function onPageScroll(handler: () => void) {
-  const target: HTMLElement | Window = frame?.root ?? window
+  const target: HTMLElement | Window = pageBox() ?? window
   target.addEventListener("scroll", handler, { passive: true })
   return () => target.removeEventListener("scroll", handler)
 }
@@ -85,7 +110,7 @@ export function onPageScroll(handler: () => void) {
 export const portalContainer = (): HTMLElement | undefined => frame?.root
 
 /** The screen's height and width, in the app's pixels: the window's, or the box's. */
-export const screenHeight = () => (frame ? frame.box.clientHeight / frame.zoom : window.innerHeight)
+export const screenHeight = () => (frame ? frame.box.clientHeight / frame.zoom : inBox ? pageBox()!.clientHeight : window.innerHeight)
 export const screenWidth = () => (frame ? frame.box.clientWidth / frame.zoom : window.innerWidth)
 /** From a pointer's `clientX` to the screen's right edge, in the app's pixels (a panel dragged wider). */
 export const widthFromRight = (clientX: number) =>
@@ -93,17 +118,21 @@ export const widthFromRight = (clientX: number) =>
 /** From the screen's left edge to a pointer's `clientX`, in the app's pixels (the sidebar dragged wider). */
 export const widthFromLeft = (clientX: number) => (frame ? (clientX - frame.box.getBoundingClientRect().left) / frame.zoom : clientX)
 
-/** What holds the page's content, which grows with it: the body, or the app's element in the root. */
-export const pageContent = (): HTMLElement => (frame?.root.firstElementChild as HTMLElement | null) ?? document.body
+/**
+ * What holds the page's content, which grows with it: the body, or the app's
+ * element in the root, or in the body when that scrolls (and so doesn't grow).
+ */
+export const pageContent = (): HTMLElement => (pageBox()?.firstElementChild as HTMLElement | null) ?? document.body
 
 /** Where `el` starts on the page, as the page scrolled to its top. */
 export function pageTop(el: HTMLElement) {
-  if (!frame) return el.getBoundingClientRect().top + window.scrollY
-  return (el.getBoundingClientRect().top - frame.root.getBoundingClientRect().top) / frame.zoom + frame.root.scrollTop
+  const box = pageBox()
+  if (!box) return el.getBoundingClientRect().top + window.scrollY
+  return (el.getBoundingClientRect().top - box.getBoundingClientRect().top) / frameZoom() + box.scrollTop
 }
 
 /** How tall the page is, in the app's pixels: what it scrolls through, the screen included. */
-export const pageHeight = () => (frame ? frame.root.scrollHeight : document.documentElement.scrollHeight)
+export const pageHeight = () => (pageBox() ?? document.documentElement).scrollHeight
 
 /** Whether the focus is the app's to move: always on the whole page, in a box only while it's ours. */
 export const focusIsOurs = () => ours(document.activeElement)
