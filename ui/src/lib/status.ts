@@ -15,6 +15,8 @@ const GOOD = new Set([
   "healthypackagerevision",
   // Prometheus Operator and grafana-operator
   "accepted", "synchronized",
+  // Vertical Pod Autoscaler
+  "provided",
 ])
 const WARNING = new Set([
   "pending", "progressing", "containercreating", "outofsync", "unknown", "terminating", "suspended",
@@ -32,6 +34,8 @@ const WARNING = new Set([
   "creating", "deleting", "reconcilepaused", "unknownpackagerevisionhealth", "inactivepackagerevision",
   // Prometheus Operator: a replica down, a resource no server selects, reconciling paused; grafana-operator: no instance takes it
   "somepodsnotready", "notselected", "paused", "nomatchinginstance",
+  // VPA, while it gathers samples; Calico's and Cilium's disabled pools; a Cilium endpoint on its way
+  "lowconfidence", "nopodsmatched", "disabled", "waiting-for-identity", "regenerating", "restoring",
 ])
 const CRITICAL = new Set([
   "failed", "crashloopbackoff", "error", "degraded", "notready", "false", "unreachable", "imagepullbackoff",
@@ -51,6 +55,8 @@ const CRITICAL = new Set([
   "reconcileerror", "unhealthypackagerevision", "composedresourceerror",
   // Prometheus Operator and grafana-operator
   "nopodready", "invalidconfiguration", "rejected", "applyfailed",
+  // VPA; Cilium endpoints and load balancer pools
+  "configunsupported", "not-ready", "disconnected", "conflict",
 ])
 
 /** Maps a status word to an intent. Unknown words are neutral. */

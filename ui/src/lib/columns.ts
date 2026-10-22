@@ -7,6 +7,8 @@ export function jsonPathToPath(jsonPath: string): string {
     .replace(/^\{?\.?/, "")
     .replace(/\}$/, "")
     .replace(/\[\?\(@\.([\w-]+)\s*==\s*["']([^"']+)["']\)\]/g, "[$1=$2]")
+    // A key with dots escaped (`.metadata.labels.io\.kubernetes\.pod\.namespace`) is one key.
+    .replace(/(^|\.)((?:[\w/-]+\\\.)+[\w/-]+)/g, (_, _dot: string, key: string) => `["${key.replace(/\\\./g, ".")}"]`)
 }
 
 function printerColumn(c: PrinterColumn): Column {

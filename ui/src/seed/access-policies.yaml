@@ -82,12 +82,12 @@ spec:
   rules:
     - clusters: ["dev-*", "staging-*"]
       namespaces: [payments, "payments-pr-*"]
-      apiGroups: ["", apps, batch, autoscaling, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, postgresql.cnpg.io, external-secrets.io, kyverno.io, wgpolicyk8s.io]
+      apiGroups: ["", apps, batch, autoscaling, autoscaling.k8s.io, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, postgresql.cnpg.io, external-secrets.io, kyverno.io, wgpolicyk8s.io]
       resources: ["*"]
       verbs: ["*"]
     - clusters: ["prod-*"]
       namespaces: [payments]
-      apiGroups: ["", apps, batch, autoscaling, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, postgresql.cnpg.io, external-secrets.io, kyverno.io, wgpolicyk8s.io]
+      apiGroups: ["", apps, batch, autoscaling, autoscaling.k8s.io, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, postgresql.cnpg.io, external-secrets.io, kyverno.io, wgpolicyk8s.io]
       resources: ["*"]
       verbs: [get, list, watch]
     # Production databases are read-only too, but the team can take a backup before a migration.
@@ -113,7 +113,7 @@ spec:
       resources: ["*"]
       verbs: [get, list, watch]
   ui:
-    pages: [payments, workloads, events, monitoring, cnpg, kyverno, crossplane]
+    pages: [payments, workloads, autoscaling, events, monitoring, cnpg, kyverno, crossplane]
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: AccessPolicy
@@ -171,7 +171,7 @@ spec:
       resources: ["*"]
       verbs: [patch]
   ui:
-    pages: [home, workloads, events, monitoring, nodes, storage, gateway, traefik, certificates, argocd, flux, cnpg, kyverno, crossplane, payments, access]
+    pages: [home, workloads, events, monitoring, nodes, autoscaling, storage, snapshots, gateway, traefik, istio, calico, cilium, certificates, argocd, flux, cnpg, kyverno, crossplane, payments, access]
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: AccessPolicy

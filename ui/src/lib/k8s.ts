@@ -141,12 +141,51 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
       if (parseApiVersion(obj.apiVersion).group !== "grafana.integreatly.org") break
       if (obj.status?.stageStatus === "failed") return "Failed"
       return obj.status?.stage === "complete" && obj.status?.stageStatus === "success" ? "Ready" : obj.status?.stage ? "Progressing" : undefined
+    case "VolumeSnapshot":
+    case "VolumeSnapshotContent":
+      if (parseApiVersion(obj.apiVersion).group !== "snapshot.storage.k8s.io") break
+      if (obj.status?.error) return "Failed"
+      return obj.status?.readyToUse ? "Ready" : "Pending"
+    case "VerticalPodAutoscaler": {
+      if (parseApiVersion(obj.apiVersion).group !== "autoscaling.k8s.io") break
+      if (condition(obj, "ConfigUnsupported")?.status === "True") return "ConfigUnsupported"
+      if (condition(obj, "NoPodsMatched")?.status === "True") return "NoPodsMatched"
+      if (condition(obj, "RecommendationProvided")?.status !== "True") return "Pending"
+      return condition(obj, "LowConfidence")?.status === "True" ? "LowConfidence" : "Provided"
+    }
+    case "TigeraStatus":
+      // The Tigera operator's components: Degraded says more than Available.
+      if (condition(obj, "Degraded")?.status === "True") return "Degraded"
+      if (condition(obj, "Available")?.status === "True") return "Available"
+      return condition(obj, "Progressing")?.status === "True" ? "Progressing" : "Unavailable"
+    case "IPPool":
+      if (parseApiVersion(obj.apiVersion).group !== "projectcalico.org") break
+      return obj.spec?.disabled ? "Disabled" : "Active"
+    case "CiliumNetworkPolicy":
+    case "CiliumClusterwideNetworkPolicy": {
+      const v = condition(obj, "Valid")
+      if (v) return v.status === "True" ? "Valid" : "Invalid"
+      break
+    }
+    case "CiliumEndpoint":
+      // ready, waiting-for-identity, regenerating, not-ready, disconnected…
+      if (typeof obj.status?.state === "string") return obj.status.state
+      break
+    case "CiliumLoadBalancerIPPool":
+      if (obj.spec?.disabled) return "Disabled"
+      return condition(obj, "cilium.io/PoolConflict")?.status === "True" ? "Conflict" : "Available"
     case "PolicyReport":
     case "ClusterPolicyReport": {
       // The worst result across the resource's rules.
       const s = obj.summary ?? {}
       return s.fail ? "Fail" : s.error ? "Error" : s.warn ? "Warn" : "Pass"
     }
+  }
+  // Istio writes what istiod's analysis finds: the worst level of its messages.
+  if (parseApiVersion(obj.apiVersion).group.endsWith("istio.io") && Array.isArray(obj.status?.validationMessages)) {
+    const levels: string[] = obj.status.validationMessages.map((m: { level?: string }) => m.level ?? "")
+    if (levels.includes("Error")) return "Error"
+    if (levels.includes("Warning")) return "Warning"
   }
   // grafana-operator: whether it could apply the object to every Grafana instance it selects.
   if (parseApiVersion(obj.apiVersion).group === "grafana.integreatly.org") {

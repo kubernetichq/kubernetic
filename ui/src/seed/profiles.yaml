@@ -36,9 +36,14 @@ spec:
     - title: Infrastructure
       items:
         - page: nodes
+        - page: autoscaling
         - page: storage
+        - page: snapshots
         - page: gateway
         - page: traefik
+        - page: istio
+        - page: calico
+        - page: cilium
         - page: crossplane
         - page: cnpg
     - title: Security
@@ -79,6 +84,7 @@ spec:
     - title: Apps
       items:
         - page: workloads
+        - page: autoscaling
         - page: configuration
         - page: networking
         - page: storage

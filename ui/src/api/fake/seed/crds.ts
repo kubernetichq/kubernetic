@@ -263,6 +263,174 @@ export const TRAEFIK_CRDS = (
   ] as const
 ).map(([kind, plural]) => crd("traefik.io", "v1alpha1", kind, plural, "Namespaced", { categories: ["traefik"] }))
 
+/** The CSI external-snapshotter's types, which GKE, AKS and EKS's add-on install, whatever the CSI driver. */
+export const SNAPSHOT_CRDS = [
+  crd("snapshot.storage.k8s.io", "v1", "VolumeSnapshot", "volumesnapshots", "Namespaced", {
+    shortNames: ["vs"],
+    columns: [
+      { name: "ReadyToUse", type: "boolean", jsonPath: ".status.readyToUse" },
+      { name: "SourcePVC", type: "string", jsonPath: ".spec.source.persistentVolumeClaimName" },
+      { name: "SourceSnapshotContent", type: "string", jsonPath: ".spec.source.volumeSnapshotContentName" },
+      { name: "RestoreSize", type: "string", jsonPath: ".status.restoreSize" },
+      { name: "SnapshotClass", type: "string", jsonPath: ".spec.volumeSnapshotClassName" },
+      { name: "SnapshotContent", type: "string", jsonPath: ".status.boundVolumeSnapshotContentName" },
+      { name: "CreationTime", type: "date", jsonPath: ".status.creationTime" },
+      age,
+    ],
+  }),
+  crd("snapshot.storage.k8s.io", "v1", "VolumeSnapshotContent", "volumesnapshotcontents", "Cluster", {
+    shortNames: ["vsc", "vscs"],
+    columns: [
+      { name: "ReadyToUse", type: "boolean", jsonPath: ".status.readyToUse" },
+      { name: "RestoreSize", type: "integer", jsonPath: ".status.restoreSize" },
+      { name: "DeletionPolicy", type: "string", jsonPath: ".spec.deletionPolicy" },
+      { name: "Driver", type: "string", jsonPath: ".spec.driver" },
+      { name: "VolumeSnapshotClass", type: "string", jsonPath: ".spec.volumeSnapshotClassName" },
+      { name: "VolumeSnapshot", type: "string", jsonPath: ".spec.volumeSnapshotRef.name" },
+      { name: "VolumeSnapshotNamespace", type: "string", jsonPath: ".spec.volumeSnapshotRef.namespace" },
+      age,
+    ],
+  }),
+  crd("snapshot.storage.k8s.io", "v1", "VolumeSnapshotClass", "volumesnapshotclasses", "Cluster", {
+    shortNames: ["vsclass", "vsclasses"],
+    columns: [
+      { name: "Driver", type: "string", jsonPath: ".driver" },
+      { name: "DeletionPolicy", type: "string", jsonPath: ".deletionPolicy" },
+      age,
+    ],
+  }),
+]
+
+/** The Vertical Pod Autoscaler's, which every GKE cluster serves. */
+export const VPA_CRDS = [
+  crd("autoscaling.k8s.io", "v1", "VerticalPodAutoscaler", "verticalpodautoscalers", "Namespaced", {
+    shortNames: ["vpa"],
+    columns: [
+      { name: "Mode", type: "string", jsonPath: ".spec.updatePolicy.updateMode" },
+      { name: "CPU", type: "string", jsonPath: ".status.recommendation.containerRecommendations[0].target.cpu" },
+      { name: "Mem", type: "string", jsonPath: ".status.recommendation.containerRecommendations[0].target.memory" },
+      { name: "Provided", type: "string", jsonPath: ".status.conditions[?(@.type=='RecommendationProvided')].status" },
+      age,
+    ],
+  }),
+  crd("autoscaling.k8s.io", "v1", "VerticalPodAutoscalerCheckpoint", "verticalpodautoscalercheckpoints", "Namespaced", { shortNames: ["vpacheckpoint"] }),
+]
+
+/**
+ * Calico's API (`projectcalico.org/v3`, which the Tigera operator's calico-apiserver
+ * serves) and the operator's own status. The API server prints a name and an age.
+ */
+export const CALICO_CRDS = [
+  ...(
+    [
+      ["NetworkPolicy", "networkpolicies", "Namespaced"],
+      ["GlobalNetworkPolicy", "globalnetworkpolicies", "Cluster"],
+      ["StagedNetworkPolicy", "stagednetworkpolicies", "Namespaced"],
+      ["Tier", "tiers", "Cluster"],
+      ["NetworkSet", "networksets", "Namespaced"],
+      ["GlobalNetworkSet", "globalnetworksets", "Cluster"],
+      ["IPPool", "ippools", "Cluster"],
+      ["BGPPeer", "bgppeers", "Cluster"],
+      ["BGPConfiguration", "bgpconfigurations", "Cluster"],
+      ["HostEndpoint", "hostendpoints", "Cluster"],
+      ["FelixConfiguration", "felixconfigurations", "Cluster"],
+    ] as const
+  ).map(([kind, plural, scope]) => crd("projectcalico.org", "v3", kind, plural, scope, { categories: ["calico"], columns: [age] })),
+  crd("operator.tigera.io", "v1", "Installation", "installations", "Cluster", { columns: [age] }),
+  crd("operator.tigera.io", "v1", "TigeraStatus", "tigerastatuses", "Cluster", {
+    columns: [
+      { name: "Available", type: "string", jsonPath: ".status.conditions[?(@.type=='Available')].status" },
+      { name: "Progressing", type: "string", jsonPath: ".status.conditions[?(@.type=='Progressing')].status" },
+      { name: "Degraded", type: "string", jsonPath: ".status.conditions[?(@.type=='Degraded')].status" },
+      { name: "Since", type: "date", jsonPath: ".status.conditions[?(@.type=='Available')].lastTransitionTime" },
+    ],
+  }),
+]
+
+const ciliumValid: PrinterColumn[] = [age, { name: "Valid", type: "string", jsonPath: ".status.conditions[?(@.type=='Valid')].status" }]
+
+/** Cilium's, as 1.18 installs them. */
+export const CILIUM_CRDS = [
+  crd("cilium.io", "v2", "CiliumNetworkPolicy", "ciliumnetworkpolicies", "Namespaced", { shortNames: ["cnp", "ciliumnp"], categories: ["cilium", "ciliumpolicy"], columns: ciliumValid }),
+  crd("cilium.io", "v2", "CiliumClusterwideNetworkPolicy", "ciliumclusterwidenetworkpolicies", "Cluster", { shortNames: ["ccnp"], categories: ["cilium", "ciliumpolicy"], columns: ciliumValid }),
+  crd("cilium.io", "v2", "CiliumEndpoint", "ciliumendpoints", "Namespaced", {
+    shortNames: ["cep", "ciliumep"],
+    categories: ["cilium"],
+    columns: [
+      { name: "Security Identity", type: "integer", jsonPath: ".status.identity.id" },
+      { name: "Endpoint State", type: "string", jsonPath: ".status.state" },
+      { name: "IPv4", type: "string", jsonPath: ".status.networking.addressing[0].ipv4" },
+      { name: "IPv6", type: "string", jsonPath: ".status.networking.addressing[0].ipv6" },
+    ],
+  }),
+  crd("cilium.io", "v2", "CiliumNode", "ciliumnodes", "Cluster", {
+    shortNames: ["cn", "ciliumn"],
+    categories: ["cilium"],
+    columns: [
+      { name: "CiliumInternalIP", type: "string", jsonPath: ".spec.addresses[?(@.type==\"CiliumInternalIP\")].ip" },
+      { name: "InternalIP", type: "string", jsonPath: ".spec.addresses[?(@.type==\"InternalIP\")].ip" },
+      age,
+    ],
+  }),
+  crd("cilium.io", "v2", "CiliumIdentity", "ciliumidentities", "Cluster", {
+    shortNames: ["ciliumid"],
+    categories: ["cilium"],
+    columns: [{ name: "Namespace", type: "string", jsonPath: ".metadata.labels.io\\.kubernetes\\.pod\\.namespace" }, age],
+  }),
+  crd("cilium.io", "v2", "CiliumLoadBalancerIPPool", "ciliumloadbalancerippools", "Cluster", {
+    shortNames: ["ippools", "ippool", "lbippool", "lbippools"],
+    categories: ["cilium"],
+    columns: [
+      { name: "Disabled", type: "boolean", jsonPath: ".spec.disabled" },
+      { name: "Conflicting", type: "string", jsonPath: ".status.conditions[?(@.type==\"cilium.io/PoolConflict\")].status" },
+      { name: "IPs Available", type: "string", jsonPath: ".status.conditions[?(@.type==\"cilium.io/IPsAvailable\")].message" },
+      age,
+    ],
+  }),
+]
+
+/** Istio's networking, security and telemetry APIs, all `v1` since Istio 1.22. */
+export const ISTIO_CRDS = [
+  crd("networking.istio.io", "v1", "VirtualService", "virtualservices", "Namespaced", {
+    shortNames: ["vs"],
+    categories: ["istio-io", "networking-istio-io"],
+    columns: [
+      { name: "Gateways", type: "string", jsonPath: ".spec.gateways" },
+      { name: "Hosts", type: "string", jsonPath: ".spec.hosts" },
+      age,
+    ],
+  }),
+  crd("networking.istio.io", "v1", "DestinationRule", "destinationrules", "Namespaced", {
+    shortNames: ["dr"],
+    categories: ["istio-io", "networking-istio-io"],
+    columns: [{ name: "Host", type: "string", jsonPath: ".spec.host" }, age],
+  }),
+  crd("networking.istio.io", "v1", "Gateway", "gateways", "Namespaced", { shortNames: ["gw"], categories: ["istio-io", "networking-istio-io"], columns: [age] }),
+  crd("networking.istio.io", "v1", "ServiceEntry", "serviceentries", "Namespaced", {
+    shortNames: ["se"],
+    categories: ["istio-io", "networking-istio-io"],
+    columns: [
+      { name: "Hosts", type: "string", jsonPath: ".spec.hosts" },
+      { name: "Location", type: "string", jsonPath: ".spec.location" },
+      { name: "Resolution", type: "string", jsonPath: ".spec.resolution" },
+      age,
+    ],
+  }),
+  crd("networking.istio.io", "v1", "Sidecar", "sidecars", "Namespaced", { categories: ["istio-io", "networking-istio-io"], columns: [age] }),
+  crd("security.istio.io", "v1", "PeerAuthentication", "peerauthentications", "Namespaced", {
+    shortNames: ["pa"],
+    categories: ["istio-io", "security-istio-io"],
+    columns: [{ name: "Mode", type: "string", jsonPath: ".spec.mtls.mode" }, age],
+  }),
+  crd("security.istio.io", "v1", "AuthorizationPolicy", "authorizationpolicies", "Namespaced", {
+    shortNames: ["ap"],
+    categories: ["istio-io", "security-istio-io"],
+    columns: [{ name: "Action", type: "string", jsonPath: ".spec.action" }, age],
+  }),
+  crd("security.istio.io", "v1", "RequestAuthentication", "requestauthentications", "Namespaced", { shortNames: ["ra"], categories: ["istio-io", "security-istio-io"], columns: [age] }),
+  crd("telemetry.istio.io", "v1", "Telemetry", "telemetries", "Namespaced", { shortNames: ["telemetry"], categories: ["istio-io", "telemetry-istio-io"], columns: [age] }),
+]
+
 /** CloudNativePG: Postgres clusters and what hangs off them. */
 export const CNPG_CRDS = [
   crd("postgresql.cnpg.io", "v1", "Cluster", "clusters", "Namespaced", {
