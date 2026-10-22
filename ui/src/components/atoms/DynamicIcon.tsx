@@ -4,7 +4,8 @@ import {
   LayoutDashboard, Network, Palette, Pause, Play, Puzzle, RefreshCw, RotateCcw, Scaling, Search, Server, ServerCrash,
   Settings, Shield, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, TriangleAlert, Waypoints, Bell, Package, Send, Webhook, Workflow,
   Archive, UserRound, FileKey, ClipboardList, ShieldEllipsis, Vault, KeySquare, CloudUpload, ScrollText, FileCheck, ShieldOff, Blocks, SquareFunction, Cylinder,
-  Flame, Siren, Radar, BellRing, Route, Gauge, ChartLine, SquareTerminal, MemoryStick, Star, type LucideIcon,
+  Flame, Siren, Radar, BellRing, Route, Gauge, ChartLine, SquareTerminal, MemoryStick, Star,
+  Camera, Hexagon, Sailboat, ListOrdered, BrickWall, Split, IdCard, Plug, type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -24,6 +25,7 @@ export const ICONS: Record<string, LucideIcon> = {
   "scroll-text": ScrollText, "file-check": FileCheck, "shield-off": ShieldOff, blocks: Blocks,
   "square-function": SquareFunction, cylinder: Cylinder, flame: Flame, siren: Siren, radar: Radar,
   "bell-ring": BellRing, route: Route, gauge: Gauge, "chart-line": ChartLine, "square-terminal": SquareTerminal, "memory-stick": MemoryStick, star: Star,
+  camera: Camera, hexagon: Hexagon, sailboat: Sailboat, "list-ordered": ListOrdered, "brick-wall": BrickWall, split: Split, "id-card": IdCard, plug: Plug,
   // Cluster providers
   gke: Cloud, eks: Cloud, aks: Cloud, kind: Container, k3s: Cpu,
 }
@@ -58,6 +60,14 @@ const KIND_ICONS: Record<string, string> = {
   ImageRepository: "package", ImagePolicy: "package", ImageUpdateAutomation: "refresh-cw",
   IngressRoute: "route", IngressRouteTCP: "route", IngressRouteUDP: "route", Middleware: "blocks", MiddlewareTCP: "blocks",
   TraefikService: "scaling", TLSOption: "shield", TLSStore: "key", ServersTransport: "settings", ServersTransportTCP: "settings",
+  VolumeSnapshot: "camera", VolumeSnapshotContent: "camera", VolumeSnapshotClass: "settings",
+  VerticalPodAutoscaler: "scaling", VerticalPodAutoscalerCheckpoint: "archive",
+  GlobalNetworkPolicy: "brick-wall", Tier: "list-ordered", NetworkSet: "network", GlobalNetworkSet: "network", IPPool: "network",
+  BGPPeer: "waypoints", HostEndpoint: "server", TigeraStatus: "activity",
+  CiliumNetworkPolicy: "brick-wall", CiliumClusterwideNetworkPolicy: "brick-wall", CiliumEndpoint: "plug", CiliumNode: "server",
+  CiliumIdentity: "id-card", CiliumLoadBalancerIPPool: "network",
+  VirtualService: "route", DestinationRule: "split", ServiceEntry: "globe", Sidecar: "box", PeerAuthentication: "shield-check",
+  AuthorizationPolicy: "shield", RequestAuthentication: "key-square", Telemetry: "activity",
 }
 
 /** Kinds whose name another group also uses, keyed `<group>/<Kind>`. */
@@ -73,6 +83,8 @@ const GROUP_KIND_ICONS: Record<string, string> = {
   "storage.gcp.m.upbound.io/Bucket": "cylinder",
   "s3.aws.m.upbound.io/Bucket": "cylinder",
   "platform.acme.io/Bucket": "cylinder",
+  "projectcalico.org/NetworkPolicy": "brick-wall",
+  "networking.istio.io/Gateway": "sailboat",
 }
 
 export function iconForKind(kind: string | undefined, group?: string): string {

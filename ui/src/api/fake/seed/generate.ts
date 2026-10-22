@@ -22,7 +22,12 @@ import { ago, DAY, HOUR, MIN, rng } from "../rand"
 import { certManagerObjects } from "./certmanager"
 import { cnpgObjects, isCnpg } from "./cnpg"
 import { crossplaneObjects, isManaged } from "./crossplane"
-import { ARGO_CRDS, CERT_MANAGER_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEWAY_CRDS, IDP_CRDS, KYVERNO_CRDS, MONITORING_CRDS, TRAEFIK_CRDS } from "./crds"
+import { ARGO_CRDS, CALICO_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KYVERNO_CRDS, MONITORING_CRDS, SNAPSHOT_CRDS, TRAEFIK_CRDS, VPA_CRDS } from "./crds"
+import { CALICO_NS, calicoObjects } from "./calico"
+import { ciliumObjects, hasCilium } from "./cilium"
+import { ISTIO_NS, istioObjects } from "./istio"
+import { hasSnapshots, snapshotObjects } from "./snapshots"
+import { hasVpa, vpaObjects } from "./vpa"
 import { esoObjects } from "./eso"
 import { appliedIn, fluxObjects } from "./flux"
 import { GITHUB_CRDS, githubObjects } from "./github"
@@ -108,6 +113,11 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (nsNames.has("crossplane-system")) out.push(...structuredClone(CROSSPLANE_CRDS))
   if (nsNames.has(GATEWAY_NS)) out.push(...structuredClone(GATEWAY_CRDS))
   if (nsNames.has(TRAEFIK_NS)) out.push(...structuredClone(TRAEFIK_CRDS))
+  if (hasSnapshots(c)) out.push(...structuredClone(SNAPSHOT_CRDS))
+  if (hasVpa(c)) out.push(...structuredClone(VPA_CRDS))
+  if (nsNames.has(CALICO_NS)) out.push(...structuredClone(CALICO_CRDS))
+  if (hasCilium(c)) out.push(...structuredClone(CILIUM_CRDS))
+  if (nsNames.has(ISTIO_NS)) out.push(...structuredClone(ISTIO_CRDS))
   if (c.name === HUB_CLUSTER) out.push(...structuredClone(ARGO_CRDS), ...structuredClone(IDP_CRDS), ...structuredClone(GITHUB_CRDS))
   out.push({
     apiVersion: "storage.k8s.io/v1",
@@ -298,6 +308,12 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   out.push(...kyvernoObjects(c, ctx, out))
   out.push(...fluxObjects(c, ctx, out))
   out.push(...retainedVolumes(c, ctx))
+  // Each on its own random stream, after what they read: volumes, workloads, pods, nodes.
+  out.push(...snapshotObjects(c, ctx, out))
+  out.push(...vpaObjects(c, ctx, out))
+  out.push(...calicoObjects(c, ctx, out))
+  out.push(...ciliumObjects(c, ctx, out))
+  out.push(...istioObjects(c, ctx, out))
   return out
 }
 

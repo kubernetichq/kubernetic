@@ -527,6 +527,23 @@ spec:
           series:
             - query: 'sum(kubelet_volume_stats_inodes_used{namespace="{{object.metadata.namespace}}",persistentvolumeclaim="{{object.metadata.name}}"}) / sum(kubelet_volume_stats_inodes{namespace="{{object.metadata.namespace}}",persistentvolumeclaim="{{object.metadata.name}}"})'
               legend: "inodes"
+    - id: snapshots
+      label: Snapshots
+      placement: afterOverview
+      widgets:
+        - id: snapshots
+          type: table
+          colSpan: 12
+          description: Snapshots taken of this claim's volume. A claim restored from one names it as its data source.
+          rowClick: details
+          requires: [{ group: snapshot.storage.k8s.io, resource: volumesnapshots }]
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: snapshot.storage.k8s.io
+            version: v1
+            resource: volumesnapshots
+            where: [{ path: spec.source.persistentVolumeClaimName, op: eq, value: "{{object.metadata.name}}" }]
 ---
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: View
@@ -3869,3 +3886,1038 @@ spec:
     - { header: Labels, path: spec.labels }
     - { header: Opened, path: metadata.creationTimestamp, format: age }
     - { header: Updated, path: spec.updatedAt, format: age }
+---
+# CSI volume snapshots: the external-snapshotter's types, served wherever a
+# CSI driver can take them (GKE, AKS, OpenShift; EKS's snapshot add-on).
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: volumesnapshots
+spec:
+  target: { group: snapshot.storage.k8s.io, resource: volumesnapshots }
+  icon: camera
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Ready, description: "Whether a volume can be restored from it: the CSI driver took it and the storage keeps it.", path: $status, format: status }
+    - { header: Source, description: "The claim it was taken of.", path: spec.source.persistentVolumeClaimName, format: link, link: "/r/{{$cluster}}/core/v1/persistentvolumeclaims/{{metadata.namespace}}/{{$value}}" }
+    - { header: Size, description: "What a volume restored from it needs at least.", path: status.restoreSize, format: bytes, align: right }
+    - { header: Class, description: "The VolumeSnapshotClass it was taken with: the driver, and whether deleting it deletes the snapshot.", path: spec.volumeSnapshotClassName }
+    - { header: Content, description: "The VolumeSnapshotContent it is bound to: the snapshot on the storage.", path: status.boundVolumeSnapshotContentName, format: link, link: "/r/{{$cluster}}/snapshot.storage.k8s.io/v1/volumesnapshotcontents/_/{{$value}}", priority: 1 }
+    - { header: Taken, description: "When the driver cut it: the moment a restore brings back.", path: status.creationTime, format: age }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Ready, path: $status, format: status }
+    - { header: Error, path: status.error.message }
+    - { header: Source claim, path: spec.source.persistentVolumeClaimName, format: link, link: "/r/{{$cluster}}/core/v1/persistentvolumeclaims/{{metadata.namespace}}/{{$value}}" }
+    - { header: Imported from, description: "A snapshot made outside the cluster, brought in by its content.", path: spec.source.volumeSnapshotContentName, format: mono }
+    - { header: Restore size, path: status.restoreSize, format: bytes }
+    - { header: Class, path: spec.volumeSnapshotClassName, format: link, link: "/r/{{$cluster}}/snapshot.storage.k8s.io/v1/volumesnapshotclasses/_/{{$value}}" }
+    - { header: Content, path: status.boundVolumeSnapshotContentName, format: link, link: "/r/{{$cluster}}/snapshot.storage.k8s.io/v1/volumesnapshotcontents/_/{{$value}}" }
+    - { header: Taken, path: status.creationTime, format: age }
+    - { header: Group snapshot, description: "The VolumeGroupSnapshot it was taken with, crash-consistent with its other volumes.", path: status.volumeGroupSnapshotName, format: mono }
+  overview:
+    - id: restored
+      type: table
+      title: Restored into
+      description: Claims made from this snapshot, which hold its data as of when it was taken.
+      colSpan: 12
+      query:
+        cluster: "{{object.$cluster}}"
+        namespace: "{{object.metadata.namespace}}"
+        group: ""
+        version: v1
+        resource: persistentvolumeclaims
+        where:
+          - { path: spec.dataSource.kind, op: eq, value: VolumeSnapshot }
+          - { path: spec.dataSource.name, op: eq, value: "{{object.metadata.name}}" }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Status, path: $status, format: status }
+        - { header: Capacity, template: "{{status.capacity.storage ?? spec.resources.requests.storage}}", format: bytes, align: right }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: volumesnapshotcontents
+spec:
+  target: { group: snapshot.storage.k8s.io, resource: volumesnapshotcontents }
+  icon: camera
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Ready, description: "Whether the snapshot exists on the storage and can be restored from.", path: $status, format: status }
+    - { header: Snapshot, description: "The VolumeSnapshot it is bound to, in its namespace.", template: "{{spec.volumeSnapshotRef.namespace}}/{{spec.volumeSnapshotRef.name}}", format: mono }
+    - { header: Size, description: "The size of the volume it was taken of, in bytes.", path: status.restoreSize, format: bytes, align: right }
+    - { header: Deletion, description: "Delete removes the snapshot from the storage with its VolumeSnapshot; Retain keeps it.", path: spec.deletionPolicy }
+    - { header: Driver, path: spec.driver, format: mono }
+    - { header: Class, path: spec.volumeSnapshotClassName, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Ready, path: $status, format: status }
+    - { header: Error, path: status.error.message }
+    - { header: Snapshot, path: spec.volumeSnapshotRef.name, format: link, link: "/r/{{$cluster}}/snapshot.storage.k8s.io/v1/volumesnapshots/{{spec.volumeSnapshotRef.namespace}}/{{$value}}" }
+    - { header: Namespace, path: spec.volumeSnapshotRef.namespace, format: namespace }
+    - { header: Driver, path: spec.driver, format: mono }
+    - { header: Deletion policy, path: spec.deletionPolicy }
+    - { header: Class, path: spec.volumeSnapshotClassName, format: link, link: "/r/{{$cluster}}/snapshot.storage.k8s.io/v1/volumesnapshotclasses/_/{{$value}}" }
+    - { header: Volume, description: "The CSI handle of the volume it was taken of.", path: spec.source.volumeHandle, format: mono }
+    - { header: Pre-provisioned, description: "The CSI handle of a snapshot made outside the cluster, which this content brings in.", path: spec.source.snapshotHandle, format: mono }
+    - { header: Snapshot handle, description: "The storage's own name for the snapshot.", path: status.snapshotHandle, format: mono }
+    - { header: Restore size, path: status.restoreSize, format: bytes }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: volumesnapshotclasses
+spec:
+  target: { group: snapshot.storage.k8s.io, resource: volumesnapshotclasses }
+  icon: settings
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Driver, description: "The CSI driver that takes its snapshots: only volumes of that driver's can be snapshotted with it.", path: driver, format: mono }
+    - { header: Deletion, description: "Delete removes a snapshot from the storage with its VolumeSnapshot; Retain keeps it there.", path: deletionPolicy }
+    - { header: Default, description: "What a VolumeSnapshot naming no class is taken with, for its driver.", path: 'metadata.annotations["snapshot.storage.kubernetes.io/is-default-class"]' }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Driver, path: driver, format: mono }
+    - { header: Deletion policy, path: deletionPolicy }
+    - { header: Default, path: 'metadata.annotations["snapshot.storage.kubernetes.io/is-default-class"]' }
+    - { header: Parameters, description: "What the driver is told for each snapshot.", path: parameters, format: labels }
+  tabs:
+    - id: snapshots
+      label: Snapshots
+      placement: afterOverview
+      widgets:
+        - id: snapshots
+          type: table
+          colSpan: 12
+          description: Snapshots in every namespace of this cluster taken with this class.
+          search: true
+          rowClick: details
+          query:
+            cluster: "{{object.$cluster}}"
+            group: snapshot.storage.k8s.io
+            version: v1
+            resource: volumesnapshots
+            where: [{ path: spec.volumeSnapshotClassName, op: eq, value: "{{object.metadata.name}}" }]
+---
+# The Vertical Pod Autoscaler: what each container should ask for, from what
+# its pods have used, and whether the updater applies it.
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: verticalpodautoscalers
+spec:
+  target: { group: autoscaling.k8s.io, resource: verticalpodautoscalers }
+  icon: scaling
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Target, description: "The workload whose pods it sizes.", path: spec.targetRef.name, format: link, ref: spec.targetRef }
+    - { header: Kind, path: spec.targetRef.kind, priority: 1 }
+    - { header: Mode, description: "Off only recommends; Initial sets requests when pods are created; Recreate evicts pods to resize them; InPlaceOrRecreate resizes them in place where it can.", path: spec.updatePolicy.updateMode }
+    - { header: Status, description: "Provided once the recommender has a recommendation; LowConfidence while it has under a day of samples.", path: $status, format: status }
+    - { header: CPU, description: "What it recommends the first container ask for.", path: "status.recommendation.containerRecommendations[0].target.cpu", format: cpu, align: right }
+    - { header: Memory, description: "What it recommends the first container ask for.", path: "status.recommendation.containerRecommendations[0].target.memory", format: bytes, align: right }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Target, path: spec.targetRef.name, format: link, ref: spec.targetRef }
+    - { header: Target kind, path: spec.targetRef.kind }
+    - { header: Mode, path: spec.updatePolicy.updateMode }
+    - { header: Min replicas, description: "The updater evicts only while at least this many pods are alive.", path: spec.updatePolicy.minReplicas, align: right }
+    - { header: Recommenders, path: "spec.recommenders[*].name" }
+    - { header: Controlled, description: "What it sizes, of every container it doesn't leave alone.", path: "spec.resourcePolicy.containerPolicies[0].controlledResources" }
+    - { header: Message, path: "status.conditions[type=RecommendationProvided].message" }
+  overview:
+    - id: recommendations
+      type: detail
+      title: Recommendations
+      description: Per container, the request it recommends, and the range the updater leaves alone. Uncapped is what it would recommend without the policy's bounds.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.recommendation.containerRecommendations
+      emptyText: No recommendation yet. The recommender needs samples of the pods' usage first.
+      fields:
+        - { header: Container, path: containerName, format: mono }
+        - { header: CPU, path: target.cpu, format: cpu }
+        - { header: Memory, path: target.memory, format: bytes }
+        - { header: CPU from, path: lowerBound.cpu, format: cpu }
+        - { header: CPU to, path: upperBound.cpu, format: cpu }
+        - { header: Memory from, path: lowerBound.memory, format: bytes }
+        - { header: Memory to, path: upperBound.memory, format: bytes }
+        - { header: Uncapped CPU, path: uncappedTarget.cpu, format: cpu }
+        - { header: Uncapped memory, path: uncappedTarget.memory, format: bytes }
+    - id: policies
+      type: detail
+      title: Container policies
+      description: "What it may set per container: `*` is every one not named."
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.resourcePolicy.containerPolicies
+      emptyText: Every container, with no bounds.
+      fields:
+        - { header: Container, path: containerName, format: mono }
+        - { header: Mode, template: "{{mode ?? 'Auto'}}" }
+        - { header: Controls, path: controlledResources }
+        - { header: Values, template: "{{controlledValues ?? 'RequestsAndLimits'}}" }
+        - { header: Min CPU, path: minAllowed.cpu, format: cpu }
+        - { header: Min memory, path: minAllowed.memory, format: bytes }
+        - { header: Max CPU, path: maxAllowed.cpu, format: cpu }
+        - { header: Max memory, path: maxAllowed.memory, format: bytes }
+---
+# Calico: its API (projectcalico.org/v3, served by calico-apiserver) prints
+# names alone, so each view sets its columns. Policies are ordered within
+# tiers: a tier's policies that select an endpoint are evaluated by `order`,
+# and the first rule that matches decides; Pass goes on to the next tier.
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: calico-networkpolicies
+spec:
+  target: { group: projectcalico.org, resource: networkpolicies }
+  icon: brick-wall
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Tier, description: "The tier it is evaluated in; default when none is named.", template: "{{spec.tier ?? 'default'}}" }
+    - { header: Order, description: "Lower goes first within its tier; none goes last.", path: spec.order, align: right }
+    - { header: Selector, description: "The endpoints in its namespace it applies to, in Calico's selector syntax.", path: spec.selector, format: mono }
+    - { header: Types, description: "Whether it governs traffic in, out, or both.", path: spec.types }
+    - { header: Rules, description: "Ingress rules, then egress.", template: "{{spec.ingress.length ?? 0}} in, {{spec.egress.length ?? 0}} out", priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Tier, template: "{{spec.tier ?? 'default'}}" }
+    - { header: Order, path: spec.order }
+    - { header: Selector, path: spec.selector, format: mono }
+    - { header: Service account selector, path: spec.serviceAccountSelector, format: mono }
+    - { header: Types, path: spec.types }
+    - { header: Performance hints, path: spec.performanceHints }
+  overview:
+    - id: ingress
+      type: detail
+      title: Ingress rules
+      description: In order; the first that matches decides.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.ingress
+      emptyText: No ingress rules. Selected endpoints take nothing this policy allows.
+      fields:
+        - { header: Action, path: action, format: status, intents: { Allow: good, Deny: critical, Pass: neutral, Log: neutral } }
+        - { header: Protocol, path: protocol }
+        - { header: From, path: source.selector, format: mono }
+        - { header: From namespaces, path: source.namespaceSelector, format: mono }
+        - { header: From nets, path: source.nets, format: mono }
+        - { header: From accounts, path: source.serviceAccounts.names }
+        - { header: To ports, path: destination.ports }
+        - { header: HTTP methods, path: http.methods }
+    - id: egress
+      type: detail
+      title: Egress rules
+      description: In order; the first that matches decides.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.egress
+      emptyText: No egress rules.
+      fields:
+        - { header: Action, path: action, format: status, intents: { Allow: good, Deny: critical, Pass: neutral, Log: neutral } }
+        - { header: Protocol, path: protocol }
+        - { header: To, path: destination.selector, format: mono }
+        - { header: To namespaces, path: destination.namespaceSelector, format: mono }
+        - { header: To nets, path: destination.nets, format: mono }
+        - { header: To domains, path: destination.domains, format: mono }
+        - { header: To ports, path: destination.ports }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: calico-globalnetworkpolicies
+spec:
+  target: { group: projectcalico.org, resource: globalnetworkpolicies }
+  icon: brick-wall
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Tier, description: "The tier it is evaluated in; default when none is named.", template: "{{spec.tier ?? 'default'}}" }
+    - { header: Order, description: "Lower goes first within its tier; none goes last.", path: spec.order, align: right }
+    - { header: Selector, description: "The endpoints it applies to, in any namespace and on hosts.", path: spec.selector, format: mono }
+    - { header: Namespaces, description: "The namespaces whose endpoints it applies to, when it is narrowed to some.", path: spec.namespaceSelector, format: mono }
+    - { header: Types, description: "Whether it governs traffic in, out, or both.", path: spec.types }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Tier, template: "{{spec.tier ?? 'default'}}" }
+    - { header: Order, path: spec.order }
+    - { header: Selector, path: spec.selector, format: mono }
+    - { header: Namespace selector, path: spec.namespaceSelector, format: mono }
+    - { header: Service account selector, path: spec.serviceAccountSelector, format: mono }
+    - { header: Types, path: spec.types }
+    - { header: Apply on forward, path: spec.applyOnForward }
+    - { header: Pre-DNAT, path: spec.preDNAT }
+    - { header: Do not track, path: spec.doNotTrack }
+  overview:
+    - id: ingress
+      type: detail
+      title: Ingress rules
+      description: In order; the first that matches decides.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.ingress
+      emptyText: No ingress rules.
+      fields:
+        - { header: Action, path: action, format: status, intents: { Allow: good, Deny: critical, Pass: neutral, Log: neutral } }
+        - { header: Protocol, path: protocol }
+        - { header: From, path: source.selector, format: mono }
+        - { header: From namespaces, path: source.namespaceSelector, format: mono }
+        - { header: From nets, path: source.nets, format: mono }
+        - { header: To ports, path: destination.ports }
+    - id: egress
+      type: detail
+      title: Egress rules
+      description: In order; the first that matches decides.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.egress
+      emptyText: No egress rules.
+      fields:
+        - { header: Action, path: action, format: status, intents: { Allow: good, Deny: critical, Pass: neutral, Log: neutral } }
+        - { header: Protocol, path: protocol }
+        - { header: To, path: destination.selector, format: mono }
+        - { header: To namespaces, path: destination.namespaceSelector, format: mono }
+        - { header: To nets, path: destination.nets, format: mono }
+        - { header: To domains, path: destination.domains, format: mono }
+        - { header: To ports, path: destination.ports }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: calico-tiers
+spec:
+  target: { group: projectcalico.org, resource: tiers }
+  icon: list-ordered
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Order, description: "Tiers are evaluated lowest first; the default tier comes after those with an order.", path: spec.order, align: right }
+    - { header: Default action, description: "What happens to traffic of an endpoint its policies select when no rule matches: Deny, or Pass to the next tier.", path: spec.defaultAction, format: status, intents: { Deny: critical, Pass: neutral } }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Order, path: spec.order }
+    - { header: Default action, path: spec.defaultAction }
+  tabs:
+    - id: policies
+      label: Policies
+      placement: afterOverview
+      widgets:
+        - id: global
+          type: table
+          title: Global policies
+          colSpan: 12
+          rowClick: details
+          query:
+            cluster: "{{object.$cluster}}"
+            group: projectcalico.org
+            version: v3
+            resource: globalnetworkpolicies
+            where: [{ path: spec.tier, op: eq, value: "{{object.metadata.name}}" }]
+        - id: namespaced
+          type: table
+          title: Namespaced policies
+          colSpan: 12
+          rowClick: details
+          search: true
+          query:
+            cluster: "{{object.$cluster}}"
+            group: projectcalico.org
+            version: v3
+            resource: networkpolicies
+            where: [{ path: spec.tier, op: eq, value: "{{object.metadata.name}}" }]
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: calico-networksets
+spec:
+  target: { group: projectcalico.org, resource: networksets }
+  icon: network
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Nets, description: "The addresses it names, which policies in its namespace select by its labels.", path: spec.nets, format: mono }
+    - { header: Domains, path: spec.allowedEgressDomains, format: mono, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Labels, path: metadata.labels, format: labels }
+    - { header: Nets, path: spec.nets, format: mono }
+    - { header: Domains, path: spec.allowedEgressDomains, format: mono }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: calico-globalnetworksets
+spec:
+  target: { group: projectcalico.org, resource: globalnetworksets }
+  icon: network
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Nets, description: "The addresses it names, which policies anywhere select by its labels.", path: spec.nets, format: mono }
+    - { header: Domains, path: spec.allowedEgressDomains, format: mono, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Labels, path: metadata.labels, format: labels }
+    - { header: Nets, path: spec.nets, format: mono }
+    - { header: Domains, path: spec.allowedEgressDomains, format: mono }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: calico-ippools
+spec:
+  target: { group: projectcalico.org, resource: ippools }
+  icon: network
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Status, description: "A disabled pool hands out no new addresses; pods keep theirs.", path: $status, format: status }
+    - { header: CIDR, path: spec.cidr, format: mono }
+    - { header: Block, description: "The size of the blocks each node takes from it.", template: "/{{spec.blockSize}}", align: right }
+    - { header: VXLAN, description: "Whether pod traffic crosses nodes in VXLAN: Always, CrossSubnet only, or Never.", template: "{{spec.vxlanMode ?? 'Never'}}" }
+    - { header: IP-in-IP, description: "Whether pod traffic crosses nodes in IP-in-IP: Always, CrossSubnet only, or Never.", template: "{{spec.ipipMode ?? 'Never'}}" }
+    - { header: NAT out, description: "Whether traffic leaving the pool for outside it is masqueraded.", path: spec.natOutgoing }
+    - { header: Nodes, path: spec.nodeSelector, format: mono, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: CIDR, path: spec.cidr, format: mono }
+    - { header: Block size, path: spec.blockSize }
+    - { header: VXLAN, path: spec.vxlanMode }
+    - { header: IP-in-IP, path: spec.ipipMode }
+    - { header: NAT outgoing, path: spec.natOutgoing }
+    - { header: Disabled, path: spec.disabled }
+    - { header: Node selector, path: spec.nodeSelector, format: mono }
+    - { header: Used for, path: spec.allowedUses }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: calico-bgppeers
+spec:
+  target: { group: projectcalico.org, resource: bgppeers }
+  icon: waypoints
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Peer, description: "The router, or the Calico nodes, it peers with.", template: "{{spec.peerIP ?? spec.peerSelector}}", format: mono }
+    - { header: AS, path: spec.asNumber, align: right }
+    - { header: Nodes, description: "The nodes that peer with it: one by name, those a selector picks, or every node.", template: "{{spec.node ?? spec.nodeSelector ?? 'all()'}}", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Peer IP, path: spec.peerIP, format: mono }
+    - { header: Peer selector, path: spec.peerSelector, format: mono }
+    - { header: AS number, path: spec.asNumber }
+    - { header: Node, path: spec.node, format: mono }
+    - { header: Node selector, path: spec.nodeSelector, format: mono }
+    - { header: Keep original next hop, path: spec.keepOriginalNextHop }
+    - { header: Password secret, path: spec.password.secretKeyRef.name, format: mono }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: calico-hostendpoints
+spec:
+  target: { group: projectcalico.org, resource: hostendpoints }
+  icon: server
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Node, path: spec.node, format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
+    - { header: Interface, description: "The host's interface it covers; * is all of them.", path: spec.interfaceName, format: mono }
+    - { header: Addresses, path: spec.expectedIPs, format: mono }
+    - { header: Automatic, description: "Made for the node by calico-kube-controllers.", path: 'metadata.labels["projectcalico.org/created-by"]', priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Node, path: spec.node, format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
+    - { header: Interface, path: spec.interfaceName, format: mono }
+    - { header: Expected IPs, path: spec.expectedIPs, format: mono }
+    - { header: Profiles, path: spec.profiles }
+    - { header: Ports, path: "spec.ports[*].name" }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: tigerastatuses
+spec:
+  target: { group: operator.tigera.io, resource: tigerastatuses }
+  icon: activity
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Status, description: "How the Tigera operator finds this component: Degraded when it fails, Progressing while it rolls out.", path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Degraded].message" }
+    - { header: Since, path: "status.conditions[type=Available].lastTransitionTime", format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Available, path: "status.conditions[type=Available].message" }
+    - { header: Progressing, path: "status.conditions[type=Progressing].message" }
+    - { header: Degraded, path: "status.conditions[type=Degraded].message" }
+---
+# Cilium: policies by endpoint labels (and DNS names, and L7), the endpoints
+# and identities they are enforced on, and Cilium's view of each node.
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: ciliumnetworkpolicies
+spec:
+  target: { group: cilium.io, resource: ciliumnetworkpolicies }
+  icon: brick-wall
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Valid, description: "Whether the agent accepted it. An invalid policy is not enforced.", path: $status, format: status }
+    - { header: Endpoints, description: "The pods in its namespace it applies to; every one when it selects none.", path: spec.endpointSelector.matchLabels, format: labels }
+    - { header: Rules, description: "Ingress rules, then egress.", template: "{{spec.ingress.length ?? 0}} in, {{spec.egress.length ?? 0}} out" }
+    - { header: Description, path: spec.description, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Valid, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Valid].message" }
+    - { header: Description, path: spec.description }
+    - { header: Endpoints, path: spec.endpointSelector.matchLabels, format: labels }
+    - { header: Default deny, description: "Whether selecting an endpoint denies what no rule allows: true unless the policy says otherwise.", template: "in: {{spec.enableDefaultDeny.ingress ?? true}}, out: {{spec.enableDefaultDeny.egress ?? true}}" }
+    - { header: Rules, description: "When it holds several, each is evaluated alone.", path: specs.length }
+  overview:
+    - id: ingress
+      type: detail
+      title: Ingress
+      description: Who may connect to the endpoints it selects, on which ports, and for L7, which requests.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.ingress
+      emptyText: No ingress rules.
+      fields:
+        - { header: From endpoints, path: "fromEndpoints[0].matchLabels", format: labels }
+        - { header: From entities, path: fromEntities }
+        - { header: From CIDR, path: fromCIDR, format: mono }
+        - { header: Ports, path: "toPorts[*].ports[*].port" }
+        - { header: Protocol, path: "toPorts[*].ports[*].protocol" }
+        - { header: HTTP, path: "toPorts[*].rules.http[*].path", format: mono }
+        - { header: Methods, path: "toPorts[*].rules.http[*].method" }
+    - id: egress
+      type: detail
+      title: Egress
+      description: Where the endpoints it selects may connect, by labels, DNS names or addresses.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.egress
+      emptyText: No egress rules.
+      fields:
+        - { header: To endpoints, path: "toEndpoints[0].matchLabels", format: labels }
+        - { header: To FQDNs, path: "toFQDNs[*].matchName", format: mono }
+        - { header: FQDN patterns, path: "toFQDNs[*].matchPattern", format: mono }
+        - { header: To entities, path: toEntities }
+        - { header: To CIDR, path: toCIDR, format: mono }
+        - { header: To services, path: "toServices[*].k8sService.serviceName" }
+        - { header: Ports, path: "toPorts[*].ports[*].port" }
+        - { header: DNS, path: "toPorts[*].rules.dns[*].matchPattern", format: mono }
+    - id: deny
+      type: detail
+      title: Denied
+      description: Deny rules win over any allow, in any policy.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.egressDeny
+      emptyText: No egress deny rules.
+      fields:
+        - { header: To endpoints, path: "toEndpoints[0].matchLabels", format: labels }
+        - { header: To entities, path: toEntities }
+        - { header: To CIDR, path: toCIDR, format: mono }
+        - { header: Ports, path: "toPorts[*].ports[*].port" }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: ciliumclusterwidenetworkpolicies
+spec:
+  target: { group: cilium.io, resource: ciliumclusterwidenetworkpolicies }
+  icon: brick-wall
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Valid, description: "Whether the agents accepted it. An invalid policy is not enforced.", path: $status, format: status }
+    - { header: Pods, description: "The pods it applies to by labels, in any namespace; with none, every pod.", path: spec.endpointSelector.matchLabels, format: labels }
+    - { header: Nodes, description: "Set for a host firewall: the nodes it applies to by labels; with none, every node.", path: spec.nodeSelector.matchLabels, format: labels }
+    - { header: Rules, description: "Ingress rules, then egress.", template: "{{spec.ingress.length ?? 0}} in, {{spec.egress.length ?? 0}} out" }
+    - { header: Description, path: spec.description, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Valid, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Valid].message" }
+    - { header: Description, path: spec.description }
+    - { header: Endpoints, path: spec.endpointSelector.matchLabels, format: labels }
+    - { header: Endpoint expressions, path: "spec.endpointSelector.matchExpressions[*].key" }
+    - { header: Nodes, description: "Set for a host firewall: the nodes it applies to.", path: spec.nodeSelector.matchLabels, format: labels }
+  overview:
+    - id: ingress
+      type: detail
+      title: Ingress
+      description: Who may connect to the endpoints it selects, on which ports, and for L7, which requests.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.ingress
+      emptyText: No ingress rules.
+      fields:
+        - { header: From endpoints, path: "fromEndpoints[0].matchLabels", format: labels }
+        - { header: From entities, path: fromEntities }
+        - { header: From CIDR, path: fromCIDR, format: mono }
+        - { header: Ports, path: "toPorts[*].ports[*].port" }
+        - { header: Protocol, path: "toPorts[*].ports[*].protocol" }
+        - { header: HTTP, path: "toPorts[*].rules.http[*].path", format: mono }
+        - { header: Methods, path: "toPorts[*].rules.http[*].method" }
+    - id: egress
+      type: detail
+      title: Egress
+      description: Where the endpoints it selects may connect, by labels, DNS names or addresses.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.egress
+      emptyText: No egress rules.
+      fields:
+        - { header: To endpoints, path: "toEndpoints[0].matchLabels", format: labels }
+        - { header: To FQDNs, path: "toFQDNs[*].matchName", format: mono }
+        - { header: FQDN patterns, path: "toFQDNs[*].matchPattern", format: mono }
+        - { header: To entities, path: toEntities }
+        - { header: To CIDR, path: toCIDR, format: mono }
+        - { header: To services, path: "toServices[*].k8sService.serviceName" }
+        - { header: Ports, path: "toPorts[*].ports[*].port" }
+        - { header: DNS, path: "toPorts[*].rules.dns[*].matchPattern", format: mono }
+    - id: deny
+      type: detail
+      title: Denied
+      description: Deny rules win over any allow, in any policy.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.egressDeny
+      emptyText: No egress deny rules.
+      fields:
+        - { header: To endpoints, path: "toEndpoints[0].matchLabels", format: labels }
+        - { header: To entities, path: toEntities }
+        - { header: To CIDR, path: toCIDR, format: mono }
+        - { header: Ports, path: "toPorts[*].ports[*].port" }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: ciliumendpoints
+spec:
+  target: { group: cilium.io, resource: ciliumendpoints }
+  icon: plug
+  columns:
+    - { header: Name, description: "Its pod's.", path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: State, description: "ready once the agent has programmed its policy; waiting-for-identity and regenerating on the way.", path: $status, format: status }
+    - { header: Identity, description: "The security identity its labels map to: what policy is enforced by.", path: status.identity.id, format: link, link: "/r/{{$cluster}}/cilium.io/v2/ciliumidentities/_/{{$value}}", align: right }
+    - { header: IPv4, path: "status.networking.addressing[0].ipv4", format: mono }
+    - { header: Node, description: "The node's address.", path: status.networking.node, format: mono }
+    - { header: Ingress, description: "Whether a policy selects it for traffic in: otherwise all is allowed.", path: status.policy.ingress.state }
+    - { header: Egress, description: "Whether a policy selects it for traffic out: otherwise all is allowed.", path: status.policy.egress.state }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: State, path: $status, format: status }
+    - { header: Pod, path: metadata.name, format: link, link: "/r/{{$cluster}}/core/v1/pods/{{metadata.namespace}}/{{$value}}" }
+    - { header: Endpoint ID, path: status.id }
+    - { header: Identity, path: status.identity.id, format: link, link: "/r/{{$cluster}}/cilium.io/v2/ciliumidentities/_/{{$value}}" }
+    - { header: Identity labels, path: status.identity.labels, format: mono }
+    - { header: IPv4, path: "status.networking.addressing[*].ipv4", format: mono }
+    - { header: IPv6, path: "status.networking.addressing[*].ipv6", format: mono }
+    - { header: Node IP, path: status.networking.node, format: mono }
+    - { header: Ingress policy, path: status.policy.ingress.state }
+    - { header: Egress policy, path: status.policy.egress.state }
+    - { header: Named ports, path: 'status["named-ports"][*].name' }
+    - { header: Encryption key, path: status.encryption.key }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: ciliumnodes
+spec:
+  target: { group: cilium.io, resource: ciliumnodes }
+  icon: server
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Internal IP, path: "spec.addresses[type=InternalIP].ip", format: mono }
+    - { header: Cilium IP, description: "The address Cilium's own traffic leaves the node from.", path: "spec.addresses[type=CiliumInternalIP].ip", format: mono }
+    - { header: Pod CIDRs, description: "The ranges its pods take addresses from.", path: spec.ipam.podCIDRs, format: mono }
+    - { header: Health IP, path: spec.health.ipv4, format: mono, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Node, path: metadata.name, format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
+    - { header: Internal IP, path: "spec.addresses[type=InternalIP].ip", format: mono }
+    - { header: Cilium internal IP, path: "spec.addresses[type=CiliumInternalIP].ip", format: mono }
+    - { header: Pod CIDRs, path: spec.ipam.podCIDRs, format: mono }
+    - { header: Health IP, path: spec.health.ipv4, format: mono }
+    - { header: Instance, path: 'spec["instance-id"]', format: mono }
+    - { header: Encryption key, path: spec.encryption.key }
+  overview:
+    - id: endpoints
+      type: table
+      title: Endpoints
+      description: The pods Cilium networks on this node.
+      colSpan: 12
+      search: true
+      rowClick: details
+      query:
+        cluster: "{{object.$cluster}}"
+        group: cilium.io
+        version: v2
+        resource: ciliumendpoints
+        where: [{ path: status.networking.node, op: eq, value: '{{object.spec.addresses[type=InternalIP].ip}}' }]
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: ciliumidentities
+spec:
+  target: { group: cilium.io, resource: ciliumidentities }
+  icon: id-card
+  columns:
+    - { header: ID, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, description: "Where the pods with it run.", path: 'metadata.labels["io.kubernetes.pod.namespace"]', format: namespace }
+    - { header: App, path: metadata.labels.app }
+    - { header: Service account, path: 'metadata.labels["io.cilium.k8s.policy.serviceaccount"]', priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Namespace, path: 'metadata.labels["io.kubernetes.pod.namespace"]', format: namespace }
+    - { header: Service account, path: 'metadata.labels["io.cilium.k8s.policy.serviceaccount"]' }
+    - { header: Security labels, description: "What policies match it by.", path: '["security-labels"]', format: labels }
+  overview:
+    - id: endpoints
+      type: table
+      title: Endpoints
+      description: The pods that have this identity now.
+      colSpan: 12
+      rowClick: details
+      query:
+        cluster: "{{object.$cluster}}"
+        namespace: '{{object.metadata.labels["io.kubernetes.pod.namespace"]}}'
+        group: cilium.io
+        version: v2
+        resource: ciliumendpoints
+        where: [{ path: status.identity.id, op: eq, value: "{{object.metadata.name}}" }]
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: ciliumloadbalancerippools
+spec:
+  target: { group: cilium.io, resource: ciliumloadbalancerippools }
+  icon: network
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Status, description: "Conflict when its blocks overlap another pool's: neither hands out the overlap.", path: $status, format: status }
+    - { header: Block, description: "Its first CIDR, or the start of its first range.", template: "{{spec.blocks[0].cidr ?? spec.blocks[0].start}}", format: mono }
+    - { header: Available, description: "Addresses left to hand out, of the total.", template: "{{status.conditions[type=cilium.io/IPsAvailable].message}} / {{status.conditions[type=cilium.io/IPsTotal].message}}", align: right }
+    - { header: Services, description: "The LoadBalancer Services that may take from it; every one when it selects none.", path: spec.serviceSelector.matchLabels, format: labels, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: CIDRs, path: "spec.blocks[*].cidr", format: mono }
+    - { header: Ranges start, path: "spec.blocks[*].start", format: mono }
+    - { header: Ranges stop, path: "spec.blocks[*].stop", format: mono }
+    - { header: Total, path: "status.conditions[type=cilium.io/IPsTotal].message" }
+    - { header: Available, path: "status.conditions[type=cilium.io/IPsAvailable].message" }
+    - { header: Used, path: "status.conditions[type=cilium.io/IPsUsed].message" }
+    - { header: Services, path: spec.serviceSelector.matchLabels, format: labels }
+    - { header: Disabled, path: spec.disabled }
+---
+# Istio: how the mesh routes (virtual services, destination rules, gateways,
+# service entries, sidecars) and secures (mTLS, authorization, JWTs). Istio
+# writes no status unless istiod's analysis is on: then a resource's worst
+# finding is its status, and its messages say what.
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: istio-virtualservices
+spec:
+  target: { group: networking.istio.io, resource: virtualservices }
+  icon: route
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Hosts, description: "The hosts it routes: names clients call, or a Service's short name inside the mesh.", path: spec.hosts, format: mono }
+    - { header: Gateways, description: "The gateways it is bound to; inside the mesh (sidecars) when none is named.", template: "{{spec.gateways ?? 'mesh'}}" }
+    - { header: Destinations, description: "Where its HTTP routes send requests.", path: "spec.http[*].route[*].destination.host", format: mono }
+    - { header: Analysis, description: "What istiod's analysis found, when it runs: the worst level of its messages.", path: $status, format: status }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Analysis, path: $status, format: status }
+    - { header: Messages, path: "status.validationMessages[*].message" }
+    - { header: Hosts, path: spec.hosts, format: mono }
+    - { header: Gateways, template: "{{spec.gateways ?? 'mesh'}}" }
+    - { header: Exported to, description: "The namespaces that see it; every one when unset.", path: spec.exportTo }
+    - { header: TCP routes, path: "spec.tcp[*].route[*].destination.host", format: mono }
+    - { header: TLS routes, path: "spec.tls[*].route[*].destination.host", format: mono }
+  overview:
+    - id: http
+      type: detail
+      title: HTTP routes
+      description: In order; the first whose match fits takes the request.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.http
+      emptyText: No HTTP routes.
+      fields:
+        - { header: Route, path: name, format: mono }
+        - { header: Prefix, path: "match[*].uri.prefix", format: mono }
+        - { header: Exact, path: "match[*].uri.exact", format: mono }
+        - { header: Destinations, path: "route[*].destination.host", format: mono }
+        - { header: Subsets, path: "route[*].destination.subset" }
+        - { header: Weights, path: "route[*].weight" }
+        - { header: Timeout, path: timeout }
+        - { header: Retries, path: retries.attempts }
+        - { header: Redirect, path: redirect.uri, format: mono }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: istio-destinationrules
+spec:
+  target: { group: networking.istio.io, resource: destinationrules }
+  icon: split
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Host, description: "The service its policy applies to once routing has picked it.", path: spec.host, format: mono }
+    - { header: Subsets, description: "Named groups of its pods, by labels, that routes send to.", path: "spec.subsets[*].name" }
+    - { header: Load balancer, path: spec.trafficPolicy.loadBalancer.simple }
+    - { header: TLS, description: "How sidecars connect to it: ISTIO_MUTUAL inside the mesh, SIMPLE or MUTUAL to what is outside.", path: spec.trafficPolicy.tls.mode }
+    - { header: Outlier ejection, description: "Consecutive 5xx errors after which a pod is taken out for a while.", path: spec.trafficPolicy.outlierDetection.consecutive5xxErrors, align: right, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Host, path: spec.host, format: mono }
+    - { header: Load balancer, path: spec.trafficPolicy.loadBalancer.simple }
+    - { header: TLS mode, path: spec.trafficPolicy.tls.mode }
+    - { header: SNI, path: spec.trafficPolicy.tls.sni, format: mono }
+    - { header: Max connections, path: spec.trafficPolicy.connectionPool.tcp.maxConnections }
+    - { header: Max requests, path: spec.trafficPolicy.connectionPool.http.http2MaxRequests }
+    - { header: Ejected after, description: "Consecutive 5xx errors.", path: spec.trafficPolicy.outlierDetection.consecutive5xxErrors }
+    - { header: Ejected for, path: spec.trafficPolicy.outlierDetection.baseEjectionTime }
+    - { header: Exported to, path: spec.exportTo }
+  overview:
+    - id: subsets
+      type: detail
+      title: Subsets
+      description: Each one's pods by labels, and any policy of its own.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.subsets
+      emptyText: No subsets. Routes send to every pod of the host.
+      fields:
+        - { header: Subset, path: name, format: mono }
+        - { header: Pods, path: labels, format: labels }
+        - { header: Load balancer, path: trafficPolicy.loadBalancer.simple }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: istio-gateways
+spec:
+  target: { group: networking.istio.io, resource: gateways }
+  icon: sailboat
+  topology:
+    # The gateway proxies it configures, where they run beside it.
+    selects: "{{object.spec.selector}}"
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Proxies, description: "The gateway pods it configures, by labels.", path: spec.selector, format: labels }
+    - { header: Hosts, description: "The hosts its servers accept.", path: "spec.servers[*].hosts[*]", format: mono }
+    - { header: Ports, path: "spec.servers[*].port.number" }
+    - { header: Certificate, description: "The Secret its TLS servers present.", path: "spec.servers[*].tls.credentialName", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Proxies, path: spec.selector, format: labels }
+    - { header: Hosts, path: "spec.servers[*].hosts[*]", format: mono }
+    - { header: Certificates, path: "spec.servers[*].tls.credentialName", format: mono }
+  overview:
+    - id: servers
+      type: detail
+      title: Servers
+      description: What each port accepts, and how it ends TLS.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.servers
+      fields:
+        - { header: Port, path: port.number, align: right }
+        - { header: Protocol, path: port.protocol }
+        - { header: Hosts, path: hosts, format: mono }
+        - { header: TLS, path: tls.mode }
+        - { header: Certificate, path: tls.credentialName, format: mono }
+        - { header: Minimum TLS, path: tls.minProtocolVersion }
+        - { header: Redirects to HTTPS, path: tls.httpsRedirect }
+    - id: routes
+      type: table
+      title: Virtual services
+      description: What names it first among its gateways, in any namespace of this cluster.
+      colSpan: 12
+      rowClick: details
+      query:
+        cluster: "{{object.$cluster}}"
+        group: networking.istio.io
+        version: v1
+        resource: virtualservices
+        where: [{ path: "spec.gateways[0]", op: eq, value: "{{object.metadata.namespace}}/{{object.metadata.name}}" }]
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: istio-serviceentries
+spec:
+  target: { group: networking.istio.io, resource: serviceentries }
+  icon: globe
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Hosts, description: "What it adds to the mesh's registry.", path: spec.hosts, format: mono }
+    - { header: Location, description: "MESH_EXTERNAL: outside the mesh, without mTLS; MESH_INTERNAL: part of it, as VMs are.", path: spec.location }
+    - { header: Resolution, description: "How sidecars find its addresses: DNS, STATIC (its endpoints), or NONE.", path: spec.resolution }
+    - { header: Ports, path: "spec.ports[*].number" }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Hosts, path: spec.hosts, format: mono }
+    - { header: Location, path: spec.location }
+    - { header: Resolution, path: spec.resolution }
+    - { header: Addresses, path: spec.addresses, format: mono }
+    - { header: Ports, path: "spec.ports[*].name" }
+    - { header: Workloads, description: "The pods or VMs that serve it, by labels.", path: spec.workloadSelector.labels, format: labels }
+    - { header: Exported to, path: spec.exportTo }
+  overview:
+    - id: endpoints
+      type: detail
+      title: Endpoints
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.endpoints
+      emptyText: No static endpoints.
+      fields:
+        - { header: Address, path: address, format: mono }
+        - { header: Labels, path: labels, format: labels }
+        - { header: Network, path: network }
+        - { header: Weight, path: weight, align: right }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: istio-sidecars
+spec:
+  target: { group: networking.istio.io, resource: sidecars }
+  icon: box
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Workloads, description: "The pods whose sidecars it configures; every one in its namespace when it selects none.", path: spec.workloadSelector.labels, format: labels }
+    - { header: Egress hosts, description: "What the sidecars know of: anything else they can't reach.", path: "spec.egress[*].hosts[*]", format: mono }
+    - { header: Outbound, description: "REGISTRY_ONLY reaches only what the registry knows; ALLOW_ANY passes the rest through.", path: spec.outboundTrafficPolicy.mode }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Workloads, path: spec.workloadSelector.labels, format: labels }
+    - { header: Egress hosts, path: "spec.egress[*].hosts[*]", format: mono }
+    - { header: Ingress ports, path: "spec.ingress[*].port.number" }
+    - { header: Outbound traffic, path: spec.outboundTrafficPolicy.mode }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: istio-peerauthentications
+spec:
+  target: { group: security.istio.io, resource: peerauthentications }
+  icon: shield-check
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, description: "In the root namespace (istio-system) with no selector, it is the mesh's default.", path: metadata.namespace, format: namespace }
+    - { header: Mode, description: "STRICT takes mTLS only; PERMISSIVE plain text too; UNSET takes the parent's.", template: "{{spec.mtls.mode ?? 'UNSET'}}", format: status, intents: { STRICT: good, PERMISSIVE: warning, DISABLE: critical, UNSET: neutral } }
+    - { header: Workloads, description: "The pods it applies to; its whole namespace when it selects none.", path: spec.selector.matchLabels, format: labels }
+    - { header: Port exceptions, description: "Ports with a mode of their own.", path: spec.portLevelMtls, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Mode, template: "{{spec.mtls.mode ?? 'UNSET'}}", format: status, intents: { STRICT: good, PERMISSIVE: warning, DISABLE: critical, UNSET: neutral } }
+    - { header: Workloads, path: spec.selector.matchLabels, format: labels }
+    - { header: Port-level modes, path: spec.portLevelMtls }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: istio-authorizationpolicies
+spec:
+  target: { group: security.istio.io, resource: authorizationpolicies }
+  icon: shield
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Action, description: "CUSTOM asks an external authorizer, then DENY, then ALLOW: a request any DENY matches is refused; where ALLOW policies apply, one must match.", template: "{{spec.action ?? 'ALLOW'}}", format: status, intents: { ALLOW: good, DENY: critical, CUSTOM: neutral, AUDIT: neutral } }
+    - { header: Workloads, description: "The pods it applies to; its whole namespace when it selects none.", path: spec.selector.matchLabels, format: labels }
+    - { header: Rules, description: "A policy with no rules matches nothing: an ALLOW with none denies everything.", path: spec.rules.length, align: right }
+    - { header: Provider, description: "The external authorizer of a CUSTOM policy.", path: spec.provider.name, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Action, template: "{{spec.action ?? 'ALLOW'}}", format: status, intents: { ALLOW: good, DENY: critical, CUSTOM: neutral, AUDIT: neutral } }
+    - { header: Workloads, path: spec.selector.matchLabels, format: labels }
+    - { header: Provider, path: spec.provider.name }
+    - { header: Target, path: "spec.targetRefs[*].name", format: mono }
+  overview:
+    - id: rules
+      type: detail
+      title: Rules
+      description: A request matches a rule when it matches one of each of its from, to and when.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.rules
+      emptyText: No rules.
+      fields:
+        - { header: Principals, path: "from[*].source.principals[*]", format: mono }
+        - { header: Request principals, path: "from[*].source.requestPrincipals[*]", format: mono }
+        - { header: Namespaces, path: "from[*].source.namespaces[*]" }
+        - { header: IP blocks, path: "from[*].source.ipBlocks[*]", format: mono }
+        - { header: Methods, path: "to[*].operation.methods[*]" }
+        - { header: Paths, path: "to[*].operation.paths[*]", format: mono }
+        - { header: Ports, path: "to[*].operation.ports[*]" }
+        - { header: When, path: "when[*].key", format: mono }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: View
+metadata:
+  name: istio-requestauthentications
+spec:
+  target: { group: security.istio.io, resource: requestauthentications }
+  icon: key-square
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Workloads, description: "The pods whose requests' JWTs it checks; its whole namespace when it selects none.", path: spec.selector.matchLabels, format: labels }
+    - { header: Issuers, description: "Whom it accepts tokens from. A request with no token passes: an AuthorizationPolicy on requestPrincipals requires one.", path: "spec.jwtRules[*].issuer", format: mono }
+    - { header: Audiences, path: "spec.jwtRules[*].audiences[*]", priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Workloads, path: spec.selector.matchLabels, format: labels }
+    - { header: Issuers, path: "spec.jwtRules[*].issuer", format: mono }
+    - { header: Keys, path: "spec.jwtRules[*].jwksUri", format: mono }
+    - { header: Audiences, path: "spec.jwtRules[*].audiences[*]" }
+    - { header: Forwards the token, path: "spec.jwtRules[*].forwardOriginalToken" }

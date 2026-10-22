@@ -2734,6 +2734,489 @@ spec:
       pageSize: 4
       query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: serverstransporttcps, namespace: "{{scope.namespace ?? ''}}" }
 ---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: snapshots
+spec:
+  title: Snapshots
+  description: Point-in-time copies of volumes the CSI driver takes, what they were taken of, and the classes that say how. A claim restored from one starts with its data.
+  icon: camera
+  requires:
+    - { group: snapshot.storage.k8s.io, resource: volumesnapshots }
+  widgets:
+    - id: ready
+      type: stat
+      title: Ready to restore
+      colSpan: 3
+      icon: camera
+      showTotal: true
+      selectable: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: snapshot.storage.k8s.io, version: v1, resource: volumesnapshots }
+      where: [{ path: $status, op: eq, value: Ready }]
+    - id: failed
+      type: stat
+      title: Failed
+      description: The driver couldn't take them. Each says why; the next scheduled one is tried afresh.
+      colSpan: 3
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: snapshot.storage.k8s.io, version: v1, resource: volumesnapshots }
+      where: [{ path: $status, op: eq, value: Failed }]
+    - id: pending
+      type: stat
+      title: Pending
+      description: Being taken, or waiting for their claim to bind.
+      colSpan: 3
+      icon: hourglass
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: snapshot.storage.k8s.io, version: v1, resource: volumesnapshots }
+      where: [{ path: $status, op: eq, value: Pending }]
+    - id: stored
+      type: stat
+      title: Stored
+      description: The size of the volumes they were taken of, which the storage bills by at most.
+      colSpan: 3
+      icon: hard-drive
+      sum: status.restoreSize
+      unit: bytes
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: snapshot.storage.k8s.io, version: v1, resource: volumesnapshots }
+    - id: snapshots
+      type: table
+      title: VolumeSnapshots
+      description: Each with the claim it was taken of and the content it is bound to.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 12
+      filterBy: [ready, failed, pending]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: snapshot.storage.k8s.io, version: v1, resource: volumesnapshots }
+    - id: classes
+      type: table
+      title: Snapshot classes
+      description: The driver each snapshot is taken with, and whether deleting a VolumeSnapshot deletes the snapshot on the storage.
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: snapshot.storage.k8s.io, version: v1, resource: volumesnapshotclasses }
+    - id: contents
+      type: table
+      title: Snapshot contents
+      description: The snapshots on the storage, cluster-wide. A Retain class keeps them after their VolumeSnapshot is deleted.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      hideWhenForbidden: true
+      query:
+        cluster: "{{scope.cluster}}"
+        group: snapshot.storage.k8s.io
+        version: v1
+        resource: volumesnapshotcontents
+        where: [{ path: spec.volumeSnapshotRef.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }]
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: autoscaling
+spec:
+  title: Autoscaling
+  description: What the Vertical Pod Autoscaler recommends each workload ask for, from what its pods have used, and which it resizes itself.
+  icon: scaling
+  requires:
+    - { group: autoscaling.k8s.io, resource: verticalpodautoscalers }
+  widgets:
+    - id: provided
+      type: stat
+      title: Recommending
+      colSpan: 4
+      icon: scaling
+      showTotal: true
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: autoscaling.k8s.io, version: v1, resource: verticalpodautoscalers }
+      where: [{ path: $status, op: in, value: [Provided, LowConfidence] }]
+    - id: applied
+      type: stat
+      title: Resizing pods
+      description: Those whose updater applies what they recommend, rather than only recommending (Off).
+      colSpan: 4
+      icon: refresh-cw
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: autoscaling.k8s.io, version: v1, resource: verticalpodautoscalers }
+      where: [{ path: spec.updatePolicy.updateMode, op: neq, value: "Off" }]
+    - id: by-mode
+      type: chart
+      title: By mode
+      colSpan: 4
+      chart: stacked
+      selectable: true
+      groupBy: spec.updatePolicy.updateMode
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: autoscaling.k8s.io, version: v1, resource: verticalpodautoscalers }
+    - id: vpas
+      type: table
+      title: VerticalPodAutoscalers
+      description: Each one's target and what it recommends the first container ask for. Open one for every container's, and the range it leaves alone.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 12
+      filterBy: [provided, applied, by-mode]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: autoscaling.k8s.io, version: v1, resource: verticalpodautoscalers }
+    - id: hpas
+      type: table
+      title: HorizontalPodAutoscalers
+      description: Replicas scaled by a metric, beside them. A VPA and an HPA on the same resource fight each other.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: autoscaling, version: v2, resource: horizontalpodautoscalers }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: calico
+spec:
+  title: Calico
+  description: Network policy in Calico's tiers, from the platform's global policies to each namespace's, the network sets they name, and the pools and hosts beneath.
+  icon: brick-wall
+  requires:
+    - { group: projectcalico.org, resource: networkpolicies }
+  widgets:
+    - id: global-count
+      type: stat
+      title: Global policies
+      colSpan: 3
+      icon: brick-wall
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: projectcalico.org, version: v3, resource: globalnetworkpolicies }
+    - id: namespaced-count
+      type: stat
+      title: Namespaced policies
+      colSpan: 3
+      icon: brick-wall
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: projectcalico.org, version: v3, resource: networkpolicies }
+    - id: hosts
+      type: stat
+      title: Host endpoints
+      description: Hosts that policy covers too.
+      colSpan: 3
+      icon: server
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: projectcalico.org, version: v3, resource: hostendpoints }
+    - id: degraded
+      type: stat
+      title: Components degraded
+      description: Calico's components as the Tigera operator finds them.
+      colSpan: 3
+      icon: activity
+      intentWhenNonZero: critical
+      hideWhenForbidden: true
+      requires: [{ group: operator.tigera.io, resource: tigerastatuses }]
+      query: { cluster: "{{scope.cluster}}", group: operator.tigera.io, version: v1, resource: tigerastatuses }
+      where: [{ path: $status, op: neq, value: Available }]
+    - id: tiers
+      type: table
+      title: Tiers
+      description: Evaluated lowest order first. Within a tier the first rule that matches decides; Pass goes on to the next tier.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: projectcalico.org, version: v3, resource: tiers }
+    - id: globalnetworkpolicies
+      type: table
+      title: Global policies
+      description: Across every namespace, and on hosts.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: projectcalico.org, version: v3, resource: globalnetworkpolicies }
+    - id: networkpolicies
+      type: table
+      title: Namespaced policies
+      description: Calico's own. Kubernetes' NetworkPolicies are evaluated in the default tier beside them.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: projectcalico.org, version: v3, resource: networkpolicies }
+    - id: networksets
+      type: table
+      title: Network sets
+      description: Addresses outside the cluster that namespaced policies select by labels.
+      colSpan: 6
+      rowClick: details
+      pageSize: 4
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: projectcalico.org, version: v3, resource: networksets }
+    - id: globalnetworksets
+      type: table
+      title: Global network sets
+      description: Addresses any policy selects by labels, such as threat feeds.
+      colSpan: 6
+      rowClick: details
+      pageSize: 4
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: projectcalico.org, version: v3, resource: globalnetworksets }
+    - id: network-heading
+      type: markdown
+      colSpan: 12
+      content: "### Network\nWhere pods get their addresses, how traffic crosses nodes, and the hosts policy covers."
+    - id: ippools
+      type: table
+      title: IP pools
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: projectcalico.org, version: v3, resource: ippools }
+    - id: bgppeers
+      type: table
+      title: BGP peers
+      description: The routers Calico's nodes announce routes to, where it routes without encapsulation.
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: projectcalico.org, version: v3, resource: bgppeers }
+    - id: hostendpoints
+      type: table
+      title: Host endpoints
+      colSpan: 6
+      rowClick: details
+      search: true
+      pageSize: 6
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: projectcalico.org, version: v3, resource: hostendpoints }
+    - id: tigerastatuses
+      type: table
+      title: Components
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      hideWhenForbidden: true
+      requires: [{ group: operator.tigera.io, resource: tigerastatuses }]
+      query: { cluster: "{{scope.cluster}}", group: operator.tigera.io, version: v1, resource: tigerastatuses }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: cilium
+spec:
+  title: Cilium
+  description: Cilium's network policies, cluster-wide and in each namespace, the endpoints and identities they are enforced on, and the nodes and load balancer addresses beneath.
+  icon: hexagon
+  requires:
+    - { group: cilium.io, resource: ciliumnetworkpolicies }
+  widgets:
+    - id: invalid
+      type: stat
+      title: Invalid policies
+      description: Policies the agent rejected, which aren't enforced. Each says why.
+      colSpan: 3
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cilium.io, version: v2, resource: ciliumnetworkpolicies }
+      where: [{ path: $status, op: eq, value: Invalid }]
+    - id: endpoints-ready
+      type: stat
+      title: Endpoints ready
+      colSpan: 3
+      icon: plug
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 95, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cilium.io, version: v2, resource: ciliumendpoints }
+      where: [{ path: $status, op: eq, value: ready }]
+    - id: enforced
+      type: stat
+      title: Ingress enforced
+      description: Endpoints a policy selects for traffic in. The rest take everything.
+      colSpan: 3
+      icon: shield-check
+      showTotal: true
+      meter: info
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cilium.io, version: v2, resource: ciliumendpoints }
+      where: [{ path: status.policy.ingress.enforcing, op: eq, value: "true" }]
+    - id: identities
+      type: stat
+      title: Identities
+      description: Distinct sets of labels, each a security identity policy is enforced by.
+      colSpan: 3
+      icon: id-card
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: cilium.io, version: v2, resource: ciliumidentities }
+    - id: ciliumclusterwidenetworkpolicies
+      type: table
+      title: Cluster-wide policies
+      description: Across every namespace, and on nodes as a host firewall.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: cilium.io, version: v2, resource: ciliumclusterwidenetworkpolicies }
+    - id: ciliumnetworkpolicies
+      type: table
+      title: Network policies
+      description: By endpoint labels, DNS names and, for HTTP, methods and paths. Kubernetes' NetworkPolicies are enforced beside them.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      filterBy: [invalid]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cilium.io, version: v2, resource: ciliumnetworkpolicies }
+    - id: ciliumendpoints
+      type: table
+      title: Endpoints
+      description: Each pod Cilium networks, with its identity and whether policy is enforced on it.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      filterBy: [endpoints-ready, enforced]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cilium.io, version: v2, resource: ciliumendpoints }
+    - id: network-heading
+      type: markdown
+      colSpan: 12
+      content: "### Nodes and addresses\nCilium's view of each node, and the addresses LoadBalancer Services take."
+    - id: ciliumnodes
+      type: table
+      title: Nodes
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: cilium.io, version: v2, resource: ciliumnodes }
+    - id: ciliumloadbalancerippools
+      type: table
+      title: Load balancer IP pools
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      hideWhenForbidden: true
+      requires: [{ group: cilium.io, resource: ciliumloadbalancerippools }]
+      query: { cluster: "{{scope.cluster}}", group: cilium.io, version: v2, resource: ciliumloadbalancerippools }
+---
+apiVersion: portal.kubernetic.io/v1alpha1
+kind: Page
+metadata:
+  name: istio
+spec:
+  title: Istio
+  description: How the mesh routes requests, from its gateways and virtual services to the subsets destination rules make, and how it secures them with mTLS, authorization and JWTs.
+  icon: sailboat
+  requires:
+    - { group: networking.istio.io, resource: virtualservices }
+  widgets:
+    - id: virtualservice-count
+      type: stat
+      title: Virtual services
+      colSpan: 3
+      icon: route
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.istio.io, version: v1, resource: virtualservices }
+    - id: findings
+      type: stat
+      title: Analysis errors
+      description: Resources istiod's analysis finds broken, such as a gateway or host that doesn't exist. Only while analysis runs.
+      colSpan: 3
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.istio.io, version: v1, resource: virtualservices }
+      where: [{ path: $status, op: eq, value: Error }]
+    - id: permissive
+      type: stat
+      title: Not strict mTLS
+      description: PeerAuthentications whose mode takes plain text, beside mTLS or instead of it. A port with a mode of its own shows on its object.
+      colSpan: 3
+      icon: shield-alert
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: security.istio.io, version: v1, resource: peerauthentications }
+      where: [{ path: spec.mtls.mode, op: in, value: [PERMISSIVE, DISABLE] }]
+    - id: external
+      type: stat
+      title: External services
+      description: Hosts outside the mesh it lets sidecars reach.
+      colSpan: 3
+      icon: globe
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.istio.io, version: v1, resource: serviceentries }
+      where: [{ path: spec.location, op: eq, value: MESH_EXTERNAL }]
+    - id: gateways
+      type: table
+      title: Gateways
+      description: The hosts and ports the mesh's gateway proxies accept, and the certificates they present.
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.istio.io, version: v1, resource: gateways }
+    - id: virtualservices
+      type: table
+      title: Virtual services
+      description: Each one's hosts, the gateways it is bound to (mesh for sidecars), and where it sends requests.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      filterBy: [findings]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.istio.io, version: v1, resource: virtualservices }
+    - id: destinationrules
+      type: table
+      title: Destination rules
+      description: "What happens once a host is picked: subsets, load balancing, connection limits, ejecting failing pods."
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.istio.io, version: v1, resource: destinationrules }
+    - id: serviceentries
+      type: table
+      title: Service entries
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.istio.io, version: v1, resource: serviceentries }
+    - id: sidecars
+      type: table
+      title: Sidecars
+      description: What the sidecars of a namespace know of, and whether they reach anything else.
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.istio.io, version: v1, resource: sidecars }
+    - id: security-heading
+      type: markdown
+      colSpan: 12
+      content: "### Security\nmTLS between workloads, who may call what, and the tokens requests must carry. A PeerAuthentication in istio-system with no selector is the mesh's default."
+    - id: peerauthentications
+      type: table
+      title: Peer authentication
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      filterBy: [permissive]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: security.istio.io, version: v1, resource: peerauthentications }
+    - id: requestauthentications
+      type: table
+      title: Request authentication
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: security.istio.io, version: v1, resource: requestauthentications }
+    - id: authorizationpolicies
+      type: table
+      title: Authorization policies
+      description: CUSTOM first, then DENY, then ALLOW. Where an ALLOW policy applies, a request must match one.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: security.istio.io, version: v1, resource: authorizationpolicies }
+---
 # GitHub, served as Kubernetes resources by `kubernetic-portal github`: an
 # aggregated API that answers with what GitHub holds, stores nothing and
 # can't be watched, so these lists poll. "You" is the login typed in the

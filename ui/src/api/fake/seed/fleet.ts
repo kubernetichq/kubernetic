@@ -1,5 +1,6 @@
 // The fake fleet: six clusters, a handful of product teams, and the usual
-// platform add-ons. A few things are deliberately broken so the UI has
+// platform add-ons. Calico runs prod-us's network, Cilium staging's and dev's,
+// and Istio meshes prod-eu. A few things are deliberately broken so the UI has
 // something to show: a crash-looping worker, an unschedulable pod, a NotReady
 // node, a pending volume, an image that doesn't exist and an unreachable
 // edge cluster.
@@ -37,14 +38,44 @@ const img = (repo: string, tag: string) => `ghcr.io/acme/${repo}:${tag}`
 
 // ---------------------------------------------------------------- namespaces
 
-const kubeSystem = (daemonImage = "registry.k8s.io/kube-proxy:v1.33.4"): NamespaceSeed => ({
+const kubeSystem = (daemonImage = "registry.k8s.io/kube-proxy:v1.33.4", more: WorkloadSeed[] = []): NamespaceSeed => ({
   name: "kube-system",
   workloads: [
     { name: "coredns", kind: "Deployment", image: "registry.k8s.io/coredns/coredns:v1.12.1", replicas: 2, port: 53, cpu: "100m", memory: "70Mi" },
     { name: "metrics-server", kind: "Deployment", image: "registry.k8s.io/metrics-server/metrics-server:v0.8.0", replicas: 1, port: 10250, cpu: "100m", memory: "200Mi" },
     { name: "kube-proxy", kind: "DaemonSet", image: daemonImage, cpu: "100m", memory: "64Mi" },
+    ...more,
   ],
 })
+
+/** Cilium as the CNI, in kube-system beside kube-proxy (see `cilium.ts`). */
+const cilium = (operators: number): WorkloadSeed[] => [
+  { name: "cilium", kind: "DaemonSet", image: "quay.io/cilium/cilium:v1.18.2", port: 9962, component: "agent", cpu: "100m", memory: "512Mi" },
+  { name: "cilium-operator", kind: "Deployment", image: "quay.io/cilium/operator-generic:v1.18.2", replicas: operators, port: 9963, component: "operator", cpu: "50m", memory: "128Mi" },
+]
+
+/** Calico by the Tigera operator: the CNI and network policy, and its API server (see `calico.ts`). */
+const calico: NamespaceSeed[] = [
+  { name: "tigera-operator", workloads: [{ name: "tigera-operator", kind: "Deployment", image: "quay.io/tigera/operator:v1.40.0", replicas: 1, component: "operator", cpu: "50m", memory: "128Mi" }] },
+  {
+    name: "calico-system",
+    workloads: [
+      { name: "calico-node", kind: "DaemonSet", image: "quay.io/calico/node:v3.30.3", port: 9091, component: "node", cpu: "250m", memory: "256Mi" },
+      { name: "calico-typha", kind: "Deployment", image: "quay.io/calico/typha:v3.30.3", replicas: 2, port: 5473, component: "typha", cpu: "100m", memory: "128Mi" },
+      { name: "calico-kube-controllers", kind: "Deployment", image: "quay.io/calico/kube-controllers:v3.30.3", replicas: 1, port: 9094, component: "kube-controllers", cpu: "50m", memory: "64Mi" },
+    ],
+  },
+  { name: "calico-apiserver", workloads: [{ name: "calico-apiserver", kind: "Deployment", image: "quay.io/calico/apiserver:v3.30.3", replicas: 2, port: 5443, component: "apiserver", cpu: "50m", memory: "128Mi" }] },
+]
+
+/** Istio's control plane and ingress gateway (see `istio.ts`). */
+const istioSystem: NamespaceSeed = {
+  name: "istio-system",
+  workloads: [
+    { name: "istiod", kind: "Deployment", image: "docker.io/istio/pilot:1.27.1", replicas: 2, port: 15012, component: "pilot", cpu: "500m", memory: "2Gi", labels: { istio: "pilot" } },
+    { name: "istio-ingressgateway", kind: "Deployment", image: "docker.io/istio/proxyv2:1.27.1", replicas: 3, port: 8443, component: "ingressgateway", cpu: "100m", memory: "128Mi", labels: { istio: "ingressgateway" } },
+  ],
+}
 
 const ingressNginx: NamespaceSeed = {
   name: "ingress-nginx",
@@ -309,7 +340,7 @@ export const FLEET: ClusterSeed[] = [
       { name: "default-pool", count: 4, instanceType: "n2-standard-8", cpu: 8, memoryGi: 32 },
       { name: "highmem-pool", count: 2, instanceType: "n2-highmem-8", cpu: 8, memoryGi: 64 },
     ],
-    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, storefront(3, { host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, envoyGateway, certManager, externalSecrets, kyverno(3)],
+    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, storefront(3, { host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, envoyGateway, certManager, externalSecrets, kyverno(3), istioSystem],
   },
   {
     name: "prod-us-east-1",
@@ -328,6 +359,7 @@ export const FLEET: ClusterSeed[] = [
       certManager,
       externalSecrets,
       kyverno(3),
+      ...calico,
     ],
   },
   {
@@ -337,7 +369,7 @@ export const FLEET: ClusterSeed[] = [
     ageDays: 190,
     pools: [{ name: "default-pool", count: 3, instanceType: "e2-standard-8", cpu: 8, memoryGi: 32 }],
     namespaces: [
-      kubeSystem("registry.k8s.io/kube-proxy:v1.34.1"), fluxSystem, cnpgSystem,
+      kubeSystem("registry.k8s.io/kube-proxy:v1.34.1", cilium(2)), fluxSystem, cnpgSystem,
       storefront(1, { host: "staging.shop.acme.io", tag: "2.15.0-rc.2" }),
       payments(1, { crashWorker: true, tag: "3.9.0-rc.1" }),
       search(1, { pendingVolume: true }),
@@ -355,7 +387,7 @@ export const FLEET: ClusterSeed[] = [
     version: "v1.34.0",
     ageDays: 12,
     pools: [{ name: "control-plane", count: 1, instanceType: "kind", cpu: 12, memoryGi: 24 }],
-    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.34.0"), fluxSystem, cnpgSystem, payments(1, { badImage: true })],
+    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.34.0", cilium(1)), fluxSystem, cnpgSystem, payments(1, { badImage: true })],
   },
   {
     name: "edge-ap-south-1",
