@@ -57,8 +57,8 @@ export function ListInspector({ spec, onChange }: { spec: ViewSpec; onChange: (s
       />
       <p className="text-[11px] text-muted-foreground">
         {replacing
-          ? "These columns replace what kubectl get prints. The first opens the object."
-          : "The list shows what kubectl get prints, and these after it: what the server can't print, such as $usage.cpu. One with the header of a column of the type's takes its place."}
+          ? "These columns replace what kubectl get prints, and no longer follow the type. Prefer its own with columns added, unless it prints too little. The first opens the object."
+          : "The list shows what kubectl get prints (the preferred way: it follows the type), and these after it: what the server can't print, such as $usage.cpu. One with the header of a column of the type's takes its place."}
       </p>
       <ColumnsEditor
         columns={(replacing ? spec.columns : spec.extraColumns) ?? []}

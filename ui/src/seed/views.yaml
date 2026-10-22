@@ -5,6 +5,12 @@
 # added: so do Kubernetes' own types here, whose `extraColumns` only add what
 # the server can't print (usage, how full a volume is). Types without a view
 # are listed the same way.
+#
+# Inheriting the type's columns is the preferred way, for tools' CRDs too:
+# they follow the type as it changes, and `-o wide`'s stay optional. Set
+# `columns` only where the type prints too little (no printer columns, or none
+# of what a fleet needs: a backend, a schedule, a ref), never to restate what
+# it prints in other words; add a column it lacks with `extraColumns`.
 apiVersion: portal.kubernetic.io/v1alpha1
 kind: View
 metadata:
@@ -2499,12 +2505,6 @@ metadata:
 spec:
   target: { group: pkg.crossplane.io, resource: providers }
   icon: package
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Status, description: "Whether its package is installed and healthy.", path: $status, format: status }
-    - { header: Package, description: "The package image and version.", path: spec.package, format: mono }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Package, path: spec.package, format: mono }
@@ -2541,12 +2541,6 @@ metadata:
 spec:
   target: { group: pkg.crossplane.io, resource: functions }
   icon: square-function
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Status, description: "Whether its package is installed and healthy.", path: $status, format: status }
-    - { header: Package, description: "The package image and version.", path: spec.package, format: mono }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Package, path: spec.package, format: mono }
@@ -2790,14 +2784,6 @@ spec:
   icon: siren
   topology:
     pods: "{{object.status.selector}}"
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace, format: namespace }
-    - { header: Status, description: "Whether the operator reconciled it and its replicas are available.", path: $status, format: status }
-    - { header: Ready, description: "Replicas available, of those it wants.", template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}", align: right }
-    - { header: Version, path: spec.version, format: mono }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Not ready, path: "status.conditions[type=Available].message" }
@@ -3020,13 +3006,6 @@ metadata:
 spec:
   target: { group: grafana.integreatly.org, resource: grafanas }
   icon: gauge
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace, format: namespace }
-    - { header: Status, description: "Whether the operator has the Grafana instance running.", path: $status, format: status }
-    - { header: Version, path: status.version, format: mono }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Version, path: status.version, format: mono }
@@ -3169,14 +3148,6 @@ metadata:
 spec:
   target: { group: gateway.networking.k8s.io, resource: gateways }
   icon: waypoints
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Namespace, path: metadata.namespace, format: namespace }
-    - { header: Class, description: "The GatewayClass, which names the controller that runs it.", path: spec.gatewayClassName }
-    - { header: Address, description: "The address it listens on.", path: "status.addresses[0].value", format: mono }
-    - { header: Programmed, description: "Whether its controller has configured the data plane for it.", path: "status.conditions[type=Programmed].status", format: status }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Programmed, path: "status.conditions[type=Programmed].message" }
     - { header: Class, path: spec.gatewayClassName }
@@ -3690,13 +3661,6 @@ metadata:
 spec:
   target: { group: image.toolkit.fluxcd.io, resource: imagepolicies }
   icon: package
-  columns:
-    - { header: Name, path: metadata.name, format: link, link: $detail }
-    - { header: Cluster, path: $cluster, format: cluster }
-    - { header: Status, description: "Whether it picked a tag from its repository's last scan.", path: $status, format: status }
-    - { header: Image, description: "The image it picks a tag for.", path: status.latestRef.name, format: mono }
-    - { header: Latest tag, description: "The tag its policy picks, which image automation writes to Git.", path: status.latestRef.tag, format: mono }
-    - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Resolved, path: "status.conditions[type=Ready].message" }
