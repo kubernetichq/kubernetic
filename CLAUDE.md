@@ -445,9 +445,12 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   Kubernetes' own types set no `columns`: only `extraColumns`, for what the
   server can't print (`$usage.cpu`, `$usage.memory`, a capacity with its
   `used` meter, which takes the place of the column of the same header).
-  Don't write a built-in type's columns by hand; a view sets `columns` (which
-  replace the type's) only where its table says too little, as tools' CRDs
-  and Events do. Cells are printed as of the object's last change: a
+  Inheriting a type's columns is the preferred way, for every type: don't
+  write them by hand. A view sets `columns` (which replace the type's, and
+  stop following it) only where its table says too little, as Events and
+  CRDs printing little or none of what a fleet needs do; never to restate
+  what the type prints (its Ready as `$status`, Desired and Ready as `x/y`),
+  and a column it lacks goes in `extraColumns`. Cells are printed as of the object's last change: a
   duration in one ("Last Schedule") doesn't count on. The fake prints the
   same tables (`api/fake/printers.ts`): keep it in step with kubectl's.
 - On a Page, tables drill in under it: `/p/<page>/<widget>` is the table

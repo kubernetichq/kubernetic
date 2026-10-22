@@ -711,12 +711,14 @@ export interface ViewSpec {
    * The list's columns, replacing the type's own. Unset, as for Kubernetes'
    * own types: what `kubectl get` prints, from the table the type's API
    * server defines (a CRD's printer columns), those it keeps for `-o wide`
-   * optional, with Cluster and Namespace added. Set it for a type whose
-   * table says too little.
+   * optional, with Cluster and Namespace added. Leaving it unset is the
+   * preferred way: the list then follows the type. Set it only for a type
+   * whose table says too little, never to restate what it prints.
    */
   columns?: Column[]
   /**
-   * Columns added to the type's own, where `columns` is unset: what the
+   * Columns added to the type's own, where `columns` is unset (the way to add
+   * one rather than replacing them all): what the
    * server can't print, such as `$usage.cpu` and `$usage.memory`. One with
    * the header of a column of the type's takes its place (a capacity with
    * its `used` meter).
