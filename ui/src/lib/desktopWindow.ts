@@ -1,4 +1,4 @@
-import { embedded } from "@/lib/frame"
+import { embedded, setBodyScrolls } from "@/lib/frame"
 
 /**
  * The desktop app's window (`cmd/kubernetic-portal/desktop.go`): on macOS it
@@ -76,3 +76,31 @@ export function openLinksInBrowser() {
   )
 }
 
+
+/**
+ * In the desktop app the page scrolls in the body, never the document: WebKit
+ * bounces the document past its end under the keyboard, whatever
+ * `overscroll-behavior` says, and the app turns off the bounce of any box that
+ * scrolls (`stopRubberBanding` in desktop.go). The document stays as tall as the
+ * window (index.css, under `data-body-scrolls`), and what scrolls the page goes
+ * through `lib/frame.ts`, which scrolls the body.
+ *
+ * The keys scroll what has the focus, and with nothing focused WebKit scrolls
+ * the document, which doesn't. So the body takes the focus (focusable, so a
+ * click on what takes none gives it the body), and a key typed with nothing
+ * focused gives it the body first. Run once, before the app renders.
+ */
+export function scrollInBody() {
+  if (!inDesktopApp()) return
+  const body = document.body
+  document.documentElement.toggleAttribute("data-body-scrolls", true)
+  setBodyScrolls()
+  body.tabIndex = -1
+  window.addEventListener(
+    "keydown",
+    () => {
+      if (!document.activeElement || document.activeElement === body) body.focus({ preventScroll: true })
+    },
+    true,
+  )
+}

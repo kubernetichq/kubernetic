@@ -109,6 +109,29 @@ html[data-window-bar] body {
     padding-top: var(--window-bar);
 }
 
+/* The desktop app's page scrolls in the body, the document never (lib/desktopWindow.ts' scrollInBody). */
+html[data-body-scrolls] {
+    height: 100%;
+    overflow: hidden;
+}
+
+html[data-body-scrolls] body {
+    height: 100%;
+    overflow-y: auto;
+    scroll-padding-top: var(--window-bar);
+    /* Not the body's own: what sticks in a scroller sticks under its padding, so the bar's room would count twice. */
+    padding-top: 0;
+}
+
+html[data-body-scrolls] #root {
+    padding-top: var(--window-bar);
+}
+
+/* Focused so the keys scroll it (scrollInBody), which draws no ring: nothing in it is. */
+html[data-body-scrolls] body:focus {
+    outline: none;
+}
+
 .dark {
     color-scheme: dark;
     --scrollbar-thumb: oklch(1 0 0 / 10%);
