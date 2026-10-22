@@ -16,21 +16,22 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { inDesktopApp, openInBrowser } from "@/lib/desktopWindow"
 import { themeRoot } from "@/lib/frame"
 import { forwardAddress, forwardOf, forwardUrl, type Forwardable } from "@/lib/portForward"
 
 type Target = Omit<PortForwardTarget, "port">
-
-const openForward = (url: string) => window.open(url, "_blank", "noopener,noreferrer")
 
 /**
  * A tab for a forward still starting, opened while the click that starts it
  * is still handled: a browser blocks one opened later, once the forward
  * answers, which against a slow cluster can be seconds on. It waits on a
  * page saying so, in the portal's colours (dark, while it is), and is pointed
- * at the forward once it listens.
+ * at the forward once it listens. None in the desktop app, whose window opens
+ * no tabs: the browser opens the forward once it listens, as nothing blocks it.
  */
 function openPending(): Window | null {
+  if (inDesktopApp()) return null
   const tab = window.open("", "_blank")
   if (!tab) return null
   // What the forward serves must not reach back into the portal.
@@ -63,12 +64,12 @@ function useForwardPort() {
     start.mutateAsync({ target, localPort }).then(
       (f) => {
         // A tab closed while it waited stays closed; one the browser blocked gets one more try.
-        if (!tab) openForward(forwardUrl(f))
+        if (!tab) openInBrowser(forwardUrl(f))
         else if (!tab.closed) tab.location.href = forwardUrl(f)
         toast.success(`Forwarding ${forwardAddress(f)}`, {
           id,
           description: `To ${f.target.object}:${f.target.port}`,
-          action: { label: "Open", onClick: () => openForward(forwardUrl(f)) },
+          action: { label: "Open", onClick: () => openInBrowser(forwardUrl(f)) },
         })
         onStarted?.()
       },
@@ -117,7 +118,7 @@ export function PortForwardMenuItem({ forwardable, onOther }: { forwardable: For
               return (
                 <DropdownMenuItem
                   key={`${p.container ?? ""}/${p.port}`}
-                  onSelect={() => (running ? openForward(forwardUrl(running)) : forward({ ...target, port: p.port }))}
+                  onSelect={() => (running ? openInBrowser(forwardUrl(running)) : forward({ ...target, port: p.port }))}
                   title={running ? `Open ${forwardUrl(running)}` : `Forward a port on this machine to ${p.number}`}
                 >
                   <span className="font-mono text-xs">{p.number}</span>

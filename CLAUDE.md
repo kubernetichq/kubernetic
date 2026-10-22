@@ -182,7 +182,13 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   says `KuberneticDesktop` (`lib/desktopWindow.ts`), and the page starts
   under it (`--window-bar`, which `--screen-svh` and the like leave out: what
   sticks to the top sticks at `top-(--window-bar)`). Its free space moves
-  the window, by the message Wails' runtime would post (`wails:drag`). It
+  the window, by the message Wails' runtime would post (`wails:drag`). Its
+  webview opens no tabs or windows (`window.open` does nothing there): a link
+  elsewhere (`target="_blank"`, a port forward) goes to the user's browser,
+  by a message the app takes from its own page only, http(s) only
+  (`openInBrowser`, `openLinksInBrowser` in `lib/desktopWindow.ts`;
+  `kubernetic:open:` in `desktop.go`): open one through `openInBrowser`,
+  never `window.open`. The bar
   holds back and forward and the tabs, as Linear's: each a screen with a
   history of its own (`useTabs`; back and forward walk the tab's, through
   `TAB_NAV` in the location's state), ⌘T, ⌘W (the native menu leaves it to

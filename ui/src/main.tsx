@@ -3,9 +3,11 @@ import { createRoot } from "react-dom/client"
 import "./index.css"
 import { setBackend } from "./api/client"
 import { startsDark } from "./lib/colorMode"
+import { openLinksInBrowser } from "./lib/desktopWindow"
 
 // Dark by default, as in Storybook, until the user picks light.
 document.documentElement.classList.toggle("dark", startsDark())
+openLinksInBrowser()
 
 /**
  * `vite --mode demo` runs on the in-memory fake with its persona switcher; any
