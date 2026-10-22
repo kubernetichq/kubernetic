@@ -186,9 +186,12 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   holds back and forward and the tabs, as Linear's: each a screen with a
   history of its own (`useTabs`; back and forward walk the tab's, through
   `TAB_NAV` in the location's state), ⌘T, ⌘W (the native menu leaves it to
-  the page; ⇧⌘W closes the window), ⌘1–9, ⌃Tab, a link ⌘-clicked or
-  middle-clicked opens one; remembered per browser (`lib/tabs.ts`), the
-  window opening on the one in front. A browser has its own tabs: none
+  the page; ⇧⌘W closes the window), ⇧⌘T (closed tabs stack up, history
+  and place kept, for this window only), ⌘1–9, ⌃Tab, a link ⌘-clicked or
+  middle-clicked opens one; its menus name each key
+  (`ContextMenuShortcut`). A screen names its tab through `useNavTitle`.
+  Remembered per browser (`lib/tabs.ts`), the window opening on the one in
+  front. A browser has its own tabs: none
   there. Started from Finder, it takes PATH and what else
   it lacks from the login shell (`shellenv.go`), for credential plugins; a
   second launch focuses the first. The CLI builds stay `CGO_ENABLED=0`.

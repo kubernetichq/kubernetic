@@ -34,6 +34,10 @@ export type Tabs = {
   close: (id: string) => void
   /** Closes every tab but `id`, which comes to the front. */
   closeOthers: (id: string) => void
+  /** Whether a tab closed in this window can come back. */
+  canReopen: boolean
+  /** Brings back the tab closed last, where it was, with its history, and goes there. */
+  reopen: () => void
   select: (id: string) => void
   /** Moves a tab to `index` among them. */
   move: (id: string, index: number) => void
@@ -79,7 +83,20 @@ function browserIndex(): number | undefined {
 
 type Stack = { entries: (NavEntry | null)[]; index: number }
 type TabStack = { id: string; stack: Stack }
-type State = { tabs: TabStack[]; active: string }
+/** Closed tabs, the last closed last, each with where it stood among the tabs. */
+type Closed = { tab: TabStack; at: number }
+type State = { tabs: TabStack[]; active: string; closed?: Closed[] }
+
+/** How many closed tabs come back, as a browser keeps them: this window's, never remembered. */
+const REOPENABLE = 25
+
+/** `s` without the tabs of `ids`, which go on the stack of closed ones. */
+function closeTabs(s: State, ids: string[] | undefined): State {
+  if (!ids?.length) return s
+  const gone = s.tabs.flatMap((tab, at) => (ids.includes(tab.id) ? [{ tab, at }] : []))
+  if (!gone.length) return s
+  return { ...s, tabs: s.tabs.filter((t) => !ids.includes(t.id)), closed: [...(s.closed ?? []), ...gone].slice(-REOPENABLE) }
+}
 
 /**
  * Where a navigation of the tabs' own leads (a tab picked, back or forward in
@@ -137,6 +154,22 @@ function initialState(tabs: boolean, here: NavEntry): State {
   return { tabs: restored, active: front.id }
 }
 
+/** `s` with the entry of `key` named, or undefined where no tab has it (yet). */
+function nameEntry(s: State, key: string, title: string | undefined, icon: string | undefined): State | undefined {
+  for (const [ti, t] of s.tabs.entries()) {
+    const i = t.stack.entries.findIndex((e) => e?.key === key)
+    const e = t.stack.entries[i]
+    if (!e) continue
+    if (e.title === title && e.icon === icon) return s
+    const entries = [...t.stack.entries]
+    entries[i] = { ...e, title, icon }
+    const tabs = [...s.tabs]
+    tabs[ti] = { id: t.id, stack: { ...t.stack, entries } }
+    return { ...s, tabs }
+  }
+  return undefined
+}
+
 const isEditable = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || el.closest("input, textarea, select, [contenteditable], .cm-editor") !== null)
 
@@ -171,18 +204,23 @@ export function NavHistoryRoot() {
     return s.active ? s : { ...s, active: s.tabs.at(-1)!.id }
   })
 
+  // Names given before their entry is there: a screen names itself in an effect, which runs before this root's.
+  const early = useRef(new Map<string, { title?: string; icon?: string }>())
+
   useEffect(() => {
     const { nav, rest } = splitState(location.state)
     const entry: NavEntry = { key: location.key, path, state: rest }
-    setState((s) => {
+    const move = (s: State): State => {
       const target = nav && s.tabs.find((t) => t.id === nav.tab)
       if (nav && target?.stack.entries[nav.index] !== undefined) {
         const was = target.stack.entries[nav.index]
         if (was?.key === entry.key && s.active === target.id) return s
         const entries = [...target.stack.entries]
         entries[nav.index] = { ...entry, title: was?.title, icon: was?.icon }
-        const tabs = s.tabs.filter((t) => !nav.close?.includes(t.id)).map((t) => (t === target ? { id: t.id, stack: { entries, index: nav.index } } : t))
-        return { tabs, active: target.id }
+        // A tab coming back leaves the closed ones.
+        const closed = s.closed?.filter((c) => c.tab.id !== target.id)
+        const tabs = s.tabs.map((t) => (t === target ? { id: t.id, stack: { entries, index: nav.index } } : t))
+        return closeTabs({ tabs, active: target.id, closed }, nav.close)
       }
       const i = s.tabs.findIndex((t) => t.id === s.active)
       const stack = advance(s.tabs[i].stack, entry, type, withTabs)
@@ -190,6 +228,11 @@ export function NavHistoryRoot() {
       const tabs = [...s.tabs]
       tabs[i] = { id: s.active, stack }
       return { ...s, tabs }
+    }
+    setState((s) => {
+      const next = move(s)
+      const name = early.current.get(entry.key)
+      return (name && nameEntry(next, entry.key, name.title, name.icon)) || next
     })
   }, [location.key, location.state, path, type, withTabs])
 
@@ -207,18 +250,13 @@ export function NavHistoryRoot() {
   const setTitle = useCallback<SetTitle>(
     (key, title, icon) =>
       setState((s) => {
-        for (const [ti, t] of s.tabs.entries()) {
-          const i = t.stack.entries.findIndex((e) => e?.key === key)
-          const e = t.stack.entries[i]
-          if (!e) continue
-          if (e.title === title && e.icon === icon) return s
-          const entries = [...t.stack.entries]
-          entries[i] = { ...e, title, icon }
-          const tabs = [...s.tabs]
-          tabs[ti] = { id: t.id, stack: { ...t.stack, entries } }
-          return { ...s, tabs }
+        const named = nameEntry(s, key, title, icon)
+        if (!named) {
+          early.current.set(key, { title, icon })
+          // Kept for the few entries about to arrive; never read again once they have.
+          if (early.current.size > 50) early.current.delete(early.current.keys().next().value!)
         }
-        return s
+        return named ?? s
       }),
     [],
   )
@@ -281,7 +319,7 @@ export function NavHistoryRoot() {
       },
       close: (id) => {
         if (state.tabs.length < 2) return
-        if (id !== state.active) return setState((s) => ({ ...s, tabs: s.tabs.filter((t) => t.id !== id) }))
+        if (id !== state.active) return setState((s) => closeTabs(s, [id]))
         // The tab after it comes to the front, else the one before; it goes once that is on screen.
         const i = state.tabs.findIndex((t) => t.id === id)
         const next = state.tabs[i + 1] ?? state.tabs[i - 1]
@@ -291,8 +329,21 @@ export function NavHistoryRoot() {
         const keep = state.tabs.find((t) => t.id === id)
         if (!keep) return
         const others = state.tabs.flatMap((t) => (t.id === id ? [] : [t.id]))
-        if (id === state.active) setState((s) => ({ ...s, tabs: s.tabs.filter((t) => t.id === id) }))
+        if (id === state.active) setState((s) => closeTabs(s, others))
         else visit(keep, keep.stack.index, others)
+      },
+      canReopen: !!state.closed?.length,
+      reopen: () => {
+        const last = state.closed?.at(-1)
+        if (!last) return
+        // Back where it stood, its history whole; it leaves the closed ones once it is on screen.
+        setState((s) => {
+          if (s.tabs.some((t) => t.id === last.tab.id)) return s
+          const tabs = [...s.tabs]
+          tabs.splice(Math.min(last.at, tabs.length), 0, last.tab)
+          return { ...s, tabs }
+        })
+        visit(last.tab, last.tab.stack.index)
       },
       select,
       move: (id, index) =>
@@ -325,7 +376,7 @@ export function NavHistoryRoot() {
     return onWindowKey(onKey)
   }, [])
 
-  // The tabs' keys, as a browser's: ⌘T, ⌘W, ⌘1–⌘8 and ⌘9 for the last, ⌃Tab and ⇧⌘[ / ⇧⌘] to the next and previous.
+  // The tabs' keys, as a browser's: ⌘T, ⌘W, ⇧⌘T, ⌘1–⌘8 and ⌘9 for the last, ⌃Tab and ⇧⌘[ / ⇧⌘] to the next and previous.
   // A link ⌘-clicked or middle-clicked opens in a new tab.
   useEffect(() => {
     if (!withTabs) return
@@ -340,6 +391,7 @@ export function NavHistoryRoot() {
       if (!t || e.altKey) return
       if (e.ctrlKey && !e.metaKey && e.key === "Tab") return e.preventDefault(), step(e.shiftKey ? -1 : 1)
       if (!e.metaKey || e.ctrlKey) return
+      if (e.shiftKey && e.key.toLowerCase() === "t") return e.preventDefault(), t.reopen()
       if (e.shiftKey && (e.key === "[" || e.key === "{" || e.key === "]" || e.key === "}")) return e.preventDefault(), step(e.key === "[" || e.key === "{" ? -1 : 1)
       if (e.shiftKey) return
       const key = e.key.toLowerCase()

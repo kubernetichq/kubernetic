@@ -49,7 +49,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         Beside the details panel's column the page keeps this much, and the panel gives way.
       */}
       <SidebarInset className="min-w-0 bg-transparent md:pr-2 lg:min-w-[360px]">
-        <div ref={bar} className="sticky top-(--window-bar) z-20 md:bg-background md:pt-2">
+        <div ref={bar} className="sticky top-(--window-bar) z-20 md:bg-background md:pt-(--card-gap-top,0.5rem)">
           <div className="@container/topbar relative flex h-11 items-center gap-2 bg-sidebar px-3 md:rounded-t-xl md:border md:border-b-0">
             {/* A phone has no keys: the sidebar's button stays there. Elsewhere it is [ and the rail. */}
             <SidebarTrigger className="md:hidden" />

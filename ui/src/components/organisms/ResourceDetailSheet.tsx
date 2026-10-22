@@ -263,7 +263,7 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
           // A card of its own there, beside the page's, with the same background around it.
           inColumn && "relative z-auto rounded-xl border bg-sidebar shadow-none",
         )}
-        style={inColumn ? { width: "calc(100% - 0.5rem)", height: "calc(100% - 1rem)", margin: "0.5rem 0.5rem 0.5rem 0", maxWidth: "none", minWidth: MIN_WIDTH } : { width: fullScreen ? "var(--screen-vw)" : width, maxWidth: "var(--screen-vw)" }}
+        style={inColumn ? { width: "calc(100% - 0.5rem)", height: "calc(100% - 0.5rem - var(--card-gap-top, 0.5rem))", margin: "var(--card-gap-top, 0.5rem) 0.5rem 0.5rem 0", maxWidth: "none", minWidth: MIN_WIDTH } : { width: fullScreen ? "var(--screen-vw)" : width, maxWidth: "var(--screen-vw)" }}
         // Clicks on the page (e.g. another row) must not close the panel, and opening it must not steal focus.
         onInteractOutside={(e) => e.preventDefault()}
         onOpenAutoFocus={(e) => e.preventDefault()}

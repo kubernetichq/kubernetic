@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type R
 import { useNavHistory, useTabs, type NavEntry } from "@/app/navHistory"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { Button } from "@/components/ui/button"
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { dragWindow, titleBarDoubleClick } from "@/lib/desktopWindow"
 import { modKey } from "@/lib/platform"
@@ -56,6 +56,7 @@ export function WindowBar() {
   }
   if (!tabs) return null
   const many = tabs.tabs.length > 1
+  const activeIndex = tabs.tabs.findIndex((t) => t.id === tabs.active)
   return (
     <div
       role="toolbar"
@@ -133,15 +134,34 @@ export function WindowBar() {
                   )}
                 </div>
               </ContextMenuTrigger>
+              {/* Each key named where it does the same: ⌘W closes the tab in front, ⌘1–⌘8 and ⌘9 pick one. */}
               <ContextMenuContent>
-                <ContextMenuItem onSelect={() => tabs.open()}>New tab</ContextMenuItem>
+                <ContextMenuItem onSelect={() => tabs.open()}>
+                  New tab<ContextMenuShortcut>{modKey("T")}</ContextMenuShortcut>
+                </ContextMenuItem>
                 <ContextMenuItem onSelect={() => tabs.open(entry.path)}>Duplicate tab</ContextMenuItem>
+                {!active && (
+                  <ContextMenuItem onSelect={() => tabs.select(id)}>
+                    Show tab
+                    {tabKey(i, tabs.tabs.length) && <ContextMenuShortcut>{modKey(tabKey(i, tabs.tabs.length)!)}</ContextMenuShortcut>}
+                  </ContextMenuItem>
+                )}
                 <ContextMenuSeparator />
                 <ContextMenuItem disabled={!many} onSelect={() => tabs.close(id)}>
-                  Close tab
+                  Close tab{active && <ContextMenuShortcut>{modKey("W")}</ContextMenuShortcut>}
                 </ContextMenuItem>
                 <ContextMenuItem disabled={!many} onSelect={() => tabs.closeOthers(id)}>
                   Close other tabs
+                </ContextMenuItem>
+                <ContextMenuItem disabled={!tabs.canReopen} onSelect={tabs.reopen}>
+                  Reopen closed tab<ContextMenuShortcut>{modKey("⇧T")}</ContextMenuShortcut>
+                </ContextMenuItem>
+                <ContextMenuSeparator />
+                <ContextMenuItem disabled={!many} onSelect={() => tabs.select(tabs.tabs[(activeIndex + 1) % tabs.tabs.length].id)}>
+                  Next tab<ContextMenuShortcut>⌃⇥</ContextMenuShortcut>
+                </ContextMenuItem>
+                <ContextMenuItem disabled={!many} onSelect={() => tabs.select(tabs.tabs[(activeIndex - 1 + tabs.tabs.length) % tabs.tabs.length].id)}>
+                  Previous tab<ContextMenuShortcut>⌃⇧⇥</ContextMenuShortcut>
                 </ContextMenuItem>
               </ContextMenuContent>
             </ContextMenu>
@@ -159,6 +179,9 @@ export function WindowBar() {
     </div>
   )
 }
+
+/** The digit that picks the tab at `i` of `count` with ⌘: 1–8, and 9 for the last. */
+const tabKey = (i: number, count: number) => (i === count - 1 && count > 8 ? "9" : i < 8 ? String(i + 1) : undefined)
 
 /** Back or forward; right-clicked, where each step leads, as a browser's buttons list them. */
 function HistoryButton({
@@ -191,10 +214,12 @@ function HistoryButton({
         <TooltipContent shortcut={shortcut}>{label}</TooltipContent>
       </Tooltip>
       <ContextMenuContent className="max-w-72">
-        {entries.slice(0, 15).map(({ entry, delta }) => (
+        {entries.slice(0, 15).map(({ entry, delta }, i) => (
           <ContextMenuItem key={entry.key + delta} onSelect={() => go(delta)}>
             <DynamicIcon name={entry.icon} className="size-3.5" />
             <span className="truncate">{entryTitle(entry)}</span>
+            {/* One step is the button's key. */}
+            {i === 0 && <ContextMenuShortcut>{shortcut}</ContextMenuShortcut>}
           </ContextMenuItem>
         ))}
       </ContextMenuContent>
