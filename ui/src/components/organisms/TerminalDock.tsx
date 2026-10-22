@@ -24,14 +24,16 @@ function DockTab({ tab, active, onSelect, onClose }: { tab: TerminalTab; active:
       role="tab"
       aria-selected={active}
       className={cn(
-        "group flex h-7 max-w-80 shrink-0 items-center gap-1.5 rounded-md border pr-0.5 pl-2 text-xs",
-        active ? "border-border bg-muted text-foreground" : "border-transparent text-muted-foreground hover:bg-muted/60",
+        "group flex h-7 max-w-80 shrink-0 items-center rounded-md border pr-0.5 text-xs",
+        // On the background, as the window bar's tabs are, and drawn as they are: the active one the card's colour.
+        active ? "border-border bg-sidebar text-foreground" : "border-transparent text-muted-foreground hover:bg-sidebar/60 hover:text-foreground",
       )}
       title={`${ref.cluster} · ns/${ref.namespace} · ${state.status}`}
       // Middle-click closes, as on browser tabs.
       onAuxClick={(e) => e.button === 1 && onClose()}
     >
-      <button type="button" className="flex min-w-0 items-center gap-1.5 outline-none" onClick={onSelect}>
+      {/* The whole tab selects it, not only its text: the button fills it, up to the close button. */}
+      <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch pr-1.5 pl-2 outline-none" onClick={onSelect}>
         <span className={cn("size-1.5 shrink-0 rounded-full", DOT[state.status])} />
         <span className="truncate font-mono">{ref.name}</span>
         <span className="shrink-0 font-mono">› {tab.conn.container}</span>
@@ -81,7 +83,15 @@ export function TerminalDock() {
   const active = t.tabs.find((x) => x.id === t.activeId) ?? t.tabs[0]
   const shown = t.expanded || t.fullscreen
   return (
-    <section ref={ref} aria-label="Terminals" className={cn("flex flex-col border-t bg-background", t.fullscreen ? "fixed inset-0 z-50" : "sticky bottom-0 z-30 md:bottom-2 md:border-x shadow-[0_-4px_12px_-8px_rgb(0_0_0/0.25)]")}>
+    <section
+      ref={ref}
+      aria-label="Terminals"
+      className={cn(
+        "flex flex-col border-t bg-background",
+        // Under the card, outside its frame (`AppShell`), on the background around it: the card's edge sets it apart.
+        t.fullscreen ? "fixed inset-x-0 top-(--window-bar) bottom-0 z-50" : "md:border-t-0 md:pb-1",
+      )}
+    >
       <div className="flex h-10 shrink-0 items-center gap-1 px-2">
         <SquareTerminal className="mx-1 size-4 shrink-0 text-muted-foreground" />
         <div role="tablist" aria-label="Open terminals" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">

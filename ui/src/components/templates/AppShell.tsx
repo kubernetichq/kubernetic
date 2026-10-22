@@ -65,14 +65,17 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
         <div ref={content} className="min-w-0 flex-1 bg-sidebar p-4 md:border-x md:p-6">{children}</div>
-        <TerminalDock />
-        {/* The card's bottom edge, at the bottom of the screen: the background under it, and its two corners cut out of what scrolls past. */}
-        <div aria-hidden className="pointer-events-none sticky bottom-0 z-30 hidden h-2 bg-background [--r:calc(var(--radius)*1.4)] md:block">
-          <div className="absolute bottom-full left-0 size-(--r)" style={{ background: corner("100% 0") }} />
-          <div className="absolute inset-x-(--r) bottom-full h-px bg-sidebar">
-            <div className="size-full bg-border" />
+        {/* What stays at the bottom of the screen: the card's edge, and the terminals under it, outside the card. */}
+        <div className="sticky bottom-0 z-30 flex flex-col">
+          {/* The card's bottom edge: the background under it, and its two corners cut out of what scrolls past. */}
+          <div aria-hidden className="pointer-events-none relative hidden h-2 bg-background [--r:calc(var(--radius)*1.4)] md:block">
+            <div className="absolute bottom-full left-0 size-(--r)" style={{ background: corner("100% 0") }} />
+            <div className="absolute inset-x-(--r) bottom-full h-px bg-sidebar">
+              <div className="size-full bg-border" />
+            </div>
+            <div className="absolute right-0 bottom-full size-(--r)" style={{ background: corner("0 0") }} />
           </div>
-          <div className="absolute right-0 bottom-full size-(--r)" style={{ background: corner("0 0") }} />
+          <TerminalDock />
         </div>
       </SidebarInset>
       {/*
