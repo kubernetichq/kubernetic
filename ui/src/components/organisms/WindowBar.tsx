@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { dragWindow, titleBarDoubleClick } from "@/lib/desktopWindow"
+import { onWindowKey } from "@/lib/frame"
 import { modKey } from "@/lib/platform"
 import { cn } from "@/lib/utils"
 
@@ -24,6 +25,40 @@ function useFullscreen() {
   return fullscreen
 }
 
+/** How long ⌘ is held alone before the tabs show the digit that picks each. */
+const HOLD_MS = 500
+
+/**
+ * Whether ⌘ is held by itself, for a moment: anything else pressed with it
+ * (a shortcut under way), letting it go, or the window losing the focus ends it.
+ */
+function useCommandHeld() {
+  const [held, setHeld] = useState(false)
+  useEffect(() => {
+    let timer: number | undefined
+    const stop = () => {
+      window.clearTimeout(timer)
+      timer = undefined
+      setHeld(false)
+    }
+    const offKey = onWindowKey((e) => {
+      if (e.key !== "Meta" || e.repeat) return stop()
+      if (timer === undefined) timer = window.setTimeout(() => setHeld(true), HOLD_MS)
+    })
+    // The bar is only ever the window's own (never in a box on another page), so the window's keyup is its.
+    const onUp = (e: KeyboardEvent) => e.key === "Meta" && stop()
+    window.addEventListener("keyup", onUp)
+    window.addEventListener("blur", stop)
+    return () => {
+      offKey()
+      window.removeEventListener("keyup", onUp)
+      window.removeEventListener("blur", stop)
+      window.clearTimeout(timer)
+    }
+  }, [])
+  return held
+}
+
 /**
  * The top of the desktop app's window, drawn by the app (`drawsWindowBar`):
  * room for the traffic lights, back and forward, the tabs and a new one. What
@@ -34,6 +69,8 @@ export function WindowBar() {
   const history = useNavHistory()
   const tabs = useTabs()
   const fullscreen = useFullscreen()
+  // Held, ⌘ shows each tab's digit in place of its icon: ⌘1–⌘8, and ⌘9 for the last.
+  const numbered = useCommandHeld()
   // A press on the bar itself moves the window once the pointer moves, as Wails' own runtime does:
   // a click stays a click (and a double-click a zoom). Never from a control on it.
   const armed = useRef(false)
@@ -117,7 +154,13 @@ export function WindowBar() {
                     active ? "border-border bg-sidebar text-foreground" : "border-transparent text-muted-foreground hover:bg-sidebar/60 hover:text-foreground",
                   )}
                 >
-                  <DynamicIcon name={entry.icon} className="size-3.5" />
+                  {numbered && tabKey(i, tabs.tabs.length) ? (
+                    <span aria-hidden className="grid size-3.5 shrink-0 place-items-center font-mono text-[11px] leading-none font-medium text-foreground">
+                      {tabKey(i, tabs.tabs.length)}
+                    </span>
+                  ) : (
+                    <DynamicIcon name={entry.icon} className="size-3.5" />
+                  )}
                   <span className="min-w-0 flex-1 truncate">{entryTitle(entry)}</span>
                   {many && (
                     <button

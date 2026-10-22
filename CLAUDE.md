@@ -187,7 +187,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   history of its own (`useTabs`; back and forward walk the tab's, through
   `TAB_NAV` in the location's state), ⌘T, ⌘W (the native menu leaves it to
   the page; ⇧⌘W closes the window), ⇧⌘T (closed tabs stack up, history
-  and place kept, for this window only), ⌘1–9, ⌃Tab, a link ⌘-clicked or
+  and place kept, for this window only), ⌘1–9 (⌘ held alone shows each
+  tab's digit in place of its icon), ⌃Tab, a link ⌘-clicked or
   middle-clicked opens one; its menus name each key
   (`ContextMenuShortcut`). A screen names its tab through `useNavTitle`.
   Remembered per browser (`lib/tabs.ts`), the window opening on the one in
