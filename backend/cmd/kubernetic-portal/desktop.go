@@ -152,7 +152,7 @@ func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[s
 	token := httpadapter.NewLocalToken()
 	addr := ln.Addr().String()
 	pageAddr.Store(&addr)
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	w := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             mainWindow,
 		Title:            "Kubernetic Portal",
 		URL:              httpadapter.LocalLink(ln.Addr().String(), token),
@@ -167,6 +167,7 @@ func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[s
 			WebviewPreferences: application.MacWebviewPreferences{ApplicationNameForUserAgent: desktopUserAgent},
 		},
 	})
+	stopRubberBanding(w)
 	return runServer(ctx, cfg, serveOptions{listener: ln, token: token})
 }
 

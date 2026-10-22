@@ -188,7 +188,10 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   by a message the app takes from its own page only, http(s) only
   (`openInBrowser`, `openLinksInBrowser` in `lib/desktopWindow.ts`;
   `kubernetic:open:` in `desktop.go`): open one through `openInBrowser`,
-  never `window.open`. The bar
+  never `window.open`. What scrolls in the page (a table) doesn't bounce
+  past its end, as in a browser, by WebKit's feature switch
+  (`stopRubberBanding`, `rubberband_darwin.go`); the page itself still
+  bounces under the keyboard, which no switch reaches. The bar
   holds back and forward and the tabs, as Linear's: each a screen with a
   history of its own (`useTabs`; back and forward walk the tab's, through
   `TAB_NAV` in the location's state), ⌘T, ⌘W (the native menu leaves it to
