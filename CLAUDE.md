@@ -510,7 +510,9 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   query's. A stat's title opens `/p/<page>/<stat>` the same way: the table
   of what it counts (`statTable` in `pages/pageTable.tsx`), its `where` the
   table's filter on arrival, a chip taken off as any page filter
-  (`useStatFilter`, `PageStateProvider`'s `initial`). Don't give a stat a
+  (`useStatFilter`, `PageStateProvider`'s `initial`). It is that table's
+  default: no dot on the filters menu while it's on, and "Reset to default"
+  puts it back (`useActiveFilters`' `changed` and `reset`). Don't give a stat a
   table of its own on the Page to show what it counts.
   Elsewhere (and inside an object's detail) links go to `/r/...`.
 - Esc goes up: `PageHeader` sends it to the nearest breadcrumb before the

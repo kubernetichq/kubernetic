@@ -19,9 +19,13 @@ interface PageStateValue {
   /** Extra values templates can read, e.g. `object` on a detail tab. */
   context?: Record<string, unknown>
   setWidget: (id: string, patch: Partial<WidgetState>) => void
+  /** What widgets started at (`PageStateProvider`'s `initial`): their defaults. */
+  initial?: Record<string, WidgetState>
+  /** Puts a widget back where it started. */
+  resetWidget: (id: string) => void
 }
 
-const PageStateContext = createContext<PageStateValue>({ widgets: {}, setWidget: () => {} })
+const PageStateContext = createContext<PageStateValue>({ widgets: {}, setWidget: () => {}, resetWidget: () => {} })
 
 const rememberedKey = (id: string) => `idp.filter.${id}`
 
@@ -71,6 +75,7 @@ export function PageStateProvider({
 }) {
   const [state, setState] = useState<Record<string, WidgetState>>({})
   const setWidget = useCallback((id: string, patch: Partial<WidgetState>) => setState((s) => ({ ...s, [id]: { ...s[id], ...patch } })), [])
+  const resetWidget = useCallback((id: string) => setState(({ [id]: _, ...rest }) => rest), [])
   const { scope } = useScope()
   const [seenScope, setSeenScope] = useState(scope)
   if (seenScope !== scope) {
@@ -84,7 +89,7 @@ export function PageStateProvider({
     for (const w of widgets) out[w.id] = state[w.id] ?? initial?.[w.id] ?? (w.type === "filter" ? { value: initialValue(w) } : {})
     return out
   }, [widgets, state, initial])
-  const value = useMemo(() => ({ widgets: merged, context, setWidget }), [merged, context, setWidget])
+  const value = useMemo(() => ({ widgets: merged, context, setWidget, initial, resetWidget }), [merged, context, setWidget, initial, resetWidget])
   return <PageStateContext.Provider value={value}>{children}</PageStateContext.Provider>
 }
 
@@ -124,10 +129,15 @@ export function useBoundQuery<Q extends Query | undefined>(query: Q): { value: Q
   }, [bound])
 }
 
-/** The filters currently published by the widgets listed in `filterBy`. */
+/**
+ * The filters currently published by the widgets listed in `filterBy`.
+ * `changed` while they differ from where the page started (none, or a
+ * stat's on its own table: `initial`), which `reset` puts back.
+ */
 export function useActiveFilters(filterBy: string[] | undefined) {
-  const { widgets, setWidget } = usePageState()
-  const active = (filterBy ?? []).flatMap((id) => {
+  const { widgets, setWidget, initial, resetWidget } = usePageState()
+  const ids = filterBy ?? []
+  const active = ids.flatMap((id) => {
     const f = widgets[id]?.filter
     return f ? [{ id, ...f }] : []
   })
@@ -135,5 +145,8 @@ export function useActiveFilters(filterBy: string[] | undefined) {
     active,
     where: active.flatMap((f) => f.where),
     clear: (id: string) => setWidget(id, { value: undefined, filter: undefined }),
+    // A widget left where it started reads its `initial` itself, so the same filter.
+    changed: ids.some((id) => widgets[id]?.filter !== initial?.[id]?.filter),
+    reset: () => ids.forEach(resetWidget),
   }
 }

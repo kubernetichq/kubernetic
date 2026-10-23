@@ -62,6 +62,8 @@ export function ResourceTable({
   objectHref,
   pageFilters,
   onClearPageFilter,
+  pageFiltersChanged,
+  onResetPageFilters,
 }: {
   query: ListQuery
   where?: Where[]
@@ -92,6 +94,9 @@ export function ResourceTable({
   /** Filters set elsewhere on the page whose conditions are in `where`: shown with the table's own, beside the search box and in its filters menu. */
   pageFilters?: PageFilter[]
   onClearPageFilter?: (id: string) => void
+  /** The page's filters differ from where it started; with `onResetPageFilters`, which puts them back. Unset: any is a change, and reset clears them. */
+  pageFiltersChanged?: boolean
+  onResetPageFilters?: () => void
 }) {
   const list = useResourceList(query)
   const discovery = useFleetDiscovery(query.cluster, query.group)
@@ -309,8 +314,17 @@ export function ResourceTable({
         toolbar={
           <>
             {toolbar}
-            {(columnFilters.length > 0 || !!pageFilters?.length) && (
-              <ColumnFilterMenu filters={columnFilters} changed={columnFilters.some((f) => f.changed)} onChange={pick} onReset={() => setPicked({})} page={pageFilters} onClearPage={onClearPageFilter} />
+            {(columnFilters.length > 0 || !!pageFilters?.length || !!pageFiltersChanged) && (
+              <ColumnFilterMenu
+                filters={columnFilters}
+                changed={columnFilters.some((f) => f.changed)}
+                onChange={pick}
+                onReset={() => setPicked({})}
+                page={pageFilters}
+                onClearPage={onClearPageFilter}
+                pageChanged={pageFiltersChanged}
+                onResetPage={onResetPageFilters}
+              />
             )}
             {allCols.length > 1 && (
               <ColumnPicker

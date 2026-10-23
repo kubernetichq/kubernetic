@@ -78,6 +78,8 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
           objectHref={objectHref}
           pageFilters={filters.active}
           onClearPageFilter={filters.clear}
+          pageFiltersChanged={filters.changed}
+          onResetPageFilters={filters.reset}
           emptyText={filters.active.length ? "Nothing matches the active filters" : undefined}
         />
       )}
