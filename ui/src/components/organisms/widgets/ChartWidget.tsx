@@ -8,8 +8,10 @@ import type { ChartDatum } from "@/components/molecules/charts"
 import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorState"
 import { StackedBar } from "@/components/molecules/StackedBar"
 import { getPath } from "@/lib/path"
+import { paths } from "@/lib/routing"
 import { intentOf } from "@/lib/status"
 import { matchesWhere } from "@/lib/where"
+import { useDrillPage } from "./drill"
 import { useBoundQuery, usePageState } from "./pageState"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
 
@@ -19,7 +21,9 @@ const NONE = "(none)"
 /**
  * Counts objects per value of `groupBy`. Status-like groups are colored by
  * intent. When `selectable`, the clicked group is published as
- * `widgets.<id>.value` so tables can filter on it.
+ * `widgets.<id>.value` so tables can filter on it. On a Page, its title opens
+ * what it counts as a table full screen (`/p/<page>/<chart>`), grouped by
+ * `groupBy`.
  */
 export function ChartWidget({ widget }: { widget: ChartWidgetSpec }) {
   const { value: query, missing } = useBoundQuery(widget.query)
@@ -44,10 +48,14 @@ export function ChartWidget({ widget }: { widget: ChartWidgetSpec }) {
     return [...counts].map(([label, value]) => ({ label, value, intent: intentOf(label, widget.intents) }))
   }, [list.data, widget.groupBy, widget.intents, query.where])
   const byIntent = data.length > 0 && data.filter((d) => d.intent !== "neutral").length >= Math.ceil(data.length / 2)
+  // On a Page, the title opens what it counts as a table full screen, grouped as it counts.
+  const drillPage = useDrillPage()
+  const titleLink = drillPage ? { to: paths.pageTable(drillPage, widget.id), label: "Open what it counts as a table" } : undefined
   return (
     <WidgetFrame
       title={widget.title}
       description={widget.description}
+      titleLink={titleLink}
       actions={
         selected && (
           <button

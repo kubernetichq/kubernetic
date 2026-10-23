@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from "react"
 import { Link, useParams } from "react-router"
 import { useAccess } from "@/api/hooks"
-import type { Page, StatWidget, TableWidget, Widget } from "@/api/idp"
+import type { ChartWidget, Page, StatWidget, TableWidget, Widget } from "@/api/idp"
 import { usePage } from "@/api/idpHooks"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { ErrorState } from "@/components/molecules/ErrorState"
@@ -25,7 +25,7 @@ export interface PageTable {
 /**
  * Loads the Page and its table the URL names (`/p/<page>/<widget>…`), for the
  * screens under a Page, once the user may see it and the table is there. A
- * stat names the table of what it counts (`statTable`).
+ * stat or a chart names the table of what it counts (`statTable`, `chartTable`).
  */
 export function PageTableGate({ children }: { children: (t: PageTable) => ReactNode }) {
   const { page: pageName = "", widget: widgetId = "" } = useParams()
@@ -46,7 +46,7 @@ export function PageTableGate({ children }: { children: (t: PageTable) => ReactN
     return <EmptyState icon="shield" title="This page isn't shared with you" description={`None of your access policies (${access.policies.join(", ") || "none"}) include the page “${pageName}”.`} />
   }
   const widgets: Widget[] = page.data.spec.widgets ?? []
-  const found = widgets.find((w): w is TableWidget | StatWidget => w.id === widgetId && (w.type === "table" || w.type === "stat"))
+  const found = widgets.find((w): w is TableWidget | StatWidget | ChartWidget => w.id === widgetId && (w.type === "table" || w.type === "stat" || w.type === "chart"))
   if (!found) {
     return (
       <EmptyState
@@ -57,8 +57,23 @@ export function PageTableGate({ children }: { children: (t: PageTable) => ReactN
     )
   }
   if (found.type === "table") return <>{children({ page: page.data, widget: found, widgets })}</>
-  const widget = statTable(found)
-  return <>{children({ page: page.data, widget, widgets: widgets.map((w) => (w === found ? widget : w)), stat: found })}</>
+  const widget = found.type === "stat" ? statTable(found) : chartTable(found)
+  return <>{children({ page: page.data, widget, widgets: widgets.map((w) => (w === found ? widget : w)), stat: found.type === "stat" ? found : undefined })}</>
+}
+
+/** The table of what a chart counts: its query, under its id, grouped as the chart is. */
+export function chartTable(chart: ChartWidget): TableWidget {
+  return {
+    id: chart.id,
+    type: "table",
+    title: chart.title ?? chart.id,
+    description: chart.description,
+    colSpan: 12,
+    requires: chart.requires,
+    query: chart.query,
+    groupBy: chart.groupBy,
+    rowClick: "details",
+  }
 }
 
 /**

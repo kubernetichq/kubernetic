@@ -411,6 +411,13 @@ export interface TableWidget extends WidgetBase {
   /** Rows tall: more scroll inside the table. */
   pageSize?: number
   search?: boolean
+  /**
+   * Rows grouped at first by this path's value, e.g. `$status`, under a
+   * header per value that folds them away: by the shown column of that
+   * path, else by the value itself. The viewer groups by another column, or
+   * none, from the table's menu.
+   */
+  groupBy?: string
 }
 
 export interface ChartWidget extends WidgetBase {

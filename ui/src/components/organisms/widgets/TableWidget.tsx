@@ -69,6 +69,7 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
           allowDelete={actions.includes("delete")}
           pageSize={widget.pageSize ?? 10}
           fill={fullScreen}
+          groupBy={widget.groupBy}
           search={widget.search}
           selectable={widget.rowClick === "details" ? details : !!widget.rowClick}
           selectedKey={selected ? rowKey(selected) : undefined}
