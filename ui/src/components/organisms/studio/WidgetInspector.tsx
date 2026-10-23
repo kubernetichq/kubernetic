@@ -264,6 +264,13 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
             />
             <SwitchField label="Search box" checked={widget.search} onChange={(search) => set({ search })} />
             <TextField label="Rows shown" value={String(widget.pageSize ?? 10)} onChange={(v) => set({ pageSize: Number(v) || 10 })} />
+            <TextField
+              label="Group rows by (path)"
+              value={widget.groupBy}
+              onChange={(groupBy) => set({ groupBy: groupBy || undefined })}
+              mono
+              hint="At first; viewers pick another column, or none, from the table's menu. e.g. $status, metadata.namespace"
+            />
             <SwitchField label="“New” button (the type's form, else YAML)" checked={widget.create} onChange={(create) => set({ create: create || undefined })} />
             <Field label="Row actions">
               <ActionsPicker widget={widget} onChange={onChange} />

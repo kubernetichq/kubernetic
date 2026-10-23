@@ -68,8 +68,9 @@ export const MENU_FOOT = "shrink-0 border-t p-1"
  * under them, to untick. The button carries a dot while the filters differ
  * from what the table starts with (as the columns menu's does), so not for a
  * filter it starts on; the menus stay open between picks. "Reset to default" undoes every change to
- * the columns' and takes the page's off: it stays in view under the
- * filters, which scroll.
+ * the columns' and puts the page's back where they started (off, unless
+ * `onResetPage` says otherwise): it stays in view under the filters, which
+ * scroll.
  */
 export function ColumnFilterMenu({
   filters,
@@ -78,6 +79,8 @@ export function ColumnFilterMenu({
   onReset,
   page = [],
   onClearPage,
+  pageChanged,
+  onResetPage,
 }: {
   filters: ColumnFilterSpec[]
   /** The picks differ from what the table starts with. */
@@ -86,9 +89,13 @@ export function ColumnFilterMenu({
   onReset: () => void
   page?: PageFilter[]
   onClearPage?: (id: string) => void
+  /** The page's filters differ from where it started (a stat's table starts on the stat's). Unset: any of them is a change. */
+  pageChanged?: boolean
+  /** Puts the page's filters back where they started. Unset: takes them off. */
+  onResetPage?: () => void
 }) {
-  // The page's filters are none of the table's defaults.
-  const differs = changed || page.length > 0
+  // Unless the page says where it started, its filters are none of the table's defaults.
+  const differs = changed || (pageChanged ?? page.length > 0)
   const quiet = useQuietRefocus()
   return (
     <DropdownMenu>
@@ -133,7 +140,8 @@ export function ColumnFilterMenu({
         <DropdownMenuItem disabled={!differs} onSelect={(e) => {
           e.preventDefault()
           onReset()
-          page.forEach((f) => onClearPage?.(f.id))
+          if (onResetPage) onResetPage()
+          else page.forEach((f) => onClearPage?.(f.id))
         }}>
           <RotateCcw />
           Reset to default

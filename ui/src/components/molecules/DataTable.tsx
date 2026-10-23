@@ -1,9 +1,10 @@
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual"
-import { ArrowDown, ArrowUp } from "lucide-react"
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
+import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react"
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { pageContent, roomBelow } from "@/lib/frame"
 import { cn } from "@/lib/utils"
 import { KeyboardHints, type KeyHint } from "./KeyboardHints"
 import { SearchInput } from "./SearchInput"
@@ -34,6 +35,8 @@ export interface DataTableProps<T> {
   empty?: ReactNode
   /** How many rows tall it is: more scroll inside it, under a header that stays. */
   pageSize?: number
+  /** As tall as the screen leaves it, whatever `pageSize` says: the page doesn't scroll, the table does (a list screen). */
+  fill?: boolean
   /** Adds a search box; rows match when this text contains the query. */
   searchText?: (row: T) => string
   selectedId?: string
@@ -50,11 +53,59 @@ export interface DataTableProps<T> {
   toolbar?: ReactNode
   /** Controls that narrow the rows, beside the search box. */
   filters?: ReactNode
+  /** Groups the rows under a header per value, as Notion's do (`RowGrouping`). */
+  group?: RowGrouping<T>
   className?: string
 }
 
+/**
+ * Rows grouped by a value each has (`key`, `""` for none), a header per
+ * value, in its order, with how many rows it holds: clicking it folds them
+ * away, and back. Rows keep their order within a group. `id` says which
+ * grouping it is: another unfolds every group.
+ */
+export interface RowGrouping<T> {
+  id: string
+  key: (row: T) => string
+  /** What a group's header shows, by its key and its first row. Default: the key, "None" for `""`. */
+  label?: (key: string, first: T) => ReactNode
+}
+
+/** A line of a grouped table: a group's header, or a row (its index among those shown). */
+type Line<T> = { group: { key: string; count: number; first: T; folded: boolean } } | { row: number }
+
+const NO_KEYS: ReadonlySet<string> = new Set()
+
 /** A row's height until it is measured: a line of text at the table's padding. */
 const ROW_ESTIMATE = 33
+
+/** The least a `fill` table is, rows and header: a screen with less room than this scrolls instead. */
+const FILL_MIN_HEIGHT = 240
+
+/**
+ * How tall `ref` can be with the page not scrolling (`roomBelow`), measured
+ * again as the screen or the page around it changes size.
+ */
+function useFillHeight(ref: RefObject<HTMLElement | null>, enabled: boolean): number | undefined {
+  const [height, setHeight] = useState<number>()
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!enabled || !el) return setHeight(undefined)
+    const measure = () => {
+      const next = Math.round(el.offsetHeight + roomBelow(el))
+      setHeight((h) => (h !== undefined && Math.abs(h - next) < 1 ? h : next))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(pageContent())
+    window.addEventListener("resize", measure)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener("resize", measure)
+    }
+  }, [ref, enabled])
+  return height
+}
 
 /**
  * A dense, sortable, keyboard-navigable table. Knows nothing about Kubernetes.
@@ -70,6 +121,7 @@ export function DataTable<T>({
   error,
   empty,
   pageSize = 10,
+  fill,
   searchText,
   selectedId,
   onSelect,
@@ -80,11 +132,12 @@ export function DataTable<T>({
   keyboardNav,
   toolbar,
   filters,
+  group,
   className,
 }: DataTableProps<T>) {
   const [query, setQuery] = useState("")
   const [sort, setSort] = useState<{ id: string; dir: 1 | -1 } | undefined>()
-  // Index into `filtered` of the row the roving tabindex sits on.
+  // Index into `visible` of the row the roving tabindex sits on.
   const [active, setActive] = useState(0)
   const [showHints, setShowHints] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -110,9 +163,57 @@ export function DataTable<T>({
     return out
   }, [rows, query, searchText, sort, columns])
 
+  // Grouped, the groups folded away, by the grouping they were folded in.
+  const [folded, setFolded] = useState<{ id?: string; keys: ReadonlySet<string> }>({ keys: NO_KEYS })
+  const foldedKeys = group && folded.id === group.id ? folded.keys : NO_KEYS
+  const groupId = group?.id
+  const toggleGroup = useCallback(
+    (key: string) =>
+      setFolded((f) => {
+        const keys = new Set(f.id === groupId ? f.keys : [])
+        if (!keys.delete(key)) keys.add(key)
+        return { id: groupId, keys }
+      }),
+    [groupId],
+  )
+  const groups = useMemo(() => {
+    if (!group) return undefined
+    const by = new Map<string, T[]>()
+    for (const r of filtered) {
+      const k = group.key(r)
+      const rows = by.get(k)
+      if (rows) rows.push(r)
+      else by.set(k, [r])
+    }
+    // As a column's values are listed to filter by: none last.
+    return [...by]
+      .sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })))
+      .map(([key, rows]) => ({ key, rows }))
+  }, [filtered, group])
+  // The rows shown, in order: what the keyboard walks and the details panel steps through.
+  // Grouped, each group's, but those folded away.
+  const visible = useMemo(() => (groups ? groups.flatMap((g) => (foldedKeys.has(g.key) ? [] : g.rows)) : filtered), [groups, foldedKeys, filtered])
+  // Grouped, the lines drawn: each group's header and its rows; `lineOf` a row's line.
+  const { lines, lineOf } = useMemo(() => {
+    if (!groups) return { lines: undefined, lineOf: undefined }
+    const lines: Line<T>[] = []
+    const lineOf: number[] = []
+    for (const g of groups) {
+      const isFolded = foldedKeys.has(g.key)
+      lines.push({ group: { key: g.key, count: g.rows.length, first: g.rows[0], folded: isFolded } })
+      if (isFolded) continue
+      for (let i = 0; i < g.rows.length; i++) {
+        lineOf.push(lines.length)
+        lines.push({ row: lineOf.length - 1 })
+      }
+    }
+    return { lines, lineOf }
+  }, [groups, foldedKeys])
+  const lineIndex = useCallback((i: number) => (i < 0 ? -1 : lineOf ? (lineOf[i] ?? -1) : i), [lineOf])
+
   useEffect(() => {
-    onRowsChange?.(filtered)
-  }, [filtered, onRowsChange])
+    onRowsChange?.(visible)
+  }, [visible, onRowsChange])
 
   const colCount = columns.length + (rowActions ? 1 : 0)
   // Navigable tables hold their place in the page's table order even while loading.
@@ -123,20 +224,21 @@ export function DataTable<T>({
 
   const siblingTables = useTableRing(navigable) > 1
 
-  // Keep the roving tabindex on a row that exists after searching or sorting.
-  const clampedActive = Math.min(Math.max(active, 0), filtered.length - 1)
+  // Keep the roving tabindex on a row that exists after searching, sorting or folding.
+  const clampedActive = Math.min(Math.max(active, 0), visible.length - 1)
   const selectedIndex = useMemo(
-    () => (selectedId === undefined ? -1 : filtered.findIndex((r) => getRowId(r) === selectedId)),
-    [filtered, selectedId, getRowId],
+    () => (selectedId === undefined ? -1 : visible.findIndex((r) => getRowId(r) === selectedId)),
+    [visible, selectedId, getRowId],
   )
 
   // Rendered besides the rows in view: the focused row and the selected one.
   // A new extractor is what tells the virtualizer they changed.
-  const keptActive = navigable ? clampedActive : -1
+  const keptActive = navigable ? lineIndex(clampedActive) : -1
+  const keptSelected = lineIndex(selectedIndex)
   const rangeExtractor = useCallback(
     (range: Range) =>
-      [...new Set([...defaultRangeExtractor(range), keptActive, selectedIndex])].filter((i) => i >= 0 && i < range.count).sort((a, b) => a - b),
-    [keptActive, selectedIndex],
+      [...new Set([...defaultRangeExtractor(range), keptActive, keptSelected])].filter((i) => i >= 0 && i < range.count).sort((a, b) => a - b),
+    [keptActive, keptSelected],
   )
   // The header stays at the top of the scroller, over the rows under it.
   const [headHeight, setHeadHeight] = useState(ROW_ESTIMATE)
@@ -145,10 +247,14 @@ export function DataTable<T>({
     if (h && h !== headHeight) setHeadHeight(h)
   })
   const virtualizer = useVirtualizer({
-    count: showRows ? filtered.length : 0,
+    count: showRows ? (lines?.length ?? visible.length) : 0,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_ESTIMATE,
-    getItemKey: (i) => getRowId(filtered[i]),
+    getItemKey: (i) => {
+      const line = lines?.[i]
+      if (line && "group" in line) return `\0group\0${line.group.key}`
+      return getRowId(visible[line ? line.row : i])
+    },
     // A screenful each side, so columns sized by their content shift less while scrolling.
     overscan: pageSize,
     rangeExtractor,
@@ -158,14 +264,16 @@ export function DataTable<T>({
   // `pageSize` rows tall as they measure, under the header (and the border), but
   // never taller than the screen leaves it under the top bar, its toolbar and hints:
   // a scroller longer than the screen would hide its own end.
+  // A `fill` table is as tall as the screen leaves it instead.
   const rowsHeight = headHeight + (virtualizer.measurementsCache[pageSize - 1]?.end ?? pageSize * ROW_ESTIMATE) + 2
-  const maxHeight = `min(${rowsHeight}px, calc(var(--screen-svh) - 9rem))`
+  const fillHeight = useFillHeight(scrollRef, !!fill)
+  const maxHeight = fillHeight !== undefined ? `${Math.max(FILL_MIN_HEIGHT, fillHeight)}px` : `min(${rowsHeight}px, calc(var(--screen-svh) - 9rem))`
 
   // Follow a selection made from outside (e.g. a details panel's prev/next) into view.
   useEffect(() => {
     if (selectedIndex < 0) return
     setActive(selectedIndex)
-    virtualizer.scrollToIndex(selectedIndex)
+    virtualizer.scrollToIndex(lineIndex(selectedIndex))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId])
 
@@ -178,14 +286,15 @@ export function DataTable<T>({
 
   const focusRow = useCallback(
     (index: number) => {
-      const next = Math.max(0, Math.min(filtered.length - 1, index))
+      if (!visible.length) return
+      const next = Math.max(0, Math.min(visible.length - 1, index))
       setActive(next)
-      virtualizer.scrollToIndex(next)
+      virtualizer.scrollToIndex(lineIndex(next))
       wantFocus.current = true
       // With a row already selected, moving the focus browses: the detail follows.
-      if (selectedId !== undefined) onSelect?.(filtered[next], "browse")
+      if (selectedId !== undefined) onSelect?.(visible[next], "browse")
     },
-    [filtered, virtualizer, selectedId, onSelect],
+    [visible, virtualizer, lineIndex, selectedId, onSelect],
   )
 
   /**
@@ -237,7 +346,7 @@ export function DataTable<T>({
         // Tab walks the rows like the arrows do, rather than the controls inside
         // them; at either end it falls through so the focus can leave the table.
         const step = index + (e.shiftKey ? -1 : 1)
-        if (step < 0 || step >= filtered.length) break
+        if (step < 0 || step >= visible.length) break
         take()
         focusRow(step)
         break
@@ -256,7 +365,7 @@ export function DataTable<T>({
         break
       case "End":
         take()
-        focusRow(filtered.length - 1)
+        focusRow(visible.length - 1)
         break
       case "PageDown":
       case "ArrowRight":
@@ -339,7 +448,7 @@ export function DataTable<T>({
 
   const hints = useMemo<KeyHint[]>(() => {
     const out: KeyHint[] = [{ keys: ["↑", "↓"], label: "navigate" }]
-    if (filtered.length > pageSize) out.push({ keys: ["←", "→"], label: "page" })
+    if (visible.length > pageSize) out.push({ keys: ["←", "→"], label: "page" })
     if (onSelect) out.push({ keys: ["Space"], label: detailsOpen ? "close" : "select" })
     if (activeHasLink) out.push({ keys: ["Enter"], label: "go to" })
     else if (onSelect) out.push({ keys: ["Enter"], label: detailsOpen ? "close" : "select" })
@@ -348,7 +457,7 @@ export function DataTable<T>({
     if (siblingTables) out.push({ keys: ["T"], label: "next table" })
     out.push({ keys: ["Esc"], label: detailsOpen ? "close" : selectedId ? "clear selection" : "leave table" })
     return out
-  }, [filtered.length, pageSize, onSelect, activeHasLink, rowActions, selectedId, siblingTables, detailsOpen])
+  }, [visible.length, pageSize, onSelect, activeHasLink, rowActions, selectedId, siblingTables, detailsOpen])
 
   const toggleSort = (id: string) =>
     setSort((s) => (s?.id !== id ? { id, dir: 1 } : s.dir === 1 ? { id, dir: -1 } : undefined))
@@ -444,19 +553,39 @@ export function DataTable<T>({
             ) : (
               // Flat, so a row keeps its element (and the focus) as the rows around it come and go.
               items.flatMap((item, i) => {
-                const index = item.index
-                const row = filtered[index]
-                const id = getRowId(row)
-                const selected = selectedId === id
+                const line = lines?.[item.index]
                 // What isn't rendered still takes its room, so the scrollbar is the whole list's.
                 const gap = item.start - (i === 0 ? 0 : items[i - 1].end)
                 const after = i === items.length - 1 ? virtualizer.getTotalSize() - item.end : 0
+                if (line && "group" in line) {
+                  const id = String(item.key)
+                  return [
+                    gap > 0 && <Spacer key={`${id}^`} height={gap} colSpan={colCount} />,
+                    <GroupRow
+                      key={id}
+                      line={item.index}
+                      groupKey={line.group.key}
+                      label={group?.label ? group.label(line.group.key, line.group.first) : line.group.key || "None"}
+                      count={line.group.count}
+                      folded={line.group.folded}
+                      colSpan={colCount}
+                      measure={virtualizer.measureElement}
+                      onToggle={toggleGroup}
+                    />,
+                    after > 0 && <Spacer key={`${id}$`} height={after} colSpan={colCount} />,
+                  ].filter(Boolean)
+                }
+                const index = line ? line.row : item.index
+                const row = visible[index]
+                const id = getRowId(row)
+                const selected = selectedId === id
                 return [
                   gap > 0 && <Spacer key={`${id}^`} height={gap} colSpan={colCount} />,
                   <DataRow
                     key={id}
                     row={row}
                     index={index}
+                    line={item.index}
                     columns={columns}
                     rowActions={rowActions}
                     measure={virtualizer.measureElement}
@@ -495,7 +624,10 @@ interface RowHandlers<T> {
 
 interface DataRowProps<T> {
   row: T
+  /** Among the rows shown: what the keyboard walks. */
   index: number
+  /** Among the lines drawn, group headers too: what the virtualizer measures. */
+  line: number
   columns: DataColumn<T>[]
   rowActions?: (row: T) => ReactNode
   measure: (el: Element | null) => void
@@ -511,11 +643,11 @@ interface DataRowProps<T> {
  * One row, rendered again only when what it shows changes: scrolling renders
  * the table each frame, and only the rows coming into view are new.
  */
-const DataRow = memo(function DataRow<T>({ row, index, columns, rowActions, measure, selected, navigable, tabbable, selectable, handlers }: DataRowProps<T>) {
+const DataRow = memo(function DataRow<T>({ row, index, line, columns, rowActions, measure, selected, navigable, tabbable, selectable, handlers }: DataRowProps<T>) {
   return (
     <TableRow
       ref={measure}
-      data-index={index}
+      data-index={line}
       data-state={selected ? "selected" : undefined}
       data-row-index={navigable ? index : undefined}
       tabIndex={navigable ? (tabbable ? 0 : -1) : undefined}
@@ -542,6 +674,50 @@ const DataRow = memo(function DataRow<T>({ row, index, columns, rowActions, meas
     </TableRow>
   )
 }) as <T>(props: DataRowProps<T>) => ReactNode
+
+/**
+ * A group's header, across the table: what its rows hold, how many, and a
+ * chevron that folds them away. Clicked anywhere, it folds or unfolds.
+ */
+const GroupRow = memo(function GroupRow({
+  line,
+  groupKey,
+  label,
+  count,
+  folded,
+  colSpan,
+  measure,
+  onToggle,
+}: {
+  line: number
+  groupKey: string
+  label: ReactNode
+  count: number
+  folded: boolean
+  colSpan: number
+  measure: (el: Element | null) => void
+  onToggle: (key: string) => void
+}) {
+  return (
+    <tr ref={measure} data-index={line} data-group-row="" className="cursor-pointer border-b bg-muted/30 hover:bg-muted/60" onClick={() => onToggle(groupKey)}>
+      <td colSpan={colSpan} className="px-2 py-1.5">
+        <button
+          type="button"
+          aria-expanded={!folded}
+          onClick={(e) => {
+            e.stopPropagation()
+            onToggle(groupKey)
+          }}
+          className="flex max-w-full items-center gap-1.5 rounded-sm text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", !folded && "rotate-90")} />
+          <span className="min-w-0 truncate">{label}</span>
+          <span className="text-muted-foreground tabular-nums">{count}</span>
+        </button>
+      </td>
+    </tr>
+  )
+})
 
 /** The room of the rows not rendered, above or below those that are. */
 function Spacer({ height, colSpan }: { height: number; colSpan: number }) {

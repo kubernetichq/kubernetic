@@ -445,7 +445,17 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   Labels, as every label is.
 - Tables don't page: `pageSize` is how many rows tall one is (no taller than
   the screen), and the rest scroll inside it under a header that stays
-  (`DataTable`). Only the rows in view are rendered, and the focused and
+  (`DataTable`). A screen that is one table (a type's list, a Page's table
+  full screen) sets `fill` instead: the table is as tall as the screen
+  leaves it (`roomBelow` in `lib/frame.ts`, measured again as the page or
+  the window resizes), so the table scrolls and the page doesn't.
+- Rows are grouped as Notion groups them: the table's menu beside the
+  filters (`GroupByMenu`) picks a column, any that can be filtered but the
+  first, and each value gets a header with its count that folds its rows
+  away (`DataTable`'s `group`: headers are lines of the virtualized list;
+  the keyboard and the details panel walk the rows shown, past headers).
+  A table's `groupBy` (a path) is its own grouping; the viewer's pick is
+  remembered per browser (`lib/groupPrefs.ts`), as columns are. Only the rows in view are rendered, and the focused and
   selected ones wherever they are, since the keyboard and the details panel
   find those in the DOM (`tableFocus.ts`): never look up another row there.
   Scrolling renders the table each frame, so a row (`DataRow`) renders again
@@ -507,7 +517,16 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `/p/<page>/<widget>/<name>?cluster=&namespace=` (`PageObjectPage`), whose
   type comes from the widget's query, with breadcrumbs back through the table
   and ↑/↓ through the rows it last showed (`widgets/drill.tsx`), else its
-  query's. Elsewhere (and inside an object's detail) links go to `/r/...`.
+  query's. A stat's title opens `/p/<page>/<stat>` the same way: the table
+  of what it counts (`statTable` in `pages/pageTable.tsx`), its `where` the
+  table's filter on arrival, a chip taken off as any page filter
+  (`useStatFilter`, `PageStateProvider`'s `initial`). It is that table's
+  default: no dot on the filters menu while it's on, and "Reset to default"
+  puts it back (`useActiveFilters`' `changed` and `reset`). A chart's title
+  opens `/p/<page>/<chart>` alike (`chartTable`), its rows grouped by the
+  chart's `groupBy`. Don't give a stat or a chart a table of its own on the
+  Page to show what it counts.
+  Elsewhere (and inside an object's detail) links go to `/r/...`.
 - Esc goes up: `PageHeader` sends it to the nearest breadcrumb before the
   screen's own that links somewhere (an object to its list, a Page's table to
   the Page), through `useEscape` (`lib/useKeyShortcut.ts`), which waits its

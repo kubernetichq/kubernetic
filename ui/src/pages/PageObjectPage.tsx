@@ -1,7 +1,7 @@
 import { useMemo } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router"
 import { useResourceList } from "@/api/hooks"
-import type { Page, TableWidget } from "@/api/idp"
+import type { Page, StatWidget, TableWidget, Where } from "@/api/idp"
 import { useScreenScope } from "@/app/scope"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { PageHeader } from "@/components/molecules/PageHeader"
@@ -13,7 +13,7 @@ import { PageStateProvider, useBoundQuery } from "@/components/organisms/widgets
 import { paths } from "@/lib/routing"
 import { useKeyShortcut } from "@/lib/useKeyShortcut"
 import { matchesWhere } from "@/lib/where"
-import { PageTableGate, tableLabel } from "./pageTable"
+import { PageTableGate, tableLabel, useStatFilter } from "./pageTable"
 
 /**
  * An object drilled into from a Page's table (`/p/<page>/<widget>/<name>`):
@@ -25,16 +25,16 @@ export function PageObjectPage() {
   // Its query binds as on the Page: the scope, and filters at their defaults.
   return (
     <PageTableGate>
-      {(page, widget) => (
-        <PageStateProvider widgets={page.spec.widgets ?? []}>
-          <DrilledObject page={page} widget={widget} name={name} />
+      {({ page, widget, widgets, stat }) => (
+        <PageStateProvider widgets={widgets}>
+          <DrilledObject page={page} widget={widget} stat={stat} name={name} />
         </PageStateProvider>
       )}
     </PageTableGate>
   )
 }
 
-function DrilledObject({ page, widget, name }: { page: Page; widget: TableWidget; name: string }) {
+function DrilledObject({ page, widget, stat, name }: { page: Page; widget: TableWidget; stat?: StatWidget; name: string }) {
   const navigate = useNavigate()
   const pageName = page.metadata.name
   const [params, setParams] = useSearchParams()
@@ -60,7 +60,8 @@ function DrilledObject({ page, widget, name }: { page: Page; widget: TableWidget
     locked: true,
   })
 
-  const siblings = useSiblings(pageName, widget, missing.length ? null : query)
+  const statWhere = useStatFilter(stat)?.[widget.id]?.filter?.where
+  const siblings = useSiblings(pageName, widget, missing.length ? null : query, statWhere)
   const index = siblings.findIndex((r) => r.cluster === cluster && (r.namespace ?? undefined) === namespace && r.name === name)
   // Stepping keeps the open tab, so the same view of each row can be read in turn.
   const go = (r: RowRef | undefined) => {
@@ -93,15 +94,18 @@ function DrilledObject({ page, widget, name }: { page: Page; widget: TableWidget
 
 /**
  * The table's rows, in the order it last showed them (searched, filtered and
- * sorted) when drilled into from it; opened by URL, its query's rows as listed.
+ * sorted) when drilled into from it; opened by URL, its query's rows as listed
+ * (a stat's, those it counts: `where`).
  */
-function useSiblings(page: string, widget: TableWidget, query: TableWidget["query"] | null): RowRef[] {
+function useSiblings(page: string, widget: TableWidget, query: TableWidget["query"] | null, where?: Where[]): RowRef[] {
   const remembered = rememberedRows(page, widget.id)
   const list = useResourceList(remembered ? null : query)
   return useMemo(
     () =>
       remembered ??
-      (list.data?.items ?? []).filter((o) => matchesWhere(o, query?.where)).map((o) => ({ cluster: o.$cluster, namespace: o.metadata.namespace, name: o.metadata.name })),
-    [remembered, list.data, query?.where],
+      (list.data?.items ?? [])
+        .filter((o) => matchesWhere(o, query?.where) && matchesWhere(o, where))
+        .map((o) => ({ cluster: o.$cluster, namespace: o.metadata.namespace, name: o.metadata.name })),
+    [remembered, list.data, query?.where, where],
   )
 }

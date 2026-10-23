@@ -1,9 +1,11 @@
 import { Filter, TriangleAlert, X } from "lucide-react"
 import type { ReactNode } from "react"
+import { Link } from "react-router"
 import type { Intent, MeterThreshold } from "@/api/idp"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { StatusDot } from "@/components/atoms/StatusBadge"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
 const VALUE_TONE: Record<Intent, string> = {
@@ -43,7 +45,9 @@ export function Meter({ label, pct, meter }: { label: string; pct: number; meter
 /**
  * A headline number. With `total`, reads "value / total" plus a thin meter,
  * colored by `meter` (default `good`).
- * With `onClick` it becomes a toggle (e.g. "filter tables to these objects").
+ * With `onClick` it becomes a toggle (e.g. "filter tables to these objects"),
+ * a button over the whole card; with `titleLink` its title leads there (the
+ * table of what it counts), above that button.
  */
 export function StatCard({
   label,
@@ -58,6 +62,7 @@ export function StatCard({
   selected,
   onClick,
   trend,
+  titleLink,
   format = String,
   className,
 }: {
@@ -74,33 +79,54 @@ export function StatCard({
   onClick?: () => void
   /** Drawn behind the content: its history (`StatTrend`). */
   trend?: ReactNode
+  /** Where the title leads, with its tooltip. */
+  titleLink?: { to: string; label: string }
   /** How `value` and `total` read, e.g. `6 cores`. Default: the plain number. */
   format?: (n: number) => string
   className?: string
 }) {
   const pct = total ? Math.round(((value ?? 0) / total) * 100) : undefined
-  const Root = onClick ? "button" : "div"
   return (
-    <Root
-      {...(onClick ? { type: "button" as const, onClick, "aria-pressed": !!selected, title: selected ? "Click to clear the filter" : "Click to filter" } : {})}
+    <div
       className={cn(
-        "relative isolate flex h-full w-full flex-col gap-2 rounded-xl border bg-card p-4 text-left",
-        onClick && "cursor-pointer transition-colors hover:border-primary/40 hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
+        "group/stat relative isolate flex h-full w-full flex-col gap-2 rounded-xl border bg-card p-4 text-left",
+        onClick && "transition-colors hover:border-primary/40 hover:bg-accent/40 has-[>button:focus-visible]:ring-3 has-[>button:focus-visible]:ring-ring/50",
         selected && "border-primary bg-primary/5 ring-1 ring-primary hover:bg-primary/5",
         className,
       )}
     >
       {trend && <div className="absolute inset-0 -z-10">{trend}</div>}
+      {onClick && (
+        <button
+          type="button"
+          onClick={onClick}
+          aria-pressed={!!selected}
+          aria-label={label}
+          title={selected ? "Click to clear the filter" : "Click to filter"}
+          className="absolute inset-0 cursor-pointer rounded-xl outline-none"
+        />
+      )}
       <div className="flex w-full items-center gap-2 text-xs font-medium text-muted-foreground">
         {icon && <DynamicIcon name={icon} className="size-3.5" />}
-        <span className="truncate">{label}</span>
+        {titleLink ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Link to={titleLink.to} className="relative z-10 truncate rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">
+                {label}
+              </Link>
+            </TooltipTrigger>
+            <TooltipContent>{titleLink.label}</TooltipContent>
+          </Tooltip>
+        ) : (
+          <span className="truncate">{label}</span>
+        )}
         <span className="ml-auto flex items-center gap-1.5">
           {selected ? (
             <span className="flex h-4 items-center gap-1 rounded-full border bg-muted px-1.5 text-[10px] leading-none font-medium text-foreground">
               <Filter className="size-2.5" /> Filtering <X className="size-2.5" />
             </span>
           ) : (
-            onClick && !loading && !error && <Filter aria-hidden className="size-3 opacity-0 transition-opacity [button:hover_&]:opacity-60" />
+            onClick && !loading && !error && <Filter aria-hidden className="size-3 opacity-0 transition-opacity group-hover/stat:opacity-60" />
           )}
           {intent !== "neutral" && !loading && !error && <StatusDot intent={intent} />}
         </span>
@@ -119,6 +145,6 @@ export function StatCard({
       )}
       {pct !== undefined && !loading && !error && <Meter label={label} pct={pct} meter={meter} />}
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    </Root>
+    </div>
   )
 }

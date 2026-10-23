@@ -34,6 +34,10 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
+/** Grouped by status, as Notion groups rows: each header says how many it holds, and clicking it folds them away. ↑/↓ walk the rows shown, past the headers. */
+export const Grouped: Story = {
+  args: { keyboardNav: true, group: { id: "status", key: (r: Row) => r.status, label: (key: string) => <StatusBadge value={key} /> } },
+}
 export const Loading: Story = { args: { loading: true } }
 export const Empty: Story = { args: { rows: [] } }
 export const Error: Story = { args: { error: <ErrorState error={{ status: 503, message: "cluster edge-ap-south-1 is unreachable: dial tcp: i/o timeout" }} /> } }

@@ -7,13 +7,16 @@ import type { ClusterObject, ListQuery } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { ColumnFilterChips, ColumnFilterMenu, PageFilterChips, type PageFilter } from "@/components/molecules/ColumnFilters"
 import { ColumnPicker } from "@/components/molecules/ColumnPicker"
-import { DataTable, type DataColumn, type SelectReason } from "@/components/molecules/DataTable"
+import { DataTable, type DataColumn, type RowGrouping, type SelectReason } from "@/components/molecules/DataTable"
+import { GroupByMenu } from "@/components/molecules/GroupByMenu"
+import { StatusBadge } from "@/components/atoms/StatusBadge"
 import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorState"
 import { UsageCell } from "@/components/molecules/UsageCell"
 import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
-import { columnFilterOptions, matchesColumnFilter, matchesMetadataFilter, metadataFilterOptions, metadataFilterText, metadataKeyCounts, metadataKeyOptions } from "@/lib/columnFilters"
+import { columnFilterOptions, filterValues, matchesColumnFilter, matchesMetadataFilter, metadataFilterOptions, metadataFilterText, metadataKeyCounts, metadataKeyOptions } from "@/lib/columnFilters"
 import { columnsKey, useColumnPrefs, type MetadataField } from "@/lib/columnPrefs"
+import { useGroupPref } from "@/lib/groupPrefs"
 import { typeColumns } from "@/lib/columns"
 import { singleNamespace, splitNamespaces } from "@/lib/names"
 import { getPath } from "@/lib/path"
@@ -28,6 +31,18 @@ import { usePodMetrics } from "./usePodMetrics"
 
 export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespace ?? ""}/${o.metadata.name}`
 
+/** A grouping by a path no shown column has, kept apart from a column's header. */
+const GROUP_PATH = "$path:"
+
+/** The group a value puts its row in: as it is filtered by, a list's items together; `""` for none. */
+const groupKey = (value: unknown) => filterValues(value)?.join(", ") ?? ""
+
+/** A path as a menu names it: its last step, e.g. `$status` → "Status", `status.phase` → "Phase". */
+const pathLabel = (path: string) => {
+  const last = path.split(".").pop()!.replace(/^\$/, "")
+  return last.charAt(0).toUpperCase() + last.slice(1)
+}
+
 /**
  * Lists any resource type, in one cluster or across many. Actions come from
  * the type's View. So do columns where it sets them; else they are
@@ -40,6 +55,9 @@ export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespac
  * box. A column's `filterDefault` starts picked. Labels and annotations are
  * in the menu too, with no column to show: by key, each offering that it
  * exists, that it doesn't, and the values the rows hold for it.
+ * Rows are grouped by any column that can be filtered (`GroupByMenu`), as
+ * Notion's are, the pick remembered as the columns are; `groupBy` is the
+ * table's own.
  */
 export function ResourceTable({
   query,
@@ -56,12 +74,16 @@ export function ResourceTable({
   onSelect,
   onRowsChange,
   pageSize = 10,
+  fill,
+  groupBy,
   search = true,
   toolbar,
   emptyText,
   objectHref,
   pageFilters,
   onClearPageFilter,
+  pageFiltersChanged,
+  onResetPageFilters,
 }: {
   query: ListQuery
   where?: Where[]
@@ -83,6 +105,10 @@ export function ResourceTable({
   /** Rows in display order, for navigating them from outside the table. */
   onRowsChange?: (rows: ClusterObject[]) => void
   pageSize?: number
+  /** As tall as the screen leaves it: the screen's one table, which scrolls, not the page (`DataTable`'s `fill`). */
+  fill?: boolean
+  /** A path the rows are grouped by at first (`TableWidget.groupBy`); the viewer picks another column, or none, from the table's menu. */
+  groupBy?: string
   /** The search box, and the column filters beside it. */
   search?: boolean
   toolbar?: ReactNode
@@ -92,6 +118,9 @@ export function ResourceTable({
   /** Filters set elsewhere on the page whose conditions are in `where`: shown with the table's own, beside the search box and in its filters menu. */
   pageFilters?: PageFilter[]
   onClearPageFilter?: (id: string) => void
+  /** The page's filters differ from where it started; with `onResetPageFilters`, which puts them back. Unset: any is a change, and reset clears them. */
+  pageFiltersChanged?: boolean
+  onResetPageFilters?: () => void
 }) {
   const list = useResourceList(query)
   const discovery = useFleetDiscovery(query.cluster, query.group)
@@ -157,6 +186,35 @@ export function ResourceTable({
     return [...ofColumns, ...ofMetadata]
   }, [search, cols, isAdded, matched, picked])
   const filtering = columnFilters.some((f) => f.selected.length)
+
+  // Grouping: by a column with values to group by (those it can be filtered by), but the first,
+  // which names each row; the table's `groupBy` at first, a column of that path else the value there.
+  const groupable = useMemo(
+    () => (search ? cols.filter((c, i) => i > 0 && columnFilterOptions(c, matched.map((o) => columnValue(c, o))) !== undefined) : []),
+    [search, cols, matched],
+  )
+  const ownGroup = groupBy ? (cols.find((c) => c.path === groupBy)?.header ?? `${GROUP_PATH}${groupBy}`) : ""
+  // Remembered for the type's tables that start grouped alike: a chart's apart from its list screen.
+  const groupPref = useGroupPref(`${columnsKey(query, columns)}|${ownGroup}`, ownGroup)
+  const groupOptions = useMemo(
+    () => [...(ownGroup.startsWith(GROUP_PATH) ? [{ id: ownGroup, label: pathLabel(groupBy!) }] : []), ...groupable.map((c) => ({ id: c.header, label: c.header }))],
+    [ownGroup, groupBy, groupable],
+  )
+  const grouping = useMemo<RowGrouping<ClusterObject> | undefined>(() => {
+    const id = groupPref.groupBy
+    if (id.startsWith(GROUP_PATH)) {
+      const path = id.slice(GROUP_PATH.length)
+      return { id, key: (o) => groupKey(getPath(o, path)), label: path === "$status" ? (key) => (key ? <StatusBadge value={key} /> : "None") : undefined }
+    }
+    const c = id ? groupable.find((g) => g.header === id) : undefined
+    if (!c) return undefined
+    return {
+      id,
+      key: (o) => groupKey(columnValue(c, o)),
+      // A status reads as it does in its column.
+      label: c.format === "status" ? (key, first) => (key ? <CellValue column={c} obj={first} type={query} /> : "None") : undefined,
+    }
+  }, [groupPref.groupBy, groupable, query])
   const rows = useMemo(() => {
     const on = columnFilters.filter((f) => f.selected.length)
     return on.length ? matched.filter((o) => on.every((f) => f.matches(o))) : matched
@@ -299,6 +357,8 @@ export function ResourceTable({
         }
         empty={<EmptyState icon="search" title={filtering ? "Nothing matches the active filters" : (emptyText ?? "Nothing here")} description={query.namespace ? `No ${query.resource} in ${splitNamespaces(query.namespace).join(", ")}.` : `No ${query.resource} match.`} />}
         pageSize={pageSize}
+        fill={fill}
+        group={grouping}
         searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.filter((c) => !usageField(c.path)).map((c) => columnText(c, o))].join(" ") : undefined}
         selectedId={details ? (opened && rowKey(opened)) : selectedKey}
         onSelect={details ? select : selectable ? onSelect : undefined}
@@ -309,8 +369,20 @@ export function ResourceTable({
         toolbar={
           <>
             {toolbar}
-            {(columnFilters.length > 0 || !!pageFilters?.length) && (
-              <ColumnFilterMenu filters={columnFilters} changed={columnFilters.some((f) => f.changed)} onChange={pick} onReset={() => setPicked({})} page={pageFilters} onClearPage={onClearPageFilter} />
+            {(columnFilters.length > 0 || !!pageFilters?.length || !!pageFiltersChanged) && (
+              <ColumnFilterMenu
+                filters={columnFilters}
+                changed={columnFilters.some((f) => f.changed)}
+                onChange={pick}
+                onReset={() => setPicked({})}
+                page={pageFilters}
+                onClearPage={onClearPageFilter}
+                pageChanged={pageFiltersChanged}
+                onResetPage={onResetPageFilters}
+              />
+            )}
+            {groupOptions.length > 0 && (
+              <GroupByMenu options={groupOptions} value={grouping?.id ?? ""} changed={groupPref.changed} onChange={groupPref.set} onReset={groupPref.reset} />
             )}
             {allCols.length > 1 && (
               <ColumnPicker

@@ -6,17 +6,20 @@ import { useTimeRange } from "@/app/timeRange"
 import { StatCard } from "@/components/molecules/StatCard"
 import { StatTrend } from "@/components/molecules/StatTrend"
 import { promString } from "@/lib/promql"
+import { paths } from "@/lib/routing"
 import { formatQuantity, sumQuantities } from "@/lib/quantity"
 import { renderString } from "@/lib/template"
 import { formatValue, stepFor, type SeriesUnit } from "@/lib/timeseries"
 import { matchesWhere } from "@/lib/where"
+import { useDrillPage } from "./drill"
 import { useBound, useBoundQuery, usePageState, useTemplateContext } from "./pageState"
 
 /**
  * Counts objects, or sums a quantity of theirs (`sum`). When `selectable`
  * and it has a `where`, clicking it publishes that `where` as a filter for
- * tables listing it in `filterBy`. With a `trend`, its history from
- * Prometheus is drawn behind the number.
+ * tables listing it in `filterBy`. On a Page, its title opens what it counts
+ * as a table full screen (`/p/<page>/<stat>`). With a `trend`, its history
+ * from Prometheus is drawn behind the number.
  */
 export function StatWidget({ widget }: { widget: StatWidgetSpec }) {
   const { value: query, missing } = useBoundQuery(widget.query)
@@ -31,6 +34,9 @@ export function StatWidget({ widget }: { widget: StatWidgetSpec }) {
   const label = widget.title ?? widget.id
   const clickable = !!widget.selectable && !!where?.length
   const selected = clickable && !!widgets[widget.id]?.filter
+  // On a Page, the title opens the table of what it counts, filtered as it counts.
+  const drillPage = useDrillPage()
+  const titleLink = drillPage ? { to: paths.pageTable(drillPage, widget.id), label: "Open what it counts as a table" } : undefined
   return (
     <StatCard
       label={label}
@@ -44,6 +50,7 @@ export function StatWidget({ widget }: { widget: StatWidgetSpec }) {
       error={list.isError ? ((list.error as { status?: number }).status === 403 ? "No access" : "Failed to load") : missing.length ? "Waiting for input" : undefined}
       hint={partial}
       selected={selected}
+      titleLink={titleLink}
       onClick={clickable ? () => setWidget(widget.id, selected ? { value: undefined, filter: undefined } : { value: true, filter: { label, where: where! } }) : undefined}
       trend={widget.trend && <Trend trend={widget.trend} label={label} cluster={widget.query.cluster} count={list.isSuccess && !missing.length ? count : undefined} unit={widget.unit} />}
     />
