@@ -68,7 +68,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-border to-transparent" />
             </div>
           </div>
-          <div ref={content} className="min-w-0 flex-1 bg-sidebar p-4 md:border-x md:p-6">{children}</div>
+          {/* As tall as the screen leaves it at least (`roomBelow` reads what it has spare). */}
+          <div ref={content} data-page-content className="min-w-0 flex-1 bg-sidebar p-4 md:border-x md:p-6">{children}</div>
           {/* The card's bottom edge, at the bottom of the screen above the terminals (`--terminal-dock-height`,
               while the page scrolls as the window does): the background under it, and its two corners cut out of
               what scrolls past. */}

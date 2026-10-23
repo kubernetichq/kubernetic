@@ -445,7 +445,10 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   Labels, as every label is.
 - Tables don't page: `pageSize` is how many rows tall one is (no taller than
   the screen), and the rest scroll inside it under a header that stays
-  (`DataTable`). Only the rows in view are rendered, and the focused and
+  (`DataTable`). A screen that is one table (a type's list, a Page's table
+  full screen) sets `fill` instead: the table is as tall as the screen
+  leaves it (`roomBelow` in `lib/frame.ts`, measured again as the page or
+  the window resizes), so the table scrolls and the page doesn't. Only the rows in view are rendered, and the focused and
   selected ones wherever they are, since the keyboard and the details panel
   find those in the DOM (`tableFocus.ts`): never look up another row there.
   Scrolling renders the table each frame, so a row (`DataRow`) renders again

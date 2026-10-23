@@ -1,9 +1,10 @@
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual"
 import { ArrowDown, ArrowUp } from "lucide-react"
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { pageContent, roomBelow } from "@/lib/frame"
 import { cn } from "@/lib/utils"
 import { KeyboardHints, type KeyHint } from "./KeyboardHints"
 import { SearchInput } from "./SearchInput"
@@ -34,6 +35,8 @@ export interface DataTableProps<T> {
   empty?: ReactNode
   /** How many rows tall it is: more scroll inside it, under a header that stays. */
   pageSize?: number
+  /** As tall as the screen leaves it, whatever `pageSize` says: the page doesn't scroll, the table does (a list screen). */
+  fill?: boolean
   /** Adds a search box; rows match when this text contains the query. */
   searchText?: (row: T) => string
   selectedId?: string
@@ -56,6 +59,34 @@ export interface DataTableProps<T> {
 /** A row's height until it is measured: a line of text at the table's padding. */
 const ROW_ESTIMATE = 33
 
+/** The least a `fill` table is, rows and header: a screen with less room than this scrolls instead. */
+const FILL_MIN_HEIGHT = 240
+
+/**
+ * How tall `ref` can be with the page not scrolling (`roomBelow`), measured
+ * again as the screen or the page around it changes size.
+ */
+function useFillHeight(ref: RefObject<HTMLElement | null>, enabled: boolean): number | undefined {
+  const [height, setHeight] = useState<number>()
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!enabled || !el) return setHeight(undefined)
+    const measure = () => {
+      const next = Math.round(el.offsetHeight + roomBelow(el))
+      setHeight((h) => (h !== undefined && Math.abs(h - next) < 1 ? h : next))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(pageContent())
+    window.addEventListener("resize", measure)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener("resize", measure)
+    }
+  }, [ref, enabled])
+  return height
+}
+
 /**
  * A dense, sortable, keyboard-navigable table. Knows nothing about Kubernetes.
  * It is `pageSize` rows tall and scrolls the rest, rendering only the rows in
@@ -70,6 +101,7 @@ export function DataTable<T>({
   error,
   empty,
   pageSize = 10,
+  fill,
   searchText,
   selectedId,
   onSelect,
@@ -158,8 +190,10 @@ export function DataTable<T>({
   // `pageSize` rows tall as they measure, under the header (and the border), but
   // never taller than the screen leaves it under the top bar, its toolbar and hints:
   // a scroller longer than the screen would hide its own end.
+  // A `fill` table is as tall as the screen leaves it instead.
   const rowsHeight = headHeight + (virtualizer.measurementsCache[pageSize - 1]?.end ?? pageSize * ROW_ESTIMATE) + 2
-  const maxHeight = `min(${rowsHeight}px, calc(var(--screen-svh) - 9rem))`
+  const fillHeight = useFillHeight(scrollRef, !!fill)
+  const maxHeight = fillHeight !== undefined ? `${Math.max(FILL_MIN_HEIGHT, fillHeight)}px` : `min(${rowsHeight}px, calc(var(--screen-svh) - 9rem))`
 
   // Follow a selection made from outside (e.g. a details panel's prev/next) into view.
   useEffect(() => {

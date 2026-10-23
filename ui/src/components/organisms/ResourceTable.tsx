@@ -56,6 +56,7 @@ export function ResourceTable({
   onSelect,
   onRowsChange,
   pageSize = 10,
+  fill,
   search = true,
   toolbar,
   emptyText,
@@ -85,6 +86,8 @@ export function ResourceTable({
   /** Rows in display order, for navigating them from outside the table. */
   onRowsChange?: (rows: ClusterObject[]) => void
   pageSize?: number
+  /** As tall as the screen leaves it: the screen's one table, which scrolls, not the page (`DataTable`'s `fill`). */
+  fill?: boolean
   /** The search box, and the column filters beside it. */
   search?: boolean
   toolbar?: ReactNode
@@ -304,6 +307,7 @@ export function ResourceTable({
         }
         empty={<EmptyState icon="search" title={filtering ? "Nothing matches the active filters" : (emptyText ?? "Nothing here")} description={query.namespace ? `No ${query.resource} in ${splitNamespaces(query.namespace).join(", ")}.` : `No ${query.resource} match.`} />}
         pageSize={pageSize}
+        fill={fill}
         searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.filter((c) => !usageField(c.path)).map((c) => columnText(c, o))].join(" ") : undefined}
         selectedId={details ? (opened && rowKey(opened)) : selectedKey}
         onSelect={details ? select : selectable ? onSelect : undefined}

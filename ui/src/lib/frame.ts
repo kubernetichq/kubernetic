@@ -134,6 +134,24 @@ export function pageTop(el: HTMLElement) {
 /** How tall the page is, in the app's pixels: what it scrolls through, the screen included. */
 export const pageHeight = () => (pageBox() ?? document.documentElement).scrollHeight
 
+/**
+ * How much taller something on the page can grow before the page scrolls,
+ * in the app's pixels: less than 0 by how much it scrolls now. The page past
+ * the screen, less what the card's content (`data-page-content`) has spare
+ * under the screen it holds, which is as tall as it reaches on its own.
+ * The same however tall `el` is now, so what sizes by it settles at once.
+ */
+export function roomBelow(el: HTMLElement): number {
+  const content = el.closest<HTMLElement>("[data-page-content]")
+  const last = content?.lastElementChild
+  let spare = 0
+  if (content && last) {
+    const pad = parseFloat(getComputedStyle(content).paddingBottom) || 0
+    spare = Math.max(0, (content.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom) / frameZoom() - pad)
+  }
+  return screenHeight() - pageHeight() + spare
+}
+
 /** Whether the focus is the app's to move: always on the whole page, in a box only while it's ours. */
 export const focusIsOurs = () => ours(document.activeElement)
 
