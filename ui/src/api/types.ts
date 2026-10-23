@@ -239,6 +239,20 @@ export interface ServiceRef {
   scheme?: "http" | "https"
 }
 
+/**
+ * OpenShift's Route to its own querier (`openshift-monitoring/thanos-querier`),
+ * queried at `https://{host}` with each user's own credentials, which the
+ * service proxy would drop. The host and the router's CA are recorded when
+ * the cluster is set up: those allowed to query may read neither.
+ */
+export interface RouteRef {
+  namespace: string
+  name: string
+  host: string
+  /** Base64 PEM of the router's CA. Omitted: the system's roots. */
+  caData?: string
+}
+
 /** A cluster the IDP reaches by name before a `Cluster` registers it: the hub, and in kubeconfig mode each context. */
 export interface ClusterCandidate {
   /** What its `Cluster` must be named. */
@@ -249,11 +263,17 @@ export interface ClusterCandidate {
   hub: boolean
 }
 
-/** A Service that looks like it answers the Prometheus HTTP API, found on a cluster as the user. */
+/**
+ * A Service that looks like it answers the Prometheus HTTP API, found on a
+ * cluster as the user, or, on OpenShift, its Route to its own querier.
+ * Exactly one of `service` and `route`.
+ */
 export interface MetricsCandidate {
-  service: ServiceRef & { scheme: "http" | "https" }
+  service?: ServiceRef & { scheme: "http" | "https" }
+  /** Its `host` is empty when the user may not read the Route. */
+  route?: RouteRef
   kind: "prometheus" | "thanos"
-  /** It answered the Prometheus API through the service proxy, as the user. */
+  /** It answered the Prometheus API, as the user. */
   reachable: boolean
   version?: string
   /** Why it isn't reachable. */

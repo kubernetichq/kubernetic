@@ -3,13 +3,13 @@ import { useEffect } from "react"
 import { useMetricsDiscovery } from "@/api/hooks"
 import type { ClusterMetrics } from "@/api/idp"
 import type { MetricsCandidate } from "@/api/types"
-import { candidateKey, MetricsCandidatePicker, serviceLabel } from "@/components/molecules/MetricsCandidatePicker"
+import { candidateKey, MetricsCandidatePicker } from "@/components/molecules/MetricsCandidatePicker"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 
-/** What a `Cluster`'s `spec.metrics` records of a candidate. */
-export const metricsOf = (c: MetricsCandidate): ClusterMetrics => ({ kind: c.kind, service: c.service })
+/** What a `Cluster`'s `spec.metrics` records of a candidate: its Service, or its Route with the host and CA found. */
+export const metricsOf = (c: MetricsCandidate): ClusterMetrics => (c.route ? { kind: c.kind, route: c.route } : { kind: c.kind, service: c.service })
 
 /**
  * Where a cluster's metrics come from. Nothing is looked for until the user
@@ -45,7 +45,7 @@ export function MonitoringDiscovery({
       <div className="flex flex-col items-start gap-3 rounded-md border border-dashed p-4">
         <p className="text-sm text-muted-foreground">
           Find a Prometheus or Thanos Querier on <span className="font-mono">{cluster}</span>: the portal lists its Services and asks each likely one for its version
-          through the API server, as you. Nothing is saved until you register your choice.
+          through the API server, as you (on OpenShift, its own querier at its Route). Nothing is saved until you register your choice.
         </p>
         <div className="flex gap-2">
           <Button type="button" size="sm" onClick={() => void q.refetch()} disabled={disabled || !cluster}>
@@ -91,7 +91,10 @@ export function MonitoringDiscovery({
   }
   const candidates = found ?? []
   // A choice recorded earlier that discovery didn't find again is still shown, to keep or change.
-  const kept = value && !candidates.some((c) => candidateKey(c) === serviceLabel(value.service)) ? [{ ...value, service: { scheme: "http" as const, ...value.service }, reachable: false, message: "discovery didn't find it this time" }] : []
+  const kept: MetricsCandidate[] =
+    value && !candidates.some((c) => candidateKey(c) === candidateKey(value))
+      ? [{ ...value, service: value.service && { scheme: "http" as const, ...value.service }, reachable: false, message: "discovery didn't find it this time" }]
+      : []
   const all = [...kept, ...candidates]
   return (
     <div className="flex flex-col gap-2">
@@ -105,7 +108,7 @@ export function MonitoringDiscovery({
       </div>
       <MetricsCandidatePicker
         candidates={all}
-        value={value ? serviceLabel(value.service) : ""}
+        value={value ? candidateKey(value) : ""}
         onChange={(key) => {
           const c = all.find((x) => candidateKey(x) === key)
           onChange(c ? metricsOf(c) : null)

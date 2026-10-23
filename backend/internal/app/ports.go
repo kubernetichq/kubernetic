@@ -98,6 +98,11 @@ type ClusterAPI interface {
 	// ProxyGet GETs path from a Service through the API server's service
 	// proxy (`services/proxy`), with the query params.
 	ProxyGet(ctx context.Context, svc domain.ServiceRef, path string, params map[string]string) ([]byte, error)
+	// RouteGet GETs path from https://{route.Host}, with the query params and
+	// the caller's own credentials (a bearer token: what kube-rbac-proxy
+	// takes), trusting route.CAData, else the system's roots. It follows no
+	// redirect. What answers 401 or 403 is a 401 or a 403.
+	RouteGet(ctx context.Context, route domain.RouteRef, path string, params map[string]string) ([]byte, error)
 
 	// Probe asks the API server its version, and counts nodes and pods when allowed.
 	// It fails only when the cluster doesn't answer.

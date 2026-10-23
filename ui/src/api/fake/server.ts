@@ -67,7 +67,7 @@ import { generateFleet } from "./seed/generate"
 import { githubClosedBetween } from "./seed/github"
 import { bindMonitoring, isGrafanaOperator, isMonitoringConfig, isMonitoringServer, serverStatus, syncGrafana } from "./seed/monitoring"
 import { PERSONAS } from "./seed/users"
-import { metricsCandidates } from "./setup"
+import { isOpenShiftMonitoring, metricsCandidates, OPENSHIFT_MONITORING, OPENSHIFT_QUERIER } from "./setup"
 
 const idpManifests = import.meta.glob("../../seed/*.yaml", { query: "?raw", import: "default", eager: true }) as Record<string, string>
 
@@ -1923,11 +1923,16 @@ export const fakeServer = {
       if (!obj || !can(a, "get", { cluster: HUB_CLUSTER, group: IDP_GROUP, resource: "clusters", namespaced: false })) {
         throw new ApiError(404, "NotFound", `clusters.portal.kubernetic.io "${cluster}" not found`)
       }
-      const svc = obj.spec?.metrics?.service
-      if (!svc) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's spec.metrics names no Service`)
+      const { service: svc, route } = obj.spec?.metrics ?? {}
+      if (route && !route.host) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's spec.metrics.route needs a namespace, a name and a host`)
+      if (!svc && !route) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's spec.metrics names no Service`)
       store(cluster)
-      if (!can(a, "get", { cluster, group: "", resource: "services", namespace: svc.namespace, namespaced: true })) {
-        throw new ApiError(403, "Forbidden", `services "${svc.name}" is forbidden: cannot get resource "services/proxy" in the namespace "${svc.namespace}"`)
+      // A Route's querier asks get on prometheuses/api there; as far as AccessPolicies tell, reading its namespace's Services.
+      const target = route ? route.namespace : svc!.namespace
+      if (!can(a, "get", { cluster, group: "", resource: "services", namespace: target, namespaced: true })) {
+        throw route
+          ? new ApiError(403, "Forbidden", `Forbidden (user=${currentUser.username}, verb=get, resource=prometheuses, subresource=api)`)
+          : new ApiError(403, "Forbidden", `services "${svc!.name}" is forbidden: cannot get resource "services/proxy" in the namespace "${target}"`)
       }
       if (q.query.includes("kube_node_status_condition")) return fakeNodeCondition(cluster, q)
       if (q.query.includes("kube_node_status_capacity")) return fakeNodeCapacity(cluster, q)
@@ -2018,15 +2023,31 @@ export const fakeServer = {
       const services = typeOf(cluster, "", "services")
       store(cluster)
       authorize(a, "list", cluster, services)
-      return metricsCandidates(all(cluster, "Service")).map((c) => {
-        const ns = c.service.namespace
-        // services/proxy, as far as AccessPolicies tell: reading the namespace's Services.
-        if (!can(a, "get", { cluster, group: "", resource: "services", namespace: ns, namespaced: true })) {
-          return { ...c, reachable: false, message: `you may not reach it through the API server: that takes get on services/proxy in ${ns}` }
+      const found = metricsCandidates(all(cluster, "Service"))
+      // OpenShift's querier by its Route, in place of its Services: the Route and the router's CA read as the user, as far as AccessPolicies tell.
+      const openshift: MetricsCandidate[] = []
+      if (isOpenShiftMonitoring(found)) {
+        const route = { namespace: OPENSHIFT_MONITORING, name: OPENSHIFT_QUERIER, host: "" }
+        if (!can(a, "get", { cluster, group: "", resource: "services", namespace: OPENSHIFT_MONITORING, namespaced: true })) {
+          openshift.push({ kind: "thanos", route, reachable: false, message: `you may not read its Route, which registering it needs: that takes get on routes in ${OPENSHIFT_MONITORING}` })
+        } else {
+          openshift.push({ kind: "thanos", route: { ...route, host: `${OPENSHIFT_QUERIER}-${OPENSHIFT_MONITORING}.apps.${cluster}.example.com` }, reachable: true, version: "0.41.0" })
         }
-        const prom = all(cluster, "Prometheus", ns).find((p) => parseApiVersion(p.apiVersion).group === "monitoring.coreos.com")
-        return { ...c, reachable: true, version: String(prom?.spec?.version ?? "v3.5.0").replace(/^v/, "") }
-      })
+      }
+      return [
+        ...openshift,
+        ...found
+          .filter((c) => !openshift.length || c.service.namespace !== OPENSHIFT_MONITORING)
+          .map((c) => {
+            const ns = c.service.namespace
+            // services/proxy, as far as AccessPolicies tell: reading the namespace's Services.
+            if (!can(a, "get", { cluster, group: "", resource: "services", namespace: ns, namespaced: true })) {
+              return { ...c, reachable: false, message: `you may not reach it through the API server: that takes get on services/proxy in ${ns}` }
+            }
+            const prom = all(cluster, "Prometheus", ns).find((p) => parseApiVersion(p.apiVersion).group === "monitoring.coreos.com")
+            return { ...c, reachable: true, version: String(prom?.spec?.version ?? "v3.5.0").replace(/^v/, "") }
+          }),
+      ]
     }),
 
   list: (q: ListQuery) =>

@@ -12,7 +12,7 @@
 // Everything the UI shows is driven by these objects; nothing is hard-coded
 // per resource type.
 
-import type { K8sObject, ServiceRef, Typed } from "./types"
+import type { K8sObject, RouteRef, ServiceRef, Typed } from "./types"
 
 export const IDP_GROUP = "portal.kubernetic.io"
 export const IDP_VERSION = "v1alpha1"
@@ -976,15 +976,18 @@ export interface ClusterSpec {
   access?: { mode: "oidc" | "agent" }
   /**
    * Where its metrics are queried: a Service answering the Prometheus HTTP API,
-   * reached through the API server's service proxy as the user. Chosen when
-   * the cluster is set up, from what discovery finds; omitted: none.
+   * reached through the API server's service proxy as the user, or on
+   * OpenShift its querier's Route, at its host with the user's credentials.
+   * Chosen when the cluster is set up, from what discovery finds; omitted: none.
    */
   metrics?: ClusterMetrics
 }
 
+/** Exactly one of `service` and `route`. */
 export interface ClusterMetrics {
   kind: "prometheus" | "thanos"
-  service: ServiceRef
+  service?: ServiceRef
+  route?: RouteRef
 }
 
 export interface ClusterStatus {

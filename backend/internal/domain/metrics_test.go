@@ -1,9 +1,18 @@
 package domain
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/pem"
+	"math/big"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func svc(ns, name string, labels map[string]any, headless bool, ports ...map[string]any) Object {
@@ -119,7 +128,7 @@ func TestClusterMetricsOf(t *testing.T) {
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
-				if got != tt.want {
+				if got.Route != nil || got.Service != tt.want {
 					t.Fatalf("got %+v, want %+v", got, tt.want)
 				}
 				return
@@ -127,6 +136,85 @@ func TestClusterMetricsOf(t *testing.T) {
 			e := AsError(err)
 			if e.Status != tt.wantStatus || !strings.Contains(e.Message, tt.wantErr) {
 				t.Fatalf("got status=%d message=%q, want status=%d containing %q", e.Status, e.Message, tt.wantStatus, tt.wantErr)
+			}
+		})
+	}
+}
+
+// testCA is PEM of a self-signed CA, as a router's is.
+func testCA(t *testing.T) []byte {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "router-ca"}, NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+}
+
+func TestClusterMetricsOfRoute(t *testing.T) {
+	route := func(r map[string]any) Object {
+		return cluster(map[string]any{"metrics": map[string]any{"kind": "thanos", "route": r}})
+	}
+	host := "thanos-querier-openshift-monitoring.apps.example.com"
+	tests := []struct {
+		name       string
+		cluster    Object
+		wantCA     bool
+		wantErr    string
+		wantStatus int
+	}{
+		{"the router's CA", route(map[string]any{"namespace": "openshift-monitoring", "name": "thanos-querier", "host": host, "caData": base64.StdEncoding.EncodeToString(testCA(t))}), true, "", 0},
+		{"the system's roots", route(map[string]any{"namespace": "openshift-monitoring", "name": "thanos-querier", "host": host}), false, "", 0},
+		{"no host", route(map[string]any{"namespace": "openshift-monitoring", "name": "thanos-querier"}), false, "needs a namespace, a name and a host", 404},
+		{"a URL for a host", route(map[string]any{"namespace": "openshift-monitoring", "name": "thanos-querier", "host": "https://evil.example.com/x"}), false, "is not a DNS name", 400},
+		{"a host with a port", route(map[string]any{"namespace": "openshift-monitoring", "name": "thanos-querier", "host": host + ":8443"}), false, "is not a DNS name", 400},
+		{"a host with credentials", route(map[string]any{"namespace": "openshift-monitoring", "name": "thanos-querier", "host": "me@" + host}), false, "is not a DNS name", 400},
+		{"a CA that isn't one", route(map[string]any{"namespace": "openshift-monitoring", "name": "thanos-querier", "host": host, "caData": base64.StdEncoding.EncodeToString([]byte("nope"))}), false, "caData is not base64 of PEM", 400},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ClusterMetricsOf(tt.cluster)
+			if tt.wantErr != "" {
+				e := AsError(err)
+				if e == nil || e.Status != tt.wantStatus || !strings.Contains(e.Message, tt.wantErr) {
+					t.Fatalf("got %v, want a %d containing %q", err, tt.wantStatus, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || got.Route == nil {
+				t.Fatalf("got %+v, %v; want a Route", got, err)
+			}
+			if got.Route.Host != host || got.Route.Namespace != "openshift-monitoring" || got.Route.Name != "thanos-querier" || (len(got.Route.CAData) > 0) != tt.wantCA {
+				t.Fatalf("got %+v", got.Route)
+			}
+		})
+	}
+}
+
+func TestRouteHost(t *testing.T) {
+	tls := map[string]any{"termination": "reencrypt"}
+	admitted := func(host, status string) map[string]any {
+		return map[string]any{"host": host, "conditions": []any{map[string]any{"type": "Admitted", "status": status}}}
+	}
+	tests := []struct {
+		name  string
+		route Object
+		want  string
+	}{
+		{"admitted under the host it asked for", Object{"spec": map[string]any{"host": "a.apps", "tls": tls}, "status": map[string]any{"ingress": []any{admitted("a.apps", "True")}}}, "a.apps"},
+		{"admitted under a router's own host", Object{"spec": map[string]any{"tls": tls}, "status": map[string]any{"ingress": []any{admitted("b.apps", "False"), admitted("c.apps", "True")}}}, "c.apps"},
+		{"not admitted yet", Object{"spec": map[string]any{"host": "a.apps", "tls": tls}}, "a.apps"},
+		{"no TLS", Object{"spec": map[string]any{"host": "a.apps"}, "status": map[string]any{"ingress": []any{admitted("a.apps", "True")}}}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := RouteHost(tt.route); got != tt.want {
+				t.Fatalf("got %q, want %q", got, tt.want)
 			}
 		})
 	}
