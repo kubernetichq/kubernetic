@@ -86,6 +86,15 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `services/proxy` as the user, only when the user clicks "Find Prometheus".
   The pick goes to `Cluster.spec.metrics` (a Service ref, queried through the
   API server's service proxy, never a URL with credentials of the hub's).
+  On OpenShift, whose querier (`openshift-monitoring/thanos-querier`) takes
+  a bearer token the service proxy drops, discovery offers its Route in
+  place of that namespace's Services: `spec.metrics.route` records its host
+  and the router's CA, read as the registering user (those allowed to query
+  may read neither), and `RouteGet` sends queries there with the user's own
+  credentials (never the API server's client certificate or CA, no
+  redirects). Whoever edits Clusters says where they go, as with
+  `spec.server`; never take the host from a request. See
+  `docs/design/metrics.md`.
 - `serve` runs the IDP's controllers. So far one: cluster status, which
   probes each `Cluster` every `controllers.clusterStatus.interval` and writes
   `phase` (Ready, Degraded, Unreachable), version, node and pod counts,

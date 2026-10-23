@@ -2,6 +2,9 @@ package domain
 
 import (
 	"cmp"
+	"crypto/x509"
+	"encoding/base64"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,20 +21,85 @@ type ServiceRef struct {
 	Scheme string
 }
 
+// RouteRef is an OpenShift Route to a metrics API (OpenShift's own
+// `thanos-querier`), as it was found when the cluster was set up: queried at
+// https://{Host} with the caller's own credentials, since what is behind it
+// (kube-rbac-proxy) checks their token itself, which the service proxy
+// would have dropped. Host and CAData are recorded, not read on each query:
+// those allowed to query (`cluster-monitoring-view`) may read neither the
+// Route nor the router's CA. So, as a `Cluster`'s `spec.server`, whoever may
+// edit Clusters says where users' credentials go.
+type RouteRef struct {
+	Namespace string
+	Name      string
+	// Host is the Route's host: a DNS name alone, no scheme, port or path.
+	Host string
+	// CAData is PEM of the CAs its certificate is signed by (the router's);
+	// empty: the system's roots.
+	CAData []byte
+}
+
+// MetricsTarget is where a cluster's metrics are queried: a Service, through
+// the API server's service proxy, unless Route names an OpenShift Route.
+type MetricsTarget struct {
+	Service ServiceRef
+	Route   *RouteRef
+}
+
+// String names it in messages: `namespace/name`, or `route namespace/name`.
+func (t MetricsTarget) String() string {
+	if t.Route != nil {
+		return "route " + t.Route.Namespace + "/" + t.Route.Name
+	}
+	return t.Service.Namespace + "/" + t.Service.Name
+}
+
+// RouteHost is where a Route is served over TLS: the host a router admitted
+// it under, else the one it asks for. "" when it has no TLS, or no host.
+func RouteHost(route Object) string {
+	spec, _ := route["spec"].(map[string]any)
+	if tls, _ := spec["tls"].(map[string]any); tls == nil {
+		return ""
+	}
+	status, _ := route["status"].(map[string]any)
+	ingress, _ := status["ingress"].([]any)
+	for _, in := range ingress {
+		in, _ := in.(map[string]any)
+		host, _ := in["host"].(string)
+		conditions, _ := in["conditions"].([]any)
+		for _, c := range conditions {
+			c, _ := c.(map[string]any)
+			if c["type"] == "Admitted" && c["status"] == "True" && host != "" {
+				return host
+			}
+		}
+	}
+	host, _ := spec["host"].(string)
+	return host
+}
+
 // Kinds of server a MetricsCandidate can be. Both answer the Prometheus HTTP API.
 const (
 	MetricsPrometheus = "prometheus"
 	MetricsThanos     = "thanos"
 )
 
+// OpenShift's own monitoring: the Thanos Querier in front of its Prometheuses,
+// whose ports all take a bearer token, reached through its Route.
+const (
+	OpenShiftMonitoringNamespace = "openshift-monitoring"
+	OpenShiftQuerier             = "thanos-querier"
+)
+
 // MetricsCandidate is a Service that looks like it answers the Prometheus
-// HTTP API, found among a cluster's Services, for a person to choose from.
+// HTTP API, found among a cluster's Services, or OpenShift's Route to its
+// querier, for a person to choose from.
 type MetricsCandidate struct {
-	Service ServiceRef
+	MetricsTarget
 	// Kind is what it looks like: MetricsPrometheus or MetricsThanos.
 	Kind string
-	// Reachable is whether it answered the Prometheus API through the service
-	// proxy, as the caller. Version is the version it reported then, if any.
+	// Reachable is whether it answered the Prometheus API, as the caller.
+	// Version is the version it reported then, if any.
 	Reachable bool
 	Version   string
 	// Message says why it isn't reachable.
@@ -65,7 +133,7 @@ func MetricsCandidates(services []Object) []MetricsCandidate {
 			continue
 		}
 		all = append(all, found{
-			MetricsCandidate: MetricsCandidate{Kind: kind, Service: ServiceRef{Namespace: svc.Namespace(), Name: svc.Name(), Port: port, Scheme: scheme}},
+			MetricsCandidate: MetricsCandidate{Kind: kind, MetricsTarget: MetricsTarget{Service: ServiceRef{Namespace: svc.Namespace(), Name: svc.Name(), Port: port, Scheme: scheme}}},
 			headless:         spec["clusterIP"] == "None",
 		})
 	}
@@ -195,11 +263,48 @@ type ClusterCandidate struct {
 	Hub bool
 }
 
-// ClusterMetricsOf is where a `Cluster`'s metrics are queried: the Service its
-// `spec.metrics` names. A 404 when it names none: monitoring isn't set up.
-func ClusterMetricsOf(cluster Object) (ServiceRef, error) {
+// ClusterMetricsOf is where a `Cluster`'s metrics are queried: the Service or
+// the Route its `spec.metrics` names. A 404 when it names none: monitoring
+// isn't set up.
+func ClusterMetricsOf(cluster Object) (MetricsTarget, error) {
 	spec, _ := cluster["spec"].(map[string]any)
 	m, _ := spec["metrics"].(map[string]any)
+	if r, ok := m["route"].(map[string]any); ok {
+		route, err := routeOf(cluster.Name(), r)
+		if err != nil {
+			return MetricsTarget{}, err
+		}
+		return MetricsTarget{Route: &route}, nil
+	}
+	svc, err := serviceOf(cluster.Name(), m)
+	return MetricsTarget{Service: svc}, err
+}
+
+// dnsName is a host as a Route has it: a DNS name, nothing else.
+var dnsName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`)
+
+func routeOf(cluster string, r map[string]any) (RouteRef, error) {
+	var ref RouteRef
+	ref.Namespace, _ = r["namespace"].(string)
+	ref.Name, _ = r["name"].(string)
+	ref.Host, _ = r["host"].(string)
+	if ref.Namespace == "" || ref.Name == "" || ref.Host == "" {
+		return RouteRef{}, NotFound("cluster %s has no monitoring set up: its Cluster's spec.metrics.route needs a namespace, a name and a host", cluster)
+	}
+	if len(ref.Host) > 253 || !dnsName.MatchString(ref.Host) {
+		return RouteRef{}, BadRequest("cluster %s: spec.metrics.route.host %q is not a DNS name", cluster, ref.Host)
+	}
+	if ca, _ := r["caData"].(string); ca != "" {
+		pem, err := base64.StdEncoding.DecodeString(ca)
+		if err != nil || !x509.NewCertPool().AppendCertsFromPEM(pem) {
+			return RouteRef{}, BadRequest("cluster %s: spec.metrics.route.caData is not base64 of PEM certificates", cluster)
+		}
+		ref.CAData = pem
+	}
+	return ref, nil
+}
+
+func serviceOf(cluster string, m map[string]any) (ServiceRef, error) {
 	svc, _ := m["service"].(map[string]any)
 	ref := ServiceRef{Scheme: "http"}
 	ref.Namespace, _ = svc["namespace"].(string)
@@ -216,10 +321,10 @@ func ClusterMetricsOf(cluster Object) (ServiceRef, error) {
 		ref.Scheme = s
 	}
 	if ref.Namespace == "" || ref.Name == "" || ref.Port == "" {
-		return ServiceRef{}, NotFound("cluster %s has no monitoring set up: its Cluster's spec.metrics names no Service", cluster.Name())
+		return ServiceRef{}, NotFound("cluster %s has no monitoring set up: its Cluster's spec.metrics names no Service", cluster)
 	}
 	if ref.Scheme != "http" && ref.Scheme != "https" {
-		return ServiceRef{}, BadRequest("cluster %s: spec.metrics.service.scheme %q is neither http nor https", cluster.Name(), ref.Scheme)
+		return ServiceRef{}, BadRequest("cluster %s: spec.metrics.service.scheme %q is neither http nor https", cluster, ref.Scheme)
 	}
 	return ref, nil
 }

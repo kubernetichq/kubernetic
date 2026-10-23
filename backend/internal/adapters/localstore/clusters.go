@@ -250,6 +250,10 @@ func (a api) ProxyGet(context.Context, domain.ServiceRef, string, map[string]str
 	return nil, a.notACluster()
 }
 
+func (a api) RouteGet(context.Context, domain.RouteRef, string, map[string]string) ([]byte, error) {
+	return nil, a.notACluster()
+}
+
 func (a api) Probe(context.Context) (domain.ClusterProbe, error) {
 	return domain.ClusterProbe{}, a.notACluster()
 }

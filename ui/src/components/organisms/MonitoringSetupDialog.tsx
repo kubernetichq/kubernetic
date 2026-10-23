@@ -5,7 +5,7 @@ import { HUB_CLUSTER, IDP_GROUP, type Cluster, type ClusterMetrics } from "@/api
 import { IDP_TYPES } from "@/api/idpHooks"
 import type { ClusterObject } from "@/api/types"
 import { ErrorState } from "@/components/molecules/ErrorState"
-import { serviceLabel } from "@/components/molecules/MetricsCandidatePicker"
+import { metricsLabel } from "@/components/molecules/MetricsCandidatePicker"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenuItem, DropdownMenuShortcut } from "@/components/ui/dropdown-menu"
@@ -48,7 +48,7 @@ export function MonitoringSetupDialog({ cluster, open, onOpenChange }: { cluster
             <DialogDescription>
               {current ? (
                 <>
-                  Metrics come from <span className="font-mono">{serviceLabel(current.service)}</span>, through the API server, as each user.
+                  Metrics come from <span className="font-mono">{metricsLabel(current)}</span>, {current.route ? <>at its Route (<span className="font-mono">{current.route.host}</span>)</> : "through the API server"}, as each user.
                 </>
               ) : (
                 "Where this cluster's metrics come from: a Prometheus or Thanos Querier, queried through the API server as each user."
@@ -78,7 +78,7 @@ export function MonitoringMenuItem({ cluster, onSelect }: { cluster: ClusterObje
   return (
     <DropdownMenuItem disabled={!allowed} onSelect={onSelect}>
       <Activity /> {current ? "Monitoring" : "Set up monitoring"}
-      {current && <DropdownMenuShortcut className="max-w-40 truncate font-mono">{serviceLabel(current.service)}</DropdownMenuShortcut>}
+      {current && <DropdownMenuShortcut className="max-w-40 truncate font-mono">{metricsLabel(current)}</DropdownMenuShortcut>}
     </DropdownMenuItem>
   )
 }

@@ -109,13 +109,21 @@ func TestToClusterCandidateModels(t *testing.T) {
 
 func TestToMetricsCandidateModels(t *testing.T) {
 	ms := []domain.MetricsCandidate{{
-		Service:   domain.ServiceRef{Namespace: "monitoring", Name: "prometheus", Port: "web", Scheme: "http"},
-		Kind:      domain.MetricsPrometheus,
-		Reachable: true, Version: "2.50.0",
+		MetricsTarget: domain.MetricsTarget{Route: &domain.RouteRef{Namespace: "openshift-monitoring", Name: "thanos-querier", Host: "thanos.apps.example.com", CAData: []byte("pem")}},
+		Kind:          domain.MetricsThanos,
+		Reachable:     true, Version: "0.41.0",
+	}, {
+		MetricsTarget: domain.MetricsTarget{Service: domain.ServiceRef{Namespace: "monitoring", Name: "prometheus", Port: "web", Scheme: "http"}},
+		Kind:          domain.MetricsPrometheus,
+		Reachable:     true, Version: "2.50.0",
 	}}
 	got := toMetricsCandidateModels(ms)
 	want := []MetricsCandidateModel{{
-		Service:   ServiceRefModel{Namespace: "monitoring", Name: "prometheus", Port: "web", Scheme: "http"},
+		Route:     &RouteRefModel{Namespace: "openshift-monitoring", Name: "thanos-querier", Host: "thanos.apps.example.com", CAData: "cGVt"},
+		Kind:      "thanos",
+		Reachable: true, Version: "0.41.0",
+	}, {
+		Service:   &ServiceRefModel{Namespace: "monitoring", Name: "prometheus", Port: "web", Scheme: "http"},
 		Kind:      "prometheus",
 		Reachable: true, Version: "2.50.0",
 	}}

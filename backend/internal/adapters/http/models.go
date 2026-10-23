@@ -1,6 +1,8 @@
 package http
 
 import (
+	"encoding/base64"
+
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/harbur/kubernetic-portal/backend/internal/domain"
@@ -187,20 +189,34 @@ type ServiceRefModel struct {
 	Scheme    string `json:"scheme" enum:"http,https"`
 }
 
+type RouteRefModel struct {
+	Namespace string `json:"namespace"`
+	Name      string `json:"name"`
+	Host      string `json:"host,omitempty" doc:"The Route's host, queried over https. Empty when it couldn't be read."`
+	CAData    string `json:"caData,omitempty" doc:"Base64 PEM of the router's CA, which signs its certificate. Omitted: the system's roots."`
+}
+
 type MetricsCandidateModel struct {
-	Service   ServiceRefModel `json:"service"`
-	Kind      string          `json:"kind" enum:"prometheus,thanos"`
-	Reachable bool            `json:"reachable" doc:"Whether it answered the Prometheus HTTP API through the API server's service proxy, as you."`
-	Version   string          `json:"version,omitempty" doc:"The version it reported."`
-	Message   string          `json:"message,omitempty" doc:"Why it isn't reachable."`
+	Service   *ServiceRefModel `json:"service,omitempty" doc:"A Service, queried through the API server's service proxy. Exactly one of service and route."`
+	Route     *RouteRefModel   `json:"route,omitempty" doc:"OpenShift's Route to its own querier, queried at its host with your credentials."`
+	Kind      string           `json:"kind" enum:"prometheus,thanos"`
+	Reachable bool             `json:"reachable" doc:"Whether it answered the Prometheus HTTP API, as you."`
+	Version   string           `json:"version,omitempty" doc:"The version it reported."`
+	Message   string           `json:"message,omitempty" doc:"Why it isn't reachable."`
 }
 
 func toMetricsCandidateModels(ms []domain.MetricsCandidate) []MetricsCandidateModel {
 	out := make([]MetricsCandidateModel, len(ms))
 	for i, m := range ms {
-		out[i] = MetricsCandidateModel{
-			Service: ServiceRefModel(m.Service), Kind: m.Kind,
-			Reachable: m.Reachable, Version: m.Version, Message: m.Message,
+		out[i] = MetricsCandidateModel{Kind: m.Kind, Reachable: m.Reachable, Version: m.Version, Message: m.Message}
+		if r := m.Route; r != nil {
+			out[i].Route = &RouteRefModel{Namespace: r.Namespace, Name: r.Name, Host: r.Host}
+			if len(r.CAData) > 0 {
+				out[i].Route.CAData = base64.StdEncoding.EncodeToString(r.CAData)
+			}
+		} else {
+			svc := ServiceRefModel(m.Service)
+			out[i].Service = &svc
 		}
 	}
 	return out

@@ -12,6 +12,25 @@ const locked: MetricsCandidate = {
   service: { namespace: "team-search", name: "prometheus", port: "https", scheme: "https" },
 }
 
+const openshift: MetricsCandidate = {
+  kind: "thanos",
+  reachable: true,
+  version: "0.41.0",
+  route: { namespace: "openshift-monitoring", name: "thanos-querier", host: "thanos-querier-openshift-monitoring.apps.example.com", caData: "LS0tLS1CRUdJTi0tLS0t" },
+}
+const openshiftRefused: MetricsCandidate = {
+  ...openshift,
+  reachable: false,
+  version: undefined,
+  message: "you may not query it: OpenShift's querier takes get on prometheuses/api in openshift-monitoring (the cluster-monitoring-view role)",
+}
+const openshiftUnread: MetricsCandidate = {
+  kind: "thanos",
+  reachable: false,
+  message: "you may not read its Route, which registering it needs: that takes get on routes in openshift-monitoring",
+  route: { namespace: "openshift-monitoring", name: "thanos-querier", host: "" },
+}
+
 const meta = {
   title: "Molecules/MetricsCandidatePicker",
   component: MetricsCandidatePicker,
@@ -31,4 +50,10 @@ export const Several: Story = { args: { candidates: [thanos, prometheus, locked]
 /** One the user can't reach is offered, saying why. */
 export const Unreachable: Story = { args: { candidates: [locked], value: "" } }
 export const NoneFound: Story = { args: { candidates: [], value: "" } }
+/** OpenShift's own querier, by its Route in place of its Services, which never answer through the API server. */
+export const OpenShift: Story = { args: { candidates: [openshift, prometheus], value: "route:openshift-monitoring/thanos-querier" } }
+/** The Route, which this user may not query: others with `cluster-monitoring-view` may, so it is still offered. */
+export const OpenShiftRefused: Story = { args: { candidates: [openshiftRefused], value: "" } }
+/** A Route the user may not read can't be recorded: listed, saying why, not picked. */
+export const OpenShiftUnread: Story = { args: { candidates: [openshiftUnread], value: "" } }
 export const Disabled: Story = { args: { candidates: [thanos, prometheus], disabled: true } }

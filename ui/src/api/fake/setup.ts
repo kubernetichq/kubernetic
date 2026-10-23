@@ -6,7 +6,8 @@ import type { K8sObject, MetricsCandidate } from "../types"
 const NOT_QUERY_APIS = ["operator", "exporter", "alertmanager", "pushgateway", "adapter", "kube-state", "blackbox", "reloader", "node"]
 const QUERY_PORT_NAMES = ["web", "http-web", "https-web", "http", "https", "http-query"]
 
-type Found = Omit<MetricsCandidate, "reachable"> & { headless: boolean }
+type ServiceCandidate = Omit<MetricsCandidate, "reachable" | "service" | "route"> & { service: NonNullable<MetricsCandidate["service"]> }
+type Found = ServiceCandidate & { headless: boolean }
 
 function kindOf(svc: K8sObject): MetricsCandidate["kind"] | undefined {
   const labels = svc.metadata.labels ?? {}
@@ -27,7 +28,7 @@ function queryPort(ports: { name?: string; port: number; appProtocol?: string }[
 }
 
 /** The Services of a cluster that look like they answer the Prometheus HTTP API, unverified. */
-export function metricsCandidates(services: K8sObject[]): Omit<MetricsCandidate, "reachable">[] {
+export function metricsCandidates(services: K8sObject[]): ServiceCandidate[] {
   const found: Found[] = []
   for (const svc of services) {
     const kind = kindOf(svc)
@@ -40,3 +41,14 @@ export function metricsCandidates(services: K8sObject[]): Omit<MetricsCandidate,
     .sort((a, b) => Number(a.kind !== "thanos") - Number(b.kind !== "thanos") || a.service.namespace.localeCompare(b.service.namespace) || a.service.name.localeCompare(b.service.name))
     .map(({ headless: _h, ...c }) => c)
 }
+
+/** OpenShift's own monitoring: the querier its Route reaches. */
+export const OPENSHIFT_MONITORING = "openshift-monitoring"
+export const OPENSHIFT_QUERIER = "thanos-querier"
+
+/**
+ * Whether these are an OpenShift cluster's: its querier's Service is among
+ * them. Then the backend offers the Route in place of every Service of
+ * `openshift-monitoring` (none answers through the service proxy).
+ */
+export const isOpenShiftMonitoring = (found: ServiceCandidate[]) => found.some((c) => c.service.namespace === OPENSHIFT_MONITORING && c.service.name === OPENSHIFT_QUERIER)
