@@ -2,6 +2,8 @@ package kube
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +12,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/rest"
 	ktesting "k8s.io/client-go/testing"
 
 	"github.com/harbur/kubernetic-portal/backend/internal/domain"
@@ -119,5 +122,28 @@ func TestSizeQueueNext(t *testing.T) {
 	close(ch)
 	if got := q.Next(); got != nil {
 		t.Fatalf("got %+v after close, want nil", got)
+	}
+}
+
+// An API server that refuses the WebSocket upgrade (OpenShift's, answering
+// 403) is asked again over SPDY, as kubectl does.
+func TestExecFallsBackToSPDY(t *testing.T) {
+	var methods []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		methods = append(methods, r.Method)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+	c, err := NewCluster("x", &rest.Config{Host: srv.URL}, Limits{QPS: 10, Burst: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := domain.ObjectRef{Namespace: "ns", Name: "pod"}
+	_, err = c.Exec(context.Background(), ref, "c", []string{"sh"}, domain.ExecStreams{Stdin: strings.NewReader(""), Stdout: &strings.Builder{}})
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	if !slices.Equal(methods, []string{http.MethodGet, http.MethodPost}) {
+		t.Fatalf("requests %v, want a WebSocket GET and then a SPDY POST", methods)
 	}
 }
