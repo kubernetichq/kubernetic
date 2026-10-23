@@ -507,7 +507,12 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `/p/<page>/<widget>/<name>?cluster=&namespace=` (`PageObjectPage`), whose
   type comes from the widget's query, with breadcrumbs back through the table
   and ↑/↓ through the rows it last showed (`widgets/drill.tsx`), else its
-  query's. Elsewhere (and inside an object's detail) links go to `/r/...`.
+  query's. A stat's title opens `/p/<page>/<stat>` the same way: the table
+  of what it counts (`statTable` in `pages/pageTable.tsx`), its `where` the
+  table's filter on arrival, a chip taken off as any page filter
+  (`useStatFilter`, `PageStateProvider`'s `initial`). Don't give a stat a
+  table of its own on the Page to show what it counts.
+  Elsewhere (and inside an object's detail) links go to `/r/...`.
 - Esc goes up: `PageHeader` sends it to the nearest breadcrumb before the
   screen's own that links somewhere (an object to its list, a Page's table to
   the Page), through `useEscape` (`lib/useKeyShortcut.ts`), which waits its

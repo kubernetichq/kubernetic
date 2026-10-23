@@ -53,11 +53,22 @@ export function initialValue(w: Widget): unknown {
 }
 
 /**
- * Holds the live state of a Page's widgets. Filters start at their defaults.
+ * Holds the live state of a Page's widgets. Filters start at their defaults,
+ * and a widget in `initial` at that (a stat's table, at the stat's filter).
  * A new scope drops selected rows and stat/chart selections, which were picked
  * from what the old one showed; filters keep their values.
  */
-export function PageStateProvider({ widgets, context, children }: { widgets: Widget[]; context?: Record<string, unknown>; children: ReactNode }) {
+export function PageStateProvider({
+  widgets,
+  context,
+  initial,
+  children,
+}: {
+  widgets: Widget[]
+  context?: Record<string, unknown>
+  initial?: Record<string, WidgetState>
+  children: ReactNode
+}) {
   const [state, setState] = useState<Record<string, WidgetState>>({})
   const setWidget = useCallback((id: string, patch: Partial<WidgetState>) => setState((s) => ({ ...s, [id]: { ...s[id], ...patch } })), [])
   const { scope } = useScope()
@@ -70,9 +81,9 @@ export function PageStateProvider({ widgets, context, children }: { widgets: Wid
   // Widgets added later (e.g. in the Studio) get their defaults without resetting others.
   const merged = useMemo(() => {
     const out: Record<string, WidgetState> = {}
-    for (const w of widgets) out[w.id] = state[w.id] ?? (w.type === "filter" ? { value: initialValue(w) } : {})
+    for (const w of widgets) out[w.id] = state[w.id] ?? initial?.[w.id] ?? (w.type === "filter" ? { value: initialValue(w) } : {})
     return out
-  }, [widgets, state])
+  }, [widgets, state, initial])
   const value = useMemo(() => ({ widgets: merged, context, setWidget }), [merged, context, setWidget])
   return <PageStateContext.Provider value={value}>{children}</PageStateContext.Provider>
 }

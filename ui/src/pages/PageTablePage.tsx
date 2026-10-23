@@ -1,4 +1,4 @@
-import type { Page, TableWidget } from "@/api/idp"
+import type { TableWidget } from "@/api/idp"
 import { scopeUses, useScreenScope } from "@/app/scope"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { CreateResourceButton } from "@/components/organisms/CreateResourceButton"
@@ -7,33 +7,35 @@ import { DrillProvider } from "@/components/organisms/widgets/drill"
 import { PageCanvas } from "@/components/organisms/widgets/PageCanvas"
 import { PageStateProvider, useBoundQuery } from "@/components/organisms/widgets/pageState"
 import { paths } from "@/lib/routing"
-import { PageTableGate, tableLabel } from "./pageTable"
+import { PageTableGate, tableLabel, useStatFilter, type PageTable } from "./pageTable"
 
 /**
  * One table of a Page, full screen (`/p/<page>/<widget>`): between the Page
- * and an object drilled into from the table, which lead back here.
+ * and an object drilled into from the table, which lead back here. A stat's
+ * is the table of what it counts, filtered as it counts.
  */
 export function PageTablePage() {
-  return <PageTableGate>{(page, widget) => <FullTable page={page} widget={widget} />}</PageTableGate>
+  return (
+    <PageTableGate>
+      {(t) => (
+        // Its query binds as on the Page: the scope, and filters at their defaults.
+        <PageStateProvider widgets={t.widgets}>
+          <FullTable {...t} />
+        </PageStateProvider>
+      )}
+    </PageTableGate>
+  )
 }
 
-function FullTable({ page, widget }: { page: Page; widget: TableWidget }) {
+function FullTable({ page, widget, widgets, stat }: PageTable) {
   const name = page.metadata.name
   useScreenScope({ uses: scopeUses(widget) })
+  const initial = useStatFilter(stat)
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader
-        icon={page.spec.icon}
-        crumbs={[{ label: page.spec.title, to: paths.page(name) }, { label: tableLabel(widget) }]}
-        actions={
-          // Its query binds as on the Page: the scope, and filters at their defaults.
-          <PageStateProvider widgets={page.spec.widgets ?? []}>
-            <TableActions widget={widget} />
-          </PageStateProvider>
-        }
-      />
+      <PageHeader icon={page.spec.icon} crumbs={[{ label: page.spec.title, to: paths.page(name) }, { label: tableLabel(widget) }]} actions={<TableActions widget={widget} />} />
       <DrillProvider page={name} table={widget.id}>
-        <PageCanvas key={`${name}/${widget.id}`} widgets={page.spec.widgets ?? []} only={widget.id} />
+        <PageCanvas key={`${name}/${widget.id}`} widgets={widgets} only={widget.id} initial={initial} />
       </DrillProvider>
     </div>
   )

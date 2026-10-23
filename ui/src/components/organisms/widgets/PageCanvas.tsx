@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { unmetRequirements } from "@/lib/requires"
 import { cn } from "@/lib/utils"
 import { DetailsPanelProvider } from "../detailsPanel"
-import { PageStateProvider, useBoundQuery } from "./pageState"
+import { PageStateProvider, useBoundQuery, type WidgetState } from "./pageState"
 import { WidgetRenderer } from "./WidgetRenderer"
 
 export interface CanvasEditing {
@@ -123,9 +123,22 @@ const hiddenWhenForbidden = (w: Widget): Query | undefined => (w.hideWhenForbidd
  * they stay live, so the builder always shows real data. `context` adds values
  * templates can read, e.g. `object` on a View's detail tab. `only`
  * shows one widget full width (a table full screen) with the filters it binds
- * to, the others still holding the state it reads.
+ * to, the others still holding the state it reads. `initial` is state
+ * widgets start at (`PageStateProvider`).
  */
-export function PageCanvas({ widgets: all, editing, context, only }: { widgets: Widget[]; editing?: CanvasEditing; context?: Record<string, unknown>; only?: string }) {
+export function PageCanvas({
+  widgets: all,
+  editing,
+  context,
+  only,
+  initial,
+}: {
+  widgets: Widget[]
+  editing?: CanvasEditing
+  context?: Record<string, unknown>
+  only?: string
+  initial?: Record<string, WidgetState>
+}) {
   const sensors = useSensors(useSensor(CanvasPointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
   // Widgets for a tool no cluster runs are left out, except while editing, where they must stay reachable.
   // Until the Clusters say, they wait rather than show and go.
@@ -137,7 +150,7 @@ export function PageCanvas({ widgets: all, editing, context, only }: { widgets: 
   const ids = widgets.map((w) => w.id)
   const shown = useMemo(() => (only ? alone(widgets, only) : widgets), [widgets, only])
   return (
-    <PageStateProvider widgets={widgets} context={context}>
+    <PageStateProvider widgets={widgets} context={context} initial={initial}>
       <DetailsPanelProvider>
         {editing ? (
           <DndContext
