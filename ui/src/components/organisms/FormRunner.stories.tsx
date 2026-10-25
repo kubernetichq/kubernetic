@@ -36,6 +36,9 @@ export const WebService: Story = {}
 export const Namespace: Story = { args: { name: "namespace" } }
 export const ArgoCDApplication: Story = { args: { name: "argocd-application" } }
 export const NewPage: Story = { args: { name: "page" } }
+/** A form in steps: Next checks the step's fields before the next opens; the last creates. */
+export const Steps: Story = { args: { name: "postgres-cluster" } }
+export const StepsCompact: Story = { args: { name: "postgres-cluster", layout: "compact" }, decorators: [(S) => <div className="max-w-md"><S /></div>] }
 export const Compact: Story = { args: { name: "payments-preview", layout: "compact" }, decorators: [(S) => <div className="max-w-md"><S /></div>] }
 export const Preview: Story = { args: { preview: true } }
 export const Prefilled: Story = { args: { initialValues: { cluster: "staging-eu-west-1", namespace: "payments", name: "ledger-api", image: "ghcr.io/acme/ledger-api:0.1.0" } } }

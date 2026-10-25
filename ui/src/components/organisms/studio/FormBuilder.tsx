@@ -7,7 +7,7 @@ import { Link } from "react-router"
 import { parse, stringify } from "yaml"
 import { useResourceList } from "@/api/hooks"
 import { IDP_TYPES } from "@/api/idpHooks"
-import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, type FieldSpec, type Form, type FormSpec } from "@/api/idp"
+import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, type FieldSpec, type Form, type FormSpec, type FormStep } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
 import { DynamicIcon, ICON_NAMES } from "@/components/atoms/DynamicIcon"
@@ -77,7 +77,7 @@ function compactField(f: FieldSpec): FieldSpec {
 }
 
 /** One field's settings, those of its type alone. */
-function FieldInspector({ field, fields, onChange, onRemove }: { field: FieldSpec; fields: FieldSpec[]; onChange: (f: FieldSpec) => void; onRemove: () => void }) {
+function FieldInspector({ field, fields, steps, onChange, onRemove }: { field: FieldSpec; fields: FieldSpec[]; steps: FormStep[]; onChange: (f: FieldSpec) => void; onRemove: () => void }) {
   const set = (patch: Partial<FieldSpec>) => onChange(compactField({ ...field, ...patch }))
   const t = field.type
   const typed = t === "text" || t === "number" || t === "textarea"
@@ -98,6 +98,14 @@ function FieldInspector({ field, fields, onChange, onRemove }: { field: FieldSpe
         <SwitchField label="Required" checked={field.required} onChange={(required) => set({ required })} />
         <AreaField label="Help" value={field.help} onChange={(help) => set({ help })} rows={2} />
         <TextField label="Section" value={field.section} onChange={(section) => set({ section })} hint="Fields of one section are grouped under its title." />
+        {steps.length > 0 && (
+          <SelectField
+            label="Step"
+            value={steps.some((x) => x.name === field.step) ? field.step! : steps[0].name}
+            options={steps.map((x) => ({ value: x.name, label: x.title }))}
+            onChange={(step) => set({ step })}
+          />
+        )}
       </Section>
       <Section title={FIELD_TYPES.find((x) => x.value === t)?.label ?? t}>
         {(typed || t === "select") && <TextField label="Placeholder" value={field.placeholder} onChange={(placeholder) => set({ placeholder })} />}
@@ -159,6 +167,15 @@ function FormSettings({ spec, onChange, rename }: { spec: FormSpec; onChange: (s
         <AreaField label="Description" value={spec.description} onChange={(description) => onChange({ ...spec, description: description || undefined })} rows={2} />
         <SelectField label="Icon" value={spec.icon ?? ""} options={ICONS} onChange={(icon) => onChange({ ...spec, icon: icon || undefined })} />
         <TextField label="Category" value={spec.category} onChange={(category) => onChange({ ...spec, category: category || undefined })} />
+      </Section>
+      <Section title="Steps">
+        <YamlField
+          label="Steps"
+          value={spec.steps}
+          onChange={(steps) => onChange({ ...spec, steps: Array.isArray(steps) && steps.length ? (steps as FormStep[]) : undefined })}
+          rows={6}
+          hint={<>Asks the fields a step at a time, each <code>{"{name, title, description}"}</code>: a field's Step says which. Next checks a step's fields before the next opens; the last creates. Unset, one page asks them all.</>}
+        />
       </Section>
       <Section title="Creates">
         <TextField label="Cluster" value={spec.cluster} onChange={(cluster) => onChange({ ...spec, cluster })} mono hint="Where it creates, templated: usually {{values.cluster}}." />
@@ -322,6 +339,7 @@ export function FormBuilder({ form, onCreated }: { form: ClusterObject<Form>; on
         key={index}
         field={fields[index]}
         fields={fields}
+        steps={draft.steps ?? []}
         onChange={(f) => setFields(fields.map((x, i) => (i === index ? f : x)))}
         onRemove={() => {
           setFields(fields.filter((_, i) => i !== index))
@@ -340,6 +358,7 @@ export function FormBuilder({ form, onCreated }: { form: ClusterObject<Form>; on
     )
 
   // The form as it opens, what it renders beside it: it starts from its fields, so it starts again when they change.
+  const previewStep = index !== undefined ? fields[index].step : undefined
   const runner = (
     <div className="mx-auto max-w-5xl rounded-xl border bg-card p-4 shadow-sm md:p-6 dark:bg-background">
       <div className="mb-4 flex items-center gap-2">
@@ -347,7 +366,8 @@ export function FormBuilder({ form, onCreated }: { form: ClusterObject<Form>; on
         <h2 className="font-semibold">{draft.title}</h2>
       </div>
       {draft.description && <p className="mb-4 text-sm text-muted-foreground">{draft.description}</p>}
-      <FormRunner key={JSON.stringify(fields)} form={{ ...base, metadata: { ...base.metadata, name }, spec: draft }} preview />
+      {/* At the step of the field being edited, so what changes is in view. */}
+      <FormRunner key={JSON.stringify([fields, draft.steps, previewStep])} form={{ ...base, metadata: { ...base.metadata, name }, spec: draft }} step={previewStep} preview />
     </div>
   )
 

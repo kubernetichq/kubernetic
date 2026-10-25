@@ -1,4 +1,4 @@
-import { ChevronDown, CircleCheck, FilePen, Lock, RotateCcw, TriangleAlert } from "lucide-react"
+import { Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, FilePen, Lock, RotateCcw, TriangleAlert } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Link } from "react-router"
 import { toast } from "sonner"
@@ -6,7 +6,7 @@ import { parseAllDocuments, stringify } from "yaml"
 import { useAccess, useCreateResources, useDiscovery, useEditResources, useResourceList, useWhoami } from "@/api/hooks"
 import { useClusters } from "@/api/idpHooks"
 import { useScopeControls } from "@/app/scope"
-import type { Form } from "@/api/idp"
+import type { FieldSpec, Form } from "@/api/idp"
 import type { ClusterObject, K8sObject, ObjectRef } from "@/api/types"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { FieldControl, validateField, WIDE } from "@/components/molecules/FieldControl"
@@ -17,6 +17,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { can } from "@/lib/access"
 import { planEdit, planYamlEdit } from "@/lib/formEdit"
 import { FORM_ANNOTATION, isEnabled, placementFields, prunable } from "@/lib/formValues"
+import { formSteps } from "@/lib/formSteps"
 import { parseApiVersion, typeOfObject } from "@/lib/k8s"
 import { singleNamespace } from "@/lib/names"
 import { paths } from "@/lib/routing"
@@ -70,6 +71,7 @@ export function FormRunner({
   initialValues,
   edit,
   live,
+  step: startStep,
   onCreated,
 }: {
   form: Form
@@ -87,6 +89,8 @@ export function FormRunner({
   edit?: ClusterObject
   /** With `edit`: the objects each manifest created, where they still exist. */
   live?: (K8sObject | undefined)[]
+  /** Where the form has `steps`: the name of the one it opens at (the Studio's, at the field it edits). */
+  step?: string
   onCreated?: (objects: K8sObject[], cluster: string) => void
 }) {
   const user = useWhoami().data?.user
@@ -114,8 +118,17 @@ export function FormRunner({
   })
   const [values, setValues] = useState<Values>(initial)
   const locked = useMemo(() => (edit ? placementFields(form) : new Set<string>()), [form, edit])
+  const steps = useMemo(() => formSteps(form), [form])
+  const [at, setAt] = useState(() => Math.max(0, steps.findIndex((s) => s.step?.name === startStep)))
+  const current = steps[Math.min(at, steps.length - 1)]
+  const last = at >= steps.length - 1
+  // Steps whose Next was pressed: their fields show what's wrong, as all do once submitted.
+  const [checked, setChecked] = useState<ReadonlySet<number>>(new Set())
+  // Moved to another step, its first field takes the typing, as the autofocus one does on opening.
+  const [moved, setMoved] = useState(false)
+  const typable = (f: FieldSpec) => (f.type === "text" || f.type === "number" || f.type === "textarea") && !locked.has(f.name) && !f.generate
   // The first field marked autofocus that can take typing; a locked one (editing) can't.
-  const focused = form.spec.fields.find((f) => f.autofocus && !locked.has(f.name))?.name
+  const focused = (current.fields.find((f) => f.autofocus && typable(f)) ?? (moved ? current.fields.find(typable) : undefined))?.name
   const [submitted, setSubmitted] = useState(false)
   const [created, setCreated] = useState<{ cluster: string; objects: K8sObject[] }>()
   const createMutation = useCreateResources()
@@ -133,7 +146,7 @@ export function FormRunner({
   const targetCluster = String(renderString(form.spec.cluster, ctx) ?? "")
   const discovery = useDiscovery(targetCluster || undefined)
   // Editing: each template rendered now and as the form opened, against the objects it created.
-  const formSteps = useMemo(() => {
+  const planned = useMemo(() => {
     if (!edit) return undefined
     const now = renderTemplates(form, { values, user })
     const base = renderTemplates(form, { values: initial, user })
@@ -148,9 +161,9 @@ export function FormRunner({
   // live objects). The fields lock, as changing them would render over it; Reset drops it.
   const [customYaml, setCustomYaml] = useState<string>()
   const custom = useMemo(() => (customYaml === undefined ? undefined : parseManifests(customYaml)), [customYaml])
-  const steps = useMemo(() => (formSteps && custom ? planYamlEdit(custom.objects, formSteps) : formSteps), [formSteps, custom])
+  const plan = useMemo(() => (planned && custom ? planYamlEdit(custom.objects, planned) : planned), [planned, custom])
   // What the preview shows and access is checked on: in an edit, the objects as saving leaves them.
-  const manifests = useMemo(() => steps?.map((s) => s.result) ?? renderManifests(form, { values, user }), [steps, form, values, user])
+  const manifests = useMemo(() => plan?.map((s) => s.result) ?? renderManifests(form, { values, user }), [plan, form, values, user])
   // Editing: what the form created that the new values switch off, e.g. the Service once "expose" is off.
   const toDelete = useMemo(() => (edit && live ? prunable(form, renderTemplates(form, { values, user }), live) : []), [form, values, user, edit, live])
   const deleteRefs = toDelete.flatMap((o) => {
@@ -160,6 +173,15 @@ export function FormRunner({
 
   const errors = Object.fromEntries(form.spec.fields.map((f) => [f.name, validateField(f, values[f.name])]))
   const invalid = custom ? !!custom.error || !custom.objects.length : Object.values(errors).some(Boolean)
+  // Hand-edited YAML locks the fields, so then no step holds anything back.
+  const stepInvalid = (i: number) => !custom && steps[i].fields.some((f) => errors[f.name])
+  const goTo = (i: number) => (setAt(i), setMoved(true))
+  // A step further on opens only once those before it are filled in right; one before always does.
+  const reachable = (i: number) => i <= at || steps.slice(0, i).every((_, j) => !stepInvalid(j))
+  const next = () => {
+    setChecked((c) => new Set(c).add(at))
+    if (!stepInvalid(at)) goTo(at + 1)
+  }
 
   // What the user's AccessPolicies won't let them create, checked once the placement is known.
   const denied = useMemo(() => {
@@ -170,9 +192,9 @@ export function FormRunner({
       return !can(access, v, { cluster: targetCluster, group: t.group, resource: t.resource, namespace: t.namespaced ? m.metadata?.namespace || "default" : undefined, namespaced: t.namespaced })
     }
     // Objects an edit switches on are created, not patched.
-    const verbOf = (i: number) => (steps?.[i].op === "create" ? "create" : verb)
+    const verbOf = (i: number) => (plan?.[i].op === "create" ? "create" : verb)
     return [...manifests.filter((m, i) => check(m, verbOf(i))), ...toDelete.filter((m) => check(m, "delete"))]
-  }, [manifests, steps, toDelete, discovery.data, access, targetCluster, invalid, verb])
+  }, [manifests, plan, toDelete, discovery.data, access, targetCluster, invalid, verb])
 
   const set = (name: string, v: unknown) => {
     setValues((s) => {
@@ -186,15 +208,18 @@ export function FormRunner({
 
   const submit = () => {
     setSubmitted(true)
+    // What's wrong may be on another step: it opens there.
+    const wrong = steps.findIndex((_, i) => stepInvalid(i))
+    if (wrong >= 0 && wrong !== at) goTo(wrong)
     if (invalid || preview || denied.length) return
     const onSuccess = (objs: K8sObject[]) => {
       setCreated({ cluster: targetCluster, objects: objs })
       toast.success(`${form.spec.title} ${edit ? "updated" : "created"}`, { description: `${objs.length} object${objs.length > 1 ? "s" : ""} in ${targetCluster}` })
       onCreated?.(objs, targetCluster)
     }
-    if (!steps) return createMutation.mutate({ cluster: targetCluster, objects: manifests }, { onSuccess })
+    if (!plan) return createMutation.mutate({ cluster: targetCluster, objects: manifests }, { onSuccess })
     const patches: { ref: ObjectRef; patch: Record<string, unknown> }[] = []
-    for (const s of steps) {
+    for (const s of plan) {
       if (s.op !== "patch" || !s.patch) continue
       const t = typeOfObject(discovery.data, s.live)
       if (!t) return toast.error(`Saving failed: ${targetCluster} doesn't serve ${s.live.kind}`)
@@ -204,15 +229,15 @@ export function FormRunner({
       {
         cluster: targetCluster,
         patches,
-        creates: steps.flatMap((s) => (s.op === "create" ? [s.result] : [])),
-        unchanged: steps.flatMap((s) => (s.op === "patch" && !s.patch ? [s.live] : [])),
+        creates: plan.flatMap((s) => (s.op === "create" ? [s.result] : [])),
+        unchanged: plan.flatMap((s) => (s.op === "patch" && !s.patch ? [s.live] : [])),
         prune: deleteRefs,
       },
       { onSuccess },
     )
   }
 
-  const sections = [...new Set(form.spec.fields.map((f) => f.section ?? ""))]
+  const sections = [...new Set(current.fields.map((f) => f.section ?? ""))]
   const yamlText = customYaml ?? manifests.map((m) => stringify(m, { lineWidth: 0 })).join("---\n")
   // Only an edit's manifest takes typing; the Studio's preview shows what the form renders.
   const onYamlChange = edit && !preview ? (v: string) => (setCustomYaml(v), setCreated(undefined)) : undefined
@@ -229,13 +254,54 @@ export function FormRunner({
     </Alert>
   )
 
+  const stepper = steps.length > 1 && (
+    <div className="flex flex-col gap-3">
+      <ol className="flex flex-wrap items-center gap-x-1 gap-y-2" aria-label="Steps">
+        {steps.map((s, i) => {
+          const wrong = (submitted || checked.has(i)) && stepInvalid(i)
+          const done = i < at && !stepInvalid(i)
+          return (
+            <li key={s.step?.name ?? i} className="flex items-center gap-1">
+              {i > 0 && <ChevronRight className="size-3.5 text-muted-foreground/60" aria-hidden />}
+              <button
+                type="button"
+                onClick={() => goTo(i)}
+                disabled={!reachable(i) || create.isPending}
+                aria-current={i === at ? "step" : undefined}
+                className={cn(
+                  "flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-50",
+                  i === at && "text-foreground",
+                )}
+              >
+                <span
+                  className={cn(
+                    "flex size-5 shrink-0 items-center justify-center rounded-full border text-[10px] tabular-nums",
+                    i === at && "border-primary bg-primary text-primary-foreground",
+                    done && "border-primary text-primary",
+                    wrong && "border-status-critical bg-transparent text-status-critical",
+                  )}
+                >
+                  {wrong ? <TriangleAlert className="size-3" /> : done ? <Check className="size-3" /> : i + 1}
+                </span>
+                {/* Compact, only the step at hand is named: the rest are numbers. */}
+                <span className={cn(layout === "compact" && i !== at && "sr-only")}>{s.step?.title}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+      {current.step?.description && <p className="text-sm text-muted-foreground">{current.step.description}</p>}
+    </div>
+  )
+
   const fields = (
     <div className="flex flex-col gap-5">
+      {stepper}
       {sections.map((s) => (
         <fieldset key={s} className="flex flex-col gap-3">
           {s && layout === "full" && <legend className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{s}</legend>}
           <div className={cn("grid gap-3", layout === "full" && "sm:grid-cols-2")}>
-            {form.spec.fields
+            {current.fields
               .filter((f) => (f.section ?? "") === s)
               .map((f) => (
                 <div key={f.name} className={cn(WIDE.has(f.type) && "sm:col-span-2")}>
@@ -243,7 +309,7 @@ export function FormRunner({
                     field={f}
                     value={values[f.name]}
                     onChange={(v) => set(f.name, v)}
-                    error={submitted ? errors[f.name] : undefined}
+                    error={submitted || checked.has(at) ? errors[f.name] : undefined}
                     disabled={create.isPending || locked.has(f.name) || !!f.generate || !!custom}
                     // Not in the Studio's preview, where focus belongs to the editor.
                     autoFocus={f.name === focused && !preview}
@@ -323,19 +389,39 @@ export function FormRunner({
     </>
   )
 
+  const saveLabel = edit ? (create.isPending ? "Saving…" : "Save changes") : create.isPending ? "Creating…" : `Create${targetCluster ? ` in ${targetCluster}` : ""}`
   const submitBar = (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <Button onClick={submit} disabled={create.isPending || preview || (submitted && (invalid || denied.length > 0))}>
-        {edit ? (create.isPending ? "Saving…" : "Save changes") : create.isPending ? "Creating…" : `Create${targetCluster ? ` in ${targetCluster}` : ""}`}
-      </Button>
+      {at > 0 && (
+        <Button type="button" variant="outline" onClick={() => goTo(at - 1)} disabled={create.isPending}>
+          <ChevronLeft /> Back
+        </Button>
+      )}
+      {/* Until the last step, Enter goes on (the form's submit is Next there). */}
+      {!last && (
+        <Button type="submit" variant={edit ? "outline" : "default"} disabled={create.isPending}>
+          Next <ChevronRight />
+        </Button>
+      )}
+      {/* Editing, every step saves: a change is usually to one of them. */}
+      {(last || edit) && (
+        <Button type={last ? "submit" : "button"} onClick={last ? undefined : submit} disabled={create.isPending || preview || (submitted && (invalid || denied.length > 0))}>
+          {saveLabel}
+        </Button>
+      )}
+      {steps.length > 1 && (
+        <span className="whitespace-nowrap text-xs text-muted-foreground">
+          Step {at + 1} of {steps.length}
+        </span>
+      )}
       {preview && <span className="whitespace-nowrap text-xs text-muted-foreground">Preview — submitting is disabled.</span>}
-      {submitted && invalid && !custom && <span className="whitespace-nowrap text-xs text-status-critical">Fix the fields marked above.</span>}
+      {(submitted || checked.has(at)) && stepInvalid(at) && <span className="whitespace-nowrap text-xs text-status-critical">Fix the fields marked above.</span>}
     </div>
   )
 
   if (layout === "compact") {
     return (
-      <form className="flex flex-col gap-4" onSubmit={(e) => (e.preventDefault(), submit())} noValidate>
+      <form className="flex flex-col gap-4" onSubmit={(e) => (e.preventDefault(), last ? submit() : next())} noValidate>
         {fields}
         {feedback}
         <Collapsible>
@@ -355,7 +441,7 @@ export function FormRunner({
   return (
     <div className={cn("grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", fill && "xl:h-full xl:grid-rows-[minmax(0,1fr)]")}>
       {/* Filling, the fields scroll alone; the padding keeps focus rings clear of its edge. */}
-      <form className={cn("flex flex-col gap-6", fill && "xl:-m-1 xl:overflow-y-auto xl:p-1")} onSubmit={(e) => (e.preventDefault(), submit())} noValidate>
+      <form className={cn("flex flex-col gap-6", fill && "xl:-m-1 xl:overflow-y-auto xl:p-1")} onSubmit={(e) => (e.preventDefault(), last ? submit() : next())} noValidate>
         {fields}
         {feedback}
         {submitBar}

@@ -657,6 +657,11 @@ export interface FieldSpec {
   clusterField?: string
   section?: string
   /**
+   * The `name` of the form's step it is asked in, where the form has `steps`.
+   * One that names none is asked in the first.
+   */
+  step?: string
+  /**
    * Where the value lives in the form's target object, read back when the form
    * edits an existing object. Inferred from the manifest templates when omitted.
    */
@@ -859,6 +864,17 @@ export type View = Typed<ViewSpec>
 
 // ---------------------------------------------------------------- Form
 
+/**
+ * A page of a form asked one after another: its fields (those whose `step` is
+ * its `name`) are checked by Next before the next opens, and the last step
+ * submits.
+ */
+export interface FormStep {
+  name: string
+  title: string
+  description?: string
+}
+
 export interface FormSpec {
   title: string
   description?: string
@@ -867,6 +883,11 @@ export interface FormSpec {
   /** Offer this form as the "Create" action on lists of this type. */
   target?: { group: string; resource: string }
   fields: FieldSpec[]
+  /**
+   * Asks the fields a step at a time, in this order, rather than all at once.
+   * Unset: one page of every field.
+   */
+  steps?: FormStep[]
   /** Target cluster (templated, usually `{{values.cluster}}`). */
   cluster: string
   /**

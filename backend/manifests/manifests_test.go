@@ -59,9 +59,24 @@ func TestFormFields(t *testing.T) {
 			continue
 		}
 		fields, _ := o.Lookup("spec", "fields").([]any)
+		steps, _ := o.Lookup("spec", "steps").([]any)
+		stepNames := map[any]bool{}
+		for _, s := range steps {
+			s, _ := s.(map[string]any)
+			if stepNames[s["name"]] {
+				t.Errorf("Form %s: two steps are named %v", o.Name(), s["name"])
+			}
+			stepNames[s["name"]] = true
+		}
 		focused := 0
 		for _, f := range fields {
 			f, _ := f.(map[string]any)
+			// The runner puts a field naming no step in the first; the seed says where each goes.
+			if step, ok := f["step"]; ok && !stepNames[step] {
+				t.Errorf("Form %s: field %v is in step %v, which the form doesn't have", o.Name(), f["name"], step)
+			} else if !ok && len(steps) > 0 {
+				t.Errorf("Form %s: field %v names no step of the form's", o.Name(), f["name"])
+			}
 			if _, ok := f["default"]; ok && (f["type"] == "cluster" || f["type"] == "namespace") {
 				t.Errorf("Form %s: field %v is a %v with a default; it starts at the top bar's instead", o.Name(), f["name"], f["type"])
 			}
