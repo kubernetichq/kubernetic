@@ -68,7 +68,9 @@ local store (`store.path`, by default `~/.kubernetic/store`) takes the hub's
 place: one YAML file an object, under the built-ins exactly as a hub's objects
 are, so customizing a built-in writes a file and deleting it resets. Every
 context of the kubeconfig is a `Cluster` of its name with no file; editing one
-writes its file, and deleting that brings the context's back. Their status is
+writes its file, and deleting that brings the context's back; a file whose
+context is gone is no `Cluster` until the context is back. The store's folder
+is read again every 2s, so a file edited by hand shows at once. Their status is
 what the status controller, in the same process, last found, kept in memory.
 The store can also show what shared deployments hold: `store.hubs` names
 kubeconfig contexts that are a hub, and their Pages, Views,

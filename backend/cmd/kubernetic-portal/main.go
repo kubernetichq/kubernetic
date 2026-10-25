@@ -297,6 +297,7 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 			if len(cfg.Store.Hubs) > 0 {
 				go clusters.FollowHubs(ctx, cfg.Store.Hubs, localstore.HubInterval, cfg.FanOut.Timeout, slog.Default())
 			}
+			go store.Follow(ctx, localstore.StoreInterval, slog.Default())
 			clusters.Follow(ctx, localstore.KubeconfigInterval, slog.Default())
 		}
 		if s.forwards == nil {
