@@ -579,7 +579,8 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   flex item beside the page, and only says how wide it would be
   (`--details-panel-width` on `themeRoot()`). The layout does the rest: the
   page keeps 360px (`lg:min-w-[360px]`) and the column gives way, so the
-  panel narrows with the window and is dragged no wider. Don't size the page
+  panel narrows with the window and is dragged no wider. The terminals dock under both, the page and the panel: the column ends above them
+  (`--terminal-dock-height`). Don't size the page
   from script to make room for it, nor follow the window: that lags behind a
   resize. A screen under 1024px is covered instead, as by a sheet. Full
   screen (F) keeps the panel in its column, so the object isn't mounted
