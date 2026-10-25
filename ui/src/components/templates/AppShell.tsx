@@ -42,67 +42,73 @@ export function AppShell({ children }: { children: ReactNode }) {
     // `--sidebar`, a step off it in light mode and in dark: white on white, only its border would tell it apart.
     <SidebarProvider className="bg-background">
       <AppSidebar onSearch={() => setSearch(true)} />
-      {/*
-        The card every screen renders in: the top bar and the page under it, rounded, with the
-        background around it. The page scrolls as the window does, so the card is as tall as the
-        page and what frames it stays on screen instead: the bar's top corners here, the bottom
-        ones below. A phone has no room for a frame and gets none.
-        Beside the details panel's column the page keeps this much, and the panel gives way.
-      */}
-      <SidebarInset className="min-w-0 bg-transparent md:pr-2 lg:min-w-[360px]">
-        {/* The card. In the desktop app the page scrolls in here, not the document (`scrollInBox`): the
-            details panel beside it and the terminals under it apart. */}
-        <div data-page-scroller tabIndex={pageInBox() ? -1 : undefined} className="flex min-w-0 flex-1 flex-col">
-          <div ref={bar} className="sticky top-(--page-top) z-20 md:bg-background md:pt-(--card-gap-top,0.5rem)">
-            <div className="@container/topbar relative flex h-11 items-center gap-2 bg-sidebar px-3 md:rounded-t-xl md:border md:border-b-0">
-              {/* A phone has no keys: the sidebar's button stays there. Elsewhere it is [ and the rail. */}
-              <SidebarTrigger className="md:hidden" />
-              {/* `PageHeader` renders the screen's title here and its actions there. Short of room, the
-                  actions keep only their icons (`index.css`), then the title and the pickers are cut short. */}
-              <div data-slot="top-bar-title" className="flex min-w-0 flex-auto items-center gap-2" />
-              <div data-slot="top-bar-actions" className="flex shrink-0 items-center gap-2 empty:hidden" />
-              <ScopePicker />
-              <TimeRangePicker />
-              <PortForwardsMenu />
-              {/* The bar is the card's own: only a line that fades out at both ends sets it apart from the page. */}
-              <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-border to-transparent" />
+      {/* The page and the details panel side by side, and the terminals under both. */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div data-slot="page-row" className="flex min-w-0 flex-1">
+          {/*
+            The card every screen renders in: the top bar and the page under it, rounded, with the
+            background around it. The page scrolls as the window does, so the card is as tall as the
+            page and what frames it stays on screen instead: the bar's top corners here, the bottom
+            ones below. A phone has no room for a frame and gets none.
+            Beside the details panel's column the page keeps this much, and the panel gives way.
+          */}
+          <SidebarInset className="min-w-0 bg-transparent md:pr-2 lg:min-w-[360px]">
+            {/* The card. In the desktop app the page scrolls in here, not the document (`scrollInBox`): the
+                details panel beside it and the terminals under it apart. */}
+            <div data-page-scroller tabIndex={pageInBox() ? -1 : undefined} className="flex min-w-0 flex-1 flex-col">
+              <div ref={bar} className="sticky top-(--page-top) z-20 md:bg-background md:pt-(--card-gap-top,0.5rem)">
+                <div className="@container/topbar relative flex h-11 items-center gap-2 bg-sidebar px-3 md:rounded-t-xl md:border md:border-b-0">
+                  {/* A phone has no keys: the sidebar's button stays there. Elsewhere it is [ and the rail. */}
+                  <SidebarTrigger className="md:hidden" />
+                  {/* `PageHeader` renders the screen's title here and its actions there. Short of room, the
+                      actions keep only their icons (`index.css`), then the title and the pickers are cut short. */}
+                  <div data-slot="top-bar-title" className="flex min-w-0 flex-auto items-center gap-2" />
+                  <div data-slot="top-bar-actions" className="flex shrink-0 items-center gap-2 empty:hidden" />
+                  <ScopePicker />
+                  <TimeRangePicker />
+                  <PortForwardsMenu />
+                  {/* The bar is the card's own: only a line that fades out at both ends sets it apart from the page. */}
+                  <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-border to-transparent" />
+                </div>
+              </div>
+              {/* As tall as the screen leaves it at least (`roomBelow` reads what it has spare). */}
+              <div ref={content} data-page-content className="min-w-0 flex-1 bg-sidebar p-4 md:border-x md:p-6">{children}</div>
+              {/* The card's bottom edge, at the bottom of the screen above the terminals (`--terminal-dock-height`,
+                  while the page scrolls as the window does): the background under it, and its two corners cut out of
+                  what scrolls past. */}
+              <div
+                aria-hidden
+                className="pointer-events-none sticky bottom-(--terminal-dock-height,0px) z-30 hidden h-2 bg-background [--r:calc(var(--radius)*1.4)] md:block"
+              >
+                <div className="absolute bottom-full left-0 size-(--r)" style={{ background: corner("100% 0") }} />
+                <div className="absolute inset-x-(--r) bottom-full h-px bg-sidebar">
+                  <div className="size-full bg-border" />
+                </div>
+                <div className="absolute right-0 bottom-full size-(--r)" style={{ background: corner("0 0") }} />
+              </div>
             </div>
-          </div>
-          {/* As tall as the screen leaves it at least (`roomBelow` reads what it has spare). */}
-          <div ref={content} data-page-content className="min-w-0 flex-1 bg-sidebar p-4 md:border-x md:p-6">{children}</div>
-          {/* The card's bottom edge, at the bottom of the screen above the terminals (`--terminal-dock-height`,
-              while the page scrolls as the window does): the background under it, and its two corners cut out of
-              what scrolls past. */}
-          <div
-            aria-hidden
-            className="pointer-events-none sticky bottom-(--terminal-dock-height,0px) z-30 hidden h-2 bg-background [--r:calc(var(--radius)*1.4)] md:block"
-          >
-            <div className="absolute bottom-full left-0 size-(--r)" style={{ background: corner("100% 0") }} />
-            <div className="absolute inset-x-(--r) bottom-full h-px bg-sidebar">
-              <div className="size-full bg-border" />
-            </div>
-            <div className="absolute right-0 bottom-full size-(--r)" style={{ background: corner("0 0") }} />
-          </div>
+          </SidebarInset>
+          {/*
+            The details panel's column (`ResourceDetailSheet` renders in it): as wide as the panel asks
+            while it is open, less when the page beside it is at its least, nothing otherwise. It stays
+            on screen as the page scrolls. Only opening, closing and the keys slide it: a window resized
+            changes no width here, so nothing lags behind it. While the panel fills the window
+            (`data-fullscreen`, which it sets) the column is over everything else here: the sidebar,
+            the top bar and the card's frame. It ends above the terminals (`--terminal-dock-height`),
+            which span the page and the panel alike.
+          */}
+          <aside
+            data-slot="details-panel"
+            // It reaches over the gap the card leaves beside it: the panel's handle is there, and would be clipped.
+            className="sticky top-(--window-bar) h-[calc(var(--screen-svh)-var(--terminal-dock-height,0px))] min-w-0 shrink self-start overflow-hidden data-fullscreen:z-50 lg:-ml-2 lg:pl-2"
+            style={{ flexBasis: "var(--details-panel-width, 0px)", transition: "flex-basis var(--details-panel-slide, 200ms) ease-in-out" }}
+          />
         </div>
-        {/* The terminals, under the card, outside it: at the bottom of the screen. */}
+        {/* The terminals, under the card and the panel, outside both: at the bottom of the screen. */}
         <div className="sticky bottom-0 z-30">
           <TerminalDock />
         </div>
-      </SidebarInset>
-      {/*
-        The details panel's column (`ResourceDetailSheet` renders in it): as wide as the panel asks
-        while it is open, less when the page beside it is at its least, nothing otherwise. It stays
-        on screen as the page scrolls. Only opening, closing and the keys slide it: a window resized
-        changes no width here, so nothing lags behind it. While the panel fills the window
-        (`data-fullscreen`, which it sets) the column is over everything else here: the sidebar,
-        the top bar and the card's frame.
-      */}
-      <aside
-        data-slot="details-panel"
-        // It reaches over the gap the card leaves beside it: the panel's handle is there, and would be clipped.
-        className="sticky top-(--window-bar) h-(--screen-svh) min-w-0 shrink self-start overflow-hidden data-fullscreen:z-50 lg:-ml-2 lg:pl-2"
-        style={{ flexBasis: "var(--details-panel-width, 0px)", transition: "flex-basis var(--details-panel-slide, 200ms) ease-in-out" }}
-      />
+      </div>
       <CommandPalette open={search} onOpenChange={setSearch} />
     </SidebarProvider>
   )

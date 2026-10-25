@@ -138,7 +138,16 @@ html[data-page-box] [data-slot="sidebar-wrapper"]:has([data-page-scroller]) {
     min-height: 0;
 }
 
+html[data-page-box] [data-slot="page-row"] {
+    min-height: 0;
+}
+
 html[data-page-box] [data-slot="sidebar-inset"]:has(> [data-page-scroller]) {
+    height: 100%;
+}
+
+/* As tall as what the terminals leave the page: they are under it, and set no `--terminal-dock-height` here. */
+html[data-page-box] [data-slot="details-panel"] {
     height: 100%;
 }
 
