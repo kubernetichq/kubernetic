@@ -425,6 +425,14 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   on the real list and object screens with a live object of its type in
   scope: under `DraftViewContext` every `useViews` reads the draft
   in place of the saved view, so read views only through it.
+- A Form with `steps` asks its fields a step at a time (`lib/formSteps.ts`,
+  each field's `step` naming one; one naming none is in the first): Next
+  (and Enter) checks the step's fields before the next opens, a step further
+  on opens from the stepper only once those before it are right, and the
+  last creates; submitting opens the first step with something wrong.
+  Editing, every step saves. The YAML beside it is the whole form's
+  throughout. Split a long form into steps rather than adding a wizard
+  screen; the seed's `postgres-cluster` is the example.
 - A `table` widget names a type, not its columns: leaving out `columns` takes
   the type's own as its list screen shows them (its View's `columns`
   or `extraColumns`, `used` capacity and `$usage` included), so it follows that view. Set `columns` only when the
