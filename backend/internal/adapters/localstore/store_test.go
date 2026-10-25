@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/harbur/kubernetic-portal/backend/internal/app"
 	"github.com/harbur/kubernetic-portal/backend/internal/domain"
@@ -314,34 +315,165 @@ func TestStoreSetDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []string
-	for range 2 {
+	for range 3 {
 		got = append(got, <-events)
 	}
 	slices.Sort(got)
-	if want := []string{"ADDED staging", "MODIFIED dev"}; !slices.Equal(got, want) {
-		t.Errorf("events %v, want %v (prod is saved: its file stays)", got, want)
+	if want := []string{"ADDED staging", "DELETED prod", "MODIFIED dev"}; !slices.Equal(got, want) {
+		t.Errorf("events %v, want %v (prod is no context: its file is no cluster)", got, want)
 	}
 	dev, _ := s.Get(ctx, ref("clusters", "dev"))
 	if dev.Lookup("spec", "server") != "https://127.0.0.1:7443" || dev.Lookup("status", "phase") != "Ready" ||
 		dev.Metadata()["uid"] != before.Metadata()["uid"] || dev.Metadata()["generation"] != float64(2) {
 		t.Errorf("dev: want the new server, its status, the same uid and the next generation, got %v", dev)
 	}
-	if got := names(t, s, "clusters"); !slices.Equal(got, []string{"dev", "prod", "staging"}) {
+	if got := names(t, s, "clusters"); !slices.Equal(got, []string{"dev", "staging"}) {
 		t.Errorf("clusters %v", got)
 	}
+	if _, err := os.Stat(filepath.Join(dir, "clusters", "prod.yaml")); err != nil {
+		t.Errorf("prod's file is kept for when its context is back: %v", err)
+	}
+	if got := names(t, open(t, dir), "clusters"); !slices.Equal(got, []string{"dev", "prod"}) {
+		t.Errorf("a store opened with prod's context: %v", got)
+	}
+	if _, err := s.Create(ctx, domain.Object{"apiVersion": domain.IDPGroup + "/" + domain.IDPVersion, "kind": "Cluster", "metadata": map[string]any{"name": "prod"}}); domain.StatusOf(err) != 422 {
+		t.Errorf("a Cluster no context has: want 422, got %v", err)
+	}
 
-	// prod's file deleted, no context brings it back.
+	// prod's context is back, and its file with it.
+	if err := s.SetDefaults("clusters", ContextClusters([]domain.ClusterCandidate{
+		{Name: "dev", Server: "https://127.0.0.1:7443", Provider: "kind"},
+		{Name: "prod", Server: "https://prod.example", Provider: "gke"},
+	})); err != nil {
+		t.Fatal(err)
+	}
+	got = nil
+	for range 2 {
+		got = append(got, <-events)
+	}
+	slices.Sort(got)
+	if want := []string{"ADDED prod", "DELETED staging"}; !slices.Equal(got, want) {
+		t.Errorf("events %v, want %v", got, want)
+	}
+	if prod, _ = s.Get(ctx, ref("clusters", "prod")); prod.Lookup("spec", "environment") != "production" {
+		t.Errorf("prod: want its file's, got %v", prod)
+	}
+
+	// prod's file deleted, its context's is back.
 	if err := s.Delete(ctx, ref("clusters", "prod")); err != nil {
 		t.Fatal(err)
 	}
-	if got := <-events; got != "DELETED prod" {
-		t.Errorf("event %q, want DELETED prod", got)
+	if got := <-events; got != "MODIFIED prod" {
+		t.Errorf("event %q, want MODIFIED prod", got)
 	}
 	if err := s.SetDefaults("clusters", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := names(t, s, "clusters"); len(got) != 0 {
 		t.Errorf("clusters %v, want none", got)
+	}
+}
+
+// What changes in the folder while the store is open (by hand, or another
+// process on it) is served and watched as any change, and what the store
+// wrote itself is no change.
+func TestStoreReload(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	dir := t.TempDir()
+	s := open(t, dir)
+	home, err := s.Create(ctx, page("home", "Home"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := s.Reload(); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	l, _ := s.List(ctx, domain.ListQuery{TypeRef: typeRef("pages")})
+	events := make(chan string, 10)
+	go func() {
+		_ = s.Watch(ctx, domain.ListQuery{TypeRef: typeRef("pages")}, "", l.ResourceVersion, func(e domain.WatchEvent) {
+			events <- e.Type + " " + e.Object.Name() + " " + e.Object.Lookup("spec", "title").(string)
+		})
+	}()
+	write := func(resource, name, body string) {
+		t.Helper()
+		// A later mtime than the store's own write, whatever the clock's grain.
+		file := filepath.Join(dir, resource, name+".yaml")
+		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		later := time.Now().Add(time.Second)
+		if err := os.Chtimes(file, later, later); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pageYAML := func(name, title string) string {
+		return "apiVersion: portal.kubernetic.io/v1alpha1\nkind: Page\nmetadata:\n  name: " + name + "\nspec:\n  title: " + title + "\n"
+	}
+
+	write("pages", "home", pageYAML("home", "Start"))
+	write("pages", "by-hand", pageYAML("by-hand", "By hand"))
+	write("pages", "broken", "kind: Page\nmetadata:\n  name: other\n")
+	if errs := s.Reload(); len(errs) != 1 || !strings.Contains(errs[0].Error(), "broken.yaml") {
+		t.Errorf("want broken.yaml's error alone, got %v", errs)
+	}
+	var got []string
+	for range 2 {
+		got = append(got, <-events)
+	}
+	slices.Sort(got)
+	if want := []string{"ADDED by-hand By hand", "MODIFIED home Start"}; !slices.Equal(got, want) {
+		t.Errorf("events %v, want %v", got, want)
+	}
+	now, _ := s.Get(ctx, ref("pages", "home"))
+	if now.Metadata()["uid"] != home.Metadata()["uid"] || now.Metadata()["generation"] != float64(2) {
+		t.Errorf("home edited by hand: want the same uid and the next generation, got %v", now.Metadata())
+	}
+
+	// Nothing changed: no events.
+	if errs := s.Reload(); len(errs) != 1 {
+		t.Errorf("errors %v", errs)
+	}
+	if err := os.Remove(filepath.Join(dir, "pages", "broken.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "pages", "by-hand.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if errs := s.Reload(); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	if got := <-events; got != "DELETED by-hand By hand" {
+		t.Errorf("event %q, want by-hand deleted", got)
+	}
+
+	// A Cluster's file is served while its context is there.
+	write("clusters", "dev", "apiVersion: portal.kubernetic.io/v1alpha1\nkind: Cluster\nmetadata:\n  name: dev\nspec:\n  environment: staging\n")
+	write("clusters", "gone", "apiVersion: portal.kubernetic.io/v1alpha1\nkind: Cluster\nmetadata:\n  name: gone\nspec:\n  environment: staging\n")
+	if errs := s.Reload(); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	if got := names(t, s, "clusters"); !slices.Equal(got, []string{"dev", "prod"}) {
+		t.Errorf("clusters %v, want the contexts alone", got)
+	}
+	if dev, _ := s.Get(ctx, ref("clusters", "dev")); dev.Lookup("spec", "environment") != "staging" {
+		t.Errorf("dev: want its file's, got %v", dev)
+	}
+	if err := os.Remove(filepath.Join(dir, "clusters", "dev.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if errs := s.Reload(); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	if dev, _ := s.Get(ctx, ref("clusters", "dev")); dev.Lookup("spec", "environment") != "development" {
+		t.Errorf("dev: want its context's back, got %v", dev)
+	}
+	if err := s.Delete(ctx, ref("clusters", "dev")); domain.StatusOf(err) != 405 {
+		t.Errorf("dev is its context's again: want delete refused, got %v", err)
 	}
 }
 

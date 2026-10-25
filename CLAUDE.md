@@ -154,7 +154,10 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   from is `DEFAULT_CLUSTER` (`/api/config`'s `defaultCluster`: the
   kubeconfig's current context; in oidc mode, the hub). Every kubeconfig
   context is a `Cluster` with no file (the store's defaults): saving one
-  writes its file, deleting that brings the context's back. The kubeconfig
+  writes its file, deleting that brings the context's back. A Cluster's
+  file is served only while its context is there (`OnlyWithDefaults`): one
+  whose context is gone is no cluster, its file kept (shelved) for when the
+  context is back, and no Cluster is created that no context has. The kubeconfig
   is read again every 2s (`Clusters.Follow`) and a change applies in place
   once two reads agree (kubectl rewrites it in place): contexts added and
   removed come and go as watched changes (`Store.SetDefaults`), an edited
@@ -166,7 +169,11 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   defaults too (`Clusters.FollowHubs`, read as you every 30s), so saving one
   writes a file in its place and the hub is never written. A hub that fails
   keeps what was last read of it.
-  Files are read at start; nothing validates them against the CRD schemas.
+  Files are read at start and again every 2s (`Store.Follow`): one edited,
+  added or removed elsewhere (by hand, another process on the store) is
+  served and watched as any change, what the store wrote itself told apart
+  by the file's stat; one it can't read is logged once and its object kept.
+  Nothing validates them against the CRD schemas.
   `LOCAL_MODE` is the UI's switch: the sidebar's "Local" entry, "in the local
   store" for "on the hub" (`onTheHub()`), no "Add cluster".
 - **The desktop app answers only its own window.** Loopback and
