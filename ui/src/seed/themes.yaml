@@ -2,7 +2,7 @@
 # `default: true` applies until they do. Start from a built-in `preset`
 # (neutral, indigo, blue, violet, teal, green, orange, rose) and override any
 # color per mode with a CSS color.
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Theme
 metadata:
   name: kubernetic
@@ -12,7 +12,7 @@ spec:
   preset: indigo
   default: true
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Theme
 metadata:
   name: ocean
@@ -20,7 +20,7 @@ spec:
   displayName: Ocean
   preset: blue
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Theme
 metadata:
   name: forest
@@ -28,7 +28,7 @@ spec:
   displayName: Forest
   preset: green
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Theme
 metadata:
   name: sunset
@@ -36,7 +36,7 @@ spec:
   displayName: Sunset
   preset: orange
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Theme
 metadata:
   name: monochrome
@@ -45,7 +45,7 @@ spec:
   description: shadcn's neutral palette — black actions in light mode, white in dark.
   preset: neutral
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Theme
 metadata:
   name: acme

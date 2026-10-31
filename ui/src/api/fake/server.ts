@@ -390,7 +390,7 @@ function reconcileDeployment(cluster: string, d: K8sObject) {
   const sets = ownedBy(cluster, "ReplicaSet", d)
   let rs = sets.find((x) => x.metadata.labels?.["pod-template-hash"] === hash)
   const want = Number(d.spec.replicas ?? 1)
-  const fault = d.metadata.annotations?.["fake.kubernetic.io/fault"]
+  const fault = d.metadata.annotations?.["fake.kubernetic.com/fault"]
   if (!rs) {
     const revision = String(Math.max(0, ...sets.map((s) => Number(s.metadata.annotations?.["deployment.kubernetes.io/revision"] ?? 0))) + 1)
     rs = makeReplicaSet(ctx, d, hash, want, 0)
@@ -419,7 +419,7 @@ function reconcileDeployment(cluster: string, d: K8sObject) {
 function reconcileStatefulSet(cluster: string, s: K8sObject) {
   const ctx = ctxFor(cluster)
   const want = Number(s.spec.replicas ?? 1)
-  const fault = s.metadata.annotations?.["fake.kubernetic.io/fault"]
+  const fault = s.metadata.annotations?.["fake.kubernetic.com/fault"]
   const pods = ownedBy(cluster, "Pod", s)
   const restartedAt = s.spec.template.metadata?.annotations?.["kubectl.kubernetes.io/restartedAt"]
   for (const p of pods) {
@@ -691,7 +691,7 @@ function secretStore(cluster: string, ns: string | undefined, ref: { kind?: stri
  * The ExternalSecret controller, once per change (a `force-sync` annotation is
  * one): fetch every key through the store and write the target Secret, or
  * report why not and leave the Secret as it was. Keys listed in the store's
- * `fake.kubernetic.io/missing-keys` don't exist in its backend.
+ * `fake.kubernetic.com/missing-keys` don't exist in its backend.
  */
 function syncExternalSecret(cluster: string, es: K8sObject) {
   schedule(1200, () => {
@@ -702,7 +702,7 @@ function syncExternalSecret(cluster: string, es: K8sObject) {
     const ref = live.spec?.secretStoreRef ?? {}
     const kind = ref.kind ?? "SecretStore"
     const store = secretStore(cluster, ns, ref)
-    const missing = (store?.metadata.annotations?.["fake.kubernetic.io/missing-keys"] ?? "").split(",").filter(Boolean)
+    const missing = (store?.metadata.annotations?.["fake.kubernetic.com/missing-keys"] ?? "").split(",").filter(Boolean)
     const data: { secretKey: string; remoteRef: { key: string } }[] = live.spec?.data ?? []
     const bad = data.findIndex((d) => missing.includes(d.remoteRef?.key))
     const error = !store
@@ -1331,7 +1331,7 @@ function applyMerge(target: unknown, applied: unknown): unknown {
   return out
 }
 
-const INTERNAL = "fake.kubernetic.io/"
+const INTERNAL = "fake.kubernetic.com/"
 
 /**
  * Clones an object for the client, hiding the fake backend's bookkeeping
@@ -1556,7 +1556,7 @@ function fakeClusterPhase(cluster: string, q: RangeQuery): PromMatrix {
  */
 function fakeGitHubPullRequests(cluster: string, q: RangeQuery): PromMatrix {
   if (cluster !== HUB_CLUSTER) return { resultType: "matrix", result: [] }
-  const github = (o: K8sObject) => parseApiVersion(o.apiVersion).group === "github.portal.kubernetic.io"
+  const github = (o: K8sObject) => parseApiVersion(o.apiVersion).group === "github.portal.kubernetic.com"
   const inOrg = labelMatcher(q.query, "organization") ?? (() => true)
   const inRepo = labelMatcher(q.query, "repository") ?? (() => true)
   const repos = all(HUB_CLUSTER, "Repository").filter((o) => github(o) && inOrg(o.spec?.owner ?? "") && inRepo(o.spec?.name ?? ""))
@@ -1921,7 +1921,7 @@ export const fakeServer = {
       const a = access()
       const obj = all(HUB_CLUSTER, "Cluster").find((c) => isIdpCluster(c) && c.metadata.name === cluster)
       if (!obj || !can(a, "get", { cluster: HUB_CLUSTER, group: IDP_GROUP, resource: "clusters", namespaced: false })) {
-        throw new ApiError(404, "NotFound", `clusters.portal.kubernetic.io "${cluster}" not found`)
+        throw new ApiError(404, "NotFound", `clusters.portal.kubernetic.com "${cluster}" not found`)
       }
       const { service: svc, route } = obj.spec?.metrics ?? {}
       if (route && !route.host) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's spec.metrics.route needs a namespace, a name and a host`)
@@ -2115,7 +2115,7 @@ export const fakeServer = {
       }
       const r = getDb().r
       obj.metadata = { ...obj.metadata, uid: uid(r), resourceVersion: String(r.int(10_000, 9_999_999)), generation: 1, creationTimestamp: new Date().toISOString() }
-      obj.metadata.annotations = { ...obj.metadata.annotations, "portal.kubernetic.io/created-by": currentUser.email }
+      obj.metadata.annotations = { ...obj.metadata.annotations, "portal.kubernetic.com/created-by": currentUser.email }
       put(cluster, obj)
       onCreate(cluster, obj)
       notifyMonitoring(cluster, obj)
@@ -2143,7 +2143,7 @@ export const fakeServer = {
         status: current.status,
       }
       keepInternal(current, next)
-      if (imageChanged && next.metadata.annotations) delete next.metadata.annotations["fake.kubernetic.io/fault"]
+      if (imageChanged && next.metadata.annotations) delete next.metadata.annotations["fake.kubernetic.com/fault"]
       bump(next)
       put(cluster, next)
       if (specChanged || obj.operation) reconcile(cluster, next)
@@ -2196,7 +2196,7 @@ export const fakeServer = {
       validate(t, next)
       admitKyverno(ref.cluster, next)
       const imageChanged = JSON.stringify(obj.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image)) !== JSON.stringify(next.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image))
-      if (imageChanged && next.metadata.annotations) delete next.metadata.annotations["fake.kubernetic.io/fault"]
+      if (imageChanged && next.metadata.annotations) delete next.metadata.annotations["fake.kubernetic.com/fault"]
       if (JSON.stringify(obj.spec) !== JSON.stringify(next.spec)) next.metadata.generation = (obj.metadata.generation ?? 1) + 1
       bump(next)
       put(ref.cluster, next)

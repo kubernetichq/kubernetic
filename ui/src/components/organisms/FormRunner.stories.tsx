@@ -50,7 +50,7 @@ export const EditArgoCDApplication: Story = {
 }
 
 const TEAM_FORM: Form = {
-  apiVersion: "portal.kubernetic.io/v1alpha1",
+  apiVersion: "portal.kubernetic.com/v1alpha1",
   kind: "Form",
   metadata: { name: "team" },
   spec: {

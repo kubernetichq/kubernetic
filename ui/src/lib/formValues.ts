@@ -18,14 +18,14 @@ import { getPath } from "./path"
 type Values = Record<string, unknown>
 
 /** Names the Form that created an object. Stamped on every manifest a form renders. */
-export const FORM_ANNOTATION = "portal.kubernetic.io/form"
+export const FORM_ANNOTATION = "portal.kubernetic.com/form"
 
 export function formOf(obj: K8sObject | undefined): string | undefined {
   return obj?.metadata?.annotations?.[FORM_ANNOTATION]
 }
 
-/** Label and annotation keys under `kubernetes.io` or `kubernetic.io` (and their subdomains). */
-const SYSTEM_KEY = /^([\w-]+\.)*(kubernetes|kubernetic)\.io\//
+/** Label and annotation keys under `kubernetes.io` or `kubernetic.com` (and their subdomains). */
+const SYSTEM_KEY = /^([\w-]+\.)*(kubernetes\.io|kubernetic\.com)\//
 
 const ONLY_VALUE =/^\{\{\s*values\.([\w-]+)\s*\}\}$/
 const VALUE_REF = /\{\{\s*values\.([\w-]+)\s*\}\}/g

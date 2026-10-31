@@ -1,6 +1,6 @@
 // GitHub on the hub, as `kubernetic-portal github` serves it: the acme
 // organization's repositories and open pull requests are Repository and
-// PullRequest objects of `github.portal.kubernetic.io` in the `github`
+// PullRequest objects of `github.portal.kubernetic.com` in the `github`
 // namespace. The real ones are an aggregated API's, read from GitHub and
 // stored nowhere; here they are objects like any other. Logins are the
 // personas' usernames.
@@ -13,7 +13,7 @@ import { HUB_CLUSTER } from "../../idp"
 import type { ClusterSeed } from "./fleet"
 
 export const GITHUB_NS = "github"
-const GROUP = "github.portal.kubernetic.io"
+const GROUP = "github.portal.kubernetic.com"
 const API = `${GROUP}/v1alpha1`
 const OWNER = "acme"
 

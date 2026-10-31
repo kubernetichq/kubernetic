@@ -1,7 +1,7 @@
 # AccessPolicies decide what each group can do in which clusters, and which
 # Pages they see. The backend enforces the rules on every request; the UI
 # evaluates the same rules to hide what a user cannot do.
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy
 metadata:
   name: platform-admins
@@ -19,7 +19,7 @@ spec:
     pages: ["*"]
     studio: true
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy
 metadata:
   name: developers
@@ -30,7 +30,7 @@ spec:
       name: developers
   rules:
     - clusters: [mgmt-eu-west]
-      apiGroups: [portal.kubernetic.io]
+      apiGroups: [portal.kubernetic.com]
       resources: [clusters, pages, views, forms, themes, profiles]
       verbs: [get, list]
     - clusters: ["*"]
@@ -64,13 +64,13 @@ spec:
     # GitHub's repositories and open pull requests, as `kubernetic-portal github` serves them.
     - clusters: [mgmt-eu-west]
       namespaces: [github]
-      apiGroups: [github.portal.kubernetic.io]
+      apiGroups: [github.portal.kubernetic.com]
       resources: [repositories, pullrequests]
       verbs: [get, list]
   ui:
     pages: [home, self-service, storage, argocd, flux, github]
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy
 metadata:
   name: team-payments
@@ -115,7 +115,7 @@ spec:
   ui:
     pages: [payments, workloads, autoscaling, events, monitoring, cnpg, kyverno, crossplane]
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy
 metadata:
   name: sre-oncall
@@ -173,7 +173,7 @@ spec:
   ui:
     pages: [home, workloads, events, monitoring, nodes, autoscaling, storage, snapshots, gateway, traefik, istio, calico, cilium, certificates, argocd, flux, cnpg, kyverno, crossplane, payments, access]
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy
 metadata:
   name: qa
@@ -184,7 +184,7 @@ spec:
       name: qa
   rules:
     - clusters: [mgmt-eu-west]
-      apiGroups: [portal.kubernetic.io]
+      apiGroups: [portal.kubernetic.com]
       resources: [clusters, pages, views, forms, themes, profiles]
       verbs: [get, list]
     - clusters: ["staging-*"]

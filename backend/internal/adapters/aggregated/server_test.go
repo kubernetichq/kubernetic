@@ -79,7 +79,7 @@ func do(t *testing.T, h http.Handler, method, path, user string, headers ...stri
 	return w.Code, body
 }
 
-const base = "/apis/github.portal.kubernetic.io/v1alpha1"
+const base = "/apis/github.portal.kubernetic.com/v1alpha1"
 
 func TestListAndGet(t *testing.T) {
 	h, _ := newTestServer()

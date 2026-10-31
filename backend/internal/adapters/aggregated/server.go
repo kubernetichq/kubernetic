@@ -1,5 +1,5 @@
 // Package aggregated serves GitHub's repositories and open pull requests as
-// a Kubernetes API, `github.portal.kubernetic.io/v1alpha1`, behind the
+// a Kubernetes API, `github.portal.kubernetic.com/v1alpha1`, behind the
 // cluster's API server (an APIService): an aggregated API server.
 //
 // Nothing is stored. A list or get answers with what GitHub last held (the
@@ -31,7 +31,7 @@ import (
 )
 
 const (
-	Group        = "github.portal.kubernetic.io"
+	Group        = "github.portal.kubernetic.com"
 	Version      = "v1alpha1"
 	GroupVersion = Group + "/" + Version
 )

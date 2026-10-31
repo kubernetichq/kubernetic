@@ -109,7 +109,7 @@ export function podTemplate(ns: string, w: WorkloadSeed, team?: string) {
 export function makeWorkload(ctx: BuildCtx, ns: string, w: WorkloadSeed, team: string | undefined, ageMs: number): K8sObject {
   const labels = workloadLabels(ns, w, team)
   const annotations: Record<string, string> = {}
-  if (w.fault) annotations["fake.kubernetic.io/fault"] = `${w.fault}:${w.faultCount ?? 1}`
+  if (w.fault) annotations["fake.kubernetic.com/fault"] = `${w.fault}:${w.faultCount ?? 1}`
   const spec: Record<string, unknown> = {
     selector: { matchLabels: { app: w.app ?? w.name, ...(w.track ? { track: w.track } : {}) } },
     template: podTemplate(ns, w, team),
@@ -505,7 +505,7 @@ export function makeNode(
         "kubernetes.io/arch": "amd64",
         "node.kubernetes.io/instance-type": opts.instanceType,
         "topology.kubernetes.io/zone": opts.zone,
-        "portal.kubernetic.io/pool": opts.pool,
+        "portal.kubernetic.com/pool": opts.pool,
         ...(opts.role ? { [`node-role.kubernetes.io/${opts.role}`]: "" } : {}),
       },
     }),

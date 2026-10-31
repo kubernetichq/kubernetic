@@ -74,7 +74,7 @@ export const WIDGET_TEMPLATES: WidgetTemplate[] = [
       type: "cards",
       title: "Clusters",
       colSpan: 12,
-      query: { cluster: "mgmt-eu-west", group: "portal.kubernetic.io", version: "v1alpha1", resource: "clusters" },
+      query: { cluster: "mgmt-eu-west", group: "portal.kubernetic.com", version: "v1alpha1", resource: "clusters" },
       card: { title: "spec.displayName", subtitle: "metadata.name", status: "status.phase", icon: "spec.provider", link: "/explore/{{metadata.name}}" },
     }),
   },

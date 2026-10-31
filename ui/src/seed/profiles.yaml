@@ -7,11 +7,11 @@
 # AccessPolicy of its role, so whoever that policy is for (including the admin
 # `install` adds to platform-admins) gets it. Each is stamped as
 # made by the `profile` Form, so "Edit" opens that form.
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Profile
 metadata:
   name: platform
-  annotations: { portal.kubernetic.io/form: profile }
+  annotations: { portal.kubernetic.com/form: profile }
 spec:
   displayName: Platform
   description: Running the fleet and the portal itself.
@@ -58,11 +58,11 @@ spec:
         - page: profiles
         - page: self-service
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Profile
 metadata:
   name: developer
-  annotations: { portal.kubernetic.io/form: profile }
+  annotations: { portal.kubernetic.com/form: profile }
 spec:
   displayName: Developer
   description: The baseline every engineer gets.

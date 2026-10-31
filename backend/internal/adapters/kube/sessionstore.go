@@ -44,7 +44,7 @@ const rereadAfter = time.Second
 
 // SecretSessions keeps sessions through a restart in one Secret of the
 // pod's namespace, a record a key, as the portal's ServiceAccount: the one
-// thing it may touch outside portal.kubernetic.io. The Secret must exist,
+// thing it may touch outside portal.kubernetic.com. The Secret must exist,
 // so RBAC can name it (get and update on that resourceName, and no other
 // Secret); it is the portal's alone, and holds a megabyte, some thousand
 // sessions. Every update is conditional on the resourceVersion read.

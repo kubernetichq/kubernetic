@@ -1,5 +1,5 @@
 # `kubernetic-portal github`: GitHub's repositories and open pull requests as
-# a Kubernetes API (github.portal.kubernetic.io/v1alpha1), served in the
+# a Kubernetes API (github.portal.kubernetic.com/v1alpha1), served in the
 # cluster behind an APIService. A config of its own, apart from `serve`'s:
 # point $CONFIG_FILE at it.
 #

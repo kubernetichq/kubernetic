@@ -66,7 +66,7 @@ user may do something.
 User requests never fall back to a ServiceAccount. The only identity the IDP
 owns is a narrow ServiceAccount for its own controllers (cluster health, the
 RBAC controller for `AccessPolicy`, license enforcement), limited to
-`portal.kubernetic.io` resources on the hub.
+`portal.kubernetic.com` resources on the hub.
 
 One exception, and only where a deployment asks for it: with
 `auth.oidc.sessionStore` set, that ServiceAccount also gets and updates one
@@ -83,7 +83,7 @@ providers](identity-providers.md#sessions-kept-through-a-restart)).
   based on `SelfSubjectAccessReview`/`SelfSubjectRulesReview` calls made as the
   user, so the IDP and `kubectl` always agree.
 - **The IDP's own CRs are read as the user too.** Editing in Studio is plain
-  RBAC on `portal.kubernetic.io`. The built-ins the IDP ships with are served
+  RBAC on `portal.kubernetic.com`. The built-ins the IDP ships with are served
   from the binary only where the hub answers 404 (nothing there, or the type
   isn't installed); a 403 stands. See [Built-ins](built-ins.md).
 - **No AccessPolicies means nothing hidden, not nothing granted.** Until the

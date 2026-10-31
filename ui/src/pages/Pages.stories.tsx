@@ -89,7 +89,7 @@ export const MetricsPersistentVolume: Story = {
 /** A GitHub repository's pull requests over time, from the GitHub API server's own metrics: merged and closed in each stretch, and how many were open. */
 export const ActivityRepository: Story = {
   render: () => <ResourceDetailPage />,
-  parameters: { routePath: DETAIL, route: "/r/mgmt-eu-west/github.portal.kubernetic.io/v1alpha1/repositories/github/payments?tab=view:activity" },
+  parameters: { routePath: DETAIL, route: "/r/mgmt-eu-west/github.portal.kubernetic.com/v1alpha1/repositories/github/payments?tab=view:activity" },
 }
 export const ResourceDetailForbidden: Story = {
   render: () => <ResourceDetailPage />,

@@ -5,7 +5,7 @@ infrastructure"). Its user-facing name is always "Kubernetic Portal" (or "the
 portal"), never "IDP", which readers also take for identity provider or
 Internal Developer Platform. The repo, Go module, binary, image and metrics
 are `kubernetic-portal` (`kubernetic_portal_*`); `idp` stays only in code
-identifiers and paths inside it. The API group (and label and annotation prefix) is `portal.kubernetic.io`, the kubectl
+identifiers and paths inside it. The API group (and label and annotation prefix) is `portal.kubernetic.com`, the kubectl
 category `portal`.
 
 `ui/` is the React app; `backend/` is the Go server (Huma, client-go, hexagonal) that embeds the built
@@ -114,7 +114,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
 - GitHub is an aggregated API, not CRs: `kubernetic-portal github` (its own
   Deployment and config, `backend/application.github.yaml`, behind an
   APIService) serves `repositories` and `pullrequests` in
-  `github.portal.kubernetic.io`, each organization in a namespace. Nothing is
+  `github.portal.kubernetic.com`, each organization in a namespace. Nothing is
   stored, written or watched (the `github` Page's lists poll). It is apart
   from `serve` because it holds a GitHub token, which `serve` must not. The
   one answer it keeps (`app.GitHubCatalog`) is read in the background every
@@ -145,7 +145,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `oc login`'s contexts are, %-escaped: `fileName`), served as an
   API server would (resourceVersions, 409s, watches with a 410, built-ins on
   top) under the name `store.name` (`local`), which `/api/config` returns as
-  `hub`. It is no Kubernetes cluster: it serves `portal.kubernetic.io` only,
+  `hub`. It is no Kubernetes cluster: it serves `portal.kubernetic.com` only,
   404s the rest, allows its owner everything, and `whoami` there is the OS
   user. So the UI never treats `HUB_CLUSTER` as a cluster to explore: types
   for a fan-out come from `useFleetDiscovery` (those of every cluster the
@@ -256,7 +256,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   hub of a shared deployment, the one use of `hub.name` and
   `kubeconfig.context` in kubeconfig mode. Existing seed
   resources are upgraded unless edited since install (their `generation` moved past the
-  `portal.kubernetic.io/installed-generation` annotation); `--replace` overwrites
+  `portal.kubernetic.com/installed-generation` annotation); `--replace` overwrites
   those too. It removes what older installs left for built-ins: the admission
   policy, and copies nobody edited. The seed lives in `ui/src/seed/` (real,
   not the fake's: the fake runs on it too) and is copied at build time
@@ -292,7 +292,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `IDP_TYPES`), and never use the literal `mgmt-eu-west` outside the fake.
 
 - **Everything is a Kubernetes resource.** The IDP's own screens, list views,
-  actions, forms and permissions are CRs in `portal.kubernetic.io/v1alpha1`
+  actions, forms and permissions are CRs in `portal.kubernetic.com/v1alpha1`
   (`Page`, `View`, `Form`, `AccessPolicy`, `Profile`, `Cluster`, `Theme`) on the hub
   cluster. Do not hard-code per-resource-type UI; extend the CRDs instead.
 - The sidebar is a `Profile` (sections of Pages) assigned by IdP group subjects,
@@ -697,7 +697,7 @@ only enforcer; the IDP never decides on its own whether a user may do something.
   Rancher model). Hub compromise must not mean every cluster is compromised.
 - User requests never fall back to a ServiceAccount. The only IDP-owned identity
   is a narrow ServiceAccount for the IDP's own controllers, limited to
-  `portal.kubernetic.io` resources on the hub (and, where
+  `portal.kubernetic.com` resources on the hub (and, where
   `auth.oidc.sessionStore` is set, the one Secret it names).
 - `AccessPolicy` grants nothing at request time: a controller renders its
   `rules` into `Role`/`RoleBinding`s on each cluster. `ui.pages`/`ui.studio`

@@ -2,11 +2,11 @@
 # manifests. `$when` on a resource template makes it conditional. Forms with a
 # `target` become the "Create" action on lists of that type.
 #
-# Every object a form creates is annotated `portal.kubernetic.io/form: <name>`.
+# Every object a form creates is annotated `portal.kubernetic.com/form: <name>`.
 # The first manifest is the form's primary object: objects it created offer
 # "Edit" through the form (fields read back from them); anything else of the
 # same type is edited as YAML.
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
   name: web-service
@@ -72,7 +72,7 @@ spec:
         selector: { app: "{{values.name}}" }
         ports: [{ name: http, port: 80, targetPort: "{{values.port}}" }]
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
   name: namespace
@@ -92,9 +92,9 @@ spec:
       metadata:
         name: "{{values.name}}"
         labels: { app.kubernetes.io/managed-by: kubernetic-portal }
-        annotations: { portal.kubernetic.io/created-by: "{{user.email}}" }
+        annotations: { portal.kubernetic.com/created-by: "{{user.email}}" }
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
   name: persistent-volume
@@ -122,7 +122,7 @@ spec:
         resources:
           requests: { storage: "{{values.size}}" }
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
   name: argocd-application
@@ -148,7 +148,7 @@ spec:
       metadata:
         name: "{{values.name}}"
         namespace: argocd
-        labels: { app.kubernetes.io/part-of: "{{values.project}}", portal.kubernetic.io/cluster: "{{values.destination}}" }
+        labels: { app.kubernetes.io/part-of: "{{values.project}}", portal.kubernetic.com/cluster: "{{values.destination}}" }
       spec:
         project: "{{values.project}}"
         source: { repoURL: "{{values.repoURL}}", path: "{{values.path}}", targetRevision: "{{values.revision}}" }
@@ -157,7 +157,7 @@ spec:
           automated: { prune: true, selfHeal: "{{values.autoSync}}" }
           syncOptions: [CreateNamespace=true]
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
   name: payments-preview
@@ -177,15 +177,15 @@ spec:
       metadata:
         name: "payments-pr-{{values.pr}}"
         namespace: argocd
-        labels: { app.kubernetes.io/part-of: payments, portal.kubernetic.io/preview: "true", portal.kubernetic.io/cluster: "{{values.cluster}}" }
-        annotations: { portal.kubernetic.io/ttl: "{{values.ttl}}", portal.kubernetic.io/requested-by: "{{user.email}}" }
+        labels: { app.kubernetes.io/part-of: payments, portal.kubernetic.com/preview: "true", portal.kubernetic.com/cluster: "{{values.cluster}}" }
+        annotations: { portal.kubernetic.com/ttl: "{{values.ttl}}", portal.kubernetic.com/requested-by: "{{user.email}}" }
       spec:
         project: payments
         source: { repoURL: "https://github.com/acme/deploy.git", path: apps/payments/overlays/preview, targetRevision: "refs/pull/{{values.pr}}/head" }
         destination: { name: "{{values.cluster}}", namespace: "payments-pr-{{values.pr}}" }
         syncPolicy: { automated: { prune: true, selfHeal: true }, syncOptions: [CreateNamespace=true] }
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
   name: page
@@ -194,14 +194,14 @@ spec:
   description: A new, empty page in the portal. Build it in the Studio, then add it to a profile to put it in the sidebar.
   icon: layout-dashboard
   category: Portal
-  target: { group: portal.kubernetic.io, resource: pages }
+  target: { group: portal.kubernetic.com, resource: pages }
   cluster: mgmt-eu-west
   fields:
     - { name: name, label: Name, type: text, required: true, pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$", help: "Used in the URL, e.g. /p/checkout", autofocus: true }
     - { name: title, label: Title, type: text, required: true }
     - { name: icon, label: Icon, type: select, options: [layout-dashboard, boxes, credit-card, shopping-cart, search, server, git-branch, activity, sparkles], default: layout-dashboard }
   resources:
-    - apiVersion: portal.kubernetic.io/v1alpha1
+    - apiVersion: portal.kubernetic.com/v1alpha1
       kind: Page
       metadata:
         name: "{{values.name}}"
@@ -217,7 +217,7 @@ spec:
 # A sidebar layout for a role. Sections and the Pages in each are lists: add,
 # remove and drag them into order. Saving applies to everyone the Profile's
 # subjects match, the next time their sidebar loads.
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
   name: profile
@@ -226,7 +226,7 @@ spec:
   description: A sidebar for a role, with its own sections and pages, for the groups you pick.
   icon: user
   category: Portal
-  target: { group: portal.kubernetic.io, resource: profiles }
+  target: { group: portal.kubernetic.com, resource: profiles }
   cluster: mgmt-eu-west
   fields:
     - name: name
@@ -277,11 +277,11 @@ spec:
               type: select
               required: true
               optionsFrom:
-                query: { cluster: mgmt-eu-west, group: portal.kubernetic.io, version: v1alpha1, resource: pages }
+                query: { cluster: mgmt-eu-west, group: portal.kubernetic.com, version: v1alpha1, resource: pages }
                 value: metadata.name
                 label: spec.title
   resources:
-    - apiVersion: portal.kubernetic.io/v1alpha1
+    - apiVersion: portal.kubernetic.com/v1alpha1
       kind: Profile
       metadata:
         name: "{{values.name}}"
@@ -295,7 +295,7 @@ spec:
         subjects: "{{values.subjects}}"
         sections: "{{values.sections}}"
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
   name: postgres-cluster
@@ -342,7 +342,7 @@ spec:
         name: "{{values.name}}"
         namespace: "{{values.namespace}}"
         labels: { app.kubernetes.io/managed-by: kubernetic-portal }
-        annotations: { portal.kubernetic.io/requested-by: "{{user.email}}" }
+        annotations: { portal.kubernetic.com/requested-by: "{{user.email}}" }
       spec:
         instances: "{{values.instances}}"
         imageName: "ghcr.io/cloudnative-pg/postgresql:{{values.version}}"
@@ -378,7 +378,7 @@ spec:
         method: barmanObjectStore
         target: prefer-standby
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
   name: postgres-database
@@ -410,7 +410,7 @@ spec:
         encoding: UTF8
         databaseReclaimPolicy: "{{values.reclaim}}"
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
   name: postgres-backup
@@ -433,13 +433,13 @@ spec:
       metadata:
         name: "{{values.name}}"
         namespace: "{{values.namespace}}"
-        annotations: { portal.kubernetic.io/requested-by: "{{user.email}}" }
+        annotations: { portal.kubernetic.com/requested-by: "{{user.email}}" }
       spec:
         cluster: { name: "{{values.pgCluster}}" }
         method: barmanObjectStore
         target: "{{values.target}}"
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
   name: postgres-backup-schedule
@@ -476,7 +476,7 @@ spec:
         target: prefer-standby
         immediate: "{{values.immediate}}"
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
   name: postgres-pooler
@@ -513,7 +513,7 @@ spec:
             max_client_conn: "{{values.maxClientConn}}"
             default_pool_size: "{{values.poolSize}}"
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
   name: external-secret
@@ -567,7 +567,7 @@ spec:
               key: "{{values.remoteKey}}"
               property: "{{values.property}}"
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
   name: bucket
@@ -608,7 +608,7 @@ spec:
             matchLabels:
               provider: "{{values.cloud}}"
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
   name: alert-rule
@@ -662,7 +662,7 @@ spec:
                   summary: "{{values.summary}}"
                   runbook_url: "{{values.runbook}}"
 ---
-apiVersion: portal.kubernetic.io/v1alpha1
+apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
   name: service-monitor

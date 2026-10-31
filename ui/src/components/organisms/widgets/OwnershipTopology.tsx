@@ -78,7 +78,7 @@ export const NAMESPACE_SKIPPED: { group: string; resource?: string }[] = [
   { group: "coordination.k8s.io", resource: "leases" },
   { group: "wgpolicyk8s.io" },
   { group: "metrics.k8s.io" },
-  { group: "portal.kubernetic.io" },
+  { group: "portal.kubernetic.com" },
 ]
 
 /** Pod selectors in one namespace from which its pods are listed once instead. */

@@ -587,7 +587,7 @@ export const CROSSPLANE_CRDS = [
 ]
 
 export const IDP_CRDS = [
-  crd("portal.kubernetic.io", "v1alpha1", "Cluster", "clusters", "Cluster", {
+  crd("portal.kubernetic.com", "v1alpha1", "Cluster", "clusters", "Cluster", {
     categories: ["portal"],
     columns: [
       { name: "Environment", type: "string", jsonPath: ".spec.environment" },
@@ -596,29 +596,29 @@ export const IDP_CRDS = [
       age,
     ],
   }),
-  crd("portal.kubernetic.io", "v1alpha1", "Page", "pages", "Cluster", {
+  crd("portal.kubernetic.com", "v1alpha1", "Page", "pages", "Cluster", {
     categories: ["portal"],
     columns: [
       { name: "Title", type: "string", jsonPath: ".spec.title" },
       age,
     ],
   }),
-  crd("portal.kubernetic.io", "v1alpha1", "View", "views", "Cluster", {
+  crd("portal.kubernetic.com", "v1alpha1", "View", "views", "Cluster", {
     categories: ["portal"],
     columns: [
       { name: "Group", type: "string", jsonPath: ".spec.target.group" },
       { name: "Resource", type: "string", jsonPath: ".spec.target.resource" },
     ],
   }),
-  crd("portal.kubernetic.io", "v1alpha1", "Form", "forms", "Cluster", {
+  crd("portal.kubernetic.com", "v1alpha1", "Form", "forms", "Cluster", {
     categories: ["portal"],
     columns: [{ name: "Title", type: "string", jsonPath: ".spec.title" }],
   }),
-  crd("portal.kubernetic.io", "v1alpha1", "AccessPolicy", "accesspolicies", "Cluster", {
+  crd("portal.kubernetic.com", "v1alpha1", "AccessPolicy", "accesspolicies", "Cluster", {
     categories: ["portal"],
     shortNames: ["ap"],
   }),
-  crd("portal.kubernetic.io", "v1alpha1", "Theme", "themes", "Cluster", {
+  crd("portal.kubernetic.com", "v1alpha1", "Theme", "themes", "Cluster", {
     categories: ["portal"],
     columns: [
       { name: "Display Name", type: "string", jsonPath: ".spec.displayName" },
@@ -626,7 +626,7 @@ export const IDP_CRDS = [
       { name: "Default", type: "boolean", jsonPath: ".spec.default" },
     ],
   }),
-  crd("portal.kubernetic.io", "v1alpha1", "Profile", "profiles", "Cluster", {
+  crd("portal.kubernetic.com", "v1alpha1", "Profile", "profiles", "Cluster", {
     categories: ["portal"],
     columns: [
       { name: "Display Name", type: "string", jsonPath: ".spec.displayName" },

@@ -148,7 +148,7 @@ type roundTripper func(*http.Request) (*http.Response, error)
 func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 // ServiceAccountClusters is the IDP's own identity, for its controllers: its
-// ServiceAccount on the hub, limited by RBAC to portal.kubernetic.io resources
+// ServiceAccount on the hub, limited by RBAC to portal.kubernetic.com resources
 // there, and no credentials at all for other clusters, which it can only ask
 // what they tell anyone (their version). Never for user requests.
 type ServiceAccountClusters struct {

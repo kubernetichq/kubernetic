@@ -91,7 +91,7 @@ const preview: Preview = {
       },
     },
     idpTheme: {
-      description: "Theme CR (portal.kubernetic.io) to apply",
+      description: "Theme CR (portal.kubernetic.com) to apply",
       toolbar: {
         title: "Palette",
         icon: "paintbrush",

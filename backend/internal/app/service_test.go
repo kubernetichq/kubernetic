@@ -295,12 +295,12 @@ func seedObj(kind, name, installed string, gen int64, spec map[string]any, label
 	if labels != nil {
 		meta["labels"] = labels
 	}
-	return domain.Object{"apiVersion": "portal.kubernetic.io/v1alpha1", "kind": kind, "metadata": meta, "spec": spec}
+	return domain.Object{"apiVersion": "portal.kubernetic.com/v1alpha1", "kind": kind, "metadata": meta, "spec": spec}
 }
 
 func crd(kind, plural string) domain.Object {
-	return domain.Object{"kind": "CustomResourceDefinition", "metadata": map[string]any{"name": plural + ".portal.kubernetic.io"}, "spec": map[string]any{
-		"group": "portal.kubernetic.io", "names": map[string]any{"kind": kind, "plural": plural}, "versions": []any{map[string]any{"name": "v1alpha1"}},
+	return domain.Object{"kind": "CustomResourceDefinition", "metadata": map[string]any{"name": plural + ".portal.kubernetic.com"}, "spec": map[string]any{
+		"group": "portal.kubernetic.com", "names": map[string]any{"kind": kind, "plural": plural}, "versions": []any{map[string]any{"name": "v1alpha1"}},
 	}}
 }
 

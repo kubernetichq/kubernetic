@@ -104,7 +104,7 @@ func TestStoreKeepsObjectsInFiles(t *testing.T) {
 	}
 
 	// A new process finds what was saved, and a file written by hand.
-	if err := os.WriteFile(filepath.Join(dir, "pages", "by-hand.yaml"), []byte("apiVersion: portal.kubernetic.io/v1alpha1\nkind: Page\nmetadata:\n  name: by-hand\nspec:\n  title: By hand\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "pages", "by-hand.yaml"), []byte("apiVersion: portal.kubernetic.com/v1alpha1\nkind: Page\nmetadata:\n  name: by-hand\nspec:\n  title: By hand\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s = open(t, dir)
@@ -412,7 +412,7 @@ func TestStoreReload(t *testing.T) {
 		}
 	}
 	pageYAML := func(name, title string) string {
-		return "apiVersion: portal.kubernetic.io/v1alpha1\nkind: Page\nmetadata:\n  name: " + name + "\nspec:\n  title: " + title + "\n"
+		return "apiVersion: portal.kubernetic.com/v1alpha1\nkind: Page\nmetadata:\n  name: " + name + "\nspec:\n  title: " + title + "\n"
 	}
 
 	write("pages", "home", pageYAML("home", "Start"))
@@ -452,8 +452,8 @@ func TestStoreReload(t *testing.T) {
 	}
 
 	// A Cluster's file is served while its context is there.
-	write("clusters", "dev", "apiVersion: portal.kubernetic.io/v1alpha1\nkind: Cluster\nmetadata:\n  name: dev\nspec:\n  environment: staging\n")
-	write("clusters", "gone", "apiVersion: portal.kubernetic.io/v1alpha1\nkind: Cluster\nmetadata:\n  name: gone\nspec:\n  environment: staging\n")
+	write("clusters", "dev", "apiVersion: portal.kubernetic.com/v1alpha1\nkind: Cluster\nmetadata:\n  name: dev\nspec:\n  environment: staging\n")
+	write("clusters", "gone", "apiVersion: portal.kubernetic.com/v1alpha1\nkind: Cluster\nmetadata:\n  name: gone\nspec:\n  environment: staging\n")
 	if errs := s.Reload(); len(errs) != 0 {
 		t.Fatal(errs)
 	}

@@ -69,7 +69,7 @@ export function esoObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K8
     apiVersion: API,
     kind: "ClusterSecretStore",
     // The fake's bookkeeping: keys this backend doesn't have, so syncing them keeps failing.
-    metadata: meta(ctx, STORE, undefined, age, eks ? { annotations: { "fake.kubernetic.io/missing-keys": "search-api-key-storefront" } } : {}),
+    metadata: meta(ctx, STORE, undefined, age, eks ? { annotations: { "fake.kubernetic.com/missing-keys": "search-api-key-storefront" } } : {}),
     spec: {
       provider: eks
         ? { aws: { service: "SecretsManager", region: c.spec.region, auth: { jwt: { serviceAccountRef: { name: "external-secrets", namespace: NS } } } } }
