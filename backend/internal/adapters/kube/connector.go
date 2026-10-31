@@ -25,7 +25,7 @@ import (
 )
 
 // FieldManager is who the IDP's writes are recorded as in managedFields.
-const FieldManager = "kubernetic-portal"
+const FieldManager = "kubernetic"
 
 // KubeconfigClusters reaches clusters with the credentials of a kubeconfig: the
 // hub through one context, every other cluster through the context named like

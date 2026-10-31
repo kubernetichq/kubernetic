@@ -4,10 +4,11 @@ Kubernetic Portal: a Kubernetes-native Internal Developer Portal ("Retool for
 infrastructure"). Its user-facing name is always "Kubernetic Portal" (or "the
 portal"), never "IDP", which readers also take for identity provider or
 Internal Developer Platform. The repo, Go module, image and metrics are
-`kubernetic-portal` (`kubernetic_portal_*`); the binary, `backend/cmd/` and
-the CLI release assets are `kubernetic` (in the image it is still
-`/kubernetic-portal`: the image goes by the repo's name). `idp` stays only in
-code identifiers and paths inside it. The API group (and label and annotation prefix) is `portal.kubernetic.com`, the kubectl
+`kubernetic-portal` (`kubernetic_portal_*`); the binary, `backend/cmd/`,
+the CLI release assets, the field manager and the `managed-by` label are
+`kubernetic` (in the image the binary is still `/kubernetic-portal`: the image
+goes by the repo's name). `idp` stays only in code identifiers and paths
+inside it. The API group (and label and annotation prefix) is `portal.kubernetic.com`, the kubectl
 category `portal`.
 
 `ui/` is the React app; `backend/` is the Go server (Huma, client-go, hexagonal) that embeds the built

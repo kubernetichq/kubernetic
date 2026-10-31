@@ -287,7 +287,7 @@ func register(api huma.API, svc *app.Service, opts Options) {
 	huma.Register(api, huma.Operation{
 		OperationID: "apply-object", Method: http.MethodPatch, Path: "/api/clusters/{cluster}/objects", Tags: tagObjects,
 		Summary:     "Server-side apply an object",
-		Description: "Creates the object if missing; otherwise sets the fields it carries and leaves the rest alone. Applied as field manager `kubernetic-portal`, taking over conflicting fields. How forms save edits.",
+		Description: "Creates the object if missing; otherwise sets the fields it carries and leaves the rest alone. Applied as field manager `kubernetic`, taking over conflicting fields. How forms save edits.",
 	}, func(ctx context.Context, in *ObjectInput) (*body[KubeObject], error) {
 		o, err := svc.Apply(ctx, in.Cluster, domain.Object(in.Body))
 		return objectOut(o, err)
