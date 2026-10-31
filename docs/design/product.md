@@ -22,20 +22,22 @@ value. A tool one person can try in five minutes gets adopted.
 - Local mode is cheap because of the [access model](access-model.md): it's the
   same pass-through, with credentials coming from the kubeconfig.
 
-## A new product under the Kubernetic brand
+## One brand: Kubernetic
 
-The IDP is a separate product, not a major version of Kubernetic.
+The product is Kubernetic and nothing more: not "Kubernetic Portal", and not a
+separate product beside the desktop client. "An internal developer portal, not
+a platform" says what it is; it's no part of the name.
 
-- **Different buyer:** a desktop client is used by individual developers. The
-  IDP is adopted by a platform team.
-- **Different category:** a Kubernetes client competes with Lens, k9s and
-  Headlamp. An IDP competes with Backstage, Port and Cortex. Shipped as
-  "Kubernetic 3", it would be judged as a better Lens, and existing users
-  would get an upgrade they didn't ask for.
-- **Reuse what exists:** the name (the product is Kubernetic and nothing more:
-  an internal developer portal, not a platform), the domain and the community.
-- Later, the desktop app could become a client for the hub: open a cluster and
-  see that team's pages.
+- **One product, one version line:** the desktop app is this same binary, run
+  locally. It replaces Kubernetic.app 4.x in place, and one `v*` tag versions
+  everything, from v5.0.0.
+- **Two audiences:** a desktop client is used by individual developers. The
+  in-cluster portal is adopted by a platform team.
+- **Two categories:** a Kubernetes client competes with Lens, k9s and Headlamp.
+  A portal competes with Backstage, Port and Cortex. The risk of one name is
+  being judged only as a better Lens, with existing users getting an upgrade
+  they didn't ask for.
+- **Reuse what exists:** the name, the domain and the community.
 
 ## Commercial model: open core, yearly license for the paid part
 
