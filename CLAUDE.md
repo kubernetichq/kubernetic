@@ -2,8 +2,8 @@
 
 Kubernetic Portal: a Kubernetes-native Internal Developer Portal ("Retool for
 infrastructure"). Its user-facing name is always "Kubernetic Portal" (or "the
-portal"), never "IDP", which readers also take for identity provider or
-Internal Developer Platform. The repo, Go module, image and metrics are
+portal"; the sidebar's brand alone is "Kubernetic"), never "IDP", which readers
+also take for identity provider or Internal Developer Platform. The repo, Go module, image and metrics are
 `kubernetic-portal` (`kubernetic_portal_*`); the binary, `backend/cmd/`,
 the CLI release assets, the field manager and the `managed-by` label are
 `kubernetic` (in the image the binary is still `/kubernetic-portal`: the image
