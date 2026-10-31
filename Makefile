@@ -88,6 +88,25 @@ desktop-release: ## Build the universal macOS app, sign, notarize: bin/dist/Kube
 	$(MAKE) desktop DESKTOP_ARCHS="arm64 amd64"
 	desktop/darwin/release.sh "$(APP)" "$(DIST)/Kubernetic-$(patsubst v%,%,$(VERSION)).dmg"
 
+# Wails reaches Windows' webview (WebView2) from pure Go, so this needs no CGO
+# and builds on any OS. windowsgui: no console opens with the window. production:
+# no DevTools. The .syso is the icon and manifest, which the Go linker picks up
+# from the package's directory, so it never outlives the build: the CLI's
+# Windows binary must not get it.
+DESKTOP_WINDOWS_ARCHS ?= amd64
+WINRES := github.com/tc-hib/go-winres@v0.3.3
+RSRC   := cmd/kubernetic-portal/rsrc
+
+.PHONY: desktop-windows
+desktop-windows: ui seed ## Cross-compile the Windows desktop app from any OS: bin/Kubernetic-windows-<arch>.exe
+	cd backend && for arch in $(DESKTOP_WINDOWS_ARCHS); do \
+		go run $(WINRES) simply --arch $$arch --out $(RSRC) --icon ../desktop/icon.png --manifest gui \
+			--product-name Kubernetic --file-description "Kubernetic Portal" --original-filename Kubernetic.exe || exit 1; \
+		CGO_ENABLED=0 GOOS=windows GOARCH=$$arch go build -tags desktop,production -trimpath -ldflags "$(LDFLAGS) -H windowsgui" \
+			-o ../bin/Kubernetic-windows-$$arch.exe ./cmd/kubernetic-portal; \
+		status=$$?; rm -f $(RSRC)_windows_*.syso; [ $$status = 0 ] || exit $$status; \
+	done
+
 # desktop/icon.png is the app's icon at 1024px, its shape inset on Apple's
 # grid (824px): macOS draws icons edge to edge.
 .PHONY: icns

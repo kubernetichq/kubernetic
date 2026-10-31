@@ -43,6 +43,8 @@ jobs:
         run: pnpm -C ui build-storybook
       - name: Binary builds with the UI embedded
         run: make build && bin/kubernetic-portal version
+      - name: Windows desktop app cross-compiles
+        run: make desktop-windows
       - name: Demo package builds
         run: make embed
 
