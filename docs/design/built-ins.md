@@ -9,7 +9,7 @@ Profile and Theme, on the user's own clusters, with nothing installed on any
 of them. Installing should only be needed to change things, and anything
 that ships should be changeable.
 
-Until now, the IDP's screens only existed once `kubernetic-portal install` had
+Until now, the IDP's screens only existed once `kubernetic install` had
 created them on the hub. Five of them (the Studio, Access and Profiles pages,
 the page and profile forms) were immutable, behind a ValidatingAdmissionPolicy,
 so no edit could lock admins out.
@@ -50,11 +50,11 @@ isn't empty:
 Before an install, the hub serves none of the IDP's types. The IDP adds them to
 the hub's discovery, lists answer at no resourceVersion, and their watches wait
 until the types appear, then end with a 410 so the UI lists again. Saving a
-change then fails with a 404 that says to run `kubernetic-portal install`.
+change then fails with a 404 that says to run `kubernetic install`.
 
 ### Install
 
-`kubernetic-portal install` applies the CRDs and creates the seed that is the
+`kubernetic install` applies the CRDs and creates the seed that is the
 org's own: its AccessPolicies (making the installer a platform admin). It
 creates no built-ins, and doesn't register the hub: once the hub serves
 Clusters and holds none, the UI's onboarding (`/welcome`) has an admin create

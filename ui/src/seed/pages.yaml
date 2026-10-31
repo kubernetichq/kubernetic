@@ -3217,7 +3217,7 @@ spec:
       pageSize: 8
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: security.istio.io, version: v1, resource: authorizationpolicies }
 ---
-# GitHub, served as Kubernetes resources by `kubernetic-portal github`: an
+# GitHub, served as Kubernetes resources by `kubernetic github`: an
 # aggregated API that answers with what GitHub holds, stores nothing and
 # can't be watched, so these lists poll. "You" is the login typed in the
 # filter, which the browser remembers: the portal knows an email, not a

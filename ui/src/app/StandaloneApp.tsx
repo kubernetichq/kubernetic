@@ -13,7 +13,7 @@ import { SignInProvider } from "./signIn"
 
 type Boot = { status: "loading" } | { status: "ready"; user: User } | { status: "error"; error: unknown }
 
-/** Whether the hub serves the IDP's own types, which `kubernetic-portal install` puts there. */
+/** Whether the hub serves the IDP's own types, which `kubernetic install` puts there. */
 async function installed(): Promise<boolean> {
   try {
     await api.list({ cluster: HUB_CLUSTER, group: IDP_GROUP, version: IDP_VERSION, resource: "pages" })
@@ -53,7 +53,7 @@ export function StandaloneApp() {
       })
       .then(async ({ user }) => {
         if (!(await installed())) {
-          throw new ApiError(404, "NotFound", `The portal is not installed on the hub cluster ${HUB_CLUSTER}: run \`kubernetic-portal install\` (or \`make install-hub\`), then reload.`)
+          throw new ApiError(404, "NotFound", `The portal is not installed on the hub cluster ${HUB_CLUSTER}: run \`kubernetic install\` (or \`make install-hub\`), then reload.`)
         }
         setBoot({ status: "ready", user })
       })

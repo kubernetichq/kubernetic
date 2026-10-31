@@ -20,7 +20,7 @@ RUN go mod download
 COPY backend/ ./
 COPY --from=ui /src/ui/dist/ web/dist/
 COPY ui/src/seed/*.yaml manifests/seed/
-RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/kubernetic-portal ./cmd/kubernetic-portal
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/kubernetic-portal ./cmd/kubernetic
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=backend /out/kubernetic-portal /kubernetic-portal

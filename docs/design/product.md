@@ -15,7 +15,7 @@ value. A tool one person can try in five minutes gets adopted.
 
 - **In-cluster is the product.** A single Go binary with the UI embedded,
   deployed with Helm or Flux.
-- **The same binary runs locally.** `kubernetic-portal serve` uses the kubeconfig
+- **The same binary runs locally.** `kubernetic serve` uses the kubeconfig
   and opens the browser. It's not a separate Electron app. It's how people try
   the product, and how platform engineers write pages in Studio before
   committing them to git. Headlamp works this way.

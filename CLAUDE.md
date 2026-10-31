@@ -3,13 +3,15 @@
 Kubernetic Portal: a Kubernetes-native Internal Developer Portal ("Retool for
 infrastructure"). Its user-facing name is always "Kubernetic Portal" (or "the
 portal"), never "IDP", which readers also take for identity provider or
-Internal Developer Platform. The repo, Go module, binary, image and metrics
-are `kubernetic-portal` (`kubernetic_portal_*`); `idp` stays only in code
-identifiers and paths inside it. The API group (and label and annotation prefix) is `portal.kubernetic.com`, the kubectl
+Internal Developer Platform. The repo, Go module, image and metrics are
+`kubernetic-portal` (`kubernetic_portal_*`); the binary, `backend/cmd/` and
+the CLI release assets are `kubernetic` (in the image it is still
+`/kubernetic-portal`: the image goes by the repo's name). `idp` stays only in
+code identifiers and paths inside it. The API group (and label and annotation prefix) is `portal.kubernetic.com`, the kubectl
 category `portal`.
 
 `ui/` is the React app; `backend/` is the Go server (Huma, client-go, hexagonal) that embeds the built
-UI and seed. `make build` builds `bin/kubernetic-portal`; `make` lists the rest
+UI and seed. `make build` builds `bin/kubernetic`; `make` lists the rest
 (`run`, `dev`, `demo`, `install-hub`, `test`). Every Makefile target carries a
 `## description` under a `##@ Section`, which `make help` prints.
 CI is `.github/workflows/ci.yml`: tests on every PR and push, an image on
@@ -37,7 +39,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   read on top: it sets only what differs. The defaults are local mode's
   alone: a config with `auth.mode: oidc` gets none of them and says
   everything itself (`config.Parse`). Never default a shared deployment's
-  setting in code or from that file. `kubernetic-portal github` has no
+  setting in code or from that file. `kubernetic github` has no
   defaults: its config is required.
 - `serve` rereads its config (the file, and the secret file
   `$OIDC_CLIENT_SECRET_FILE` names) every 10s and applies a change in place
@@ -111,7 +113,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   session, the route to users never exposes it, and in kubeconfig mode it
   is loopback too. The hub's Prometheus scrapes it through a ServiceMonitor
   in the IDP's namespace. "Clusters ready" draws its trend from it.
-- GitHub is an aggregated API, not CRs: `kubernetic-portal github` (its own
+- GitHub is an aggregated API, not CRs: `kubernetic github` (its own
   Deployment and config, `backend/application.github.yaml`, behind an
   APIService) serves `repositories` and `pullrequests` in
   `github.portal.kubernetic.com`, each organization in a namespace. Nothing is
@@ -188,7 +190,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   the token in a flag's value or the environment. See
   `docs/design/access-model.md#run-locally`.
 - **The desktop app is the same binary built with `-tags desktop`**
-  (`make desktop`, CGO; `cmd/kubernetic-portal/desktop.go`, Wails v3), whose
+  (`make desktop`, CGO; `cmd/kubernetic/desktop.go`, Wails v3), whose
   default command is then `desktop`: it runs `serve`'s `runServer` on
   `127.0.0.1:18080` (fixed: the UI remembers per origin; a free port when
   taken) with the token in memory, and a window opens its link. Nothing of
@@ -247,7 +249,7 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   deleted. Built-ins fill 404s only, never 403s. With no AccessPolicies on the
   hub, `whoami` is `unconfigured`: nothing hidden, RBAC alone answers. See
   `docs/design/built-ins.md`.
-- `kubernetic-portal install` applies the CRDs (`backend/manifests/crds/`) and
+- `kubernetic install` applies the CRDs (`backend/manifests/crds/`) and
   creates the seed AccessPolicies, making the installer a `platform-admins`
   subject. It doesn't register the hub: while the hub serves Clusters but
   holds none, the UI sends everyone to `/welcome` (`app/onboarding.tsx`),
