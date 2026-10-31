@@ -66,7 +66,7 @@ export function useNavTitle(title: string | undefined, icon: string | undefined)
   useEffect(() => {
     setTitle?.(key, title, icon)
     // A box on another page leaves that page its title.
-    if (title && !embedded()) document.title = `${title} · Kubernetic Portal`
+    if (title && !embedded()) document.title = `${title} · Kubernetic`
   }, [setTitle, key, title, icon])
 }
 

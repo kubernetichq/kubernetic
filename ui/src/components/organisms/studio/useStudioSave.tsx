@@ -184,7 +184,7 @@ export function useStudioSave<S>({
     </Alert>
   ) : builtIn ? (
     <Alert className="py-2">
-      <AlertDescription className="text-xs">This {noun} ships with Kubernetic Portal. Saving makes a customized copy {onTheHub()}, which you can reset to the built-in from here at any time.</AlertDescription>
+      <AlertDescription className="text-xs">This {noun} ships with Kubernetic. Saving makes a customized copy {onTheHub()}, which you can reset to the built-in from here at any time.</AlertDescription>
     </Alert>
   ) : undefined
 

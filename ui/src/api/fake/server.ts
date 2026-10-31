@@ -265,7 +265,7 @@ function customization(obj: K8sObject): K8sObject {
 }
 
 function refusedDelete(t: ResourceType, name: string): ApiError {
-  return new ApiError(405, "MethodNotAllowed", `${t.kind} "${name}" ships with Kubernetic Portal and can't be deleted. Editing it saves a customized copy on the hub; deleting that brings this one back.`)
+  return new ApiError(405, "MethodNotAllowed", `${t.kind} "${name}" ships with Kubernetic and can't be deleted. Editing it saves a customized copy on the hub; deleting that brings this one back.`)
 }
 
 function authorize(a: EffectiveAccess, verb: Parameters<typeof can>[1], cluster: string, t: ResourceType, namespace?: string) {
@@ -2213,7 +2213,7 @@ export const fakeServer = {
       if (isOriginal(ref.cluster, t, ref.name)) throw refusedDelete(t, ref.name)
       cascadeDelete(ref.cluster, obj)
       if (t.namespaced && obj.kind !== "Event") {
-        put(ref.cluster, makeEvent(ctxFor(ref.cluster), obj, "Normal", "Deleted", `Deleted by ${currentUser.email} via Kubernetic Portal`, { ageMs: 0, source: "kubernetic" }))
+        put(ref.cluster, makeEvent(ctxFor(ref.cluster), obj, "Normal", "Deleted", `Deleted by ${currentUser.email} via Kubernetic`, { ageMs: 0, source: "kubernetic" }))
       }
     }),
 

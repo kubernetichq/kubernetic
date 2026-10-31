@@ -1,6 +1,6 @@
 # @harbur/kubernetic-portal-demo
 
-Kubernetic Portal's demo, on its in-memory fake backend, as a package another
+Kubernetic's demo, on its in-memory fake backend, as a package another
 page imports and mounts into a box: no iframe, no server. It brings its own
 React and its own stylesheet, scoped to the box, so the page's React version
 and CSS don't matter and neither page styles the other.

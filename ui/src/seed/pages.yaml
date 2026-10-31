@@ -1671,7 +1671,7 @@ spec:
       content: |
         Every screen, list, action, form and permission in this portal is a Kubernetes custom resource in `portal.kubernetic.com/v1alpha1` on **mgmt-eu-west**.
         Open a Page or a view to edit it visually, or open any resource to edit its YAML. Changes apply immediately to everyone.
-        **Built-in** pages, views, forms, profiles and themes ship with Kubernetic Portal, which serves them itself. Changing one saves a **customized** copy on the hub in its place; resetting it deletes the copy and brings the built-in back, so nothing you change can lock you out.
+        **Built-in** pages, views, forms, profiles and themes ship with Kubernetic, which serves them itself. Changing one saves a **customized** copy on the hub in its place; resetting it deletes the copy and brings the built-in back, so nothing you change can lock you out.
     - id: pages
       type: table
       title: Pages
