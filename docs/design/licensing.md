@@ -41,7 +41,7 @@ any number of clusters, is free. A hub reaching a fleet is paid.
 | Local mode and the desktop app, any number of clusters (every kubeconfig context) | Cluster mode beyond 3 clusters, by `limits.clusters` |
 | Cluster mode (the hub, `auth.mode: oidc`) on its own cluster | Reaching other clusters from the hub (`oidc` remote): free up to 3 clusters in all, the hub included |
 | Page, view and form engine, Studio, Profiles, Themes, built-ins | `agent` access mode (private or unreachable clusters) |
-| Cluster status controller, the portal's own metrics | GitHub aggregated API (`kubernetic-portal github`) and its metrics |
+| Cluster status controller, the portal's own metrics | GitHub aggregated API (`kubernetic github`) and its metrics |
 | | RBAC controller for `AccessPolicy` across clusters |
 | | Audit log, other IdPs and groups, support |
 | AI in local mode: the MCP server, assist with the user's own key ([MCP](mcp.md)) | AI in cluster mode: the hub's MCP endpoint, an org-wide model provider, agent policy and audit |

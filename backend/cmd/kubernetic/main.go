@@ -1,9 +1,9 @@
-// Command kubernetic-portal serves the IDP (the API and the UI embedded in it),
+// Command kubernetic serves the IDP (the API and the UI embedded in it),
 // or installs what it needs on the hub cluster.
 //
-//	kubernetic-portal [serve]    serve on server.address
-//	kubernetic-portal install    install the CRDs and starting AccessPolicies on the hub
-//	kubernetic-portal github     serve GitHub's repositories and pull requests as a Kubernetes API
+//	kubernetic [serve]    serve on server.address
+//	kubernetic install    install the CRDs and starting AccessPolicies on the hub
+//	kubernetic github     serve GitHub's repositories and pull requests as a Kubernetes API
 //
 // Configuration is built in: an application.yaml, or the file $CONFIG_FILE
 // names, changes what it sets.
@@ -41,7 +41,7 @@ import (
 // version is set at build time with -ldflags "-X main.version=…".
 var version = "dev"
 
-const usage = `Usage: kubernetic-portal [command] [flags]
+const usage = `Usage: kubernetic [command] [flags]
 
 Commands:
   serve     Serve the portal: the API, its docs at /docs, and the UI (default)
@@ -59,7 +59,7 @@ func main() {
 	defer stop()
 	quietCanceled()
 	if err := run(ctx, os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "kubernetic-portal:", err)
+		fmt.Fprintln(os.Stderr, "kubernetic:", err)
 		os.Exit(1)
 	}
 }
@@ -369,7 +369,7 @@ func install(ctx context.Context, args []string) error {
 	replace := fs.Bool("replace", false, "also overwrite seed resources edited since install, and remove edited copies of built-ins an older install created, discarding the edits")
 	yes := fs.Bool("yes", false, "don't ask for confirmation")
 	fs.Usage = func() {
-		fmt.Fprint(fs.Output(), "Usage: kubernetic-portal install [flags]\n\n"+
+		fmt.Fprint(fs.Output(), "Usage: kubernetic install [flags]\n\n"+
 			"Applies the portal's CRDs on the hub, so it can hold your own Pages, views, forms,\n"+
 			"Profiles and Themes and your customizations of the built-in ones, and creates\n"+
 			"the starting AccessPolicies and the hub's own Cluster. Ones that exist are\n"+

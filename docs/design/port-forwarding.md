@@ -91,7 +91,7 @@ Gitpod and Coder do it.
 ### Raw TCP (Postgres, Redis): only with a client on the user's machine
 
 A browser can't give `psql` a port. That needs the CLI:
-`kubernetic-portal port-forward svc/db 5432`. It signs in to the portal with
+`kubernetic port-forward svc/db 5432`. It signs in to the portal with
 a device-code flow (the session lives behind an HttpOnly cookie the CLI
 can't read), dials a WebSocket to the hub, and the hub forwards each stream
 to `pods/portforward` as the user.

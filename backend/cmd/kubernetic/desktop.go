@@ -107,7 +107,7 @@ func desktop(ctx context.Context, args []string) error {
 			err := start(ctx, app, &pageAddr)
 			served <- err
 			if err != nil && ctx.Err() == nil {
-				app.Dialog.Error().SetTitle("Kubernetic Portal stopped").SetMessage(err.Error()).Show()
+				app.Dialog.Error().SetTitle("Kubernetic stopped").SetMessage(err.Error()).Show()
 			}
 			app.Quit()
 		}()
@@ -154,7 +154,7 @@ func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[s
 	pageAddr.Store(&addr)
 	w := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             mainWindow,
-		Title:            "Kubernetic Portal",
+		Title:            "Kubernetic",
 		URL:              httpadapter.LocalLink(ln.Addr().String(), token),
 		Width:            1440,
 		Height:           900,

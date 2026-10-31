@@ -42,7 +42,7 @@ jobs:
       - name: Storybook builds
         run: pnpm -C ui build-storybook
       - name: Binary builds with the UI embedded
-        run: make build && bin/kubernetic-portal version
+        run: make build && bin/kubernetic version
       - name: Demo package builds
         run: make embed
 

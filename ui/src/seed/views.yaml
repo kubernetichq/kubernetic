@@ -3738,7 +3738,7 @@ spec:
             - { header: Status, path: $status, format: status }
             - { header: Latest tag, path: status.latestRef.tag, format: mono }
 ---
-# GitHub, as `kubernetic-portal github` serves it (see the `github` Page):
+# GitHub, as `kubernetic github` serves it (see the `github` Page):
 # everything GitHub says is under `spec`, and nothing here can be changed.
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: View

@@ -6,7 +6,7 @@
 .DEFAULT_GOAL := help
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-BIN     := bin/kubernetic-portal
+BIN     := bin/kubernetic
 # A config file to run with, passed to the portal as $CONFIG_FILE: by default
 # $KUBERNETIC_PORTAL_CONFIG, so one exported in your shell serves every
 # worktree (CONFIG_FILE itself is too generic to export). None runs on the
@@ -33,7 +33,7 @@ help: ## Display this help
 ##@ Build
 
 .PHONY: build
-build: ui seed backend ## Build bin/kubernetic-portal: the UI and seed embedded in the Go binary
+build: ui seed backend ## Build bin/kubernetic: the UI and seed embedded in the Go binary
 
 .PHONY: ui-deps
 ui-deps: ## Install the UI's dependencies
@@ -52,7 +52,7 @@ seed: ## Copy the seed the fake backend runs on: built-ins to serve, AccessPolic
 
 .PHONY: backend
 backend: ## Build the Go binary with whatever UI and seed are in place
-	cd backend && CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o ../$(BIN) ./cmd/kubernetic-portal
+	cd backend && CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o ../$(BIN) ./cmd/kubernetic
 
 .PHONY: dist
 dist: ui seed ## Cross-compile the release binaries for PLATFORMS into bin/dist, with checksums
@@ -60,9 +60,9 @@ dist: ui seed ## Cross-compile the release binaries for PLATFORMS into bin/dist,
 	cd backend && for p in $(PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; ext=; if [ $$os = windows ]; then ext=.exe; fi; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" \
-			-o ../$(DIST)/kubernetic-portal-$$os-$$arch$$ext ./cmd/kubernetic-portal || exit 1; \
+			-o ../$(DIST)/kubernetic-$$os-$$arch$$ext ./cmd/kubernetic || exit 1; \
 	done
-	cd $(DIST) && shasum -a 256 kubernetic-portal-* > checksums.txt
+	cd $(DIST) && shasum -a 256 kubernetic-* > checksums.txt
 
 # The desktop app's CPU architectures: arm64 amd64 makes a universal binary.
 DESKTOP_ARCHS ?= $(shell go env GOARCH)
@@ -73,11 +73,11 @@ APP_VERSION := $(firstword $(subst -, ,$(patsubst v%,%,$(VERSION))))
 desktop: ui seed ## Build the desktop app (macOS: bin/Kubernetic.app), with CGO for the system's webview
 	cd backend && for arch in $(DESKTOP_ARCHS); do \
 		CGO_ENABLED=1 GOARCH=$$arch MACOSX_DEPLOYMENT_TARGET=11.0 go build -tags desktop -trimpath -ldflags "$(LDFLAGS)" \
-			-o ../bin/kubernetic-portal-desktop-$$arch ./cmd/kubernetic-portal || exit 1; \
+			-o ../bin/kubernetic-desktop-$$arch ./cmd/kubernetic || exit 1; \
 	done
 	@if [ "$$(uname)" = Darwin ]; then \
 		rm -rf "$(APP)" && mkdir -p "$(APP)/Contents/MacOS" && \
-		lipo -create $(foreach a,$(DESKTOP_ARCHS),bin/kubernetic-portal-desktop-$(a)) -output "$(APP)/Contents/MacOS/kubernetic-portal" && \
+		lipo -create $(foreach a,$(DESKTOP_ARCHS),bin/kubernetic-desktop-$(a)) -output "$(APP)/Contents/MacOS/kubernetic" && \
 		sed 's/VERSION/$(APP_VERSION)/g' desktop/darwin/Info.plist > "$(APP)/Contents/Info.plist" && \
 		$(MAKE) --no-print-directory icns ICNS="$(APP)/Contents/Resources/icon.icns" && \
 		echo "Built $(APP) ($(DESKTOP_ARCHS))"; \
@@ -127,12 +127,12 @@ install-hub: seed backend ## Install the CRDs and starting AccessPolicies on the
 .PHONY: dev
 dev: seed ## Backend from source, plus the UI with hot reload on :5173
 	@trap 'kill 0' INT TERM EXIT; \
-	(cd backend && CONFIG_FILE=$(abspath $(CONFIG)) go run ./cmd/kubernetic-portal serve) & \
+	(cd backend && CONFIG_FILE=$(abspath $(CONFIG)) go run ./cmd/kubernetic serve) & \
 	pnpm -C ui dev
 
 .PHONY: dev-backend
 dev-backend: seed ## Backend from source only (API on :8080)
-	cd backend && CONFIG_FILE=$(abspath $(CONFIG)) go run ./cmd/kubernetic-portal serve
+	cd backend && CONFIG_FILE=$(abspath $(CONFIG)) go run ./cmd/kubernetic serve
 
 .PHONY: demo
 demo: ui-deps ## The UI alone, on the in-memory fake, on :5173

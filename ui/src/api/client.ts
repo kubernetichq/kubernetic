@@ -46,7 +46,7 @@ export interface Backend {
   update(cluster: string, obj: K8sObject): Promise<ClusterObject>
   /**
    * PATCH /api/clusters/{cluster}/objects: server-side apply as field manager
-   * `kubernetic-portal`. Creates the object if missing; otherwise merges the
+   * `kubernetic`. Creates the object if missing; otherwise merges the
    * fields it sets and leaves the rest alone. How Forms save edits.
    */
   apply(cluster: string, obj: K8sObject): Promise<ClusterObject>

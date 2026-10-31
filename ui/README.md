@@ -1,6 +1,6 @@
-# Kubernetic Portal — UI
+# Kubernetic — UI
 
-Kubernetic Portal is a Kubernetes-native internal developer portal, in the spirit
+Kubernetic is a Kubernetes-native internal developer portal, in the spirit
 of Retool but for infrastructure. (In the code it is `idp`, for Internal
 Developer Portal, not Platform or identity provider.) **Everything is a
 Kubernetes resource**: the fleet, the workloads, third-party CRs like Argo CD

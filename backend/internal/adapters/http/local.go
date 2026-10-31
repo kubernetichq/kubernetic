@@ -103,16 +103,16 @@ func locked(w http.ResponseWriter, why string) {
 	_, _ = w.Write([]byte(`<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kubernetic Portal</title>
+<title>Kubernetic</title>
 <style>
   :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
   body { max-width: 34rem; margin: 15vh auto; padding: 0 1rem; line-height: 1.5; }
   code { font-size: .95em; }
 </style>
-<h1>Kubernetic Portal</h1>
+<h1>Kubernetic</h1>
 ` + why + `
 <p>The portal runs on this machine, as you, and answers only the browser it
 was opened in. Open it from the Kubernetic app, or from the link
-<code>kubernetic-portal serve --token</code> printed when it started.</p>
+<code>kubernetic serve --token</code> printed when it started.</p>
 `))
 }

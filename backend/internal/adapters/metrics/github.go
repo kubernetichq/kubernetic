@@ -16,7 +16,7 @@ type GitHubSource interface {
 	Latest() map[string]domain.GitHubSnapshot
 }
 
-// GitHubHandler serves GET /metrics for `kubernetic-portal github`: each
+// GitHubHandler serves GET /metrics for `kubernetic github`: each
 // repository's pull requests as GitHub counts them. The totals are GitHub's
 // own, since the repository was created, so they are counters that a restart
 // doesn't reset and nothing here stores.

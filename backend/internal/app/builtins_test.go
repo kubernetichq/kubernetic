@@ -230,7 +230,7 @@ func TestBuiltInsBeforeInstall(t *testing.T) {
 
 	// Customizing needs the CRDs: the error says how to get them.
 	_, err = svc.Update(ctx, "hub", home)
-	if domain.StatusOf(err) != 404 || !strings.Contains(err.Error(), "kubernetic-portal install") {
+	if domain.StatusOf(err) != 404 || !strings.Contains(err.Error(), "kubernetic install") {
 		t.Errorf("update before install: want a 404 naming install, got %v", err)
 	}
 	if err := svc.Delete(ctx, pagesRef("home")); domain.StatusOf(err) != 405 {
