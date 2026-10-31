@@ -6,8 +6,9 @@ import { embedded, pageScrollers, setPageInBox } from "@/lib/frame"
  * app draws the top of the window (`WindowBar`) and moves the window from it.
  * Nothing of Wails' runs in the page: the window says so in its user agent,
  * and is moved by the message its webview hands to Wails, as Wails' own
- * runtime sends it. Anywhere else (a browser, a box on another page, the
- * desktop app on another OS) the window is the browser's and this is off.
+ * runtime sends it. On Windows the window keeps its own title bar and the page
+ * is as in a browser, but for links elsewhere, which WebView2 hands over the
+ * same way. Anywhere else (a browser, a box on another page) this is off.
  */
 
 /** What the app's window adds to its user agent: `desktopUserAgent` in desktop.go. */
@@ -15,14 +16,21 @@ const USER_AGENT = "KuberneticDesktop"
 
 type Handler = { postMessage: (message: string) => void }
 
-const handler = (): Handler | undefined =>
-  (window as unknown as { webkit?: { messageHandlers?: { external?: Handler } } }).webkit?.messageHandlers?.external
+const page = window as unknown as { webkit?: { messageHandlers?: { external?: Handler } }; chrome?: { webview?: Handler } }
+
+/** WebKit's way to the app, macOS'. Other WebKit apps have one too: the user agent tells this one. */
+const webKit = (): Handler | undefined => (navigator.userAgent.includes(USER_AGENT) ? page.webkit?.messageHandlers?.external : undefined)
+
+/** WebView2's way to the app, Windows'. A browser has `chrome`, never `chrome.webview`. */
+const webView2 = (): Handler | undefined => page.chrome?.webview
+
+const handler = (): Handler | undefined => (embedded() ? undefined : (webKit() ?? webView2()))
 
 /** Whether this is the desktop app's window, whose webview opens no tabs or windows of its own. */
-export const inDesktopApp = (): boolean => !embedded() && navigator.userAgent.includes(USER_AGENT) && handler() !== undefined
+export const inDesktopApp = (): boolean => handler() !== undefined
 
 /** Whether the app draws the window's top: in the desktop app on macOS. */
-export const drawsWindowBar = (): boolean => inDesktopApp()
+export const drawsWindowBar = (): boolean => !embedded() && webKit() !== undefined
 
 /** Moves the window with the pointer, from the mouse down that started it until the button is let go. */
 export const dragWindow = () => handler()?.postMessage("wails:drag")
@@ -91,7 +99,7 @@ export function openLinksInBrowser() {
  * nothing focused gives it the column first. Run once, before the app renders.
  */
 export function scrollInBox() {
-  if (!inDesktopApp()) return
+  if (!drawsWindowBar()) return
   document.documentElement.toggleAttribute("data-page-box", true)
   setPageInBox()
   document.body.tabIndex = -1

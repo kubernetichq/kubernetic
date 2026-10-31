@@ -242,6 +242,13 @@ binaries from `make dist`. Releasing is pushing a `v*` tag.
   `make desktop-release` builds it universal, signs it (Developer ID,
   hardened runtime, no entitlements) and notarizes a `.dmg`
   (`desktop/darwin/release.sh`; credentials in `desktop/darwin/RELEASING.md`).
+  `make desktop-windows` cross-compiles the Windows app from any OS, no CGO
+  (`bin/Kubernetic-windows-amd64.exe`, unsigned, in no release yet; WebView2
+  must be on the machine, as it is on current Windows). It keeps the native
+  title bar and has no menu: no `WindowBar`, tabs or `scrollInBox`
+  (`drawsWindowBar`, macOS only), the page as in a browser, but links
+  elsewhere still go to the user's browser (`inDesktopApp`, through
+  `chrome.webview`).
 - **Built-ins need no install.** Every seed Page, View, Form,
   Profile and Theme is embedded in the binary and served on the hub under
   whatever the hub holds (`app.BuiltIns`): a hub object of the same name

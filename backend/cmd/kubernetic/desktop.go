@@ -1,14 +1,16 @@
 //go:build desktop
 
 // The desktop app: the portal run locally, in a window of its own. Built with
-// `-tags desktop` (and CGO, for the system's webview), it is the same binary
+// `-tags desktop` (and, on macOS, CGO for the system's webview; Windows' is
+// reached from pure Go, so that build cross-compiles), it is the same binary
 // as the CLI, whose default command is then `desktop`. The window opens the
 // server it starts itself on loopback, as a browser would: nothing of Wails'
 // own runs in the page (no asset server, no bindings), so the UI, its
 // WebSockets and localOnly's checks are those of `serve`. On macOS the window
 // has no title bar: the page draws the window's top (`WindowBar`, with back,
 // forward and tabs), knows it is here by `desktopUserAgent`, and moves the
-// window with the message Wails' own runtime would send (`wails:drag`).
+// window with the message Wails' own runtime would send (`wails:drag`). On
+// Windows it keeps its title bar and has no menu: the page is as in a browser.
 
 package main
 
@@ -80,7 +82,7 @@ func desktop(ctx context.Context, args []string) error {
 		Description: "Your Kubernetes clusters, with your own kubeconfig.",
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		RawMessageHandler: func(_ application.Window, message string, from *application.OriginInfo) {
-			if from != nil && from.IsMainFrame && fromPage(from.Origin, pageAddr.Load()) {
+			if fromPage(from, pageAddr.Load()) {
 				openInBrowser(app, message)
 			}
 		},
@@ -171,11 +173,16 @@ func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[s
 	return runServer(ctx, cfg, serveOptions{listener: ln, token: token})
 }
 
-// fromPage is whether a message came from the page the server serves at addr:
-// Wails gives the frame's URL (its "origin"), the token's link included.
-func fromPage(frame string, addr *string) bool {
-	u, err := url.Parse(frame)
-	return err == nil && addr != nil && u.Scheme == "http" && u.Host == *addr
+// fromPage is whether a message came from the main frame of the page the
+// server serves at addr: Wails gives the frame's URL (its "origin"), the
+// token's link included. On Windows it doesn't say which frame it is, but gives
+// the main frame's URL (TopOrigin) beside it.
+func fromPage(from *application.OriginInfo, addr *string) bool {
+	if from == nil || addr == nil || !(from.IsMainFrame || from.Origin == from.TopOrigin) {
+		return false
+	}
+	u, err := url.Parse(from.Origin)
+	return err == nil && u.Scheme == "http" && u.Host == *addr
 }
 
 // openInBrowser opens the link an openMessage carries in the user's browser:
