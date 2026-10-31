@@ -191,7 +191,7 @@ func (s *Service) customize(ctx context.Context, c ClusterAPI, obj domain.Object
 func (s *Service) createOnHub(ctx context.Context, c ClusterAPI, obj domain.Object) (domain.Object, error) {
 	created, err := c.Create(ctx, obj)
 	if domain.StatusOf(err) == 404 {
-		return nil, domain.NotFound("the hub doesn't serve %s yet, so it can't hold customizations or new ones: run `kubernetic-portal install` to add the portal's CustomResourceDefinitions (%v)", obj.Kind()+"s", err)
+		return nil, domain.NotFound("the hub doesn't serve %s yet, so it can't hold customizations or new ones: run `kubernetic install` to add the portal's CustomResourceDefinitions (%v)", obj.Kind()+"s", err)
 	}
 	return created, err
 }

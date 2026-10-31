@@ -32,9 +32,9 @@ into tools, plans and confirmations.
 
 ## Transports
 
-- **Local mode and the desktop app: stdio.** `kubernetic-portal mcp` runs as
+- **Local mode and the desktop app: stdio.** `kubernetic mcp` runs as
   an MCP server on stdin/stdout with the user's kubeconfig and local store,
-  as `serve` does (`claude mcp add portal -- kubernetic-portal mcp`). Only
+  as `serve` does (`claude mcp add portal -- kubernetic mcp`). Only
   the client that started it reaches it, so it needs no port and no local
   token. It reads the same `application.yaml` and defaults.
 - **Cluster mode: Streamable HTTP on the hub, `/api/mcp`,** with the MCP
@@ -149,7 +149,7 @@ an organization's agents, governed and audited, is the hub's. See
 
 ## Order
 
-1. `kubernetic-portal mcp` over stdio with `read`, in local mode.
+1. `kubernetic mcp` over stdio with `read`, in local mode.
 2. Forms as tools, `plan_form`/`run` with elicitation; then actions.
 3. `studio`, with schema validation in the local store and the hub.
 4. `description` on Views and actions, and Studio's view of an object as an

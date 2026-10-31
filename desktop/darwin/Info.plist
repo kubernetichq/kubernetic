@@ -12,7 +12,7 @@
   <key>CFBundleIdentifier</key>
   <string>com.kubernetic.desktop</string>
   <key>CFBundleExecutable</key>
-  <string>kubernetic-portal</string>
+  <string>kubernetic</string>
   <key>CFBundleIconFile</key>
   <string>icon</string>
   <key>CFBundlePackageType</key>

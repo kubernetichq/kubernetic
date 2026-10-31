@@ -290,7 +290,7 @@ func (s *Service) Delete(ctx context.Context, ref domain.ObjectRef) error {
 	err = c.Delete(ctx, ref)
 	if s.isBuiltInType(ref.TypeRef) && domain.StatusOf(err) == 404 {
 		if orig, ok := s.builtIns.find(ref.Resource, ref.Name); ok {
-			return domain.MethodNotAllowed("%s %q ships with Kubernetic Portal and can't be deleted. Editing it saves a customized copy on the hub; deleting that brings this one back.", orig.Kind(), ref.Name)
+			return domain.MethodNotAllowed("%s %q ships with Kubernetic and can't be deleted. Editing it saves a customized copy on the hub; deleting that brings this one back.", orig.Kind(), ref.Name)
 		}
 	}
 	return err

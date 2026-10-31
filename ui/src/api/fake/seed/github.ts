@@ -1,4 +1,4 @@
-// GitHub on the hub, as `kubernetic-portal github` serves it: the acme
+// GitHub on the hub, as `kubernetic github` serves it: the acme
 // organization's repositories and open pull requests are Repository and
 // PullRequest objects of `github.portal.kubernetic.com` in the `github`
 // namespace. The real ones are an aggregated API's, read from GitHub and

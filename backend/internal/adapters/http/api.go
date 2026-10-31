@@ -47,10 +47,10 @@ func NewHandler(svc *app.Service, opts Options) http.Handler {
 	huma.NewError = newHumaError
 
 	mux := http.NewServeMux()
-	config := huma.DefaultConfig("Kubernetic Portal", opts.Version)
+	config := huma.DefaultConfig("Kubernetic", opts.Version)
 	// No `$schema` link in responses: objects go back to clusters as they came.
 	config.CreateHooks = nil
-	config.Info.Description = "The API of Kubernetic Portal, an internal developer portal: a multi-cluster proxy over the Kubernetes API. Every call acts as the caller, " +
+	config.Info.Description = "The API of Kubernetic, an internal developer portal: a multi-cluster proxy over the Kubernetes API. Every call acts as the caller, " +
 		"on the cluster it names; a list may name a glob (`prod-*`) or `*` to fan out across the fleet. " +
 		"In paths, `core` stands for the core API group."
 	api := humago.New(statusOnce{mux}, config)
@@ -287,7 +287,7 @@ func register(api huma.API, svc *app.Service, opts Options) {
 	huma.Register(api, huma.Operation{
 		OperationID: "apply-object", Method: http.MethodPatch, Path: "/api/clusters/{cluster}/objects", Tags: tagObjects,
 		Summary:     "Server-side apply an object",
-		Description: "Creates the object if missing; otherwise sets the fields it carries and leaves the rest alone. Applied as field manager `kubernetic-portal`, taking over conflicting fields. How forms save edits.",
+		Description: "Creates the object if missing; otherwise sets the fields it carries and leaves the rest alone. Applied as field manager `kubernetic`, taking over conflicting fields. How forms save edits.",
 	}, func(ctx context.Context, in *ObjectInput) (*body[KubeObject], error) {
 		o, err := svc.Apply(ctx, in.Cluster, domain.Object(in.Body))
 		return objectOut(o, err)

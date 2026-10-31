@@ -1,7 +1,7 @@
 import { embedded, pageScrollers, setPageInBox } from "@/lib/frame"
 
 /**
- * The desktop app's window (`cmd/kubernetic-portal/desktop.go`): on macOS it
+ * The desktop app's window (`cmd/kubernetic/desktop.go`): on macOS it
  * has no title bar of its own, only the traffic lights over the page, so the
  * app draws the top of the window (`WindowBar`) and moves the window from it.
  * Nothing of Wails' runs in the page: the window says so in its user agent,

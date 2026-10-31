@@ -27,9 +27,9 @@ export function isCustomized(obj: MaybeBuiltIn): boolean {
 }
 
 /** Read when shown, not at load: where copies are saved comes with the backend's config. */
-export const builtInReason = () => `Ships with Kubernetic Portal, so it can't be deleted. Changing it saves a customized copy ${onTheHub()}, which you can reset to this one at any time.`
+export const builtInReason = () => `Ships with Kubernetic, so it can't be deleted. Changing it saves a customized copy ${onTheHub()}, which you can reset to this one at any time.`
 
-export const customizedReason = () => `Customizes one that ships with Kubernetic Portal. Resetting deletes this copy (saved ${onTheHub()}) and brings back the built-in.`
+export const customizedReason = () => `Customizes one that ships with Kubernetic. Resetting deletes this copy (saved ${onTheHub()}) and brings back the built-in.`
 
 export function typeKey(t: { group: string; resource: string }): string {
   return t.group ? `${t.resource}.${t.group}` : t.resource

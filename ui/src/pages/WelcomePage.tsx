@@ -29,7 +29,7 @@ export function WelcomePage() {
     <main className="flex min-h-(--screen-svh) justify-center bg-muted/30 px-4 py-12">
       <div className="flex w-full max-w-2xl flex-col gap-6">
         <header className="flex flex-col gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight">Welcome to Kubernetic Portal</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Welcome to Kubernetic</h1>
           <p className="text-sm text-muted-foreground">
             The portal is installed on <span className="font-mono">{HUB_CLUSTER}</span>, but no cluster is registered yet. Start with the hub itself: it holds the
             portal's own resources. Everything below runs as you, with your own credentials, and nothing is saved until you register.

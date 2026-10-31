@@ -21,7 +21,7 @@ const (
 	EnvGitHubTokenFile = "GITHUB_TOKEN_FILE"
 )
 
-// GitHubAPI configures `kubernetic-portal github`, the aggregated API server
+// GitHubAPI configures `kubernetic github`, the aggregated API server
 // that serves GitHub's repositories and open pull requests. It runs apart
 // from `serve`, with an application.yaml of its own.
 type GitHubAPI struct {
