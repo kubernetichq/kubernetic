@@ -37,8 +37,7 @@ security find-identity -v -p codesigning
 #  1) 3F2A… "Developer ID Application: <the team's name> (W97SF6G9ZU)"
 ```
 
-That quoted name is `MACOS_SIGN_IDENTITY`. The key exists only in this
-keychain: back it up (step 4), since a lost key means a new certificate.
+That quoted name is `MACOS_SIGN_IDENTITY`.
 Apple allows a handful of Developer ID certificates per team, each valid for
 5 years; what was signed while it was valid stays valid after.
 
@@ -52,7 +51,7 @@ offers it **once**. Note its **Key ID** and the **Issuer ID** above the list.
 Store it for `notarytool` in your keychain:
 
 ```sh
-xcrun notarytool store-credentials kubernetic-portal \
+xcrun notarytool store-credentials kubernetic \
   --key ~/Downloads/AuthKey_ABCD123456.p8 --key-id ABCD123456 \
   --issuer 01234567-89ab-cdef-0123-456789abcdef
 ```
@@ -60,10 +59,14 @@ xcrun notarytool store-credentials kubernetic-portal \
 ## Release from your Mac
 
 ```sh
-MACOS_SIGN_IDENTITY="Developer ID Application: <the team's name> (W97SF6G9ZU)" \
-NOTARY_PROFILE=kubernetic-portal \
-make desktop-release VERSION=v5.0.0
+make desktop-release                  # on a commit tagged v5.0.0
+make desktop-release VERSION=v5.0.0   # anywhere else
 ```
+
+The Makefile names the certificate and the `kubernetic` notary profile, so
+neither needs setting; `MACOS_SIGN_IDENTITY` and `NOTARY_PROFILE` override
+them. It refuses a `VERSION` that isn't `vX.Y.Z`, which an untagged or edited
+tree gets from `git describe`, unless `SKIP_NOTARIZE=1`.
 
 Notarization usually takes a few minutes. If Apple rejects it, the script
 prints Apple's log of why. To try the signature alone first: `SKIP_NOTARIZE=1`.
@@ -75,28 +78,16 @@ spctl --assess --type open --context context:primary-signature -vv bin/dist/Kube
 #  accepted  source=Notarized Developer ID
 ```
 
-## 4. For CI
+## Publish it
 
-The release job runs on a macOS runner and needs the same two credentials
-as GitHub Actions secrets (repository › Settings › Secrets and variables ›
-Actions), never committed:
-
-| Secret | What |
-| --- | --- |
-| `MACOS_CERTIFICATE_P12` | the certificate and its key, exported as `.p12`, base64 |
-| `MACOS_CERTIFICATE_PASSWORD` | the `.p12`'s password |
-| `MACOS_SIGN_IDENTITY` | the quoted name from step 2 |
-| `NOTARY_KEY_P8` | the `.p8` from step 3, base64 |
-| `NOTARY_KEY_ID`, `NOTARY_ISSUER` | its Key ID and the Issuer ID |
-
-Export the `.p12` from Keychain Access: login keychain › My Certificates ›
-right-click "Developer ID Application: …" (expand it: the key must be under
-it) › **Export…** › `.p12`, with a strong password. Then:
+CI doesn't build the app: it is released from your Mac, which holds the
+certificate. Pushing a `v*` tag makes the GitHub Release, with the CLI
+binaries. Once that job is done, from the tagged commit:
 
 ```sh
-base64 -i DeveloperID.p12 | pbcopy        # paste as MACOS_CERTIFICATE_P12
-base64 -i AuthKey_ABCD123456.p8 | pbcopy  # paste as NOTARY_KEY_P8
+make desktop-release
+make desktop-publish
 ```
 
-Keep the `.p12` and `.p8` in the team's password manager, the backup of
-step 2, and delete them from Downloads.
+The second attaches the `.dmg` to the Release named after `VERSION`. It won't
+replace one already there: delete that from the Release first.

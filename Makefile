@@ -83,10 +83,29 @@ desktop: ui seed ## Build the desktop app (macOS: bin/Kubernetic.app), with CGO 
 		echo "Built $(APP) ($(DESKTOP_ARCHS))"; \
 	fi
 
+# Who signs and notarizes it. Neither is a secret: the certificate's name is in
+# every signature, and the profile only names a keychain entry. An API key
+# (NOTARY_KEY) goes first, since release.sh prefers a profile.
+desktop-release: export MACOS_SIGN_IDENTITY ?= Developer ID Application: Harbur Cloud Solutions S.L. (W97SF6G9ZU)
+desktop-release: export NOTARY_PROFILE ?= $(if $(NOTARY_KEY),,kubernetic)
+DMG := $(DIST)/Kubernetic-$(patsubst v%,%,$(VERSION)).dmg
+
+.PHONY: desktop-version
+desktop-version:
+	@[ "$(SKIP_NOTARIZE)" = 1 ] || echo "$(VERSION)" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$$' || { \
+		echo "desktop-release: VERSION is $(VERSION), not a release: check out its v* tag, or pass VERSION=vX.Y.Z" >&2; exit 1; }
+
 .PHONY: desktop-release
-desktop-release: ## Build the universal macOS app, sign, notarize: bin/dist/Kubernetic-<version>.dmg (desktop/darwin/RELEASING.md)
+desktop-release: desktop-version ## Build the universal macOS app, sign, notarize: bin/dist/Kubernetic-<version>.dmg (desktop/darwin/RELEASING.md)
 	$(MAKE) desktop DESKTOP_ARCHS="arm64 amd64"
-	desktop/darwin/release.sh "$(APP)" "$(DIST)/Kubernetic-$(patsubst v%,%,$(VERSION)).dmg"
+	desktop/darwin/release.sh "$(APP)" "$(DMG)"
+
+# CI makes the GitHub Release when the tag is pushed; the app goes on it from
+# your Mac. gh refuses a file the Release already has rather than replace it.
+.PHONY: desktop-publish
+desktop-publish: desktop-version ## Attach the .dmg desktop-release made to its version's GitHub Release
+	@[ -f "$(DMG)" ] || { echo "desktop-publish: no $(DMG): run make desktop-release" >&2; exit 1; }
+	gh release upload "$(VERSION)" "$(DMG)"
 
 # Wails reaches Windows' webview (WebView2) from pure Go, so this needs no CGO
 # and builds on any OS. windowsgui: no console opens with the window. production:
