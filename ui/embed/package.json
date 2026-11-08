@@ -2,7 +2,7 @@
   "name": "@harbur/kubernetic-portal-demo",
   "version": "0.0.0",
   "description": "Kubernetic's demo, on its in-memory fake backend, to mount into a box on another page.",
-  "license": "Apache-2.0",
+  "license": "(Apache-2.0 AND LicenseRef-Kubernetic-EE)",
   "repository": { "type": "git", "url": "git+https://github.com/harbur/kubernetic-portal.git", "directory": "ui/embed" },
   "type": "module",
   "sideEffects": false,
@@ -11,6 +11,6 @@
   "exports": {
     ".": { "types": "./index.d.ts", "import": "./dist/index.js" }
   },
-  "files": ["dist/index.js", "index.d.ts"],
+  "files": ["dist/index.js", "index.d.ts", "LICENSE", "ee/LICENSE"],
   "publishConfig": { "registry": "https://npm.pkg.github.com" }
 }
