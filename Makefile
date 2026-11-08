@@ -140,6 +140,9 @@ icns:
 .PHONY: embed
 embed: ui-deps ## Build the demo package (@harbur/kubernetic-portal-demo) into ui/embed/dist
 	pnpm -C ui build:embed
+	mkdir -p ui/embed/ee
+	cp LICENSE ui/embed/LICENSE
+	cp ee/LICENSE ui/embed/ee/LICENSE
 
 .PHONY: docker
 docker: ## Build the container image

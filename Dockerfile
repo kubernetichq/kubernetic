@@ -23,6 +23,8 @@ COPY ui/src/seed/*.yaml manifests/seed/
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/kubernetic-portal ./cmd/kubernetic
 
 FROM gcr.io/distroless/static-debian12:nonroot
+# Apache-2.0, but ee/ (in the binary, off without a key): LICENSE, ee/LICENSE.
+LABEL org.opencontainers.image.licenses="Apache-2.0 AND LicenseRef-Kubernetic-EE"
 COPY --from=backend /out/kubernetic-portal /kubernetic-portal
 ENV CONFIG_FILE=/etc/kubernetic-portal/application.yaml
 EXPOSE 8080
