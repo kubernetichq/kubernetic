@@ -1,3 +1,12 @@
 {
-   "signedContributors": []
+  "signedContributors": [
+    {
+      "name": "dkapanidis",
+      "id": 367397,
+      "comment_id": 6721482189,
+      "created_at": "2026-11-08T12:27:40Z",
+      "repoId": 1377567248,
+      "pullRequestNo": 143
+    }
+  ]
 }
