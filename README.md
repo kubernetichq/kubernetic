@@ -48,6 +48,9 @@ Kubernetic is open core, in one repository:
   a license key unlocks. Beyond that, it needs a subscription, or a trial key
   to evaluate it.
 
+Contributions are welcome under the [Contributor License Agreement](CLA.md):
+see [Contributing](CONTRIBUTING.md).
+
 The image and the binaries include the `ee/` code. Without a license key it
 runs as the free edition. See [Licensing](docs/design/licensing.md) for what
 is free and what is paid.

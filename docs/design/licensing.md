@@ -68,9 +68,13 @@ OSI-approved open source. Some companies' policies forbid source-available
 software, and the CNCF landscape won't list it as open source. Apache for the
 core helps get through security review.
 
-**Open decision: contributor agreement.** Accepting outside contributions
-without a CLA gives up the option to change the core's license later. DCO
-sign-offs alone don't preserve it.
+**Contributor agreement: a CLA.** Every contributor signs
+[`CLA.md`](../../CLA.md) (adapted from Apache's ICLA): they keep the
+copyright and license it to Harbur under any terms, open source,
+source-available or proprietary. CLA Assistant Lite
+(`.github/workflows/cla.yml`) asks on each pull request and records the
+signature, a comment, on the `cla-signatures` branch. One agreement covers
+individuals and those who contribute for their employer, who say they may.
 
 ### What is free and what is paid
 
