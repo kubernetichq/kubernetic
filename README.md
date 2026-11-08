@@ -42,10 +42,11 @@ Kubernetic is open core, in one repository:
   [Apache License, Version 2.0](LICENSE).
 - The paid features, under [`ee/`](ee/) and `ui/src/ee/`, are source-available
   under the [Kubernetic Enterprise Edition (EE) License](ee/LICENSE). You may
-  read, modify and test that code freely. In production it is free in the
-  Desktop edition and in local mode, and in a Portal installation of up to 3
-  clusters that doesn't use the features a license key unlocks. Beyond that,
-  production needs a subscription.
+  read it, and change and test it to work on Kubernetic itself. Running it is
+  free in the Desktop edition and in local mode, and in a Portal installation
+  of up to 3 clusters (dev and staging included) that doesn't use the features
+  a license key unlocks. Beyond that, it needs a subscription, or a trial key
+  to evaluate it.
 
 The image and the binaries include the `ee/` code. Without a license key it
 runs as the free edition. See [Licensing](docs/design/licensing.md) for what

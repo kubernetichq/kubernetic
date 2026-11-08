@@ -4,7 +4,8 @@ Copyright (c) 2026-present Harbur Cloud Solutions S.L.
 With regard to the Kubernetic Software:
 
 This software and associated documentation files (the "Software") may only be
-used in production if you (and any entity that you represent) either:
+used, in production or otherwise (except as set out under "Developing the
+Software" below), if you (and any entity that you represent) either:
 
   (a) stay within the Free Allowance defined below; or
 
@@ -12,9 +13,12 @@ used in production if you (and any entity that you represent) either:
       Harbur Cloud Solutions S.L. ("Harbur") governing the use of the Software
       (the "Subscription Terms"), and hold a valid license key issued by Harbur
       that covers the features you use and the number of clusters registered
-      with your installation.
+      with your installation; or
 
-Free Allowance. Without a license key, you may use the Software in production:
+  (c) hold a valid trial license key issued by Harbur, for evaluation, until it
+      expires.
+
+Free Allowance. Without a license key, you may use the Software:
 
   1. in the Desktop edition, or in any installation run locally by one person
      with their own credentials (local mode), with any number of clusters; and
@@ -30,9 +34,16 @@ A cluster counts toward these limits while it is registered with the
 installation (as a `Cluster` object or otherwise), whether it is used for
 production, staging or development.
 
-Development and evaluation. Notwithstanding the foregoing, you may copy and
-modify the Software for development, testing and evaluation purposes, without
-a license key and without regard to the Free Allowance.
+Developing the Software. Notwithstanding the foregoing, you may copy, modify
+and run the Software without a license key for the sole purpose of developing
+and testing the Software itself, such as building it, running its tests, or
+preparing changes to submit to Harbur. This does not cover operating the
+Software to manage or access your own clusters, whatever their purpose:
+clusters used for development, testing or staging count toward the Free
+Allowance like any other.
+
+Evaluation. To evaluate the features a license key unlocks, or more clusters
+than the Free Allowance, you need a trial license key, as in (c) above.
 
 You may not modify, disable or circumvent the license key functionality, the
 Free Allowance checks, or any other functionality of the Software that
@@ -44,8 +55,9 @@ Subject to the foregoing, it is forbidden to copy, merge, publish, distribute,
 sublicense, and/or sell the Software, except as part of the complete
 Kubernetic distribution in which Harbur makes it available, unchanged.
 
-You may modify the Software, and use those modifications in production, only
-within the Free Allowance or under a valid subscription as set out above. You
+You may modify the Software, and use those modifications, only as set out
+above: to develop the Software, within the Free Allowance, or under a valid
+subscription or trial license key. You
 agree that Harbur and/or its licensors (as applicable) retain all right, title
 and interest in and to all such modifications and/or patches.
 
