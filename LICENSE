@@ -1,3 +1,15 @@
+Copyright (c) 2026-present Harbur Cloud Solutions S.L.
+
+Portions of this software are licensed as follows:
+
+* All content residing under the "ee/" directories of this repository
+  ("ee/" and "ui/src/ee/") is licensed under the "Kubernetic Enterprise
+  Edition (EE) License", defined in "ee/LICENSE".
+* All third party components incorporated into the Kubernetic Software are
+  licensed under the original license provided by the owner of the applicable
+  component.
+* Content outside of the above mentioned directories or restrictions above is
+  available under the "Apache License, Version 2.0", as defined below.
 
                                  Apache License
                            Version 2.0, January 2004
