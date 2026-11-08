@@ -22,6 +22,10 @@ UI and seed. `make build` builds `bin/kubernetic`; `make` lists the rest
 CI is `.github/workflows/ci.yml`: tests on every PR and push, an image on
 `main` and `v*` tags, and on `v*` tags a GitHub Release with the CLI
 binaries from `make dist`. Releasing is pushing a `v*` tag.
+Outside contributions are merged only once their authors sign the CLA
+(`CLA.md`, checked by `.github/workflows/cla.yml`, signatures on the
+`cla-signatures` branch): never merge past that check. The core is
+Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
 
 - The backend proxies the Kubernetes API of each cluster, acting as the caller.
   Two modes, by `auth.mode`. `kubeconfig` is **local**: your own credentials,
