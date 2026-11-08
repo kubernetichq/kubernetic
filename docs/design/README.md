@@ -14,5 +14,5 @@ Developer Portal) is built and sold. Each doc has a status:
 | [Metrics](metrics.md) | Service and OpenShift Route accepted; tenancy proposed | Where a cluster's PromQL is asked (`Cluster.spec.metrics`): a Service through the service proxy, or OpenShift's querier at its Route with the user's credentials |
 | [Built-ins](built-ins.md) | Accepted | The Pages, views, forms, Profiles and Themes the IDP serves itself; customizing and resetting them on the hub |
 | [MCP](mcp.md) | Proposed | Agents working through the portal as the user: Pages, Views and Forms as their vocabulary, reading, Studio, and actions only as approved plans |
-| [Licensing](licensing.md) | Proposed | Open-core layout, offline signed licenses, how the `Cluster` controller enforces license limits |
+| [Licensing](licensing.md) | Accepted | Open core as GitLab does it, tiers and pricing, offline signed licenses, how the `Cluster` controller enforces license limits |
 | [Product and packaging](product.md) | Proposed | Deployment target, relationship to Kubernetic desktop, commercial model |

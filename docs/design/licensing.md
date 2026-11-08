@@ -1,26 +1,67 @@
 # Licensing
 
-**Status:** Proposed.
+**Status:** Accepted. The prices are a starting proposal, to test with 4.x
+customers and design partners.
+
+## Model: open core, as GitLab does it
+
+Kubernetic is open core in one public repo, one binary, with a license key
+that unlocks the paid features: GitLab's model. It earns from the Premium and
+Ultimate tiers of the Portal edition, sold per organization by clusters.
+Nothing is hosted.
+
+The product is always "Kubernetic". It comes in two editions, named apart from
+it: the **Desktop edition** (the app, run locally) and the **Portal edition**
+(any installation on a cluster: the hub). The Portal edition has three tiers,
+Free, Premium and Ultimate; the Desktop edition is free. "Portal" names an
+edition, never the product.
+
+Of the models compared (Superlogical's Ghostty and Rex, Upbound's Crossplane,
+Akuity's Argo CD, Traefik, Grafana and GitLab), GitLab is the only one whose
+paid code is readable, in the same repo, and in the same binary. Kubernetic
+needs all three:
+
+- **Readable paid code.** The agent runs in customers' clusters and
+  impersonates users. That's the code a security team most wants to read.
+- **One repo.** For a solo developer, split repos mean syncing modules, two CI
+  pipelines and version drift. GitLab merged its two repos in 2019 for this.
+- **One binary, free without a key.** Upgrading is pasting a key: no new image,
+  nothing for Flux or Helm to change, and a trial key turns everything on in
+  the install people already run.
+- **Self-hosted.** Customers won't send their cluster traffic and users'
+  tokens through a vendor. Hosting is not part of this model.
+
+Where it differs from GitLab: prices by clusters, not users (below); the core
+is Apache-2.0, not MIT; and the license is verified offline.
 
 ## Code layout: one public repo, two licenses
 
 The code lives in one public repo, with the paid features in an `ee/` folder
 under a different license (the GitLab, PostHog and Cal.com model).
 
-- `LICENSE` at the root is Apache-2.0. `ee/LICENSE` is proprietary: the code is
-  readable, free for development and evaluation, and free in production up to
-  the free allowance below. Beyond it, production needs a license key.
+- `LICENSE` at the root is Apache-2.0. `ee/LICENSE` is source-available: the
+  code is readable, free for development and evaluation, and free in production
+  up to the free allowance below. Beyond it, production needs a license key.
 - Paid code lives in `ee/` for Go and `ui/src/ee/` for the UI.
 - **Imports go one way only.** Core never imports `ee`. Paid packages register
   themselves at startup through ports (the hexagonal architecture provides the
-  seam). A lint rule (e.g. `depguard`) enforces this.
-- One image ships, and the license key unlocks the paid features. Optionally, a
-  build tag (`-tags oss`) produces a build with no `ee` code at all.
+  seam), so the core holds the hooks, never paid logic. A lint rule (e.g.
+  `depguard`) enforces this.
+- **The UI takes the paid file when there is one.** A Vite alias resolves
+  `ee_else_ce/...` to `ui/src/ee/...` when that file exists, else to the core's
+  (GitLab's `ee_else_ce`). The open build points the alias at the core only, so
+  its bundle has no `ee` code.
+- One image ships, and the license key unlocks the paid features. Without a key
+  it is the free edition, whatever is in `ee/`.
+- **An open-only build stays buildable and tested.** A build tag (`-tags oss`)
+  produces a binary with no `ee` code at all, for whoever needs pure open
+  source. CI builds and tests it on every PR (GitLab's "as if FOSS" jobs), so
+  it never breaks unnoticed. It is not published.
 
-**Why not split repos (Teleport, Grafana Enterprise):** the paid parts include
-the agent, which runs inside customers' clusters with impersonation rights.
-That's the code a security team most wants to read. For a solo developer, split
-repos also mean syncing modules, two CI pipelines and version drift.
+**Why not split repos (Teleport, Grafana Enterprise, Traefik Hub):** the paid
+code would be closed or hard to read, and the agent is the code security teams
+ask to read. For a solo developer, split repos also mean syncing modules, two CI
+pipelines and version drift.
 
 **Why not FSL for the whole repo (Sentry):** it's simpler, but it isn't
 OSI-approved open source. Some companies' policies forbid source-available
@@ -33,17 +74,17 @@ sign-offs alone don't preserve it.
 
 ### What is free and what is paid
 
-The line is one person against a team's shared hub across a fleet. One person,
-any number of clusters, is free. A hub reaching a fleet is paid.
+The line is one person, or one team on a few clusters, against an
+organization's hub across a fleet. Paid means features and clusters, never a
+limit on what one person runs.
 
-| Free (Apache-2.0) | Paid (`ee/`) |
+| Free (Apache-2.0, or `ee/` without a key) | Paid (`ee/`, license key) |
 |---|---|
-| Local mode and the desktop app, any number of clusters (every kubeconfig context) | Cluster mode beyond 3 clusters, by `limits.clusters` |
-| Cluster mode (the hub, `auth.mode: oidc`) on its own cluster | Reaching other clusters from the hub (`oidc` remote): free up to 3 clusters in all, the hub included |
-| Page, view and form engine, Studio, Profiles, Themes, built-ins | `agent` access mode (private or unreachable clusters) |
+| Desktop app and local mode, any number of clusters (every kubeconfig context) | `agent` access mode (private or unreachable clusters) |
+| A self-hosted hub (cluster mode, `auth.mode: oidc`) | RBAC controller for `AccessPolicy` across clusters |
+| Multi-cluster in cluster mode, up to 3 clusters | Multi-cluster in cluster mode, 4 clusters and more |
+| Page, view and form engine, Studio, Profiles, Themes, built-ins | Audit log, other IdPs and groups, support |
 | Cluster status controller, the portal's own metrics | GitHub aggregated API (`kubernetic github`) and its metrics |
-| | RBAC controller for `AccessPolicy` across clusters |
-| | Audit log, other IdPs and groups, support |
 | AI in local mode: the MCP server, assist with the user's own key ([MCP](mcp.md)) | AI in cluster mode: the hub's MCP endpoint, an org-wide model provider, agent policy and audit |
 
 - **The free allowance is 3 clusters in cluster mode**, so a team can run dev,
@@ -55,14 +96,67 @@ any number of clusters, is free. A hub reaching a fleet is paid.
   goes through `ee/`, which applies the allowance or the license. Today that
   code is in core, and it moves before the first public release: what ships
   under Apache stays Apache.
+- **Nobody hits the limit by surprise.** The docs, the pricing page and the hub
+  itself state it, and the hub shows the count ("2 of 3 free clusters") before
+  it is reached.
 - **Local mode stays complete and unlimited.** It runs as one person with their
   own kubeconfig, it is the desktop app that replaces Kubernetic 4.x, and it is
   how people find the hub. Nothing in it is licensed.
 - **The agent and the GitHub API need a key's `features`**, whatever the
   cluster count: they are not in the free allowance.
+- **Features are never negotiated.** There is no custom build and no feature
+  only large customers get: one `ee/` is one product to maintain.
 
-The free version is complete for one team on up to 3 clusters. The paid version
-adds what an organization needs once it depends on the tool across a fleet.
+### The desktop app
+
+The desktop app is open source (Apache-2.0) and free for everyone, companies of
+any size included. It is not a tier, has no price and carries no
+commercial-use terms. Revenue comes from the Portal edition's Premium and Ultimate tiers. Existing 4.x
+licenses are honored.
+
+## Pricing and tiers
+
+Three tiers of the Portal edition, one binary: Free, Premium at a published
+price, and Ultimate on custom terms for large fleets. Premium and Ultimate
+unlock the same features; what changes is the price per cluster, support and
+contract terms.
+
+| | Free | Premium | Ultimate |
+|---|---|---|---|
+| Who it's for | Individuals, small teams, evaluation | Platform teams running a fleet | Large fleets, regulated or procurement-heavy buyers |
+| Clusters in cluster mode | Up to 3 | 4 to 25 | More than 25 |
+| Price | €0 | €2,400/year for up to 5 clusters, then €400 per extra cluster per year | Quote, negotiated |
+| Features | Everything in the Free column above | Free + every `ee/` feature | Same as Premium |
+| Support | Community (GitHub issues) | Email, next business day | SLA, named contact, onboarding |
+| How to buy | Nothing to buy | Self-serve: pay online, or by invoice and PO as for the 4.x desktop today; paid up front, the key comes on payment | Sales conversation, custom contract; key issued first, invoice payable in 30 days |
+
+**How price scales:**
+
+- Per organization, by the number of clusters connected to the hub; never by
+  users. Users can't be metered on a self-hosted install, and per-user pricing
+  makes teams ration seats.
+- 5 clusters cost €2,400/year, 10 cost €4,400, 25 cost €10,400; above that, by
+  quote.
+- A Premium or Ultimate license counts all clusters, including the first 3.
+- A cluster counts when it is registered with the hub; dev and staging count.
+  One that lives under 24 hours (registered and deleted within a day) doesn't
+  count at renewal.
+
+**Published on the pricing page:** the three tiers, the 3-cluster free limit and
+each tier's features, with Ultimate saying in so many words "Same features as
+Premium, for more clusters, with an SLA and custom terms" (GitLab's Ultimate
+has more features than its Premium, and buyers may expect the same);
+Premium's price (base fee, per-cluster rate, and a calculator up to 25
+clusters); what counts as a cluster, the grace rules, and that the license is
+checked offline; and "More than 25 clusters, or need an SLA? Talk to us",
+without a number.
+
+**Negotiated, not published:** the per-cluster rate above 25 clusters (a volume
+discount, with a floor around €250 per cluster per year); multi-year terms and
+prepayment discounts; SLA levels, response times, a named contact, onboarding
+and training; contract terms (payment on a 30-day invoice, security
+questionnaires, license wording for air-gapped sites); design-partner and
+early-adopter discounts.
 
 ## License format: offline, signed
 
@@ -76,7 +170,8 @@ Licenses are verified offline. No online validation.
   renewed lapses by itself.
 
 Licenses are issued by a license server that handles accounts, checkout,
-trials and emails.
+invoices, trials and emails. A self-serve key is issued on payment; a
+custom-terms key is issued when the contract is signed.
 
 - **A dedicated key pair, with a key ID** for rotation. The public keys are
   embedded in the binary. Keys used for other products must not unlock this
@@ -92,7 +187,7 @@ trials and emails.
     "product": "kubernetic-portal",
     "licenseId": "lic_...",
     "customer": "acme",
-    "tier": "team",
+    "tier": "premium",
     "features": ["agent", "rbac-sync", "audit"],
     "limits": { "clusters": 10 },
     "issuedAt": "2026-09-21T00:00:00Z",
@@ -101,6 +196,8 @@ trials and emails.
   }
   ```
 
+  - `tier` is `premium` or `ultimate`. Both unlock the same features, and the
+    contract is not the key's business.
   - `features`, not features inferred from the tier, so add-ons and
     design-partner grants don't need new license types.
   - `limits.clusters`, not seats. The hub counts its own `Cluster` objects, so
@@ -116,14 +213,22 @@ trials and emails.
 - **At startup:** a malformed license, a bad signature or the wrong product is
   an operator mistake, so startup fails loudly. A missing license means the free
   version runs normally: the free allowance of 3 clusters, no paid features.
+- **The count is always visible.** The hub shows how many clusters are
+  registered against the limit ("2 of 3 free clusters", "9 of 10 clusters"),
+  before it is reached.
+- **Over the cap, a warning first.** A licensed hub may go over its
+  `limits.clusters` by up to 10% (rounded up, so at least one cluster) for up
+  to 30 days. The UI warns throughout, and the difference is settled at
+  renewal. Past either bound, new clusters are not `Licensed`. The free
+  allowance has no such margin: there is nothing to settle.
 - **Expiry:**
   - The UI warns for 30 days before expiry.
   - A grace period follows expiry.
   - After that, changes to paid features are refused: registering new clusters
     and editing the RBAC controller's settings.
   - **The access path is never cut off.** Registered clusters and connected
-    agents keep working. A lapsed license must not cause an outage in a
-    customer's production cluster.
+    agents keep working. A lapsed license, or a hub over its cap, must not cause
+    an outage in a customer's production cluster.
 - **Only the hub checks the license.** Agents don't carry one.
 - **Renewal:** if outbound access is allowed, the hub can optionally fetch the
   renewed license by itself. Otherwise the customer pastes it in.
@@ -149,7 +254,7 @@ accepted by the controller. The hub's own `Cluster` counts too.
 
 Without a license the limit is the free allowance: 3 clusters, so
 `oidc` clusters only (the agent is a paid feature). A license's
-`limits.clusters` replaces it.
+`limits.clusters` replaces it, and counts every cluster, the first 3 included.
 
 ### A status controller, not an admission webhook
 
@@ -174,7 +279,7 @@ status:
     - type: Licensed        # fits the license's features and cluster limit
       status: "False"
       reason: ClusterLimitExceeded
-      message: "License allows 10 clusters; 10 are registered."
+      message: "License allows 10 clusters (11 with the margin); 11 are registered."
     - type: Registered      # an agent has registered, or the oidc cluster was accepted
     - type: Ready           # reachable and healthy
   agent:
@@ -190,6 +295,11 @@ Rules:
 - **Once registered, always licensed.** A `Registered` cluster stays `Licensed`
   after expiry or after a renewal lowers the limit. Only new clusters are
   checked. A lapsed license counts new clusters against the free allowance.
+- **The margin is checked at registration.** A new cluster is `Licensed` while
+  the count, with it, stays within `limits.clusters` plus the margin and the
+  hub has been over its cap for less than 30 days. The controller records when
+  the hub first went over (on the license Secret's status annotation), and
+  clears it once the count is back under the cap.
 - **Oldest first.** If more clusters exist than the license allows,
   `creationTimestamp` decides which ones get in. The result is predictable and
   doesn't change between reconciles.
@@ -203,7 +313,8 @@ Rules:
   the `kube-system` namespace, which is stable for the cluster's lifetime.
   Reinstalling the agent, or losing its Secret, re-registers against the same
   `Cluster` without using a new slot, even after expiry.
-- **Deleting a `Cluster` frees a slot.**
+- **Deleting a `Cluster` frees a slot.** One deleted within 24 hours of
+  registering doesn't count at renewal, but takes a slot while it exists.
 - **No tamper-proofing.** An admin could hand-edit `Cluster.status`, just as
   they could remove the license check from the code. Both breach the license
   terms. `licenseId` helps spot it in a support conversation.

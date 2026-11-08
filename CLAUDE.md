@@ -3,7 +3,11 @@
 Kubernetic: a Kubernetes-native Internal Developer Portal ("Retool for
 infrastructure"). Its user-facing name is always "Kubernetic" (or "the
 portal"), never "Kubernetic Portal", nor "IDP", which readers also take for
-identity provider or Internal Developer Platform. The repo, Go module, image and metrics are
+identity provider or Internal Developer Platform. It comes in two
+editions, never products of their own: the Desktop edition (the app, run
+locally, free) and the Portal edition (any installation on a cluster, in three
+tiers, Free, Premium and Ultimate, the paid ones `ee/` with a license key), so "Portal" names an
+edition and never stands beside "Kubernetic" as a name. The repo, Go module, image and metrics are
 `kubernetic-portal` (`kubernetic_portal_*`); the binary, `backend/cmd/`,
 the CLI release assets, the field manager and the `managed-by` label are
 `kubernetic` (in the image the binary is still `/kubernetic-portal`: the image
