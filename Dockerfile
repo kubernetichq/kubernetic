@@ -2,7 +2,7 @@
 # Both build stages run on the builder's platform and the Go build
 # cross-compiles, so a multi-arch build never emulates node or go.
 
-FROM --platform=$BUILDPLATFORM node:24-alpine AS ui
+FROM --platform=$BUILDPLATFORM node:26-alpine AS ui
 RUN corepack enable
 WORKDIR /src/ui
 COPY ui/package.json ui/pnpm-lock.yaml ui/pnpm-workspace.yaml ./
