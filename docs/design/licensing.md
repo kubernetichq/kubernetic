@@ -1,20 +1,18 @@
 # Licensing
 
-**Status:** Accepted. The prices are a starting proposal, to test with 4.x
-customers and design partners.
+**Status:** Accepted.
 
 ## Model: open core, as GitLab does it
 
 Kubernetic is open core in one public repo, one binary, with a license key
-that unlocks the paid features: GitLab's model. It earns from the Premium and
-Ultimate tiers of the Portal edition, sold per organization by clusters.
-Nothing is hosted.
+that unlocks the paid features: GitLab's model. It earns from the Premium tier
+of the Portal edition, sold per organization by clusters. Nothing is hosted.
 
 The product is always "Kubernetic". It comes in two editions, named apart from
 it: the **Desktop edition** (the app, run locally) and the **Portal edition**
-(any installation on a cluster: the hub). The Portal edition has three tiers,
-Free, Premium and Ultimate; the Desktop edition is free. "Portal" names an
-edition, never the product.
+(any installation on a cluster: the hub). The Portal edition has two tiers,
+Free and Premium; the Desktop edition is free. "Portal" names an edition, never
+the product.
 
 Of the models compared (Superlogical's Ghostty and Rex, Upbound's Crossplane,
 Akuity's Argo CD, Traefik, Grafana and GitLab), GitLab is the only one whose
@@ -78,21 +76,26 @@ individuals and those who contribute for their employer, who say they may.
 
 ### What is free and what is paid
 
-The line is one person, or one team on a few clusters, against an
-organization's hub across a fleet. Paid means features and clusters, never a
-limit on what one person runs.
+The line is what an organization needs to run the hub for its people: its own
+identity provider and groups, access rendered into RBAC, audit. Those need a
+key on one cluster as on fifty. **The features are the wall; the number of
+clusters sets the price.** Cluster count alone follows value loosely: an
+organization with three large clusters and hundreds of developers is a
+customer too, and dev, staging and prod is the shape of most of them. Paid
+never means a limit on what one person runs.
 
 | Free (Apache-2.0, or `ee/` without a key) | Paid (`ee/`, license key) |
 |---|---|
 | Desktop app and local mode, any number of clusters (every kubeconfig context) | `agent` access mode (private or unreachable clusters) |
 | A self-hosted hub (cluster mode, `auth.mode: oidc`) | RBAC controller for `AccessPolicy` across clusters |
-| Multi-cluster in cluster mode, up to 3 clusters | Multi-cluster in cluster mode, 4 clusters and more |
+| Multi-cluster in cluster mode, up to 2 clusters (the hub and one more) | Multi-cluster in cluster mode, 3 clusters and more |
 | Page, view and form engine, Studio, Profiles, Themes, built-ins | Audit log, other IdPs and groups, support |
 | Cluster status controller, the portal's own metrics | GitHub aggregated API (`kubernetic github`) and its metrics |
 | AI in local mode: the MCP server, assist with the user's own key ([MCP](mcp.md)) | AI in cluster mode: the hub's MCP endpoint, an org-wide model provider, agent policy and audit |
 
-- **The free allowance is 3 clusters in cluster mode**, so a team can run dev,
-  staging and prod on the hub without a key. It is a term of `ee/LICENSE`, and
+- **The free allowance is 2 clusters in cluster mode**: the hub and one more,
+  enough to see the portal work across clusters before buying, not enough to
+  run dev, staging and prod without a key. It is a term of `ee/LICENSE`, and
   the check lives in `ee/`, never in the Apache core: a limit in Apache code is
   removed by the first fork.
 - **Reaching another cluster from the hub is `ee/` code.** The core hub talks to
@@ -101,13 +104,16 @@ limit on what one person runs.
   code is in core, and it moves before the first public release: what ships
   under Apache stays Apache.
 - **Nobody hits the limit by surprise.** The docs, the pricing page and the hub
-  itself state it, and the hub shows the count ("2 of 3 free clusters") before
+  itself state it, and the hub shows the count ("1 of 2 free clusters") before
   it is reached.
 - **Local mode stays complete and unlimited.** It runs as one person with their
   own kubeconfig, it is the desktop app that replaces Kubernetic 4.x, and it is
   how people find the hub. Nothing in it is licensed.
-- **The agent and the GitHub API need a key's `features`**, whatever the
-  cluster count: they are not in the free allowance.
+- **Every paid feature needs a key's `features`, whatever the cluster count**:
+  the agent, the RBAC controller, audit, other IdPs and groups, the GitHub API
+  and AI in cluster mode. None is in the free allowance, so a hub of one
+  cluster that signs in with Okta or Entra ID, or keeps an audit log, is
+  Premium.
 - **Features are never negotiated.** There is no custom build and no feature
   only large customers get: one `ee/` is one product to maintain.
 
@@ -115,21 +121,22 @@ limit on what one person runs.
 
 The desktop app is open source (Apache-2.0) and free for everyone, companies of
 any size included. It is not a tier, has no price and carries no
-commercial-use terms. Revenue comes from the Portal edition's Premium and Ultimate tiers. Existing 4.x
-licenses are honored.
+commercial-use terms. Revenue comes from the Portal edition's Premium tier.
+Existing 4.x licenses are honored.
 
 ## Pricing and tiers
 
-Three tiers of the Portal edition, one binary: Free, Premium at a published
-price, and Ultimate on custom terms for large fleets. Premium and Ultimate
-unlock the same features; what changes is the price per cluster, support and
-contract terms.
+Two tiers of the Portal edition, one binary: Free, and Premium at a published
+price. A fleet of more than 25 clusters buys Premium by **volume licensing**: a
+quote and a contract, not a third tier. It unlocks the same features with the
+same kind of key; what changes is the price per cluster, support and contract
+terms.
 
-| | Free | Premium | Ultimate |
+| | Free | Premium | Premium, volume licensing |
 |---|---|---|---|
-| Who it's for | Individuals, small teams, evaluation | Platform teams running a fleet | Large fleets, regulated or procurement-heavy buyers |
-| Clusters in cluster mode | Up to 3 | 4 to 25 | More than 25 |
-| Price | €0 | €2,400/year for up to 5 clusters, then €400 per extra cluster per year | Quote, negotiated |
+| Who it's for | Individuals, small teams, evaluation | Platform teams running the hub for an organization | Large fleets, regulated or procurement-heavy buyers |
+| Clusters in cluster mode | Up to 2 | Up to 25 | More than 25 |
+| Price | €0 | €6,000/year for up to 5 clusters, then €1,000 per extra cluster per year | By quote |
 | Features | Everything in the Free column above | Free + every `ee/` feature | Same as Premium |
 | Support | Community (GitHub issues) | Email, next business day | SLA, named contact, onboarding |
 | How to buy | Nothing to buy | Self-serve: pay online, or by invoice and PO as for the 4.x desktop today; paid up front, the key comes on payment | Sales conversation, custom contract; key issued first, invoice payable in 30 days |
@@ -139,28 +146,33 @@ contract terms.
 - Per organization, by the number of clusters connected to the hub; never by
   users. Users can't be metered on a self-hosted install, and per-user pricing
   makes teams ration seats.
-- 5 clusters cost €2,400/year, 10 cost €4,400, 25 cost €10,400; above that, by
+- 5 clusters cost €6,000/year, 10 cost €11,000, 25 cost €26,000; above that, by
   quote.
-- A Premium or Ultimate license counts all clusters, including the first 3.
+- The base fee is the price of the features, owed from the first cluster: an
+  organization on one or two clusters that needs its IdP, RBAC rendering or
+  audit pays it.
+- A Premium license counts all clusters, including the first 2.
 - A cluster counts when it is registered with the hub; dev and staging count.
   One that lives under 24 hours (registered and deleted within a day) doesn't
   count at renewal.
 
-**Published on the pricing page:** the three tiers, the 3-cluster free limit and
-each tier's features, with Ultimate saying in so many words "Same features as
-Premium, for more clusters, with an SLA and custom terms" (GitLab's Ultimate
-has more features than its Premium, and buyers may expect the same);
-Premium's price (base fee, per-cluster rate, and a calculator up to 25
-clusters); what counts as a cluster, the grace rules, and that the license is
-checked offline; and "More than 25 clusters, or need an SLA? Talk to us",
-without a number.
+**Published on the pricing page:** two columns, Free and Premium, with the
+2-cluster free limit and each tier's features; Premium's price (base fee,
+per-cluster rate, and a calculator up to 25 clusters); what counts as a
+cluster, the grace rules, and that the license is checked offline. Volume
+licensing is no column, so nobody looks for what Premium lacks: it is a band
+under Premium, headed "More than 25 clusters?", one line ("Same features as
+Premium, with volume pricing, an SLA and custom terms.") and a "Contact us"
+button, without a number.
 
-**Negotiated, not published:** the per-cluster rate above 25 clusters (a volume
-discount, with a floor around €250 per cluster per year); multi-year terms and
-prepayment discounts; SLA levels, response times, a named contact, onboarding
-and training; contract terms (payment on a 30-day invoice, security
-questionnaires, license wording for air-gapped sites); design-partner and
-early-adopter discounts.
+**By quote, not published:** the price above 25 clusters, and what a contract
+adds to it: an SLA, a named contact, onboarding, payment on invoice, security
+questionnaires, license wording for air-gapped sites. The terms of a quote are
+kept out of this repo.
+
+**A second paid tier is left open.** If features for compliance (audit export,
+agent policy) come to justify one, it gets a name then, with a difference in
+features behind it. Until then no tier is named for a difference in contract.
 
 ## License format: offline, signed
 
@@ -191,7 +203,6 @@ custom-terms key is issued when the contract is signed.
     "product": "kubernetic-portal",
     "licenseId": "lic_...",
     "customer": "acme",
-    "tier": "premium",
     "features": ["agent", "rbac-sync", "audit"],
     "limits": { "clusters": 10 },
     "issuedAt": "2026-09-21T00:00:00Z",
@@ -200,9 +211,9 @@ custom-terms key is issued when the contract is signed.
   }
   ```
 
-  - `tier` is `premium` or `ultimate`. Both unlock the same features, and the
-    contract is not the key's business.
-  - `features`, not features inferred from the tier, so add-ons and
+  - No `tier`: there is one paid tier, and the contract (self-serve or volume
+    licensing) is not the key's business.
+  - `features`, not features inferred from a tier, so add-ons and
     design-partner grants don't need new license types.
   - `limits.clusters`, not seats. The hub counts its own `Cluster` objects, so
     the limit is enforceable offline. Users can't be metered on a self-hosted
@@ -216,9 +227,9 @@ custom-terms key is issued when the contract is signed.
   populate from their own secret store. Not a ConfigMap.
 - **At startup:** a malformed license, a bad signature or the wrong product is
   an operator mistake, so startup fails loudly. A missing license means the free
-  version runs normally: the free allowance of 3 clusters, no paid features.
+  version runs normally: the free allowance of 2 clusters, no paid features.
 - **The count is always visible.** The hub shows how many clusters are
-  registered against the limit ("2 of 3 free clusters", "9 of 10 clusters"),
+  registered against the limit ("1 of 2 free clusters", "9 of 10 clusters"),
   before it is reached.
 - **Over the cap, a warning first.** A licensed hub may go over its
   `limits.clusters` by up to 10% (rounded up, so at least one cluster) for up
@@ -256,9 +267,9 @@ object.
 `oidc` clusters have no agent. They count toward the limit once they are
 accepted by the controller. The hub's own `Cluster` counts too.
 
-Without a license the limit is the free allowance: 3 clusters, so
+Without a license the limit is the free allowance: 2 clusters, so
 `oidc` clusters only (the agent is a paid feature). A license's
-`limits.clusters` replaces it, and counts every cluster, the first 3 included.
+`limits.clusters` replaces it, and counts every cluster, the first 2 included.
 
 ### A status controller, not an admission webhook
 
