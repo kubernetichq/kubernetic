@@ -24,7 +24,7 @@ Free Allowance. Without a license key, you may use the Software:
      with their own credentials (local mode), with any number of clusters; and
 
   2. in an installation on a cluster (the Portal edition) that has no more than
-     three (3) clusters registered with it, the hub's own cluster included,
+     two (2) clusters registered with it, the hub's own cluster included,
 
 provided that you do not enable or use any feature that the Software makes
 available only with a license key (such as the agent access mode or the GitHub

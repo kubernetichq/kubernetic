@@ -28,7 +28,7 @@ The product is Kubernetic and nothing more: not "Kubernetic Portal", and not a
 separate product beside the desktop client. "An internal developer portal, not
 a platform" says what it is; it's no part of the name. It comes in two
 editions: the Desktop edition (the app, run locally) and the Portal edition
-(any installation on a cluster, in Free, Premium and Ultimate tiers: see
+(any installation on a cluster, in Free and Premium tiers: see
 [Licensing](licensing.md)). "Portal" names an edition, never the product.
 
 - **One product, one version line:** the desktop app is this same binary, run

@@ -11,8 +11,8 @@ It comes in two editions, one binary:
 - **Desktop edition**: the app, run locally with your own kubeconfig, every
   context a cluster. Free.
 - **Portal edition**: an installation on a cluster (the hub), shared by a team
-  that signs in with their identity provider. Free up to 3 clusters; Premium
-  and Ultimate tiers with a license key.
+  that signs in with their identity provider. Free up to 2 clusters; the
+  Premium tier with a license key.
 
 ## Quick start
 
@@ -44,7 +44,7 @@ Kubernetic is open core, in one repository:
   under the [Kubernetic Enterprise Edition (EE) License](ee/LICENSE). You may
   read it, and change and test it to work on Kubernetic itself. Running it is
   free in the Desktop edition and in local mode, and in a Portal installation
-  of up to 3 clusters (dev and staging included) that doesn't use the features
+  of up to 2 clusters (the hub's own, dev and staging included) that doesn't use the features
   a license key unlocks. Beyond that, it needs a subscription, or a trial key
   to evaluate it.
 
