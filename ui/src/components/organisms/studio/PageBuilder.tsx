@@ -10,9 +10,7 @@ import { scopeUses, useScreenScope } from "@/app/scope"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
 import { DynamicIcon, ICON_NAMES } from "@/components/atoms/DynamicIcon"
 import { SelectField } from "@/components/molecules/SelectField"
-import { YamlEditor } from "@/components/molecules/YamlEditor"
-import { StudioLayout } from "@/components/templates/StudioLayout"
-import { Alert, AlertDescription } from "@/components/ui/alert"
+import { StudioLayout, StudioYaml } from "@/components/templates/StudioLayout"
 import { Button } from "@/components/ui/button"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { glob } from "@/lib/access"
@@ -227,14 +225,7 @@ export function PageBuilder({ page, onCreated }: { page: ClusterObject<Page>; on
       dirty={dirty}
     >
       {mode === "yaml" ? (
-        <div className="flex flex-col gap-2">
-          {yamlError && (
-            <Alert variant="destructive" className="py-2">
-              <AlertDescription className="font-mono text-xs">{yamlError}</AlertDescription>
-            </Alert>
-          )}
-          <YamlEditor value={yamlText} onChange={onYaml} height="calc(var(--screen-vh) - 12rem)" />
-        </div>
+        <StudioYaml value={yamlText} onChange={onYaml} error={yamlError} />
       ) : (
         <div onClick={(e) => e.target === e.currentTarget && setSelected(undefined)} className="min-h-full p-3 md:p-6">
           <PageCanvas

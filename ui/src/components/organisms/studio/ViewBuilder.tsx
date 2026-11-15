@@ -12,9 +12,7 @@ import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
 import { SelectField } from "@/components/molecules/SelectField"
 import { SortableItem, SortableList } from "@/components/molecules/SortableList"
-import { YamlEditor } from "@/components/molecules/YamlEditor"
-import { StudioLayout } from "@/components/templates/StudioLayout"
-import { Alert, AlertDescription } from "@/components/ui/alert"
+import { StudioLayout, StudioYaml } from "@/components/templates/StudioLayout"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -319,14 +317,7 @@ export function ViewBuilder({ view, onCreated }: { view: ClusterObject<View>; on
     <DraftViewContext.Provider value={draftView}>
       <StudioLayout toolbar={toolbar} left={mode === "design" ? outline : undefined} right={mode === "design" ? inspector : undefined} notice={notice} dirty={dirty}>
         {mode === "yaml" ? (
-          <div className="flex flex-col gap-2">
-            {yamlError && (
-              <Alert variant="destructive" className="py-2">
-                <AlertDescription className="font-mono text-xs">{yamlError}</AlertDescription>
-              </Alert>
-            )}
-            <YamlEditor value={yamlText} onChange={onYaml} height="calc(var(--screen-vh) - 12rem)" />
-          </div>
+          <StudioYaml value={yamlText} onChange={onYaml} error={yamlError} />
         ) : (
           <div onClick={(e) => e.target === e.currentTarget && setWidget(undefined)} className="min-h-full p-3 md:p-6">
             {discovery.data ? canvas : <Skeleton className="h-64" />}

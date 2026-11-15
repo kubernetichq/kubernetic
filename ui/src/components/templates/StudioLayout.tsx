@@ -3,15 +3,19 @@ import { useEffect, useRef, type ReactNode } from "react"
 import { Link, useBlocker, useNavigate } from "react-router"
 import { useNavHistory, useNavTitle } from "@/app/navHistory"
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
+import { YamlEditor } from "@/components/molecules/YamlEditor"
 import { ScopePicker } from "@/components/organisms/ScopePicker"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { paths } from "@/lib/routing"
+import { cn } from "@/lib/utils"
 import { useEscape } from "@/lib/useKeyShortcut"
 
 /**
  * Full-screen builder frame: toolbar on top, palette | canvas | inspector below.
  * On a phone the toolbar wraps to its own row and the panes stack, canvas first,
- * scrolling as one. Esc exits as the back button does: back to the screen the
+ * scrolling as one; with no panes beside it (YAML, Preview) the canvas is what
+ * the toolbar leaves, however many rows it wraps to. Esc exits as the back button does: back to the screen the
  * builder was opened from, else the Studio. Leaving with unsaved changes
  * (`dirty`), by either or any other way, asks first.
  */
@@ -48,7 +52,7 @@ export function StudioLayout({ toolbar, left, right, notice, dirty = false, chil
       {notice && <div className="border-b px-3 py-2">{notice}</div>}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
         {left && <aside className="order-last shrink-0 border-t bg-muted/20 md:order-none md:w-64 md:overflow-y-auto md:border-t-0 md:border-r">{left}</aside>}
-        <main className="order-first min-w-0 shrink-0 bg-muted/40 md:order-none md:flex-1 md:shrink md:overflow-auto [background-image:radial-gradient(var(--border)_1px,transparent_1px)] [background-size:16px_16px]">{children}</main>
+        <main className={cn("order-first min-w-0 shrink-0 bg-muted/40 md:order-none md:flex-1 md:shrink md:overflow-auto", !left && !right && "min-h-0 flex-1 shrink overflow-auto", "[background-image:radial-gradient(var(--border)_1px,transparent_1px)] [background-size:16px_16px]")}>{children}</main>
         {right && <aside className="shrink-0 border-t bg-card dark:bg-background md:w-80 md:overflow-y-auto md:border-t-0 md:border-l">{right}</aside>}
       </div>
       <ConfirmDialog
@@ -63,6 +67,25 @@ export function StudioLayout({ toolbar, left, right, notice, dirty = false, chil
           blocker.proceed?.()
         }}
       />
+    </div>
+  )
+}
+
+/**
+ * A builder's YAML mode: what doesn't parse above, and the editor as tall as
+ * the canvas is, to the bottom of the screen: the layout sizes it, so a
+ * toolbar that wraps to more rows as the window narrows leaves it shorter,
+ * never scrolling the page.
+ */
+export function StudioYaml({ value, onChange, error }: { value: string; onChange: (text: string) => void; error?: string }) {
+  return (
+    <div className="flex h-full flex-col gap-2">
+      {error && (
+        <Alert variant="destructive" className="shrink-0 py-2">
+          <AlertDescription className="font-mono text-xs">{error}</AlertDescription>
+        </Alert>
+      )}
+      <YamlEditor value={value} onChange={onChange} height="100%" className="min-h-0 flex-1" />
     </div>
   )
 }
