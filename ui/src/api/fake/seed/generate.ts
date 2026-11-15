@@ -463,7 +463,7 @@ function workloadLabels(ns: string, name: string, team?: string) {
 
 // ------------------------------------------------------------------ hub-only objects
 
-function clusterObjects(generated: Map<string, K8sObject[]>): K8sObject[] {
+function clusterObjects(generated: Map<string, K8sObject[]>, unreachable: ReadonlySet<string>): K8sObject[] {
   const r = rng("clusters")
   return FLEET.map((c) => {
     const objs = generated.get(c.name) ?? []
@@ -483,13 +483,13 @@ function clusterObjects(generated: Map<string, K8sObject[]>): K8sObject[] {
       spec: objs.some((o) => o.kind === "Service" && o.metadata.namespace === "monitoring" && o.metadata.name === "prometheus-k8s")
         ? { ...c.spec, metrics: { kind: "prometheus", service: { namespace: "monitoring", name: "prometheus-k8s", port: "http", scheme: "http" } } }
         : c.spec,
-      status: c.unreachable
+      status: unreachable.has(c.name)
         ? {
             phase: "Unreachable",
             kubernetesVersion: c.version,
             nodeCount: c.pools.reduce((n, p) => n + p.count, 0),
             lastHeartbeat: ago(3 * HOUR + 12 * MIN),
-            message: `Get "${c.spec.server}/version": dial tcp: lookup edge-mum-01.acme.io: i/o timeout`,
+            message: `Get "${c.spec.server}/version": dial tcp: lookup ${new URL(c.spec.server).hostname}: i/o timeout`,
           }
         : {
             phase: notReady ? "Degraded" : "Ready",
@@ -553,7 +553,7 @@ function appResources(objs: K8sObject[], ns: string, outOfSync: boolean) {
   })
 }
 
-function argoApplications(generated: Map<string, K8sObject[]>): K8sObject[] {
+function argoApplications(generated: Map<string, K8sObject[]>, unreachable: ReadonlySet<string>): K8sObject[] {
   const r = rng("argocd")
   const apps: K8sObject[] = []
   const project = (ns: string) => {
@@ -565,14 +565,15 @@ function argoApplications(generated: Map<string, K8sObject[]>): K8sObject[] {
   const add = (name: string, cluster: string, ns: string, path: string) => {
     const objs = generated.get(cluster) ?? []
     const seed = FLEET.find((c) => c.name === cluster)!
+    const down = unreachable.has(cluster)
     const pods = objs.filter((o) => o.kind === "Pod" && o.metadata.namespace === ns)
     const broken = pods.filter((p) => !p.status.conditions?.some((c: { type: string; status: string }) => c.type === "Ready" && c.status === "True"))
     const crashing = broken.some((p) => ["CrashLoopBackOff", "ImagePullBackOff"].includes(p.status.containerStatuses?.[0]?.state?.waiting?.reason))
-    const sync = seed.unreachable ? "Unknown" : outOfSync.has(name) ? "OutOfSync" : "Synced"
+    const sync = down ? "Unknown" : outOfSync.has(name) ? "OutOfSync" : "Synced"
     const resources = appResources(objs, ns, sync === "OutOfSync")
     // Infrastructure apps have no pods: they are as healthy as their least healthy composite resource.
     const worst = (h: string) => ns.startsWith("infra-") && resources.some((x) => x.health?.status === h)
-    const health = seed.unreachable ? "Unknown" : crashing || worst("Degraded") ? "Degraded" : broken.length || worst("Progressing") ? "Progressing" : "Healthy"
+    const health = down ? "Unknown" : crashing || worst("Degraded") ? "Degraded" : broken.length || worst("Progressing") ? "Progressing" : "Healthy"
     const revision = r.hash(40).replace(/[^a-f0-9]/g, (c) => "abcdef0123456789"[c.charCodeAt(0) % 16])
     const finished = ago(r.int(5, 600) * MIN)
     apps.push({
@@ -598,13 +599,13 @@ function argoApplications(generated: Map<string, K8sObject[]>): K8sObject[] {
       status: {
         sync: { status: sync, revision, comparedTo: { source: { repoURL: "https://github.com/acme/deploy.git", path } } },
         health: { status: health, ...(health === "Degraded" ? { message: "Deployment has not reached minimum availability" } : {}) },
-        operationState: seed.unreachable
+        operationState: down
           ? { phase: "Error", message: `failed to connect to cluster ${cluster}: i/o timeout`, startedAt: ago(3 * HOUR), finishedAt: ago(3 * HOUR) }
           : { phase: "Succeeded", message: "successfully synced (all tasks run)", startedAt: finished, finishedAt: finished, syncResult: { revision } },
         summary: { images: [...new Set(pods.map((p) => p.spec.containers[0].image))] },
         resources,
         reconciledAt: ago(r.int(1, 3) * MIN),
-        ...(seed.unreachable ? { conditions: [{ type: "ComparisonError", message: `Failed to load live state: failed to get cluster info for "${seed.spec.server}": i/o timeout` }] } : {}),
+        ...(down ? { conditions: [{ type: "ComparisonError", message: `Failed to load live state: failed to get cluster info for "${seed.spec.server}": i/o timeout` }] } : {}),
       },
     })
   }
@@ -618,8 +619,7 @@ function argoApplications(generated: Map<string, K8sObject[]>): K8sObject[] {
       else if (ns.name.startsWith("infra-")) add(ns.name, c.name, ns.name, `infra/${ns.name.slice("infra-".length)}`)
       else add(`${ns.name}-${short}`, c.name, ns.name, `apps/${ns.name}/overlays/${short}`)
     }
-    if (!c.namespaces.length) add(`storefront-${short}`, c.name, "storefront", `apps/storefront/overlays/${short}`)
-    if (c.namespaces.some((n) => n.name === "cert-manager") || c.unreachable) add(`platform-addons-${short}`, c.name, "cert-manager", `platform/addons/overlays/${short}`)
+    if (c.namespaces.some((n) => n.name === "cert-manager")) add(`platform-addons-${short}`, c.name, "cert-manager", `platform/addons/overlays/${short}`)
   }
   const projects = ["platform", "storefront", "payments", "search"].map<K8sObject>((p) => ({
     apiVersion: "argoproj.io/v1alpha1",
@@ -635,11 +635,15 @@ function argoApplications(generated: Map<string, K8sObject[]>): K8sObject[] {
   return [...apps, ...projects]
 }
 
-/** Builds every cluster's objects. IDP custom resources are added by the server from YAML. */
-export function generateFleet(): Map<string, K8sObject[]> {
+/**
+ * Builds every cluster's objects. IDP custom resources are added by the server
+ * from YAML. The clusters `unreachable` names hold nothing, and what the hub
+ * says of them (their `Cluster`, the Argo CD apps deploying there) says so.
+ */
+export function generateFleet(unreachable: ReadonlySet<string> = new Set()): Map<string, K8sObject[]> {
   const generated = new Map<string, K8sObject[]>()
-  for (const c of FLEET) generated.set(c.name, c.unreachable ? [] : generateCluster(c))
+  for (const c of FLEET) generated.set(c.name, unreachable.has(c.name) ? [] : generateCluster(c))
   const hub = generated.get(HUB_CLUSTER)!
-  hub.push(...clusterObjects(generated), ...argoApplications(generated))
+  hub.push(...clusterObjects(generated, unreachable), ...argoApplications(generated, unreachable))
   return generated
 }

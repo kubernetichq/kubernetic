@@ -82,6 +82,8 @@ export interface FakeBackendConfig {
   uninstalled?: string[]
   /** The hub holds no `Cluster` yet, as right after an install: the UI onboards. */
   noClusters?: boolean
+  /** Clusters that don't answer (`edge-ap-south-1`): every cluster does unless a story says so. */
+  unreachable?: string[]
 }
 
 const config: FakeBackendConfig = { latency: 180 }
@@ -91,8 +93,10 @@ export function configureFakeBackend(c: Partial<FakeBackendConfig>) {
   config.fail = c.fail
   config.uninstalled = c.uninstalled
   config.noClusters = c.noClusters
+  config.unreachable = c.unreachable
   // A fleet seeded the other way round is another fleet.
-  if (db && db.noClusters !== !!c.noClusters) db = undefined
+  const unreachable = [...new Set(c.unreachable)].sort().join()
+  if (db && (db.noClusters !== !!c.noClusters || [...db.unreachable].sort().join() !== unreachable)) db = undefined
 }
 
 let currentUser: User = PERSONAS[0]
@@ -130,13 +134,11 @@ let db: Db | undefined
 const keyOf = (group: string, resource: string, ns: string | undefined, name: string) => `${group}/${resource}/${ns ?? ""}/${name}`
 
 function seed(): Db {
-  const generated = generateFleet()
-  const d: Db = { stores: new Map(), unreachable: new Set(), scheduled: [], r: rng("server"), snapshots: new Map(), snapshotSeq: 0, builtIns: new Map(), noClusters: !!config.noClusters, gonePods: [] }
+  const unreachable = new Set(config.unreachable)
+  const generated = generateFleet(unreachable)
+  const d: Db = { stores: new Map(), unreachable, scheduled: [], r: rng("server"), snapshots: new Map(), snapshotSeq: 0, builtIns: new Map(), noClusters: !!config.noClusters, gonePods: [] }
   db = d
-  for (const c of FLEET) {
-    d.stores.set(c.name, new Map())
-    if (c.unreachable) d.unreachable.add(c.name)
-  }
+  for (const c of FLEET) d.stores.set(c.name, new Map())
   for (const [cluster, objects] of generated) {
     // CRDs first so their types resolve.
     const sorted = [...objects].sort((a, b) => Number(b.kind === "CustomResourceDefinition") - Number(a.kind === "CustomResourceDefinition"))
