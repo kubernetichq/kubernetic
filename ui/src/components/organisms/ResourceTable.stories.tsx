@@ -34,7 +34,7 @@ export const LabelFilters: Story = { args: { query: { cluster: "prod-eu-west-1",
 export const WithWhereFilter: Story = { args: { query: { cluster: "*", group: "", version: "v1", resource: "pods" }, where: [{ path: "$status", op: "notin", value: ["Running"] }] } }
 export const Empty: Story = { args: { query: { cluster: "dev-kind", group: "apps", version: "v1", resource: "statefulsets", namespace: "default" } } }
 export const Loading: Story = { parameters: { fakeBackend: { latency: Infinity } } }
-export const UnreachableCluster: Story = { args: { query: { cluster: "edge-ap-south-1", group: "", version: "v1", resource: "pods" } } }
+export const UnreachableCluster: Story = { args: { query: { cluster: "edge-ap-south-1", group: "", version: "v1", resource: "pods" } }, parameters: { fakeBackend: { unreachable: ["edge-ap-south-1"] } } }
 /** Sam can list deployments only in the payments namespace; the rest are filtered server-side. */
 export const AsDeveloper: Story = { parameters: { persona: "sam" } }
 export const Forbidden: Story = { args: { query: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "secrets" } }, parameters: { persona: "sam" } }

@@ -31,7 +31,7 @@ export const ArgoAppDetail: Story = { name: "Detail › Argo CD app (follows int
 export const PageCRDetail: Story = { name: "Detail › A Page is a CR too", args: { initialPath: "/r/mgmt-eu-west/portal.kubernetic.com/v1alpha1/pages/_/payments" } }
 export const CreateWebService: Story = { name: "Create › Web service", args: { initialPath: "/create/web-service" } }
 export const ExploreHub: Story = { name: "Explore › Hub cluster API", args: { initialPath: "/explore/mgmt-eu-west" } }
-export const ExploreUnreachable: Story = { name: "Explore › Unreachable cluster", args: { initialPath: "/explore/edge-ap-south-1" } }
+export const ExploreUnreachable: Story = { name: "Explore › Unreachable cluster", args: { initialPath: "/explore/edge-ap-south-1" }, parameters: { fakeBackend: { unreachable: ["edge-ap-south-1"] } } }
 
 export const AsDeveloper: Story = { name: "Persona › Sam (team-payments)", args: { initialUser: "sam", initialPath: "/p/payments" } }
 export const DeveloperOnArgoCD: Story = { name: "Persona › Sam on Argo CD (create and edit, no delete)", args: { initialUser: "sam", initialPath: "/p/argocd" } }

@@ -1,9 +1,10 @@
 // The fake fleet: six clusters, a handful of product teams, and the usual
 // platform add-ons. Calico runs prod-us's network, Cilium staging's and dev's,
 // and Istio meshes prod-eu. A few things are deliberately broken so the UI has
-// something to show: a crash-looping worker, an unschedulable pod, a NotReady
-// node, a pending volume, an image that doesn't exist and an unreachable
-// edge cluster.
+// something to show: a crash-looping worker, an unschedulable pod, a pending
+// volume and an image that doesn't exist. Every cluster answers and every node
+// is Ready, so no screen opens on a cluster warning; a story that is about an
+// unreachable cluster says so (`FakeBackendConfig.unreachable`).
 
 import type { ClusterSpec } from "../../idp"
 import type { WorkloadSeed } from "../objects"
@@ -30,7 +31,6 @@ export interface ClusterSeed {
   ageDays: number
   pools: NodePoolSeed[]
   notReadyNodes?: number
-  unreachable?: boolean
   namespaces: NamespaceSeed[]
 }
 
@@ -348,12 +348,11 @@ export const FLEET: ClusterSeed[] = [
     version: "v1.32.7-eks-7c2c2e1",
     ageDays: 301,
     pools: [{ name: "general", count: 5, instanceType: "m6i.2xlarge", cpu: 8, memoryGi: 32 }],
-    notReadyNodes: 1,
     namespaces: [
       kubeSystem("602401143452.dkr.ecr.us-east-1.amazonaws.com/eks/kube-proxy:v1.32.7-eksbuild.2"), fluxSystem, cnpgSystem,
       storefront(3, { host: "us.shop.acme.io", pendingWeb: true }),
       payments(2, { host: "us.pay.acme.io" }),
-      // One Prometheus replica can't be scheduled while a node is NotReady.
+      // One Prometheus replica asks for more than any node has left.
       monitoring(2, "200Gi", { unschedulable: true }),
       ingressNginx,
       certManager,
@@ -395,8 +394,7 @@ export const FLEET: ClusterSeed[] = [
     version: "v1.33.3+k3s1",
     ageDays: 64,
     pools: [{ name: "edge", count: 2, instanceType: "c6g.xlarge", cpu: 4, memoryGi: 8 }],
-    unreachable: true,
-    namespaces: [],
+    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.33.3"), fluxSystem, storefront(1, { host: "in.shop.acme.io" }), traefik, certManager],
   },
 ]
 

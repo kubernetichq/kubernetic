@@ -29,7 +29,7 @@ export const ArgoApplication: Story = { args: { objRef: { cluster: "mgmt-eu-west
 /** Its View adds a Resources tab: the tree of what it deployed into its destination. */
 export const ArgoApplicationDegraded: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "payments-staging" } } }
 /** The destination is unreachable: the tree shows the application alone and says so. */
-export const ArgoApplicationUnreachable: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "storefront-edge" } } }
+export const ArgoApplicationUnreachable: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "storefront-edge" } }, parameters: { fakeBackend: { unreachable: ["edge-ap-south-1"] } } }
 /** A Flux Kustomization's View adds a Resources tab: its inventory with live status. */
 export const FluxKustomization: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "kustomize.toolkit.fluxcd.io", version: "v1", resource: "kustomizations", namespace: "flux-system", name: "flux-system" } } }
 /** A failed build: Flux keeps the last applied inventory, so the tree still shows it. */
