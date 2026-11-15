@@ -3,7 +3,9 @@ import { useEffect, useRef, type ReactNode } from "react"
 import { Link, useBlocker, useNavigate } from "react-router"
 import { useNavHistory, useNavTitle } from "@/app/navHistory"
 import { ConfirmDialog } from "@/components/molecules/ConfirmDialog"
+import { YamlEditor } from "@/components/molecules/YamlEditor"
 import { ScopePicker } from "@/components/organisms/ScopePicker"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { paths } from "@/lib/routing"
 import { useEscape } from "@/lib/useKeyShortcut"
@@ -63,6 +65,24 @@ export function StudioLayout({ toolbar, left, right, notice, dirty = false, chil
           blocker.proceed?.()
         }}
       />
+    </div>
+  )
+}
+
+/**
+ * A builder's YAML mode: what doesn't parse above, and the editor as tall as
+ * the canvas is, to the bottom of the screen. On a phone, where the panes
+ * stack and scroll as one, it is as tall as the screen less the toolbar.
+ */
+export function StudioYaml({ value, onChange, error }: { value: string; onChange: (text: string) => void; error?: string }) {
+  return (
+    <div className="flex flex-col gap-2 md:h-full">
+      {error && (
+        <Alert variant="destructive" className="shrink-0 py-2">
+          <AlertDescription className="font-mono text-xs">{error}</AlertDescription>
+        </Alert>
+      )}
+      <YamlEditor value={value} onChange={onChange} height="100%" className="h-[calc(var(--screen-svh)-8rem)] md:h-auto md:min-h-0 md:flex-1" />
     </div>
   )
 }
