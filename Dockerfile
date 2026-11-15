@@ -3,7 +3,8 @@
 # cross-compiles, so a multi-arch build never emulates node or go.
 
 FROM --platform=$BUILDPLATFORM node:26-alpine AS ui
-RUN corepack enable
+# Node 25+ no longer ships corepack: install it, so packageManager in package.json still picks pnpm.
+RUN npm install -g corepack && corepack enable
 WORKDIR /src/ui
 COPY ui/package.json ui/pnpm-lock.yaml ui/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
