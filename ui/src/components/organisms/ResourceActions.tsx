@@ -105,14 +105,13 @@ function ActionTitle({ label, obj, cluster }: { label: string; obj: ClusterObjec
 }
 
 /**
- * What an action will do, before it runs: a line saying it, and the patch or
- * the object it sends, exactly, behind "Show changes".
+ * What an action will do, before it runs: the patch or the object it sends,
+ * exactly, behind "Show changes", and why it may not run, if it may not.
  */
 function ActionChanges({ plan }: { plan: ActionPlan }) {
   const text = stringify(plan.op === "create" ? plan.manifest : plan.body, { lineWidth: 0 })
   return (
     <div className="flex min-w-0 flex-col gap-2 text-sm">
-      <p className="wrap-anywhere text-muted-foreground">{plan.summary}</p>
       {plan.refusal && <p className="text-xs wrap-anywhere text-destructive">{plan.refusal}</p>}
       <Collapsible>
         <CollapsibleTrigger className="group flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">

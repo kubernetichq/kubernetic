@@ -723,9 +723,9 @@ only enforcer; the IDP never decides on its own whether a user may do something.
   only gate the IDP's own screens. The UI shows or hides actions based on
   `SelfSubjectAccessReview`/`SelfSubjectRulesReview` made as the user.
 - A View's actions run as whoever clicks them and are written by
-  whoever edits views, so every action asks first: its confirmation says what
-  it changes, with the exact patch or object behind "Show changes"
-  (`lib/actionPlan.ts`: what runs is what was shown, `{{now}}` included). An
+  whoever edits views, so every action asks first: its confirmation has the
+  exact patch or object behind "Show changes", and no summary line to repeat
+  it (`lib/actionPlan.ts`: what runs is what was shown, `{{now}}` included). An
   action's `create` makes only the kinds config's `actions.create` lists
   (config, never a CR; Job and CNPG Backup run locally, none when unset in
   oidc mode), only in its object's own namespace, and never RBAC objects,
