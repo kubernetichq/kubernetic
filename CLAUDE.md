@@ -22,7 +22,12 @@ UI and seed. `make build` builds `bin/kubernetic`; `make` lists the rest
 `## description` under a `##@ Section`, which `make help` prints.
 CI is `.github/workflows/ci.yml`: tests on every PR and push, an image on
 `main` and `v*` tags, and on `v*` tags a GitHub Release with the CLI
-binaries from `make dist`. Releasing is pushing a `v*` tag.
+binaries from `make dist`. Releasing is `make release` on main, from a Mac
+(`scripts/release.sh`): it asks the version (a revision, minor or major bump
+of the latest tag, in a menu; `VERSION=vX.Y.Z` skips it), pushes the tag, builds every
+desktop app meanwhile (`make desktop-dist`: the macOS app needs the Mac's
+certificate), waits for CI's release job and attaches them
+(`desktop-publish`, keeping what the Release has). Rerun it after a failure.
 Outside contributions are merged only once their authors sign the CLA
 (`CLA.md`, checked by `.github/workflows/cla.yml`, signatures on the
 `cla-signatures` branch): never merge past that check. The core is
@@ -252,13 +257,13 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   hardened runtime, no entitlements) and notarizes a `.dmg`
   (`desktop/darwin/release.sh`; credentials in `desktop/darwin/RELEASING.md`).
   `make desktop-windows` cross-compiles the Windows app from any OS, no CGO
-  (`bin/Kubernetic-windows-amd64.exe`, unsigned, in no release yet; WebView2
+  (`bin/Kubernetic-windows-amd64.exe`, unsigned; WebView2
   must be on the machine, as it is on current Windows). It keeps the native
   title bar and has no menu: no `WindowBar`, tabs or `scrollInBox`
   (`drawsWindowBar`, macOS only), the page as in a browser, but links
   elsewhere still go to the user's browser (`inDesktopApp`, through
   `chrome.webview`). `make desktop-linux` builds the Linux app
-  (`bin/Kubernetic-linux-<arch>`, in no release yet): CGO against GTK 4 and
+  (`bin/Kubernetic-linux-<arch>`): CGO against GTK 4 and
   WebKitGTK 6.0, so natively on Linux, else in Docker
   (`desktop/linux/Dockerfile`, Ubuntu 24.04: it runs where that glibc,
   GTK 4.14 and WebKitGTK 6.0 are). It is as Windows' (title bar, no menu,

@@ -80,14 +80,19 @@ spctl --assess --type open --context context:primary-signature -vv bin/dist/Kube
 
 ## Publish it
 
-CI doesn't build the app: it is released from your Mac, which holds the
-certificate. Pushing a `v*` tag makes the GitHub Release, with the CLI
-binaries. Once that job is done, from the tagged commit:
+CI doesn't build the desktop apps: they are released from your Mac, which
+holds the certificate. On main, up to date with origin:
 
 ```sh
-make desktop-release
-make desktop-publish
+make release                  # asks: revision, minor or major bump of the latest tag
+make release VERSION=v5.1.0   # or says it
 ```
 
-The second attaches the `.dmg` to the Release named after `VERSION`. It won't
-replace one already there: delete that from the Release first.
+It tags HEAD and pushes the tag, which has CI make the GitHub Release with the
+CLI binaries. Meanwhile it builds every desktop app into `bin/dist`
+(`make desktop-dist`: this `.dmg`, the Windows `.exe`, the Linux amd64 and
+arm64 binaries in Docker, and their checksums), waits for CI's release job,
+and attaches them (`make desktop-publish`). It needs Docker running and `gh`
+signed in. After a failure, run it again: a tag already on HEAD is kept, and
+so is what the Release already has; to replace an app, delete it from the
+Release first.
