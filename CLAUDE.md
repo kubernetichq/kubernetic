@@ -22,8 +22,9 @@ UI and seed. `make build` builds `bin/kubernetic`; `make` lists the rest
 `## description` under a `##@ Section`, which `make help` prints.
 CI is `.github/workflows/ci.yml`: tests on every PR and push, an image on
 `main` and `v*` tags, and on `v*` tags a GitHub Release with the CLI
-binaries from `make dist`. Releasing is `make release VERSION=vX.Y.Z` on
-main, from a Mac (`scripts/release.sh`): it pushes the tag, builds every
+binaries from `make dist`. Releasing is `make release` on main, from a Mac
+(`scripts/release.sh`): it asks the version (a revision, minor or major bump
+of the latest tag, in a menu; `VERSION=vX.Y.Z` skips it), pushes the tag, builds every
 desktop app meanwhile (`make desktop-dist`: the macOS app needs the Mac's
 certificate), waits for CI's release job and attaches them
 (`desktop-publish`, keeping what the Release has). Rerun it after a failure.

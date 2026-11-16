@@ -84,7 +84,8 @@ CI doesn't build the desktop apps: they are released from your Mac, which
 holds the certificate. On main, up to date with origin:
 
 ```sh
-make release VERSION=v5.1.0
+make release                  # asks: revision, minor or major bump of the latest tag
+make release VERSION=v5.1.0   # or says it
 ```
 
 It tags HEAD and pushes the tag, which has CI make the GitHub Release with the

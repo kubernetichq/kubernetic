@@ -259,7 +259,9 @@ test: seed ## go vet, go test, UI typecheck
 
 # Tags HEAD of main, builds the desktop apps while CI builds the rest from the
 # tag, waits for CI's GitHub Release, and attaches them (scripts/release.sh).
-# Run again after a failure: it goes on from where it stopped.
+# Run again after a failure: it goes on from where it stopped. Without
+# VERSION on the command line (not git describe's), it asks: a revision, minor
+# or major bump of the latest release.
 .PHONY: release
-release: ## Release VERSION=vX.Y.Z from a Mac: tag, build every desktop app, wait for CI's Release, attach them
-	scripts/release.sh "$(VERSION)"
+release: ## Release from a Mac: ask the version (or VERSION=vX.Y.Z), tag, build every desktop app, wait for CI's Release, attach them
+	@scripts/release.sh $(if $(filter command line,$(origin VERSION)),"$(VERSION)")
