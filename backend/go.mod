@@ -8,7 +8,7 @@ require (
 	github.com/danielgtaylor/huma/v2 v2.40.0
 	github.com/go-logr/logr v1.4.4
 	github.com/wailsapp/wails/v3 v3.1.0
-	golang.org/x/oauth2 v0.37.0
+	golang.org/x/oauth2 v0.38.0
 	gopkg.in/yaml.v3 v3.0.1
 	k8s.io/api v0.37.2
 	k8s.io/apimachinery v0.37.2
