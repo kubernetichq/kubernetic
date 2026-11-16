@@ -100,12 +100,44 @@ desktop-release: desktop-version ## Build the universal macOS app, sign, notariz
 	$(MAKE) desktop DESKTOP_ARCHS="arm64 amd64"
 	desktop/darwin/release.sh "$(APP)" "$(DMG)"
 
-# CI makes the GitHub Release when the tag is pushed; the app goes on it from
-# your Mac. gh refuses a file the Release already has rather than replace it.
+# Every desktop app a release carries, in bin/dist, named after its version:
+# the macOS .dmg, the Windows .exe, the Linux binaries, and their checksums.
+RELEASE_WINDOWS_ARCHS := amd64
+RELEASE_LINUX_ARCHS   := amd64 arm64
+REL                   := $(patsubst v%,%,$(VERSION))
+DESKTOP_APPS   := $(DMG) \
+	$(foreach a,$(RELEASE_WINDOWS_ARCHS),$(DIST)/Kubernetic-$(REL)-windows-$(a).exe) \
+	$(foreach a,$(RELEASE_LINUX_ARCHS),$(DIST)/Kubernetic-$(REL)-linux-$(a))
+DESKTOP_SUMS   := $(DIST)/Kubernetic-$(REL)-checksums.txt
+
+# The apps for a release are built on a Mac: it holds the certificate the
+# macOS app is signed with, and Docker builds the Linux ones (amd64 emulated).
+.PHONY: desktop-dist
+desktop-dist: desktop-version ## Build every desktop app for VERSION into bin/dist: macOS (signed, notarized), Windows, Linux amd64 and arm64
+	$(MAKE) desktop-release
+	$(MAKE) desktop-windows DESKTOP_WINDOWS_ARCHS="$(RELEASE_WINDOWS_ARCHS)"
+	$(MAKE) desktop-linux DESKTOP_LINUX_ARCHS="$(RELEASE_LINUX_ARCHS)"
+	mkdir -p $(DIST)
+	$(foreach a,$(RELEASE_WINDOWS_ARCHS),cp bin/Kubernetic-windows-$(a).exe $(DIST)/Kubernetic-$(REL)-windows-$(a).exe &&) true
+	$(foreach a,$(RELEASE_LINUX_ARCHS),cp bin/Kubernetic-linux-$(a) $(DIST)/Kubernetic-$(REL)-linux-$(a) &&) true
+	cd $(DIST) && shasum -a 256 $(notdir $(DESKTOP_APPS)) > $(notdir $(DESKTOP_SUMS))
+
+# CI makes the GitHub Release when the tag is pushed; the apps go on it from
+# your Mac. One the Release has already is kept, never replaced: delete it
+# from the Release first to replace it.
 .PHONY: desktop-publish
-desktop-publish: desktop-version ## Attach the .dmg desktop-release made to its version's GitHub Release
-	@[ -f "$(DMG)" ] || { echo "desktop-publish: no $(DMG): run make desktop-release" >&2; exit 1; }
-	gh release upload "$(VERSION)" "$(DMG)"
+desktop-publish: desktop-version ## Attach the desktop apps desktop-dist made to its version's GitHub Release
+	@for f in $(DESKTOP_APPS) $(DESKTOP_SUMS); do \
+		[ -f "$$f" ] || { echo "desktop-publish: no $$f: run make desktop-dist" >&2; exit 1; }; \
+	done
+	@have=$$(gh release view "$(VERSION)" --json assets --jq '.assets[].name') || exit 1; \
+	for f in $(DESKTOP_APPS) $(DESKTOP_SUMS); do \
+		if printf '%s\n' "$$have" | grep -qxF "$$(basename "$$f")"; then \
+			echo "$(VERSION) has $$(basename "$$f") already: kept"; \
+		else \
+			gh release upload "$(VERSION)" "$$f" || exit 1; \
+		fi; \
+	done
 
 # Wails reaches Windows' webview (WebView2) from pure Go, so this needs no CGO
 # and builds on any OS. windowsgui: no console opens with the window. production:
@@ -133,21 +165,24 @@ desktop-windows: ui seed ## Cross-compile the Windows desktop app from any OS: b
 # Ubuntu 24.04, it runs where glibc 2.39, GTK 4.14 and WebKitGTK 6.0 are:
 # Ubuntu 24.04, Debian 13, Fedora 40 and later. The icon is the window's
 # (desktop_linux.go embeds it), copied in for the build only.
-DESKTOP_LINUX_ARCH ?= $(shell go env GOARCH)
-DESKTOP_LINUX_BIN  := bin/Kubernetic-linux-$(DESKTOP_LINUX_ARCH)
-LINUX_BUILDER      := kubernetic-desktop-linux-builder
-LINUX_ICON         := backend/cmd/kubernetic/icon_linux.png
+DESKTOP_LINUX_ARCHS ?= $(shell go env GOARCH)
+DESKTOP_LINUX_ARCH  ?= $(shell go env GOARCH)
+DESKTOP_LINUX_BIN   := bin/Kubernetic-linux-$(DESKTOP_LINUX_ARCH)
+LINUX_BUILDER       := kubernetic-desktop-linux-builder
+LINUX_ICON          := backend/cmd/kubernetic/icon_linux.png
 
 .PHONY: desktop-linux
 desktop-linux: ui seed ## Build the Linux desktop app (natively on Linux, else in Docker): bin/Kubernetic-linux-<arch>
-	@if [ "$$(uname)" = Linux ] && [ "$(DESKTOP_LINUX_ARCH)" = "$$(go env GOHOSTARCH)" ]; then \
-		$(MAKE) --no-print-directory desktop-linux-binary; \
-	else \
-		docker build --platform linux/$(DESKTOP_LINUX_ARCH) -t $(LINUX_BUILDER):$(DESKTOP_LINUX_ARCH) desktop/linux && \
-		docker run --rm --platform linux/$(DESKTOP_LINUX_ARCH) -v "$(CURDIR)":/src -w /src \
-			-v kubernetic-desktop-linux-go:/root/go -v kubernetic-desktop-linux-cache:/root/.cache \
-			$(LINUX_BUILDER):$(DESKTOP_LINUX_ARCH) make --no-print-directory desktop-linux-binary VERSION=$(VERSION) DESKTOP_LINUX_ARCH=$(DESKTOP_LINUX_ARCH); \
-	fi
+	@for arch in $(DESKTOP_LINUX_ARCHS); do \
+		if [ "$$(uname)" = Linux ] && [ "$$arch" = "$$(go env GOHOSTARCH)" ]; then \
+			$(MAKE) --no-print-directory desktop-linux-binary DESKTOP_LINUX_ARCH=$$arch || exit 1; \
+		else \
+			docker build --platform linux/$$arch -t $(LINUX_BUILDER):$$arch desktop/linux && \
+			docker run --rm --platform linux/$$arch -v "$(CURDIR)":/src -w /src \
+				-v kubernetic-desktop-linux-go-$$arch:/root/go -v kubernetic-desktop-linux-cache-$$arch:/root/.cache \
+				$(LINUX_BUILDER):$$arch make --no-print-directory desktop-linux-binary VERSION=$(VERSION) DESKTOP_LINUX_ARCH=$$arch || exit 1; \
+		fi; \
+	done
 
 # What desktop-linux runs on Linux, with the UI and seed in place.
 .PHONY: desktop-linux-binary
@@ -219,3 +254,12 @@ storybook: ui-deps ## Storybook on :6006
 test: seed ## go vet, go test, UI typecheck
 	cd backend && go vet ./... && go test ./...
 	pnpm -C ui typecheck
+
+##@ Release
+
+# Tags HEAD of main, builds the desktop apps while CI builds the rest from the
+# tag, waits for CI's GitHub Release, and attaches them (scripts/release.sh).
+# Run again after a failure: it goes on from where it stopped.
+.PHONY: release
+release: ## Release VERSION=vX.Y.Z from a Mac: tag, build every desktop app, wait for CI's Release, attach them
+	scripts/release.sh "$(VERSION)"
