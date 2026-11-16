@@ -6,9 +6,10 @@ import { embedded, pageScrollers, setPageInBox } from "@/lib/frame"
  * app draws the top of the window (`WindowBar`) and moves the window from it.
  * Nothing of Wails' runs in the page: the window says so in its user agent,
  * and is moved by the message its webview hands to Wails, as Wails' own
- * runtime sends it. On Windows the window keeps its own title bar and the page
- * is as in a browser, but for links elsewhere, which WebView2 hands over the
- * same way. Anywhere else (a browser, a box on another page) this is off.
+ * runtime sends it. On Windows and Linux the window keeps its own title bar and
+ * the page is as in a browser, but for links elsewhere, which WebView2 and
+ * WebKitGTK hand over the same way. Anywhere else (a browser, a box on another
+ * page) this is off.
  */
 
 /** What the app's window adds to its user agent: `desktopUserAgent` in desktop.go. */
@@ -24,7 +25,14 @@ const webKit = (): Handler | undefined => (navigator.userAgent.includes(USER_AGE
 /** WebView2's way to the app, Windows'. A browser has `chrome`, never `chrome.webview`. */
 const webView2 = (): Handler | undefined => page.chrome?.webview
 
-const handler = (): Handler | undefined => (embedded() ? undefined : (webKit() ?? webView2()))
+/**
+ * WebKitGTK's way to the app, Linux'. Wails can't set its user agent there, but
+ * the handler is only there in an app that registered it: no browser has it.
+ */
+const webKitGTK = (): Handler | undefined =>
+  /\bLinux\b/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent) ? page.webkit?.messageHandlers?.external : undefined
+
+const handler = (): Handler | undefined => (embedded() ? undefined : (webKit() ?? webView2() ?? webKitGTK()))
 
 /** Whether this is the desktop app's window, whose webview opens no tabs or windows of its own. */
 export const inDesktopApp = (): boolean => handler() !== undefined

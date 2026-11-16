@@ -126,6 +126,38 @@ desktop-windows: ui seed ## Cross-compile the Windows desktop app from any OS: b
 		status=$$?; rm -f $(RSRC)_windows_*.syso; [ $$status = 0 ] || exit $$status; \
 	done
 
+# Linux's webview is WebKitGTK, reached through CGO (GTK 4, WebKitGTK 6.0), so
+# this builds on Linux only, with libgtk-4-dev and libwebkitgtk-6.0-dev; on
+# any other OS it builds in a container (desktop/linux/Dockerfile) for the
+# container's architecture, emulated if it isn't the machine's. Built on
+# Ubuntu 24.04, it runs where glibc 2.39, GTK 4.14 and WebKitGTK 6.0 are:
+# Ubuntu 24.04, Debian 13, Fedora 40 and later. The icon is the window's
+# (desktop_linux.go embeds it), copied in for the build only.
+DESKTOP_LINUX_ARCH ?= $(shell go env GOARCH)
+DESKTOP_LINUX_BIN  := bin/Kubernetic-linux-$(DESKTOP_LINUX_ARCH)
+LINUX_BUILDER      := kubernetic-desktop-linux-builder
+LINUX_ICON         := backend/cmd/kubernetic/icon_linux.png
+
+.PHONY: desktop-linux
+desktop-linux: ui seed ## Build the Linux desktop app (natively on Linux, else in Docker): bin/Kubernetic-linux-<arch>
+	@if [ "$$(uname)" = Linux ] && [ "$(DESKTOP_LINUX_ARCH)" = "$$(go env GOHOSTARCH)" ]; then \
+		$(MAKE) --no-print-directory desktop-linux-binary; \
+	else \
+		docker build --platform linux/$(DESKTOP_LINUX_ARCH) -t $(LINUX_BUILDER):$(DESKTOP_LINUX_ARCH) desktop/linux && \
+		docker run --rm --platform linux/$(DESKTOP_LINUX_ARCH) -v "$(CURDIR)":/src -w /src \
+			-v kubernetic-desktop-linux-go:/root/go -v kubernetic-desktop-linux-cache:/root/.cache \
+			$(LINUX_BUILDER):$(DESKTOP_LINUX_ARCH) make --no-print-directory desktop-linux-binary VERSION=$(VERSION) DESKTOP_LINUX_ARCH=$(DESKTOP_LINUX_ARCH); \
+	fi
+
+# What desktop-linux runs on Linux, with the UI and seed in place.
+.PHONY: desktop-linux-binary
+desktop-linux-binary:
+	cp desktop/icon.png $(LINUX_ICON)
+	cd backend && CGO_ENABLED=1 go build -tags desktop,production -trimpath -ldflags "$(LDFLAGS)" \
+		-o ../$(DESKTOP_LINUX_BIN) ./cmd/kubernetic; \
+		status=$$?; rm -f ../$(LINUX_ICON); [ $$status = 0 ] || exit $$status
+	@echo "Built $(DESKTOP_LINUX_BIN)"
+
 # desktop/icon.png is the app's icon at 1024px, its shape inset on Apple's
 # grid (824px): macOS draws icons edge to edge.
 .PHONY: icns

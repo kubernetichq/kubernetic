@@ -45,6 +45,11 @@ jobs:
         run: make build && bin/kubernetic version
       - name: Windows desktop app cross-compiles
         run: make desktop-windows
+      - name: Linux desktop app builds
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev
+          make desktop-linux
       - name: Demo package builds
         run: make embed
 

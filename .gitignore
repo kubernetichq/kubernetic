@@ -2,6 +2,8 @@
 /bin/
 # The Windows app's icon and manifest, made by `make desktop-windows`.
 *.syso
+# The Linux app's window icon, copied from desktop/icon.png by `make desktop-linux`.
+/backend/cmd/kubernetic/icon_linux.png
 # Your own local config (make run / make dev read it from where they run).
 /application.yaml
 /backend/application.yaml
