@@ -257,7 +257,14 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   title bar and has no menu: no `WindowBar`, tabs or `scrollInBox`
   (`drawsWindowBar`, macOS only), the page as in a browser, but links
   elsewhere still go to the user's browser (`inDesktopApp`, through
-  `chrome.webview`).
+  `chrome.webview`). `make desktop-linux` builds the Linux app
+  (`bin/Kubernetic-linux-<arch>`, in no release yet): CGO against GTK 4 and
+  WebKitGTK 6.0, so natively on Linux, else in Docker
+  (`desktop/linux/Dockerfile`, Ubuntu 24.04: it runs where that glibc,
+  GTK 4.14 and WebKitGTK 6.0 are). It is as Windows' (title bar, no menu,
+  links to the browser through WebKitGTK's `external` handler, which Wails
+  can't mark with a user agent there), its window carrying the icon
+  (`desktop_linux.go`) and its GTK app ID the bundle's.
 - **Built-ins need no install.** Every seed Page, View, Form,
   Profile and Theme is embedded in the binary and served on the hub under
   whatever the hub holds (`app.BuiltIns`): a hub object of the same name

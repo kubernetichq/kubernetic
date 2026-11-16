@@ -1,8 +1,9 @@
 //go:build desktop
 
 // The desktop app: the portal run locally, in a window of its own. Built with
-// `-tags desktop` (and, on macOS, CGO for the system's webview; Windows' is
-// reached from pure Go, so that build cross-compiles), it is the same binary
+// `-tags desktop` (and, on macOS and Linux, CGO for the system's webview,
+// WebKit and WebKitGTK; Windows' is reached from pure Go, so that build
+// cross-compiles), it is the same binary
 // as the CLI, whose default command is then `desktop`. The window opens the
 // server it starts itself on loopback, as a browser would: nothing of Wails'
 // own runs in the page (no asset server, no bindings), so the UI, its
@@ -10,7 +11,8 @@
 // has no title bar: the page draws the window's top (`WindowBar`, with back,
 // forward and tabs), knows it is here by `desktopUserAgent`, and moves the
 // window with the message Wails' own runtime would send (`wails:drag`). On
-// Windows it keeps its title bar and has no menu: the page is as in a browser.
+// Windows and Linux it keeps its title bar and has no menu: the page is as in a
+// browser.
 
 package main
 
@@ -81,6 +83,9 @@ func desktop(ctx context.Context, args []string) error {
 		Name:        "Kubernetic",
 		Description: "Your Kubernetes clusters, with your own kubeconfig.",
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
+		// GTK's application ID, and Wayland's app_id: what a .desktop file
+		// named after it matches.
+		Linux: application.LinuxOptions{ApplicationID: desktopID},
 		RawMessageHandler: func(_ application.Window, message string, from *application.OriginInfo) {
 			if fromPage(from, pageAddr.Load()) {
 				openInBrowser(app, message)
@@ -168,6 +173,7 @@ func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[s
 			TitleBar:           application.MacTitleBarHidden,
 			WebviewPreferences: application.MacWebviewPreferences{ApplicationNameForUserAgent: desktopUserAgent},
 		},
+		Linux: application.LinuxWindow{Icon: windowIcon},
 	})
 	stopRubberBanding(w)
 	return runServer(ctx, cfg, serveOptions{listener: ln, token: token})
@@ -176,14 +182,25 @@ func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[s
 // fromPage is whether a message came from the main frame of the page the
 // server serves at addr: Wails gives the frame's URL (its "origin"), the
 // token's link included. On Windows it doesn't say which frame it is, but gives
-// the main frame's URL (TopOrigin) beside it.
+// the main frame's URL (TopOrigin) beside it. On Linux it gives neither, only
+// the window's URL (originIsTheWindow): a frame within it could ask too, but
+// the page has none of another origin's, and all it can ask for is a link
+// opened in the browser.
 func fromPage(from *application.OriginInfo, addr *string) bool {
-	if from == nil || addr == nil || !(from.IsMainFrame || from.Origin == from.TopOrigin) {
+	if from == nil || addr == nil || !(from.IsMainFrame || from.Origin == from.TopOrigin || originIsTheWindow) {
 		return false
 	}
 	u, err := url.Parse(from.Origin)
 	return err == nil && u.Scheme == "http" && u.Host == *addr
 }
+
+// originIsTheWindow is whether Wails gives the window's URL as a message's
+// origin, whichever frame sent it: on Linux (desktop_linux.go).
+var originIsTheWindow bool
+
+// windowIcon is the window's icon where the window carries one: on Linux
+// (desktop_linux.go). macOS and Windows take the app's.
+var windowIcon []byte
 
 // openInBrowser opens the link an openMessage carries in the user's browser:
 // http and https only, so a page can't have the app run anything else.
