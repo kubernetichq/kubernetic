@@ -2058,20 +2058,11 @@ spec:
   requires:
     - { group: postgresql.cnpg.io, resource: clusters }
   widgets:
-    - id: healthy
-      type: stat
-      title: Postgres clusters healthy
-      colSpan: 3
-      icon: database
-      showTotal: true
-      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
-      query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
-      where: [{ path: $status, op: eq, value: Cluster in healthy state }]
     - id: pg-up
       type: stat
       title: Postgres uptime
       description: Over the time range, of every Postgres cluster CloudNativePG's exporter reports. Its chart, each one's.
-      colSpan: 3
+      colSpan: 4
       icon: activity
       # What its table lists.
       query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
@@ -2089,7 +2080,7 @@ spec:
       selectable: true
       title: WAL archiving failing
       description: Point-in-time recovery stops at the last archived WAL.
-      colSpan: 3
+      colSpan: 4
       icon: triangle-alert
       intentWhenNonZero: critical
       query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
@@ -2098,7 +2089,7 @@ spec:
       type: stat
       selectable: true
       title: Failed backups
-      colSpan: 3
+      colSpan: 4
       icon: archive
       intentWhenNonZero: critical
       query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: backups }
