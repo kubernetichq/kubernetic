@@ -2122,7 +2122,7 @@ spec:
       cluster: "{{scope.cluster}}"
       unit: number
       series:
-        - query: 'count by (major) (count by (namespace, cluster, major) (label_replace(max_over_time(cnpg_collector_postgres_version{namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.step}}]), "major", "$1", "full", "(\\d+)\\..*")))'
+        - query: 'count by (major) (count by (namespace, cluster, major) (label_replace(max_over_time(cnpg_collector_postgres_version{namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}]), "major", "$1", "full", "(\\d+)\\..*")))'
           legend: "PostgreSQL {{metric.major}}"
     - id: clusters
       type: table
