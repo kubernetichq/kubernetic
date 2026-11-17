@@ -4,11 +4,11 @@ import { StatCard } from "@/components/molecules/StatCard"
 import { StatTrend } from "@/components/molecules/StatTrend"
 import { paths } from "@/lib/routing"
 import { formatQuantity, sumQuantities } from "@/lib/quantity"
-import { formatValue, type SeriesUnit } from "@/lib/timeseries"
+import { formatShare, formatValue, type SeriesUnit } from "@/lib/timeseries"
 import { matchesWhere } from "@/lib/where"
 import { useDrillPage } from "./drill"
 import { useBound, useBoundQuery, usePageState } from "./pageState"
-import { useTrend } from "./trend"
+import { shareOf, useTrend } from "./trend"
 
 /**
  * Counts objects, or sums a quantity of theirs (`sum`). When `selectable`
@@ -18,6 +18,10 @@ import { useTrend } from "./trend"
  * from Prometheus is drawn behind the number.
  */
 export function StatWidget({ widget }: { widget: StatWidgetSpec }) {
+  return widget.value === "share" && widget.trend ? <ShareStat widget={widget} trend={widget.trend} /> : <CountStat widget={widget} />
+}
+
+function CountStat({ widget }: { widget: StatWidgetSpec }) {
   const { value: query, missing } = useBoundQuery(widget.query)
   const { value: where } = useBound(widget.where)
   const { widgets, setWidget } = usePageState()
@@ -73,4 +77,29 @@ function Trend({ trend, label, cluster: queryCluster, count, unit }: { trend: St
     for (let t = start; t <= end; t += step) points.push([t, 0])
   }
   return <StatTrend label={label} points={points} start={start} end={end} step={step} style={trend.style} unit={unit} />
+}
+
+/**
+ * A stat whose number is the share of the time range its trend held
+ * (`value: share`): uptime, to its nines, with the mean of its series over
+ * time behind it. Its title opens the table of what its query lists.
+ */
+function ShareStat({ widget, trend }: { widget: StatWidgetSpec; trend: StatTrendSpec }) {
+  const t = useTrend({ query: trend.query, cluster: trend.cluster ?? widget.query.cluster })
+  const { points, share } = shareOf(t.raw)
+  const drillPage = useDrillPage()
+  const titleLink = drillPage ? { to: paths.pageTable(drillPage, widget.id), label: "Open what it counts as a table" } : undefined
+  const label = widget.title ?? widget.id
+  return (
+    <StatCard
+      label={label}
+      icon={widget.icon}
+      value={share}
+      format={formatShare}
+      loading={t.loading}
+      error={t.loading ? undefined : !t.monitored ? "No monitoring" : t.failed ? "Prometheus didn't answer" : t.answered && share === undefined ? "No data" : undefined}
+      titleLink={titleLink}
+      trend={points.length > 0 && <StatTrend label={label} points={points} start={t.start} end={t.end} step={t.step} style={trend.style} unit="ratio" />}
+    />
+  )
 }

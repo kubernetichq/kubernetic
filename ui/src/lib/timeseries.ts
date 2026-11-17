@@ -5,6 +5,21 @@ import { formatBytes, formatCores } from "./quantity"
 /** How a series' values read: cores, bytes, bytes a second, a ratio (0–1) shown as percent, or a plain number. */
 export type SeriesUnit = "cpu" | "bytes" | "bytesPerSecond" | "ratio" | "number"
 
+/**
+ * A share (0–1) as a percent kept to its nines: as many decimals as tell it
+ * from 100% (99.95%, 99.999%; at least one, at most four), rounded down so
+ * what isn't whole never reads as 100%.
+ */
+export function formatShare(v: number): string {
+  if (v >= 1) return "100%"
+  if (v <= 0) return "0%"
+  // Its nines (99.95% has 3.3, so 4), past float noise: two are in the percent's whole part.
+  const nines = Math.ceil(Number((-Math.log10(1 - v)).toFixed(6)))
+  const decimals = Math.min(4, Math.max(1, nines - 2))
+  const scale = 10 ** decimals
+  return `${(Math.floor(v * 100 * scale + 1e-6) / scale).toFixed(decimals)}%`
+}
+
 export function formatValue(v: number, unit: SeriesUnit): string {
   switch (unit) {
     case "cpu":

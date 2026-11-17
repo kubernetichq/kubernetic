@@ -294,6 +294,15 @@ export interface StatWidget extends WidgetBase {
   selectable?: boolean
   /** Its history from Prometheus, drawn behind the number over the top bar's time range. */
   trend?: StatTrend
+  /**
+   * What the number is. `count` (default): its objects, as above. `share`:
+   * the share of the top bar's time range its `trend` held, each of its
+   * series a share at each step (e.g. a database up, 0–1), every series'
+   * every step alike (database-time): uptime, shown as a percent to its
+   * nines (99.95%), their mean over time drawn behind it. Its `query`
+   * still names what its table lists.
+   */
+  value?: "count" | "share"
 }
 
 /**

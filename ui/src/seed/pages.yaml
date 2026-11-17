@@ -2069,17 +2069,17 @@ spec:
       where: [{ path: $status, op: eq, value: Cluster in healthy state }]
     - id: pg-up
       type: stat
-      selectable: true
-      title: Postgres clusters up
-      description: With an instance ready. Behind it, those answering over time; its chart, each one's uptime.
+      title: Postgres uptime
+      description: Over the time range, of every Postgres cluster CloudNativePG's exporter reports. Its chart, each one's.
       colSpan: 3
       icon: activity
-      showTotal: true
+      # What its table lists.
       query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
-      where: [{ path: status.readyInstances, op: exists }]
       # CloudNativePG's exporter: cnpg_collector_up is 1 while an instance reaches
-      # Postgres. Each cluster's share of the step it answered (1: all of it),
-      # summed on the card; the chart draws one each.
+      # Postgres. Each cluster's share of the step it answered (1: all of it): the
+      # card's number is their share over the range (database-time), its chart one each.
+      # A cluster no PodMonitor scrapes, or whose pods are gone, has no samples.
+      value: share
       trend:
         query: 'avg_over_time((max by (namespace, cluster) (cnpg_collector_up{namespace=~"{{scope.namespace ?? ''.+''}}"}))[{{range.rate}}:])'
         legend: "{{metric.cluster}} ({{metric.namespace}}, {{metric.$cluster}})"
@@ -2146,7 +2146,7 @@ spec:
       create: true
       pageSize: 8
       actions: [scale, restart, add-role, edit, delete]
-      filterBy: [pg-up, archiving, pg-status, pg-version]
+      filterBy: [archiving, pg-status, pg-version]
       query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }

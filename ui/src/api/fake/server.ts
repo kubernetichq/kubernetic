@@ -1601,18 +1601,41 @@ function cnpgInstances(cluster: string, q: RangeQuery) {
 /**
  * CloudNativePG's `cnpg_collector_up{cluster}`, which each instance exports
  * (1 while it reaches Postgres), as the Postgres page asks it: `max by
- * (namespace, cluster)`, a series per Postgres cluster, 1 while one of its
- * instances ran. Absent while none did, as when no exporter is scraped.
+ * (namespace, cluster)`, a series per Postgres cluster, while one of its
+ * instances ran (absent while none did, as when no exporter is scraped).
+ * Postgres stops answering now and then: on some days a few minutes, at a
+ * time fixed by the cluster and day. Averaged over the query's window
+ * (`avg_over_time(…[<n>s:])`), each step is the share of it Postgres
+ * answered, so an outage counts however long the step.
  */
 function fakePostgresUp(cluster: string, q: RangeQuery): PromMatrix {
   const instances = cnpgInstances(cluster, q)
   const pgs = [...new Map(instances.map((i) => [i.pg, i])).values()]
+  const window = Number(/\[(\d+)s:\]/.exec(q.query)?.[1]) || q.step
+  const DAY = 86400
+  // The outage of a day, if it has one: about two days in five, 3 to 12 minutes.
+  const outage = (pg: string, day: number) => {
+    if (noise(`${cluster}/${pg}/${day}/down`) >= 0.4) return undefined
+    const from = day * DAY + Math.floor(noise(`${cluster}/${pg}/${day}/at`) * DAY)
+    return { from, to: from + 180 + Math.floor(noise(`${cluster}/${pg}/${day}/for`) * 540) }
+  }
+  const downIn = (pg: string, from: number, to: number) => {
+    let down = 0
+    for (let day = Math.floor(from / DAY); day <= Math.floor(to / DAY); day++) {
+      const o = outage(pg, day)
+      if (o) down += Math.max(0, Math.min(to, o.to) - Math.max(from, o.from))
+    }
+    return down
+  }
   return {
     resultType: "matrix",
     result: pgs.map((pg) => {
       const own = instances.filter((i) => i.pg === pg.pg)
       const values: [number, string][] = []
-      for (let t = q.start; t <= q.end; t += q.step) if (own.some((i) => i.from <= t && t <= i.until)) values.push([t, "1"])
+      for (let t = q.start; t <= q.end; t += q.step) {
+        if (!own.some((i) => i.from <= t && t <= i.until)) continue
+        values.push([t, String(1 - downIn(pg.pg, t - window, t) / window)])
+      }
       return { metric: { namespace: pg.namespace, cluster: pg.name }, values }
     }),
   }
