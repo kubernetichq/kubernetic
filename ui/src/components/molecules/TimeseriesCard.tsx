@@ -51,6 +51,7 @@ export function TimeseriesCard({
   error,
   note,
   height = 180,
+  onTable,
 }: {
   title: string
   description?: ReactNode
@@ -68,6 +69,12 @@ export function TimeseriesCard({
   note?: ReactNode
   /** Of the plot, besides the axis band. */
   height?: number
+  /**
+   * Its "Table" leads here (the table of what it counts, which it stands in
+   * for) in place of its own values: shown whatever it says, so it's always
+   * the way back.
+   */
+  onTable?: () => void
 }) {
   const [table, setTable] = useState(false)
   // References at the same value (a request equal to its limit) are one line, named for all of them.
@@ -94,10 +101,10 @@ export function TimeseriesCard({
           <h3 className="text-sm font-semibold">{title}</h3>
           {description && <p className="text-xs text-muted-foreground">{description}</p>}
         </div>
-        {!loading && !error && !note && !empty && (
-          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setTable(!table)} aria-pressed={table}>
-            {table ? <ChartLine /> : <TableIcon />} {table ? "Chart" : "Table"}
-          </Button>
+        {onTable ? (
+          <ViewSwitch to="table" onClick={onTable} />
+        ) : (
+          !loading && !error && !note && !empty && <ViewSwitch to={table ? "chart" : "table"} onClick={() => setTable(!table)} pressed={table} />
         )}
       </header>
       {loading ? (
@@ -114,6 +121,15 @@ export function TimeseriesCard({
       {!loading && !error && !note && !empty && (shown.length > 1 || refs.length > 0) && <Legend series={shown} references={refs} unit={unit} picked={picked} onToggle={toggle} onClear={() => setPicked(new Set())} />}
       {series.length > MAX_SERIES && <p className="text-xs text-muted-foreground">{series.length - MAX_SERIES} more not shown.</p>}
     </section>
+  )
+}
+
+/** A card's switch between its chart and a table, beside its title: named for where it leads. */
+export function ViewSwitch({ to, onClick, pressed }: { to: "chart" | "table"; onClick: () => void; pressed?: boolean }) {
+  return (
+    <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={onClick} aria-pressed={pressed}>
+      {to === "chart" ? <ChartLine /> : <TableIcon />} {to === "chart" ? "Chart" : "Table"}
+    </Button>
   )
 }
 

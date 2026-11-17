@@ -1,14 +1,15 @@
+import { useCallback, useMemo } from "react"
 import { useSearchParams } from "react-router"
 import type { TableWidget } from "@/api/idp"
 import { scopeUses, useScreenScope } from "@/app/scope"
 import { PageHeader } from "@/components/molecules/PageHeader"
+import { ViewSwitch } from "@/components/molecules/TimeseriesCard"
 import { CreateResourceButton } from "@/components/organisms/CreateResourceButton"
 import { ViewStudioButton } from "@/components/organisms/ViewStudioButton"
 import { DrillProvider } from "@/components/organisms/widgets/drill"
 import { PageCanvas } from "@/components/organisms/widgets/PageCanvas"
 import { PageStateProvider, useBoundQuery } from "@/components/organisms/widgets/pageState"
 import { TrendCard } from "@/components/organisms/widgets/TrendCard"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { paths } from "@/lib/routing"
 import { PageTableGate, tableLabel, useStatFilter, type PageTable } from "./pageTable"
 
@@ -16,8 +17,8 @@ import { PageTableGate, tableLabel, useStatFilter, type PageTable } from "./page
  * One table of a Page, full screen (`/p/<page>/<widget>`): between the Page
  * and an object drilled into from the table, which lead back here. A stat's
  * is the table of what it counts, filtered as it counts. A stat's or a
- * chart's with a `trend` has two tabs, the table and the trend full size to
- * hover ("Over time", `?tab=trend`), one at a time.
+ * chart's with a `trend` switches between the table and the trend full size,
+ * to hover (`?view=chart`), by the button right of the card's title.
  */
 export function PageTablePage() {
   return (
@@ -37,39 +38,33 @@ function FullTable({ page, widget, widgets, stat, counted }: PageTable) {
   useScreenScope({ uses: scopeUses(widget) })
   const initial = useStatFilter(stat)
   const [params, setParams] = useSearchParams()
-  const tab = params.get("tab") === "trend" ? "trend" : "table"
+  const chart = !!counted?.trend && params.get("view") === "chart"
   // In place: switching isn't a step back undoes.
-  const setTab = (next: string) =>
-    setParams(
-      (prev) => {
-        const p = new URLSearchParams(prev)
-        if (next === "trend") p.set("tab", next)
-        else p.delete("tab")
-        return p
-      },
-      { replace: true },
-    )
-  const table = (
-    <DrillProvider page={name} table={widget.id}>
-      <PageCanvas key={`${name}/${widget.id}`} widgets={widgets} only={widget.id} initial={initial} />
-    </DrillProvider>
+  const setChart = useCallback(
+    (on: boolean) =>
+      setParams(
+        (prev) => {
+          const p = new URLSearchParams(prev)
+          if (on) p.set("view", "chart")
+          else p.delete("view")
+          return p
+        },
+        { replace: true },
+      ),
+    [setParams],
   )
+  // Memoized: it goes into the drill context, which the table reads.
+  const hasTrend = !!counted?.trend
+  const toChart = useMemo(() => (hasTrend ? <ViewSwitch to="chart" onClick={() => setChart(true)} /> : undefined), [hasTrend, setChart])
   return (
     <div className="flex flex-col gap-4">
       <PageHeader icon={page.spec.icon} crumbs={[{ label: page.spec.title, to: paths.page(name) }, { label: tableLabel(widget) }]} actions={<TableActions widget={widget} />} />
-      {counted?.trend ? (
-        <Tabs value={tab} onValueChange={setTab} className="gap-4">
-          <TabsList>
-            <TabsTrigger value="table">Table</TabsTrigger>
-            <TabsTrigger value="trend">Over time</TabsTrigger>
-          </TabsList>
-          <TabsContent value="table">{table}</TabsContent>
-          <TabsContent value="trend">
-            <TrendCard widget={counted} height={320} />
-          </TabsContent>
-        </Tabs>
+      {chart ? (
+        <TrendCard widget={counted!} height={320} onTable={() => setChart(false)} />
       ) : (
-        table
+        <DrillProvider page={name} table={widget.id} tableActions={toChart}>
+          <PageCanvas key={`${name}/${widget.id}`} widgets={widgets} only={widget.id} initial={initial} />
+        </DrillProvider>
       )}
     </div>
   )

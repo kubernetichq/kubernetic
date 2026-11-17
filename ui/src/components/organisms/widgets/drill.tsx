@@ -10,11 +10,14 @@ export type { RowRef }
  * way back. Unset (the default, and inside an object's detail) links go to
  * the object's own page. V opens a table full screen (`TABLE_KEY`).
  */
-const DrillContext = createContext<{ page?: string; table?: string }>({})
+const DrillContext = createContext<{ page?: string; table?: string; tableActions?: ReactNode }>({})
 
-/** `table`: the one table of the Page on show, full screen (`/p/<page>/<widget>`). */
-export function DrillProvider({ page, table, children }: { page: string | undefined; table?: string; children: ReactNode }) {
-  const value = useMemo(() => ({ page, table }), [page, table])
+/**
+ * `table`: the one table of the Page on show, full screen (`/p/<page>/<widget>`),
+ * with `tableActions` in its header (the switch to its card's trend).
+ */
+export function DrillProvider({ page, table, tableActions, children }: { page: string | undefined; table?: string; tableActions?: ReactNode; children: ReactNode }) {
+  const value = useMemo(() => ({ page, table, tableActions }), [page, table, tableActions])
   return <DrillContext.Provider value={value}>{children}</DrillContext.Provider>
 }
 
@@ -25,6 +28,11 @@ export function useDrillPage() {
 /** The table shown full screen, if this is that screen. */
 export function useDrillTable() {
   return useContext(DrillContext).table
+}
+
+/** What the full-screen table's header carries besides its own. */
+export function useDrillTableActions() {
+  return useContext(DrillContext).tableActions
 }
 
 // The table under the pointer on each Page: the one V opens full screen.
