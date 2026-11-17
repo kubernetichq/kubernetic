@@ -280,10 +280,17 @@ export function clusterStatus(cluster: K8sObject, pods: K8sObject[]): Record<str
     phase,
     ...(phase === "Waiting for the instances to become active" ? { phaseReason: `Some instances are not yet active. Please wait.` } : { phaseReason: undefined }),
     image: cluster.spec.imageName,
+    ...pgDataImageInfo(String(cluster.spec.imageName ?? "")),
     writeService: `${name}-rw`,
     readService: `${name}-r`,
     conditions: [readyCondition, ...(prev.conditions ?? []).filter((c) => c.type !== "Ready")],
   }
+}
+
+/** The image and the major version of the data directory, as the operator reports them. */
+function pgDataImageInfo(image: string) {
+  const major = Number.parseInt(image.split(":").pop() ?? "", 10)
+  return Number.isNaN(major) ? {} : { pgDataImageInfo: { image, majorVersion: major } }
 }
 
 /** What the operator reports about managed roles. */
