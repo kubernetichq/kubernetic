@@ -432,6 +432,23 @@ export interface ChartWidget extends WidgetBase {
    * `filterBy`. Clicking again clears it.
    */
   selectable?: boolean
+  /** What it counted over time, drawn behind it: a layer per group. */
+  trend?: ChartTrend
+}
+
+/**
+ * A chart's groups over time, e.g. Postgres clusters by major version:
+ * `count by (major) (…)`. Each series is the group its `legend` names, so
+ * it takes that group's color in the chart; series of the same legend are
+ * summed, across clusters too (`*`: every cluster with monitoring).
+ */
+export interface ChartTrend {
+  /** PromQL, templated like a `timeseries` query (`range.rate`, `range.step`), values escaped for PromQL strings. */
+  query: string
+  /** The group each series stands for, templated with its labels as `metric`: `{{metric.major}}`, as `groupBy` gives it. */
+  legend: string
+  /** Whose Prometheus answers, templated. Default: the chart's query's cluster. */
+  cluster?: string
 }
 
 export interface CardsWidget extends WidgetBase {

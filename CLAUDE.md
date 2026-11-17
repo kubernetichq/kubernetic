@@ -674,6 +674,10 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   Built-ins read only what a standard install exports (an operator's own
   exporter, kube-state-metrics' defaults), never a custom config's metric,
   and no fallback between sources: less information beats a broken chart.
+  A stat's or a chart's `trend` draws its history behind the card
+  (`widgets/trend.ts`): a stat's summed into one, a chart's a layer per
+  group its `legend` names, in that group's color. Prefer it to a separate
+  timeseries for what a card already counts.
 - Caching lives in the browser's query cache, which is per user. The backend
   keeps no responses: users see different things, and RBAC answers every
   request. The only state a cluster client keeps (client-go's discovery and
