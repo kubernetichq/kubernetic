@@ -671,6 +671,9 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   `TimeseriesCard` over the top bar's time range (`app/timeRange.tsx`, key
   M), which appears while one is on screen. Metrics tabs are View
   `tabs` with `placement: afterOverview`, not code: add a type's there.
+  Built-ins read only what a standard install exports (an operator's own
+  exporter, kube-state-metrics' defaults), never a custom config's metric,
+  and no fallback between sources: less information beats a broken chart.
 - Caching lives in the browser's query cache, which is per user. The backend
   keeps no responses: users see different things, and RBAC answers every
   request. The only state a cluster client keeps (client-go's discovery and
