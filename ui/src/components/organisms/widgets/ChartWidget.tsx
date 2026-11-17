@@ -2,6 +2,7 @@ import { X } from "lucide-react"
 import { useMemo } from "react"
 import { useResourceList } from "@/api/hooks"
 import type { ChartWidget as ChartWidgetSpec } from "@/api/idp"
+import { TruncatedText } from "@/components/atoms/TruncatedText"
 import { Skeleton } from "@/components/ui/skeleton"
 import { BarList } from "@/components/molecules/BarList"
 import type { ChartDatum } from "@/components/molecules/charts"
@@ -64,7 +65,7 @@ export function ChartWidget({ widget }: { widget: ChartWidgetSpec }) {
             className="flex h-5 items-center gap-1 rounded-full border bg-muted px-2 text-[11px] leading-none font-medium hover:bg-accent"
             aria-label={`Clear filter ${selected}`}
           >
-            {selected} <X className="size-3" />
+            <TruncatedText text={selected} className="max-w-40" /> <X className="size-3 shrink-0" />
           </button>
         )
       }
