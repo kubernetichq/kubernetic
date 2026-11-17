@@ -1557,21 +1557,7 @@ function fakeClusterPhase(cluster: string, q: RangeQuery): PromMatrix {
  * one runs none. Only of the namespaces the query's matcher takes.
  */
 function fakePostgresVersions(cluster: string, q: RangeQuery): PromMatrix {
-  const inNs = labelMatcher(q.query, "namespace") ?? (() => true)
-  const major = (p: K8sObject) => Number.parseInt(String(p.spec?.containers?.find((c: ContainerSpec) => c.name === "postgres")?.image ?? "").split(":").pop() ?? "", 10)
-  const instances = [
-    ...all(cluster, "Pod")
-      .filter((p) => p.status?.phase === "Running")
-      .map((pod) => ({ pod, until: Infinity })),
-    ...getDb().gonePods.filter((g) => g.cluster === cluster),
-  ]
-    .filter(({ pod }) => pod.metadata.labels?.["cnpg.io/podRole"] === "instance" && inNs(pod.metadata.namespace ?? "") && !Number.isNaN(major(pod)))
-    .map(({ pod, until }) => ({
-      major: String(major(pod)),
-      pg: `${pod.metadata.namespace}/${pod.metadata.labels?.["cnpg.io/cluster"]}`,
-      from: Date.parse(pod.metadata.creationTimestamp ?? "") / 1000 || -Infinity,
-      until,
-    }))
+  const instances = cnpgInstances(cluster, q).filter((i) => !Number.isNaN(Number(i.major)))
   const majors = [...new Set(instances.map((i) => i.major))].sort((a, b) => Number(a) - Number(b))
   return {
     resultType: "matrix",
@@ -1582,6 +1568,75 @@ function fakePostgresVersions(cluster: string, q: RangeQuery): PromMatrix {
         if (n) values.push([t, String(n)])
       }
       return { metric: { major: m }, values }
+    }),
+  }
+}
+
+/**
+ * The CloudNativePG instance pods of the query's namespaces whose exporter
+ * Prometheus scrapes: those running, and those gone until they went. Each
+ * with its cluster (`namespace/name`), its image's major version and when
+ * it ran.
+ */
+function cnpgInstances(cluster: string, q: RangeQuery) {
+  const inNs = labelMatcher(q.query, "namespace") ?? (() => true)
+  const major = (p: K8sObject) => Number.parseInt(String(p.spec?.containers?.find((c: ContainerSpec) => c.name === "postgres")?.image ?? "").split(":").pop() ?? "", 10)
+  return [
+    ...all(cluster, "Pod")
+      .filter((p) => p.status?.phase === "Running")
+      .map((pod) => ({ pod, until: Infinity })),
+    ...getDb().gonePods.filter((g) => g.cluster === cluster),
+  ]
+    .filter(({ pod }) => pod.metadata.labels?.["cnpg.io/podRole"] === "instance" && inNs(pod.metadata.namespace ?? ""))
+    .map(({ pod, until }) => ({
+      major: String(major(pod)),
+      namespace: pod.metadata.namespace ?? "",
+      name: pod.metadata.labels?.["cnpg.io/cluster"] ?? "",
+      pg: `${pod.metadata.namespace}/${pod.metadata.labels?.["cnpg.io/cluster"]}`,
+      from: Date.parse(pod.metadata.creationTimestamp ?? "") / 1000 || -Infinity,
+      until,
+    }))
+}
+
+/**
+ * CloudNativePG's `cnpg_collector_up{cluster}`, which each instance exports
+ * (1 while it reaches Postgres), as the Postgres page asks it: `max by
+ * (namespace, cluster)`, a series per Postgres cluster, while one of its
+ * instances ran (absent while none did, as when no exporter is scraped).
+ * Postgres stops answering now and then: on some days a few minutes, at a
+ * time fixed by the cluster and day. Averaged over the query's window
+ * (`avg_over_time(…[<n>s:])`), each step is the share of it Postgres
+ * answered, so an outage counts however long the step.
+ */
+function fakePostgresUp(cluster: string, q: RangeQuery): PromMatrix {
+  const instances = cnpgInstances(cluster, q)
+  const pgs = [...new Map(instances.map((i) => [i.pg, i])).values()]
+  const window = Number(/\[(\d+)s:\]/.exec(q.query)?.[1]) || q.step
+  const DAY = 86400
+  // The outage of a day, if it has one: about two days in five, 3 to 12 minutes.
+  const outage = (pg: string, day: number) => {
+    if (noise(`${cluster}/${pg}/${day}/down`) >= 0.4) return undefined
+    const from = day * DAY + Math.floor(noise(`${cluster}/${pg}/${day}/at`) * DAY)
+    return { from, to: from + 180 + Math.floor(noise(`${cluster}/${pg}/${day}/for`) * 540) }
+  }
+  const downIn = (pg: string, from: number, to: number) => {
+    let down = 0
+    for (let day = Math.floor(from / DAY); day <= Math.floor(to / DAY); day++) {
+      const o = outage(pg, day)
+      if (o) down += Math.max(0, Math.min(to, o.to) - Math.max(from, o.from))
+    }
+    return down
+  }
+  return {
+    resultType: "matrix",
+    result: pgs.map((pg) => {
+      const own = instances.filter((i) => i.pg === pg.pg)
+      const values: [number, string][] = []
+      for (let t = q.start; t <= q.end; t += q.step) {
+        if (!own.some((i) => i.from <= t && t <= i.until)) continue
+        values.push([t, String(1 - downIn(pg.pg, t - window, t) / window)])
+      }
+      return { metric: { namespace: pg.namespace, cluster: pg.name }, values }
     }),
   }
 }
@@ -1955,7 +2010,7 @@ export const fakeServer = {
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
 
-  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, CloudNativePG's Clusters by major version, cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
+  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, CloudNativePG's Clusters by major version and up, cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
   queryRange: (cluster: string, q: RangeQuery) =>
     respond<PromMatrix>(() => {
       const a = access()
@@ -1981,6 +2036,7 @@ export const fakeServer = {
       if (q.query.includes("kubernetic_portal_cluster_phase")) return fakeClusterPhase(cluster, q)
       if (q.query.includes("kubernetic_portal_github_pull_requests_")) return fakeGitHubPullRequests(cluster, q)
       if (q.query.includes("cnpg_collector_postgres_version")) return fakePostgresVersions(cluster, q)
+      if (q.query.includes("cnpg_collector_up")) return fakePostgresUp(cluster, q)
       if (q.query.includes("certmanager_certificate_ready_status")) return fakeConditionCount(cluster, "cert-manager.io", "Certificate", "condition", q)
       if (q.query.includes("externalsecret_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "ExternalSecret", "status", q)
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)

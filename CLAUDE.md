@@ -675,12 +675,21 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   exporter, kube-state-metrics' defaults), never a custom config's metric,
   and no fallback between sources: less information beats a broken chart.
   A stat's or a chart's `trend` draws its history behind the card
-  (`widgets/trend.ts`): a stat's summed into one, a chart's a layer per
-  group its `legend` names, in that group's color. Its table full screen
+  (`widgets/trend.ts`): a stat's summed into one (its `legend`, when set,
+  splits only its full chart: each database's uptime under "Postgres
+  uptime"), a chart's a layer per group its `legend` names, in that
+  group's color. A legend's `metric.$cluster` is the cluster that answered.
+  A stat with `value: share` shows the share of the time range its trend's
+  series held (each 0–1 a step: uptime), every series' every step alike,
+  to its nines (`formatShare`: 99.95%, never 100% short of it), their mean
+  behind it. It is about time, not objects: its title opens the chart alone
+  (no table, no switch, no list actions), its `query` only says whose
+  Prometheus answers. Its table full screen
   (`/p/<page>/<widget>`) then switches, by a "Chart"/"Table" button right
   of the card's title (`ViewSwitch`, the chart's own), between the table and
   the trend full size, to hover (`?view=chart`, `TrendCard`): one at a time,
-  no tabs. Prefer it to a separate timeseries for what a card already counts.
+  no tabs, the table first, as every card's screen opens, trend or not.
+  Prefer it to a separate timeseries for what a card already counts.
 - Caching lives in the browser's query cache, which is per user. The backend
   keeps no responses: users see different things, and RBAC answers every
   request. The only state a cluster client keeps (client-go's discovery and

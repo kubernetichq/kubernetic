@@ -294,6 +294,16 @@ export interface StatWidget extends WidgetBase {
   selectable?: boolean
   /** Its history from Prometheus, drawn behind the number over the top bar's time range. */
   trend?: StatTrend
+  /**
+   * What the number is. `count` (default): its objects, as above. `share`:
+   * the share of the top bar's time range its `trend` held, each of its
+   * series a share at each step (e.g. a database up, 0–1), every series'
+   * every step alike (database-time): uptime, shown as a percent to its
+   * nines (99.95%), their mean over time drawn behind it. Its title opens
+   * that chart alone, full size (each series apart, by its `legend`); its
+   * `query`'s cluster is whose Prometheus answers.
+   */
+  value?: "count" | "share"
 }
 
 /**
@@ -309,6 +319,15 @@ export interface StatTrend {
   cluster?: string
   /** `bars` (one per step, a histogram) or `area`. Default `area`. */
   style?: "area" | "bars"
+  /**
+   * What each series is, templated with its labels as `metric` (and
+   * `metric.$cluster`, the cluster that answered): `{{metric.cluster}}`.
+   * The card sums them all; its chart over the table of what it counts
+   * draws one each, e.g. each database's uptime.
+   */
+  legend?: string
+  /** Of each series its `legend` names, in that chart (`ratio`: a share of the time, as a percent). Default: the stat's. */
+  seriesUnit?: "cpu" | "bytes" | "bytesPerSecond" | "ratio" | "number"
 }
 
 /**
