@@ -2061,18 +2061,35 @@ spec:
     - id: healthy
       type: stat
       title: Postgres clusters healthy
-      colSpan: 4
+      colSpan: 3
       icon: database
       showTotal: true
       meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
       query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
       where: [{ path: $status, op: eq, value: Cluster in healthy state }]
+    - id: pg-up
+      type: stat
+      selectable: true
+      title: Postgres clusters up
+      description: With an instance ready. Behind it, those answering over time; its chart, each one's uptime.
+      colSpan: 3
+      icon: activity
+      showTotal: true
+      query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
+      where: [{ path: status.readyInstances, op: exists }]
+      # CloudNativePG's exporter: cnpg_collector_up is 1 while an instance reaches
+      # Postgres. Each cluster's share of the step it answered (1: all of it),
+      # summed on the card; the chart draws one each.
+      trend:
+        query: 'avg_over_time((max by (namespace, cluster) (cnpg_collector_up{namespace=~"{{scope.namespace ?? ''.+''}}"}))[{{range.rate}}:])'
+        legend: "{{metric.cluster}} ({{metric.namespace}}, {{metric.$cluster}})"
+        seriesUnit: ratio
     - id: archiving
       type: stat
       selectable: true
       title: WAL archiving failing
       description: Point-in-time recovery stops at the last archived WAL.
-      colSpan: 4
+      colSpan: 3
       icon: triangle-alert
       intentWhenNonZero: critical
       query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
@@ -2081,7 +2098,7 @@ spec:
       type: stat
       selectable: true
       title: Failed backups
-      colSpan: 4
+      colSpan: 3
       icon: archive
       intentWhenNonZero: critical
       query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: backups }
@@ -2129,7 +2146,7 @@ spec:
       create: true
       pageSize: 8
       actions: [scale, restart, add-role, edit, delete]
-      filterBy: [archiving, pg-status, pg-version]
+      filterBy: [pg-up, archiving, pg-status, pg-version]
       query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }

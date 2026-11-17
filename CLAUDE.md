@@ -675,8 +675,10 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   exporter, kube-state-metrics' defaults), never a custom config's metric,
   and no fallback between sources: less information beats a broken chart.
   A stat's or a chart's `trend` draws its history behind the card
-  (`widgets/trend.ts`): a stat's summed into one, a chart's a layer per
-  group its `legend` names, in that group's color. Its table full screen
+  (`widgets/trend.ts`): a stat's summed into one (its `legend`, when set,
+  splits only its full chart: each database's uptime under "Postgres
+  clusters up"), a chart's a layer per group its `legend` names, in that
+  group's color. A legend's `metric.$cluster` is the cluster that answered. Its table full screen
   (`/p/<page>/<widget>`) then switches, by a "Chart"/"Table" button right
   of the card's title (`ViewSwitch`, the chart's own), between the table and
   the trend full size, to hover (`?view=chart`, `TrendCard`): one at a time,

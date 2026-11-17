@@ -12,8 +12,9 @@ import { useBound, useTemplateContext } from "./pageState"
  * A card's history behind it (a stat's or a chart's `trend`): its PromQL
  * over the top bar's time range, a few dozen steps, from each monitored
  * cluster `cluster` matches (`*` every one; those without monitoring are
- * left out). Series are summed by their `legend` (templated with `metric`),
- * across clusters too: without one, everything into one series, `""`.
+ * left out). Series are summed by their `legend` (templated with `metric`,
+ * whose `$cluster` is the cluster that answered), across clusters too:
+ * without one, everything into one series, `""`.
  */
 export function useTrend({ query, cluster: clusterTemplate, legend, points = 40 }: { query: string; cluster: string; legend?: string; points?: number }) {
   const range = useTimeRange()
@@ -29,9 +30,9 @@ export function useTrend({ query, cluster: clusterTemplate, legend, points = 40 
   const results = useQueries({ queries: targets.map((c) => promRangeOptions(c, missing.length ? null : promql, range.seconds, step)) })
 
   const sums = new Map<string, Map<number, number>>()
-  for (const r of results) {
+  for (const [i, r] of results.entries()) {
     for (const m of r.data?.result ?? []) {
-      const label = legend ? String(renderString(legend, { ...ctx, metric: m.metric }) ?? "") : ""
+      const label = legend ? String(renderString(legend, { ...ctx, metric: { ...m.metric, $cluster: targets[i] } }) ?? "") : ""
       const series = sums.get(label) ?? new Map<number, number>()
       sums.set(label, series)
       for (const [t, v] of m.values) if (Number.isFinite(Number(v))) series.set(t, (series.get(t) ?? 0) + Number(v))

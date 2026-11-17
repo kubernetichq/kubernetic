@@ -17,10 +17,14 @@ export function TrendCard({ widget, height, onTable }: { widget: StatWidget | Ch
 
 function StatTrendCard({ widget, height, onTable }: { widget: StatWidget; height?: number; onTable?: () => void }) {
   const trend = widget.trend!
-  const t = useTrend({ query: trend.query, cluster: trend.cluster ?? widget.query.cluster, points: 300 })
+  // One series each its `legend` names, else the stat's own.
+  const t = useTrend({ query: trend.query, cluster: trend.cluster ?? widget.query.cluster, legend: trend.legend, points: 300 })
   const label = widget.title ?? widget.id
-  const points = t.series.get("") ?? []
-  return <Card title={label} unit={widget.unit} series={points.length ? [{ key: "", label, points }] : []} t={t} height={height} onTable={onTable} />
+  const series = [...t.series]
+    .filter(([, points]) => points.length)
+    .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+    .map(([key, points]) => ({ key, label: key || label, points }))
+  return <Card title={label} unit={(trend.legend && trend.seriesUnit) || widget.unit} series={series} t={t} height={height} onTable={onTable} />
 }
 
 function ChartTrendCard({ widget, height, onTable }: { widget: ChartWidget; height?: number; onTable?: () => void }) {

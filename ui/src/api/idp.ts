@@ -309,6 +309,15 @@ export interface StatTrend {
   cluster?: string
   /** `bars` (one per step, a histogram) or `area`. Default `area`. */
   style?: "area" | "bars"
+  /**
+   * What each series is, templated with its labels as `metric` (and
+   * `metric.$cluster`, the cluster that answered): `{{metric.cluster}}`.
+   * The card sums them all; its chart over the table of what it counts
+   * draws one each, e.g. each database's uptime.
+   */
+  legend?: string
+  /** Of each series its `legend` names, in that chart (`ratio`: a share of the time, as a percent). Default: the stat's. */
+  seriesUnit?: "cpu" | "bytes" | "bytesPerSecond" | "ratio" | "number"
 }
 
 /**
