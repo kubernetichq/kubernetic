@@ -2088,18 +2088,27 @@ spec:
       where: [{ path: status.phase, op: eq, value: failed }]
     - id: pg-status
       type: chart
-      title: Postgres clusters
+      title: Postgres clusters by status
       description: Click a status to filter the clusters.
-      colSpan: 6
+      colSpan: 4
       chart: stacked
       selectable: true
       groupBy: $status
+      query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
+    - id: pg-version
+      type: chart
+      title: Postgres clusters by version
+      description: Click a major version to filter the clusters.
+      colSpan: 4
+      chart: stacked
+      selectable: true
+      groupBy: status.pgDataImageInfo.majorVersion
       query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
     - id: backup-phases
       type: chart
       title: Backups
       description: Click a phase to filter the backups.
-      colSpan: 6
+      colSpan: 4
       chart: stacked
       selectable: true
       groupBy: status.phase
@@ -2115,7 +2124,7 @@ spec:
       create: true
       pageSize: 8
       actions: [scale, restart, add-role, edit, delete]
-      filterBy: [archiving, pg-status]
+      filterBy: [archiving, pg-status, pg-version]
       query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
