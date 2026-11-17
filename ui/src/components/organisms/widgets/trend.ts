@@ -15,10 +15,10 @@ import { useBound, useTemplateContext } from "./pageState"
  * left out). Series are summed by their `legend` (templated with `metric`),
  * across clusters too: without one, everything into one series, `""`.
  */
-export function useTrend({ query, cluster: clusterTemplate, legend }: { query: string; cluster: string; legend?: string }) {
+export function useTrend({ query, cluster: clusterTemplate, legend, points = 40 }: { query: string; cluster: string; legend?: string; points?: number }) {
   const range = useTimeRange()
-  // A card holds a few dozen steps, not a chart's hundreds.
-  const step = stepFor(range.seconds, 40)
+  // A card holds a few dozen steps (the default), a chart hundreds.
+  const step = stepFor(range.seconds, points)
   const base = useTemplateContext()
   const cluster = String(useBound(clusterTemplate).value ?? "")
   const { clusters } = useClusters()
@@ -40,5 +40,7 @@ export function useTrend({ query, cluster: clusterTemplate, legend }: { query: s
   const series = new Map([...sums].map(([label, s]) => [label, [...s].sort(([a], [b]) => a - b)] as const))
   const end = Math.floor(Date.now() / 1000 / step) * step
   const answered = targets.length > 0 && !missing.length && results.every((r) => r.isSuccess && !r.isPlaceholderData)
-  return { series, start: end - range.seconds, end, step, answered }
+  const loading = results.some((r) => r.isPending && r.fetchStatus !== "idle")
+  const failed = results.length > 0 && results.every((r) => r.isError) ? results[0].error : undefined
+  return { series, start: end - range.seconds, end, step, answered, loading, failed, monitored: targets.length > 0 }
 }

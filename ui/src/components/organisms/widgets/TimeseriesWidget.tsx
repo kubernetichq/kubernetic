@@ -13,7 +13,7 @@ import { renderString } from "@/lib/template"
 import { stepFor } from "@/lib/timeseries"
 import { useBound, useBoundQuery, useTemplateContext } from "./pageState"
 
-const errorText = (e: unknown) =>
+export const errorText = (e: unknown) =>
   (e as { status?: number } | null)?.status === 403 ? "You may not query this cluster's Prometheus (get on services/proxy)." : ((e as Error | null)?.message ?? "Prometheus didn't answer.")
 
 /**

@@ -11,6 +11,8 @@ export interface TimeseriesSeries {
   key: string
   label: string
   points: [number, number][]
+  /** Its own color (a chart group's), in place of the palette's by position. */
+  color?: string
 }
 
 /** A value to compare the series with, on the same axis: a request, a limit. */
@@ -21,7 +23,7 @@ export interface TimeseriesReference {
 
 /** The categorical palette, in its fixed order: a series keeps its color by position, never by rank. */
 const MAX_SERIES = 8
-const colorOf = (i: number) => `var(--viz-${i + 1})`
+const colorOf = (i: number, s?: TimeseriesSeries) => s?.color ?? `var(--viz-${i + 1})`
 
 const PAD = { top: 10, right: 12, bottom: 24, left: 64 }
 
@@ -252,13 +254,13 @@ function Plot({
               </g>
             )
           })}
-          {series.length === 1 && <path d={area(series[0].points)} fill={colorOf(0)} opacity={0.1} />}
+          {series.length === 1 && <path d={area(series[0].points)} fill={colorOf(0, series[0])} opacity={0.1} />}
           {order.map(({ s, i }) => (
             <path
               key={s.key}
               d={path(s.points)}
               fill="none"
-              stroke={dimmed(s.key) ? "var(--muted-foreground)" : colorOf(i)}
+              stroke={dimmed(s.key) ? "var(--muted-foreground)" : colorOf(i, s)}
               strokeOpacity={dimmed(s.key) ? 0.3 : 1}
               strokeWidth={dimmed(s.key) ? 1.5 : 2}
               strokeLinejoin="round"
@@ -275,7 +277,7 @@ function Plot({
                 return dimmed(s.key) ? (
                   <circle key={s.key} cx={x(at)} cy={y(v)} r={3} className="fill-muted-foreground stroke-card" fillOpacity={0.5} strokeWidth={2} />
                 ) : (
-                  <circle key={s.key} cx={x(at)} cy={y(v)} r={4} fill={colorOf(i)} className="stroke-card" strokeWidth={2} />
+                  <circle key={s.key} cx={x(at)} cy={y(v)} r={4} fill={colorOf(i, s)} className="stroke-card" strokeWidth={2} />
                 )
               })}
             </g>
@@ -293,7 +295,7 @@ function Plot({
             const v = byTime[i].get(at)
             return (
               <span key={s.key} className={cn("flex items-center gap-2", dimmed(s.key) && "opacity-50")}>
-                <span className="h-0.5 w-3 shrink-0 rounded-full" style={{ background: dimmed(s.key) ? "var(--muted-foreground)" : colorOf(i) }} />
+                <span className="h-0.5 w-3 shrink-0 rounded-full" style={{ background: dimmed(s.key) ? "var(--muted-foreground)" : colorOf(i, s) }} />
                 <span className="font-semibold tabular-nums">{v === undefined ? "—" : formatValue(v, unit)}</span>
                 <span className="truncate text-muted-foreground">{s.label}</span>
               </span>
@@ -342,7 +344,7 @@ function Legend({
                   faded && "opacity-50",
                 )}
               >
-                <span className="h-0.5 w-3 rounded-full" style={{ background: faded ? "var(--muted-foreground)" : colorOf(i) }} />
+                <span className="h-0.5 w-3 rounded-full" style={{ background: faded ? "var(--muted-foreground)" : colorOf(i, s) }} />
                 {s.label}
               </button>
             </li>
