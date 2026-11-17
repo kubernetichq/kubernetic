@@ -18,7 +18,9 @@ import { PageTableGate, tableLabel, useStatFilter, type PageTable } from "./page
  * and an object drilled into from the table, which lead back here. A stat's
  * is the table of what it counts, filtered as it counts. A stat's or a
  * chart's with a `trend` switches between the table and the trend full size,
- * to hover (`?view=chart`), by the button right of the card's title.
+ * to hover (`?view=chart`), by the button right of the card's title. A
+ * stat whose number is a share of the time (`value: share`, uptime) is about
+ * time, not its objects: its screen is the chart alone.
  */
 export function PageTablePage() {
   return (
@@ -38,7 +40,8 @@ function FullTable({ page, widget, widgets, stat, counted }: PageTable) {
   useScreenScope({ uses: scopeUses(widget) })
   const initial = useStatFilter(stat)
   const [params, setParams] = useSearchParams()
-  const chart = !!counted?.trend && params.get("view") === "chart"
+  const chartOnly = counted?.type === "stat" && counted.value === "share" && !!counted.trend
+  const chart = chartOnly || (!!counted?.trend && params.get("view") === "chart")
   // In place: switching isn't a step back undoes.
   const setChart = useCallback(
     (on: boolean) =>
@@ -54,13 +57,13 @@ function FullTable({ page, widget, widgets, stat, counted }: PageTable) {
     [setParams],
   )
   // Memoized: it goes into the drill context, which the table reads.
-  const hasTrend = !!counted?.trend
+  const hasTrend = !!counted?.trend && !chartOnly
   const toChart = useMemo(() => (hasTrend ? <ViewSwitch to="chart" onClick={() => setChart(true)} /> : undefined), [hasTrend, setChart])
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader icon={page.spec.icon} crumbs={[{ label: page.spec.title, to: paths.page(name) }, { label: tableLabel(widget) }]} actions={<TableActions widget={widget} />} />
+      <PageHeader icon={page.spec.icon} crumbs={[{ label: page.spec.title, to: paths.page(name) }, { label: tableLabel(widget) }]} actions={chartOnly ? undefined : <TableActions widget={widget} />} />
       {chart ? (
-        <TrendCard widget={counted!} height={320} onTable={() => setChart(false)} />
+        <TrendCard widget={counted!} height={320} onTable={chartOnly ? undefined : () => setChart(false)} />
       ) : (
         <DrillProvider page={name} table={widget.id} tableActions={toChart}>
           <PageCanvas key={`${name}/${widget.id}`} widgets={widgets} only={widget.id} initial={initial} />

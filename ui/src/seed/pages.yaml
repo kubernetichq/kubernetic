@@ -2064,7 +2064,7 @@ spec:
       description: Over the time range, of every Postgres cluster CloudNativePG's exporter reports. Its chart, each one's.
       colSpan: 4
       icon: activity
-      # What its table lists.
+      # Its cluster is whose Prometheus answers (the scope's: every monitored one for *).
       query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
       # CloudNativePG's exporter: cnpg_collector_up is 1 while an instance reaches
       # Postgres. Each cluster's share of the step it answered (1: all of it): the

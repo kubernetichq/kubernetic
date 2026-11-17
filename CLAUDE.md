@@ -682,7 +682,9 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   A stat with `value: share` shows the share of the time range its trend's
   series held (each 0–1 a step: uptime), every series' every step alike,
   to its nines (`formatShare`: 99.95%, never 100% short of it), their mean
-  behind it; its `query` only names what its table lists. Its table full screen
+  behind it. It is about time, not objects: its title opens the chart alone
+  (no table, no switch, no list actions), its `query` only says whose
+  Prometheus answers. Its table full screen
   (`/p/<page>/<widget>`) then switches, by a "Chart"/"Table" button right
   of the card's title (`ViewSwitch`, the chart's own), between the table and
   the trend full size, to hover (`?view=chart`, `TrendCard`): one at a time,

@@ -82,13 +82,13 @@ function Trend({ trend, label, cluster: queryCluster, count, unit }: { trend: St
 /**
  * A stat whose number is the share of the time range its trend held
  * (`value: share`): uptime, to its nines, with the mean of its series over
- * time behind it. Its title opens the table of what its query lists.
+ * time behind it. Its title opens its chart full size, each series apart.
  */
 function ShareStat({ widget, trend }: { widget: StatWidgetSpec; trend: StatTrendSpec }) {
   const t = useTrend({ query: trend.query, cluster: trend.cluster ?? widget.query.cluster })
   const { points, share } = shareOf(t.raw)
   const drillPage = useDrillPage()
-  const titleLink = drillPage ? { to: paths.pageTable(drillPage, widget.id), label: "Open what it counts as a table" } : undefined
+  const titleLink = drillPage ? { to: paths.pageTable(drillPage, widget.id), label: "Open it over time, each one apart" } : undefined
   const label = widget.title ?? widget.id
   return (
     <StatCard

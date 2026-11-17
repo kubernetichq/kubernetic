@@ -299,8 +299,9 @@ export interface StatWidget extends WidgetBase {
    * the share of the top bar's time range its `trend` held, each of its
    * series a share at each step (e.g. a database up, 0–1), every series'
    * every step alike (database-time): uptime, shown as a percent to its
-   * nines (99.95%), their mean over time drawn behind it. Its `query`
-   * still names what its table lists.
+   * nines (99.95%), their mean over time drawn behind it. Its title opens
+   * that chart alone, full size (each series apart, by its `legend`); its
+   * `query`'s cluster is whose Prometheus answers.
    */
   value?: "count" | "share"
 }
