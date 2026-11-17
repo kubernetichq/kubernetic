@@ -1,3 +1,4 @@
+import { TruncatedText } from "@/components/atoms/TruncatedText"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { colorize, isFolded, selectionStyle, type ChartDatum, type ColorMode } from "./charts"
@@ -52,24 +53,24 @@ export function StackedBar({
         {parts.map((p) => {
           const body = (
             <>
-              <span aria-hidden className="size-2.5 rounded-[3px] transition-[opacity,filter]" style={{ background: p.color, ...selectionStyle(p.label, selected) }} />
-              <span className={cn(selected !== undefined && selected !== p.label && "text-muted-foreground")}>{p.label}</span>
-              <span className="text-muted-foreground tabular-nums">{p.value}</span>
+              <span aria-hidden className="size-2.5 shrink-0 rounded-[3px] transition-[opacity,filter]" style={{ background: p.color, ...selectionStyle(p.label, selected) }} />
+              <TruncatedText text={p.label} className={cn("min-w-0", selected !== undefined && selected !== p.label && "text-muted-foreground")} />
+              <span className="shrink-0 text-muted-foreground tabular-nums">{p.value}</span>
             </>
           )
           return (
-            <li key={p.label}>
+            <li key={p.label} className="min-w-0 max-w-full">
               {selectable(p.label) ? (
                 <button
                   type="button"
                   aria-pressed={selected === p.label}
                   onClick={() => toggle(p.label)}
-                  className={cn("flex items-center gap-1.5 rounded-md px-1.5 py-0.5 hover:bg-muted", selected === p.label && "bg-muted font-medium")}
+                  className={cn("flex max-w-full items-center gap-1.5 rounded-md px-1.5 py-0.5 text-left hover:bg-muted", selected === p.label && "bg-muted font-medium")}
                 >
                   {body}
                 </button>
               ) : (
-                <span className="flex items-center gap-1.5 px-1.5 py-0.5">{body}</span>
+                <span className="flex max-w-full items-center gap-1.5 px-1.5 py-0.5">{body}</span>
               )}
             </li>
           )
