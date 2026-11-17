@@ -1549,6 +1549,38 @@ function fakeClusterPhase(cluster: string, q: RangeQuery): PromMatrix {
 }
 
 /**
+ * CloudNativePG's `cnpg_collector_postgres_version`, which each instance
+ * exports, counted by major version (`count by (major)` of a
+ * `label_replace` of its `full` label): a series per major, of the instance
+ * pods the query's `namespace` matcher takes, each from its creation (and
+ * those gone, until they went), at its image's version.
+ */
+function fakePostgresVersions(cluster: string, q: RangeQuery): PromMatrix {
+  const inNs = labelMatcher(q.query, "namespace") ?? (() => true)
+  const major = (p: K8sObject) => Number.parseInt(String(p.spec?.containers?.find((c: ContainerSpec) => c.name === "postgres")?.image ?? "").split(":").pop() ?? "", 10)
+  const instances = [
+    ...all(cluster, "Pod")
+      .filter((p) => p.status?.phase === "Running")
+      .map((pod) => ({ pod, until: Infinity })),
+    ...getDb().gonePods.filter((g) => g.cluster === cluster),
+  ]
+    .filter(({ pod }) => pod.metadata.labels?.["cnpg.io/podRole"] === "instance" && inNs(pod.metadata.namespace ?? "") && !Number.isNaN(major(pod)))
+    .map(({ pod, until }) => ({ major: String(major(pod)), from: Date.parse(pod.metadata.creationTimestamp ?? "") / 1000 || -Infinity, until }))
+  const majors = [...new Set(instances.map((i) => i.major))].sort((a, b) => Number(a) - Number(b))
+  return {
+    resultType: "matrix",
+    result: majors.map((m) => {
+      const values: [number, string][] = []
+      for (let t = q.start; t <= q.end; t += q.step) {
+        const n = instances.filter((i) => i.major === m && i.from <= t && t <= i.until).length
+        if (n) values.push([t, String(n)])
+      }
+      return { metric: { major: m }, values }
+    }),
+  }
+}
+
+/**
  * The GitHub API server's `kubernetic_portal_github_pull_requests_*`, which
  * the hub's Prometheus scrapes, summed over the repositories the query's
  * `organization` and `repository` matchers take. `_open` is the pull
@@ -1917,7 +1949,7 @@ export const fakeServer = {
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
 
-  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
+  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, CloudNativePG's instances by major version, cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
   queryRange: (cluster: string, q: RangeQuery) =>
     respond<PromMatrix>(() => {
       const a = access()
@@ -1942,6 +1974,7 @@ export const fakeServer = {
       if (state) return state
       if (q.query.includes("kubernetic_portal_cluster_phase")) return fakeClusterPhase(cluster, q)
       if (q.query.includes("kubernetic_portal_github_pull_requests_")) return fakeGitHubPullRequests(cluster, q)
+      if (q.query.includes("cnpg_collector_postgres_version")) return fakePostgresVersions(cluster, q)
       if (q.query.includes("certmanager_certificate_ready_status")) return fakeConditionCount(cluster, "cert-manager.io", "Certificate", "condition", q)
       if (q.query.includes("externalsecret_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "ExternalSecret", "status", q)
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)
