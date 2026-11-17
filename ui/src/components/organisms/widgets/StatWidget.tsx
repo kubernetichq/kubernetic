@@ -1,18 +1,14 @@
-import { useQueries } from "@tanstack/react-query"
-import { promRangeOptions, useResourceList } from "@/api/hooks"
+import { useResourceList } from "@/api/hooks"
 import type { StatWidget as StatWidgetSpec, StatTrend as StatTrendSpec } from "@/api/idp"
-import { useClusters } from "@/api/idpHooks"
-import { useTimeRange } from "@/app/timeRange"
 import { StatCard } from "@/components/molecules/StatCard"
 import { StatTrend } from "@/components/molecules/StatTrend"
-import { promString } from "@/lib/promql"
 import { paths } from "@/lib/routing"
 import { formatQuantity, sumQuantities } from "@/lib/quantity"
-import { renderString } from "@/lib/template"
-import { formatValue, stepFor, type SeriesUnit } from "@/lib/timeseries"
+import { formatValue, type SeriesUnit } from "@/lib/timeseries"
 import { matchesWhere } from "@/lib/where"
 import { useDrillPage } from "./drill"
-import { useBound, useBoundQuery, usePageState, useTemplateContext } from "./pageState"
+import { useBound, useBoundQuery, usePageState } from "./pageState"
+import { useTrend } from "./trend"
 
 /**
  * Counts objects, or sums a quantity of theirs (`sum`). When `selectable`
@@ -69,29 +65,9 @@ export function StatWidget({ widget }: { widget: StatWidgetSpec }) {
  * drawn.
  */
 function Trend({ trend, label, cluster: queryCluster, count, unit }: { trend: StatTrendSpec; label: string; cluster: string; count?: number; unit?: SeriesUnit }) {
-  const range = useTimeRange()
-  // A tile holds a few dozen steps, not a chart's hundreds.
-  const step = stepFor(range.seconds, 40)
-  const base = useTemplateContext()
-  const cluster = String(useBound(trend.cluster ?? queryCluster).value ?? "")
-  const { clusters } = useClusters()
-  const monitored = clusters.filter((c) => c.spec.metrics).map((c) => c.metadata.name)
-  const targets = cluster === "*" ? monitored : monitored.filter((c) => c === cluster)
-  const missing: string[] = []
-  const query = String(renderString(trend.query, { ...base, range: { rate: `${Math.max(60, 2 * step)}s`, step: `${step}s`, seconds: range.seconds } }, missing, promString))
-  const results = useQueries({ queries: targets.map((c) => promRangeOptions(c, missing.length ? null : query, range.seconds, step)) })
-
-  const sums = new Map<number, number>()
-  for (const r of results) {
-    for (const m of r.data?.result ?? []) {
-      for (const [t, v] of m.values) if (Number.isFinite(Number(v))) sums.set(t, (sums.get(t) ?? 0) + Number(v))
-    }
-  }
-  const end = Math.floor(Date.now() / 1000 / step) * step
-  const start = end - range.seconds
-  let points = [...sums].sort(([a], [b]) => a - b)
+  const { series, start, end, step, answered } = useTrend({ query: trend.query, cluster: trend.cluster ?? queryCluster })
+  let points = series.get("") ?? []
   if (!points.length) {
-    const answered = targets.length > 0 && !missing.length && results.every((r) => r.isSuccess && !r.isPlaceholderData)
     if (!answered || count !== 0) return null
     points = []
     for (let t = start; t <= end; t += step) points.push([t, 0])

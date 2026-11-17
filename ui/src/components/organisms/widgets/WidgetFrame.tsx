@@ -29,6 +29,7 @@ export function WidgetFrame({
   titleLink,
   actions,
   children,
+  background,
   bare,
   className,
 }: {
@@ -38,6 +39,8 @@ export function WidgetFrame({
   titleLink?: { to: string; label: string; shortcut?: string }
   actions?: ReactNode
   children: ReactNode
+  /** Drawn behind the card's content, over its whole box (a chart's `trend`). */
+  background?: ReactNode
   /** No card chrome (stats, filters, markdown). */
   bare?: boolean
   className?: string
@@ -51,7 +54,8 @@ export function WidgetFrame({
     )
   }
   return (
-    <section data-slot="widget" className={cn("flex h-full min-w-0 flex-col rounded-xl border bg-card", className)}>
+    <section data-slot="widget" className={cn("relative isolate flex h-full min-w-0 flex-col rounded-xl border bg-card", className)}>
+      {background && <div className="absolute inset-0 -z-10">{background}</div>}
       {(title || actions) && (
         <header className="flow-root px-4 pt-3.5 pb-2">
           {/* Floated: the text flows around the actions only as far down as they reach, so a

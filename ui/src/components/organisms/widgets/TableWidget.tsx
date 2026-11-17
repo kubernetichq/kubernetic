@@ -6,7 +6,7 @@ import { CreateResourceButton } from "../CreateResourceButton"
 import { ResourceTable, rowKey } from "../ResourceTable"
 import { isClusterObject, paths } from "@/lib/routing"
 import { useDetailsPanel } from "../detailsPanel"
-import { hoverTable, rememberRows, TABLE_KEY, useDrillPage, useDrillTable } from "./drill"
+import { hoverTable, rememberRows, TABLE_KEY, useDrillPage, useDrillTable, useDrillTableActions } from "./drill"
 import { useActiveFilters, useBoundQuery, usePageState } from "./pageState"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
 
@@ -50,8 +50,9 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   const fullScreen = useDrillTable() === widget.id
   const titleLink =
     drillPage && !fullScreen ? { to: paths.pageTable(drillPage, widget.id), label: "Open the table full screen", shortcut: TABLE_KEY.toUpperCase() } : undefined
-  // Full screen, "New" is the top bar's, as on a list screen.
-  const header = widget.create && !fullScreen && !missing.length ? <CreateResourceButton list={query} namespace={query.namespace} /> : undefined
+  const drillActions = useDrillTableActions()
+  // Full screen, "New" is the top bar's, as on a list screen; the screen's own go there instead.
+  const header = fullScreen ? drillActions : widget.create && !missing.length ? <CreateResourceButton list={query} namespace={query.namespace} /> : undefined
   // The table under the pointer is the one V opens.
   const hover = drillPage ? (over: boolean) => () => hoverTable(drillPage, widget.id, over) : undefined
   return (

@@ -20,6 +20,8 @@ export interface PageTable {
   widget: TableWidget
   widgets: Widget[]
   stat?: StatWidget
+  /** The stat or chart the table is of what it counts, whose `trend` goes over it. */
+  counted?: StatWidget | ChartWidget
 }
 
 /**
@@ -58,7 +60,7 @@ export function PageTableGate({ children }: { children: (t: PageTable) => ReactN
   }
   if (found.type === "table") return <>{children({ page: page.data, widget: found, widgets })}</>
   const widget = found.type === "stat" ? statTable(found) : chartTable(found)
-  return <>{children({ page: page.data, widget, widgets: widgets.map((w) => (w === found ? widget : w)), stat: found.type === "stat" ? found : undefined })}</>
+  return <>{children({ page: page.data, widget, widgets: widgets.map((w) => (w === found ? widget : w)), stat: found.type === "stat" ? found : undefined, counted: found })}</>
 }
 
 /** The table of what a chart counts: its query, under its id, grouped as the chart is. */

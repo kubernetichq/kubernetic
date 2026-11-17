@@ -2098,12 +2098,17 @@ spec:
     - id: pg-version
       type: chart
       title: Postgres clusters by version
-      description: Click a major version to filter the clusters.
+      description: Click a major version to filter the clusters. Behind it, the running ones over time.
       colSpan: 4
       chart: stacked
       selectable: true
       groupBy: status.pgDataImageInfo.majorVersion
       query: { cluster: "{{scope.cluster}}", group: postgresql.cnpg.io, version: v1, resource: clusters }
+      # CloudNativePG's exporter (cnpg_collector_postgres_version), a cluster once
+      # however many instances: only those running and scraped by a PodMonitor.
+      trend:
+        query: 'count by (major) (count by (namespace, cluster, major) (label_replace(max_over_time(cnpg_collector_postgres_version{namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}]), "major", "$1", "full", "(\\d+)\\..*")))'
+        legend: "{{metric.major}}"
     - id: backup-phases
       type: chart
       title: Backups
