@@ -7,22 +7,23 @@ import { useTrend } from "./trend"
 
 /**
  * A stat's or a chart's `trend` full size, over the table of what it counts
- * (`/p/<page>/<widget>`): what the card draws behind it, at a chart's
- * resolution, to hover. A chart's groups keep their colors in it.
+ * (`/p/<page>/<widget>`, its "Over time" tab): what the card draws behind
+ * it, at a chart's resolution, to hover. A chart's groups keep their colors
+ * in it.
  */
-export function TrendCard({ widget }: { widget: StatWidget | ChartWidget }) {
-  return widget.type === "chart" ? <ChartTrendCard widget={widget} /> : <StatTrendCard widget={widget} />
+export function TrendCard({ widget, height }: { widget: StatWidget | ChartWidget; height?: number }) {
+  return widget.type === "chart" ? <ChartTrendCard widget={widget} height={height} /> : <StatTrendCard widget={widget} height={height} />
 }
 
-function StatTrendCard({ widget }: { widget: StatWidget }) {
+function StatTrendCard({ widget, height }: { widget: StatWidget; height?: number }) {
   const trend = widget.trend!
   const t = useTrend({ query: trend.query, cluster: trend.cluster ?? widget.query.cluster, points: 300 })
   const label = widget.title ?? widget.id
   const points = t.series.get("") ?? []
-  return <Card title={label} unit={widget.unit} series={points.length ? [{ key: "", label, points }] : []} t={t} />
+  return <Card title={label} unit={widget.unit} series={points.length ? [{ key: "", label, points }] : []} t={t} height={height} />
 }
 
-function ChartTrendCard({ widget }: { widget: ChartWidget }) {
+function ChartTrendCard({ widget, height }: { widget: ChartWidget; height?: number }) {
   const trend = widget.trend!
   const t = useTrend({ query: trend.query, cluster: trend.cluster ?? widget.query.cluster, legend: trend.legend, points: 300 })
   const { data, colorMode } = useChartGroups(widget)
@@ -30,10 +31,10 @@ function ChartTrendCard({ widget }: { widget: ChartWidget }) {
   const series = [...t.series]
     .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
     .map(([label, points]) => ({ key: label, label, points, color: colorOf(label) }))
-  return <Card title={widget.title ?? widget.id} series={series} t={t} />
+  return <Card title={widget.title ?? widget.id} series={series} t={t} height={height} />
 }
 
-function Card({ title, unit = "number", series, t }: { title: string; unit?: SeriesUnit; series: TimeseriesSeries[]; t: ReturnType<typeof useTrend> }) {
+function Card({ title, unit = "number", series, t, height }: { title: string; unit?: SeriesUnit; series: TimeseriesSeries[]; t: ReturnType<typeof useTrend>; height?: number }) {
   return (
     <TimeseriesCard
       title={`${title} over time`}
@@ -45,6 +46,7 @@ function Card({ title, unit = "number", series, t }: { title: string; unit?: Ser
       loading={t.loading}
       error={t.failed ? errorText(t.failed) : undefined}
       note={t.monitored ? undefined : "No monitoring on any cluster in scope."}
+      height={height}
     />
   )
 }

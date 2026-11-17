@@ -677,9 +677,9 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   A stat's or a chart's `trend` draws its history behind the card
   (`widgets/trend.ts`): a stat's summed into one, a chart's a layer per
   group its `legend` names, in that group's color. Its table full screen
-  (`/p/<page>/<widget>`) draws it full size over the table, to hover
-  (`TrendCard`). Prefer it to a separate timeseries for what a card already
-  counts.
+  (`/p/<page>/<widget>`) then has two tabs, "Table" and "Over time"
+  (`?tab=trend`, `TrendCard`): the trend full size, to hover, one at a
+  time. Prefer it to a separate timeseries for what a card already counts.
 - Caching lives in the browser's query cache, which is per user. The backend
   keeps no responses: users see different things, and RBAC answers every
   request. The only state a cluster client keeps (client-go's discovery and
