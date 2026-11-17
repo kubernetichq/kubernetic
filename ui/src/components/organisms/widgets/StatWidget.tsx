@@ -1,3 +1,4 @@
+import { glob } from "@/lib/access"
 import { useQueries } from "@tanstack/react-query"
 import { promRangeOptions, useResourceList } from "@/api/hooks"
 import type { StatWidget as StatWidgetSpec, StatTrend as StatTrendSpec } from "@/api/idp"
@@ -76,7 +77,7 @@ function Trend({ trend, label, cluster: queryCluster, count, unit }: { trend: St
   const cluster = String(useBound(trend.cluster ?? queryCluster).value ?? "")
   const { clusters } = useClusters()
   const monitored = clusters.filter((c) => c.spec.metrics).map((c) => c.metadata.name)
-  const targets = cluster === "*" ? monitored : monitored.filter((c) => c === cluster)
+  const targets = monitored.filter((c) => glob(cluster, c))
   const missing: string[] = []
   const query = String(renderString(trend.query, { ...base, range: { rate: `${Math.max(60, 2 * step)}s`, step: `${step}s`, seconds: range.seconds } }, missing, promString))
   const results = useQueries({ queries: targets.map((c) => promRangeOptions(c, missing.length ? null : query, range.seconds, step)) })

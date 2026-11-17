@@ -5,6 +5,7 @@ import type { TimeseriesWidget as TimeseriesWidgetSpec } from "@/api/idp"
 import { useClusters } from "@/api/idpHooks"
 import { useTimeRange } from "@/app/timeRange"
 import { TimeseriesCard, type TimeseriesReference, type TimeseriesSeries } from "@/components/molecules/TimeseriesCard"
+import { glob } from "@/lib/access"
 import { podsPattern, promString } from "@/lib/promql"
 import { pathValues, quantityOf } from "@/lib/quantity"
 import { paths } from "@/lib/routing"
@@ -21,13 +22,15 @@ const errorText = (e: unknown) =>
  * by. The queries are templates, escaped for PromQL, that also read
  * `range.rate`, `range.step` and `pods` (the `pods` query's pods, as a name
  * pattern covering their workloads' past pods). A cluster without monitoring
- * set up says where to set it up.
+ * set up says where to set it up. A pattern (`*`, the scope's every cluster)
+ * asks each monitored cluster it matches and sums the series of the same
+ * legend: counts add up across the fleet; one cluster failing leaves the rest.
  */
 export function TimeseriesWidget({ widget }: { widget: TimeseriesWidgetSpec }) {
   const range = useTimeRange()
   const step = stepFor(range.seconds)
   const base = useTemplateContext()
-  const cluster = useBound(widget.cluster).value
+  const cluster = String(useBound(widget.cluster).value ?? "")
   const title = useBound(widget.title ?? "").value
   const description = useBound(widget.description ?? "").value
 
@@ -38,37 +41,50 @@ export function TimeseriesWidget({ widget }: { widget: TimeseriesWidgetSpec }) {
   const noPods = !!widget.pods && !waitingForPods && !pods
 
   const { clusters, isPending: clustersPending } = useClusters()
-  const monitored = !!clusters.find((c) => c.metadata.name === cluster)?.spec.metrics
+  const fanOut = cluster.includes("*")
+  const targets = clusters.filter((c) => c.spec.metrics && glob(cluster, c.metadata.name)).map((c) => c.metadata.name)
+  const monitored = targets.length > 0
 
   // Wide enough to hold a few scrapes at any step.
   const ctx = { ...base, pods, range: { rate: `${Math.max(60, 2 * step)}s`, step: `${step}s`, seconds: range.seconds } }
   const missing: string[] = []
   const queries = widget.series.map((s) => String(renderString(s.query, ctx, missing, promString)))
   const ready = monitored && !missing.length && !noPods && !waitingForPods
-  const results = useQueries({ queries: queries.map((q) => promRangeOptions(cluster, ready ? q : null, range.seconds, step)) })
+  // A query per series and cluster, series first: result `i * targets.length + j`.
+  const results = useQueries({
+    queries: queries.flatMap((q) => targets.map((c) => promRangeOptions(c, ready ? q : null, range.seconds, step))),
+  })
 
-  const series: TimeseriesSeries[] = results.flatMap((r, i) =>
-    (r.data?.result ?? [])
-      .map((m) => {
+  const series: TimeseriesSeries[] = queries.flatMap((_, i) => {
+    // Series of the same label, one a cluster, summed at each step.
+    const byLabel = new Map<string, Map<number, number>>()
+    for (const r of results.slice(i * targets.length, (i + 1) * targets.length)) {
+      for (const m of r.data?.result ?? []) {
         const labels = Object.entries(m.metric).map(([k, v]) => `${k}=${v}`).join(", ")
         const legend = widget.series[i].legend ? String(renderString(widget.series[i].legend!, { ...ctx, metric: m.metric }) ?? "") : ""
         const label = legend || labels || String(title || "value")
-        return { key: `${i}:${label}`, label, points: m.values.map(([t, v]) => [t, Number(v)] as [number, number]).filter(([, v]) => Number.isFinite(v)) }
-      })
-      .sort((a, b) => a.label.localeCompare(b.label)),
-  )
+        const sums = byLabel.get(label) ?? new Map<number, number>()
+        byLabel.set(label, sums)
+        for (const [t, v] of m.values) if (Number.isFinite(Number(v))) sums.set(t, (sums.get(t) ?? 0) + Number(v))
+      }
+    }
+    return [...byLabel]
+      .map(([label, sums]) => ({ key: `${i}:${label}`, label, points: [...sums].sort(([a], [b]) => a - b) }))
+      .sort((a, b) => a.label.localeCompare(b.label))
+  })
   const references: TimeseriesReference[] = (widget.references ?? []).flatMap((r) => {
     const value = quantityOf(pathValues(ctx, r.path))
     return value === undefined ? [] : [{ label: r.label, value }]
   })
 
   const end = Math.floor(Date.now() / 1000 / step) * step
-  const failed = results.find((r) => r.isError)
+  // Across clusters, only when none answered: the rest still say something.
+  const failed = fanOut ? (results.length && results.every((r) => r.isError) ? results[0] : undefined) : results.find((r) => r.isError)
   const note =
     !clustersPending && !monitored ? (
       <>
-        No monitoring on {cluster || "this cluster"}.{" "}
-        {cluster && (
+        {fanOut ? "No monitoring on any cluster in scope." : <>No monitoring on {cluster || "this cluster"}.</>}{" "}
+        {cluster && !fanOut && (
           <Link className="underline underline-offset-2" to={paths.explore(cluster)}>
             Set it up
           </Link>
