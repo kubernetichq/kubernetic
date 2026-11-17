@@ -2117,13 +2117,13 @@ spec:
     - id: pg-version-history
       type: timeseries
       title: Postgres clusters by major version
-      description: "Clusters on each major version, hibernated ones included, from kube-state-metrics' kube_cnpg_cluster_info (its custom resource state config for CloudNativePG's Cluster)"
+      description: "Clusters running each major version, as CloudNativePG's exporter reports it (cnpg_collector_postgres_version): those whose instances a PodMonitor scrapes, so not hibernated ones"
       colSpan: 12
       cluster: "{{scope.cluster}}"
       unit: number
       series:
-        - query: 'count by (major_version) (max_over_time(kube_cnpg_cluster_info{namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.step}}]))'
-          legend: "PostgreSQL {{metric.major_version}}"
+        - query: 'count by (major) (count by (namespace, cluster, major) (label_replace(max_over_time(cnpg_collector_postgres_version{namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.step}}]), "major", "$1", "full", "(\\d+)\\..*")))'
+          legend: "PostgreSQL {{metric.major}}"
     - id: clusters
       type: table
       title: Postgres clusters
