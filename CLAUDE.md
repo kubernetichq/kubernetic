@@ -688,7 +688,8 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   (`/p/<page>/<widget>`) then switches, by a "Chart"/"Table" button right
   of the card's title (`ViewSwitch`, the chart's own), between the table and
   the trend full size, to hover (`?view=chart`, `TrendCard`): one at a time,
-  no tabs. Prefer it to a separate timeseries for what a card already counts.
+  no tabs, the table first, as every card's screen opens, trend or not.
+  Prefer it to a separate timeseries for what a card already counts.
 - Caching lives in the browser's query cache, which is per user. The backend
   keeps no responses: users see different things, and RBAC answers every
   request. The only state a cluster client keeps (client-go's discovery and
