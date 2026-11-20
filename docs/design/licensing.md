@@ -6,7 +6,8 @@
 
 Kubernetic is open core in one public repo, one binary, with a license key
 that unlocks the paid features: GitLab's model. It earns from the Premium tier
-of the Portal edition, sold per organization by clusters. Nothing is hosted.
+of the Portal edition, sold per organization by clusters, and led by the AI
+assistant on the hub (below). Nothing is hosted.
 
 The product is always "Kubernetic". It comes in two editions, named apart from
 it: the **Desktop edition** (the app, run locally) and the **Portal edition**
@@ -91,7 +92,7 @@ never means a limit on what one person runs.
 | Multi-cluster in cluster mode, up to 2 clusters (the hub and one more) | Multi-cluster in cluster mode, 3 clusters and more |
 | Page, view and form engine, Studio, Profiles, Themes, built-ins | Audit log, other IdPs and groups, support |
 | Cluster status controller, the portal's own metrics | GitHub aggregated API (`kubernetic github`) and its metrics |
-| AI in local mode: the MCP server, assist with the user's own key ([MCP](mcp.md)) | AI in cluster mode: the hub's MCP endpoint, an org-wide model provider, agent policy and audit |
+| AI in local mode: the MCP server over stdio, the in-app assistant with the user's own key, an object's source in git ([MCP](mcp.md)) | **The AI assistant on the hub** ([below](#the-ai-assistant)): chat over the organization's Pages, Views and Forms, plans each user approves, pull requests to GitOps repos as the user, an org-wide model provider, policy by group, cluster and namespace, audit; and the hub's MCP endpoint |
 
 - **The free allowance is 2 clusters in cluster mode**: the hub and one more,
   enough to see the portal work across clusters before buying, not enough to
@@ -111,11 +112,42 @@ never means a limit on what one person runs.
   how people find the hub. Nothing in it is licensed.
 - **Every paid feature needs a key's `features`, whatever the cluster count**:
   the agent, the RBAC controller, audit, other IdPs and groups, the GitHub API
-  and AI in cluster mode. None is in the free allowance, so a hub of one
+  and the AI assistant on the hub. None is in the free allowance, so a hub of one
   cluster that signs in with Okta or Entra ID, or keeps an audit log, is
   Premium.
 - **Features are never negotiated.** There is no custom build and no feature
   only large customers get: one `ee/` is one product to maintain.
+
+### The AI assistant
+
+Premium leads with the AI assistant on the hub: the organization's main way
+into the portal. Users ask, and the assistant answers and acts through the
+Pages, Views and Forms the platform team wrote, as each user, every change a
+plan the user approves; where Flux or Argo CD manage an object, the change is
+a pull request ([MCP](mcp.md#gitops-pull-requests)). The pricing page says it
+in one line: "The portal is open source; the assistant that runs your
+infrastructure through it is Premium."
+
+The assistant is one paid feature among the others above, which stay paid
+whether an organization turns AI on or not.
+
+- **What is paid is control by the organization, not the transport.** Local
+  mode's MCP server, with the hub in `store.hubs`, gives each user the
+  organization's Pages, Views and Forms as tools, as themselves. What only the
+  hub gives is what a user can't turn off for themselves: one sign-in through
+  the organization's IdP, policy by group, cluster and namespace, an audit of
+  every tool call, approved plan and pull request, clusters reached through
+  the agent, and the organization's model provider.
+- **AI in local mode stays free and whole**: `kubernetic mcp` over stdio, the
+  in-app assistant with the user's own key, and the hub's objects read
+  through `store.hubs`. Local mode is never narrowed to protect the hub.
+- **Building the vocabulary is free**: Studio, Pages, Views, Forms and their
+  `description`s are the core.
+- **The model is the customer's**: an org-wide provider configured on the
+  hub, with the organization's own key or endpoint. Kubernetic resells no
+  tokens.
+- **Naming:** "the assistant" (or "the AI assistant"), never "the agent",
+  which names the in-cluster access mode.
 
 ### The desktop app
 
@@ -171,7 +203,7 @@ questionnaires, license wording for air-gapped sites. The terms of a quote are
 kept out of this repo.
 
 **A second paid tier is left open.** If features for compliance (audit export,
-agent policy) come to justify one, it gets a name then, with a difference in
+compliance reports) come to justify one, it gets a name then, with a difference in
 features behind it. Until then no tier is named for a difference in contract.
 
 ## License format: offline, signed
@@ -203,7 +235,7 @@ custom-terms key is issued when the contract is signed.
     "product": "kubernetic-portal",
     "licenseId": "lic_...",
     "customer": "acme",
-    "features": ["agent", "rbac-sync", "audit"],
+    "features": ["agent", "rbac-sync", "audit", "assistant"],
     "limits": { "clusters": 10 },
     "issuedAt": "2026-09-21T00:00:00Z",
     "notBefore": "2026-09-21T00:00:00Z",
@@ -240,7 +272,8 @@ custom-terms key is issued when the contract is signed.
   - The UI warns for 30 days before expiry.
   - A grace period follows expiry.
   - After that, changes to paid features are refused: registering new clusters
-    and editing the RBAC controller's settings.
+    and editing the RBAC controller's settings. The hub's assistant answers
+    no new conversations; the portal's screens work as before.
   - **The access path is never cut off.** Registered clusters and connected
     agents keep working. A lapsed license, or a hub over its cap, must not cause
     an outage in a customer's production cluster.
