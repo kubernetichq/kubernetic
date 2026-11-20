@@ -104,6 +104,33 @@ that is kubectl with fewer safeguards, and the agent has kubectl already.
 - Every limit of actions holds: `actions.create`'s kinds, the object's own
   namespace, never RBAC objects, Secrets or ServiceAccounts.
 
+## GitOps pull requests
+
+An object Flux or Argo CD manages is changed in git, never patched in the
+cluster: a patch is reverted at the next reconcile. So for such an object
+the agent's change is a pull request, and the organization's review, CI and
+GitOps controller are its approval.
+
+- **`source(cluster, object)` (part of `read`)** returns where the object
+  comes from: the repository, branch and path, and the file or HelmRelease
+  values that produce it, read along the chain Topology already walks (the
+  object, the Kustomization or HelmRelease that labels it, its `spec.path`
+  and `sourceRef`, the GitRepository's URL and ref; an Argo CD Application's
+  `source`). It can carry a proposed change as a diff, as a plan does. This
+  is what neither git nor kubectl can tell an agent.
+- **Locally, the user's own agent opens the pull request**, from its own
+  checkout with its own `git` and `gh`. The portal holds no git credentials
+  in local mode.
+- **On the hub, the assistant opens it as the user**, with the user's own
+  GitHub token: a GitHub App's user access token, authorized once by the
+  user and kept in the server-side session beside the IdP tokens. The pull
+  request is the user's, under their repository permissions and branch
+  protection. Never an organization-wide bot token: it would open pull
+  requests where the user can't. `serve` still holds no token of its own.
+- The user approves the pull request's diff before it is opened, as any
+  plan. The organization's policy names the repositories and paths the
+  assistant may open pull requests on, and the audit log records each.
+
 ## The tools an agent sees
 
 Built per user, from what their Profile and RBAC show, and announced again
@@ -115,7 +142,7 @@ Built per user, from what their Profile and RBAC show, and announced again
 - **Pages and Views are resources**, found through a `search` tool rather
   than one tool each: agents choose worse among hundreds of tools.
 - A small fixed set besides: `list`, `get`, `topology`, `logs`, `events`,
-  `query`, `search`, and Studio's `save` and `reset` when `studio` is on.
+  `query`, `search`, `source`, and Studio's `save` and `reset` when `studio` is on.
 
 **Descriptions are written for agents too.** A Page's, Form's, widget's and
 column's `description` and a field's `help` are what the agent reads to pick
@@ -140,7 +167,8 @@ approved plan (both paid, see below).
 | | Local mode / desktop | Cluster mode (hub) |
 |---|---|---|
 | MCP server (the user's own agent) | Free | Paid (`ee/`) |
-| In-app assist, "explain this" | Free, the user's own key | Paid, an org-wide provider |
+| The assistant in the app | Free, the user's own key | Paid, an org-wide provider |
+| Pull requests to GitOps repos | The user's own agent | Paid, the assistant as the user |
 | Agent policy, audit, usage limits | n/a | Paid |
 
 Building the vocabulary is free: the desktop app and Studio. Sharing it with
@@ -154,4 +182,7 @@ an organization's agents, governed and audited, is the hub's. See
 3. `studio`, with schema validation in the local store and the hub.
 4. `description` on Views and actions, and Studio's view of an object as an
    agent reads it.
-5. Cluster mode: `/api/mcp`, OAuth through the hub's sign-in, in `ee/`.
+5. `source`, in local mode.
+6. Cluster mode: `/api/mcp`, OAuth through the hub's sign-in, in `ee/`.
+7. The hub's assistant, then its pull requests through the user's GitHub
+   token, in `ee/`.
