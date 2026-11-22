@@ -41,19 +41,6 @@ import (
 // version is set at build time with -ldflags "-X main.version=…".
 var version = "dev"
 
-const usage = `Usage: kubernetic [command] [flags]
-
-Commands:
-  serve     Serve the portal: the API, its docs at /docs, and the UI (default)
-  install   Install the portal's CRDs and starting AccessPolicies on the hub
-  github    Serve GitHub's repositories and open pull requests as a Kubernetes
-            API, in the cluster, behind an APIService (a config of its own)
-  version   Print the version
-
-Configuration is built in, for running on your machine. An application.yaml
-here, or the file $CONFIG_FILE names, changes what it sets.
-`
-
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -69,13 +56,17 @@ func run(ctx context.Context, args []string) error {
 	if len(args) > 0 && args[0] != "" && args[0][0] != '-' {
 		cmd, args = args[0], args[1:]
 	}
+	if serverCommands {
+		switch cmd {
+		case "serve":
+			return serve(ctx, args)
+		case "install":
+			return install(ctx, args)
+		case "github":
+			return github(ctx, args)
+		}
+	}
 	switch cmd {
-	case "serve":
-		return serve(ctx, args)
-	case "install":
-		return install(ctx, args)
-	case "github":
-		return github(ctx, args)
 	case "version":
 		fmt.Println(version)
 		return nil
