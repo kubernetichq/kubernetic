@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"runtime"
 	"testing"
 
@@ -35,4 +36,13 @@ func TestFromPage(t *testing.T) {
 		}
 	}
 	originIsTheWindow = runtime.GOOS == "linux"
+}
+
+// The app is the Desktop edition only: it never serves the portal for others.
+func TestNoServerCommands(t *testing.T) {
+	for _, cmd := range []string{"serve", "install", "github"} {
+		if err := run(context.Background(), []string{cmd}); err == nil || err.Error() != `unknown command "`+cmd+`"` {
+			t.Errorf("%s: err = %v, want unknown command", cmd, err)
+		}
+	}
 }

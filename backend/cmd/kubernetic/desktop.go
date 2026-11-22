@@ -36,6 +36,18 @@ import (
 
 const defaultCommand = "desktop"
 
+// serverCommands is false: the app is the Desktop edition, the portal run
+// locally as you, and nothing else. serve, install and github, which run the
+// Portal edition on a cluster, are the CLI's and the image's, never the app's.
+const serverCommands = false
+
+const usage = `Usage: Kubernetic [command]
+
+Commands:
+  desktop   Open the app: the portal on this machine, as you (default)
+  version   Print the version
+`
+
 const (
 	// desktopAddress is where the app serves. It stays the same from one
 	// run to the next because the browser keeps what the UI remembers

@@ -206,7 +206,9 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   `docs/design/access-model.md#run-locally`.
 - **The desktop app is the same binary built with `-tags desktop`**
   (`make desktop`, CGO; `cmd/kubernetic/desktop.go`, Wails v3), whose
-  default command is then `desktop`: it runs `serve`'s `runServer` on
+  default command is then `desktop`, and which has no `serve`, `install` or
+  `github` (`serverCommands`): the app is the Desktop edition only, never a
+  way to run the Portal edition. It runs `serve`'s `runServer` on
   `127.0.0.1:18080` (fixed: the UI remembers per origin; a free port when
   taken) with the token in memory, and a window opens its link. Nothing of
   Wails' runs in the page (no asset server, no bindings, no runtime). On

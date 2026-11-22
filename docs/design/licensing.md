@@ -156,6 +156,10 @@ any size included. It is not a tier, has no price and carries no
 commercial-use terms. Revenue comes from the Portal edition's Premium tier.
 Existing 4.x licenses are honored.
 
+The app runs local mode and nothing else: its build (`-tags desktop`) has no
+`serve`, `install` or `github` command, so downloading it is never a way to
+run the Portal edition. The image and the CLI are.
+
 ## Pricing and tiers
 
 Two tiers of the Portal edition, one binary: Free, and Premium at a published
