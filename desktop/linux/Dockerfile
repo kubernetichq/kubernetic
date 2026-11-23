@@ -3,7 +3,7 @@
 # has both (the glibc it links is the oldest the app runs with), and Go.
 FROM golang:1.26 AS go
 
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential pkg-config ca-certificates git libgtk-4-dev libwebkitgtk-6.0-dev \
  && rm -rf /var/lib/apt/lists/*
