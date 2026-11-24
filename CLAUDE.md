@@ -264,7 +264,18 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   title bar and has no menu: no `WindowBar`, tabs or `scrollInBox`
   (`drawsWindowBar`, macOS only), the page as in a browser, but links
   elsewhere still go to the user's browser (`inDesktopApp`, through
-  `chrome.webview`). `make desktop-linux` builds the Linux app
+  `chrome.webview`). On Windows (the app and `serve` alike) a WSL
+  distro's kubeconfig is read too (`kubeconfig.wsl`, on by default: the
+  default distro; `adapters/wsl`): its login shell, asked once through
+  `wsl.exe`, says `$KUBECONFIG` (else `~/.kube/config`) and `PATH`, the files
+  are read through `\\wsl.localhost\<distro>` after Windows' own, which wins a
+  name both have (Docker Desktop's), and their Linux file paths are opened
+  there. A user of WSL's runs its credential plugin in the distro
+  (`kubeconfigLoader.forClient`): client-go runs `kubernetic wsl-exec`, which
+  runs `wsl.exe` with no console window (a console program run by the app
+  would open one), the plugin's environment passed by `WSLENV`; its "Sign
+  in" runs there too. A `kubeconfig.path` in the distro is the one file
+  read. `make desktop-linux` builds the Linux app
   (`bin/Kubernetic-linux-<arch>`): CGO against GTK 4 and
   WebKitGTK 6.0, so natively on Linux, else in Docker
   (`desktop/linux/Dockerfile`, Ubuntu 24.04: it runs where that glibc,

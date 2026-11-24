@@ -218,6 +218,20 @@ type Kubeconfig struct {
 	// executable's base name). The command must sign in without a terminal,
 	// as `gcloud auth login` does through the browser.
 	Logins map[string][]string `yaml:"logins"`
+	// WSL, on Windows, reads a WSL distro's kubeconfig too, and runs its
+	// credential plugins and logins there.
+	WSL WSL `yaml:"wsl"`
+}
+
+// WSL is the distro of Windows' Subsystem for Linux whose kubeconfig the
+// portal reads on Windows, after Windows' own: its contexts, with the
+// credential plugins and logins of their users run in the distro. Elsewhere
+// it is unused.
+type WSL struct {
+	// Enabled reads the distro's kubeconfig, where WSL is installed.
+	Enabled bool `yaml:"enabled"`
+	// Distro is its name, as `wsl -l` lists it. Empty: the default one.
+	Distro string `yaml:"distro"`
 }
 
 // KubeAPI bounds the requests the IDP sends each cluster's API server, for
@@ -396,6 +410,9 @@ func (c Config) Validate() error {
 		errs = append(errs, errors.New("auth.mode: required, one of [kubeconfig oidc]"))
 	default:
 		errs = append(errs, fmt.Errorf("auth.mode: %q is not supported, one of [kubeconfig oidc]", c.Auth.Mode))
+	}
+	if strings.ContainsAny(c.Kubeconfig.WSL.Distro, `\/ "`) {
+		errs = append(errs, fmt.Errorf("kubeconfig.wsl.distro: must be a distro's name as `wsl -l` lists it, such as Ubuntu, got %q", c.Kubeconfig.WSL.Distro))
 	}
 	for plugin, command := range c.Kubeconfig.Logins {
 		if plugin == "" || strings.ContainsRune(plugin, '/') {

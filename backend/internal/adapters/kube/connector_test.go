@@ -41,7 +41,7 @@ func TestReloadFollowsTheKubeconfig(t *testing.T) {
 		}
 	}
 	write(twoContexts)
-	k, err := NewKubeconfigContexts(path, Limits{QPS: 10, Burst: 10}, nil)
+	k, err := NewKubeconfigContexts(path, nil, Limits{QPS: 10, Burst: 10}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestReloadMergesEveryFileOfKUBECONFIG(t *testing.T) {
 	}
 	// second isn't there yet.
 	t.Setenv("KUBECONFIG", first+string(os.PathListSeparator)+second)
-	k, err := NewKubeconfigContexts("", Limits{QPS: 10, Burst: 10}, nil)
+	k, err := NewKubeconfigContexts("", nil, Limits{QPS: 10, Burst: 10}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

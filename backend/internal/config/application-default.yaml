@@ -49,6 +49,12 @@ kubeconfig:
   # the credential plugin (exec command) of its kubeconfig user.
   logins:
     gke-gcloud-auth-plugin: [gcloud, auth, login]   # opens Google sign-in in your browser
+  # On Windows: a WSL distro's kubeconfig ($KUBECONFIG in its login shell,
+  # else ~/.kube/config) is read too, after Windows' own (which wins a name
+  # both have). Its credential plugins and logins run in the distro.
+  wsl:
+    enabled: true
+    distro: ""   # as `wsl -l` lists it; empty: the default one
 kubeAPI:
   qps: 50     # requests per second to each cluster, for all pages, watches and controllers together
   burst: 100  # how many may go at once above that: opening a page sends a dozen or more

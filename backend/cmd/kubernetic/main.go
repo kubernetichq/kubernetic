@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
 	"slices"
 	"sync/atomic"
 	"syscall"
@@ -31,6 +32,7 @@ import (
 	"github.com/harbur/kubernetic-portal/backend/internal/adapters/localstore"
 	"github.com/harbur/kubernetic-portal/backend/internal/adapters/metrics"
 	oidcadapter "github.com/harbur/kubernetic-portal/backend/internal/adapters/oidc"
+	"github.com/harbur/kubernetic-portal/backend/internal/adapters/wsl"
 	"github.com/harbur/kubernetic-portal/backend/internal/app"
 	"github.com/harbur/kubernetic-portal/backend/internal/config"
 	"github.com/harbur/kubernetic-portal/backend/internal/domain"
@@ -66,11 +68,18 @@ func run(ctx context.Context, args []string) error {
 			return github(ctx, args)
 		}
 	}
-	switch cmd {
-	case "version":
+	switch {
+	case cmd == wsl.ExecCommand && runtime.GOOS == "windows":
+		// A credential plugin from WSL's kubeconfig, run by client-go.
+		code, err := wsl.RunExec(args)
+		if err != nil {
+			return err
+		}
+		os.Exit(code)
+	case cmd == "version":
 		fmt.Println(version)
 		return nil
-	case "help":
+	case cmd == "help":
 		fmt.Print(usage)
 		return nil
 	}
@@ -82,17 +91,39 @@ func run(ctx context.Context, args []string) error {
 }
 
 // connect loads the config and the clusters it points at: all a command needs.
-func connect() (config.Config, *kube.KubeconfigClusters, error) {
+func connect(ctx context.Context) (config.Config, *kube.KubeconfigClusters, error) {
 	cfg, err := config.Load()
 	if err != nil {
 		return cfg, nil, err
 	}
-	clusters, err := kubeconfigClusters(cfg)
+	clusters, err := kube.NewKubeconfigClusters(cfg.Hub.Name, cfg.Kubeconfig.Path, findWSL(ctx, cfg.Kubeconfig), cfg.Kubeconfig.Context, limits(cfg), kube.LoginCommands(cfg.Kubeconfig.Logins))
 	return cfg, clusters, err
 }
 
-func kubeconfigClusters(cfg config.Config) (*kube.KubeconfigClusters, error) {
-	return kube.NewKubeconfigClusters(cfg.Hub.Name, cfg.Kubeconfig.Path, cfg.Kubeconfig.Context, limits(cfg), kube.LoginCommands(cfg.Kubeconfig.Logins))
+// findWSL is the WSL distro whose kubeconfig is read too, on Windows where
+// WSL is installed: the one kubeconfig.path is in, else kubeconfig.wsl's.
+// Nil, and only Windows' own kubeconfig is read, when there is none to ask.
+func findWSL(ctx context.Context, k config.Kubeconfig) *wsl.Distro {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	distro, in := wsl.ParseRoot(k.Path)
+	if !in {
+		if !k.WSL.Enabled {
+			return nil
+		}
+		distro = k.WSL.Distro
+	}
+	d, err := wsl.Find(ctx, distro)
+	if errors.Is(err, wsl.ErrNotInstalled) {
+		return nil
+	}
+	if err != nil {
+		slog.Warn("reading WSL's kubeconfig: only Windows' own is read", "distro", distro, "err", err)
+		return nil
+	}
+	slog.Info("reading WSL's kubeconfig too", "distro", d.Name, "files", d.KubeconfigFiles())
+	return d
 }
 
 func limits(cfg config.Config) kube.Limits {
@@ -228,6 +259,19 @@ type server struct {
 	forwards *app.PortForwards
 	// token, run locally, is what the browser that opened the portal brings.
 	token string
+	// wsl is the WSL distro found for wslFor, asked once rather than on
+	// every reload.
+	wsl    *wsl.Distro
+	wslFor *config.Kubeconfig
+}
+
+// findWSL is findWSL's distro for k, asked again only when the config says
+// something else about it.
+func (s *server) findWSL(k config.Kubeconfig) *wsl.Distro {
+	if s.wslFor == nil || s.wslFor.Path != k.Path || s.wslFor.WSL != k.WSL {
+		s.wsl, s.wslFor = findWSL(s.ctx, k), &k
+	}
+	return s.wsl
 }
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -265,7 +309,7 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 	logArgs = []any{"auth", cfg.Auth.Mode, "version", version}
 	switch cfg.Auth.Mode {
 	case config.AuthKubeconfig:
-		contexts, err := kube.NewKubeconfigContexts(cfg.Kubeconfig.Path, limits(cfg), kube.LoginCommands(cfg.Kubeconfig.Logins))
+		contexts, err := kube.NewKubeconfigContexts(cfg.Kubeconfig.Path, s.findWSL(cfg.Kubeconfig), limits(cfg), kube.LoginCommands(cfg.Kubeconfig.Logins))
 		if err != nil {
 			return nil, err
 		}
@@ -373,7 +417,7 @@ func install(ctx context.Context, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	cfg, clusters, err := connect()
+	cfg, clusters, err := connect(ctx)
 	if err != nil {
 		return err
 	}
