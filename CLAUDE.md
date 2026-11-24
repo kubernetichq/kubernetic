@@ -60,7 +60,10 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   `$OIDC_CLIENT_SECRET_FILE` names) every 10s and applies a change in place
   (`server.apply`): everything is rebuilt and the handler swapped, sessions
   kept (`Sessions.Reconfigure`, which ends those `allowedDomains` no longer
-  admits). An invalid config is logged and the running one kept. Only
+  admits). The old handler's watch connections close then (1012, its
+  `Options.Lifetime` ends with its controllers), and the UI lists again and
+  watches on the new one at once: a watch left on the old one hears nothing
+  the new controllers find. An invalid config is logged and the running one kept. Only
   `server.address`, `metrics.address`, `auth.mode`, or `auth.oidc.sessionStore`
   and its key changing exits, for
   Kubernetes to restart it. So mount config and secrets as directories, never `subPath`, which

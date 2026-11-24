@@ -383,14 +383,19 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 		opts.Sessions, opts.PublicURL = s.sessions, o.PublicURL
 		logArgs = append(logArgs, "hub", hub, "url", o.PublicURL, "listen", cfg.Server.Address)
 	}
+	// What this config runs (the handler's watch connections, the
+	// controllers) ends when the next config takes its place: a watch left on
+	// this one's store and clusters would never hear of what the next one's
+	// controllers find.
+	ctx, stop := context.WithCancel(s.ctx)
+	opts.Lifetime = ctx
 	handler := httpadapter.NewHandler(app.NewService(users, cfg.FanOut.Timeout, builtIns).WithPortForwards(forwards), opts)
 	s.handler.Store(&handler)
 
 	if s.stop != nil {
 		s.stop()
 	}
-	var ctx context.Context
-	ctx, s.stop = context.WithCancel(s.ctx)
+	s.stop = stop
 	go app.NewClusterStatusController(controller, cfg.Controllers.ClusterStatus.Interval, cfg.FanOut.Timeout, s.metrics, slog.Default()).Run(ctx)
 	if follow != nil {
 		go follow(ctx)

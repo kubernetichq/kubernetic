@@ -122,3 +122,37 @@ func TestWatchSocket(t *testing.T) {
 		t.Fatalf("got %+v", m)
 	}
 }
+
+// A config reloaded replaces the handler: the old one's watch connections
+// close, their streams stopped, so the UI watches again on the new one.
+func TestWatchSocketClosesWhenReplaced(t *testing.T) {
+	c := &streamingCluster{stopped: make(chan string, 1)}
+	lifetime, replaced := context.WithCancel(context.Background())
+	srv := httptest.NewServer(NewHandler(app.NewService(oneCluster{c}, time.Second, nil), Options{Lifetime: lifetime}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/api/watch", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseNow()
+	msg := `{"type":"watch","id":"1","cluster":"hub","group":"apps","version":"v1","resource":"deployments","name":"web","resourceVersions":{"hub":"4"}}`
+	if err := conn.Write(ctx, websocket.MessageText, []byte(msg)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := conn.Read(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	replaced()
+	_, _, err = conn.Read(ctx)
+	if websocket.CloseStatus(err) != websocket.StatusServiceRestart {
+		t.Fatalf("want the connection closed with 1012 (service restart), got %v", err)
+	}
+	select {
+	case <-c.stopped:
+	case <-ctx.Done():
+		t.Fatal("the old handler's watch went on")
+	}
+}

@@ -44,6 +44,8 @@ const (
 //	                 {"type":"error","id":"1","status":410,"reason":"Expired","message":"…"}
 type watchHandler struct {
 	svc *app.Service
+	// lifetime, when set, ends every connection with it (see Options.Lifetime).
+	lifetime context.Context
 }
 
 type watchMessage struct {
@@ -103,6 +105,14 @@ func (h *watchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// The request's context ends with the connection: so do its streams.
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
+	if h.lifetime != nil {
+		// Replaced by a reloaded config: the UI watches again on the new one.
+		defer context.AfterFunc(h.lifetime, func() {
+			slog.Info("watch connection closed: the config was reloaded")
+			conn.Close(websocket.StatusServiceRestart, "the portal's config was reloaded")
+			cancel()
+		})()
+	}
 
 	var mu sync.Mutex
 	send := func(m watchMessage) {
