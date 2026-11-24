@@ -7,6 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { ProfileProvider } from "./profile"
 import { ScopeProvider, type Scope } from "./scope"
 import { TimeRangeProvider } from "./timeRange"
+import { ClusterChanges } from "./clusterChanges"
 import { SignInProvider } from "./signIn"
 import { TerminalsProvider } from "./terminals"
 import { ThemeProvider } from "./theme"
@@ -56,6 +57,7 @@ export function AppProviders({
               <TimeRangeProvider initial={timeRange}>
                 <TerminalsProvider>
                   <TooltipProvider delayDuration={300}>
+                    <ClusterChanges />
                     {children}
                     <Toaster position="bottom-right" />
                   </TooltipProvider>

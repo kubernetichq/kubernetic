@@ -195,7 +195,11 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   or a sign-in), its old client is retired: its watches end and resume on
   what reaches it now (`watchOne` asks `Client` on every resume, never
   keeping the one it started with), and the status controller probes at
-  once (`app.Changes`). Status is never
+  once (`app.Changes`). The UI fetches again every cached query of a
+  cluster whose phase changes (`ClusterChanges` in `app/clusterChanges.tsx`,
+  fan-outs matching it too): a fan-out's error for a cluster is never
+  watched away. And a list whose last fetch failed shows that error, never
+  the partial errors of the answer it kept. Status is never
   in a file: the status controller, in the same process, probes every one
   and the store keeps what it found in memory, watched like any change.
   `store.hubs` names contexts that are the hub of a shared deployment: their

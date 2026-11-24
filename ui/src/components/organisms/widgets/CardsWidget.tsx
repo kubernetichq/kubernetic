@@ -29,7 +29,7 @@ export function CardsWidget({ widget }: { widget: CardsWidgetSpec }) {
         <ErrorState error={list.error} />
       ) : (
         <div className="flex flex-col gap-3">
-          {list.data && <PartialErrorBanner errors={list.data.errors} />}
+          {list.data && !list.isError && <PartialErrorBanner errors={list.data.errors} />}
           <div className="grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-3">
             {list.isPending
               ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-36 rounded-xl" />)
