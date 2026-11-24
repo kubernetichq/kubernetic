@@ -89,7 +89,7 @@ func (k *KubeconfigClusters) Login(ctx context.Context, cluster string) error {
 		cmd = distro.Command(ctx, command[0], command[1:]...)
 	}
 	// Shown in the server's log as it runs, like the plugin's own output.
-	cmd.Stdout = io.MultiWriter(os.Stderr, &out)
+	cmd.Stdout = io.MultiWriter(bestEffort{os.Stderr}, &out)
 	cmd.Stderr = cmd.Stdout
 	cmd.WaitDelay = 5 * time.Second
 	if err := cmd.Run(); err != nil {
@@ -114,6 +114,15 @@ func (k *KubeconfigClusters) oneLogin(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// bestEffort writes to w where it can: the desktop app on Windows has no
+// stderr, and a failed write must not end a login's output, nor the login.
+type bestEffort struct{ w io.Writer }
+
+func (b bestEffort) Write(p []byte) (int, error) {
+	_, _ = b.w.Write(p)
+	return len(p), nil
 }
 
 func lastLine(s string) string {

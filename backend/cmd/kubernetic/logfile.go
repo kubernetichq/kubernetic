@@ -33,6 +33,17 @@ func logDir() (string, error) {
 	}
 }
 
+// teeToStderr writes to its file, and to stderr where there is one: a
+// Windows GUI app (-H windowsgui) has none, and io.MultiWriter would stop at
+// its first error, before the file.
+type teeToStderr struct{ f io.Writer }
+
+func (t teeToStderr) Write(p []byte) (int, error) {
+	n, err := t.f.Write(p)
+	_, _ = os.Stderr.Write(p)
+	return n, err
+}
+
 // logToFile sends the server's log (slog) and client-go's (klog) to
 // kubernetic.log in dir as well as stderr, and tells where. A log that can't
 // be opened leaves stderr alone.
@@ -50,7 +61,7 @@ func logToFile(dir string) (string, func()) {
 		slog.Warn("no log file", "err", err)
 		return "", func() {}
 	}
-	w := io.MultiWriter(os.Stderr, f)
+	w := teeToStderr{f}
 	slog.SetDefault(slog.New(slog.NewTextHandler(w, nil)))
 	quietCanceledTo(w)
 	return path, func() { f.Close() }
