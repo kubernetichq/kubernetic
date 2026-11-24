@@ -273,6 +273,9 @@ func (c *Cluster) watch(ctx context.Context, client dynamic.Interface, m *meta.R
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-c.retired:
+			// Reached anew: its caller watches again, on what reaches it now.
+			return nil
 		case ev, ok := <-w.ResultChan():
 			if !ok {
 				return nil

@@ -88,3 +88,25 @@ func TestWatchFailsWithTheStatusItStreams(t *testing.T) {
 		t.Fatalf("want 410, got %v", err)
 	}
 }
+
+func TestRetiredClusterEndsItsWatches(t *testing.T) {
+	fw := watch.NewFakeWithChanSize(1, false)
+	var asked ktesting.WatchActionImpl
+	c := testCluster(fw, &asked)
+	c.retired = make(chan struct{})
+	done := make(chan error)
+	go func() {
+		q := domain.ListQuery{TypeRef: domain.TypeRef{Cluster: "test", Group: "apps", Version: "v1", Resource: "deployments"}}
+		done <- c.Watch(context.Background(), q, "", "1", func(domain.WatchEvent) {})
+	}()
+	c.retire()
+	c.retire() // twice: as often as it is dropped
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a retired cluster's watch went on")
+	}
+}

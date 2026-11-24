@@ -17,6 +17,7 @@ type Fleet interface {
 	app.Clusters
 	app.Logins
 	app.Contexts
+	app.Changes
 	// CurrentContext is the context kubectl would use; empty for none.
 	CurrentContext() string
 	// Reload reads the kubeconfig again, and tells whether it changed (once
@@ -39,6 +40,7 @@ var (
 	_ app.Logins         = (*Clusters)(nil)
 	_ app.Contexts       = (*Clusters)(nil)
 	_ app.DefaultCluster = (*Clusters)(nil)
+	_ app.Changes        = (*Clusters)(nil)
 )
 
 // NewClusters puts store in the hub's place, as name, beside fleet's clusters.

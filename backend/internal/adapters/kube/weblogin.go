@@ -290,9 +290,10 @@ func (k *KubeconfigClusters) saveToken(name, token string) error {
 		renewed.Token = token
 		k.raw.AuthInfos[name] = renewed
 	}
-	for cluster := range k.clients {
-		if c, ok := k.raw.Contexts[k.contextOf(cluster)]; !ok || c.AuthInfo == name {
+	for cluster, c := range k.clients {
+		if kctx, ok := k.raw.Contexts[k.contextOf(cluster)]; !ok || kctx.AuthInfo == name {
 			delete(k.clients, cluster)
+			c.retire()
 		}
 	}
 	return nil

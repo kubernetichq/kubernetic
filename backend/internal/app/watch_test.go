@@ -196,3 +196,48 @@ func TestWatchOfOneObjectGoneSinceItsVersionSaysDeleted(t *testing.T) {
 		t.Fatalf("events %v, want DELETED", got)
 	}
 }
+
+// swappingFleet hands out its clients in turn, the last one from then on: a
+// cluster reached anew after a sign-in or a kubeconfig change.
+type swappingFleet struct {
+	mu      sync.Mutex
+	clients []*watchCluster
+}
+
+func (f *swappingFleet) Hub() string { return "hub" }
+
+func (f *swappingFleet) Client(context.Context, string) (ClusterAPI, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := f.clients[0]
+	if len(f.clients) > 1 {
+		f.clients = f.clients[1:]
+	}
+	return c, nil
+}
+
+func TestWatchResumesOnTheClientReachingTheClusterNow(t *testing.T) {
+	before := &watchCluster{script: []watchStep{{events: []domain.WatchEvent{modified("web", "101")}}}}
+	after := &watchCluster{script: []watchStep{{events: []domain.WatchEvent{modified("web", "102")}}}}
+	svc := NewService(&swappingFleet{clients: []*watchCluster{before, after}}, time.Second, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error)
+	go func() {
+		done <- svc.Watch(ctx, deployments("prod-eu", map[string]string{"prod-eu": "100"}), func(e domain.WatchEvent) {
+			if e.ResourceVersion == "102" {
+				cancel()
+			}
+		})
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the watch never resumed on the cluster's new client")
+	}
+	if len(before.from) != 1 || !slices.Equal(after.from, []string{"101"}) {
+		t.Fatalf("watched from %v before and %v after, want 100 then 101 on the new client", before.from, after.from)
+	}
+}

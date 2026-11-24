@@ -58,7 +58,11 @@ func (k *KubeconfigClusters) Login(ctx context.Context, cluster string) error {
 		defer func() { <-k.loggingIn }()
 		ctx, cancel := context.WithTimeout(ctx, loginTimeout)
 		defer cancel()
-		return k.webLogin(ctx, cluster, kctx.AuthInfo)
+		if err := k.webLogin(ctx, cluster, kctx.AuthInfo); err != nil {
+			return err
+		}
+		k.notify()
+		return nil
 	}
 	distro := k.loading.fromWSL(user)
 	plugin := filepath.Base(user.Exec.Command)
@@ -95,6 +99,7 @@ func (k *KubeconfigClusters) Login(ctx context.Context, cluster string) error {
 		}
 		return domain.Unauthorized("signing in to cluster %s with `%s` failed: %v", cluster, strings.Join(command, " "), err)
 	}
+	k.notify()
 	return nil
 }
 

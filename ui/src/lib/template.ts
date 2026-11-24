@@ -45,6 +45,17 @@ export function renderString(tpl: string, ctx: unknown, missing: string[] = [], 
   })
 }
 
+/**
+ * Renders a link's template. A portal path (`/explore/{{metadata.name}}`)
+ * gets each value as one URL segment, encoded: a name may hold a `/` (an `oc
+ * login` context's, `default/api-ocp:6443/alice`). Any other link
+ * (`https://{{$value}}`) takes its values as written.
+ */
+export function renderLink(tpl: string, ctx: unknown): string {
+  if (!tpl.startsWith("/")) return String(renderString(tpl, ctx) ?? "")
+  return String(renderString(tpl, ctx, [], encodeURIComponent))
+}
+
 const SPREAD = /^\s*\{\{\s*\.\.\.\s*([^}]+?)\s*\}\}\s*$/
 
 /**

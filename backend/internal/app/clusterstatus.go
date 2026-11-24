@@ -31,6 +31,12 @@ func NewClusterStatusController(clusters Clusters, interval, timeout time.Durati
 func (c *ClusterStatusController) Run(ctx context.Context) {
 	t := time.NewTicker(c.interval)
 	defer t.Stop()
+	// A cluster signed in to again, or whose kubeconfig changed, is probed
+	// at once: its status follows what reaches it now.
+	var changed <-chan struct{}
+	if ch, ok := c.clusters.(Changes); ok {
+		changed = ch.Changed()
+	}
 	for {
 		if err := c.Reconcile(ctx); err != nil && ctx.Err() == nil {
 			c.log.Warn("cluster status: list clusters", "err", err)
@@ -39,6 +45,7 @@ func (c *ClusterStatusController) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+		case <-changed:
 		}
 	}
 }

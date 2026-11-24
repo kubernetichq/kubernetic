@@ -91,7 +91,15 @@ func (s *Service) watchOne(ctx context.Context, c ClusterAPI, cluster string, q 
 		}
 		emit(e)
 	}
-	for {
+	for first := true; ; first = false {
+		// Resumed on what reaches the cluster now: after a sign-in or a
+		// kubeconfig change, never the credentials it started with.
+		if !first {
+			var err error
+			if c, err = s.clusters.Client(ctx, cluster); err != nil {
+				return err
+			}
+		}
 		started := time.Now()
 		err := c.Watch(ctx, one, q.Name, rv, send)
 		if builtIn && domain.StatusOf(err) == 404 {

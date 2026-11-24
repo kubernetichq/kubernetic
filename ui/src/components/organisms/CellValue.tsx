@@ -13,7 +13,7 @@ import { parseApiVersion } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
 import { pathValues, quantityOf } from "@/lib/quantity"
 import { paths } from "@/lib/routing"
-import { renderString } from "@/lib/template"
+import { renderLink, renderString } from "@/lib/template"
 import { useClusterEnvironments } from "./useClusterEnvironments"
 
 /** A column's value. A path with `[*]` reads a list: `spec.containers[*].image`. */
@@ -37,7 +37,7 @@ export type ObjectHref = (obj: ClusterObject) => string
  */
 export function columnHref(column: Column, obj: ClusterObject, type: TypeRef | undefined, objectHref?: ObjectHref, value?: unknown): string | undefined {
   if (!column.link || column.link === "$detail") return objectHref ? objectHref(obj) : type ? paths.objectOf(type, obj) : undefined
-  return String(renderString(column.link, value === undefined ? obj : { ...obj, $value: value }))
+  return renderLink(column.link, value === undefined ? obj : { ...obj, $value: value })
 }
 
 /** `text` opening `href`: a URL in a new tab, a portal path through the router. */

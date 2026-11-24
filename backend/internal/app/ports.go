@@ -37,6 +37,13 @@ type Logins interface {
 	Login(ctx context.Context, cluster string) error
 }
 
+// Changes is implemented by Clusters whose credentials change as they run
+// (kubeconfig mode): Changed fires once a cluster is reached anew, after the
+// kubeconfig changed or a sign-in, so what probes clusters needn't wait.
+type Changes interface {
+	Changed() <-chan struct{}
+}
+
 // Contexts is implemented by Clusters that reach each cluster through the
 // kubeconfig context of its name (kubeconfig mode): every context is a
 // cluster that could be registered, reachable before a `Cluster` names it.

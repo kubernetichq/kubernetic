@@ -94,6 +94,10 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   opened by `adapters/browser`), writing the new token into that user's own
   entry in the file it came from, under kubectl's `.lock`. Never shell out
   to `oc login`: it switches the current context and may add a context.
+  Such a context's name holds `/` (`default/api-ocp:6443/alice`), so a
+  link template that is a portal path (`/explore/{{metadata.name}}`)
+  encodes each value as one segment (`renderLink` in `lib/template.ts`);
+  never build a portal path from a raw name.
 - Run locally, an object's actions, on its page and its rows alike
   (`ResourceActions`), offer "Port forward" (`kubectl
   port-forward`, `app/portforward.go`): to a pod, a Service, or a workload's
@@ -187,7 +191,11 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   is read again every 2s (`Clusters.Follow`) and a change applies in place
   once two reads agree (kubectl rewrites it in place): contexts added and
   removed come and go as watched changes (`Store.SetDefaults`), an edited
-  one is reached anew, the rest keep their clients. Status is never
+  one is reached anew, the rest keep their clients. Reached anew (an edit,
+  or a sign-in), its old client is retired: its watches end and resume on
+  what reaches it now (`watchOne` asks `Client` on every resume, never
+  keeping the one it started with), and the status controller probes at
+  once (`app.Changes`). Status is never
   in a file: the status controller, in the same process, probes every one
   and the store keeps what it found in memory, watched like any change.
   `store.hubs` names contexts that are the hub of a shared deployment: their
