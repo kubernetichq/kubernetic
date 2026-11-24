@@ -2,6 +2,7 @@ import { Check, ChevronsUpDown, LogOut, Moon, Palette, Sun, UserRound } from "lu
 import { useEffect, useState } from "react"
 import { api, canSignOut } from "@/api/client"
 import { useWhoami } from "@/api/hooks"
+import { APP_VERSION } from "@/api/idp"
 import { useSession } from "@/app/session"
 import { useThemeState } from "@/app/theme"
 import { ThemeSwatch } from "@/components/atoms/ThemeSwatch"
@@ -64,6 +65,7 @@ export function UserMenu() {
           <span className="text-sm font-medium">{user?.email}</span>
           <span className="text-xs text-muted-foreground">Groups: {user?.groups.join(", ")}</span>
           <span className="text-xs text-muted-foreground">Policies: {me?.access.policies.join(", ") || "none"}</span>
+          {APP_VERSION && <span className="text-xs text-muted-foreground">Kubernetic {APP_VERSION}</span>}
         </DropdownMenuLabel>
         {personas && switchUser && (
           <>

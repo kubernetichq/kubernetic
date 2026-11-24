@@ -123,7 +123,7 @@ func register(api huma.API, svc *app.Service, opts Options) {
 		OperationID: "get-config", Method: http.MethodGet, Path: "/api/config", Tags: tagIDP,
 		Summary: "Get the portal's configuration", Description: "What the UI needs to know before it starts.",
 	}, func(ctx context.Context, _ *struct{}) (*body[ConfigModel], error) {
-		return &body[ConfigModel]{Body: ConfigModel{Hub: svc.Hub(), DefaultCluster: svc.DefaultCluster(), Store: opts.LocalStore, Auth: opts.AuthMode, CreateKinds: append([]KindModel{}, opts.CreateKinds...)}}, nil
+		return &body[ConfigModel]{Body: ConfigModel{Hub: svc.Hub(), DefaultCluster: svc.DefaultCluster(), Store: opts.LocalStore, Auth: opts.AuthMode, Version: opts.Version, CreateKinds: append([]KindModel{}, opts.CreateKinds...)}}, nil
 	})
 
 	huma.Register(api, huma.Operation{

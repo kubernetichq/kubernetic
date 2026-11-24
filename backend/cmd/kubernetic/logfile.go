@@ -1,11 +1,13 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
+	"time"
 )
 
 // logFileMax is how large the log may grow before the next start moves it
@@ -36,11 +38,22 @@ func logDir() (string, error) {
 // teeToStderr writes to its file, and to stderr where there is one: a
 // Windows GUI app (-H windowsgui) has none, and io.MultiWriter would stop at
 // its first error, before the file.
-type teeToStderr struct{ f io.Writer }
+type teeToStderr struct {
+	f io.Writer
+	// errFile records the first write to f that failed.
+	errFile string
+}
 
 func (t teeToStderr) Write(p []byte) (int, error) {
 	n, err := t.f.Write(p)
-	_, _ = os.Stderr.Write(p)
+	if err != nil {
+		if _, statErr := os.Stat(t.errFile); os.IsNotExist(statErr) {
+			_ = os.WriteFile(t.errFile, []byte(err.Error()+"\n"), 0o600)
+		}
+	}
+	if os.Stderr != nil {
+		_, _ = os.Stderr.Write(p)
+	}
 	return n, err
 }
 
@@ -61,7 +74,12 @@ func logToFile(dir string) (string, func()) {
 		slog.Warn("no log file", "err", err)
 		return "", func() {}
 	}
-	w := teeToStderr{f}
+	// Written as is, before any logger: a log that stays empty then means
+	// this never ran, and a write that fails says why beside it.
+	if _, err := fmt.Fprintf(f, "%s log opened: kubernetic %s, pid %d\n", time.Now().Format(time.RFC3339), version, os.Getpid()); err != nil {
+		_ = os.WriteFile(path+".err", []byte(err.Error()+"\n"), 0o600)
+	}
+	w := teeToStderr{f, path + ".err"}
 	slog.SetDefault(slog.New(slog.NewTextHandler(w, nil)))
 	quietCanceledTo(w)
 	return path, func() { f.Close() }

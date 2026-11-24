@@ -64,6 +64,13 @@ export let CREATE_KINDS: GroupKind[] = [
   { group: "postgresql.cnpg.io", kind: "Backup" },
 ]
 
+/** The portal's version, from `/api/config`: what the user menu shows. Empty in the fake. */
+export let APP_VERSION = ""
+
+export function setAppVersion(version: string | undefined) {
+  APP_VERSION = version ?? ""
+}
+
 /** Sets `CREATE_KINDS`, from `/api/config`. */
 export function setCreateKinds(kinds: GroupKind[]) {
   CREATE_KINDS = kinds
