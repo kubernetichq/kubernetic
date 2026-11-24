@@ -46,6 +46,7 @@ func (c *ClusterStatusController) Run(ctx context.Context) {
 			return
 		case <-t.C:
 		case <-changed:
+			c.log.Info("cluster status: a cluster is reached anew, probing at once")
 		}
 	}
 }
@@ -75,6 +76,9 @@ func (c *ClusterStatusController) Reconcile(ctx context.Context) error {
 			probe, probeErr := c.probe(ctx, obj.Name())
 			prev, _ := obj["status"].(map[string]any)
 			status := domain.ClusterStatus(prev, probe, probeErr, c.now())
+			if was, _ := prev["phase"].(string); was != status["phase"] {
+				c.log.Info("cluster status", "cluster", obj.Name(), "phase", status["phase"], "was", was, "message", status["message"])
+			}
 			mu.Lock()
 			phases[obj.Name()], _ = status["phase"].(string)
 			mu.Unlock()

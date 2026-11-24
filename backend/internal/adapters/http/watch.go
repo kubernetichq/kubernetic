@@ -1,6 +1,7 @@
 package http
 
 import (
+	"log/slog"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -92,9 +93,13 @@ func (h *watchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Accept checks that the page opening it is served from this same host.
 	conn, err := websocket.Accept(w, r, nil)
 	if err != nil {
+		// Accept has answered already; without this, nothing says why watches fail.
+		slog.Warn("watch connection refused", "origin", r.Header.Get("Origin"), "host", r.Host, "err", err)
 		return
 	}
 	defer conn.CloseNow()
+	slog.Info("watch connection opened", "origin", r.Header.Get("Origin"))
+	defer slog.Info("watch connection closed")
 	// The request's context ends with the connection: so do its streams.
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -296,6 +297,7 @@ func (k *KubeconfigClusters) saveToken(name, token string) error {
 			c.retire()
 		}
 	}
+	slog.Info("signed in: token renewed", "user", name, "file", file)
 	return nil
 }
 

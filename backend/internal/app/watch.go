@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -117,6 +118,9 @@ func (s *Service) watchOne(ctx context.Context, c ClusterAPI, cluster string, q 
 			}
 			rv = ""
 			continue
+		}
+		if err != nil && ctx.Err() == nil {
+			slog.Info("watch failed", "cluster", cluster, "resource", one.Resource, "namespace", one.Namespace, "err", err)
 		}
 		if err != nil || ctx.Err() != nil {
 			return err

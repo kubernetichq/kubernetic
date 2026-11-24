@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path"
@@ -100,6 +101,7 @@ func (k *KubeconfigClusters) Login(ctx context.Context, cluster string) error {
 		return domain.Unauthorized("signing in to cluster %s with `%s` failed: %v", cluster, strings.Join(command, " "), err)
 	}
 	k.notify()
+	slog.Info("signed in", "cluster", cluster, "command", strings.Join(command, " "))
 	return nil
 }
 

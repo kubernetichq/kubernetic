@@ -4,6 +4,7 @@ package kube
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"reflect"
 	"slices"
@@ -117,6 +118,7 @@ func (k *KubeconfigClusters) Reload() (bool, error) {
 		if !sameContext(k.raw, *raw, k.contextOf(cluster)) {
 			delete(k.clients, cluster)
 			c.retire()
+			slog.Info("kubeconfig: cluster reached anew, its watches restart", "cluster", cluster)
 		}
 	}
 	k.raw, k.pending = *raw, nil
