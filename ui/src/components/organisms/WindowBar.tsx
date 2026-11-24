@@ -2,16 +2,16 @@ import { closestCenter, DndContext, PointerSensor, useSensor, useSensors } from 
 import { restrictToHorizontalAxis, restrictToParentElement } from "@dnd-kit/modifiers"
 import { horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { ArrowLeft, ArrowRight, Plus, X } from "lucide-react"
+import { ArrowLeft, ArrowRight, Copy, Minus, Plus, Square, X } from "lucide-react"
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react"
 import { useNavHistory, useTabs, type NavEntry, type Tabs } from "@/app/navHistory"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { dragWindow, titleBarDoubleClick } from "@/lib/desktopWindow"
+import { closeWindow, dragWindow, framelessWindow, minimiseWindow, titleBarDoubleClick, toggleMaximiseWindow, windowMaximised } from "@/lib/desktopWindow"
 import { onWindowKey } from "@/lib/frame"
-import { modKey } from "@/lib/platform"
+import { ctrlKey, MOD_KEY, modHeld, modKey } from "@/lib/platform"
 import { cn } from "@/lib/utils"
 
 /** What a tab or a history entry says before its screen names itself. */
@@ -29,7 +29,18 @@ function useFullscreen() {
   return fullscreen
 }
 
-/** How long ⌘ is held alone before the tabs show the digit that picks each. */
+/** Whether the window is maximised (Windows'), which its middle button says. */
+function useMaximised() {
+  const [maximised, setMaximised] = useState(windowMaximised)
+  useEffect(() => {
+    const onResize = () => setMaximised(windowMaximised())
+    window.addEventListener("resize", onResize)
+    return () => window.removeEventListener("resize", onResize)
+  }, [])
+  return maximised
+}
+
+/** How long ⌘ (Ctrl on Windows) is held alone before the tabs show the digit that picks each. */
 const HOLD_MS = 500
 
 /**
@@ -48,18 +59,18 @@ function useCommandHeld() {
       setHeld(false)
     }
     const offKey = onWindowKey((e) => {
-      if (e.key === "Meta") {
+      if (e.key === MOD_KEY) {
         if (!e.repeat && timer === undefined) timer = window.setTimeout(() => setHeld(true), HOLD_MS)
         return
       }
-      if (!e.metaKey) return stop()
+      if (!modHeld(e)) return stop()
       if (!/^[1-9]$/.test(e.key)) {
         window.clearTimeout(timer)
         timer = undefined
       }
     })
     // The bar is only ever the window's own (never in a box on another page), so the window's keyup is its.
-    const onUp = (e: KeyboardEvent) => e.key === "Meta" && stop()
+    const onUp = (e: KeyboardEvent) => e.key === MOD_KEY && stop()
     window.addEventListener("keyup", onUp)
     window.addEventListener("blur", stop)
     return () => {
@@ -74,14 +85,16 @@ function useCommandHeld() {
 
 /**
  * The top of the desktop app's window, drawn by the app (`drawsWindowBar`):
- * room for the traffic lights, back and forward, the tabs and a new one. What
- * is left of it moves the window, as a title bar does, and a double-click
- * there zooms it. It is the background behind the card, as the sidebar is.
+ * room for the traffic lights (macOS) or the window's buttons (Windows, whose
+ * window has no frame), back and forward, the tabs and a new one. What is left
+ * of it moves the window, as a title bar does, and a double-click there zooms
+ * (or maximises) it. It is the background behind the card, as the sidebar is.
  */
 export function WindowBar() {
   const history = useNavHistory()
   const tabs = useTabs()
   const fullscreen = useFullscreen()
+  const frameless = framelessWindow()
   // A tab is dragged once the pointer has moved a little: a press alone picks it.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
   // Held, ⌘ shows each tab's digit in place of its icon: ⌘1–⌘8, and ⌘9 for the last.
@@ -114,7 +127,10 @@ export function WindowBar() {
       aria-label="Window"
       // Over the page, which starts under it (`--window-bar`, index.css), and under dialogs. What fills the window
       // (the full-screen panel, terminals, logs) starts under it too: the traffic lights are over this bar alone.
-      className={cn("fixed inset-x-0 top-0 z-40 flex h-(--window-bar) items-center gap-0.5 bg-background pr-2 select-none", fullscreen ? "pl-2" : "pl-[78px]")}
+      className={cn(
+        "fixed inset-x-0 top-0 z-40 flex h-(--window-bar) items-center gap-0.5 bg-background select-none",
+        frameless ? "pl-2" : fullscreen ? "px-2" : "pr-2 pl-[78px]",
+      )}
       {...dragProps}
     >
       <HistoryButton label="Back" shortcut={modKey("[")} enabled={history.canGoBack} onClick={history.back} entries={history.backEntries} go={history.go}>
@@ -145,6 +161,7 @@ export function WindowBar() {
           <TooltipContent shortcut={modKey("T")}>New tab</TooltipContent>
         </Tooltip>
       </div>
+      {frameless && <WindowControls />}
     </div>
   )
 }
@@ -234,13 +251,43 @@ function TabPill({ tabs, id, entry, index, numbered }: { tabs: Tabs; id: string;
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem disabled={!many} onSelect={() => tabs.select(tabs.tabs[(activeIndex + 1) % tabs.tabs.length].id)}>
-          Next tab<ContextMenuShortcut>⌃⇥</ContextMenuShortcut>
+          Next tab<ContextMenuShortcut>{ctrlKey("⇥")}</ContextMenuShortcut>
         </ContextMenuItem>
         <ContextMenuItem disabled={!many} onSelect={() => tabs.select(tabs.tabs[(activeIndex - 1 + tabs.tabs.length) % tabs.tabs.length].id)}>
-          Previous tab<ContextMenuShortcut>⌃⇧⇥</ContextMenuShortcut>
+          Previous tab<ContextMenuShortcut>{ctrlKey("⇧⇥")}</ContextMenuShortcut>
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
+  )
+}
+
+/**
+ * The window's buttons, at the bar's right as Windows draws them: minimise,
+ * maximise (restore when it is) and close, which goes red under the pointer.
+ * Not the bar's to drag from.
+ */
+function WindowControls() {
+  const maximised = useMaximised()
+  const button = "grid h-full w-11.5 place-items-center text-muted-foreground transition-colors hover:text-foreground [&_svg]:size-3.5 [&_svg]:stroke-[1.25]"
+  return (
+    <div className="ml-2 flex h-full shrink-0" onDoubleClick={(e) => e.stopPropagation()}>
+      <button type="button" aria-label="Minimise" title="Minimise" tabIndex={-1} onClick={minimiseWindow} className={cn(button, "hover:bg-muted")}>
+        <Minus />
+      </button>
+      <button
+        type="button"
+        aria-label={maximised ? "Restore" : "Maximise"}
+        title={maximised ? "Restore" : "Maximise"}
+        tabIndex={-1}
+        onClick={toggleMaximiseWindow}
+        className={cn(button, "hover:bg-muted")}
+      >
+        {maximised ? <Copy className="-scale-x-100" /> : <Square className="size-3!" />}
+      </button>
+      <button type="button" aria-label="Close" title="Close" tabIndex={-1} onClick={closeWindow} className={cn(button, "hover:bg-[#c42b1c] hover:text-white")}>
+        <X />
+      </button>
+    </div>
   )
 }
 

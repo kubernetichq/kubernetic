@@ -260,11 +260,16 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   (`desktop/darwin/release.sh`; credentials in `desktop/darwin/RELEASING.md`).
   `make desktop-windows` cross-compiles the Windows app from any OS, no CGO
   (`bin/Kubernetic-windows-amd64.exe`, unsigned; WebView2
-  must be on the machine, as it is on current Windows). It keeps the native
-  title bar and has no menu: no `WindowBar`, tabs or `scrollInBox`
-  (`drawsWindowBar`, macOS only), the page as in a browser, but links
-  elsewhere still go to the user's browser (`inDesktopApp`, through
-  `chrome.webview`). On Windows (the app and `serve` alike) a WSL
+  must be on the machine, as it is on current Windows). Its window is
+  frameless (`frameless`, `desktop_windows.go`; the shadow and Windows 11's
+  corners kept) and has no menu: the page draws its top as on macOS
+  (`drawsWindowBar`: `WindowBar`, tabs, `scrollInBox`), Ctrl for ⌘
+  (`modHeld`, `MOD_KEY` in `lib/platform.ts`), with the window's buttons
+  at its right (`WindowControls`, by `kubernetic:window:` messages to
+  `windowCommand`; a double-click maximises, which Wails leaves to the
+  page there) and resizes it from its edges (`resizeFromEdges`, by
+  `wails:resize:`, not while maximised). Links elsewhere go to the user's
+  browser (`inDesktopApp`, through `chrome.webview`). On Windows (the app and `serve` alike) a WSL
   distro's kubeconfig is read too (`kubeconfig.wsl`, on by default: the
   default distro; `adapters/wsl`): its login shell, asked once through
   `wsl.exe`, says `$KUBECONFIG` (else `~/.kube/config`) and `PATH`, the files
@@ -279,8 +284,8 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   (`bin/Kubernetic-linux-<arch>`): CGO against GTK 4 and
   WebKitGTK 6.0, so natively on Linux, else in Docker
   (`desktop/linux/Dockerfile`, Ubuntu 24.04: it runs where that glibc,
-  GTK 4.14 and WebKitGTK 6.0 are). It is as Windows' (title bar, no menu,
-  links to the browser through WebKitGTK's `external` handler, which Wails
+  GTK 4.14 and WebKitGTK 6.0 are). It keeps its title bar and has no
+  menu, the page as in a browser (no `WindowBar` or tabs), links to the browser through WebKitGTK's `external` handler, which Wails
   can't mark with a user agent there), its window carrying the icon
   (`desktop_linux.go`) and its GTK app ID the bundle's.
 - **Built-ins need no install.** Every seed Page, View, Form,

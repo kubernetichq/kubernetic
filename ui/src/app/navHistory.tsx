@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate, useNavigationType } from "react-route
 import { WindowBar } from "@/components/organisms/WindowBar"
 import { drawsWindowBar } from "@/lib/desktopWindow"
 import { embedded, onWindowKey } from "@/lib/frame"
+import { modHeld } from "@/lib/platform"
 import { paths } from "@/lib/routing"
 import { loadTabs, newTabId, saveTabs } from "@/lib/tabs"
 
@@ -397,8 +398,8 @@ export function NavHistoryRoot() {
     return onWindowKey(onKey)
   }, [])
 
-  // The tabs' keys, as a browser's: ⌘T, ⌘W, ⇧⌘T, ⌘1–⌘8 and ⌘9 for the last, ⌃Tab and ⇧⌘[ / ⇧⌘] to the next and previous.
-  // A link ⌘-clicked or middle-clicked opens in a new tab.
+  // The tabs' keys, as a browser's: ⌘T, ⌘W, ⇧⌘T, ⌘1–⌘8 and ⌘9 for the last, ⌃Tab and ⇧⌘[ / ⇧⌘] to the next and previous
+  // (Ctrl for ⌘ on Windows). A link ⌘-clicked or middle-clicked opens in a new tab.
   useEffect(() => {
     if (!withTabs) return
     const step = (by: number) => {
@@ -411,7 +412,8 @@ export function NavHistoryRoot() {
       const t = latest.current.tabs
       if (!t || e.altKey) return
       if (e.ctrlKey && !e.metaKey && e.key === "Tab") return e.preventDefault(), step(e.shiftKey ? -1 : 1)
-      if (!e.metaKey || e.ctrlKey) return
+      // ⌘ on a Mac, Ctrl elsewhere (the Windows app).
+      if (!modHeld(e)) return
       if (e.shiftKey && e.key.toLowerCase() === "t") return e.preventDefault(), t.reopen()
       if (e.shiftKey && (e.key === "[" || e.key === "{" || e.key === "]" || e.key === "}")) return e.preventDefault(), step(e.key === "[" || e.key === "{" ? -1 : 1)
       if (e.shiftKey) return
@@ -426,7 +428,7 @@ export function NavHistoryRoot() {
       }
     }
     const onClick = (e: MouseEvent) => {
-      if (e.defaultPrevented || !(e.button === 1 || (e.button === 0 && e.metaKey))) return
+      if (e.defaultPrevented || !(e.button === 1 || (e.button === 0 && modHeld(e)))) return
       const to = ownLink(e.target)
       if (!to) return
       e.preventDefault()

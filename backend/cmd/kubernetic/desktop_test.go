@@ -38,6 +38,15 @@ func TestFromPage(t *testing.T) {
 	originIsTheWindow = runtime.GOOS == "linux"
 }
 
+// A link to open is no window command: it goes on to openInBrowser.
+func TestWindowCommandLeavesLinks(t *testing.T) {
+	for _, message := range []string{openMessage + "https://example.com/", "kubernetic:windows:close", ""} {
+		if windowCommand(nil, message) {
+			t.Errorf("%q: taken as a window command", message)
+		}
+	}
+}
+
 // The app is the Desktop edition only: it never serves the portal for others.
 func TestNoServerCommands(t *testing.T) {
 	for _, cmd := range []string{"serve", "install", "github"} {
