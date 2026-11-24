@@ -1,7 +1,7 @@
 # Builds the Linux desktop app where make can't natively (`make desktop-linux`
 # on macOS): GTK 4 and WebKitGTK 6.0 to build against, on the oldest base that
 # has both (the glibc it links is the oldest the app runs with), and Go.
-FROM golang:1.26 AS go
+FROM golang:1.27 AS go
 
 FROM ubuntu:26.04
 RUN apt-get update \
