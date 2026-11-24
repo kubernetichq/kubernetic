@@ -29,6 +29,11 @@ func (c *Cluster) toDomain(err error) error {
 		if code == 0 {
 			code = http.StatusInternalServerError
 		}
+		// A token OpenShift's OAuth server handed out has expired: signing
+		// in through the browser renews it (see webLogin).
+		if code == http.StatusUnauthorized && c.openShiftOAuth(context.Background()) != nil {
+			return domain.LoginRequired(c.name, "your login to cluster %s has expired: %s", c.name, st.Message)
+		}
 		reason := string(st.Reason)
 		if reason == "" {
 			reason = http.StatusText(code)

@@ -12,7 +12,8 @@ export interface Backend {
   /**
    * POST /api/clusters/{cluster}/login — after a `LoginRequired` error, renews
    * the user's login to the cluster (kubeconfig mode: `gcloud auth login` and
-   * the like, through the browser). Resolves once they have signed in.
+   * the like, or OpenShift's web login, through the browser). Resolves once
+   * they have signed in.
    */
   login(cluster: string): Promise<void>
   /** GET /api/clusters/{cluster}/discovery */
