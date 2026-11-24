@@ -187,6 +187,8 @@ func browserLogin(ctx context.Context, meta *oauthMetadata, client *http.Client,
 		ClientID:    openShiftCLIClient,
 		Endpoint:    oauth2.Endpoint{AuthURL: meta.AuthorizationEndpoint, TokenURL: meta.TokenEndpoint, AuthStyle: oauth2.AuthStyleInParams},
 		RedirectURL: fmt.Sprintf("http://127.0.0.1:%d/callback", ln.Addr().(*net.TCPAddr).Port),
+		// What `oc login` asks for: to act as the user in full.
+		Scopes: []string{"user:full"},
 	}
 	verifier, state := oauth2.GenerateVerifier(), rand.Text()
 	type result struct {
@@ -209,7 +211,11 @@ func browserLogin(ctx context.Context, meta *oauthMetadata, client *http.Client,
 		case q.Get("code") == "":
 			res.err = errors.New("the OAuth server sent no code")
 		default:
-			tok, err := conf.Exchange(context.WithValue(ctx, oauth2.HTTPClient, client), q.Get("code"), oauth2.VerifierOption(verifier))
+			// OpenShift's OAuth server (osin) takes a client's credentials
+			// from the form only when client_secret is there, empty as a
+			// public client's is; x/oauth2 leaves an empty one out.
+			tok, err := conf.Exchange(context.WithValue(ctx, oauth2.HTTPClient, client), q.Get("code"),
+				oauth2.VerifierOption(verifier), oauth2.SetAuthURLParam("client_secret", ""))
 			if err != nil {
 				res.err = err
 			} else {

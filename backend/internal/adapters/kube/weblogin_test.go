@@ -54,6 +54,7 @@ func fakeOpenShift(t *testing.T, oauth bool) *httptest.Server {
 		q := r.URL.Query()
 		redirect, err := url.Parse(q.Get("redirect_uri"))
 		if q.Get("client_id") != "openshift-cli-client" || q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" ||
+			q.Get("scope") != "user:full" ||
 			err != nil || redirect.Hostname() != "127.0.0.1" || redirect.Path != "/callback" {
 			http.Error(w, "bad authorize request: "+r.URL.RawQuery, http.StatusBadRequest)
 			return
@@ -69,6 +70,16 @@ func fakeOpenShift(t *testing.T, oauth bool) *httptest.Server {
 	})
 	mux.HandleFunc("POST /oauth/token", func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
+		// As osin does: a client's credentials come from the form only
+		// when client_secret is in it, empty or not; else from Basic auth.
+		if _, ok := r.PostForm["client_secret"]; !ok {
+			if _, _, basic := r.BasicAuth(); !basic {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusBadRequest)
+				fmt.Fprint(w, `{"error":"invalid_request","error_description":"The request is missing a required parameter"}`)
+				return
+			}
+		}
 		sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
 		mu.Lock()
 		ok := base64.RawURLEncoding.EncodeToString(sum[:]) == challenge
