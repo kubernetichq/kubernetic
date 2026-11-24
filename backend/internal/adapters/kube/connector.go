@@ -20,6 +20,7 @@ import (
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 	"k8s.io/client-go/util/flowcontrol"
 
+	"github.com/harbur/kubernetic-portal/backend/internal/adapters/wsl"
 	"github.com/harbur/kubernetic-portal/backend/internal/app"
 	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 )
@@ -34,7 +35,7 @@ const FieldManager = "kubernetic"
 type KubeconfigClusters struct {
 	hub        string
 	hubContext string
-	loading    *clientcmd.ClientConfigLoadingRules
+	loading    kubeconfigLoader
 	limits     Limits
 	logins     LoginCommands
 	// loggingIn holds the one login that may run at a time.
@@ -49,11 +50,11 @@ type KubeconfigClusters struct {
 }
 
 // NewKubeconfigClusters loads the kubeconfig at path (empty: $KUBECONFIG, else
-// ~/.kube/config). The hub is reached through hubContext (empty: the current
+// ~/.kube/config), and distro's (nil: none) after it. The hub is reached through hubContext (empty: the current
 // one). Each cluster gets its own requests budget of limits. Login renews an
 // expired login with the command logins has for its credential plugin.
-func NewKubeconfigClusters(hub, path, hubContext string, limits Limits, logins LoginCommands) (*KubeconfigClusters, error) {
-	k, err := NewKubeconfigContexts(path, limits, logins)
+func NewKubeconfigClusters(hub, path string, distro *wsl.Distro, hubContext string, limits Limits, logins LoginCommands) (*KubeconfigClusters, error) {
+	k, err := NewKubeconfigContexts(path, distro, limits, logins)
 	if err != nil {
 		return nil, err
 	}
@@ -71,11 +72,12 @@ func NewKubeconfigClusters(hub, path, hubContext string, limits Limits, logins L
 // does, with no hub: every context is the cluster of its name, and nothing
 // else is a cluster. For the IDP run locally, which keeps its own objects on
 // this machine rather than on one of the clusters.
-func NewKubeconfigContexts(path string, limits Limits, logins LoginCommands) (*KubeconfigClusters, error) {
-	loading := clientcmd.NewDefaultClientConfigLoadingRules()
+func NewKubeconfigContexts(path string, distro *wsl.Distro, limits Limits, logins LoginCommands) (*KubeconfigClusters, error) {
+	rules := clientcmd.NewDefaultClientConfigLoadingRules()
 	if path != "" {
-		loading.ExplicitPath = path
+		rules.ExplicitPath = path
 	}
+	loading := kubeconfigLoader{rules: rules, wsl: distro}
 	raw, err := loading.Load()
 	if err != nil {
 		return nil, fmt.Errorf("load kubeconfig: %w", err)
@@ -181,7 +183,7 @@ func (k *KubeconfigClusters) Client(_ context.Context, cluster string) (app.Clus
 	if c, ok := k.clients[cluster]; ok {
 		return c, nil
 	}
-	cfg, err := clientcmd.NewNonInteractiveClientConfig(k.raw, ctxName, &clientcmd.ConfigOverrides{}, k.loading).ClientConfig()
+	cfg, err := clientcmd.NewNonInteractiveClientConfig(k.loading.forClient(k.raw, ctxName), ctxName, &clientcmd.ConfigOverrides{}, k.loading.rules).ClientConfig()
 	if err != nil {
 		return nil, domain.Unavailable("cluster %s is unreachable: kubeconfig context %q: %v", cluster, ctxName, err)
 	}

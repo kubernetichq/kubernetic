@@ -43,7 +43,7 @@ func expiredClusters(t *testing.T, logins LoginCommands) *KubeconfigClusters {
 	if err := os.WriteFile(path, []byte(expiredKubeconfig), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	k, err := NewKubeconfigClusters("hub", path, "", Limits{QPS: 10, Burst: 10}, logins)
+	k, err := NewKubeconfigClusters("hub", path, nil, "", Limits{QPS: 10, Burst: 10}, logins)
 	if err != nil {
 		t.Fatal(err)
 	}

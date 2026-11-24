@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -48,7 +49,11 @@ func (k *KubeconfigClusters) Login(ctx context.Context, cluster string) error {
 	if !ok || user.Exec == nil {
 		return domain.Invalid("cluster %s: kubeconfig user %q has no credential plugin, so there is no login to renew", cluster, kctx.AuthInfo)
 	}
+	distro := k.loading.fromWSL(user)
 	plugin := filepath.Base(user.Exec.Command)
+	if distro != nil {
+		plugin = path.Base(user.Exec.Command)
+	}
 	command, ok := k.logins[plugin]
 	if !ok {
 		return domain.Invalid("cluster %s: no login command for credential plugin %s: add one under kubeconfig.logins in application.yaml, or sign in from a terminal", cluster, plugin)
@@ -64,6 +69,11 @@ func (k *KubeconfigClusters) Login(ctx context.Context, cluster string) error {
 	defer cancel()
 	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
+	if distro != nil {
+		// Signed in where the plugin runs: gcloud's login in WSL is the one
+		// its plugin reads.
+		cmd = distro.Command(ctx, command[0], command[1:]...)
+	}
 	// Shown in the server's log as it runs, like the plugin's own output.
 	cmd.Stdout = io.MultiWriter(os.Stderr, &out)
 	cmd.Stderr = cmd.Stdout
