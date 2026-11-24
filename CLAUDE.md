@@ -224,9 +224,10 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   (`/?token=`, `LocalLink`), and the browser trades it for an HttpOnly,
   SameSite=Strict cookie named after the port (`localToken`): every request
   needs it. The CLI's `serve` has none unless `--token` (opt-in, to try it:
-  it prints the link; under `make dev` open it on :5173, whose proxy passes
+  it prints the link to the terminal; under `make dev` open it on :5173, whose proxy passes
   it on, always keeping the Host, never Vite's string shorthand). Never put
-  the token in a flag's value or the environment. See
+  the token in a flag's value, the environment, or the log (the desktop
+  app's is a file): what is logged names the plain URL. See
   `docs/design/access-model.md#run-locally`.
 - **The desktop app is the same binary built with `-tags desktop`**
   (`make desktop`, CGO; `cmd/kubernetic/desktop.go`, Wails v3), whose
