@@ -30,7 +30,8 @@ var _ app.Logins = (*KubeconfigClusters)(nil)
 
 // Login renews your login to cluster by running the command configured for its
 // context's credential plugin, such as `gcloud auth login`, which signs in
-// through the browser. Nothing is reset after: client-go runs the plugin again
+// through the browser; a token OpenShift's OAuth server handed out (`oc
+// login`), by signing in to it through the browser again (webLogin). Nothing is reset after: client-go runs the plugin again
 // on the next request, since it keeps no credentials from a failed run. One
 // login runs at a time; a second waits for the first, which most likely
 // renewed its login too.
@@ -46,8 +47,18 @@ func (k *KubeconfigClusters) Login(ctx context.Context, cluster string) error {
 	if kctx == nil {
 		return domain.NotFound("cluster %s: no kubeconfig context named %q", cluster, ctxName)
 	}
-	if !ok || user.Exec == nil {
+	if !ok || (user.Exec == nil && !tokenUser(user)) {
 		return domain.Invalid("cluster %s: kubeconfig user %q has no credential plugin, so there is no login to renew", cluster, kctx.AuthInfo)
+	}
+	if user.Exec == nil {
+		// A token, as `oc login` writes: OpenShift's OAuth server renews it.
+		if err := k.oneLogin(ctx); err != nil {
+			return err
+		}
+		defer func() { <-k.loggingIn }()
+		ctx, cancel := context.WithTimeout(ctx, loginTimeout)
+		defer cancel()
+		return k.webLogin(ctx, cluster, kctx.AuthInfo)
 	}
 	distro := k.loading.fromWSL(user)
 	plugin := filepath.Base(user.Exec.Command)
@@ -59,12 +70,10 @@ func (k *KubeconfigClusters) Login(ctx context.Context, cluster string) error {
 		return domain.Invalid("cluster %s: no login command for credential plugin %s: add one under kubeconfig.logins in application.yaml, or sign in from a terminal", cluster, plugin)
 	}
 
-	select {
-	case k.loggingIn <- struct{}{}:
-		defer func() { <-k.loggingIn }()
-	case <-ctx.Done():
-		return ctx.Err()
+	if err := k.oneLogin(ctx); err != nil {
+		return err
 	}
+	defer func() { <-k.loggingIn }()
 	ctx, cancel := context.WithTimeout(ctx, loginTimeout)
 	defer cancel()
 	var out bytes.Buffer
@@ -87,6 +96,17 @@ func (k *KubeconfigClusters) Login(ctx context.Context, cluster string) error {
 		return domain.Unauthorized("signing in to cluster %s with `%s` failed: %v", cluster, strings.Join(command, " "), err)
 	}
 	return nil
+}
+
+// oneLogin waits for any other login to end: one runs at a time. Its caller
+// takes loggingIn back once done.
+func (k *KubeconfigClusters) oneLogin(ctx context.Context) error {
+	select {
+	case k.loggingIn <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func lastLine(s string) string {

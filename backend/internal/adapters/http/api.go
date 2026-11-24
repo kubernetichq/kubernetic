@@ -143,7 +143,8 @@ func register(api huma.API, svc *app.Service, opts Options) {
 		OperationID: "login", Method: http.MethodPost, Path: "/api/clusters/{cluster}/login", Tags: tagIDP, DefaultStatus: http.StatusNoContent,
 		Summary: "Sign in to a cluster again",
 		Description: "After a `LoginRequired` error: renews your login to the cluster with the command `kubeconfig.logins` configures for its credential plugin " +
-			"(`gcloud auth login` for GKE, which signs in through the browser), and returns once you have signed in. Kubeconfig mode only.",
+			"(`gcloud auth login` for GKE, which signs in through the browser), or, for an OpenShift token `oc login` wrote, by signing in to OpenShift's OAuth server " +
+			"through the browser as `oc login --web` does and keeping the new token in the kubeconfig; returns once you have signed in. Kubeconfig mode only.",
 	}, func(ctx context.Context, in *ClusterPath) (*struct{}, error) {
 		return nil, toHTTP(svc.Login(ctx, in.Cluster))
 	})

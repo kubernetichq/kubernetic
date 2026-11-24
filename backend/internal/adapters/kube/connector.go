@@ -20,6 +20,7 @@ import (
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 	"k8s.io/client-go/util/flowcontrol"
 
+	"github.com/harbur/kubernetic-portal/backend/internal/adapters/browser"
 	"github.com/harbur/kubernetic-portal/backend/internal/adapters/wsl"
 	"github.com/harbur/kubernetic-portal/backend/internal/app"
 	"github.com/harbur/kubernetic-portal/backend/internal/domain"
@@ -38,6 +39,8 @@ type KubeconfigClusters struct {
 	loading    kubeconfigLoader
 	limits     Limits
 	logins     LoginCommands
+	// openBrowser opens a sign-in page in the user's browser (see webLogin).
+	openBrowser func(string) error
 	// loggingIn holds the one login that may run at a time.
 	loggingIn chan struct{}
 
@@ -83,7 +86,7 @@ func NewKubeconfigContexts(path string, distro *wsl.Distro, limits Limits, login
 		return nil, fmt.Errorf("load kubeconfig: %w", err)
 	}
 	return &KubeconfigClusters{raw: *raw, loading: loading, limits: limits,
-		logins: logins, loggingIn: make(chan struct{}, 1), clients: map[string]*Cluster{}}, nil
+		logins: logins, openBrowser: browser.Open, loggingIn: make(chan struct{}, 1), clients: map[string]*Cluster{}}, nil
 }
 
 // Reload reads the kubeconfig again, and tells whether it changed. A change
@@ -177,7 +180,8 @@ func (k *KubeconfigClusters) Client(_ context.Context, cluster string) (app.Clus
 	ctxName := k.contextOf(cluster)
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if _, ok := k.raw.Contexts[ctxName]; !ok {
+	kctx, ok := k.raw.Contexts[ctxName]
+	if !ok {
 		return nil, domain.Unavailable("cluster %s is unreachable: no kubeconfig context named %q", cluster, ctxName)
 	}
 	if c, ok := k.clients[cluster]; ok {
@@ -190,6 +194,9 @@ func (k *KubeconfigClusters) Client(_ context.Context, cluster string) (app.Clus
 	c, err := NewCluster(cluster, cfg, k.limits)
 	if err != nil {
 		return nil, domain.Unavailable("cluster %s is unreachable: %v", cluster, err)
+	}
+	if tokenUser(k.raw.AuthInfos[kctx.AuthInfo]) {
+		c.oauth = &openShiftOAuth{}
 	}
 	k.clients[cluster] = c
 	return c, nil
@@ -209,6 +216,9 @@ type Cluster struct {
 	typed     kubernetes.Interface
 	discovery discovery.CachedDiscoveryInterface
 	mapper    *restmapper.DeferredDiscoveryRESTMapper
+	// oauth is set for a cluster reached with a token, which OpenShift's
+	// OAuth server may renew (see webLogin).
+	oauth *openShiftOAuth
 }
 
 // Limits bounds the requests to one cluster's API server.

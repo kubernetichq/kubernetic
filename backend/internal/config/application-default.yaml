@@ -46,7 +46,9 @@ kubeconfig:
   path: ""      # $KUBECONFIG, else ~/.kube/config
   context: ""   # `install` only: the hub's context; empty, the current one
   # What the UI's "Sign in" button runs when a cluster's login has expired, by
-  # the credential plugin (exec command) of its kubeconfig user.
+  # the credential plugin (exec command) of its kubeconfig user. An OpenShift
+  # token (`oc login`) needs none: its OAuth server signs you in again through
+  # the browser, as `oc login --web` does, and the new token replaces the old.
   logins:
     gke-gcloud-auth-plugin: [gcloud, auth, login]   # opens Google sign-in in your browser
   # On Windows: a WSL distro's kubeconfig ($KUBECONFIG in its login shell,

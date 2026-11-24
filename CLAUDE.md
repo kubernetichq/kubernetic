@@ -85,6 +85,15 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   `POST /api/clusters/{cluster}/login`: the backend runs the command
   `kubeconfig.logins` maps the plugin to (`gcloud auth login`, which signs in
   through the browser). Commands come from config only, never the request.
+  An OpenShift token `oc login` wrote has no plugin to renew it: a cluster
+  reached with a token alone whose API server serves OpenShift's OAuth
+  metadata (`/.well-known/oauth-authorization-server`, asked anonymously
+  once) answers its 401 as `LoginRequired` too, and "Sign in" runs
+  `oc login --web`'s flow in the backend (`kube/weblogin.go`: PKCE as
+  `openshift-cli-client`, the callback on 127.0.0.1, the user's browser
+  opened by `adapters/browser`), writing the new token into that user's own
+  entry in the file it came from, under kubectl's `.lock`. Never shell out
+  to `oc login`: it switches the current context and may add a context.
 - Run locally, an object's actions, on its page and its rows alike
   (`ResourceActions`), offer "Port forward" (`kubectl
   port-forward`, `app/portforward.go`): to a pod, a Service, or a workload's
