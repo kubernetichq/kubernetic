@@ -11,8 +11,10 @@
 // has no title bar: the page draws the window's top (`WindowBar`, with back,
 // forward and tabs), knows it is here by `desktopUserAgent`, and moves the
 // window with the message Wails' own runtime would send (`wails:drag`). On
-// Windows and Linux it keeps its title bar and has no menu: the page is as in a
-// browser.
+// Windows the window is frameless (`frameless`, desktop_windows.go): the page
+// draws its top the same way, with the window's buttons on it
+// (`windowMessage`), and resizes it from its edges (`wails:resize:`). On Linux
+// it keeps its title bar and has no menu: the page is as in a browser.
 
 package main
 
@@ -67,6 +69,10 @@ const (
 	// its own, so a link that would (a port forward, `target="_blank"`) goes
 	// there.
 	openMessage = "kubernetic:open:"
+	// windowMessage, then minimise, maximise (which restores a maximised
+	// window) or close, is a button of a frameless window's top, which the
+	// page draws (ui/src/lib/desktopWindow.ts).
+	windowMessage = "kubernetic:window:"
 )
 
 // extraCommand runs the desktop app, and what it asks of itself.
@@ -98,8 +104,8 @@ func desktop(ctx context.Context, args []string) error {
 		// GTK's application ID, and Wayland's app_id: what a .desktop file
 		// named after it matches.
 		Linux: application.LinuxOptions{ApplicationID: desktopID},
-		RawMessageHandler: func(_ application.Window, message string, from *application.OriginInfo) {
-			if fromPage(from, pageAddr.Load()) {
+		RawMessageHandler: func(w application.Window, message string, from *application.OriginInfo) {
+			if fromPage(from, pageAddr.Load()) && !windowCommand(w, message) {
 				openInBrowser(app, message)
 			}
 		},
@@ -180,6 +186,8 @@ func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[s
 		MinWidth:         800,
 		MinHeight:        560,
 		BackgroundColour: application.NewRGB(10, 10, 10),
+		// On Windows: no title bar, but the shadow and Windows 11's rounded corners. The page draws the top.
+		Frameless: frameless,
 		// The traffic lights stay, over the page's own top (`WindowBar`), which moves the window.
 		Mac: application.MacWindow{
 			TitleBar:           application.MacTitleBarHidden,
@@ -209,6 +217,31 @@ func fromPage(from *application.OriginInfo, addr *string) bool {
 // originIsTheWindow is whether Wails gives the window's URL as a message's
 // origin, whichever frame sent it: on Linux (desktop_linux.go).
 var originIsTheWindow bool
+
+// frameless is whether the window has no frame of its own, the page drawing
+// its top, buttons and all: on Windows (desktop_windows.go). macOS keeps its
+// frame and hides only the title bar.
+var frameless bool
+
+// windowCommand runs a windowMessage: a button of the top the page draws.
+// It is false for any other message.
+func windowCommand(w application.Window, message string) bool {
+	cmd, ok := strings.CutPrefix(message, windowMessage)
+	if !ok {
+		return false
+	}
+	switch cmd {
+	case "minimise":
+		w.Minimise()
+	case "maximise":
+		w.ToggleMaximise()
+	case "close":
+		w.Close()
+	default:
+		slog.Warn("unknown window command", "command", cmd)
+	}
+	return true
+}
 
 // windowIcon is the window's icon where the window carries one: on Linux
 // (desktop_linux.go). macOS and Windows take the app's.

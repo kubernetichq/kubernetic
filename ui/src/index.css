@@ -156,6 +156,27 @@ html[data-page-box] [data-page-scroller] {
     overflow-y: auto;
 }
 
+/* The Windows app's window has no frame: near its edge the pointer says which way a press resizes it (resizeFromEdges). */
+html[data-resize-edge="n-resize"] *,
+html[data-resize-edge="s-resize"] * {
+    cursor: ns-resize !important;
+}
+
+html[data-resize-edge="e-resize"] *,
+html[data-resize-edge="w-resize"] * {
+    cursor: ew-resize !important;
+}
+
+html[data-resize-edge="nw-resize"] *,
+html[data-resize-edge="se-resize"] * {
+    cursor: nwse-resize !important;
+}
+
+html[data-resize-edge="ne-resize"] *,
+html[data-resize-edge="sw-resize"] * {
+    cursor: nesw-resize !important;
+}
+
 /* Focused so the keys scroll it (scrollInBox), which draws no ring: nothing in it is. */
 html[data-page-box] body:focus,
 html[data-page-box] [data-page-scroller]:focus {

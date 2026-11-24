@@ -6,10 +6,12 @@ import { embedded, pageScrollers, setPageInBox } from "@/lib/frame"
  * app draws the top of the window (`WindowBar`) and moves the window from it.
  * Nothing of Wails' runs in the page: the window says so in its user agent,
  * and is moved by the message its webview hands to Wails, as Wails' own
- * runtime sends it. On Windows and Linux the window keeps its own title bar and
- * the page is as in a browser, but for links elsewhere, which WebView2 and
- * WebKitGTK hand over the same way. Anywhere else (a browser, a box on another
- * page) this is off.
+ * runtime sends it. On Windows the window has no frame at all (`frameless` in
+ * desktop.go): the app draws its top the same way, with the window's buttons
+ * at its right (`WindowControls`), and resizes the window from its edges
+ * (`resizeFromEdges`). On Linux the window keeps its own title bar and the
+ * page is as in a browser, but for links elsewhere, which WebKitGTK hands over
+ * the same way. Anywhere else (a browser, a box on another page) this is off.
  */
 
 /** What the app's window adds to its user agent: `desktopUserAgent` in desktop.go. */
@@ -37,14 +39,101 @@ const handler = (): Handler | undefined => (embedded() ? undefined : (webKit() ?
 /** Whether this is the desktop app's window, whose webview opens no tabs or windows of its own. */
 export const inDesktopApp = (): boolean => handler() !== undefined
 
-/** Whether the app draws the window's top: in the desktop app on macOS. */
-export const drawsWindowBar = (): boolean => !embedded() && webKit() !== undefined
+/** Whether the window is macOS': its traffic lights are over the bar's left. */
+export const macWindow = (): boolean => !embedded() && webKit() !== undefined
+
+/** Whether the window is Windows', which has no frame: the bar draws its buttons and the page resizes it. */
+export const framelessWindow = (): boolean => !embedded() && webView2() !== undefined
+
+/** Whether the app draws the window's top: in the desktop app on macOS and Windows. */
+export const drawsWindowBar = (): boolean => macWindow() || framelessWindow()
 
 /** Moves the window with the pointer, from the mouse down that started it until the button is let go. */
 export const dragWindow = () => handler()?.postMessage("wails:drag")
 
-/** Zooms the window, or as System Settings says a title bar's double-click does. */
-export const titleBarDoubleClick = () => handler()?.postMessage("wails:drag:doubleclick")
+/** What a button of the window asks the app: `windowMessage` in desktop.go. */
+const WINDOW = "kubernetic:window:"
+
+/** Minimises the window. */
+export const minimiseWindow = () => handler()?.postMessage(WINDOW + "minimise")
+
+/** Maximises the window, or restores it when it is. */
+export const toggleMaximiseWindow = () => handler()?.postMessage(WINDOW + "maximise")
+
+/** Closes the window, and with it the app. */
+export const closeWindow = () => handler()?.postMessage(WINDOW + "close")
+
+/**
+ * A title bar's double-click: on macOS what System Settings says (zoom, by
+ * default), on Windows maximise or restore, which Wails leaves to the page.
+ */
+export const titleBarDoubleClick = () => (framelessWindow() ? toggleMaximiseWindow() : handler()?.postMessage("wails:drag:doubleclick"))
+
+/**
+ * Whether the window is maximised, as far as the page can tell: it covers the
+ * screen's work area. On Windows a maximised window reaches past it by its
+ * hidden border, hence at least.
+ */
+export const windowMaximised = () => window.outerWidth >= window.screen.availWidth && window.outerHeight >= window.screen.availHeight
+
+/** How far in from the window's edge a press resizes it, and from a corner both ways, as Wails' own runtime does. */
+const EDGE = 5
+const CORNER = 15
+
+/** The edge of the window at a point, as `wails:resize:` names it, or none. */
+function edgeAt(x: number, y: number): string | undefined {
+  // A scrollbar at the edge takes the pointer there: the edge is just inside it.
+  const right = document.documentElement.clientWidth
+  const bottom = window.innerHeight - Math.max(0, window.innerHeight - document.documentElement.clientHeight)
+  const near = (d: number, by: number) => d >= 0 && d < by
+  const [l, r, t, b] = [near(x, CORNER), near(right - x, CORNER), near(y, CORNER), near(bottom - y, CORNER)]
+  if (r && b) return "se-resize"
+  if (l && b) return "sw-resize"
+  if (l && t) return "nw-resize"
+  if (t && r) return "ne-resize"
+  if (near(x, EDGE)) return "w-resize"
+  if (near(y, EDGE)) return "n-resize"
+  if (near(bottom - y, EDGE)) return "s-resize"
+  if (near(right - x, EDGE)) return "e-resize"
+  return undefined
+}
+
+/**
+ * Resizes the frameless window from its edges, as a frame would: near one
+ * the pointer says which way (`data-resize-edge`, index.css), and a press
+ * there hands the window to Windows to resize, before the page sees it. Not
+ * while it is maximised. Run once at start; does nothing but in the Windows
+ * app.
+ */
+export function resizeFromEdges() {
+  if (!framelessWindow()) return
+  const root = document.documentElement
+  let edge: string | undefined
+  window.addEventListener(
+    "mousemove",
+    (e) => {
+      // Not while a button is down: a drag that crosses an edge isn't a resize.
+      const next = e.buttons || windowMaximised() ? undefined : edgeAt(e.clientX, e.clientY)
+      if (next === edge) return
+      edge = next
+      if (edge) root.dataset.resizeEdge = edge
+      else delete root.dataset.resizeEdge
+    },
+    true,
+  )
+  window.addEventListener(
+    "mousedown",
+    (e) => {
+      if (!edge || e.button !== 0) return
+      e.preventDefault()
+      e.stopPropagation()
+      handler()?.postMessage("wails:resize:" + edge)
+      edge = undefined
+      delete root.dataset.resizeEdge
+    },
+    true,
+  )
+}
 
 /** What asks the app to open a link in the browser: `openMessage` in desktop.go. */
 const OPEN = "kubernetic:open:"
@@ -97,7 +186,9 @@ export function openLinksInBrowser() {
  * In the desktop app the page scrolls in a box, never the document: WebKit
  * bounces the document past its end under the keyboard, whatever
  * `overscroll-behavior` says, and the app turns off the bounce of any box that
- * scrolls (`stopRubberBanding` in desktop.go). The box is the screen's column,
+ * scrolls (`stopRubberBanding` in desktop.go). On Windows, where nothing
+ * bounces, the document's scrollbar would run up beside the bar, over its
+ * close button. The box is the screen's column,
  * the details panel beside it apart (index.css, under `data-page-box`), and
  * what scrolls the page goes through `lib/frame.ts`, which scrolls the box.
  *
