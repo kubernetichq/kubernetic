@@ -49,14 +49,21 @@ function connect(): WebSocket {
     if (m.type === "error") s.onError(new ApiError(m.status, m.reason, m.message))
     else s.onMessage(m)
   }
-  socket.onclose = () => {
+  socket.onclose = (ev) => {
     if (ws !== socket) return
     ws = undefined
     outbox.length = 0
     // Every stream on it is over; their owners fall back and start again.
     const lost = [...streams.values()]
     streams.clear()
-    lost.forEach((s) => s.onError(new ApiError(503, "ServiceUnavailable", "the connection to the portal's backend closed")))
+    // 1012 (service restart): the portal's config was reloaded, and the
+    // backend that answers now is another. List again and watch there at
+    // once, as after a 410, rather than polling before trying again.
+    const err =
+      ev.code === 1012
+        ? new ApiError(410, "Expired", "the portal's config was reloaded")
+        : new ApiError(503, "ServiceUnavailable", "the connection to the portal's backend closed")
+    lost.forEach((s) => s.onError(err))
   }
   return socket
 }

@@ -247,8 +247,9 @@ func (c contexts) Contexts() []domain.ClusterCandidate {
 	}
 	return out
 }
-func (c contexts) CurrentContext() string { return c.current }
-func (c contexts) Reload() (bool, error)  { return false, nil }
+func (c contexts) CurrentContext() string   { return c.current }
+func (c contexts) Reload() (bool, error)    { return false, nil }
+func (c contexts) Changed() <-chan struct{} { return nil }
 
 func TestClustersPutTheStoreInTheHubsPlace(t *testing.T) {
 	ctx := context.Background()

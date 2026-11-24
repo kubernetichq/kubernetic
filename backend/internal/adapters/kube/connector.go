@@ -4,6 +4,7 @@ package kube
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"reflect"
 	"slices"
@@ -43,6 +44,8 @@ type KubeconfigClusters struct {
 	openBrowser func(string) error
 	// loggingIn holds the one login that may run at a time.
 	loggingIn chan struct{}
+	// changed fires when a cluster is reached anew (see Changed).
+	changed chan struct{}
 
 	mu sync.Mutex
 	// raw is the kubeconfig as last read (see Reload).
@@ -86,7 +89,8 @@ func NewKubeconfigContexts(path string, distro *wsl.Distro, limits Limits, login
 		return nil, fmt.Errorf("load kubeconfig: %w", err)
 	}
 	return &KubeconfigClusters{raw: *raw, loading: loading, limits: limits,
-		logins: logins, openBrowser: browser.Open, loggingIn: make(chan struct{}, 1), clients: map[string]*Cluster{}}, nil
+		logins: logins, openBrowser: browser.Open, loggingIn: make(chan struct{}, 1), changed: make(chan struct{}, 1),
+		clients: map[string]*Cluster{}}, nil
 }
 
 // Reload reads the kubeconfig again, and tells whether it changed. A change
@@ -110,13 +114,29 @@ func (k *KubeconfigClusters) Reload() (bool, error) {
 		k.pending = raw
 		return false, nil
 	}
-	for cluster := range k.clients {
+	for cluster, c := range k.clients {
 		if !sameContext(k.raw, *raw, k.contextOf(cluster)) {
 			delete(k.clients, cluster)
+			c.retire()
+			slog.Info("kubeconfig: cluster reached anew, its watches restart", "cluster", cluster)
 		}
 	}
 	k.raw, k.pending = *raw, nil
+	k.notify()
 	return true, nil
+}
+
+var _ app.Changes = (*KubeconfigClusters)(nil)
+
+// Changed fires once a cluster is reached with other credentials than
+// before: the kubeconfig changed, or a sign-in renewed a login.
+func (k *KubeconfigClusters) Changed() <-chan struct{} { return k.changed }
+
+func (k *KubeconfigClusters) notify() {
+	select {
+	case k.changed <- struct{}{}:
+	default:
+	}
 }
 
 // sameContext tells whether a and b reach the context name alike: the same
@@ -219,6 +239,19 @@ type Cluster struct {
 	// oauth is set for a cluster reached with a token, which OpenShift's
 	// OAuth server may renew (see webLogin).
 	oauth *openShiftOAuth
+	// retired is closed once the cluster is reached anew, with other
+	// credentials: its watches end, to be watched again with those.
+	retired    chan struct{}
+	retireOnce sync.Once
+}
+
+// retire ends what still runs on c's credentials: its watches.
+func (c *Cluster) retire() {
+	c.retireOnce.Do(func() {
+		if c.retired != nil {
+			close(c.retired)
+		}
+	})
 }
 
 // Limits bounds the requests to one cluster's API server.
@@ -257,6 +290,7 @@ func NewCluster(name string, cfg *rest.Config, limits Limits) (*Cluster, error) 
 	}
 	disc := memory.NewMemCacheClient(typed.Discovery())
 	return &Cluster{
+		retired:   make(chan struct{}),
 		name:      name,
 		config:    cfg,
 		dynamic:   dyn,

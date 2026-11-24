@@ -1,6 +1,7 @@
 package http
 
 import (
+	"log/slog"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -43,6 +44,8 @@ const (
 //	                 {"type":"error","id":"1","status":410,"reason":"Expired","message":"…"}
 type watchHandler struct {
 	svc *app.Service
+	// lifetime, when set, ends every connection with it (see Options.Lifetime).
+	lifetime context.Context
 }
 
 type watchMessage struct {
@@ -92,12 +95,24 @@ func (h *watchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Accept checks that the page opening it is served from this same host.
 	conn, err := websocket.Accept(w, r, nil)
 	if err != nil {
+		// Accept has answered already; without this, nothing says why watches fail.
+		slog.Warn("watch connection refused", "origin", r.Header.Get("Origin"), "host", r.Host, "err", err)
 		return
 	}
 	defer conn.CloseNow()
+	slog.Info("watch connection opened", "origin", r.Header.Get("Origin"))
+	defer slog.Info("watch connection closed")
 	// The request's context ends with the connection: so do its streams.
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
+	if h.lifetime != nil {
+		// Replaced by a reloaded config: the UI watches again on the new one.
+		defer context.AfterFunc(h.lifetime, func() {
+			slog.Info("watch connection closed: the config was reloaded")
+			conn.Close(websocket.StatusServiceRestart, "the portal's config was reloaded")
+			cancel()
+		})()
+	}
 
 	var mu sync.Mutex
 	send := func(m watchMessage) {

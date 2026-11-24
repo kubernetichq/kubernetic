@@ -30,7 +30,8 @@ function CountStat({ widget }: { widget: StatWidgetSpec }) {
   const measure = (objs: readonly unknown[]) => (widget.sum ? sumQuantities(objs, widget.sum) : objs.length)
   const count = measure(base.filter((o) => matchesWhere(o, where)))
   const format = widget.unit ? (n: number) => formatQuantity(n, widget.unit!) : widget.sum ? (n: number) => formatValue(n, "number") : undefined
-  const partial = list.data?.errors.length ? `${list.data.errors.length} cluster${list.data.errors.length > 1 ? "s" : ""} unreachable` : undefined
+  // What an earlier answer said failed, kept while the last fetch fails (as a whole), is no longer so.
+  const partial = !list.isError && list.data?.errors.length ? `${list.data.errors.length} cluster${list.data.errors.length > 1 ? "s" : ""} unreachable` : undefined
   const label = widget.title ?? widget.id
   const clickable = !!widget.selectable && !!where?.length
   const selected = clickable && !!widgets[widget.id]?.filter

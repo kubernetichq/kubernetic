@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"k8s.io/client-go/tools/clientcmd"
@@ -136,5 +137,68 @@ func TestWSLPluginRunsInWSL(t *testing.T) {
 	}
 	if l.fromWSL(raw.AuthInfos["docker-desktop"]) != nil || l.fromWSL(raw.AuthInfos["gke"]) == nil {
 		t.Error("fromWSL tells the distro's users from Windows' own")
+	}
+}
+
+// An `oc login` kubeconfig in WSL, its token edited while the portal runs.
+const wslTokenKubeconfig = `apiVersion: v1
+kind: Config
+contexts:
+- name: default/api-ocp:6443/alice
+  context: {cluster: api-ocp:6443, user: alice/api-ocp:6443}
+clusters:
+- name: api-ocp:6443
+  cluster: {server: https://api.ocp.example:6443}
+users:
+- name: alice/api-ocp:6443
+  user: {token: sha256~valid}
+`
+
+// A WSL kubeconfig edited while the portal runs reaches its clusters anew:
+// the old client is dropped and retired, and Changed fires.
+func TestWSLKubeconfigReloaded(t *testing.T) {
+	l, d := wslLoader(t)
+	file := d.WindowsPath("/home/me/.kube/config")
+	if err := os.WriteFile(file, []byte(wslTokenKubeconfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := l.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const ocp = "default/api-ocp:6443/alice"
+	k := &KubeconfigClusters{raw: *raw, loading: l, limits: Limits{QPS: 10, Burst: 10}, changed: make(chan struct{}, 1), clients: map[string]*Cluster{}}
+	api, err := k.Client(t.Context(), ocp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := k.Reload(); err != nil || changed {
+		t.Fatalf("nothing changed yet, got %v, %v", changed, err)
+	}
+	if err := os.WriteFile(file, []byte(strings.Replace(wslTokenKubeconfig, "sha256~valid", "sha256~revoked", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if changed, _ := k.Reload(); changed {
+		t.Fatal("a change counts once two reads agree on it")
+	}
+	if changed, err := k.Reload(); err != nil || !changed {
+		t.Fatalf("want the edit in WSL's kubeconfig read, got %v, %v", changed, err)
+	}
+	select {
+	case <-api.(*Cluster).retired:
+	default:
+		t.Fatal("the old client was not retired: its watches would go on with the old token")
+	}
+	select {
+	case <-k.Changed():
+	default:
+		t.Fatal("Changed did not fire")
+	}
+	again, err := k.Client(t.Context(), ocp)
+	if err != nil || again == api {
+		t.Fatalf("want the cluster reached anew, got the same client: %v", err)
+	}
+	if got := again.(*Cluster).config.BearerToken; got != "sha256~revoked" {
+		t.Fatalf("reached with token %q", got)
 	}
 }

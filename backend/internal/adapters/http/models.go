@@ -44,6 +44,7 @@ type ConfigModel struct {
 	DefaultCluster string      `json:"defaultCluster" doc:"The cluster to start from, and whose types stand for the fleet's where a list spans clusters: the hub, or in kubeconfig mode the kubeconfig's current context. Empty when there is no cluster."`
 	Store          string      `json:"store" doc:"The folder of the local store, in kubeconfig mode; empty in oidc mode."`
 	Auth           string      `json:"auth" enum:"kubeconfig,oidc" doc:"The mode: kubeconfig (local: whoever runs the portal, on their machine, its objects in a local store) or oidc (cluster: signed in with the IdP, with a session to sign out of, its objects on the hub)."`
+	Version        string      `json:"version" doc:"The portal's version, as built: what the user menu shows."`
 	CreateKinds    []KindModel `json:"createKinds" doc:"What a View's actions may create (actions.create), only ever in the namespace of the object they run on. The UI holds every action to it."`
 }
 

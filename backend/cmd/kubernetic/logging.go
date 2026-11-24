@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
+	"os"
 
 	"github.com/go-logr/logr"
 	"k8s.io/klog/v2"
@@ -13,8 +15,11 @@ import (
 // of requests their caller gave up on: the browser cancels what a screen no
 // longer shows, and client-go logs each one cut short while it read the
 // cluster's answer.
-func quietCanceled() {
-	sink := textlogger.NewLogger(textlogger.NewConfig()).GetSink()
+func quietCanceled() { quietCanceledTo(os.Stderr) }
+
+// quietCanceledTo is quietCanceled, written to w.
+func quietCanceledTo(w io.Writer) {
+	sink := textlogger.NewLogger(textlogger.NewConfig(textlogger.Output(w))).GetSink()
 	klog.SetLogger(logr.New(newCanceledFilter(sink)))
 }
 

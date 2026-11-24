@@ -93,6 +93,11 @@ func desktop(ctx context.Context, args []string) error {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	if dir, err := logDir(); err == nil {
+		path, closeLog := logToFile(dir)
+		defer closeLog()
+		slog.Info("starting", "version", version, "log", path)
+	}
 
 	var app *application.App
 	// Where the page is served, once the server listens: only its own page asks the app for anything.

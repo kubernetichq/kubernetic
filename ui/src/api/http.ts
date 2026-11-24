@@ -13,6 +13,8 @@ export interface BackendConfig {
   defaultCluster: string
   /** The folder of the local store; empty in oidc mode. */
   store: string
+  /** The portal's version, as built. */
+  version?: string
   /**
    * The mode. `kubeconfig` is local: whoever runs the IDP on their machine,
    * its objects in a local store, every kubeconfig context a cluster. `oidc`

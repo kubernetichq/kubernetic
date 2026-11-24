@@ -341,7 +341,7 @@ export function ResourceTable({
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      {list.data && <PartialErrorBanner errors={list.data.errors} />}
+      {list.data && !list.isError && <PartialErrorBanner errors={list.data.errors} />}
       <DataTable
         rows={rows}
         columns={dataColumns}

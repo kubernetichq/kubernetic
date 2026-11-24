@@ -60,7 +60,10 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   `$OIDC_CLIENT_SECRET_FILE` names) every 10s and applies a change in place
   (`server.apply`): everything is rebuilt and the handler swapped, sessions
   kept (`Sessions.Reconfigure`, which ends those `allowedDomains` no longer
-  admits). An invalid config is logged and the running one kept. Only
+  admits). The old handler's watch connections close then (1012, its
+  `Options.Lifetime` ends with its controllers), and the UI lists again and
+  watches on the new one at once: a watch left on the old one hears nothing
+  the new controllers find. An invalid config is logged and the running one kept. Only
   `server.address`, `metrics.address`, `auth.mode`, or `auth.oidc.sessionStore`
   and its key changing exits, for
   Kubernetes to restart it. So mount config and secrets as directories, never `subPath`, which
@@ -94,6 +97,10 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   opened by `adapters/browser`), writing the new token into that user's own
   entry in the file it came from, under kubectl's `.lock`. Never shell out
   to `oc login`: it switches the current context and may add a context.
+  Such a context's name holds `/` (`default/api-ocp:6443/alice`), so a
+  link template that is a portal path (`/explore/{{metadata.name}}`)
+  encodes each value as one segment (`renderLink` in `lib/template.ts`);
+  never build a portal path from a raw name.
 - Run locally, an object's actions, on its page and its rows alike
   (`ResourceActions`), offer "Port forward" (`kubectl
   port-forward`, `app/portforward.go`): to a pod, a Service, or a workload's
@@ -187,7 +194,15 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   is read again every 2s (`Clusters.Follow`) and a change applies in place
   once two reads agree (kubectl rewrites it in place): contexts added and
   removed come and go as watched changes (`Store.SetDefaults`), an edited
-  one is reached anew, the rest keep their clients. Status is never
+  one is reached anew, the rest keep their clients. Reached anew (an edit,
+  or a sign-in), its old client is retired: its watches end and resume on
+  what reaches it now (`watchOne` asks `Client` on every resume, never
+  keeping the one it started with), and the status controller probes at
+  once (`app.Changes`). The UI fetches again every cached query of a
+  cluster whose phase changes (`ClusterChanges` in `app/clusterChanges.tsx`,
+  fan-outs matching it too): a fan-out's error for a cluster is never
+  watched away. And a list whose last fetch failed shows that error, never
+  the partial errors of the answer it kept. Status is never
   in a file: the status controller, in the same process, probes every one
   and the store keeps what it found in memory, watched like any change.
   `store.hubs` names contexts that are the hub of a shared deployment: their
@@ -209,9 +224,10 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   (`/?token=`, `LocalLink`), and the browser trades it for an HttpOnly,
   SameSite=Strict cookie named after the port (`localToken`): every request
   needs it. The CLI's `serve` has none unless `--token` (opt-in, to try it:
-  it prints the link; under `make dev` open it on :5173, whose proxy passes
+  it prints the link to the terminal; under `make dev` open it on :5173, whose proxy passes
   it on, always keeping the Host, never Vite's string shorthand). Never put
-  the token in a flag's value or the environment. See
+  the token in a flag's value, the environment, or the log (the desktop
+  app's is a file): what is logged names the plain URL. See
   `docs/design/access-model.md#run-locally`.
 - **The desktop app is the same binary built with `-tags desktop`**
   (`make desktop`, CGO; `cmd/kubernetic/desktop.go`, Wails v3), whose

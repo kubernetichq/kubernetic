@@ -31,6 +31,12 @@ func NewClusterStatusController(clusters Clusters, interval, timeout time.Durati
 func (c *ClusterStatusController) Run(ctx context.Context) {
 	t := time.NewTicker(c.interval)
 	defer t.Stop()
+	// A cluster signed in to again, or whose kubeconfig changed, is probed
+	// at once: its status follows what reaches it now.
+	var changed <-chan struct{}
+	if ch, ok := c.clusters.(Changes); ok {
+		changed = ch.Changed()
+	}
 	for {
 		if err := c.Reconcile(ctx); err != nil && ctx.Err() == nil {
 			c.log.Warn("cluster status: list clusters", "err", err)
@@ -39,6 +45,8 @@ func (c *ClusterStatusController) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+		case <-changed:
+			c.log.Info("cluster status: a cluster is reached anew, probing at once")
 		}
 	}
 }
@@ -68,6 +76,9 @@ func (c *ClusterStatusController) Reconcile(ctx context.Context) error {
 			probe, probeErr := c.probe(ctx, obj.Name())
 			prev, _ := obj["status"].(map[string]any)
 			status := domain.ClusterStatus(prev, probe, probeErr, c.now())
+			if was, _ := prev["phase"].(string); was != status["phase"] {
+				c.log.Info("cluster status", "cluster", obj.Name(), "phase", status["phase"], "was", was, "message", status["message"])
+			}
 			mu.Lock()
 			phases[obj.Name()], _ = status["phase"].(string)
 			mu.Unlock()

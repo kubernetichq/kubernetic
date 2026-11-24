@@ -146,6 +146,7 @@ func serve(ctx context.Context, args []string) error {
 			return fmt.Errorf("--token is for running locally (auth.mode %s), not %s", config.AuthKubeconfig, cfg.Auth.Mode)
 		}
 		opts.token = httpadapter.NewLocalToken()
+		opts.printLink = true
 	}
 	return runServer(ctx, cfg, opts)
 }
@@ -159,6 +160,10 @@ type serveOptions struct {
 	// (httpadapter.LocalToken): the desktop app's always, the CLI's with
 	// --token. Empty: any request from this machine's browser is.
 	token string
+	// printLink prints the link carrying token to the terminal, once, never
+	// to the log: `serve --token`, whose user opens it. The desktop app's
+	// window opens it itself.
+	printLink bool
 }
 
 func runServer(ctx context.Context, cfg config.Config, opts serveOptions) error {
@@ -187,6 +192,9 @@ func runServer(ctx context.Context, cfg config.Config, opts serveOptions) error 
 		logArgs = append(logArgs, "metrics", cfg.Metrics.Address)
 	}
 	slog.Info("serving", append(logArgs, "config", config.Source())...)
+	if opts.printLink {
+		fmt.Fprintf(os.Stderr, "\nOpen the portal: %s\n\n", httpadapter.LocalLink(cfg.Server.Address, opts.token))
+	}
 
 	// A changed ConfigMap or Secret applies in place, sessions kept; only
 	// what the listeners or the sessions are made of needs a new process.
@@ -340,11 +348,9 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 		}
 		forwards = s.forwards
 		opts.LocalOnly, opts.LocalToken, opts.LocalStore = true, s.token, store.Dir()
-		link := "http://" + cfg.Server.Address
-		if s.token != "" {
-			link = httpadapter.LocalLink(cfg.Server.Address, s.token)
-		}
-		logArgs = append(logArgs, "url", link, "store", store.Dir(), "clusters", len(contexts.Contexts()))
+		// Never the token: the log may be a file (the desktop app's), and the
+		// token is what keeps other processes on this machine out.
+		logArgs = append(logArgs, "url", "http://"+cfg.Server.Address, "store", store.Dir(), "clusters", len(contexts.Contexts()))
 	case config.AuthOIDC:
 		inCluster, err := rest.InClusterConfig()
 		if err != nil {
@@ -383,14 +389,19 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 		opts.Sessions, opts.PublicURL = s.sessions, o.PublicURL
 		logArgs = append(logArgs, "hub", hub, "url", o.PublicURL, "listen", cfg.Server.Address)
 	}
+	// What this config runs (the handler's watch connections, the
+	// controllers) ends when the next config takes its place: a watch left on
+	// this one's store and clusters would never hear of what the next one's
+	// controllers find.
+	ctx, stop := context.WithCancel(s.ctx)
+	opts.Lifetime = ctx
 	handler := httpadapter.NewHandler(app.NewService(users, cfg.FanOut.Timeout, builtIns).WithPortForwards(forwards), opts)
 	s.handler.Store(&handler)
 
 	if s.stop != nil {
 		s.stop()
 	}
-	var ctx context.Context
-	ctx, s.stop = context.WithCancel(s.ctx)
+	s.stop = stop
 	go app.NewClusterStatusController(controller, cfg.Controllers.ClusterStatus.Interval, cfg.FanOut.Timeout, s.metrics, slog.Default()).Run(ctx)
 	if follow != nil {
 		go follow(ctx)

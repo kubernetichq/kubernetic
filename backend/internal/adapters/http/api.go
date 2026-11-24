@@ -18,6 +18,10 @@ import (
 // Options configures the handler.
 type Options struct {
 	Version string
+	// Lifetime ends once the handler is replaced (a config reloaded): its
+	// watch connections close then, and the UI opens them again on the
+	// handler in use. Nil: they last as long as their requests.
+	Lifetime context.Context
 	// UI is the built single-page app, served for every path the API doesn't own.
 	UI fs.FS
 	// LocalOnly refuses requests that don't come from this machine's browser:
@@ -61,7 +65,7 @@ func NewHandler(svc *app.Service, opts Options) http.Handler {
 	}
 
 	mux.Handle("GET /api/clusters/{cluster}/pods/{namespace}/{name}/exec", &execHandler{svc: svc})
-	mux.Handle("GET /api/watch", &watchHandler{svc: svc})
+	mux.Handle("GET /api/watch", &watchHandler{svc: svc, lifetime: opts.Lifetime})
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, &APIError{Status: http.StatusNotFound, Reason: "NotFound", Message: "no such endpoint: " + r.Method + " " + r.URL.Path})
 	})
@@ -123,7 +127,7 @@ func register(api huma.API, svc *app.Service, opts Options) {
 		OperationID: "get-config", Method: http.MethodGet, Path: "/api/config", Tags: tagIDP,
 		Summary: "Get the portal's configuration", Description: "What the UI needs to know before it starts.",
 	}, func(ctx context.Context, _ *struct{}) (*body[ConfigModel], error) {
-		return &body[ConfigModel]{Body: ConfigModel{Hub: svc.Hub(), DefaultCluster: svc.DefaultCluster(), Store: opts.LocalStore, Auth: opts.AuthMode, CreateKinds: append([]KindModel{}, opts.CreateKinds...)}}, nil
+		return &body[ConfigModel]{Body: ConfigModel{Hub: svc.Hub(), DefaultCluster: svc.DefaultCluster(), Store: opts.LocalStore, Auth: opts.AuthMode, Version: opts.Version, CreateKinds: append([]KindModel{}, opts.CreateKinds...)}}, nil
 	})
 
 	huma.Register(api, huma.Operation{
