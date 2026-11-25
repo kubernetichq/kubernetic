@@ -1589,6 +1589,8 @@ function cnpgInstances(cluster: string, q: RangeQuery) {
   ]
     .filter(({ pod }) => pod.metadata.labels?.["cnpg.io/podRole"] === "instance" && inNs(pod.metadata.namespace ?? ""))
     .map(({ pod, until }) => ({
+      pod: pod.metadata.name,
+      primary: pod.metadata.labels?.["cnpg.io/instanceRole"] === "primary",
       major: String(major(pod)),
       namespace: pod.metadata.namespace ?? "",
       name: pod.metadata.labels?.["cnpg.io/cluster"] ?? "",
@@ -1596,6 +1598,89 @@ function cnpgInstances(cluster: string, q: RangeQuery) {
       from: Date.parse(pod.metadata.creationTimestamp ?? "") / 1000 || -Infinity,
       until,
     }))
+}
+
+/**
+ * CloudNativePG's default monitoring queries, as a Postgres cluster's Metrics
+ * tab asks them of its instances (`pod=~"<name>-[0-9]+"`, its namespace):
+ * `cnpg_backends_total{datname,state}` (connections),
+ * `cnpg_pg_stat_database_xact_commit` and `…_xact_rollback{datname}`
+ * (counters, asked as a `rate`), `cnpg_pg_replication_lag` (seconds; the
+ * primary's 0) and `cnpg_pg_database_size_bytes{datname}`. Each instance
+ * answers for its databases (`postgres`, the bootstrap one and its applied
+ * Database CRs) while it ran; a query's `sum by` or `max by` keeps `pod`,
+ * `datname` or `state`, and a `datname` matcher narrows them.
+ */
+function fakePostgresStats(cluster: string, q: RangeQuery): PromMatrix {
+  const metric = q.query.includes("cnpg_backends_total")
+    ? "backends"
+    : q.query.includes("cnpg_pg_stat_database_xact_rollback")
+      ? "rollbacks"
+      : q.query.includes("cnpg_pg_stat_database_xact_commit")
+        ? "commits"
+        : q.query.includes("cnpg_pg_replication_lag")
+          ? "lag"
+          : "size"
+  const inPod = labelMatcher(q.query, "pod") ?? (() => true)
+  const inDb = labelMatcher(q.query, "datname") ?? (() => true)
+  const instances = cnpgInstances(cluster, q).filter((i) => inPod(i.pod))
+  const pgs = new Map(
+    all(cluster, "Cluster")
+      .filter(isCnpg)
+      .map((c) => [`${c.metadata.namespace}/${c.metadata.name}`, c]),
+  )
+  const databases = (i: { namespace: string; name: string }) => {
+    const pg = pgs.get(`${i.namespace}/${i.name}`)
+    const applied = all(cluster, "Database", i.namespace)
+      .filter((d) => isCnpg(d) && d.spec?.cluster?.name === i.name && d.status?.applied)
+      .map((d) => String(d.spec?.name))
+    return [...new Set(["postgres", String(pg?.spec?.bootstrap?.initdb?.database ?? "app"), ...applied])].filter(inDb)
+  }
+  const by = /(sum|max) by \((pod|datname|state)\)/.exec(q.query)
+  const STATES = [["active", 0.2], ["idle", 0.72], ["idle in transaction", 0.08]] as const
+  const series = new Map<string, [number, string][]>()
+  for (let t = q.start; t <= q.end; t += q.step) {
+    const minute = Math.floor(t / 60)
+    const sums = new Map<string, number>()
+    const add = (labels: Record<string, string>, v: number) => {
+      const k = by ? (labels[by[2]] ?? "") : ""
+      sums.set(k, by?.[1] === "max" ? Math.max(sums.get(k) ?? 0, v) : (sums.get(k) ?? 0) + v)
+    }
+    for (const i of instances) {
+      if (t < i.from || t > i.until) continue
+      const key = `${cluster}/${i.namespace}/${i.pod}`
+      const pg = pgs.get(`${i.namespace}/${i.name}`)
+      // Busier by day than by night, the primary most.
+      const day = 0.6 + 0.4 * Math.sin(((t / 3600 - 6) / 24) * 2 * Math.PI)
+      const busy = (i.primary ? 1 : 0.3) * day * (0.75 + 0.5 * noise(`${key}/load/${minute}`))
+      if (metric === "lag") {
+        // A replica's replay keeps up but for the odd hiccup, which takes seconds.
+        const spike = noise(`${key}/lagspike/${Math.floor(t / 600)}`) < 0.04 ? 2 + 6 * noise(`${key}/lagsize/${minute}`) : 0
+        add({ pod: i.pod }, i.primary ? 0 : 0.02 + 0.15 * busy * noise(`${key}/lag/${minute}`) + spike)
+        continue
+      }
+      const dbs = databases(i)
+      dbs.forEach((datname, n) => {
+        // The bootstrap database (the app's) takes most of it; `postgres` little.
+        const share = datname === "postgres" ? 0.05 : n === 1 ? 0.8 : 0.15 / Math.max(1, dbs.length - 2)
+        if (metric === "backends") {
+          const max = Number(pg?.spec?.postgresql?.parameters?.max_connections ?? 100)
+          for (const [state, part] of STATES) add({ pod: i.pod, datname, state }, Math.round(max * 0.3 * busy * share * part))
+        } else if (metric === "commits" || metric === "rollbacks") {
+          const tps = 180 * busy * share
+          add({ pod: i.pod, datname }, metric === "commits" ? tps : tps * 0.01 * (0.5 + noise(`${key}/rb/${minute}`)))
+        } else {
+          // Each a part of the volume, growing by the day.
+          const volume = parseQuantity(pg?.spec?.storage?.size) ?? 10 * 2 ** 30
+          const created = Date.parse(pg?.metadata.creationTimestamp ?? "") / 1000 || i.from
+          const base = datname === "postgres" ? 0.002 : (n === 1 ? 0.25 : 0.04) * (0.5 + noise(`${i.namespace}/${i.name}/${datname}/size`))
+          add({ pod: i.pod, datname }, volume * base * (1 + 0.004 * Math.max(0, (t - created) / 86400)))
+        }
+      })
+    }
+    for (const [k, v] of sums) series.set(k, [...(series.get(k) ?? []), [t, String(v)]])
+  }
+  return { resultType: "matrix", result: [...series].map(([k, values]) => ({ metric: (by ? { [by[2]]: k } : {}) as Record<string, string>, values })) }
 }
 
 /**
@@ -2010,7 +2095,7 @@ export const fakeServer = {
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
 
-  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, CloudNativePG's Clusters by major version and up, cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
+  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, CloudNativePG's Clusters by major version and up, and a Cluster's connections, transactions, replication lag and database sizes; cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
   queryRange: (cluster: string, q: RangeQuery) =>
     respond<PromMatrix>(() => {
       const a = access()
@@ -2037,6 +2122,7 @@ export const fakeServer = {
       if (q.query.includes("kubernetic_portal_github_pull_requests_")) return fakeGitHubPullRequests(cluster, q)
       if (q.query.includes("cnpg_collector_postgres_version")) return fakePostgresVersions(cluster, q)
       if (q.query.includes("cnpg_collector_up")) return fakePostgresUp(cluster, q)
+      if (/cnpg_(backends_total|pg_stat_database_xact_|pg_replication_lag|pg_database_size_bytes)/.test(q.query)) return fakePostgresStats(cluster, q)
       if (q.query.includes("certmanager_certificate_ready_status")) return fakeConditionCount(cluster, "cert-manager.io", "Certificate", "condition", q)
       if (q.query.includes("externalsecret_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "ExternalSecret", "status", q)
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)

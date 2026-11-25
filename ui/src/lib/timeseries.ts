@@ -3,7 +3,7 @@
 import { formatBytes, formatCores } from "./quantity"
 
 /** How a series' values read: cores, bytes, bytes a second, a ratio (0–1) shown as percent, or a plain number. */
-export type SeriesUnit = "cpu" | "bytes" | "bytesPerSecond" | "ratio" | "number"
+export type SeriesUnit = "cpu" | "bytes" | "bytesPerSecond" | "seconds" | "ratio" | "number"
 
 /**
  * A share (0–1) as a percent kept to its nines: as many decimals as tell it
@@ -20,6 +20,16 @@ export function formatShare(v: number): string {
   return `${(Math.floor(v * 100 * scale + 1e-6) / scale).toFixed(decimals)}%`
 }
 
+/** A duration in seconds, in the unit that reads best: 350 ms, 2.4 s, 3.5 min, 1.2 h. */
+function formatSeconds(v: number): string {
+  const n = (x: number) => Number(x.toPrecision(x < 10 ? 2 : 3)).toLocaleString()
+  const a = Math.abs(v)
+  if (a > 0 && a < 1) return `${n(v * 1000)} ms`
+  if (a < 60) return `${n(v)} s`
+  if (a < 3600) return `${n(v / 60)} min`
+  return `${n(v / 3600)} h`
+}
+
 export function formatValue(v: number, unit: SeriesUnit): string {
   switch (unit) {
     case "cpu":
@@ -28,6 +38,8 @@ export function formatValue(v: number, unit: SeriesUnit): string {
       return formatBytes(v)
     case "bytesPerSecond":
       return `${formatBytes(v)}/s`
+    case "seconds":
+      return formatSeconds(v)
     case "ratio": {
       const pct = v * 100
       return `${Number(pct.toFixed(pct !== 0 && Math.abs(pct) < 10 ? 1 : 0))}%`

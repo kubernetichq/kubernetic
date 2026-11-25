@@ -334,7 +334,7 @@ export interface StatTrend {
    */
   legend?: string
   /** Of each series its `legend` names, in that chart (`ratio`: a share of the time, as a percent). Default: the stat's. */
-  seriesUnit?: "cpu" | "bytes" | "bytesPerSecond" | "ratio" | "number"
+  seriesUnit?: "cpu" | "bytes" | "bytesPerSecond" | "seconds" | "ratio" | "number"
 }
 
 /**
@@ -393,8 +393,8 @@ export interface TimeseriesWidget extends WidgetBase {
   type: "timeseries"
   /** The cluster whose Prometheus answers; templated: `{{object.$cluster}}`. */
   cluster: string
-  /** cpu (cores), bytes, bytesPerSecond, ratio (0–1, shown as percent) or number. */
-  unit: "cpu" | "bytes" | "bytesPerSecond" | "ratio" | "number"
+  /** cpu (cores), bytes, bytesPerSecond, seconds (a duration: a lag, a latency), ratio (0–1, shown as percent) or number. */
+  unit: "cpu" | "bytes" | "bytesPerSecond" | "seconds" | "ratio" | "number"
   series: TimeseriesQuery[]
   references?: TimeseriesReference[]
   /**
