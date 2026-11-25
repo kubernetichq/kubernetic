@@ -60,12 +60,13 @@ spec:
   (`domain.ClusterMetricsOf`), as it does the default. So, as before,
   whoever edits Clusters says where users' credentials go, and a request
   can't steer them: the name only looks like a Service's.
-- **A source a cluster doesn't name is its default.** One Prometheus for
-  everything needs nothing more: the seed's Crunchy charts ask for
-  `postgres-operator/crunchy-prometheus` (where Crunchy's monitoring
-  install puts it) and answer from the default until a cluster names that
-  source. A source it names but can't use (no Service, a bad scheme) is an
-  error, never the default: that would be a chart of the wrong Prometheus.
+- **A source a cluster doesn't name is its default.** A source it names
+  but can't use (no Service, a bad scheme) is an error, never the default:
+  that would be a chart of the wrong Prometheus.
+- **Built-ins always ask the default.** No seed Page or View names a
+  source: which Prometheus scrapes what is each installation's to say. A
+  user who keeps Crunchy's metrics apart picks that Prometheus on their
+  own copy of the chart (the Studio's "Prometheus" field).
 - Each source is asked as the user, with the same RBAC as the default
   (`services/proxy` in its namespace, or what its Route's querier asks).
 - **Discovery offers them.** "Find Prometheus" picks the default (the
@@ -74,8 +75,7 @@ spec:
   it didn't. Each is named `namespace/name`
   (`sourceNameFor`), unique as it is, and the name isn't shown or edited
   there. Each "Look again" adds what answered and isn't kept yet. Another
-  name (a Crunchy install in another namespace, answering what the seed
-  asks for) is written in the Cluster's YAML.
+  name is written in the Cluster's YAML.
 
 ## OpenShift: its querier's Route
 

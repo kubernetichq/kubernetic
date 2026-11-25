@@ -712,9 +712,9 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   (unmarked, the only one; never a Prometheus outside the list),
   and a widget, trend or `used` column picks one by name (`source`,
   `?source=`; `lib/metricsSource.ts`: read it through `metricsSources`):
-  a source a cluster doesn't name is its default, so the seed's Crunchy
-  charts say `source: postgres-operator/crunchy-prometheus` and need nothing
-  where one Prometheus has it all. Discovery offers the other Prometheuses
+  a source a cluster doesn't name is its default. Built-ins name no source:
+  they ask the default, and only a user's own Pages and Views pick another,
+  since which Prometheus has what is each installation's. Discovery offers the other Prometheuses
   it finds as sources (those that answered checked), named
   `namespace/name`, never abbreviated nor edited there: another name is
   the Cluster's YAML. A request names a source, never where it is. PromQL the UI writes lives in `lib/promql.ts`, and the fake

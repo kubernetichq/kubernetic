@@ -2302,7 +2302,6 @@ spec:
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", labelSelector: "postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
       # pgMonitor's ccp_postmaster_uptime_seconds: one series per instance while Postgres answers.
       trend:
-        source: postgres-operator/crunchy-prometheus
         query: 'count by (namespace) (ccp_postmaster_uptime_seconds{namespace=~"{{scope.namespace ?? ''.+''}}"})'
         legend: "{{metric.namespace}} ({{metric.$cluster}})"
     - id: not-ready
@@ -2345,7 +2344,6 @@ spec:
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: postgres-operator.crunchydata.com, version: v1beta1, resource: postgresclusters }
       # pgMonitor's ccp_postgresql_version_current is server_version_num (160010): its major is the value / 10000.
       trend:
-        source: postgres-operator/crunchy-prometheus
         query: 'count_values("major", floor(ccp_postgresql_version_current{namespace=~"{{scope.namespace ?? ''.+''}}"} / 10000))'
         legend: "{{metric.major}}"
     - id: backup-results
