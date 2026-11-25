@@ -1,6 +1,7 @@
 import type { Intent } from "@/api/idp"
 import { intentOf } from "@/lib/status"
 import { cn } from "@/lib/utils"
+import { TruncatedText } from "./TruncatedText"
 
 const DOT: Record<Intent, string> = {
   good: "bg-status-good",
@@ -22,7 +23,11 @@ export function StatusDot({ intent, className }: { intent: Intent; className?: s
   return <span aria-hidden className={cn("inline-block size-2 shrink-0 rounded-full", DOT[intent], className)} />
 }
 
-/** A status word with its intent. Color never carries meaning alone: the word is always shown. */
+/**
+ * A status word with its intent. Color never carries meaning alone: the word is always shown.
+ * A long one (CNPG's "Waiting for the instances to become active") is cut to
+ * its column, all of it on hover, rather than widening the column.
+ */
 export function StatusBadge({
   value,
   intent,
@@ -39,13 +44,13 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        "inline-flex h-5 items-center gap-1.5 rounded-full border px-2 text-xs font-medium whitespace-nowrap text-foreground",
+        "inline-flex h-5 max-w-[min(28rem,100%)] items-center gap-1.5 rounded-full border px-2 text-xs font-medium whitespace-nowrap text-foreground",
         TINT[i],
         className,
       )}
     >
       <StatusDot intent={i} />
-      {String(value)}
+      <TruncatedText text={String(value)} className="min-w-0" />
     </span>
   )
 }

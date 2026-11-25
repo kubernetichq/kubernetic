@@ -4,6 +4,7 @@ import { Link } from "react-router"
 import { useDiscovery } from "@/api/hooks"
 import type { ResourceType } from "@/api/types"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
+import { TruncatedText } from "@/components/atoms/TruncatedText"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { SearchInput } from "@/components/molecules/SearchInput"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -49,10 +50,15 @@ export function ClusterResources({ cluster }: { cluster: string }) {
                 {types.map((t) => (
                   <li key={t.resource}>
                     <Link to={paths.list({ cluster, group: t.group, version: t.version, resource: t.resource })} className="flex items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-accent">
-                      <DynamicIcon name={iconForKind(t.kind, t.group)} className="text-muted-foreground" />
-                      <span>{t.kind}</span>
-                      {t.shortNames?.[0] && <span className="font-mono text-[11px] text-muted-foreground">{t.shortNames[0]}</span>}
-                      <span className="ml-auto font-mono text-[11px] text-muted-foreground">{t.version}{t.namespaced ? "" : " · cluster"}</span>
+                      <DynamicIcon name={iconForKind(t.kind, t.group)} className="shrink-0 text-muted-foreground" />
+                      {/* The kind and its short name are one line of text, cut from the right: the short name goes first, then the kind, never the version. */}
+                      <TruncatedText text={t.kind} className="min-w-0">
+                        <span>
+                          {t.kind}
+                          {t.shortNames?.[0] && <span className="ml-2 font-mono text-[11px] text-muted-foreground">{t.shortNames[0]}</span>}
+                        </span>
+                      </TruncatedText>
+                      <span className="ml-auto shrink-0 font-mono text-[11px] whitespace-nowrap text-muted-foreground">{t.version}{t.namespaced ? "" : " · cluster"}</span>
                     </Link>
                   </li>
                 ))}
