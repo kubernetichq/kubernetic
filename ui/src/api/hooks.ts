@@ -81,19 +81,20 @@ export function useDiscovery(cluster: string | undefined) {
  * `seconds` ending now, a point every `step`. Keyed by range, not by time: a
  * refetch (every step, at most every 30s) slides the window, and a new range
  * keeps the last answer on screen until its own arrives. `null` asks nothing.
+ * `source` names one of the cluster's `spec.metrics`; omitted, its default.
  */
-export function usePromRange(cluster: string | undefined, query: string | null, seconds: number, step: number) {
-  return useQuery(promRangeOptions(cluster, query, seconds, step))
+export function usePromRange(cluster: string | undefined, query: string | null, seconds: number, step: number, source?: string) {
+  return useQuery(promRangeOptions(cluster, query, seconds, step, source))
 }
 
 /** `usePromRange`'s query, for `useQueries` over several. */
-export function promRangeOptions(cluster: string | undefined, query: string | null, seconds: number, step: number) {
+export function promRangeOptions(cluster: string | undefined, query: string | null, seconds: number, step: number, source?: string) {
   return {
-    queryKey: queryKeys.promRange(cluster ?? "", query ?? "", seconds, step),
+    queryKey: queryKeys.promRange(cluster ?? "", query ?? "", seconds, step, source),
     queryFn: () => {
       // Step-aligned, so a refetch shifts the points by whole steps.
       const end = Math.floor(Date.now() / 1000 / step) * step
-      return api.queryRange(cluster!, { query: query!, start: end - seconds, end, step })
+      return api.queryRange(cluster!, { source: source || undefined, query: query!, start: end - seconds, end, step })
     },
     enabled: !!cluster && !!query,
     staleTime: Math.max(step, 30) * 1000,

@@ -1,5 +1,6 @@
 import type { MetricsCandidate, RouteRef, ServiceRef } from "@/api/types"
 import { Badge } from "@/components/ui/badge"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { cn } from "@/lib/utils"
@@ -26,19 +27,35 @@ export function MetricsCandidatePicker({
   candidates,
   value,
   onChange,
+  sources,
+  onSourceChange,
   disabled,
 }: {
   candidates: MetricsCandidate[]
+  /** The default's key; "" is none. */
   value: string
   onChange: (key: string) => void
+  /**
+   * The keys of the other candidates kept as named sources
+   * (more entries of `spec.metrics`). With `onSourceChange`, every candidate but the
+   * default offers "Add as a source", ticked while it is one; nothing is
+   * offered while there is no default.
+   */
+  sources?: ReadonlySet<string>
+  onSourceChange?: (key: string, on: boolean) => void
   disabled?: boolean
 }) {
   return (
     <RadioGroup value={value} onValueChange={onChange} disabled={disabled} className="gap-2">
       {candidates.map((c) => {
         const key = candidateKey(c)
+        const unrecordable = !!c.route && !c.route.host
+        const footer =
+          onSourceChange && value !== "" && value !== key && !unrecordable ? (
+            <SourceToggle id={key} on={!!sources?.has(key)} onChange={(on) => onSourceChange(key, on)} disabled={disabled} />
+          ) : undefined
         return (
-          <Option key={key} value={key} selected={value === key} disabled={!!c.route && !c.route.host}>
+          <Option key={key} value={key} selected={value === key} disabled={unrecordable} footer={footer}>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <span className="truncate font-mono text-sm">{metricsLabel(c)}</span>
               <Badge variant="secondary">{KIND_LABEL[c.kind]}</Badge>
@@ -61,19 +78,31 @@ export function MetricsCandidatePicker({
   )
 }
 
-function Option({ value, selected, disabled, children }: { value: string; selected: boolean; disabled?: boolean; children: React.ReactNode }) {
+/** "Add as a source" under a candidate that isn't the default: ticked while it is one. */
+function SourceToggle({ id, on, onChange, disabled }: { id: string; on: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
+  const boxId = `metrics-source-${id}`
+  return (
+    <div className="border-t px-3 py-2 pl-10">
+      <Label htmlFor={boxId} className="flex w-fit cursor-pointer items-center gap-2 text-xs font-normal">
+        <Checkbox id={boxId} checked={on} onCheckedChange={(v) => onChange(v === true)} disabled={disabled} />
+        Add as a source
+      </Label>
+    </div>
+  )
+}
+
+function Option({ value, selected, disabled, footer, children }: { value: string; selected: boolean; disabled?: boolean; footer?: React.ReactNode; children: React.ReactNode }) {
   const id = `metrics-${value || "none"}`
   return (
-    <Label
-      htmlFor={id}
-      className={cn(
-        "flex cursor-pointer items-start gap-3 rounded-md border p-3 font-normal transition-colors hover:bg-muted/50",
-        selected && "border-primary bg-primary/5",
-        disabled && "cursor-not-allowed opacity-70 hover:bg-transparent",
-      )}
-    >
-      <RadioGroupItem id={id} value={value} disabled={disabled} className="mt-0.5" />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">{children}</div>
-    </Label>
+    <div className={cn("rounded-md border transition-colors", selected && "border-primary bg-primary/5", disabled && "opacity-70")}>
+      <Label
+        htmlFor={id}
+        className={cn("flex cursor-pointer items-start gap-3 rounded-md p-3 font-normal hover:bg-muted/50", disabled && "cursor-not-allowed hover:bg-transparent")}
+      >
+        <RadioGroupItem id={id} value={value} disabled={disabled} className="mt-0.5" />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">{children}</div>
+      </Label>
+      {footer}
+    </div>
   )
 }

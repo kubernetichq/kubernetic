@@ -202,6 +202,8 @@ export interface ColumnMetric {
   query: string
   /** Each label that picks a row's series, and the path of the row it must equal: `{ namespace: metadata.namespace }`. */
   match: Record<string, string>
+  /** Which of each cluster's Prometheuses, by the name of one of its `Cluster.spec.metrics`. Default: its default. */
+  source?: string
 }
 
 export type WhereOp = "eq" | "neq" | "in" | "notin" | "exists" | "missing"
@@ -324,6 +326,8 @@ export interface StatTrend {
   query: string
   /** Whose Prometheus answers, templated. Default: the stat's query's cluster (`*` for every cluster with monitoring). */
   cluster?: string
+  /** Which of its Prometheuses, by the name of one of its `Cluster.spec.metrics`. Default: its default. */
+  source?: string
   /** `bars` (one per step, a histogram) or `area`. Default `area`. */
   style?: "area" | "bars"
   /**
@@ -393,6 +397,8 @@ export interface TimeseriesWidget extends WidgetBase {
   type: "timeseries"
   /** The cluster whose Prometheus answers; templated: `{{object.$cluster}}`. */
   cluster: string
+  /** Which of its Prometheuses: the name of one of its `Cluster.spec.metrics`. Default (and where a cluster names none of that name): its default. */
+  source?: string
   /** cpu (cores), bytes, bytesPerSecond, seconds (a duration: a lag, a latency), ratio (0–1, shown as percent) or number. */
   unit: "cpu" | "bytes" | "bytesPerSecond" | "seconds" | "ratio" | "number"
   series: TimeseriesQuery[]
@@ -475,6 +481,8 @@ export interface ChartTrend {
   legend: string
   /** Whose Prometheus answers, templated. Default: the chart's query's cluster. */
   cluster?: string
+  /** Which of its Prometheuses, by the name of one of its `Cluster.spec.metrics`. Default: its default. */
+  source?: string
 }
 
 export interface CardsWidget extends WidgetBase {
@@ -1051,12 +1059,23 @@ export interface ClusterSpec {
    * OpenShift its querier's Route, at its host with the user's credentials.
    * Chosen when the cluster is set up, from what discovery finds; omitted: none.
    */
-  metrics?: ClusterMetrics
+  /**
+   * Several, for what one doesn't scrape: an operator's own (Crunchy PGO's
+   * `crunchy-prometheus`). A widget's or a trend's `source` picks one by its
+   * name; without one, or one a cluster doesn't name, the `default` answers.
+   * Whoever edits Clusters says where they are: a request names a source,
+   * never a Service.
+   */
+  metrics?: ClusterMetricsSource[]
 }
 
-/** Exactly one of `service` and `route`. */
-export interface ClusterMetrics {
+/** A Prometheus of a cluster's: exactly one of `service` and `route`. */
+export interface ClusterMetricsSource {
+  /** As widgets' `source` names it: `namespace/name` of its Service or Route (as discovery names it, `postgres-operator/crunchy-prometheus`), or a DNS label of one's own. */
+  name?: string
   kind: "prometheus" | "thanos"
+  /** What answers queries that name no source (or one the cluster doesn't name). At most one; unmarked, the only one. */
+  default?: boolean
   service?: ServiceRef
   route?: RouteRef
 }

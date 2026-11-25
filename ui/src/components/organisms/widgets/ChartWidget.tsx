@@ -115,7 +115,7 @@ export function ChartWidget({ widget }: { widget: ChartWidgetSpec }) {
 
 /** The chart's groups over time, behind it: each series the group its `legend` names, in that group's color (one the chart doesn't show now, neutral). */
 function Trend({ widget, trend, data, colorMode, selected }: { widget: ChartWidgetSpec; trend: NonNullable<ChartWidgetSpec["trend"]>; data: ChartDatum[]; colorMode: ColorMode; selected?: string }) {
-  const { series, start, end, step } = useTrend({ query: trend.query, cluster: trend.cluster ?? widget.query.cluster, legend: trend.legend })
+  const { series, start, end, step } = useTrend({ query: trend.query, cluster: trend.cluster ?? widget.query.cluster, source: trend.source, legend: trend.legend })
   const colorOf = groupColors(data, colorMode)
   const layers = [...series]
     .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))

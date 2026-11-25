@@ -19,6 +19,7 @@ import { columnsKey, useColumnPrefs, type MetadataField } from "@/lib/columnPref
 import { useGroupPref } from "@/lib/groupPrefs"
 import { typeColumns } from "@/lib/columns"
 import { singleNamespace, splitNamespaces } from "@/lib/names"
+import { hasMetrics } from "@/lib/metricsSource"
 import { getPath } from "@/lib/path"
 import { quantityOf } from "@/lib/quantity"
 import { renderString } from "@/lib/template"
@@ -236,12 +237,11 @@ export function ResourceTable({
   // `used` columns: an instant query on each monitored cluster the rows are in, joined to them by labels.
   const { clusters } = useClusters()
   const usedCols = cols.filter((c) => c.used)
-  const monitored = useMemo(() => {
-    const on = new Set(clusters.filter((c) => c.spec.metrics).map((c) => c.metadata.name))
-    return [...new Set(rows.map((o) => o.$cluster))].filter((c) => on.has(c)).sort()
-  }, [clusters, rows])
-  const asks = usedCols.flatMap((c) => monitored.map((cluster) => ({ column: c, cluster })))
-  const answers = useQueries({ queries: asks.map((a) => promRangeOptions(a.cluster, a.column.used!.query, 0, 60)) })
+  const rowClusters = useMemo(() => [...new Set(rows.map((o) => o.$cluster))].sort(), [rows])
+  const asks = usedCols.flatMap((c) =>
+    clusters.filter((k) => rowClusters.includes(k.metadata.name) && hasMetrics(k, c.used!.source)).map((k) => ({ column: c, cluster: k.metadata.name })),
+  )
+  const answers = useQueries({ queries: asks.map((a) => promRangeOptions(a.cluster, a.column.used!.query, 0, 60, a.column.used!.source)) })
   const usedOf = useMemo(() => {
     const by = new Map<Column, Map<string, number>>()
     asks.forEach((a, i) => {

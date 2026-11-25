@@ -1,6 +1,7 @@
 import { useQueries } from "@tanstack/react-query"
 import { Link } from "react-router"
 import { promRangeOptions, useResourceList } from "@/api/hooks"
+import { hasMetrics } from "@/lib/metricsSource"
 import type { TimeseriesWidget as TimeseriesWidgetSpec } from "@/api/idp"
 import { useClusters } from "@/api/idpHooks"
 import { useTimeRange } from "@/app/timeRange"
@@ -42,7 +43,7 @@ export function TimeseriesWidget({ widget }: { widget: TimeseriesWidgetSpec }) {
 
   const { clusters, isPending: clustersPending } = useClusters()
   const fanOut = cluster.includes("*")
-  const targets = clusters.filter((c) => c.spec.metrics && glob(cluster, c.metadata.name)).map((c) => c.metadata.name)
+  const targets = clusters.filter((c) => hasMetrics(c, widget.source) && glob(cluster, c.metadata.name)).map((c) => c.metadata.name)
   const monitored = targets.length > 0
 
   // Wide enough to hold a few scrapes at any step.
@@ -52,7 +53,7 @@ export function TimeseriesWidget({ widget }: { widget: TimeseriesWidgetSpec }) {
   const ready = monitored && !missing.length && !noPods && !waitingForPods
   // A query per series and cluster, series first: result `i * targets.length + j`.
   const results = useQueries({
-    queries: queries.flatMap((q) => targets.map((c) => promRangeOptions(c, ready ? q : null, range.seconds, step))),
+    queries: queries.flatMap((q) => targets.map((c) => promRangeOptions(c, ready ? q : null, range.seconds, step, widget.source))),
   })
 
   const series: TimeseriesSeries[] = queries.flatMap((_, i) => {

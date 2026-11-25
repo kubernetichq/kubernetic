@@ -51,6 +51,8 @@ func TestMetricsCandidates(t *testing.T) {
 			svc("openshift-monitoring", "thanos-querier", map[string]any{"app.kubernetes.io/name": "thanos-query"}, false, port("web", 9091), port("tenancy", 9092)),
 			svc("kube-system", "kps-kube-prometheus-coredns", map[string]any{"app": "kube-prometheus-stack-coredns"}, false, port("http-metrics", 9153)),
 			svc("monitoring", "kps-prometheus-node-exporter", nil, false, port("http-metrics", 9100)),
+			// Grafana, which kube-prometheus-stack names after itself, on the port a Prometheus would have.
+			svc("monitoring", "prometheus-community-grafana", map[string]any{"app.kubernetes.io/name": "grafana"}, false, port("http-web", 80)),
 		}, []string{"thanos openshift-monitoring/thanos-querier:web http", "prometheus monitoring/kps-kube-prometheus-prometheus:http-web http"}},
 		{"an unnamed port by number", []Object{
 			svc("metrics", "prometheus-server", map[string]any{"app": "prometheus"}, false, map[string]any{"port": float64(9090)}, map[string]any{"port": float64(8080)}),
@@ -86,19 +88,19 @@ func TestClusterMetricsOf(t *testing.T) {
 	}{
 		{
 			"full spec, default scheme",
-			cluster(map[string]any{"metrics": map[string]any{"service": map[string]any{"namespace": "monitoring", "name": "prometheus-k8s", "port": "web"}}}),
+			cluster(map[string]any{"metrics": []any{map[string]any{"service": map[string]any{"namespace": "monitoring", "name": "prometheus-k8s", "port": "web"}}}}),
 			ServiceRef{Namespace: "monitoring", Name: "prometheus-k8s", Port: "web", Scheme: "http"},
 			"", 0,
 		},
 		{
 			"explicit https scheme",
-			cluster(map[string]any{"metrics": map[string]any{"service": map[string]any{"namespace": "monitoring", "name": "thanos", "port": "web", "scheme": "https"}}}),
+			cluster(map[string]any{"metrics": []any{map[string]any{"service": map[string]any{"namespace": "monitoring", "name": "thanos", "port": "web", "scheme": "https"}}}}),
 			ServiceRef{Namespace: "monitoring", Name: "thanos", Port: "web", Scheme: "https"},
 			"", 0,
 		},
 		{
 			"numeric port",
-			cluster(map[string]any{"metrics": map[string]any{"service": map[string]any{"namespace": "monitoring", "name": "prometheus", "port": float64(9090)}}}),
+			cluster(map[string]any{"metrics": []any{map[string]any{"service": map[string]any{"namespace": "monitoring", "name": "prometheus", "port": float64(9090)}}}}),
 			ServiceRef{Namespace: "monitoring", Name: "prometheus", Port: "9090", Scheme: "http"},
 			"", 0,
 		},
@@ -110,20 +112,20 @@ func TestClusterMetricsOf(t *testing.T) {
 		},
 		{
 			"missing service name",
-			cluster(map[string]any{"metrics": map[string]any{"service": map[string]any{"namespace": "monitoring", "port": "web"}}}),
+			cluster(map[string]any{"metrics": []any{map[string]any{"service": map[string]any{"namespace": "monitoring", "port": "web"}}}}),
 			ServiceRef{},
 			"cluster prod-eu has no monitoring set up", 404,
 		},
 		{
 			"invalid scheme",
-			cluster(map[string]any{"metrics": map[string]any{"service": map[string]any{"namespace": "monitoring", "name": "prometheus", "port": "web", "scheme": "ftp"}}}),
+			cluster(map[string]any{"metrics": []any{map[string]any{"service": map[string]any{"namespace": "monitoring", "name": "prometheus", "port": "web", "scheme": "ftp"}}}}),
 			ServiceRef{},
-			`spec.metrics.service.scheme "ftp" is neither http nor https`, 400,
+			`spec.metrics[0].service.scheme "ftp" is neither http nor https`, 400,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := ClusterMetricsOf(tt.cluster)
+			got, err := ClusterMetricsOf(tt.cluster, "")
 			if tt.wantErr == "" {
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
@@ -156,9 +158,64 @@ func testCA(t *testing.T) []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 }
 
+func TestClusterMetricsOfSource(t *testing.T) {
+	crunchy := map[string]any{"name": "postgres-operator/crunchy-prometheus", "kind": "prometheus", "service": map[string]any{"namespace": "postgres-operator", "name": "crunchy-prometheus", "port": float64(9090)}}
+	// The default isn't first: it is the one marked.
+	c := cluster(map[string]any{"metrics": []any{
+		crunchy,
+		map[string]any{"name": "monitoring/prometheus-k8s", "kind": "prometheus", "default": true, "service": map[string]any{"namespace": "monitoring", "name": "prometheus-k8s", "port": "web"}},
+		map[string]any{"name": "postgres", "service": map[string]any{"namespace": "pg", "name": "prom", "port": "web"}},
+		map[string]any{"name": "broken", "service": map[string]any{"namespace": "x", "name": "y", "port": "web", "scheme": "ftp"}},
+	}})
+	k8s := ServiceRef{Namespace: "monitoring", Name: "prometheus-k8s", Port: "web", Scheme: "http"}
+	tests := []struct {
+		name       string
+		cluster    Object
+		source     string
+		want       ServiceRef
+		wantErr    string
+		wantStatus int
+	}{
+		{"the default", c, "", k8s, "", 0},
+		{"the default by its name", c, "monitoring/prometheus-k8s", k8s, "", 0},
+		{"a source by namespace/name", c, "postgres-operator/crunchy-prometheus", ServiceRef{Namespace: "postgres-operator", Name: "crunchy-prometheus", Port: "9090", Scheme: "http"}, "", 0},
+		{"a source by a name of its own", c, "postgres", ServiceRef{Namespace: "pg", Name: "prom", Port: "web", Scheme: "http"}, "", 0},
+		{"a source it doesn't name: the default", c, "argocd/argocd-prometheus", k8s, "", 0},
+		{"a broken source says which", c, "broken", ServiceRef{}, `spec.metrics[3].service.scheme "ftp"`, 400},
+		{"a path", c, "../x", ServiceRef{}, "is neither namespace/name nor a DNS label", 400},
+		{"more than namespace/name", c, "a/b/c", ServiceRef{}, "is neither namespace/name nor a DNS label", 400},
+		{"the only one is the default, unmarked", cluster(map[string]any{"metrics": []any{crunchy}}), "", ServiceRef{Namespace: "postgres-operator", Name: "crunchy-prometheus", Port: "9090", Scheme: "http"}, "", 0},
+		{
+			"several, none marked default",
+			cluster(map[string]any{"metrics": []any{crunchy, map[string]any{"name": "postgres", "service": map[string]any{"namespace": "p", "name": "prom", "port": "web"}}}}),
+			"argocd", ServiceRef{}, "has no default metrics source", 404,
+		},
+		{"an empty list", cluster(map[string]any{"metrics": []any{}}), "", ServiceRef{}, "has no monitoring set up", 404},
+		{"an object, not a list: none", cluster(map[string]any{"metrics": map[string]any{"service": map[string]any{"namespace": "monitoring", "name": "prometheus-k8s", "port": "web"}}}), "", ServiceRef{}, "has no monitoring set up", 404},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ClusterMetricsOf(tt.cluster, tt.source)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				if got.Route != nil || got.Service != tt.want {
+					t.Fatalf("got %+v, want %+v", got, tt.want)
+				}
+				return
+			}
+			e := AsError(err)
+			if e.Status != tt.wantStatus || !strings.Contains(e.Message, tt.wantErr) {
+				t.Fatalf("got status=%d message=%q, want status=%d containing %q", e.Status, e.Message, tt.wantStatus, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestClusterMetricsOfRoute(t *testing.T) {
 	route := func(r map[string]any) Object {
-		return cluster(map[string]any{"metrics": map[string]any{"kind": "thanos", "route": r}})
+		return cluster(map[string]any{"metrics": []any{map[string]any{"kind": "thanos", "route": r}}})
 	}
 	host := "thanos-querier-openshift-monitoring.apps.example.com"
 	tests := []struct {
@@ -178,7 +235,7 @@ func TestClusterMetricsOfRoute(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := ClusterMetricsOf(tt.cluster)
+			got, err := ClusterMetricsOf(tt.cluster, "")
 			if tt.wantErr != "" {
 				e := AsError(err)
 				if e == nil || e.Status != tt.wantStatus || !strings.Contains(e.Message, tt.wantErr) {

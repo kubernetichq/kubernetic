@@ -484,7 +484,7 @@ function clusterObjects(generated: Map<string, K8sObject[]>, unreachable: Readon
       },
       // Where monitoring is, set up as onboarding would: kube-prometheus' Prometheus.
       spec: objs.some((o) => o.kind === "Service" && o.metadata.namespace === "monitoring" && o.metadata.name === "prometheus-k8s")
-        ? { ...c.spec, metrics: { kind: "prometheus", service: { namespace: "monitoring", name: "prometheus-k8s", port: "http", scheme: "http" } } }
+        ? { ...c.spec, metrics: [{ name: "monitoring/prometheus-k8s", kind: "prometheus", default: true, service: { namespace: "monitoring", name: "prometheus-k8s", port: "http", scheme: "http" } }] }
         : c.spec,
       status: unreachable.has(c.name)
         ? {

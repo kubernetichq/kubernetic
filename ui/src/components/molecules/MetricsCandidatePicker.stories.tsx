@@ -56,4 +56,28 @@ export const OpenShift: Story = { args: { candidates: [openshift, prometheus], v
 export const OpenShiftRefused: Story = { args: { candidates: [openshiftRefused], value: "" } }
 /** A Route the user may not read can't be recorded: listed, saying why, not picked. */
 export const OpenShiftUnread: Story = { args: { candidates: [openshiftUnread], value: "" } }
-export const Disabled: Story = { args: { candidates: [thanos, prometheus], disabled: true } }
+/** The others as sources: those that answered start ticked, one that didn't starts unticked. */
+export const WithSources: Story = {
+  args: { candidates: [thanos, prometheus, { ...prometheus, service: { namespace: "postgres-operator", name: "crunchy-prometheus", port: "9090", scheme: "http" } }, locked], value: "monitoring/thanos-query:http" },
+  render: (args) => {
+    const [value, setValue] = useState(args.value)
+    const [sources, setSources] = useState(() => new Set(["monitoring/prometheus-k8s:web", "postgres-operator/crunchy-prometheus:9090"]))
+    return (
+      <MetricsCandidatePicker
+        {...args}
+        value={value}
+        onChange={setValue}
+        sources={sources}
+        onSourceChange={(key, on) =>
+          setSources((s) => {
+            const next = new Set(s)
+            if (on) next.add(key)
+            else next.delete(key)
+            return next
+          })
+        }
+      />
+    )
+  },
+}
+export const Disabled: Story ={ args: { candidates: [thanos, prometheus], disabled: true } }

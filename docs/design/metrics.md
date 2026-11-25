@@ -16,8 +16,10 @@ instead (see `CLAUDE.md`).
 ```yaml
 spec:
   metrics:
-    kind: prometheus            # or thanos
-    service: { namespace: monitoring, name: prometheus-k8s, port: web, scheme: http }
+    - name: monitoring/prometheus-k8s
+      kind: prometheus            # or thanos
+      default: true
+      service: { namespace: monitoring, name: prometheus-k8s, port: web, scheme: http }
 ```
 
 Queries go through the API server's service proxy
@@ -25,6 +27,55 @@ Queries go through the API server's service proxy
 the user's own credentials. RBAC answers: the user needs `get` on
 `services/proxy` in that namespace. Nothing is installed, and the portal
 holds no credentials of Prometheus.
+
+## Several Prometheuses: one list, one default
+
+A cluster may scrape different things into different Prometheuses: the
+platform's (cAdvisor, kube-state-metrics) and an operator's own, such as
+Crunchy PGO's `crunchy-prometheus` with pgMonitor's `ccp_*`. `spec.metrics`
+is a list of them, each a Service or a Route, by name, one of them
+`default: true`:
+
+```yaml
+spec:
+  metrics:
+    - name: monitoring/prometheus-k8s               # namespace/name, or a DNS label of one's own
+      kind: prometheus
+      default: true
+      service: { namespace: monitoring, name: prometheus-k8s, port: web }
+    - name: postgres-operator/crunchy-prometheus
+      kind: prometheus
+      service: { namespace: postgres-operator, name: crunchy-prometheus, port: 9090 }
+```
+
+- **The default** answers every query that names no source. It is the
+  entry marked `default: true` (the first, if several are), else the only
+  entry; several with none marked have no default, a 404 that says so.
+  Every Prometheus is an entry: nothing is read from outside the list (an
+  object in its place is no monitoring).
+- **A widget names a source, never a Service.** A `timeseries` widget, a
+  stat's or chart's `trend` and a column's `used` take
+  `source: postgres-operator/crunchy-prometheus`; `query_range` takes
+  `?source=` and the backend resolves it from the `Cluster`
+  (`domain.ClusterMetricsOf`), as it does the default. So, as before,
+  whoever edits Clusters says where users' credentials go, and a request
+  can't steer them: the name only looks like a Service's.
+- **A source a cluster doesn't name is its default.** A source it names
+  but can't use (no Service, a bad scheme) is an error, never the default:
+  that would be a chart of the wrong Prometheus.
+- **Built-ins always ask the default.** No seed Page or View names a
+  source: which Prometheus scrapes what is each installation's to say. A
+  user who keeps Crunchy's metrics apart picks that Prometheus on their
+  own copy of the chart (the Studio's "Prometheus" field).
+- Each source is asked as the user, with the same RBAC as the default
+  (`services/proxy` in its namespace, or what its Route's querier asks).
+- **Discovery offers them.** "Find Prometheus" picks the default (the
+  radio: the entry it marks `default: true`) and offers every other one it
+  found as another entry: checked when it answered the user, unchecked when
+  it didn't. Each is named `namespace/name`
+  (`sourceNameFor`), unique as it is, and the name isn't shown or edited
+  there. Each "Look again" adds what answered and isn't kept yet. Another
+  name is written in the Cluster's YAML.
 
 ## OpenShift: its querier's Route
 
@@ -47,12 +98,14 @@ at its Route, with the user's credentials:
 ```yaml
 spec:
   metrics:
-    kind: thanos
-    route:
-      namespace: openshift-monitoring
-      name: thanos-querier
-      host: thanos-querier-openshift-monitoring.apps.example.com
-      caData: <base64 PEM of the router's CA>   # omitted: the system's roots
+    - name: openshift-monitoring/thanos-querier
+      kind: thanos
+      default: true
+      route:
+        namespace: openshift-monitoring
+        name: thanos-querier
+        host: thanos-querier-openshift-monitoring.apps.example.com
+        caData: <base64 PEM of the router's CA>   # omitted: the system's roots
 ```
 
 - **Discovery** finds the `thanos-querier` Service of `openshift-monitoring`

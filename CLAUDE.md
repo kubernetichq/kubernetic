@@ -117,11 +117,12 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   `Cluster` names). `GET /api/clusters/{cluster}/metrics/discovery` lists the
   Services that look like a Prometheus or Thanos Querier, each asked through
   `services/proxy` as the user, only when the user clicks "Find Prometheus".
-  The pick goes to `Cluster.spec.metrics` (a Service ref, queried through the
-  API server's service proxy, never a URL with credentials of the hub's).
-  On OpenShift, whose querier (`openshift-monitoring/thanos-querier`) takes
-  a bearer token the service proxy drops, discovery offers its Route in
-  place of that namespace's Services: `spec.metrics.route` records its host
+  The pick goes to `Cluster.spec.metrics` (an entry of that list, a Service
+  ref, queried through the API server's service proxy, never a URL with
+  credentials of the hub's). On OpenShift, whose querier
+  (`openshift-monitoring/thanos-querier`) takes a bearer token the service
+  proxy drops, discovery offers its Route in place of that namespace's
+  Services: the entry's `route` records its host
   and the router's CA, read as the registering user (those allowed to query
   may read neither), and `RouteGet` sends queries there with the user's own
   credentials (never the API server's client certificate or CA, no
@@ -706,7 +707,17 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   Prometheus (`Cluster.spec.metrics`) is for history and PromQL:
   `GET /api/clusters/{cluster}/metrics/query_range` queries the Service the
   `Cluster` names (never one the request names) through `services/proxy`, as
-  the user. PromQL the UI writes lives in `lib/promql.ts`, and the fake
+  the user. `spec.metrics` is a list (an operator's own Prometheus beside
+  the platform's: Crunchy's), every one an entry, one `default: true`
+  (unmarked, the only one; never a Prometheus outside the list),
+  and a widget, trend or `used` column picks one by name (`source`,
+  `?source=`; `lib/metricsSource.ts`: read it through `metricsSources`):
+  a source a cluster doesn't name is its default. Built-ins name no source:
+  they ask the default, and only a user's own Pages and Views pick another,
+  since which Prometheus has what is each installation's. Discovery offers the other Prometheuses
+  it finds as sources (those that answered checked), named
+  `namespace/name`, never abbreviated nor edited there: another name is
+  the Cluster's YAML. A request names a source, never where it is. PromQL the UI writes lives in `lib/promql.ts`, and the fake
   answers only those shapes. History matches a workload's pods by the names
   its controller gives them (`workloadPods`), so a rollout keeps its past.
   Charts over time are `timeseries` widgets (templated PromQL, escaped for

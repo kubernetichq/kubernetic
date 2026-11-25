@@ -3,7 +3,7 @@
 
 import type { K8sObject, MetricsCandidate } from "../types"
 
-const NOT_QUERY_APIS = ["operator", "exporter", "alertmanager", "pushgateway", "adapter", "kube-state", "blackbox", "reloader", "node"]
+const NOT_QUERY_APIS = ["operator", "exporter", "alertmanager", "pushgateway", "adapter", "kube-state", "blackbox", "reloader", "node", "grafana"]
 const QUERY_PORT_NAMES = ["web", "http-web", "https-web", "http", "https", "http-query"]
 
 type ServiceCandidate = Omit<MetricsCandidate, "reachable" | "service" | "route"> & { service: NonNullable<MetricsCandidate["service"]> }

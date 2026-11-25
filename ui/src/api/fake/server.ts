@@ -9,6 +9,7 @@ import { HUB_CLUSTER, IDP_GROUP, LOCAL_MODE, type AccessPolicy } from "../idp"
 import { ApiError, WHOLE, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PortForward, type PortForwardTarget, type PromMatrix, type RangeQuery, type ResourceType, type TableColumn, type User, type WatchHandlers, type WatchTarget } from "../types"
 import { can, effectiveAccess, glob, unconfiguredAccess, type EffectiveAccess } from "@/lib/access"
 import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
+import { defaultSource, metricsSources, SOURCE_NAME } from "@/lib/metricsSource"
 import { parseQuantity } from "@/lib/quantity"
 import { validateProfile } from "@/lib/profile"
 import { validateTheme } from "@/lib/theme"
@@ -2355,9 +2356,16 @@ export const fakeServer = {
       if (!obj || !can(a, "get", { cluster: HUB_CLUSTER, group: IDP_GROUP, resource: "clusters", namespaced: false })) {
         throw new ApiError(404, "NotFound", `clusters.portal.kubernetic.com "${cluster}" not found`)
       }
-      const { service: svc, route } = obj.spec?.metrics ?? {}
-      if (route && !route.host) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's spec.metrics.route needs a namespace, a name and a host`)
-      if (!svc && !route) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's spec.metrics names no Service`)
+      if (q.source && !SOURCE_NAME.test(q.source)) throw new ApiError(422, "Invalid", `metrics source "${q.source}" is neither namespace/name nor a DNS label`)
+      // The entry named so, else (one it doesn't name too) the default, as `domain.ClusterMetricsOf`.
+      const list = metricsSources(obj.spec?.metrics)
+      const picked = (q.source ? list.find((s) => s.name === q.source) : undefined) ?? defaultSource(list)
+      if (!list.length) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's spec.metrics names no Service`)
+      if (!picked) throw new ApiError(404, "NotFound", `cluster ${cluster} has no default metrics source: mark one of its Cluster's spec.metrics default: true`)
+      const where = `spec.metrics[${list.indexOf(picked)}]`
+      const { service: svc, route } = picked
+      if (route && !route.host) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's ${where}.route needs a namespace, a name and a host`)
+      if (!svc && !route) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's ${where} names no Service`)
       store(cluster)
       // A Route's querier asks get on prometheuses/api there; as far as AccessPolicies tell, reading its namespace's Services.
       const target = route ? route.namespace : svc!.namespace
