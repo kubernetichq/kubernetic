@@ -431,6 +431,13 @@ export const ISTIO_CRDS = [
   crd("telemetry.istio.io", "v1", "Telemetry", "telemetries", "Namespaced", { shortNames: ["telemetry"], categories: ["istio-io", "telemetry-istio-io"], columns: [age] }),
 ]
 
+/** Crunchy Data's Postgres Operator (PGO v5): its CRDs print no columns of their own. */
+export const PGO_CRDS = [
+  crd("postgres-operator.crunchydata.com", "v1beta1", "PostgresCluster", "postgresclusters", "Namespaced", { categories: ["postgres-operator"], columns: [age] }),
+  crd("postgres-operator.crunchydata.com", "v1beta1", "PGUpgrade", "pgupgrades", "Namespaced", { categories: ["postgres-operator"], columns: [age] }),
+  crd("postgres-operator.crunchydata.com", "v1beta1", "PGAdmin", "pgadmins", "Namespaced", { categories: ["postgres-operator"], columns: [age] }),
+]
+
 /** CloudNativePG: Postgres clusters and what hangs off them. */
 export const CNPG_CRDS = [
   crd("postgresql.cnpg.io", "v1", "Cluster", "clusters", "Namespaced", {

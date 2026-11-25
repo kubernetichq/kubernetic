@@ -36,6 +36,8 @@ const WARNING = new Set([
   "somepodsnotready", "notselected", "paused", "nomatchinginstance",
   // VPA, while it gathers samples; Calico's and Cilium's disabled pools; a Cilium endpoint on its way
   "lowconfidence", "nopodsmatched", "disabled", "waiting-for-identity", "regenerating", "restoring",
+  // Crunchy Data's PGO: a cluster shut down on purpose; a major upgrade waiting on its annotation or the cluster to stop
+  "shutdown", "pgupgradenotallowed", "pgclusternotshutdown", "pgupgradeprogressing",
 ])
 const CRITICAL = new Set([
   "failed", "crashloopbackoff", "error", "degraded", "notready", "false", "unreachable", "imagepullbackoff",
@@ -45,6 +47,8 @@ const CRITICAL = new Set([
   "authenticationfailed", "gitoperationfailed", "retriesexceeded",
   // CloudNativePG
   "walarchivingfailing", "continuousarchivingfailing", "lastbackupfailed",
+  // Crunchy Data's PGO
+  "pgupgradefailed",
   // cert-manager
   "invalid", "errored", "denied", "errgetkeypair", "errinitissuer", "errregisteracmeaccount",
   // External Secrets

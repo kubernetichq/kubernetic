@@ -1924,6 +1924,342 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: View
 metadata:
+  name: crunchy-postgresclusters
+spec:
+  target: { group: postgres-operator.crunchydata.com, resource: postgresclusters }
+  icon: database
+  topology:
+    pods: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}}"
+  # PGO's CRD prints no columns of its own.
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Ready while every instance is, Shutdown while it is shut down on purpose.", path: $status, format: status }
+    - { header: Ready, description: "Instances ready, of those its first instance set wants.", template: "{{status.instances[0].readyReplicas ?? 0}}/{{spec.instances[0].replicas ?? 1}}", align: right }
+    - { header: Version, description: "The PostgreSQL major version.", path: spec.postgresVersion, align: right }
+    - { header: Storage, description: "The data volume size of each instance.", path: "spec.instances[0].dataVolumeClaimSpec.resources.requests.storage" }
+    - { header: pgBouncer, description: "Connection poolers ready, of those it wants.", template: "{{status.proxy.pgBouncer.readyReplicas ?? 0}}/{{spec.proxy.pgBouncer.replicas ?? 0}}", align: right, priority: 1 }
+    - { header: Image, description: "The PostgreSQL image.", path: spec.image, format: mono, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  extraColumns:
+    - { header: CPU, path: $usage.cpu, pods: "postgres-operator.crunchydata.com/cluster={{metadata.name}},postgres-operator.crunchydata.com/data=postgres" }
+    - { header: Memory, path: $usage.memory, pods: "postgres-operator.crunchydata.com/cluster={{metadata.name}},postgres-operator.crunchydata.com/data=postgres" }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Instances, template: "{{status.instances[0].readyReplicas ?? 0}} ready / {{spec.instances[0].replicas ?? 1}} desired ({{spec.instances[0].name}})" }
+    - { header: Postgres, template: "{{spec.postgresVersion}}" }
+    - { header: Image, path: spec.image, format: mono }
+    - { header: Storage, template: "{{spec.instances[0].dataVolumeClaimSpec.resources.requests.storage}} data per instance" }
+    - { header: Primary service, template: "{{metadata.name}}-primary.{{metadata.namespace}}.svc:5432", format: mono }
+    - { header: pgBouncer, template: "{{status.proxy.pgBouncer.readyReplicas ?? 0}} ready / {{spec.proxy.pgBouncer.replicas}} at {{metadata.name}}-pgbouncer.{{metadata.namespace}}.svc:5432" }
+    - { header: Credentials, template: "Secret {{metadata.name}}-pguser-{{spec.users[0].name ?? metadata.name}}" }
+    - { header: max_connections, path: spec.patroni.dynamicConfiguration.postgresql.parameters.max_connections }
+    - { header: Backups to, template: "{{spec.backups.pgbackrest.repos[0].gcs.bucket ?? spec.backups.pgbackrest.repos[0].s3.bucket ?? spec.backups.pgbackrest.repos[0].azure.container ?? spec.backups.pgbackrest.repos[0].volume.volumeClaimSpec.resources.requests.storage}}", format: mono }
+    - { header: Full backups, path: "spec.backups.pgbackrest.repos[0].schedules.full", format: mono }
+    - { header: Differential backups, path: "spec.backups.pgbackrest.repos[0].schedules.differential", format: mono }
+    - { header: Retention, template: '{{spec.backups.pgbackrest.global["repo1-retention-full"]}} full backups' }
+    - { header: Manual backup, path: status.pgbackrest.manualBackup.finished, format: status, intents: { "true": good, "false": info } }
+  tabs:
+    # Postgres' own figures come from PGO's exporter (pgMonitor's ccp_* queries),
+    # on when `monitoring.pgmonitor.exporter` is set. Instances by their
+    # StatefulSets' names, so a restarted one keeps its history.
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: cpu
+          type: timeseries
+          title: CPU
+          description: Cores used, per instance
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: cpu
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"}[{{range.rate}}]))'
+              legend: "{{metric.pod}}"
+          references:
+            - { label: requests per instance, path: "object.spec.instances[0].resources.requests.cpu" }
+            - { label: limits per instance, path: "object.spec.instances[0].resources.limits.cpu" }
+        - id: memory
+          type: timeseries
+          title: Memory
+          description: "Working set, per instance: what the OOM killer counts"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum by (pod) (container_memory_working_set_bytes{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"})'
+              legend: "{{metric.pod}}"
+          references:
+            - { label: requests per instance, path: "object.spec.instances[0].resources.requests.memory" }
+            - { label: limits per instance, path: "object.spec.instances[0].resources.limits.memory" }
+        - id: connections
+          type: timeseries
+          title: Connections
+          description: Backends open on each instance, whatever their state
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum by (pod) (ccp_connection_stats_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"})'
+              legend: "{{metric.pod}}"
+          references:
+            - { label: max_connections, path: object.spec.patroni.dynamicConfiguration.postgresql.parameters.max_connections }
+        - id: transactions
+          type: timeseries
+          title: Transactions
+          description: A second, in every database on every instance
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum(rate(ccp_stat_database_xact_commit{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: Committed
+            - query: 'sum(rate(ccp_stat_database_xact_rollback{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: Rolled back
+        - id: lag
+          type: timeseries
+          title: Replication lag
+          description: How far each instance's replay is behind the primary (the primary at 0)
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: seconds
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'max by (pod) (ccp_replication_lag_replay_time{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"})'
+              legend: "{{metric.pod}}"
+        - id: databases
+          type: timeseries
+          title: Database size
+          description: On disk, per database, against each instance's data volume
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'max by (dbname) (ccp_database_size_bytes{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",dbname!~"template0|template1"})'
+              legend: "{{metric.dbname}}"
+          references:
+            - { label: data volume, path: "object.spec.instances[0].dataVolumeClaimSpec.resources.requests.storage" }
+        - id: backup-age
+          type: timeseries
+          title: Since the last full backup
+          description: pgBackRest's own count, from the instances; it drops as each full backup completes
+          colSpan: 12
+          cluster: "{{object.$cluster}}"
+          unit: seconds
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'min(ccp_backrest_last_full_backup_time_since_completion_seconds{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"})'
+              legend: Last full backup
+    - id: instances
+      label: Instances
+      widgets:
+        - id: instances
+          type: table
+          colSpan: 12
+          description: One pod per Postgres instance, each its own StatefulSet. Patroni labels the primary `master`. Delete one and its StatefulSet recreates it, with its volume.
+          actions: [delete]
+          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          columns:
+            - { header: Instance, path: metadata.name, format: link, link: $detail }
+            - { header: Set, path: 'metadata.labels["postgres-operator.crunchydata.com/instance-set"]', format: mono }
+            - { header: Role, path: 'metadata.labels["postgres-operator.crunchydata.com/role"]', format: status, intents: { master: info, replica: neutral } }
+            - { header: Status, path: $status, format: status }
+            - { header: Node, path: spec.nodeName, format: mono }
+            - { header: CPU, path: $usage.cpu }
+            - { header: Memory, path: $usage.memory }
+            - { header: Age, path: metadata.creationTimestamp, format: age }
+        - id: volumes
+          type: table
+          colSpan: 12
+          title: Volumes
+          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}}", group: "", version: v1, resource: persistentvolumeclaims }
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Instance, path: 'metadata.labels["postgres-operator.crunchydata.com/instance"]', format: mono }
+            - { header: Status, path: $status, format: status }
+            - { header: Size, path: spec.resources.requests.storage }
+    - id: users
+      label: Users
+      widgets:
+        - id: users
+          type: detail
+          colSpan: 12
+          title: Users
+          description: Postgres users PGO creates, each with a Secret named `<cluster>-pguser-<user>` holding its password and connection strings.
+          source: "{{object}}"
+          rows: spec.users
+          fields:
+            - { header: User, path: name, format: mono }
+            - { header: Databases, path: databases }
+            - { header: Options, path: options, format: mono }
+    - id: backups
+      label: Backups
+      widgets:
+        - id: backups
+          type: table
+          colSpan: 12
+          title: Backups
+          description: pgBackRest runs each as a Job, scheduled or manual (the Backup action).
+          pageSize: 8
+          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/pgbackrest-backup", group: batch, version: v1, resource: jobs }
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Type, template: '{{metadata.labels["postgres-operator.crunchydata.com/pgbackrest-cronjob"] ?? ''manual''}}' }
+            - { header: Status, path: $status, format: status }
+            - { header: Started, path: status.startTime, format: age }
+            - { header: Completed, path: status.completionTime, format: age }
+        - id: schedules
+          type: table
+          colSpan: 12
+          title: Schedules
+          actions: [run, suspend, resume]
+          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/pgbackrest-cronjob", group: batch, version: v1, resource: cronjobs }
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Type, path: 'metadata.labels["postgres-operator.crunchydata.com/pgbackrest-cronjob"]' }
+            - { header: Schedule, path: spec.schedule, format: mono }
+            - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+            - { header: Last run, path: status.lastScheduleTime, format: age }
+    - id: upgrades
+      label: Upgrades
+      widgets:
+        - id: upgrades
+          type: table
+          colSpan: 12
+          description: Major version upgrades. One runs once the cluster names it in its `allow-upgrade` annotation and is shut down.
+          create: true
+          actions: [delete]
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: postgres-operator.crunchydata.com
+            version: v1beta1
+            resource: pgupgrades
+            where: [{ path: spec.postgresClusterName, op: eq, value: "{{object.metadata.name}}" }]
+  actions:
+    - name: scale
+      key: "s"
+      label: Scale
+      icon: scaling
+      # A merge patch replaces the list whole: offered only for one instance set.
+      when: [{ path: "spec.instances[1]", op: missing }]
+      inputs:
+        - { name: replicas, label: Instances, type: number, min: 1, max: 9, required: true, default: "{{spec.instances[0].replicas ?? 1}}", help: "One primary; the rest are streaming replicas. Scaling down removes the newest replicas and their volumes." }
+      patch:
+        spec:
+          instances:
+            - "...": "{{spec.instances[0]}}"
+              replicas: "{{inputs.replicas}}"
+    - name: restart
+      key: "r"
+      label: Restart
+      icon: rotate-ccw
+      confirm: "Every instance and pgBouncer restarts."
+      patch:
+        spec:
+          metadata:
+            annotations:
+              restarted: "{{now}}"
+    - name: backup
+      key: "b"
+      label: Backup now
+      icon: archive
+      confirm: "pgBackRest takes a full backup to the first repository."
+      when: [{ path: spec.backups.pgbackrest, op: exists }]
+      patch:
+        metadata:
+          annotations:
+            postgres-operator.crunchydata.com/pgbackrest-backup: "{{now}}"
+        spec:
+          backups:
+            pgbackrest:
+              manual:
+                repoName: "{{spec.backups.pgbackrest.repos[0].name}}"
+                options: ["--type=full"]
+    - name: shutdown
+      key: "z"
+      label: Shut down
+      icon: pause
+      confirm: "Every instance and pgBouncer stop; the volumes stay."
+      when: [{ path: spec.shutdown, op: neq, value: "true" }]
+      patch:
+        spec:
+          shutdown: true
+    - name: start
+      key: "z"
+      label: Start
+      icon: play
+      when: [{ path: spec.shutdown, op: eq, value: "true" }]
+      patch:
+        spec:
+          shutdown: false
+    - name: allow-upgrade
+      key: "u"
+      label: Allow upgrade
+      icon: refresh-cw
+      inputs:
+        - { name: upgrade, label: PGUpgrade, type: text, required: true, help: "The name of the PGUpgrade that may upgrade this cluster." }
+      patch:
+        metadata:
+          annotations:
+            postgres-operator.crunchydata.com/allow-upgrade: "{{inputs.upgrade}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: crunchy-pgupgrades
+spec:
+  target: { group: postgres-operator.crunchydata.com, resource: pgupgrades }
+  icon: refresh-cw
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Postgres, description: "The PostgresCluster it upgrades.", path: spec.postgresClusterName, format: link, link: "/r/{{$cluster}}/postgres-operator.crunchydata.com/v1beta1/postgresclusters/{{metadata.namespace}}/{{$value}}" }
+    - { header: From, path: spec.fromPostgresVersion, align: right }
+    - { header: To, path: spec.toPostgresVersion, align: right }
+    - { header: Status, description: "Pending until the cluster allows it and is shut down.", path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Progressing].message" }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Postgres cluster, path: spec.postgresClusterName, format: mono }
+    - { header: Upgrade, template: "{{spec.fromPostgresVersion}} → {{spec.toPostgresVersion}}" }
+    - { header: Waiting on, path: "status.conditions[type=Progressing].message" }
+    - { header: New image, path: spec.toPostgresImage, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: crunchy-pgadmins
+spec:
+  target: { group: postgres-operator.crunchydata.com, resource: pgadmins }
+  icon: layout-dashboard
+  topology:
+    pods: "postgres-operator.crunchydata.com/pgadmin={{object.metadata.name}}"
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Server groups, path: "spec.serverGroups[0].name" }
+    - { header: Image, path: spec.image, format: mono, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Server groups, path: "spec.serverGroups[0].name" }
+    - { header: Selects, path: "spec.serverGroups[0].postgresClusterSelector.matchLabels", format: labels }
+    - { header: Users, path: "spec.users[0].username" }
+    - { header: Image, path: spec.image, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
   name: externalsecrets
 spec:
   target: { group: external-secrets.io, resource: externalsecrets }

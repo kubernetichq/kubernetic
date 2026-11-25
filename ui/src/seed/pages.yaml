@@ -2285,6 +2285,181 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
 metadata:
+  name: crunchy-postgres
+spec:
+  title: Crunchy Postgres
+  description: Every Postgres cluster Crunchy Data's operator (PGO) runs across the fleet, with its instances, backups, upgrades and pgAdmin.
+  icon: database
+  requires:
+    - { group: postgres-operator.crunchydata.com, resource: postgresclusters }
+  widgets:
+    - id: instances
+      type: stat
+      title: Postgres instances
+      description: One pod each. Behind it, those answering PGO's exporter over time, by namespace.
+      colSpan: 4
+      icon: database
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", labelSelector: "postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+      # pgMonitor's ccp_postmaster_uptime_seconds: one series per instance while Postgres answers.
+      trend:
+        query: 'count by (namespace) (ccp_postmaster_uptime_seconds{namespace=~"{{scope.namespace ?? ''.+''}}"})'
+        legend: "{{metric.namespace}} ({{metric.$cluster}})"
+    - id: not-ready
+      type: stat
+      selectable: true
+      title: Not ready
+      description: Postgres clusters with an instance that isn't ready. Shut down ones aren't counted.
+      colSpan: 4
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: postgres-operator.crunchydata.com, version: v1beta1, resource: postgresclusters }
+      where: [{ path: $status, op: notin, value: [Ready, Shutdown] }]
+    - id: failed-backups
+      type: stat
+      selectable: true
+      title: Failed backups
+      description: pgBackRest Jobs that gave up. Point-in-time recovery reaches back to the last good one.
+      colSpan: 4
+      icon: archive
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", labelSelector: "postgres-operator.crunchydata.com/pgbackrest-backup", group: batch, version: v1, resource: jobs }
+      where: [{ path: $status, op: eq, value: Failed }]
+    - id: pg-status
+      type: chart
+      title: Postgres clusters by status
+      description: Click a status to filter the clusters.
+      colSpan: 4
+      chart: stacked
+      selectable: true
+      groupBy: $status
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: postgres-operator.crunchydata.com, version: v1beta1, resource: postgresclusters }
+    - id: pg-version
+      type: chart
+      title: Postgres clusters by version
+      description: Click a major version to filter the clusters. Behind it, the instances running each over time.
+      colSpan: 4
+      chart: stacked
+      selectable: true
+      groupBy: spec.postgresVersion
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: postgres-operator.crunchydata.com, version: v1beta1, resource: postgresclusters }
+      # pgMonitor's ccp_postgresql_version_current is server_version_num (160010): its major is the value / 10000.
+      trend:
+        query: 'count_values("major", floor(ccp_postgresql_version_current{namespace=~"{{scope.namespace ?? ''.+''}}"} / 10000))'
+        legend: "{{metric.major}}"
+    - id: backup-results
+      type: chart
+      title: Backups
+      description: Click a result to filter the backups.
+      colSpan: 4
+      chart: stacked
+      selectable: true
+      groupBy: $status
+      intents: { Complete: good, Running: info, Failed: critical }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", labelSelector: "postgres-operator.crunchydata.com/pgbackrest-backup", group: batch, version: v1, resource: jobs }
+    - id: clusters
+      type: table
+      title: Postgres clusters
+      description: Select one to see its instances below; open it for its metrics.
+      colSpan: 12
+      rowClick: select
+      search: true
+      create: true
+      pageSize: 8
+      actions: [scale, restart, backup, shutdown, start, edit, delete]
+      filterBy: [not-ready, pg-status, pg-version]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: postgres-operator.crunchydata.com, version: v1beta1, resource: postgresclusters }
+    - id: pg-detail
+      type: detail
+      title: Postgres cluster
+      colSpan: 4
+      source: "{{widgets.clusters.selectedRow}}"
+      emptyText: Select a Postgres cluster.
+      fields:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Status, path: $status, format: status }
+        - { header: Connect to, template: "{{metadata.name}}-primary.{{metadata.namespace}}.svc:5432", format: mono }
+        - { header: Through pgBouncer, template: "{{metadata.name}}-pgbouncer.{{metadata.namespace}}.svc:5432", format: mono }
+        - { header: Credentials, template: "Secret {{metadata.name}}-pguser-{{spec.users[0].name ?? metadata.name}}" }
+        - { header: max_connections, path: spec.patroni.dynamicConfiguration.postgresql.parameters.max_connections }
+        - { header: Backups to, template: "{{spec.backups.pgbackrest.repos[0].gcs.bucket ?? spec.backups.pgbackrest.repos[0].s3.bucket ?? spec.backups.pgbackrest.repos[0].azure.container ?? ''}}", format: mono }
+        - { header: Upgrade allowed, path: 'metadata.annotations["postgres-operator.crunchydata.com/allow-upgrade"]', format: mono }
+    - id: pg-instances
+      type: table
+      title: Instances
+      description: One pod per Postgres instance, each its own StatefulSet. Delete one and it comes back, with its volume.
+      colSpan: 8
+      actions: [delete]
+      query:
+        cluster: "{{widgets.clusters.selectedRow.$cluster}}"
+        namespace: "{{widgets.clusters.selectedRow.metadata.namespace}}"
+        labelSelector: "postgres-operator.crunchydata.com/cluster={{widgets.clusters.selectedRow.metadata.name}},postgres-operator.crunchydata.com/data=postgres"
+        group: ""
+        version: v1
+        resource: pods
+      columns:
+        - { header: Instance, path: metadata.name, format: link, link: $detail }
+        - { header: Role, path: 'metadata.labels["postgres-operator.crunchydata.com/role"]', format: status, intents: { master: info, replica: neutral } }
+        - { header: Status, path: $status, format: status }
+        - { header: Node, path: spec.nodeName, format: mono }
+        - { header: CPU, path: $usage.cpu }
+        - { header: Memory, path: $usage.memory }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - { id: backups-heading, type: markdown, colSpan: 12, content: "### Backups\npgBackRest takes a weekly full backup and daily differentials to each cluster's bucket, as Jobs of a CronJob per schedule, and archives WAL in between: together they allow point-in-time recovery." }
+    - id: backups
+      type: table
+      title: Backups
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      filterBy: [failed-backups, backup-results]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", labelSelector: "postgres-operator.crunchydata.com/pgbackrest-backup", group: batch, version: v1, resource: jobs }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Postgres, path: 'metadata.labels["postgres-operator.crunchydata.com/cluster"]', format: mono }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Type, template: '{{metadata.labels["postgres-operator.crunchydata.com/pgbackrest-cronjob"] ?? ''manual''}}' }
+        - { header: Status, path: $status, format: status }
+        - { header: Started, path: status.startTime, format: age }
+        - { header: Completed, path: status.completionTime, format: age }
+    - id: schedules
+      type: table
+      title: Backup schedules
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      actions: [run, suspend, resume]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", labelSelector: "postgres-operator.crunchydata.com/pgbackrest-cronjob", group: batch, version: v1, resource: cronjobs }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Postgres, path: 'metadata.labels["postgres-operator.crunchydata.com/cluster"]', format: mono }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Type, path: 'metadata.labels["postgres-operator.crunchydata.com/pgbackrest-cronjob"]' }
+        - { header: Schedule, path: spec.schedule, format: mono }
+        - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+        - { header: Last run, path: status.lastScheduleTime, format: age }
+    - { id: upgrades-heading, type: markdown, colSpan: 12, content: "### Upgrades and pgAdmin\nA PGUpgrade moves a cluster to a new major version once the cluster names it in its `allow-upgrade` annotation and is shut down. pgAdmin serves the clusters its server groups select." }
+    - id: upgrades
+      type: table
+      title: Major upgrades
+      colSpan: 6
+      rowClick: details
+      create: true
+      pageSize: 5
+      actions: [delete]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: postgres-operator.crunchydata.com, version: v1beta1, resource: pgupgrades }
+    - id: pgadmins
+      type: table
+      title: pgAdmin
+      colSpan: 6
+      rowClick: details
+      create: true
+      pageSize: 5
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: postgres-operator.crunchydata.com, version: v1beta1, resource: pgadmins }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
   name: monitoring
 spec:
   title: Monitoring

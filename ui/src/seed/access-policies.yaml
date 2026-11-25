@@ -159,6 +159,11 @@ spec:
       apiGroups: [postgresql.cnpg.io]
       resources: [backups]
       verbs: [create]
+    # Crunchy PGO: scale, restart, back up or shut down a cluster.
+    - clusters: ["*"]
+      apiGroups: [postgres-operator.crunchydata.com]
+      resources: [postgresclusters]
+      verbs: [patch]
     # A second Prometheus replica while one can't be scheduled; pausing the operator during a manual fix.
     - clusters: ["*"]
       namespaces: [monitoring]
@@ -171,7 +176,7 @@ spec:
       resources: ["*"]
       verbs: [patch]
   ui:
-    pages: [home, workloads, events, monitoring, nodes, autoscaling, storage, snapshots, gateway, traefik, istio, calico, cilium, certificates, argocd, flux, cnpg, kyverno, crossplane, payments, access]
+    pages: [home, workloads, events, monitoring, nodes, autoscaling, storage, snapshots, gateway, traefik, istio, calico, cilium, certificates, argocd, flux, cnpg, crunchy-postgres, kyverno, crossplane, payments, access]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy

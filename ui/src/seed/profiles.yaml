@@ -46,6 +46,7 @@ spec:
         - page: cilium
         - page: crossplane
         - page: cnpg
+        - page: crunchy-postgres
     - title: Security
       items:
         - page: certificates

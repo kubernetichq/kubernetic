@@ -126,6 +126,25 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
       if (available) return available.status === "True" ? "Available" : available.reason || (available.status === "Degraded" ? "Degraded" : "Unavailable")
       break
     }
+    case "PostgresCluster": {
+      // Crunchy Data's PGO reports each instance set's replicas, and no phase or Ready condition.
+      if (parseApiVersion(obj.apiVersion).group !== "postgres-operator.crunchydata.com") break
+      if (obj.spec?.shutdown) return "Shutdown"
+      const sets: { replicas?: number }[] = obj.spec?.instances ?? []
+      const want = sets.reduce((n, s) => n + (s.replicas ?? 1), 0)
+      const ready = ((obj.status?.instances ?? []) as { readyReplicas?: number }[]).reduce((n, s) => n + (s.readyReplicas ?? 0), 0)
+      if (ready >= want) return "Ready"
+      return ready === 0 ? "Unavailable" : "Progressing"
+    }
+    case "PGUpgrade": {
+      if (parseApiVersion(obj.apiVersion).group !== "postgres-operator.crunchydata.com") break
+      const succeeded = condition(obj, "Succeeded")
+      if (succeeded?.status === "True") return "Succeeded"
+      if (succeeded?.status === "False") return succeeded.reason || "Failed"
+      const progressing = condition(obj, "Progressing")
+      if (progressing?.status === "True") return "Progressing"
+      return progressing?.reason || "Pending"
+    }
     case "ServiceMonitor":
     case "PodMonitor":
     case "PrometheusRule":
