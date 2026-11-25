@@ -1788,33 +1788,52 @@ function cnpgInstances(cluster: string, q: RangeQuery) {
  *   `ccp_stat_database_xact_commit` and `…_xact_rollback{dbname}`,
  *   `ccp_replication_lag_replay_time`, `ccp_database_size_bytes{dbname}`,
  *   `ccp_postmaster_uptime_seconds`, `ccp_postgresql_version_current` and
- *   `ccp_backrest_last_full_backup_time_since_completion_seconds`.
+ *   `ccp_backrest_last_full_backup_time_since_completion_seconds`; and what
+ *   a PostgresCluster's Metrics tab charts after pgMonitor's PG Details:
+ *   connections by state and the longest idle in transaction, the cache hit
+ *   ratio, transactions by database, rows, locks by `mode`, conflicts and
+ *   deadlocks, the primary's byte lag by `replica`, WAL size and archiving,
+ *   bgwriter's buffers (from Postgres 17 only allocated and cleaned), vacuum
+ *   and analyze runs, and the way to wraparound.
  *
  * Counters are asked as a `rate`; lags and ages are seconds, the primary's
  * lag 0. Each instance answers for its databases (`postgres`, and those its
  * cluster declares) while it ran; its outer `sum`, `max`, `min` or
- * `count` (by `pod`, `namespace`, the database or `state`) combines them,
- * `count_values("major", …)` counts instances by major version, and a
- * database matcher narrows them.
+ * `count` (by `pod`, `namespace`, the database, `state`, `mode` or
+ * `replica`) combines them, `count_values("major", …)` counts instances by
+ * major version, and a database matcher narrows them. A query of a ratio
+ * (the cache hit, `… / 100`) or a sum of rates (`* 60`, commits plus
+ * rollbacks) is answered whole, as its result would be.
  */
 function fakePostgresStats(cluster: string, q: RangeQuery): PromMatrix {
   const pgo = /\bccp_/.test(q.query)
   const db = pgo ? "dbname" : "datname"
-  const metric = /backends_total|connection_stats_total/.test(q.query)
-    ? "backends"
-    : /xact_rollback/.test(q.query)
-      ? "rollbacks"
-      : /xact_commit/.test(q.query)
-        ? "commits"
-        : /replication_lag/.test(q.query)
-          ? "lag"
-          : q.query.includes("ccp_postmaster_uptime_seconds")
-            ? "uptime"
-            : q.query.includes("ccp_postgresql_version_current")
-              ? "version"
-              : q.query.includes("ccp_backrest_last_full_backup_time_since_completion_seconds")
-                ? "backupAge"
-                : "size"
+  // The first that matches; pgMonitor's alone after the two exporters' common ones.
+  const METRICS: [RegExp, string][] = [
+    [/backends_total|connection_stats_total/, "backends"],
+    [/connection_stats_(active|idle_in_txn|idle)\b/, "backends"],
+    [/connection_stats_max_idle_in_txn_time/, "idleInTxn"],
+    [/xact_commit.*xact_rollback/, "transactions"],
+    [/xact_rollback/, "rollbacks"],
+    [/xact_commit/, "commits"],
+    [/replication_lag_size_bytes/, "lagBytes"],
+    [/replication_lag/, "lag"],
+    [/ccp_postmaster_uptime_seconds/, "uptime"],
+    [/ccp_postgresql_version_current/, "version"],
+    [/ccp_backrest_last_full_backup_time_since_completion_seconds/, "backupAge"],
+    [/blks_hit/, "cacheHit"],
+    [/ccp_stat_database_tup_/, "rows"],
+    [/ccp_stat_database_(conflicts|deadlocks)/, "conflicts"],
+    [/ccp_locks_count/, "locks"],
+    [/ccp_wal_activity_total_size_bytes/, "wal"],
+    [/ccp_archive_command_status_/, "archived"],
+    [/ccp_stat_bgwriter_/, "buffers"],
+    [/ccp_stat_user_tables_/, "vacuum"],
+    [/ccp_transaction_wraparound_/, "wraparound"],
+  ]
+  const metric = METRICS.find(([re]) => re.test(q.query))?.[1] ?? "size"
+  // Which column of the metric: a state, a kind of row, a buffer's writer…
+  const column = /ccp_[a-z_]+?_(active|idle_in_txn|idle|returned|fetched|inserted|updated|deleted|conflicts|deadlocks|archived_count|failed_count|alloc|clean|checkpoint|backend_fsync|backend|autovacuum_count|autoanalyze_count|vacuum_count|analyze_count|towards_wraparound|towards_emergency_autovac)\b/.exec(q.query)?.[1]
   const inPod = labelMatcher(q.query, "pod") ?? (() => true)
   const inDb = labelMatcher(q.query, db) ?? (() => true)
   const instances = (pgo ? pgoInstances(cluster, q) : cnpgInstances(cluster, q)).filter((i) => inPod(i.pod))
@@ -1850,8 +1869,9 @@ function fakePostgresStats(cluster: string, q: RangeQuery): PromMatrix {
   }
   // The outer aggregation, and the label it keeps, if any.
   const op = /^\s*(sum|max|min|count)\b/.exec(q.query)?.[1] ?? "sum"
-  const kept = new RegExp(`^\\s*${op} by \\((pod|namespace|datname|dbname|state)\\)`).exec(q.query)?.[1]
-  const by = metric === "version" ? { op: "count", label: "major" } : { op, label: kept }
+  const kept = new RegExp(`^\\s*${op} by \\((pod|namespace|datname|dbname|state|mode|replica)\\)`).exec(q.query)?.[1]
+  // A ratio is each instance's alike, so the highest stands for them.
+  const by = metric === "version" ? { op: "count", label: "major" } : { op: metric === "cacheHit" ? "max" : op, label: kept }
   const STATES = [["active", 0.2], ["idle", 0.72], ["idle in transaction", 0.08]] as const
   const series = new Map<string, [number, string][]>()
   for (let t = q.start; t <= q.end; t += q.step) {
@@ -1884,16 +1904,90 @@ function fakePostgresStats(cluster: string, q: RangeQuery): PromMatrix {
         if (pg?.spec?.backups?.pgbackrest) add(own, t - lastFull(pg, t))
         continue
       }
+      // Now and then, for a few minutes: what is mostly 0 (a deadlock, a long idle transaction).
+      const rare = (what: string, odds: number) => noise(`${key}/${what}/${Math.floor(t / 300)}`) < odds
+      if (metric === "idleInTxn") {
+        add(own, i.primary ? (rare("idletxn", 0.05) ? 20 + 280 * noise(`${key}/idletxnfor/${minute}`) : 2 * busy * noise(`${key}/idletxnms/${minute}`)) : 0)
+        continue
+      }
+      if (metric === "lagBytes") {
+        // The primary's, a series per replica it streams to, by its address.
+        if (!i.primary) continue
+        for (const r of instances.filter((o) => o.name === i.name && o.namespace === i.namespace && !o.primary && t >= o.from && t <= o.until)) {
+          const spike = noise(`${key}/${r.pod}/bytespike/${Math.floor(t / 600)}`) < 0.04 ? 2 ** 20 * (4 + 60 * noise(`${key}/${r.pod}/bytesize/${minute}`)) : 0
+          add({ ...own, replica: fakePodAddress(cluster, r.pod) }, Math.round(2 ** 10 * (1 + 60 * busy * noise(`${key}/${r.pod}/bytes/${minute}`)) + spike))
+        }
+        continue
+      }
+      if (metric === "wal") {
+        // max_wal_size's 1GB, near it under load; a replica keeps less.
+        add(own, 2 ** 30 * (i.primary ? 0.35 + 0.5 * busy : 0.2 + 0.1 * noise(`${key}/wal/${Math.floor(t / 3600)}`)))
+        continue
+      }
+      if (metric === "archived") {
+        // Segments a minute, archived by the primary; a failure the odd time pgBackRest's repository doesn't answer.
+        if (!i.primary) continue
+        add(own, column === "failed_count" ? (rare("archivefail", 0.02) ? 1 + Math.round(2 * noise(`${key}/archivefails/${minute}`)) : 0) : 0.5 + 3 * busy)
+        continue
+      }
+      if (metric === "buffers") {
+        // pg_stat_bgwriter keeps only allocated and cleaned from Postgres 17: the rest have no series.
+        if (Number(i.major) >= 17 && column !== "alloc" && column !== "clean") continue
+        const rate = { alloc: 220, clean: 25, checkpoint: 60, backend: 12, backend_fsync: 0 }[column ?? "alloc"] ?? 0
+        add(own, rate * busy * (0.7 + 0.6 * noise(`${key}/${column}/${minute}`)))
+        continue
+      }
+      if (metric === "vacuum") {
+        // Runs a minute, on the primary (a replica vacuums nothing); by hand now and then.
+        if (!i.primary) continue
+        const auto = column === "autovacuum_count" ? 0.6 : column === "autoanalyze_count" ? 0.45 : 0
+        add(own, auto ? auto * busy * (0.5 + noise(`${key}/${column}/${minute}`)) : rare(`${column}`, 0.03) ? 1 : 0)
+        continue
+      }
+      if (metric === "wraparound") {
+        // The oldest unfrozen XID climbs with the writes until an aggressive vacuum freezes it back,
+        // every few days; emergency autovacuum at 200M of wraparound's 2.1B.
+        const cycle = 4 * 86400 * (0.8 + 0.4 * noise(`${i.namespace}/${i.name}/freeze`))
+        const xids = 15e6 + 170e6 * (((t + cycle * noise(`${i.namespace}/${i.name}/phase`)) % cycle) / cycle)
+        add(own, column === "towards_emergency_autovac" ? xids / 200e6 : xids / 2.1e9)
+        continue
+      }
       const dbs = databases(i)
       dbs.forEach((name, n) => {
         // The first declared database (the app's) takes most of it; `postgres` little.
         const share = name === "postgres" ? 0.05 : n === 1 ? 0.8 : 0.15 / Math.max(1, dbs.length - 2)
         const labels = { ...own, [db]: name }
+        const tps = 180 * busy * share
+        const rollbacks = tps * 0.01 * (0.5 + noise(`${key}/rb/${minute}`))
         if (metric === "backends") {
-          for (const [state, part] of STATES) add({ ...labels, state }, Math.round(maxConnections(pg) * 0.3 * busy * share * part))
-        } else if (metric === "commits" || metric === "rollbacks") {
-          const tps = 180 * busy * share
-          add(labels, metric === "commits" ? tps : tps * 0.01 * (0.5 + noise(`${key}/rb/${minute}`)))
+          // pgMonitor's ccp_connection_stats_<state>, one state; else each by `state`.
+          const only = column && { active: "active", idle: "idle", idle_in_txn: "idle in transaction" }[column]
+          for (const [state, part] of STATES) if (!only || only === state) add({ ...labels, state }, Math.round(maxConnections(pg) * 0.3 * busy * share * part))
+        } else if (metric === "commits" || metric === "rollbacks" || metric === "transactions") {
+          add(labels, metric === "commits" ? tps : metric === "rollbacks" ? rollbacks : tps + rollbacks)
+        } else if (metric === "cacheHit") {
+          // Mostly from shared buffers; a cold or a big database dips.
+          add(labels, 1 - (name === "postgres" ? 0.001 : 0.004 + 0.03 * noise(`${key}/${name}/miss/${Math.floor(t / 900)}`) ** 3))
+        } else if (metric === "rows") {
+          // Rows a second per transaction; a replica only reads.
+          const per = { returned: 90, fetched: 25, inserted: 1.2, updated: 0.9, deleted: 0.25 }[column ?? "returned"] ?? 0
+          if (i.primary || column === "returned" || column === "fetched") add(labels, tps * per * (0.8 + 0.4 * noise(`${key}/${name}/${column}/${minute}`)))
+        } else if (metric === "conflicts") {
+          // Recovery conflicts on a replica, deadlocks on the primary: the odd one, a second.
+          if ((column === "conflicts") !== i.primary) add(labels, rare(`${name}/${column}`, 0.02) ? 0.01 + 0.03 * noise(`${key}/${name}/${column}/n/${minute}`) : 0)
+        } else if (metric === "locks") {
+          // Every mode, as pgMonitor lists them (0 when none is held); reads share, writes take row locks.
+          const held: Record<string, number> = {
+            accesssharelock: 40 * busy * share,
+            rowsharelock: 0.5 * busy * share,
+            rowexclusivelock: i.primary ? 12 * busy * share : 0,
+            shareupdateexclusivelock: i.primary && rare(`${name}/vacuumlock`, 0.3) ? 1 : 0,
+            sharelock: 0,
+            sharerowexclusivelock: 0,
+            exclusivelock: 0,
+            accessexclusivelock: i.primary && rare(`${name}/ddl`, 0.02) ? 1 : 0,
+          }
+          for (const [mode, n] of Object.entries(held)) add({ ...labels, mode }, Math.round(n * (0.6 + 0.8 * noise(`${key}/${name}/${mode}/${minute}`))))
         } else {
           // Each a part of the volume, growing by the day.
           const volume = parseQuantity(pgo ? pg?.spec?.instances?.[0]?.dataVolumeClaimSpec?.resources?.requests?.storage : pg?.spec?.storage?.size) ?? 10 * 2 ** 30
@@ -1906,6 +2000,11 @@ function fakePostgresStats(cluster: string, q: RangeQuery): PromMatrix {
     for (const [k, v] of sums) series.set(k, [...(series.get(k) ?? []), [t, String(v)]])
   }
   return { resultType: "matrix", result: [...series].map(([k, values]) => ({ metric: (by.label ? { [by.label]: k } : {}) as Record<string, string>, values })) }
+}
+
+/** A pod's address in its cluster's pod network, fixed by its name: what pg_stat_replication's `client_addr` says. */
+function fakePodAddress(cluster: string, pod: string) {
+  return `10.244.${Math.floor(noise(`${cluster}/${pod}/subnet`) * 64)}.${2 + Math.floor(noise(`${cluster}/${pod}/host`) * 250)}`
 }
 
 /**
@@ -2348,7 +2447,7 @@ export const fakeServer = {
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
 
-  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, CloudNativePG's Clusters by major version and up, and a Cluster's connections, transactions, replication lag and database sizes; Crunchy PGO's (pgMonitor's `ccp_*`) the same, its instances' uptime, versions and last full backup; cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
+  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, CloudNativePG's Clusters by major version and up, and a Cluster's connections, transactions, replication lag and database sizes; Crunchy PGO's (pgMonitor's `ccp_*`) the same, its instances' uptime, versions and last full backup, and what pgMonitor's PG Details charts; cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
   queryRange: (cluster: string, q: RangeQuery) =>
     respond<PromMatrix>(() => {
       const a = access()
@@ -2382,7 +2481,7 @@ export const fakeServer = {
       if (q.query.includes("kubernetic_portal_github_pull_requests_")) return fakeGitHubPullRequests(cluster, q)
       if (q.query.includes("cnpg_collector_postgres_version")) return fakePostgresVersions(cluster, q)
       if (q.query.includes("cnpg_collector_up")) return fakePostgresUp(cluster, q)
-      if (/cnpg_(backends_total|pg_stat_database_xact_|pg_replication_lag|pg_database_size_bytes)|ccp_(connection_stats_total|stat_database_xact_|replication_lag_replay_time|database_size_bytes|postmaster_uptime_seconds|postgresql_version_current|backrest_last_full_backup_time_since_completion_seconds)/.test(q.query)) return fakePostgresStats(cluster, q)
+      if (/cnpg_(backends_total|pg_stat_database_xact_|pg_replication_lag|pg_database_size_bytes)|ccp_(connection_stats_|stat_database_|replication_lag_|database_size_bytes|postmaster_uptime_seconds|postgresql_version_current|backrest_last_full_backup_time_since_completion_seconds|locks_count|wal_activity_|archive_command_status_|stat_bgwriter_|stat_user_tables_|transaction_wraparound_)/.test(q.query)) return fakePostgresStats(cluster, q)
       if (q.query.includes("certmanager_certificate_ready_status")) return fakeConditionCount(cluster, "cert-manager.io", "Certificate", "condition", q)
       if (q.query.includes("externalsecret_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "ExternalSecret", "status", q)
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)
