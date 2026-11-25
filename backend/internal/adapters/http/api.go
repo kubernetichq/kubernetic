@@ -182,11 +182,11 @@ func register(api huma.API, svc *app.Service, opts Options) {
 	huma.Register(api, huma.Operation{
 		OperationID: "query-metrics-range", Method: http.MethodGet, Path: "/api/clusters/{cluster}/metrics/query_range", Tags: tagIDP,
 		Summary: "Query a cluster's Prometheus over time",
-		Description: "A PromQL range query on the Prometheus the cluster's `Cluster` names in `spec.metrics` (or, by `source`, in `spec.metrics.sources`), through the API server's service proxy, as you. " +
+		Description: "A PromQL range query on the Prometheus the cluster's `Cluster` names in `spec.metrics`: the entry named `source`, else its default (`default: true`), through the API server's service proxy, as you. " +
 			"Answers Prometheus' `data` (`resultType` and `result`). 404 when the cluster has no monitoring set up; needs get on the Cluster and on `services/proxy` for its Service.",
 	}, func(ctx context.Context, in *struct {
 		ClusterPath
-		Source string `query:"source" maxLength:"317" pattern:"^[a-z0-9]([-a-z0-9]*[a-z0-9])?(/[a-z0-9]([-.a-z0-9]*[a-z0-9])?)?$" doc:"The name of one of the Cluster's spec.metrics.sources: namespace/name, as discovery names them, or a DNS label of one's own. Omitted, or one it doesn't name: its default." example:"postgres-operator/crunchy-prometheus"`
+		Source string `query:"source" maxLength:"317" pattern:"^[a-z0-9]([-a-z0-9]*[a-z0-9])?(/[a-z0-9]([-.a-z0-9]*[a-z0-9])?)?$" doc:"The name of one of the Cluster's spec.metrics: namespace/name, as discovery names them, or a DNS label of one's own. Omitted, or one it doesn't name: its default." example:"postgres-operator/crunchy-prometheus"`
 		Query  string `query:"query" required:"true" minLength:"1" maxLength:"8192" doc:"PromQL." example:"sum(rate(container_cpu_usage_seconds_total{namespace=\"payments\"}[5m]))"`
 		Start  string `query:"start" required:"true" doc:"RFC 3339 or Unix seconds." example:"1758700000"`
 		End    string `query:"end" required:"true" doc:"RFC 3339 or Unix seconds." example:"1758703600"`

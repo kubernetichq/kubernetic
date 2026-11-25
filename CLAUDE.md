@@ -706,9 +706,11 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   Prometheus (`Cluster.spec.metrics`) is for history and PromQL:
   `GET /api/clusters/{cluster}/metrics/query_range` queries the Service the
   `Cluster` names (never one the request names) through `services/proxy`, as
-  the user. A cluster with more than one (an operator's own, Crunchy's)
-  names the others in `spec.metrics.sources`, and a widget, trend or `used`
-  column picks one by name (`source`, `?source=`; `lib/metricsSource.ts`):
+  the user. `spec.metrics` is a list (an operator's own Prometheus beside
+  the platform's: Crunchy's), one entry `default: true` (unmarked, the only
+  one; a single object, as Clusters were written before, is read as that),
+  and a widget, trend or `used` column picks one by name (`source`,
+  `?source=`; `lib/metricsSource.ts`: read it through `metricsSources`):
   a source a cluster doesn't name is its default, so the seed's Crunchy
   charts say `source: postgres-operator/crunchy-prometheus` and need nothing
   where one Prometheus has it all. Discovery offers the other Prometheuses

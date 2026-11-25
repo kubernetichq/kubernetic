@@ -16,8 +16,10 @@ instead (see `CLAUDE.md`).
 ```yaml
 spec:
   metrics:
-    kind: prometheus            # or thanos
-    service: { namespace: monitoring, name: prometheus-k8s, port: web, scheme: http }
+    - name: monitoring/prometheus-k8s
+      kind: prometheus            # or thanos
+      default: true
+      service: { namespace: monitoring, name: prometheus-k8s, port: web, scheme: http }
 ```
 
 Queries go through the API server's service proxy
@@ -26,25 +28,31 @@ the user's own credentials. RBAC answers: the user needs `get` on
 `services/proxy` in that namespace. Nothing is installed, and the portal
 holds no credentials of Prometheus.
 
-## Several Prometheuses: named sources
+## Several Prometheuses: one list, one default
 
 A cluster may scrape different things into different Prometheuses: the
 platform's (cAdvisor, kube-state-metrics) and an operator's own, such as
 Crunchy PGO's `crunchy-prometheus` with pgMonitor's `ccp_*`. `spec.metrics`
-stays the default, and `spec.metrics.sources` names the others, each a
-Service or a Route exactly as the default is:
+is a list of them, each a Service or a Route, by name, one of them
+`default: true`:
 
 ```yaml
 spec:
   metrics:
-    kind: prometheus
-    service: { namespace: monitoring, name: prometheus-k8s, port: web }
-    sources:
-      - name: postgres-operator/crunchy-prometheus   # namespace/name, or a DNS label of one's own
-        kind: prometheus
-        service: { namespace: postgres-operator, name: crunchy-prometheus, port: 9090 }
+    - name: monitoring/prometheus-k8s               # namespace/name, or a DNS label of one's own
+      kind: prometheus
+      default: true
+      service: { namespace: monitoring, name: prometheus-k8s, port: web }
+    - name: postgres-operator/crunchy-prometheus
+      kind: prometheus
+      service: { namespace: postgres-operator, name: crunchy-prometheus, port: 9090 }
 ```
 
+- **The default** answers every query that names no source. It is the
+  entry marked `default: true` (the first, if several are), else the only
+  entry; several with none marked have no default, a 404 that says so. A
+  single object in place of the list (as Clusters were written before it)
+  is read as its only entry; the Monitoring dialog writes the list.
 - **A widget names a source, never a Service.** A `timeseries` widget, a
   stat's or chart's `trend` and a column's `used` take
   `source: postgres-operator/crunchy-prometheus`; `query_range` takes
@@ -61,8 +69,9 @@ spec:
 - Each source is asked as the user, with the same RBAC as the default
   (`services/proxy` in its namespace, or what its Route's querier asks).
 - **Discovery offers them.** "Find Prometheus" picks the default (the
-  radio) and offers every other one it found as a source: checked when it
-  answered the user, unchecked when it didn't. Each is named `namespace/name`
+  radio: the entry it marks `default: true`) and offers every other one it
+  found as another entry: checked when it answered the user, unchecked when
+  it didn't. Each is named `namespace/name`
   (`sourceNameFor`), unique as it is, and the name isn't shown or edited
   there. Each "Look again" adds what answered and isn't kept yet. Another
   name (a Crunchy install in another namespace, answering what the seed
@@ -89,12 +98,14 @@ at its Route, with the user's credentials:
 ```yaml
 spec:
   metrics:
-    kind: thanos
-    route:
-      namespace: openshift-monitoring
-      name: thanos-querier
-      host: thanos-querier-openshift-monitoring.apps.example.com
-      caData: <base64 PEM of the router's CA>   # omitted: the system's roots
+    - name: openshift-monitoring/thanos-querier
+      kind: thanos
+      default: true
+      route:
+        namespace: openshift-monitoring
+        name: thanos-querier
+        host: thanos-querier-openshift-monitoring.apps.example.com
+        caData: <base64 PEM of the router's CA>   # omitted: the system's roots
 ```
 
 - **Discovery** finds the `thanos-querier` Service of `openshift-monitoring`

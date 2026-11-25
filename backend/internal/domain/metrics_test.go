@@ -157,14 +157,15 @@ func testCA(t *testing.T) []byte {
 }
 
 func TestClusterMetricsOfSource(t *testing.T) {
-	c := cluster(map[string]any{"metrics": map[string]any{
-		"service": map[string]any{"namespace": "monitoring", "name": "prometheus-k8s", "port": "web"},
-		"sources": []any{
-			map[string]any{"name": "postgres-operator/crunchy-prometheus", "kind": "prometheus", "service": map[string]any{"namespace": "postgres-operator", "name": "crunchy-prometheus", "port": float64(9090)}},
-			map[string]any{"name": "postgres", "service": map[string]any{"namespace": "pg", "name": "prom", "port": "web"}},
-			map[string]any{"name": "broken", "service": map[string]any{"namespace": "x", "name": "y", "port": "web", "scheme": "ftp"}},
-		},
+	crunchy := map[string]any{"name": "postgres-operator/crunchy-prometheus", "kind": "prometheus", "service": map[string]any{"namespace": "postgres-operator", "name": "crunchy-prometheus", "port": float64(9090)}}
+	// The default isn't first: it is the one marked.
+	c := cluster(map[string]any{"metrics": []any{
+		crunchy,
+		map[string]any{"name": "monitoring/prometheus-k8s", "kind": "prometheus", "default": true, "service": map[string]any{"namespace": "monitoring", "name": "prometheus-k8s", "port": "web"}},
+		map[string]any{"name": "postgres", "service": map[string]any{"namespace": "pg", "name": "prom", "port": "web"}},
+		map[string]any{"name": "broken", "service": map[string]any{"namespace": "x", "name": "y", "port": "web", "scheme": "ftp"}},
 	}})
+	k8s := ServiceRef{Namespace: "monitoring", Name: "prometheus-k8s", Port: "web", Scheme: "http"}
 	tests := []struct {
 		name       string
 		cluster    Object
@@ -173,18 +174,22 @@ func TestClusterMetricsOfSource(t *testing.T) {
 		wantErr    string
 		wantStatus int
 	}{
-		{"the default", c, "", ServiceRef{Namespace: "monitoring", Name: "prometheus-k8s", Port: "web", Scheme: "http"}, "", 0},
+		{"the default", c, "", k8s, "", 0},
+		{"the default by its name", c, "monitoring/prometheus-k8s", k8s, "", 0},
 		{"a source by namespace/name", c, "postgres-operator/crunchy-prometheus", ServiceRef{Namespace: "postgres-operator", Name: "crunchy-prometheus", Port: "9090", Scheme: "http"}, "", 0},
 		{"a source by a name of its own", c, "postgres", ServiceRef{Namespace: "pg", Name: "prom", Port: "web", Scheme: "http"}, "", 0},
-		{"a source it doesn't name: the default", c, "argocd/argocd-prometheus", ServiceRef{Namespace: "monitoring", Name: "prometheus-k8s", Port: "web", Scheme: "http"}, "", 0},
-		{"a broken source says which", c, "broken", ServiceRef{}, `spec.metrics.sources[2].service.scheme "ftp"`, 400},
+		{"a source it doesn't name: the default", c, "argocd/argocd-prometheus", k8s, "", 0},
+		{"a broken source says which", c, "broken", ServiceRef{}, `spec.metrics[3].service.scheme "ftp"`, 400},
 		{"a path", c, "../x", ServiceRef{}, "is neither namespace/name nor a DNS label", 400},
 		{"more than namespace/name", c, "a/b/c", ServiceRef{}, "is neither namespace/name nor a DNS label", 400},
+		{"the only one is the default, unmarked", cluster(map[string]any{"metrics": []any{crunchy}}), "", ServiceRef{Namespace: "postgres-operator", Name: "crunchy-prometheus", Port: "9090", Scheme: "http"}, "", 0},
 		{
-			"only sources, none of that name",
-			cluster(map[string]any{"metrics": map[string]any{"sources": []any{map[string]any{"name": "postgres", "service": map[string]any{"namespace": "p", "name": "prom", "port": "web"}}}}}),
-			"argocd", ServiceRef{}, "spec.metrics names no Service", 404,
+			"several, none marked default",
+			cluster(map[string]any{"metrics": []any{crunchy, map[string]any{"name": "postgres", "service": map[string]any{"namespace": "p", "name": "prom", "port": "web"}}}}),
+			"argocd", ServiceRef{}, "has no default metrics source", 404,
 		},
+		{"an empty list", cluster(map[string]any{"metrics": []any{}}), "", ServiceRef{}, "has no monitoring set up", 404},
+		{"a single object, as before the list", cluster(map[string]any{"metrics": map[string]any{"service": map[string]any{"namespace": "monitoring", "name": "prometheus-k8s", "port": "web"}}}), "postgres", k8s, "", 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

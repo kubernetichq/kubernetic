@@ -9,7 +9,7 @@ import { HUB_CLUSTER, IDP_GROUP, LOCAL_MODE, type AccessPolicy } from "../idp"
 import { ApiError, WHOLE, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PortForward, type PortForwardTarget, type PromMatrix, type RangeQuery, type ResourceType, type TableColumn, type User, type WatchHandlers, type WatchTarget } from "../types"
 import { can, effectiveAccess, glob, unconfiguredAccess, type EffectiveAccess } from "@/lib/access"
 import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
-import { SOURCE_NAME } from "@/lib/metricsSource"
+import { defaultSource, metricsSources, SOURCE_NAME } from "@/lib/metricsSource"
 import { parseQuantity } from "@/lib/quantity"
 import { validateProfile } from "@/lib/profile"
 import { validateTheme } from "@/lib/theme"
@@ -2357,11 +2357,14 @@ export const fakeServer = {
         throw new ApiError(404, "NotFound", `clusters.portal.kubernetic.com "${cluster}" not found`)
       }
       if (q.source && !SOURCE_NAME.test(q.source)) throw new ApiError(422, "Invalid", `metrics source "${q.source}" is neither namespace/name nor a DNS label`)
-      // A named source, else (one it doesn't name too) the default, as `domain.ClusterMetricsOf`.
-      const sources: { name: string }[] = obj.spec?.metrics?.sources ?? []
-      const i = q.source ? sources.findIndex((s) => s.name === q.source) : -1
-      const where = i >= 0 ? `spec.metrics.sources[${i}]` : "spec.metrics"
-      const { service: svc, route } = (i >= 0 ? sources[i] : obj.spec?.metrics ?? {}) as { service?: { name: string; namespace: string }; route?: { namespace: string; host?: string } }
+      // The entry named so, else (one it doesn't name too) the default, as `domain.ClusterMetricsOf`.
+      const list = metricsSources(obj.spec?.metrics)
+      const legacy = !Array.isArray(obj.spec?.metrics)
+      const picked = (q.source ? list.find((s) => s.name === q.source) : undefined) ?? defaultSource(list)
+      if (!list.length) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's spec.metrics names no Service`)
+      if (!picked) throw new ApiError(404, "NotFound", `cluster ${cluster} has no default metrics source: mark one of its Cluster's spec.metrics default: true`)
+      const where = legacy ? "spec.metrics" : `spec.metrics[${list.indexOf(picked)}]`
+      const { service: svc, route } = picked
       if (route && !route.host) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's ${where}.route needs a namespace, a name and a host`)
       if (!svc && !route) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's ${where} names no Service`)
       store(cluster)

@@ -37,7 +37,7 @@ export function MetricsCandidatePicker({
   onChange: (key: string) => void
   /**
    * The keys of the other candidates kept as named sources
-   * (`spec.metrics.sources`). With `onSourceChange`, every candidate but the
+   * (more entries of `spec.metrics`). With `onSourceChange`, every candidate but the
    * default offers "Add as a source", ticked while it is one; nothing is
    * offered while there is no default.
    */

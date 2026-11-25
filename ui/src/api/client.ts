@@ -34,7 +34,7 @@ export interface Backend {
   /**
    * GET /api/clusters/{cluster}/metrics/query_range?query=&start=&end=&step= —
    * PromQL on the Prometheus the cluster's `Cluster` names in `spec.metrics`
-   * (`&source=`: the one of its `spec.metrics.sources` of that name, else that),
+   * (`&source=`: the entry of that name, else its `default`),
    * through the API server, as the user. 404 without monitoring set up.
    */
   queryRange(cluster: string, q: RangeQuery): Promise<PromMatrix>

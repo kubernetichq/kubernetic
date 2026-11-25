@@ -282,7 +282,7 @@ export interface MetricsCandidate {
 
 /** A PromQL range query, as Prometheus' `/api/v1/query_range` takes it. */
 export interface RangeQuery {
-  /** The name of one of the Cluster's `spec.metrics.sources`; omitted: its default. */
+  /** The name of one of the Cluster's `spec.metrics`; omitted: its default. */
   source?: string
   query: string
   /** Unix seconds. */

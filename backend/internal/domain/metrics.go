@@ -268,28 +268,67 @@ type ClusterCandidate struct {
 // discovery names it), or a DNS label of one's own.
 var MetricsSourceName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(/[a-z0-9]([-.a-z0-9]{0,251}[a-z0-9])?)?$`)
 
+// metricsEntry is one of a `Cluster`'s `spec.metrics`, and where it is, for messages.
+type metricsEntry struct {
+	m     map[string]any
+	where string
+}
+
+// metricsEntries are a `Cluster`'s `spec.metrics`: a list of Prometheuses,
+// each a Service or a Route, at most one `default: true`. A single object
+// (as Clusters were written before the list) is its only entry, the default.
+func metricsEntries(spec map[string]any) []metricsEntry {
+	switch m := spec["metrics"].(type) {
+	case map[string]any:
+		return []metricsEntry{{m, "spec.metrics"}}
+	case []any:
+		var out []metricsEntry
+		for i, e := range m {
+			if e, ok := e.(map[string]any); ok {
+				out = append(out, metricsEntry{e, "spec.metrics[" + strconv.Itoa(i) + "]"})
+			}
+		}
+		return out
+	}
+	return nil
+}
+
 // ClusterMetricsOf is where a `Cluster`'s metrics are queried: the Service or
-// the Route its `spec.metrics` names, or, for a named source, the one of
-// `spec.metrics.sources` of that name (a Prometheus apart, such as an
-// operator's own), else the default: a source a cluster doesn't name is in
-// its default Prometheus. A 404 when none is set up.
+// the Route of the entry of its `spec.metrics` named `source` (a Prometheus
+// apart, such as an operator's own), else of its default: the one marked
+// `default: true`, or the only one. A source a cluster doesn't name is in its
+// default Prometheus. A 404 when there is none.
 func ClusterMetricsOf(cluster Object, source string) (MetricsTarget, error) {
 	spec, _ := cluster["spec"].(map[string]any)
-	m, _ := spec["metrics"].(map[string]any)
-	where := "spec.metrics"
-	if source != "" {
-		if !MetricsSourceName.MatchString(source) {
-			return MetricsTarget{}, BadRequest("metrics source %q is neither namespace/name nor a DNS label", source)
+	entries := metricsEntries(spec)
+	if source != "" && !MetricsSourceName.MatchString(source) {
+		return MetricsTarget{}, BadRequest("metrics source %q is neither namespace/name nor a DNS label", source)
+	}
+	var picked *metricsEntry
+	for i, e := range entries {
+		if name, _ := e.m["name"].(string); source != "" && name == source {
+			picked = &entries[i]
+			break
 		}
-		sources, _ := m["sources"].([]any)
-		for i, s := range sources {
-			s, _ := s.(map[string]any)
-			if name, _ := s["name"].(string); name == source {
-				m, where = s, "spec.metrics.sources["+strconv.Itoa(i)+"]"
+	}
+	if picked == nil {
+		for i, e := range entries {
+			if d, _ := e.m["default"].(bool); d {
+				picked = &entries[i]
 				break
 			}
 		}
 	}
+	if picked == nil && len(entries) == 1 {
+		picked = &entries[0]
+	}
+	switch {
+	case picked == nil && len(entries) == 0:
+		return MetricsTarget{}, NotFound("cluster %s has no monitoring set up: its Cluster's spec.metrics names no Service", cluster.Name())
+	case picked == nil:
+		return MetricsTarget{}, NotFound("cluster %s has no default metrics source: mark one of its Cluster's spec.metrics default: true", cluster.Name())
+	}
+	m, where := picked.m, picked.where
 	if r, ok := m["route"].(map[string]any); ok {
 		route, err := routeOf(cluster.Name(), where, r)
 		if err != nil {
@@ -354,7 +393,7 @@ func serviceOf(cluster, where string, m map[string]any) (ServiceRef, error) {
 // takes it: start and end as RFC 3339 or Unix seconds, step as a duration
 // or seconds.
 type RangeQuery struct {
-	// Source names one of the Cluster's `spec.metrics.sources`; "" its default.
+	// Source names one of the Cluster's `spec.metrics`; "" its default.
 	Source string
 	Query  string
 	Start  string

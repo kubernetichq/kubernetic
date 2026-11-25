@@ -1,7 +1,7 @@
 import { Loader2, Plus } from "lucide-react"
 import { useState } from "react"
 import { useCan, useCreateResources } from "@/api/hooks"
-import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, type ClusterEnvironment, type ClusterMetrics, type ClusterSpec } from "@/api/idp"
+import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, type ClusterEnvironment, type ClusterMetricsSource, type ClusterSpec } from "@/api/idp"
 import type { ClusterCandidate, K8sObject } from "@/api/types"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { NO_PERMISSION, PermissionGate } from "@/components/molecules/PermissionGate"
@@ -21,7 +21,7 @@ interface Draft {
   provider: ClusterSpec["provider"]
   region: string
   /** `undefined`: not decided yet; `null`: none. */
-  metrics: ClusterMetrics | null | undefined
+  metrics: ClusterMetricsSource[] | null | undefined
 }
 
 const draftFor = (c: ClusterCandidate | undefined): Draft => ({
@@ -40,7 +40,7 @@ export function clusterObject(c: ClusterCandidate, d: Draft): K8sObject {
     region: d.region.trim() || "unknown",
     environment: d.environment,
     server: c.server,
-    ...(d.metrics ? { metrics: d.metrics } : {}),
+    ...(d.metrics?.length ? { metrics: d.metrics } : {}),
   }
   return { apiVersion: `${IDP_GROUP}/${IDP_VERSION}`, kind: "Cluster", metadata: { name: c.name }, spec }
 }

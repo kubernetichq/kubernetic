@@ -147,7 +147,7 @@ func metricsGet(ctx context.Context, c ClusterAPI, t domain.MetricsTarget, path 
 
 // QueryRange runs a PromQL range query on cluster's Prometheus, as the
 // caller: what its `Cluster`'s `spec.metrics` names (never what the request
-// names: q.Source is only the name of one of its `sources`), a Service
+// names: q.Source is only the name of one of its entries), a Service
 // through the API server's service proxy or OpenShift's Route to its
 // querier. It returns what Prometheus answered, its `data`. The caller needs
 // get on the Cluster, and get on `services/proxy` for that Service, or what

@@ -1,25 +1,39 @@
 import { Activity, Loader2, RefreshCw } from "lucide-react"
 import { useEffect, useRef } from "react"
 import { useMetricsDiscovery } from "@/api/hooks"
-import type { ClusterMetrics, ClusterMetricsSource } from "@/api/idp"
+import type { ClusterMetricsSource } from "@/api/idp"
 import type { MetricsCandidate } from "@/api/types"
 import { candidateKey, MetricsCandidatePicker } from "@/components/molecules/MetricsCandidatePicker"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { metricsSourcesProblem, sourceNameFor } from "@/lib/metricsSource"
+import { defaultSource, metricsSourcesProblem, sourceNameFor } from "@/lib/metricsSource"
 
-/** What a `Cluster`'s `spec.metrics` records of a candidate: its Service, or its Route with the host and CA found. */
-export const metricsOf = (c: MetricsCandidate): ClusterMetrics => (c.route ? { kind: c.kind, route: c.route } : { kind: c.kind, service: c.service })
-
-/** A candidate as one of `spec.metrics.sources`, under `name`. */
-const sourceOf = (c: MetricsCandidate, name: string): ClusterMetricsSource => ({ name, ...metricsOf(c) })
+/**
+ * What a `Cluster`'s `spec.metrics` records of a candidate: named
+ * `namespace/name`, its Service, or its Route with the host and CA found;
+ * marked `default` when it is.
+ */
+const sourceOf = (c: MetricsCandidate, isDefault: boolean): ClusterMetricsSource => ({
+  name: sourceNameFor(c),
+  kind: c.kind,
+  ...(isDefault ? { default: true } : {}),
+  ...(c.route ? { route: c.route } : { service: c.service }),
+})
 
 /** Whether a candidate can be recorded: a Route whose host the user couldn't read can't. */
 const recordable = (c: MetricsCandidate) => !c.route || !!c.route.host
 
-/** A recorded default or source that discovery didn't find again, to show, keep or change. */
-const keptCandidate = (m: Pick<ClusterMetrics, "kind" | "service" | "route">): MetricsCandidate => ({
+/** The list with `chosen` as its default, first; the old default is dropped, the rest kept as they were. */
+function withDefault(list: ClusterMetricsSource[], chosen: ClusterMetricsSource): ClusterMetricsSource[] {
+  const old = defaultSource(list)
+  const key = candidateKey(chosen)
+  const rest = list.filter((s) => s !== old && candidateKey(s) !== key).map(({ default: _, ...s }) => s)
+  return [{ ...chosen, default: true }, ...rest]
+}
+
+/** A recorded entry that discovery didn't find again, to show, keep or change. */
+const keptCandidate = (m: ClusterMetricsSource): MetricsCandidate => ({
   kind: m.kind,
   route: m.route,
   service: m.service && { scheme: "http" as const, ...m.service },
@@ -35,11 +49,12 @@ const keptCandidate = (m: Pick<ClusterMetrics, "kind" | "service" | "route">): M
  * `undefined` is not decided yet: the first candidate that answers is picked
  * once discovery returns.
  *
- * Every other Prometheus discovery finds that answers is offered as a source
- * (`spec.metrics.sources`), ticked: each answer adds those not kept yet, named
- * `namespace/name` (`sourceNameFor`), and the user unticks what they don't
- * want. One that doesn't answer is offered unticked. Another name is written
- * in the Cluster's YAML.
+ * The value is `spec.metrics`' list: the radio picks its `default`, and
+ * every other Prometheus discovery finds that answers is offered as another
+ * entry, ticked: each answer adds those not kept yet, named `namespace/name`
+ * (`sourceNameFor`), and the user unticks what they don't want. One that
+ * doesn't answer is offered unticked. Another name is written in the
+ * Cluster's YAML.
  */
 export function MonitoringDiscovery({
   cluster,
@@ -48,28 +63,30 @@ export function MonitoringDiscovery({
   disabled,
 }: {
   cluster: string
-  value: ClusterMetrics | null | undefined
-  onChange: (m: ClusterMetrics | null) => void
+  value: ClusterMetricsSource[] | null | undefined
+  onChange: (m: ClusterMetricsSource[] | null) => void
   disabled?: boolean
 }) {
   // Asking is the consent: the query never runs on its own, only on a click (`refetch`), and the cache keeps its answer.
   const q = useMetricsDiscovery(cluster)
   const found = q.data
+  const list = value ?? []
+  const current = defaultSource(list)
 
-  // Once per answer (a "Look again" too): the default if none is decided, and every other one that answered as a source, ticked.
+  // Once per answer (a "Look again" too): the default if none is decided, and every other one that answered, ticked.
   const settled = useRef(0)
   useEffect(() => {
     if (!found || settled.current === q.dataUpdatedAt || value === null) return
     settled.current = q.dataUpdatedAt
-    let base: ClusterMetrics | null = value ?? null
+    let base = value ?? []
     if (value === undefined) {
       const first = found.find((c) => c.reachable && recordable(c))
-      base = first ? metricsOf(first) : null
+      base = first ? [sourceOf(first, true)] : []
     }
-    if (!base) return onChange(null)
-    const known = new Set([candidateKey(base), ...(base.sources ?? []).map(candidateKey)])
-    const added = found.filter((c) => c.reachable && recordable(c) && !known.has(candidateKey(c))).map((c) => sourceOf(c, sourceNameFor(c)))
-    if (value === undefined || added.length) onChange(withSources(base, [...(base.sources ?? []), ...added]))
+    if (!base.length) return onChange(null)
+    const known = new Set(base.map(candidateKey))
+    const added = found.filter((c) => c.reachable && recordable(c) && !known.has(candidateKey(c))).map((c) => sourceOf(c, false))
+    if (value === undefined || added.length) onChange([...base, ...added])
   }, [found, q.dataUpdatedAt, value, onChange])
 
   if (q.fetchStatus === "idle" && !found && !q.isError) {
@@ -124,17 +141,16 @@ export function MonitoringDiscovery({
   const candidates = found ?? []
   // Choices recorded earlier that discovery didn't find again are still shown, to keep or change.
   const foundKeys = new Set(candidates.map(candidateKey))
-  const kept: MetricsCandidate[] = value ? [value, ...(value.sources ?? [])].filter((m) => !foundKeys.has(candidateKey(m))).map(keptCandidate) : []
+  const kept: MetricsCandidate[] = list.filter((m) => !foundKeys.has(candidateKey(m))).map(keptCandidate)
   const all = [...kept, ...candidates]
-  const sources = new Set((value?.sources ?? []).map(candidateKey))
+  const others = new Set(list.filter((s) => s !== current).map(candidateKey))
   // Only names written in the YAML can clash: discovery's are namespace/name.
   const problem = metricsSourcesProblem(value)
   const setSource = (key: string, on: boolean) => {
-    if (!value) return
-    const list = value.sources ?? []
+    if (!current) return
     const c = all.find((x) => candidateKey(x) === key)
-    if (!on) return onChange(withSources(value, list.filter((s) => candidateKey(s) !== key)))
-    if (c && !sources.has(key)) onChange(withSources(value, [...list, sourceOf(c, sourceNameFor(c))]))
+    if (!on) return onChange(list.filter((s) => candidateKey(s) !== key))
+    if (c && !others.has(key)) onChange([...list, sourceOf(c, false)])
   }
   return (
     <div className="flex flex-col gap-2">
@@ -148,23 +164,18 @@ export function MonitoringDiscovery({
       </div>
       <MetricsCandidatePicker
         candidates={all}
-        value={value ? candidateKey(value) : ""}
+        value={current ? candidateKey(current) : ""}
         onChange={(key) => {
           const c = all.find((x) => candidateKey(x) === key)
-          // The new default is no source of its own; the rest stay as they were.
-          onChange(c ? withSources(metricsOf(c), (value?.sources ?? []).filter((s) => candidateKey(s) !== key)) : null)
+          if (!c) return onChange(null)
+          // An entry already kept keeps its name (one written in the YAML too).
+          onChange(withDefault(list, list.find((s) => candidateKey(s) === key) ?? sourceOf(c, true)))
         }}
-        sources={sources}
+        sources={others}
         onSourceChange={setSource}
         disabled={disabled}
       />
       {problem && <p className="text-xs text-destructive">{problem}</p>}
     </div>
   )
-}
-
-/** `m` with these sources, and no `sources` key at all when there are none. */
-function withSources(m: ClusterMetrics, sources: ClusterMetricsSource[]): ClusterMetrics {
-  const { sources: _, ...rest } = m
-  return sources.length ? { ...rest, sources } : rest
 }

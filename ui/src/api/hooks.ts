@@ -81,7 +81,7 @@ export function useDiscovery(cluster: string | undefined) {
  * `seconds` ending now, a point every `step`. Keyed by range, not by time: a
  * refetch (every step, at most every 30s) slides the window, and a new range
  * keeps the last answer on screen until its own arrives. `null` asks nothing.
- * `source` names one of the cluster's `spec.metrics.sources`; omitted, its default.
+ * `source` names one of the cluster's `spec.metrics`; omitted, its default.
  */
 export function usePromRange(cluster: string | undefined, query: string | null, seconds: number, step: number, source?: string) {
   return useQuery(promRangeOptions(cluster, query, seconds, step, source))
