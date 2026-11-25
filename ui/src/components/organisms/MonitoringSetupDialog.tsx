@@ -9,6 +9,7 @@ import { metricsLabel } from "@/components/molecules/MetricsCandidatePicker"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenuItem, DropdownMenuShortcut } from "@/components/ui/dropdown-menu"
+import { metricsSourcesProblem } from "@/lib/metricsSource"
 import { MonitoringDiscovery } from "./MonitoringDiscovery"
 
 /**
@@ -48,7 +49,8 @@ export function MonitoringSetupDialog({ cluster, open, onOpenChange }: { cluster
             <DialogDescription>
               {current ? (
                 <>
-                  Metrics come from <span className="font-mono">{metricsLabel(current)}</span>, {current.route ? <>at its Route (<span className="font-mono">{current.route.host}</span>)</> : "through the API server"}, as each user.
+                  Metrics come from <span className="font-mono">{metricsLabel(current)}</span>, {current.route ? <>at its Route (<span className="font-mono">{current.route.host}</span>)</> : "through the API server"}, as each user
+                  {current.sources?.length ? <>, and from {current.sources.length === 1 ? "one more source" : `${current.sources.length} more sources`} (<span className="font-mono">{current.sources.map((s) => s.name).join(", ")}</span>)</> : null}.
                 </>
               ) : (
                 "Where this cluster's metrics come from: a Prometheus or Thanos Querier, queried through the API server as each user."
@@ -61,7 +63,7 @@ export function MonitoringSetupDialog({ cluster, open, onOpenChange }: { cluster
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button onClick={save} disabled={!changed || value === undefined || patch.isPending}>
+            <Button onClick={save} disabled={!changed || value === undefined || !!metricsSourcesProblem(value) || patch.isPending}>
               {patch.isPending && <Loader2 className="animate-spin" />} Save
             </Button>
           </DialogFooter>

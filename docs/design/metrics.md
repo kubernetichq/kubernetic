@@ -59,8 +59,14 @@ spec:
   wrong Prometheus.
 - Each source is asked as the user, with the same RBAC as the default
   (`services/proxy` in its namespace, or what its Route's querier asks).
-- Discovery ("Find Prometheus") still sets the default; a source is added
-  in the Cluster's YAML.
+- **Discovery offers them.** "Find Prometheus" picks the default (the
+  radio) and offers every other one it found as a source, checked when it
+  answered the user and unchecked when it didn't, named after its Service
+  (`crunchy-prometheus` is `crunchy`: the words that only say it is a
+  Prometheus are dropped; `sourceNameFor`). The user unchecks or renames
+  before saving; names must be unique DNS labels. Each "Look again" adds
+  what answered and isn't kept yet. A source can also be written in the
+  Cluster's YAML.
 
 ## OpenShift: its querier's Route
 

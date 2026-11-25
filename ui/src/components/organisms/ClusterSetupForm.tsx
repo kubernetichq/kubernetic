@@ -9,6 +9,7 @@ import { SelectField } from "@/components/molecules/SelectField"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { metricsSourcesProblem } from "@/lib/metricsSource"
 import { MonitoringDiscovery } from "./MonitoringDiscovery"
 
 const ENVIRONMENTS: ClusterEnvironment[] = ["management", "production", "staging", "development"]
@@ -73,7 +74,7 @@ export function ClusterSetupForm({ candidates, onRegistered }: { candidates: Clu
       className="flex flex-col gap-6"
       onSubmit={(e) => {
         e.preventDefault()
-        register()
+        if (!metricsSourcesProblem(draft.metrics)) register()
       }}
     >
       <section className="flex flex-col gap-4">
@@ -129,7 +130,7 @@ export function ClusterSetupForm({ candidates, onRegistered }: { candidates: Clu
 
       <div className="flex justify-end">
         <PermissionGate allowed={allowed} reason={`${NO_PERMISSION} Registering a cluster creates a Cluster on the hub.`}>
-          <Button type="submit" disabled={!allowed || busy}>
+          <Button type="submit" disabled={!allowed || busy || !!metricsSourcesProblem(draft.metrics)}>
             {busy ? <Loader2 className="animate-spin" /> : <Plus />} Register {candidate.name}
           </Button>
         </PermissionGate>

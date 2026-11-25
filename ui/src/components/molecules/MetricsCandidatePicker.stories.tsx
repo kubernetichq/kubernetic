@@ -56,4 +56,30 @@ export const OpenShift: Story = { args: { candidates: [openshift, prometheus], v
 export const OpenShiftRefused: Story = { args: { candidates: [openshiftRefused], value: "" } }
 /** A Route the user may not read can't be recorded: listed, saying why, not picked. */
 export const OpenShiftUnread: Story = { args: { candidates: [openshiftUnread], value: "" } }
-export const Disabled: Story = { args: { candidates: [thanos, prometheus], disabled: true } }
+/** The others as named sources: those that answered start ticked and named after their Service, one that didn't starts unticked. */
+export const WithSources: Story = {
+  args: { candidates: [thanos, prometheus, { ...prometheus, service: { namespace: "postgres-operator", name: "crunchy-prometheus", port: "9090", scheme: "http" } }, locked], value: "monitoring/thanos-query:http" },
+  render: (args) => {
+    const [value, setValue] = useState(args.value)
+    const [sources, setSources] = useState<Map<string, string>>(
+      () => new Map([["monitoring/prometheus-k8s:web", "k8s"], ["postgres-operator/crunchy-prometheus:9090", "crunchy"]]),
+    )
+    return (
+      <MetricsCandidatePicker
+        {...args}
+        value={value}
+        onChange={setValue}
+        sources={sources}
+        onSourceChange={(key, name) =>
+          setSources((m) => {
+            const next = new Map(m)
+            if (name === null) next.delete(key)
+            else next.set(key, name || key.split("/")[1].split(":")[0])
+            return next
+          })
+        }
+      />
+    )
+  },
+}
+export const Disabled: Story ={ args: { candidates: [thanos, prometheus], disabled: true } }
