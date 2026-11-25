@@ -50,9 +50,9 @@ spec:
 
 - **The default** answers every query that names no source. It is the
   entry marked `default: true` (the first, if several are), else the only
-  entry; several with none marked have no default, a 404 that says so. A
-  single object in place of the list (as Clusters were written before it)
-  is read as its only entry; the Monitoring dialog writes the list.
+  entry; several with none marked have no default, a 404 that says so.
+  Every Prometheus is an entry: nothing is read from outside the list (an
+  object in its place is no monitoring).
 - **A widget names a source, never a Service.** A `timeseries` widget, a
   stat's or chart's `trend` and a column's `used` take
   `source: postgres-operator/crunchy-prometheus`; `query_range` takes

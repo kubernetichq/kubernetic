@@ -275,22 +275,16 @@ type metricsEntry struct {
 }
 
 // metricsEntries are a `Cluster`'s `spec.metrics`: a list of Prometheuses,
-// each a Service or a Route, at most one `default: true`. A single object
-// (as Clusters were written before the list) is its only entry, the default.
+// each a Service or a Route, at most one `default: true`.
 func metricsEntries(spec map[string]any) []metricsEntry {
-	switch m := spec["metrics"].(type) {
-	case map[string]any:
-		return []metricsEntry{{m, "spec.metrics"}}
-	case []any:
-		var out []metricsEntry
-		for i, e := range m {
-			if e, ok := e.(map[string]any); ok {
-				out = append(out, metricsEntry{e, "spec.metrics[" + strconv.Itoa(i) + "]"})
-			}
+	list, _ := spec["metrics"].([]any)
+	var out []metricsEntry
+	for i, e := range list {
+		if e, ok := e.(map[string]any); ok {
+			out = append(out, metricsEntry{e, "spec.metrics[" + strconv.Itoa(i) + "]"})
 		}
-		return out
 	}
-	return nil
+	return out
 }
 
 // ClusterMetricsOf is where a `Cluster`'s metrics are queried: the Service or

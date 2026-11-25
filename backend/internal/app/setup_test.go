@@ -110,9 +110,9 @@ func (c *proxyCluster) Get(_ context.Context, ref domain.ObjectRef) (domain.Obje
 }
 
 func TestQueryRange(t *testing.T) {
-	withMetrics := domain.Object{"metadata": map[string]any{"name": "hub"}, "spec": map[string]any{"metrics": map[string]any{
-		"kind": "prometheus", "service": map[string]any{"namespace": "monitoring", "name": "prometheus-k8s", "port": "web"},
-	}}}
+	withMetrics := domain.Object{"metadata": map[string]any{"name": "hub"}, "spec": map[string]any{"metrics": []any{map[string]any{
+		"name": "monitoring/prometheus-k8s", "kind": "prometheus", "default": true, "service": map[string]any{"namespace": "monitoring", "name": "prometheus-k8s", "port": "web"},
+	}}}}
 	tests := []struct {
 		name    string
 		cluster domain.Object
@@ -204,9 +204,9 @@ func TestDiscoverMetricsOnOpenShift(t *testing.T) {
 func TestQueryRangeThroughARoute(t *testing.T) {
 	const host = "thanos.apps.example.com"
 	c := &proxyCluster{
-		cluster: domain.Object{"metadata": map[string]any{"name": "ocp"}, "spec": map[string]any{"metrics": map[string]any{
-			"kind": "thanos", "route": map[string]any{"namespace": "openshift-monitoring", "name": "thanos-querier", "host": host},
-		}}},
+		cluster: domain.Object{"metadata": map[string]any{"name": "ocp"}, "spec": map[string]any{"metrics": []any{map[string]any{
+			"name": "openshift-monitoring/thanos-querier", "kind": "thanos", "default": true, "route": map[string]any{"namespace": "openshift-monitoring", "name": "thanos-querier", "host": host},
+		}}}},
 		replies: map[string]any{
 			"route " + host + "/api/v1/query_range": `{"status":"success","data":{"resultType":"matrix","result":[]}}`,
 			"thanos-querier/api/v1/query_range":     `{"status":"error","error":"the service proxy must not be asked"}`,

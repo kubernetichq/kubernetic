@@ -1064,10 +1064,9 @@ export interface ClusterSpec {
    * `crunchy-prometheus`). A widget's or a trend's `source` picks one by its
    * name; without one, or one a cluster doesn't name, the `default` answers.
    * Whoever edits Clusters says where they are: a request names a source,
-   * never a Service. A single object (as Clusters were written before the
-   * list) is read as the only one: read it through `metricsSources`.
+   * never a Service.
    */
-  metrics?: ClusterMetricsSource[] | ClusterMetricsSource
+  metrics?: ClusterMetricsSource[]
 }
 
 /** A Prometheus of a cluster's: exactly one of `service` and `route`. */

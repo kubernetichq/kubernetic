@@ -1,13 +1,9 @@
 import type { Cluster, ClusterMetricsSource, ClusterSpec } from "@/api/idp"
 import type { RouteRef, ServiceRef } from "@/api/types"
 
-/**
- * A `Cluster`'s `spec.metrics` as the list it is: a single object (as
- * Clusters were written before the list) is its only entry.
- */
+/** A `Cluster`'s `spec.metrics`; anything but a list (a hand-edited object) is none, as the backend reads it. */
 export function metricsSources(metrics: ClusterSpec["metrics"] | null | undefined): ClusterMetricsSource[] {
-  if (!metrics) return []
-  return Array.isArray(metrics) ? metrics : [metrics]
+  return Array.isArray(metrics) ? metrics : []
 }
 
 /** The entry that answers queries naming no source: the one marked `default`, else the only one. */

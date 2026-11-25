@@ -2359,11 +2359,10 @@ export const fakeServer = {
       if (q.source && !SOURCE_NAME.test(q.source)) throw new ApiError(422, "Invalid", `metrics source "${q.source}" is neither namespace/name nor a DNS label`)
       // The entry named so, else (one it doesn't name too) the default, as `domain.ClusterMetricsOf`.
       const list = metricsSources(obj.spec?.metrics)
-      const legacy = !Array.isArray(obj.spec?.metrics)
       const picked = (q.source ? list.find((s) => s.name === q.source) : undefined) ?? defaultSource(list)
       if (!list.length) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's spec.metrics names no Service`)
       if (!picked) throw new ApiError(404, "NotFound", `cluster ${cluster} has no default metrics source: mark one of its Cluster's spec.metrics default: true`)
-      const where = legacy ? "spec.metrics" : `spec.metrics[${list.indexOf(picked)}]`
+      const where = `spec.metrics[${list.indexOf(picked)}]`
       const { service: svc, route } = picked
       if (route && !route.host) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's ${where}.route needs a namespace, a name and a host`)
       if (!svc && !route) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's ${where} names no Service`)

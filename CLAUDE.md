@@ -117,11 +117,12 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   `Cluster` names). `GET /api/clusters/{cluster}/metrics/discovery` lists the
   Services that look like a Prometheus or Thanos Querier, each asked through
   `services/proxy` as the user, only when the user clicks "Find Prometheus".
-  The pick goes to `Cluster.spec.metrics` (a Service ref, queried through the
-  API server's service proxy, never a URL with credentials of the hub's).
-  On OpenShift, whose querier (`openshift-monitoring/thanos-querier`) takes
-  a bearer token the service proxy drops, discovery offers its Route in
-  place of that namespace's Services: `spec.metrics.route` records its host
+  The pick goes to `Cluster.spec.metrics` (an entry of that list, a Service
+  ref, queried through the API server's service proxy, never a URL with
+  credentials of the hub's). On OpenShift, whose querier
+  (`openshift-monitoring/thanos-querier`) takes a bearer token the service
+  proxy drops, discovery offers its Route in place of that namespace's
+  Services: the entry's `route` records its host
   and the router's CA, read as the registering user (those allowed to query
   may read neither), and `RouteGet` sends queries there with the user's own
   credentials (never the API server's client certificate or CA, no
@@ -707,8 +708,8 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   `GET /api/clusters/{cluster}/metrics/query_range` queries the Service the
   `Cluster` names (never one the request names) through `services/proxy`, as
   the user. `spec.metrics` is a list (an operator's own Prometheus beside
-  the platform's: Crunchy's), one entry `default: true` (unmarked, the only
-  one; a single object, as Clusters were written before, is read as that),
+  the platform's: Crunchy's), every one an entry, one `default: true`
+  (unmarked, the only one; never a Prometheus outside the list),
   and a widget, trend or `used` column picks one by name (`source`,
   `?source=`; `lib/metricsSource.ts`: read it through `metricsSources`):
   a source a cluster doesn't name is its default, so the seed's Crunchy

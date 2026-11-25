@@ -38,7 +38,7 @@ export function MonitoringSetupDialog({ cluster, open, onOpenChange }: { cluster
   }, [open])
   const save = () =>
     patch.mutate(
-      // A merge patch: the list replaces what was there (a single object too), null removes it.
+      // A merge patch: the list replaces what was there, null removes it.
       { ref: { ...IDP_TYPES.clusters, name }, patch: { spec: { metrics: value ?? null } } },
       { onSuccess: () => onOpenChange(false) },
     )
