@@ -1090,13 +1090,31 @@ export interface ThemeColors {
   primary?: string
   /** Text on `primary`. Omitted: black or white, whichever reads better. */
   primaryForeground?: string
+  /** What is behind the page's card: around it, and the sidebar. */
+  background?: string
+  /** The page's card, and the cards, popovers and menus on it. */
+  card?: string
+  /** Text. */
+  foreground?: string
+  /** Quiet fills: secondary buttons, hovered rows and menu items, tracks. */
+  muted?: string
+  /** Secondary text: descriptions, placeholders, column headers. */
+  mutedForeground?: string
+  /** Borders, dividers and inputs' outlines. */
+  border?: string
 }
 
 export interface ThemeSpec {
   displayName: string
   description?: string
-  /** Palette to start from; `light`/`dark` override it. Omitted: `indigo`. */
+  /**
+   * Palette to start from: its action color and its surfaces (background,
+   * cards, text, borders), each tinted its own way in light and dark mode.
+   * `light`/`dark` override it. Omitted: `indigo`.
+   */
   preset?: ThemePreset
+  /** Palette the surfaces come from, when not `preset`'s: `neutral` for plain grays. */
+  surfaces?: ThemePreset
   light?: ThemeColors
   dark?: ThemeColors
   /** Corner radius, a CSS length (e.g. `0.5rem`). */

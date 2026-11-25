@@ -2,15 +2,21 @@ import type { ThemeSpec } from "@/api/idp"
 import { cn } from "@/lib/utils"
 import { themeColors } from "@/lib/theme"
 
-/** A theme's primary color in light (left) and dark (right) mode. */
+/**
+ * A theme in light (top left) and dark (bottom right) mode: its background,
+ * with its primary color as a dot in the middle.
+ */
 export function ThemeSwatch({ spec, className }: { spec: ThemeSpec | undefined; className?: string }) {
-  const light = themeColors(spec, "light").primary
-  const dark = themeColors(spec, "dark").primary
+  const light = themeColors(spec, "light")
+  const dark = themeColors(spec, "dark")
+  const split = (a: string, b: string) => `linear-gradient(135deg, ${a} 50%, ${b} 50%)`
   return (
     <span
       aria-hidden
-      className={cn("inline-block size-4 shrink-0 rounded-full ring-1 ring-border", className)}
-      style={{ background: `linear-gradient(135deg, ${light} 50%, ${dark} 50%)` }}
-    />
+      className={cn("relative inline-flex size-4 shrink-0 items-center justify-center rounded-full ring-1 ring-border", className)}
+      style={{ background: split(light.background, dark.background) }}
+    >
+      <span className="size-1/2 rounded-full" style={{ background: split(light.primary, dark.primary) }} />
+    </span>
   )
 }

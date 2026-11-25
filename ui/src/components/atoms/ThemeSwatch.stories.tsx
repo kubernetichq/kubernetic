@@ -8,6 +8,9 @@ type Story = StoryObj<typeof meta>
 
 export const Preset: Story = {}
 export const CustomColors: Story = { args: { spec: { displayName: "Acme", preset: "violet", light: { primary: "#c2185b" }, dark: { primary: "#f06292" } } } }
+export const CustomSurfaces: Story = {
+  args: { spec: { displayName: "Midnight", preset: "blue", dark: { background: "oklch(0.12 0 0)", card: "oklch(0.16 0 0)" } } },
+}
 export const Unset: Story = { args: { spec: undefined } }
 
 /** Every built-in preset, with its name. */
