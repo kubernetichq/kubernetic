@@ -503,7 +503,12 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   (`CreateResourceButton`; the sidebar's "Add page" menu, which adds the Page
   where it was asked; a list with no View offers "Create view"), never a YAML
   dialog; a Profile through its Form. One of the hub's own
-  is deleted from its builder or its Studio table's row. A view previews
+  is deleted from its builder or its Studio table's row. A View is
+  designed in place, as a Page is (`ViewCanvas`): its list's columns over
+  live rows and an object's header, tabs, summary fields and widgets, each
+  picked on the canvas for the inspector, dragged to reorder (a tab dropped
+  on Overview changes sides), × to remove, + to add; the type's own columns
+  are picked to customize. Never go back to forms listing every part. A view previews
   on the real list and object screens with a live object of its type in
   scope: under `DraftViewContext` every `useViews` reads the draft
   in place of the saved view, so read views only through it.
