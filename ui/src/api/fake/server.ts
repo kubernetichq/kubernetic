@@ -2355,9 +2355,14 @@ export const fakeServer = {
       if (!obj || !can(a, "get", { cluster: HUB_CLUSTER, group: IDP_GROUP, resource: "clusters", namespaced: false })) {
         throw new ApiError(404, "NotFound", `clusters.portal.kubernetic.com "${cluster}" not found`)
       }
-      const { service: svc, route } = obj.spec?.metrics ?? {}
-      if (route && !route.host) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's spec.metrics.route needs a namespace, a name and a host`)
-      if (!svc && !route) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's spec.metrics names no Service`)
+      if (q.source && !/^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/.test(q.source)) throw new ApiError(422, "Invalid", `metrics source "${q.source}" is not a DNS label`)
+      // A named source, else (one it doesn't name too) the default, as `domain.ClusterMetricsOf`.
+      const sources: { name: string }[] = obj.spec?.metrics?.sources ?? []
+      const i = q.source ? sources.findIndex((s) => s.name === q.source) : -1
+      const where = i >= 0 ? `spec.metrics.sources[${i}]` : "spec.metrics"
+      const { service: svc, route } = (i >= 0 ? sources[i] : obj.spec?.metrics ?? {}) as { service?: { name: string; namespace: string }; route?: { namespace: string; host?: string } }
+      if (route && !route.host) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's ${where}.route needs a namespace, a name and a host`)
+      if (!svc && !route) throw new ApiError(404, "NotFound", `cluster ${cluster} has no monitoring set up: its Cluster's ${where} names no Service`)
       store(cluster)
       // A Route's querier asks get on prometheuses/api there; as far as AccessPolicies tell, reading its namespace's Services.
       const target = route ? route.namespace : svc!.namespace

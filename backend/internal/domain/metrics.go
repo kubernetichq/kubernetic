@@ -263,48 +263,68 @@ type ClusterCandidate struct {
 	Hub bool
 }
 
+// MetricsSourceName is what a named metrics source may be called: a DNS
+// label, as a widget's `source` names it.
+var MetricsSourceName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+
 // ClusterMetricsOf is where a `Cluster`'s metrics are queried: the Service or
-// the Route its `spec.metrics` names. A 404 when it names none: monitoring
-// isn't set up.
-func ClusterMetricsOf(cluster Object) (MetricsTarget, error) {
+// the Route its `spec.metrics` names, or, for a named source, the one of
+// `spec.metrics.sources` of that name (a Prometheus apart, such as an
+// operator's own), else the default: a source a cluster doesn't name is in
+// its default Prometheus. A 404 when none is set up.
+func ClusterMetricsOf(cluster Object, source string) (MetricsTarget, error) {
 	spec, _ := cluster["spec"].(map[string]any)
 	m, _ := spec["metrics"].(map[string]any)
+	where := "spec.metrics"
+	if source != "" {
+		if !MetricsSourceName.MatchString(source) {
+			return MetricsTarget{}, BadRequest("metrics source %q is not a DNS label", source)
+		}
+		sources, _ := m["sources"].([]any)
+		for i, s := range sources {
+			s, _ := s.(map[string]any)
+			if name, _ := s["name"].(string); name == source {
+				m, where = s, "spec.metrics.sources["+strconv.Itoa(i)+"]"
+				break
+			}
+		}
+	}
 	if r, ok := m["route"].(map[string]any); ok {
-		route, err := routeOf(cluster.Name(), r)
+		route, err := routeOf(cluster.Name(), where, r)
 		if err != nil {
 			return MetricsTarget{}, err
 		}
 		return MetricsTarget{Route: &route}, nil
 	}
-	svc, err := serviceOf(cluster.Name(), m)
+	svc, err := serviceOf(cluster.Name(), where, m)
 	return MetricsTarget{Service: svc}, err
 }
 
 // dnsName is a host as a Route has it: a DNS name, nothing else.
 var dnsName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`)
 
-func routeOf(cluster string, r map[string]any) (RouteRef, error) {
+func routeOf(cluster, where string, r map[string]any) (RouteRef, error) {
 	var ref RouteRef
 	ref.Namespace, _ = r["namespace"].(string)
 	ref.Name, _ = r["name"].(string)
 	ref.Host, _ = r["host"].(string)
 	if ref.Namespace == "" || ref.Name == "" || ref.Host == "" {
-		return RouteRef{}, NotFound("cluster %s has no monitoring set up: its Cluster's spec.metrics.route needs a namespace, a name and a host", cluster)
+		return RouteRef{}, NotFound("cluster %s has no monitoring set up: its Cluster's %s.route needs a namespace, a name and a host", cluster, where)
 	}
 	if len(ref.Host) > 253 || !dnsName.MatchString(ref.Host) {
-		return RouteRef{}, BadRequest("cluster %s: spec.metrics.route.host %q is not a DNS name", cluster, ref.Host)
+		return RouteRef{}, BadRequest("cluster %s: %s.route.host %q is not a DNS name", cluster, where, ref.Host)
 	}
 	if ca, _ := r["caData"].(string); ca != "" {
 		pem, err := base64.StdEncoding.DecodeString(ca)
 		if err != nil || !x509.NewCertPool().AppendCertsFromPEM(pem) {
-			return RouteRef{}, BadRequest("cluster %s: spec.metrics.route.caData is not base64 of PEM certificates", cluster)
+			return RouteRef{}, BadRequest("cluster %s: %s.route.caData is not base64 of PEM certificates", cluster, where)
 		}
 		ref.CAData = pem
 	}
 	return ref, nil
 }
 
-func serviceOf(cluster string, m map[string]any) (ServiceRef, error) {
+func serviceOf(cluster, where string, m map[string]any) (ServiceRef, error) {
 	svc, _ := m["service"].(map[string]any)
 	ref := ServiceRef{Scheme: "http"}
 	ref.Namespace, _ = svc["namespace"].(string)
@@ -321,10 +341,10 @@ func serviceOf(cluster string, m map[string]any) (ServiceRef, error) {
 		ref.Scheme = s
 	}
 	if ref.Namespace == "" || ref.Name == "" || ref.Port == "" {
-		return ServiceRef{}, NotFound("cluster %s has no monitoring set up: its Cluster's spec.metrics names no Service", cluster)
+		return ServiceRef{}, NotFound("cluster %s has no monitoring set up: its Cluster's %s names no Service", cluster, where)
 	}
 	if ref.Scheme != "http" && ref.Scheme != "https" {
-		return ServiceRef{}, BadRequest("cluster %s: spec.metrics.service.scheme %q is neither http nor https", cluster, ref.Scheme)
+		return ServiceRef{}, BadRequest("cluster %s: %s.service.scheme %q is neither http nor https", cluster, where, ref.Scheme)
 	}
 	return ref, nil
 }
@@ -333,8 +353,10 @@ func serviceOf(cluster string, m map[string]any) (ServiceRef, error) {
 // takes it: start and end as RFC 3339 or Unix seconds, step as a duration
 // or seconds.
 type RangeQuery struct {
-	Query string
-	Start string
-	End   string
-	Step  string
+	// Source names one of the Cluster's `spec.metrics.sources`; "" its default.
+	Source string
+	Query  string
+	Start  string
+	End    string
+	Step   string
 }

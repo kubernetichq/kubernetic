@@ -4,6 +4,7 @@ import { useClusters } from "@/api/idpHooks"
 import { queryKeys } from "@/api/queryKeys"
 import type { PromMatrix } from "@/api/types"
 import type { UsageTrend } from "@/components/molecules/UsageSummary"
+import { hasMetrics } from "@/lib/metricsSource"
 import { podNamed, podUsageQueries, workloadPods } from "@/lib/promql"
 import type { PodGroup } from "./usePodSets"
 
@@ -44,7 +45,7 @@ function sumSeries(answers: (PromMatrix | undefined)[]): UsageTrend | undefined 
  */
 export function useUsageHistory(groups: PodGroup[]): UsageHistory {
   const { clusters } = useClusters()
-  const monitored = new Set(clusters.filter((c) => c.spec.metrics).map((c) => c.metadata.name))
+  const monitored = new Set(clusters.filter((c) => hasMetrics(c)).map((c) => c.metadata.name))
   const scopes = new Map<string, { cluster: string; namespace: string; pods: Set<string> }>()
   for (const g of groups) {
     for (const p of g.pods) {

@@ -706,7 +706,12 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   Prometheus (`Cluster.spec.metrics`) is for history and PromQL:
   `GET /api/clusters/{cluster}/metrics/query_range` queries the Service the
   `Cluster` names (never one the request names) through `services/proxy`, as
-  the user. PromQL the UI writes lives in `lib/promql.ts`, and the fake
+  the user. A cluster with more than one (an operator's own, Crunchy's)
+  names the others in `spec.metrics.sources`, and a widget, trend or `used`
+  column picks one by name (`source`, `?source=`; `lib/metricsSource.ts`):
+  a source a cluster doesn't name is its default, so the seed's Crunchy
+  charts say `source: crunchy` and need nothing where one Prometheus has it
+  all. A request names a source, never where it is. PromQL the UI writes lives in `lib/promql.ts`, and the fake
   answers only those shapes. History matches a workload's pods by the names
   its controller gives them (`workloadPods`), so a rollout keeps its past.
   Charts over time are `timeseries` widgets (templated PromQL, escaped for

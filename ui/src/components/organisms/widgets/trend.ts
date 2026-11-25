@@ -3,6 +3,7 @@ import { promRangeOptions } from "@/api/hooks"
 import { useClusters } from "@/api/idpHooks"
 import { useTimeRange } from "@/app/timeRange"
 import { glob } from "@/lib/access"
+import { hasMetrics } from "@/lib/metricsSource"
 import { promString } from "@/lib/promql"
 import { renderString } from "@/lib/template"
 import { stepFor } from "@/lib/timeseries"
@@ -16,18 +17,18 @@ import { useBound, useTemplateContext } from "./pageState"
  * whose `$cluster` is the cluster that answered), across clusters too:
  * without one, everything into one series, `""`.
  */
-export function useTrend({ query, cluster: clusterTemplate, legend, points = 40 }: { query: string; cluster: string; legend?: string; points?: number }) {
+export function useTrend({ query, cluster: clusterTemplate, source, legend, points = 40 }: { query: string; cluster: string; source?: string; legend?: string; points?: number }) {
   const range = useTimeRange()
   // A card holds a few dozen steps (the default), a chart hundreds.
   const step = stepFor(range.seconds, points)
   const base = useTemplateContext()
   const cluster = String(useBound(clusterTemplate).value ?? "")
   const { clusters, isPending: clustersPending } = useClusters()
-  const targets = clusters.filter((c) => c.spec.metrics && glob(cluster, c.metadata.name)).map((c) => c.metadata.name)
+  const targets = clusters.filter((c) => hasMetrics(c, source) && glob(cluster, c.metadata.name)).map((c) => c.metadata.name)
   const missing: string[] = []
   const ctx = { ...base, range: { rate: `${Math.max(60, 2 * step)}s`, step: `${step}s`, seconds: range.seconds } }
   const promql = String(renderString(query, ctx, missing, promString))
-  const results = useQueries({ queries: targets.map((c) => promRangeOptions(c, missing.length ? null : promql, range.seconds, step)) })
+  const results = useQueries({ queries: targets.map((c) => promRangeOptions(c, missing.length ? null : promql, range.seconds, step, source)) })
 
   const sums = new Map<string, Map<number, number>>()
   // Each series as it came, every cluster's: what a share is averaged over.

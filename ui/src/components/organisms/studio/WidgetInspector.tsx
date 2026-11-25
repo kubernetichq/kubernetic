@@ -11,6 +11,7 @@ import { AreaField, Field, ListField, RequiresField, Section, SwitchField, TextF
 import { QueryEditor, WhereEditor } from "./QueryEditor"
 
 const WIDTHS = [3, 4, 6, 8, 12]
+const SOURCE_HINT = "Which of the cluster's Prometheuses: the name of one of its Cluster's spec.metrics.sources (e.g. postgres). Empty, or one a cluster doesn't name: its default."
 const INTENTS: Intent[] = ["neutral", "good", "warning", "critical"]
 
 const METER_INTENTS: Intent[] = ["good", "info", "warning", "critical", "neutral"]
@@ -211,6 +212,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
           {widget.trend && (
             <>
               <TextField label="Cluster" value={widget.trend.cluster} mono placeholder={widget.query.cluster} onChange={(cluster) => set({ trend: { ...widget.trend!, cluster: cluster || undefined } })} hint="Whose Prometheus answers. Default: the query's cluster; * sums every cluster with monitoring." />
+              <TextField label="Source" value={widget.trend.source} mono placeholder="default" onChange={(source) => set({ trend: { ...widget.trend!, source: source || undefined } })} hint={SOURCE_HINT} />
               <SelectField
                 label="Style"
                 value={widget.trend.style ?? "area"}
@@ -325,6 +327,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
       {widget.type === "timeseries" && (
         <Section title="Time series">
           <TextField label="Cluster" value={widget.cluster} onChange={(cluster) => set({ cluster })} mono hint="Whose Prometheus answers, e.g. {{object.$cluster}} on a detail tab." />
+          <TextField label="Source" value={widget.source} mono placeholder="default" onChange={(source) => set({ source: source || undefined })} hint={SOURCE_HINT} />
           <SelectField
             label="Unit"
             value={widget.unit}

@@ -26,6 +26,42 @@ the user's own credentials. RBAC answers: the user needs `get` on
 `services/proxy` in that namespace. Nothing is installed, and the portal
 holds no credentials of Prometheus.
 
+## Several Prometheuses: named sources
+
+A cluster may scrape different things into different Prometheuses: the
+platform's (cAdvisor, kube-state-metrics) and an operator's own, such as
+Crunchy PGO's `crunchy-prometheus` with pgMonitor's `ccp_*`. `spec.metrics`
+stays the default, and `spec.metrics.sources` names the others, each a
+Service or a Route exactly as the default is:
+
+```yaml
+spec:
+  metrics:
+    kind: prometheus
+    service: { namespace: monitoring, name: prometheus-k8s, port: web }
+    sources:
+      - name: crunchy             # a DNS label
+        kind: prometheus
+        service: { namespace: postgres-operator, name: crunchy-prometheus, port: 9090 }
+```
+
+- **A widget names a source, never a Service.** A `timeseries` widget, a
+  stat's or chart's `trend` and a column's `used` take `source: crunchy`;
+  `query_range` takes `?source=crunchy` and the backend resolves it from the
+  `Cluster` (`domain.ClusterMetricsOf`), as it does the default. So, as
+  before, whoever edits Clusters says where users' credentials go, and a
+  request can't steer them.
+- **A source a cluster doesn't name is its default.** One Prometheus for
+  everything needs nothing more: the seed's Crunchy charts say
+  `source: crunchy` and answer from the default until a cluster names a
+  `crunchy` source. A source it names but can't use (no Service, a bad
+  scheme) is an error, never the default: that would be a chart of the
+  wrong Prometheus.
+- Each source is asked as the user, with the same RBAC as the default
+  (`services/proxy` in its namespace, or what its Route's querier asks).
+- Discovery ("Find Prometheus") still sets the default; a source is added
+  in the Cluster's YAML.
+
 ## OpenShift: its querier's Route
 
 OpenShift ships Prometheus, and a Thanos Querier in front of it, in

@@ -123,7 +123,7 @@ func TestClusterMetricsOf(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := ClusterMetricsOf(tt.cluster)
+			got, err := ClusterMetricsOf(tt.cluster, "")
 			if tt.wantErr == "" {
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
@@ -156,6 +156,53 @@ func testCA(t *testing.T) []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 }
 
+func TestClusterMetricsOfSource(t *testing.T) {
+	c := cluster(map[string]any{"metrics": map[string]any{
+		"service": map[string]any{"namespace": "monitoring", "name": "prometheus-k8s", "port": "web"},
+		"sources": []any{
+			map[string]any{"name": "postgres", "kind": "prometheus", "service": map[string]any{"namespace": "postgres-operator", "name": "crunchy-prometheus", "port": float64(9090)}},
+			map[string]any{"name": "broken", "service": map[string]any{"namespace": "x", "name": "y", "port": "web", "scheme": "ftp"}},
+		},
+	}})
+	tests := []struct {
+		name       string
+		cluster    Object
+		source     string
+		want       ServiceRef
+		wantErr    string
+		wantStatus int
+	}{
+		{"the default", c, "", ServiceRef{Namespace: "monitoring", Name: "prometheus-k8s", Port: "web", Scheme: "http"}, "", 0},
+		{"a named source", c, "postgres", ServiceRef{Namespace: "postgres-operator", Name: "crunchy-prometheus", Port: "9090", Scheme: "http"}, "", 0},
+		{"a source it doesn't name: the default", c, "argocd", ServiceRef{Namespace: "monitoring", Name: "prometheus-k8s", Port: "web", Scheme: "http"}, "", 0},
+		{"a broken source says which", c, "broken", ServiceRef{}, `spec.metrics.sources[1].service.scheme "ftp"`, 400},
+		{"not a DNS label", c, "../x", ServiceRef{}, "is not a DNS label", 400},
+		{
+			"only sources, none of that name",
+			cluster(map[string]any{"metrics": map[string]any{"sources": []any{map[string]any{"name": "postgres", "service": map[string]any{"namespace": "p", "name": "prom", "port": "web"}}}}}),
+			"argocd", ServiceRef{}, "spec.metrics names no Service", 404,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ClusterMetricsOf(tt.cluster, tt.source)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				if got.Route != nil || got.Service != tt.want {
+					t.Fatalf("got %+v, want %+v", got, tt.want)
+				}
+				return
+			}
+			e := AsError(err)
+			if e.Status != tt.wantStatus || !strings.Contains(e.Message, tt.wantErr) {
+				t.Fatalf("got status=%d message=%q, want status=%d containing %q", e.Status, e.Message, tt.wantStatus, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestClusterMetricsOfRoute(t *testing.T) {
 	route := func(r map[string]any) Object {
 		return cluster(map[string]any{"metrics": map[string]any{"kind": "thanos", "route": r}})
@@ -178,7 +225,7 @@ func TestClusterMetricsOfRoute(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := ClusterMetricsOf(tt.cluster)
+			got, err := ClusterMetricsOf(tt.cluster, "")
 			if tt.wantErr != "" {
 				e := AsError(err)
 				if e == nil || e.Status != tt.wantStatus || !strings.Contains(e.Message, tt.wantErr) {

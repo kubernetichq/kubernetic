@@ -2002,6 +2002,7 @@ spec:
           description: Backends open on each instance, whatever their state
           colSpan: 6
           cluster: "{{object.$cluster}}"
+          source: crunchy
           unit: number
           pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
           series:
@@ -2015,6 +2016,7 @@ spec:
           description: A second, in every database on every instance
           colSpan: 6
           cluster: "{{object.$cluster}}"
+          source: crunchy
           unit: number
           pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
           series:
@@ -2028,6 +2030,7 @@ spec:
           description: How far each instance's replay is behind the primary (the primary at 0)
           colSpan: 6
           cluster: "{{object.$cluster}}"
+          source: crunchy
           unit: seconds
           pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
           series:
@@ -2039,6 +2042,7 @@ spec:
           description: On disk, per database, against each instance's data volume
           colSpan: 6
           cluster: "{{object.$cluster}}"
+          source: crunchy
           unit: bytes
           pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
           series:
@@ -2052,6 +2056,7 @@ spec:
           description: pgBackRest's own count, from the instances; it drops as each full backup completes
           colSpan: 12
           cluster: "{{object.$cluster}}"
+          source: crunchy
           unit: seconds
           pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
           series:

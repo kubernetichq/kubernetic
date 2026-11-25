@@ -18,7 +18,7 @@ export function TrendCard({ widget, height, onTable }: { widget: StatWidget | Ch
 function StatTrendCard({ widget, height, onTable }: { widget: StatWidget; height?: number; onTable?: () => void }) {
   const trend = widget.trend!
   // One series each its `legend` names, else the stat's own.
-  const t = useTrend({ query: trend.query, cluster: trend.cluster ?? widget.query.cluster, legend: trend.legend, points: 300 })
+  const t = useTrend({ query: trend.query, cluster: trend.cluster ?? widget.query.cluster, source: trend.source, legend: trend.legend, points: 300 })
   const label = widget.title ?? widget.id
   const series = [...t.series]
     .filter(([, points]) => points.length)
@@ -29,7 +29,7 @@ function StatTrendCard({ widget, height, onTable }: { widget: StatWidget; height
 
 function ChartTrendCard({ widget, height, onTable }: { widget: ChartWidget; height?: number; onTable?: () => void }) {
   const trend = widget.trend!
-  const t = useTrend({ query: trend.query, cluster: trend.cluster ?? widget.query.cluster, legend: trend.legend, points: 300 })
+  const t = useTrend({ query: trend.query, cluster: trend.cluster ?? widget.query.cluster, source: trend.source, legend: trend.legend, points: 300 })
   const { data, colorMode } = useChartGroups(widget)
   const colorOf = groupColors(data, colorMode)
   const series = [...t.series]

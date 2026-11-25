@@ -70,7 +70,7 @@ function CountStat({ widget }: { widget: StatWidgetSpec }) {
  * drawn.
  */
 function Trend({ trend, label, cluster: queryCluster, count, unit }: { trend: StatTrendSpec; label: string; cluster: string; count?: number; unit?: SeriesUnit }) {
-  const { series, start, end, step, answered } = useTrend({ query: trend.query, cluster: trend.cluster ?? queryCluster })
+  const { series, start, end, step, answered } = useTrend({ query: trend.query, cluster: trend.cluster ?? queryCluster, source: trend.source })
   let points = series.get("") ?? []
   if (!points.length) {
     if (!answered || count !== 0) return null
@@ -86,7 +86,7 @@ function Trend({ trend, label, cluster: queryCluster, count, unit }: { trend: St
  * time behind it. Its title opens its chart full size, each series apart.
  */
 function ShareStat({ widget, trend }: { widget: StatWidgetSpec; trend: StatTrendSpec }) {
-  const t = useTrend({ query: trend.query, cluster: trend.cluster ?? widget.query.cluster })
+  const t = useTrend({ query: trend.query, cluster: trend.cluster ?? widget.query.cluster, source: trend.source })
   const { points, share } = shareOf(t.raw)
   const drillPage = useDrillPage()
   const titleLink = drillPage ? { to: paths.pageTable(drillPage, widget.id), label: "Open it over time, each one apart" } : undefined
