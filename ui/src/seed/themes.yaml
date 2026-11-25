@@ -1,14 +1,18 @@
 # Themes set the IDP's colors. Users pick one from their menu; the Theme with
 # `default: true` applies until they do. Start from a built-in `preset`
-# (neutral, indigo, blue, violet, teal, green, orange, rose) and override any
-# color per mode with a CSS color.
+# (neutral, indigo, blue, violet, teal, green, orange, rose): it sets the
+# action color and tints the surfaces (background, cards, text, borders) its
+# own way in light and dark mode. `surfaces` takes them from another preset
+# (`neutral` for plain grays). Override any color per mode with a CSS color:
+# primary, primaryForeground, background, card, foreground, muted,
+# mutedForeground, border.
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Theme
 metadata:
   name: kubernetic
 spec:
   displayName: Kubernetic
-  description: The default indigo palette.
+  description: Indigo on cool, barely tinted grays.
   preset: indigo
   default: true
 ---
@@ -18,7 +22,19 @@ metadata:
   name: ocean
 spec:
   displayName: Ocean
+  description: Blue on misty surfaces by day, deep navy at night.
   preset: blue
+  radius: 0.75rem
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Theme
+metadata:
+  name: lagoon
+spec:
+  displayName: Lagoon
+  description: Teal on sea-glass grays, dark slate-teal at night.
+  preset: teal
+  radius: 0.5rem
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Theme
@@ -26,7 +42,9 @@ metadata:
   name: forest
 spec:
   displayName: Forest
+  description: Green on sage, deep forest at night.
   preset: green
+  radius: 0.5rem
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Theme
@@ -34,7 +52,39 @@ metadata:
   name: sunset
 spec:
   displayName: Sunset
+  description: Orange on warm sand and paper, roasted brown at night.
   preset: orange
+  radius: 0.875rem
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Theme
+metadata:
+  name: blossom
+spec:
+  displayName: Blossom
+  description: Rose on blush by day, dark wine at night.
+  preset: rose
+  radius: 1rem
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Theme
+metadata:
+  name: midnight
+spec:
+  displayName: Midnight
+  description: Violet on near-black, for dark rooms; crisp white paper in light mode.
+  preset: violet
+  surfaces: neutral
+  light:
+    background: oklch(0.975 0 0)
+    card: oklch(1 0 0)
+    border: oklch(0.9 0 0)
+  dark:
+    background: oklch(0.11 0.012 285)
+    card: oklch(0.15 0.018 285)
+    muted: oklch(0.22 0.022 285)
+    mutedForeground: oklch(0.68 0.03 285)
+  radius: 0.5rem
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Theme
@@ -42,8 +92,9 @@ metadata:
   name: monochrome
 spec:
   displayName: Monochrome
-  description: shadcn's neutral palette — black actions in light mode, white in dark.
+  description: shadcn's neutral palette — plain grays, black actions in light mode, white in dark.
   preset: neutral
+  radius: 0.25rem
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Theme
@@ -51,8 +102,9 @@ metadata:
   name: acme
 spec:
   displayName: Acme brand
-  description: Custom brand colors on top of the violet preset.
+  description: Custom brand colors on rose surfaces.
   preset: violet
+  surfaces: rose
   light:
     primary: "#c2185b"
   dark:
