@@ -34,6 +34,7 @@ import { ago, rng, uid, type Rng } from "./rand"
 import { tableCells, tableColumns } from "./printers"
 import { BUILTIN_TYPES, METRICS_GROUP } from "./registry"
 import { clusterServices, clusterStatus, instanceTemplate, instanceVolumes, isCnpg } from "./seed/cnpg"
+import { instanceSuffix, isPgo, pgoBackupJob, pgoInstance, pgoLabel, pgoPgbouncer, pgoServices, pgUpgradeConditions, postgresClusterStatus } from "./seed/crunchy"
 import {
   asyncDone,
   asyncFailed,
@@ -323,6 +324,11 @@ function refreshStatuses(cluster: string) {
     const before = JSON.stringify(c.status)
     c.status = clusterStatus(c, ownedBy(cluster, "Pod", c))
     if (JSON.stringify(c.status) !== before) bump(c)
+  }
+  for (const pg of all(cluster, "PostgresCluster").filter(isPgo)) {
+    const before = JSON.stringify(pg.status)
+    pg.status = postgresClusterStatus(pg, ownedBy(cluster, "StatefulSet", pg), ownedBy(cluster, "Deployment", pg).find((d) => d.metadata.name === `${pg.metadata.name}-pgbouncer`))
+    if (JSON.stringify(pg.status) !== before) bump(pg)
   }
   for (const s of all(cluster).filter(isMonitoringServer)) {
     const sts = ownedBy(cluster, "StatefulSet", s)[0]
@@ -675,6 +681,169 @@ function onCreateCnpg(cluster: string, obj: K8sObject) {
       for (const o of makeDeploymentChain(ctxFor(cluster), obj, { name, image: "ghcr.io/cloudnative-pg/pgbouncer:1.24.1", replicas, port: 5432, labels: { "cnpg.io/poolerName": name, "cnpg.io/podRole": "pooler" }, ageMs: 0 })) put(cluster, o)
       return
     }
+  }
+}
+
+// ------------------------------------------------------------------ Crunchy Data's PGO
+
+function pgoCluster(cluster: string, ns: string | undefined, name: string): K8sObject | undefined {
+  return all(cluster, "PostgresCluster", ns).find((o) => isPgo(o) && o.metadata.name === name)
+}
+
+/** An instance's StatefulSet goes, with its pod and its pgdata volume. */
+function dropPgoInstance(cluster: string, pg: K8sObject, sts: K8sObject) {
+  for (const p of ownedBy(cluster, "Pod", sts)) drop(cluster, p)
+  for (const v of ownedBy(cluster, "PersistentVolumeClaim", pg).filter((x) => x.metadata.name === `${sts.metadata.name}-pgdata`)) drop(cluster, v)
+  drop(cluster, sts)
+  put(cluster, makeEvent(ctxFor(cluster), pg, "Normal", "InstanceDeleted", `Deleted instance ${sts.metadata.name}`, { ageMs: 0, source: "postgrescluster-controller" }))
+}
+
+/**
+ * PGO's loop, roughly: a StatefulSet of one pod per instance (a new one
+ * under a new name, the first ever the primary), scale-down removes the
+ * newest replicas and their volumes, `spec.shutdown` scales every instance
+ * and pgBouncer to nothing, `spec.metadata.annotations.restarted` restarts
+ * the instances, and the `pgbackrest-backup` annotation, changed, runs the
+ * manual backup. PGUpgrades of the cluster are looked at again.
+ */
+function reconcilePostgresCluster(cluster: string, pg: K8sObject) {
+  const ctx = ctxFor(cluster)
+  const ns = pg.metadata.namespace!
+  const name = pg.metadata.name
+  if (!all(cluster, "Service", ns).some((s) => s.metadata.name === `${name}-primary`)) for (const o of pgoServices(ctx, pg, 0)) put(cluster, o)
+  pg.status ??= {}
+  const sets = (pg.spec.instances ?? []) as { name: string; replicas?: number }[]
+  const setOf = (s: K8sObject) => s.metadata.labels?.[pgoLabel("instance-set")]
+  const isMaster = (s: K8sObject) => s.spec.template.metadata.labels?.[pgoLabel("role")] === "master"
+  // Instance sets taken out of the spec go whole.
+  for (const s of ownedBy(cluster, "StatefulSet", pg).filter((x) => !sets.some((set) => set.name === setOf(x)))) dropPgoInstance(cluster, pg, s)
+  let hasMaster = ownedBy(cluster, "StatefulSet", pg).some(isMaster)
+  const restarted = pg.spec.metadata?.annotations?.restarted
+  for (const set of sets) {
+    const own = () => ownedBy(cluster, "StatefulSet", pg).filter((x) => setOf(x) === set.name).sort((a, b) => a.metadata.creationTimestamp!.localeCompare(b.metadata.creationTimestamp!))
+    const want = Math.max(0, Number(set.replicas ?? 1))
+    const excess = Math.max(0, own().length - want)
+    if (excess) for (const s of own().filter((x) => !isMaster(x)).slice(-excess)) dropPgoInstance(cluster, pg, s)
+    for (let i = own().length; i < want; i++) {
+      const { sts, volumes } = pgoInstance(ctx, pg, set, instanceSuffix(ctx.r), hasMaster ? "replica" : "master", 0)
+      hasMaster = true
+      for (const v of volumes) put(cluster, v)
+      put(cluster, sts)
+      put(cluster, makeEvent(ctx, pg, "Normal", "InstanceCreated", `Created instance ${sts.metadata.name}`, { ageMs: 0, source: "postgrescluster-controller" }))
+    }
+    // Each runs one pod, none while shut down.
+    for (const s of own()) {
+      let changed = false
+      const replicas = pg.spec.shutdown ? 0 : 1
+      if (Number(s.spec.replicas) !== replicas) {
+        s.spec.replicas = replicas
+        changed = true
+      }
+      const annotations = s.spec.template.metadata.annotations ?? {}
+      if (restarted && annotations["kubectl.kubernetes.io/restartedAt"] !== restarted) {
+        s.spec.template.metadata.annotations = { ...annotations, "kubectl.kubernetes.io/restartedAt": restarted }
+        changed = true
+      }
+      if (changed) {
+        s.metadata.generation = (s.metadata.generation ?? 1) + 1
+        bump(s)
+      }
+      reconcileStatefulSet(cluster, s)
+    }
+  }
+
+  // pgBouncer, scaled with the cluster.
+  const bouncer = ownedBy(cluster, "Deployment", pg).find((d) => d.metadata.name === `${name}-pgbouncer`)
+  if (pg.spec.proxy?.pgBouncer && !bouncer) {
+    for (const o of pgoPgbouncer(ctx, pg, 0)) put(cluster, o)
+    if (!all(cluster, "Service", ns).some((s) => s.metadata.name === `${name}-pgbouncer`)) {
+      for (const o of pgoServices(ctx, pg, 0).filter((x) => x.metadata.name === `${name}-pgbouncer`)) put(cluster, o)
+    }
+  } else if (bouncer) {
+    const want = pg.spec.shutdown || !pg.spec.proxy?.pgBouncer ? 0 : Number(pg.spec.proxy.pgBouncer.replicas ?? 1)
+    if (Number(bouncer.spec.replicas) !== want) {
+      bouncer.spec.replicas = want
+      bump(bouncer)
+    }
+    reconcileDeployment(cluster, bouncer)
+  }
+
+  // A manual backup, once per value of its annotation.
+  const id = pg.metadata.annotations?.[pgoLabel("pgbackrest-backup")]
+  if (id && pg.spec.backups?.pgbackrest?.manual && pg.status.pgbackrest?.manualBackup?.id !== id) runPgoBackup(cluster, pg, id)
+
+  for (const u of all(cluster, "PGUpgrade", ns).filter((x) => isPgo(x) && x.spec?.postgresClusterName === name)) reconcilePgUpgrade(cluster, u)
+  refreshStatuses(cluster)
+}
+
+/** The manual backup's Job, which fails as the scheduled ones last did. */
+function runPgoBackup(cluster: string, pg: K8sObject, id: string) {
+  const ctx = ctxFor(cluster)
+  const job = pgoBackupJob(ctx, pg, `${pg.metadata.name}-backup-${ctx.r.hash(4)}`, "manual", 0)
+  put(cluster, job)
+  runJob(cluster, job)
+  const failing = !!(pg.status?.pgbackrest?.scheduledBackups as { failed?: number }[] | undefined)?.[0]?.failed
+  pg.status.pgbackrest = { ...pg.status.pgbackrest, manualBackup: { name: job.metadata.name, id, finished: false, active: 1 } }
+  bump(pg)
+  schedule(11_000, () => {
+    const j = liveOf(cluster, job)
+    const p = liveOf(cluster, pg)
+    if (!j || !p) return
+    const now = new Date().toISOString()
+    if (failing) {
+      j.status = { startTime: j.status?.startTime, failed: 3, conditions: [{ type: "Failed", status: "True", reason: "BackoffLimitExceeded", message: "Job has reached the specified backoff limit", lastTransitionTime: now }] }
+      for (const pod of ownedBy(cluster, "Pod", j)) {
+        pod.status.phase = "Failed"
+        pod.status.containerStatuses = pod.status.containerStatuses.map((s: object) => ({ ...s, ready: false, state: { terminated: { exitCode: 82, reason: "Error", finishedAt: now } } }))
+        bump(pod)
+      }
+      put(cluster, makeEvent(ctx, j, "Warning", "BackoffLimitExceeded", "Job has reached the specified backoff limit", { ageMs: 0, source: "job-controller" }))
+    }
+    p.status.pgbackrest = { ...p.status.pgbackrest, manualBackup: { name: j.metadata.name, id, finished: true, ...(failing ? { failed: 3 } : { succeeded: 1, completionTime: now }) } }
+    bump(j)
+    bump(p)
+  })
+}
+
+/** A PGUpgrade runs once its cluster allows it and is shut down, and is done a few seconds later. */
+function reconcilePgUpgrade(cluster: string, u: K8sObject) {
+  const now = new Date().toISOString()
+  const conditions = pgUpgradeConditions(u, pgoCluster(cluster, u.metadata.namespace, u.spec?.postgresClusterName ?? ""), now)
+  if (!conditions) return
+  const prev = u.status?.conditions?.find((c: { type: string }) => c.type === "Progressing")
+  if (prev?.reason === conditions[0].reason) return
+  u.status = { ...u.status, conditions, observedGeneration: u.metadata.generation ?? 1 }
+  bump(u)
+  if (conditions[0].status !== "True") return
+  const ctx = ctxFor(cluster)
+  put(cluster, makeEvent(ctx, u, "Normal", "PGUpgradeProgressing", `Upgrading ${u.spec.postgresClusterName} from ${u.spec.fromPostgresVersion} to ${u.spec.toPostgresVersion}`, { ageMs: 0, source: "pgupgrade-controller" }))
+  schedule(6000, () => {
+    const live = liveOf(cluster, u)
+    if (!live) return
+    const at = new Date().toISOString()
+    live.status = {
+      ...live.status,
+      conditions: [
+        { type: "Progressing", status: "False", reason: "PGUpgradeSucceeded", message: "Upgrade done", lastTransitionTime: at, observedGeneration: live.metadata.generation ?? 1 },
+        { type: "Succeeded", status: "True", reason: "PGUpgradeSucceeded", message: "Upgrade done", lastTransitionTime: at, observedGeneration: live.metadata.generation ?? 1 },
+      ],
+    }
+    bump(live)
+    put(cluster, makeEvent(ctx, live, "Normal", "PGUpgradeSucceeded", `Upgraded ${live.spec.postgresClusterName} to ${live.spec.toPostgresVersion}: set its postgresVersion and image, and start it again`, { ageMs: 0, source: "pgupgrade-controller" }))
+  })
+}
+
+function onCreatePgo(cluster: string, obj: K8sObject) {
+  switch (obj.kind) {
+    case "PostgresCluster":
+      obj.status = {}
+      return reconcilePostgresCluster(cluster, obj)
+    case "PGUpgrade":
+      obj.status = {}
+      return reconcilePgUpgrade(cluster, obj)
+    case "PGAdmin":
+      obj.status = { observedGeneration: obj.metadata.generation ?? 1 }
+      return
   }
 }
 
@@ -1158,6 +1327,11 @@ function reconcile(cluster: string, obj: K8sObject) {
   if (isMonitoringServer(obj)) return reconcileMonitoringServer(cluster, obj)
   scanKyvernoLater(cluster, obj)
   if (obj.kind === "Cluster" && isCnpg(obj)) return reconcileCnpgCluster(cluster, obj)
+  if (isPgo(obj)) {
+    if (obj.kind === "PostgresCluster") return reconcilePostgresCluster(cluster, obj)
+    if (obj.kind === "PGUpgrade") return reconcilePgUpgrade(cluster, obj)
+    return
+  }
   switch (obj.kind) {
     case "Deployment":
       return reconcileDeployment(cluster, obj)
@@ -1171,6 +1345,7 @@ function reconcile(cluster: string, obj: K8sObject) {
 
 function onCreate(cluster: string, obj: K8sObject) {
   if (isCnpg(obj)) return onCreateCnpg(cluster, obj)
+  if (isPgo(obj)) return onCreatePgo(cluster, obj)
   if (cluster === HUB_CLUSTER && isIdpCluster(obj)) {
     return schedule(1500, () => {
       obj.status = probeStatus(obj.metadata.name)
@@ -1589,10 +1764,172 @@ function cnpgInstances(cluster: string, q: RangeQuery) {
   ]
     .filter(({ pod }) => pod.metadata.labels?.["cnpg.io/podRole"] === "instance" && inNs(pod.metadata.namespace ?? ""))
     .map(({ pod, until }) => ({
+      pod: pod.metadata.name,
+      primary: pod.metadata.labels?.["cnpg.io/instanceRole"] === "primary",
       major: String(major(pod)),
       namespace: pod.metadata.namespace ?? "",
       name: pod.metadata.labels?.["cnpg.io/cluster"] ?? "",
       pg: `${pod.metadata.namespace}/${pod.metadata.labels?.["cnpg.io/cluster"]}`,
+      from: Date.parse(pod.metadata.creationTimestamp ?? "") / 1000 || -Infinity,
+      until,
+    }))
+}
+
+/**
+ * Postgres' own figures, as each operator's exporter reports them of its
+ * instances, and as an object's Metrics tab (`pod=~…`, its namespace) or a
+ * Page's trend asks them:
+ *
+ * - CloudNativePG's default monitoring queries: `cnpg_backends_total`,
+ *   `cnpg_pg_stat_database_xact_commit` and `…_xact_rollback{datname}`,
+ *   `cnpg_pg_replication_lag`, `cnpg_pg_database_size_bytes{datname}`.
+ * - Crunchy Data's pgMonitor (PGO's exporter): `ccp_connection_stats_total`,
+ *   `ccp_stat_database_xact_commit` and `…_xact_rollback{dbname}`,
+ *   `ccp_replication_lag_replay_time`, `ccp_database_size_bytes{dbname}`,
+ *   `ccp_postmaster_uptime_seconds`, `ccp_postgresql_version_current` and
+ *   `ccp_backrest_last_full_backup_time_since_completion_seconds`.
+ *
+ * Counters are asked as a `rate`; lags and ages are seconds, the primary's
+ * lag 0. Each instance answers for its databases (`postgres`, and those its
+ * cluster declares) while it ran; its outer `sum`, `max`, `min` or
+ * `count` (by `pod`, `namespace`, the database or `state`) combines them,
+ * `count_values("major", …)` counts instances by major version, and a
+ * database matcher narrows them.
+ */
+function fakePostgresStats(cluster: string, q: RangeQuery): PromMatrix {
+  const pgo = /\bccp_/.test(q.query)
+  const db = pgo ? "dbname" : "datname"
+  const metric = /backends_total|connection_stats_total/.test(q.query)
+    ? "backends"
+    : /xact_rollback/.test(q.query)
+      ? "rollbacks"
+      : /xact_commit/.test(q.query)
+        ? "commits"
+        : /replication_lag/.test(q.query)
+          ? "lag"
+          : q.query.includes("ccp_postmaster_uptime_seconds")
+            ? "uptime"
+            : q.query.includes("ccp_postgresql_version_current")
+              ? "version"
+              : q.query.includes("ccp_backrest_last_full_backup_time_since_completion_seconds")
+                ? "backupAge"
+                : "size"
+  const inPod = labelMatcher(q.query, "pod") ?? (() => true)
+  const inDb = labelMatcher(q.query, db) ?? (() => true)
+  const instances = (pgo ? pgoInstances(cluster, q) : cnpgInstances(cluster, q)).filter((i) => inPod(i.pod))
+  const pgs = new Map(
+    (pgo ? all(cluster, "PostgresCluster").filter(isPgo) : all(cluster, "Cluster").filter(isCnpg)).map((c) => [`${c.metadata.namespace}/${c.metadata.name}`, c]),
+  )
+  const databases = (i: { namespace: string; name: string }) => {
+    const pg = pgs.get(`${i.namespace}/${i.name}`)
+    const declared = pgo
+      ? ((pg?.spec?.users ?? []) as { databases?: string[] }[]).flatMap((u) => u.databases ?? [])
+      : [
+          String(pg?.spec?.bootstrap?.initdb?.database ?? "app"),
+          ...all(cluster, "Database", i.namespace)
+            .filter((d) => isCnpg(d) && d.spec?.cluster?.name === i.name && d.status?.applied)
+            .map((d) => String(d.spec?.name)),
+        ]
+    return [...new Set(["postgres", ...declared])].filter(inDb)
+  }
+  const maxConnections = (pg: K8sObject | undefined) =>
+    Number((pgo ? pg?.spec?.patroni?.dynamicConfiguration?.postgresql?.parameters?.max_connections : pg?.spec?.postgresql?.parameters?.max_connections) ?? 100)
+  // When a cluster's last full backup before `t` completed: those its status lists, else the Sunday 01:00 schedule's.
+  const lastFull = (pg: K8sObject | undefined, t: number) => {
+    const done = [
+      ...((pg?.status?.pgbackrest?.scheduledBackups ?? []) as { type?: string; completionTime?: string; succeeded?: number }[]).filter((b) => b.type === "full" && b.succeeded),
+      ...(pg?.status?.pgbackrest?.manualBackup?.succeeded ? [pg.status.pgbackrest.manualBackup as { completionTime?: string }] : []),
+    ]
+      .map((b) => Date.parse(b.completionTime ?? "") / 1000)
+      .filter((x) => x <= t)
+    if (done.length) return Math.max(...done)
+    const week = 7 * 86400
+    // 1970-01-04 was a Sunday.
+    return Math.floor((t - 3 * 86400 - 3600 - 1200) / week) * week + 3 * 86400 + 3600 + 1200
+  }
+  // The outer aggregation, and the label it keeps, if any.
+  const op = /^\s*(sum|max|min|count)\b/.exec(q.query)?.[1] ?? "sum"
+  const kept = new RegExp(`^\\s*${op} by \\((pod|namespace|datname|dbname|state)\\)`).exec(q.query)?.[1]
+  const by = metric === "version" ? { op: "count", label: "major" } : { op, label: kept }
+  const STATES = [["active", 0.2], ["idle", 0.72], ["idle in transaction", 0.08]] as const
+  const series = new Map<string, [number, string][]>()
+  for (let t = q.start; t <= q.end; t += q.step) {
+    const minute = Math.floor(t / 60)
+    const sums = new Map<string, number>()
+    const add = (labels: Record<string, string>, v: number) => {
+      const k = by.label ? (labels[by.label] ?? "") : ""
+      const prev = sums.get(k)
+      sums.set(k, by.op === "max" ? Math.max(prev ?? -Infinity, v) : by.op === "min" ? Math.min(prev ?? Infinity, v) : by.op === "count" ? (prev ?? 0) + 1 : (prev ?? 0) + v)
+    }
+    for (const i of instances) {
+      if (t < i.from || t > i.until) continue
+      const key = `${cluster}/${i.namespace}/${i.pod}`
+      const pg = pgs.get(`${i.namespace}/${i.name}`)
+      const own = { pod: i.pod, namespace: i.namespace, major: i.major }
+      // Busier by day than by night, the primary most.
+      const day = 0.6 + 0.4 * Math.sin(((t / 3600 - 6) / 24) * 2 * Math.PI)
+      const busy = (i.primary ? 1 : 0.3) * day * (0.75 + 0.5 * noise(`${key}/load/${minute}`))
+      if (metric === "lag") {
+        // A replica's replay keeps up but for the odd hiccup, which takes seconds.
+        const spike = noise(`${key}/lagspike/${Math.floor(t / 600)}`) < 0.04 ? 2 + 6 * noise(`${key}/lagsize/${minute}`) : 0
+        add(own, i.primary ? 0 : 0.02 + 0.15 * busy * noise(`${key}/lag/${minute}`) + spike)
+        continue
+      }
+      if (metric === "uptime" || metric === "version") {
+        add(own, metric === "uptime" ? t - i.from : Number(i.major) * 10000)
+        continue
+      }
+      if (metric === "backupAge") {
+        if (pg?.spec?.backups?.pgbackrest) add(own, t - lastFull(pg, t))
+        continue
+      }
+      const dbs = databases(i)
+      dbs.forEach((name, n) => {
+        // The first declared database (the app's) takes most of it; `postgres` little.
+        const share = name === "postgres" ? 0.05 : n === 1 ? 0.8 : 0.15 / Math.max(1, dbs.length - 2)
+        const labels = { ...own, [db]: name }
+        if (metric === "backends") {
+          for (const [state, part] of STATES) add({ ...labels, state }, Math.round(maxConnections(pg) * 0.3 * busy * share * part))
+        } else if (metric === "commits" || metric === "rollbacks") {
+          const tps = 180 * busy * share
+          add(labels, metric === "commits" ? tps : tps * 0.01 * (0.5 + noise(`${key}/rb/${minute}`)))
+        } else {
+          // Each a part of the volume, growing by the day.
+          const volume = parseQuantity(pgo ? pg?.spec?.instances?.[0]?.dataVolumeClaimSpec?.resources?.requests?.storage : pg?.spec?.storage?.size) ?? 10 * 2 ** 30
+          const created = Date.parse(pg?.metadata.creationTimestamp ?? "") / 1000 || i.from
+          const base = name === "postgres" ? 0.002 : (n === 1 ? 0.25 : 0.04) * (0.5 + noise(`${i.namespace}/${i.name}/${name}/size`))
+          add(labels, volume * base * (1 + 0.004 * Math.max(0, (t - created) / 86400)))
+        }
+      })
+    }
+    for (const [k, v] of sums) series.set(k, [...(series.get(k) ?? []), [t, String(v)]])
+  }
+  return { resultType: "matrix", result: [...series].map(([k, values]) => ({ metric: (by.label ? { [by.label]: k } : {}) as Record<string, string>, values })) }
+}
+
+/**
+ * PGO's instance pods of the query's namespaces whose exporter Prometheus
+ * scrapes: those running, and those gone until they went. Each with its
+ * cluster, whether Patroni made it the primary, its image's major version
+ * and when it ran.
+ */
+function pgoInstances(cluster: string, q: RangeQuery) {
+  const inNs = labelMatcher(q.query, "namespace") ?? (() => true)
+  // crunchy-postgres:ubi9-16.10-2534
+  const major = (p: K8sObject) => Number.parseInt(/-(\d+)\.\d+-\d+$/.exec(String(p.spec?.containers?.find((c: ContainerSpec) => c.name === "database")?.image ?? ""))?.[1] ?? "", 10)
+  return [
+    ...all(cluster, "Pod")
+      .filter((p) => p.status?.phase === "Running")
+      .map((pod) => ({ pod, until: Infinity })),
+    ...getDb().gonePods.filter((g) => g.cluster === cluster),
+  ]
+    .filter(({ pod }) => pod.metadata.labels?.[pgoLabel("data")] === "postgres" && pod.metadata.labels?.[pgoLabel("crunchy-postgres-exporter")] === "true" && inNs(pod.metadata.namespace ?? ""))
+    .map(({ pod, until }) => ({
+      pod: pod.metadata.name,
+      primary: pod.metadata.labels?.[pgoLabel("role")] === "master",
+      major: String(major(pod)),
+      namespace: pod.metadata.namespace ?? "",
+      name: pod.metadata.labels?.[pgoLabel("cluster")] ?? "",
       from: Date.parse(pod.metadata.creationTimestamp ?? "") / 1000 || -Infinity,
       until,
     }))
@@ -2010,7 +2347,7 @@ export const fakeServer = {
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
 
-  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, CloudNativePG's Clusters by major version and up, cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
+  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, CloudNativePG's Clusters by major version and up, and a Cluster's connections, transactions, replication lag and database sizes; Crunchy PGO's (pgMonitor's `ccp_*`) the same, its instances' uptime, versions and last full backup; cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
   queryRange: (cluster: string, q: RangeQuery) =>
     respond<PromMatrix>(() => {
       const a = access()
@@ -2037,6 +2374,7 @@ export const fakeServer = {
       if (q.query.includes("kubernetic_portal_github_pull_requests_")) return fakeGitHubPullRequests(cluster, q)
       if (q.query.includes("cnpg_collector_postgres_version")) return fakePostgresVersions(cluster, q)
       if (q.query.includes("cnpg_collector_up")) return fakePostgresUp(cluster, q)
+      if (/cnpg_(backends_total|pg_stat_database_xact_|pg_replication_lag|pg_database_size_bytes)|ccp_(connection_stats_total|stat_database_xact_|replication_lag_replay_time|database_size_bytes|postmaster_uptime_seconds|postgresql_version_current|backrest_last_full_backup_time_since_completion_seconds)/.test(q.query)) return fakePostgresStats(cluster, q)
       if (q.query.includes("certmanager_certificate_ready_status")) return fakeConditionCount(cluster, "cert-manager.io", "Certificate", "condition", q)
       if (q.query.includes("externalsecret_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "ExternalSecret", "status", q)
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)

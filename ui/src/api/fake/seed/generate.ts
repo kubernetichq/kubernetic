@@ -21,8 +21,9 @@ import {
 import { ago, DAY, HOUR, MIN, rng } from "../rand"
 import { certManagerObjects } from "./certmanager"
 import { cnpgObjects, isCnpg } from "./cnpg"
+import { pgoObjects } from "./crunchy"
 import { crossplaneObjects, isManaged } from "./crossplane"
-import { ARGO_CRDS, CALICO_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KYVERNO_CRDS, MONITORING_CRDS, SNAPSHOT_CRDS, TRAEFIK_CRDS, VPA_CRDS } from "./crds"
+import { ARGO_CRDS, CALICO_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KYVERNO_CRDS, MONITORING_CRDS, PGO_CRDS, SNAPSHOT_CRDS, TRAEFIK_CRDS, VPA_CRDS } from "./crds"
 import { CALICO_NS, calicoObjects } from "./calico"
 import { ciliumObjects, hasCilium } from "./cilium"
 import { ISTIO_NS, istioObjects } from "./istio"
@@ -108,6 +109,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (nsNames.has("monitoring")) out.push(...structuredClone(MONITORING_CRDS))
   if (nsNames.has("flux-system")) out.push(...structuredClone(FLUX_CRDS))
   if (nsNames.has("cnpg-system")) out.push(...structuredClone(CNPG_CRDS))
+  if (nsNames.has("postgres-operator")) out.push(...structuredClone(PGO_CRDS))
   if (nsNames.has("external-secrets")) out.push(...structuredClone(ESO_CRDS))
   if (nsNames.has("kyverno")) out.push(...structuredClone(KYVERNO_CRDS))
   if (nsNames.has("crossplane-system")) out.push(...structuredClone(CROSSPLANE_CRDS))
@@ -296,6 +298,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
 
   out.push(...certManagerObjects(c, ctx, out))
   out.push(...cnpgObjects(c, ctx))
+  out.push(...pgoObjects(c, ctx))
   // After CloudNativePG: it routes to each Postgres cluster.
   out.push(...gatewayObjects(c, ctx, out))
   out.push(...traefikObjects(c, ctx, out))
@@ -613,7 +616,7 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
   for (const c of FLEET) {
     const short = shortName(c.name)
     for (const ns of c.namespaces) {
-      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "external-secrets", "kyverno", "crossplane-system"].includes(ns.name)) continue
+      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", "crossplane-system"].includes(ns.name)) continue
       if (ns.name === "kubernetic-system") add("kubernetic-portal", c.name, ns.name, "platform/kubernetic-portal")
       // Each team's composite resources, from its folder in the deploy repo.
       else if (ns.name.startsWith("infra-")) add(ns.name, c.name, ns.name, `infra/${ns.name.slice("infra-".length)}`)

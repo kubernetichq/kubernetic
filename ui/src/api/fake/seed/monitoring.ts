@@ -30,6 +30,7 @@ import { selectorToString } from "@/lib/k8s"
 import { isPodReady, meta, ownerRef, type BuildCtx } from "../objects"
 import { ago, DAY, HOUR, MIN } from "../rand"
 import { isCnpg } from "./cnpg"
+import { isPgo, PGO_NS, pgoLabel } from "./crunchy"
 import { shortName, type ClusterSeed } from "./fleet"
 
 export const MONITORING_NS = "monitoring"
@@ -621,6 +622,20 @@ export function monitoringObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject
       kind: "PodMonitor",
       metadata: meta(ctx, name, pg.metadata.namespace, ageOf(pg) - MIN, { labels: { "cnpg.io/cluster": name }, ownerReferences: [ownerRef(pg)] }),
       spec: { selector: { matchLabels: { "cnpg.io/cluster": name, "cnpg.io/podRole": "instance" } }, podMetricsEndpoints: [{ port: "metrics" }] },
+    })
+  }
+
+  // PGO creates none: the platform team scrapes every exporter it runs, from its namespace.
+  if (objs.some((o) => isPgo(o) && o.kind === "PostgresCluster" && o.spec?.monitoring?.pgmonitor?.exporter)) {
+    out.push({
+      apiVersion: API,
+      kind: "PodMonitor",
+      metadata: meta(ctx, "crunchy-postgres-exporter", PGO_NS, age, { labels: { "app.kubernetes.io/part-of": "postgres-operator" } }),
+      spec: {
+        namespaceSelector: { any: true },
+        selector: { matchLabels: { [pgoLabel("crunchy-postgres-exporter")]: "true" } },
+        podMetricsEndpoints: [{ port: "exporter" }],
+      },
     })
   }
 

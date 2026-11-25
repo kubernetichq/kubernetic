@@ -129,6 +129,13 @@ const cnpgSystem: NamespaceSeed = {
   workloads: [{ name: "cnpg-controller-manager", kind: "Deployment", image: "ghcr.io/cloudnative-pg/cloudnative-pg:1.27.1", replicas: 1, port: 9443, component: "manager", cpu: "100m", memory: "200Mi" }],
 }
 
+/** Crunchy Data's Postgres Operator (PGO), which the search team's Postgres clusters run on (see `crunchy.ts`). */
+const pgoSystem: NamespaceSeed = {
+  name: "postgres-operator",
+  team: "platform",
+  workloads: [{ name: "pgo", kind: "Deployment", image: "registry.developers.crunchydata.com/crunchydata/postgres-operator:ubi9-5.8.2-0", replicas: 1, port: 8443, component: "pgo", cpu: "100m", memory: "128Mi" }],
+}
+
 /** External Secrets Operator: syncs Secrets from the cloud's secret manager and Vault (see `eso.ts`). */
 const externalSecrets: NamespaceSeed = {
   name: "external-secrets",
@@ -340,7 +347,7 @@ export const FLEET: ClusterSeed[] = [
       { name: "default-pool", count: 4, instanceType: "n2-standard-8", cpu: 8, memoryGi: 32 },
       { name: "highmem-pool", count: 2, instanceType: "n2-highmem-8", cpu: 8, memoryGi: 64 },
     ],
-    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, storefront(3, { host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, envoyGateway, certManager, externalSecrets, kyverno(3), istioSystem],
+    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, pgoSystem, storefront(3, { host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, envoyGateway, certManager, externalSecrets, kyverno(3), istioSystem],
   },
   {
     name: "prod-us-east-1",
@@ -368,7 +375,7 @@ export const FLEET: ClusterSeed[] = [
     ageDays: 190,
     pools: [{ name: "default-pool", count: 3, instanceType: "e2-standard-8", cpu: 8, memoryGi: 32 }],
     namespaces: [
-      kubeSystem("registry.k8s.io/kube-proxy:v1.34.1", cilium(2)), fluxSystem, cnpgSystem,
+      kubeSystem("registry.k8s.io/kube-proxy:v1.34.1", cilium(2)), fluxSystem, cnpgSystem, pgoSystem,
       storefront(1, { host: "staging.shop.acme.io", tag: "2.15.0-rc.2" }),
       payments(1, { crashWorker: true, tag: "3.9.0-rc.1" }),
       search(1, { pendingVolume: true }),

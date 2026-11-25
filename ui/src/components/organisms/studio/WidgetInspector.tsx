@@ -332,6 +332,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
               { value: "cpu", label: "CPU (cores)" },
               { value: "bytes", label: "Bytes" },
               { value: "bytesPerSecond", label: "Bytes a second" },
+              { value: "seconds", label: "Seconds (a duration)" },
               { value: "ratio", label: "Ratio (as %)" },
               { value: "number", label: "Number" },
             ]}
