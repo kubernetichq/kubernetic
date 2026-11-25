@@ -40,33 +40,33 @@ spec:
     kind: prometheus
     service: { namespace: monitoring, name: prometheus-k8s, port: web }
     sources:
-      - name: crunchy             # a DNS label
+      - name: postgres-operator/crunchy-prometheus   # namespace/name, or a DNS label of one's own
         kind: prometheus
         service: { namespace: postgres-operator, name: crunchy-prometheus, port: 9090 }
 ```
 
 - **A widget names a source, never a Service.** A `timeseries` widget, a
-  stat's or chart's `trend` and a column's `used` take `source: crunchy`;
-  `query_range` takes `?source=crunchy` and the backend resolves it from the
-  `Cluster` (`domain.ClusterMetricsOf`), as it does the default. So, as
-  before, whoever edits Clusters says where users' credentials go, and a
-  request can't steer them.
+  stat's or chart's `trend` and a column's `used` take
+  `source: postgres-operator/crunchy-prometheus`; `query_range` takes
+  `?source=` and the backend resolves it from the `Cluster`
+  (`domain.ClusterMetricsOf`), as it does the default. So, as before,
+  whoever edits Clusters says where users' credentials go, and a request
+  can't steer them: the name only looks like a Service's.
 - **A source a cluster doesn't name is its default.** One Prometheus for
-  everything needs nothing more: the seed's Crunchy charts say
-  `source: crunchy` and answer from the default until a cluster names a
-  `crunchy` source. A source it names but can't use (no Service, a bad
-  scheme) is an error, never the default: that would be a chart of the
-  wrong Prometheus.
+  everything needs nothing more: the seed's Crunchy charts ask for
+  `postgres-operator/crunchy-prometheus` (where Crunchy's monitoring
+  install puts it) and answer from the default until a cluster names that
+  source. A source it names but can't use (no Service, a bad scheme) is an
+  error, never the default: that would be a chart of the wrong Prometheus.
 - Each source is asked as the user, with the same RBAC as the default
   (`services/proxy` in its namespace, or what its Route's querier asks).
 - **Discovery offers them.** "Find Prometheus" picks the default (the
-  radio) and offers every other one it found as a source, checked when it
-  answered the user and unchecked when it didn't, named after its Service
-  (`crunchy-prometheus` is `crunchy`: the words that only say it is a
-  Prometheus are dropped; `sourceNameFor`). The user unchecks or renames
-  before saving; names must be unique DNS labels. Each "Look again" adds
-  what answered and isn't kept yet. A source can also be written in the
-  Cluster's YAML.
+  radio) and offers every other one it found as a source: checked when it
+  answered the user, unchecked when it didn't. Each is named `namespace/name`
+  (`sourceNameFor`), unique as it is, and the name isn't shown or edited
+  there. Each "Look again" adds what answered and isn't kept yet. Another
+  name (a Crunchy install in another namespace, answering what the seed
+  asks for) is written in the Cluster's YAML.
 
 ## OpenShift: its querier's Route
 

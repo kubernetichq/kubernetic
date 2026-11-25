@@ -263,9 +263,10 @@ type ClusterCandidate struct {
 	Hub bool
 }
 
-// MetricsSourceName is what a named metrics source may be called: a DNS
-// label, as a widget's `source` names it.
-var MetricsSourceName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+// MetricsSourceName is what a named metrics source may be called, as a
+// widget's `source` names it: `namespace/name` of its Service or Route (what
+// discovery names it), or a DNS label of one's own.
+var MetricsSourceName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(/[a-z0-9]([-.a-z0-9]{0,251}[a-z0-9])?)?$`)
 
 // ClusterMetricsOf is where a `Cluster`'s metrics are queried: the Service or
 // the Route its `spec.metrics` names, or, for a named source, the one of
@@ -278,7 +279,7 @@ func ClusterMetricsOf(cluster Object, source string) (MetricsTarget, error) {
 	where := "spec.metrics"
 	if source != "" {
 		if !MetricsSourceName.MatchString(source) {
-			return MetricsTarget{}, BadRequest("metrics source %q is not a DNS label", source)
+			return MetricsTarget{}, BadRequest("metrics source %q is neither namespace/name nor a DNS label", source)
 		}
 		sources, _ := m["sources"].([]any)
 		for i, s := range sources {

@@ -35,10 +35,11 @@ const keptCandidate = (m: Pick<ClusterMetrics, "kind" | "service" | "route">): M
  * `undefined` is not decided yet: the first candidate that answers is picked
  * once discovery returns.
  *
- * Every other Prometheus discovery finds that answers is offered as a named
- * source (`spec.metrics.sources`), ticked: each answer adds those not kept
- * yet, named after their Service (`sourceNameFor`), and the user unticks what
- * they don't want. One that doesn't answer is offered unticked.
+ * Every other Prometheus discovery finds that answers is offered as a source
+ * (`spec.metrics.sources`), ticked: each answer adds those not kept yet, named
+ * `namespace/name` (`sourceNameFor`), and the user unticks what they don't
+ * want. One that doesn't answer is offered unticked. Another name is written
+ * in the Cluster's YAML.
  */
 export function MonitoringDiscovery({
   cluster,
@@ -67,14 +68,7 @@ export function MonitoringDiscovery({
     }
     if (!base) return onChange(null)
     const known = new Set([candidateKey(base), ...(base.sources ?? []).map(candidateKey)])
-    const names = (base.sources ?? []).map((s) => s.name)
-    const added: ClusterMetricsSource[] = []
-    for (const c of found) {
-      if (!c.reachable || !recordable(c) || known.has(candidateKey(c))) continue
-      const name = sourceNameFor(c, names)
-      names.push(name)
-      added.push(sourceOf(c, name))
-    }
+    const added = found.filter((c) => c.reachable && recordable(c) && !known.has(candidateKey(c))).map((c) => sourceOf(c, sourceNameFor(c)))
     if (value === undefined || added.length) onChange(withSources(base, [...(base.sources ?? []), ...added]))
   }, [found, q.dataUpdatedAt, value, onChange])
 
@@ -132,16 +126,15 @@ export function MonitoringDiscovery({
   const foundKeys = new Set(candidates.map(candidateKey))
   const kept: MetricsCandidate[] = value ? [value, ...(value.sources ?? [])].filter((m) => !foundKeys.has(candidateKey(m))).map(keptCandidate) : []
   const all = [...kept, ...candidates]
-  const sources = new Map((value?.sources ?? []).map((s) => [candidateKey(s), s.name]))
+  const sources = new Set((value?.sources ?? []).map(candidateKey))
+  // Only names written in the YAML can clash: discovery's are namespace/name.
   const problem = metricsSourcesProblem(value)
-  const setSource = (key: string, name: string | null) => {
+  const setSource = (key: string, on: boolean) => {
     if (!value) return
     const list = value.sources ?? []
     const c = all.find((x) => candidateKey(x) === key)
-    if (name === null) return onChange(withSources(value, list.filter((s) => candidateKey(s) !== key)))
-    if (sources.has(key)) return onChange(withSources(value, list.map((s) => (candidateKey(s) === key ? { ...s, name } : s))))
-    // Ticked: named after its Service, unique among the rest.
-    if (c) onChange(withSources(value, [...list, sourceOf(c, sourceNameFor(c, list.map((s) => s.name)))]))
+    if (!on) return onChange(withSources(value, list.filter((s) => candidateKey(s) !== key)))
+    if (c && !sources.has(key)) onChange(withSources(value, [...list, sourceOf(c, sourceNameFor(c))]))
   }
   return (
     <div className="flex flex-col gap-2">
@@ -165,12 +158,7 @@ export function MonitoringDiscovery({
         onSourceChange={setSource}
         disabled={disabled}
       />
-      {value && (
-        <p className={problem ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
-          {problem ??
-            "Widgets ask a source by its name (source: crunchy); one a cluster doesn't name is asked of its default. Untick what you don't want kept."}
-        </p>
-      )}
+      {problem && <p className="text-xs text-destructive">{problem}</p>}
     </div>
   )
 }

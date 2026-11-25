@@ -1079,7 +1079,7 @@ export interface ClusterMetrics {
 
 /** A named Prometheus of a cluster's: exactly one of `service` and `route`. */
 export interface ClusterMetricsSource {
-  /** A DNS label, as widgets' `source` names it: `postgres`. */
+  /** As widgets' `source` names it: `namespace/name` of its Service or Route (as discovery names it, `postgres-operator/crunchy-prometheus`), or a DNS label of one's own. */
   name: string
   kind: "prometheus" | "thanos"
   service?: ServiceRef

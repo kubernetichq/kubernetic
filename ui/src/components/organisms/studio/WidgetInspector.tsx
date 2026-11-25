@@ -11,7 +11,7 @@ import { AreaField, Field, ListField, RequiresField, Section, SwitchField, TextF
 import { QueryEditor, WhereEditor } from "./QueryEditor"
 
 const WIDTHS = [3, 4, 6, 8, 12]
-const SOURCE_HINT = "Which of the cluster's Prometheuses: the name of one of its Cluster's spec.metrics.sources (e.g. postgres). Empty, or one a cluster doesn't name: its default."
+const SOURCE_HINT = "Which of the cluster's Prometheuses: the name of one of its Cluster's spec.metrics.sources, namespace/name as discovery adds them (e.g. postgres-operator/crunchy-prometheus). Empty, or one a cluster doesn't name: its default."
 const INTENTS: Intent[] = ["neutral", "good", "warning", "critical"]
 
 const METER_INTENTS: Intent[] = ["good", "info", "warning", "critical", "neutral"]

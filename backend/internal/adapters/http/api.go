@@ -186,7 +186,7 @@ func register(api huma.API, svc *app.Service, opts Options) {
 			"Answers Prometheus' `data` (`resultType` and `result`). 404 when the cluster has no monitoring set up; needs get on the Cluster and on `services/proxy` for its Service.",
 	}, func(ctx context.Context, in *struct {
 		ClusterPath
-		Source string `query:"source" maxLength:"63" pattern:"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" doc:"The name of one of the Cluster's spec.metrics.sources; omitted, or one it doesn't name: its default." example:"postgres"`
+		Source string `query:"source" maxLength:"317" pattern:"^[a-z0-9]([-a-z0-9]*[a-z0-9])?(/[a-z0-9]([-.a-z0-9]*[a-z0-9])?)?$" doc:"The name of one of the Cluster's spec.metrics.sources: namespace/name, as discovery names them, or a DNS label of one's own. Omitted, or one it doesn't name: its default." example:"postgres-operator/crunchy-prometheus"`
 		Query  string `query:"query" required:"true" minLength:"1" maxLength:"8192" doc:"PromQL." example:"sum(rate(container_cpu_usage_seconds_total{namespace=\"payments\"}[5m]))"`
 		Start  string `query:"start" required:"true" doc:"RFC 3339 or Unix seconds." example:"1758700000"`
 		End    string `query:"end" required:"true" doc:"RFC 3339 or Unix seconds." example:"1758703600"`

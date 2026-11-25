@@ -1,10 +1,8 @@
 import type { MetricsCandidate, RouteRef, ServiceRef } from "@/api/types"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { toSourceName } from "@/lib/metricsSource"
 import { cn } from "@/lib/utils"
 
 /**
@@ -38,14 +36,13 @@ export function MetricsCandidatePicker({
   value: string
   onChange: (key: string) => void
   /**
-   * The other candidates kept as named sources (`spec.metrics.sources`), by
-   * key: their names. With `onSourceChange`, every candidate but the default
-   * offers "Add as a source", ticked while it is one; nothing is offered while
-   * there is no default.
+   * The keys of the other candidates kept as named sources
+   * (`spec.metrics.sources`). With `onSourceChange`, every candidate but the
+   * default offers "Add as a source", ticked while it is one; nothing is
+   * offered while there is no default.
    */
-  sources?: ReadonlyMap<string, string>
-  /** A name to keep it as a source under, `null` to leave it out. */
-  onSourceChange?: (key: string, name: string | null) => void
+  sources?: ReadonlySet<string>
+  onSourceChange?: (key: string, on: boolean) => void
   disabled?: boolean
 }) {
   return (
@@ -53,10 +50,9 @@ export function MetricsCandidatePicker({
       {candidates.map((c) => {
         const key = candidateKey(c)
         const unrecordable = !!c.route && !c.route.host
-        const name = sources?.get(key)
         const footer =
           onSourceChange && value !== "" && value !== key && !unrecordable ? (
-            <SourceToggle id={key} name={name} onChange={(n) => onSourceChange(key, n)} disabled={disabled} />
+            <SourceToggle id={key} on={!!sources?.has(key)} onChange={(on) => onSourceChange(key, on)} disabled={disabled} />
           ) : undefined
         return (
           <Option key={key} value={key} selected={value === key} disabled={unrecordable} footer={footer}>
@@ -82,33 +78,15 @@ export function MetricsCandidatePicker({
   )
 }
 
-/**
- * "Add as a source" under a candidate that isn't the default: ticked while it
- * is one, with the name widgets ask for it by (`source: crunchy`). The name is
- * made a DNS label as it is typed; emptied, it is kept as typed so the form
- * says what is wrong.
- */
-function SourceToggle({ id, name, onChange, disabled }: { id: string; name: string | undefined; onChange: (name: string | null) => void; disabled?: boolean }) {
+/** "Add as a source" under a candidate that isn't the default: ticked while it is one. */
+function SourceToggle({ id, on, onChange, disabled }: { id: string; on: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
   const boxId = `metrics-source-${id}`
-  const on = name !== undefined
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-3 py-2 pl-10">
-      <Label htmlFor={boxId} className="flex cursor-pointer items-center gap-2 text-xs font-normal">
-        <Checkbox id={boxId} checked={on} onCheckedChange={(v) => onChange(v === true ? "" : null)} disabled={disabled} />
+    <div className="border-t px-3 py-2 pl-10">
+      <Label htmlFor={boxId} className="flex w-fit cursor-pointer items-center gap-2 text-xs font-normal">
+        <Checkbox id={boxId} checked={on} onCheckedChange={(v) => onChange(v === true)} disabled={disabled} />
         Add as a source
       </Label>
-      {on && (
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <span className="text-xs text-muted-foreground">named</span>
-          <Input
-            aria-label="Source name"
-            value={name}
-            onChange={(e) => onChange(toSourceName(e.target.value) || e.target.value.toLowerCase())}
-            disabled={disabled}
-            className="h-7 max-w-48 font-mono text-xs"
-          />
-        </div>
-      )}
     </div>
   )
 }

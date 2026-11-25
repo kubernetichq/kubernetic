@@ -160,7 +160,8 @@ func TestClusterMetricsOfSource(t *testing.T) {
 	c := cluster(map[string]any{"metrics": map[string]any{
 		"service": map[string]any{"namespace": "monitoring", "name": "prometheus-k8s", "port": "web"},
 		"sources": []any{
-			map[string]any{"name": "postgres", "kind": "prometheus", "service": map[string]any{"namespace": "postgres-operator", "name": "crunchy-prometheus", "port": float64(9090)}},
+			map[string]any{"name": "postgres-operator/crunchy-prometheus", "kind": "prometheus", "service": map[string]any{"namespace": "postgres-operator", "name": "crunchy-prometheus", "port": float64(9090)}},
+			map[string]any{"name": "postgres", "service": map[string]any{"namespace": "pg", "name": "prom", "port": "web"}},
 			map[string]any{"name": "broken", "service": map[string]any{"namespace": "x", "name": "y", "port": "web", "scheme": "ftp"}},
 		},
 	}})
@@ -173,10 +174,12 @@ func TestClusterMetricsOfSource(t *testing.T) {
 		wantStatus int
 	}{
 		{"the default", c, "", ServiceRef{Namespace: "monitoring", Name: "prometheus-k8s", Port: "web", Scheme: "http"}, "", 0},
-		{"a named source", c, "postgres", ServiceRef{Namespace: "postgres-operator", Name: "crunchy-prometheus", Port: "9090", Scheme: "http"}, "", 0},
-		{"a source it doesn't name: the default", c, "argocd", ServiceRef{Namespace: "monitoring", Name: "prometheus-k8s", Port: "web", Scheme: "http"}, "", 0},
-		{"a broken source says which", c, "broken", ServiceRef{}, `spec.metrics.sources[1].service.scheme "ftp"`, 400},
-		{"not a DNS label", c, "../x", ServiceRef{}, "is not a DNS label", 400},
+		{"a source by namespace/name", c, "postgres-operator/crunchy-prometheus", ServiceRef{Namespace: "postgres-operator", Name: "crunchy-prometheus", Port: "9090", Scheme: "http"}, "", 0},
+		{"a source by a name of its own", c, "postgres", ServiceRef{Namespace: "pg", Name: "prom", Port: "web", Scheme: "http"}, "", 0},
+		{"a source it doesn't name: the default", c, "argocd/argocd-prometheus", ServiceRef{Namespace: "monitoring", Name: "prometheus-k8s", Port: "web", Scheme: "http"}, "", 0},
+		{"a broken source says which", c, "broken", ServiceRef{}, `spec.metrics.sources[2].service.scheme "ftp"`, 400},
+		{"a path", c, "../x", ServiceRef{}, "is neither namespace/name nor a DNS label", 400},
+		{"more than namespace/name", c, "a/b/c", ServiceRef{}, "is neither namespace/name nor a DNS label", 400},
 		{
 			"only sources, none of that name",
 			cluster(map[string]any{"metrics": map[string]any{"sources": []any{map[string]any{"name": "postgres", "service": map[string]any{"namespace": "p", "name": "prom", "port": "web"}}}}}),
