@@ -51,6 +51,7 @@ export function TimeseriesCard({
   error,
   note,
   height = 180,
+  legend: expectsLegend,
   onTable,
 }: {
   title: string
@@ -69,6 +70,12 @@ export function TimeseriesCard({
   note?: ReactNode
   /** Of the plot, besides the axis band. */
   height?: number
+  /**
+   * It will have a legend (several series, or references): a legend's row is
+   * held while there is none yet (loading, an error, a note), so the card
+   * keeps its height when the series arrive.
+   */
+  legend?: boolean
   /**
    * Its "Table" leads here (the table of what it counts, which it stands in
    * for) in place of its own values: shown whatever it says, so it's always
@@ -94,8 +101,10 @@ export function TimeseriesCard({
     })
   const shown = series.slice(0, MAX_SERIES)
   const empty = !shown.some((s) => s.points.length)
+  const hasLegend = !loading && !error && !note && !empty && (shown.length > 1 || refs.length > 0)
   return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
+    // As tall as its cell: beside a card with a legend, one without keeps the row's height.
+    <section className="flex h-full min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
       <header className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold">{title}</h3>
@@ -103,8 +112,13 @@ export function TimeseriesCard({
         </div>
         {onTable ? (
           <ViewSwitch to="table" onClick={onTable} />
+        ) : !loading && !error && !note && !empty ? (
+          <ViewSwitch to={table ? "chart" : "table"} onClick={() => setTable(!table)} pressed={table} />
         ) : (
-          !loading && !error && !note && !empty && <ViewSwitch to={table ? "chart" : "table"} onClick={() => setTable(!table)} pressed={table} />
+          // Its room is kept while there's nothing to switch to, so the description wraps alike before and after.
+          <div aria-hidden inert className="invisible">
+            <ViewSwitch to="table" onClick={() => {}} />
+          </div>
         )}
       </header>
       {loading ? (
@@ -118,7 +132,11 @@ export function TimeseriesCard({
       ) : (
         <Plot series={shown} references={refs} unit={unit} start={start} end={end} step={step} height={height} refreshing={refreshing} picked={picked} />
       )}
-      {!loading && !error && !note && !empty && (shown.length > 1 || refs.length > 0) && <Legend series={shown} references={refs} unit={unit} picked={picked} onToggle={toggle} onClear={() => setPicked(new Set())} />}
+      {hasLegend ? (
+        <Legend series={shown} references={refs} unit={unit} picked={picked} onToggle={toggle} onClear={() => setPicked(new Set())} />
+      ) : (
+        expectsLegend && <div aria-hidden className="h-5" />
+      )}
       {series.length > MAX_SERIES && <p className="text-xs text-muted-foreground">{series.length - MAX_SERIES} more not shown.</p>}
     </section>
   )
@@ -342,8 +360,31 @@ function Legend({
   onToggle: (key: string) => void
   onClear: () => void
 }) {
+  // Which ends have more past them, faded so the row says it scrolls.
+  const ref = useRef<HTMLUListElement>(null)
+  const [more, setMore] = useState({ before: false, after: false })
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setMore({ before: el.scrollLeft > 1, after: el.scrollLeft + el.clientWidth < el.scrollWidth - 1 })
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    el.addEventListener("scroll", measure, { passive: true })
+    return () => {
+      ro.disconnect()
+      el.removeEventListener("scroll", measure)
+    }
+  }, [series, references])
+  const fade = `linear-gradient(to right, ${more.before ? "transparent, black 1.5rem" : "black"}, ${more.after ? "black calc(100% - 1.5rem), transparent" : "black"})`
   return (
-    <ul className="flex flex-wrap items-center gap-x-1 gap-y-1 text-xs text-muted-foreground">
+    // One row, scrolling sideways rather than wrapping: its height is known before the series arrive.
+    // Padded by the focus ring's width (and back by margins), which the scroller would clip.
+    <ul
+      ref={ref}
+      className="-m-[3px] flex items-center gap-x-1 overflow-x-auto p-[3px] text-xs whitespace-nowrap text-muted-foreground [scrollbar-width:none] *:shrink-0"
+      style={{ maskImage: fade }}
+    >
       {series.length > 1 &&
         series.map((s, i) => {
           const on = picked.has(s.key)
@@ -374,7 +415,7 @@ function Legend({
         </li>
       )}
       {references.map((r) => (
-        <li key={r.label} className="flex items-center gap-1.5 px-1.5">
+        <li key={r.label} className="flex items-center gap-1.5 px-1.5 py-0.5">
           <span className="h-px w-3 bg-foreground/45" />
           {r.label} {formatValue(r.value, unit)}
         </li>

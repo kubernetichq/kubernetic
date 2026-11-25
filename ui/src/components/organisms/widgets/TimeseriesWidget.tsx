@@ -108,6 +108,8 @@ export function TimeseriesWidget({ widget }: { widget: TimeseriesWidgetSpec }) {
       end={end}
       step={step}
       height={widget.height}
+      // Known before any series arrive: several queries, a legend by label (a line per pod), or references.
+      legend={widget.series.length > 1 || widget.series.some((s) => s.legend?.includes("{{")) || references.length > 0}
       loading={!note && (clustersPending || waitingForPods || results.some((r) => r.isPending && r.fetchStatus !== "idle"))}
       refreshing={results.some((r) => r.isPlaceholderData)}
       error={failed ? errorText(failed.error) : undefined}

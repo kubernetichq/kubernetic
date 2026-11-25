@@ -1963,7 +1963,11 @@ spec:
   tabs:
     # Postgres' own figures come from PGO's exporter (pgMonitor's ccp_* queries),
     # on when `monitoring.pgmonitor.exporter` is set. Instances by their
-    # StatefulSets' names, so a restarted one keeps its history.
+    # StatefulSets' names, so a restarted one keeps its history. The charts
+    # follow pgMonitor's PG Details dashboard, its gauges as their history,
+    # reading only what PGO's default queries export (postgres_exporter's:
+    # global, global_dbsize, per_db and the version's general), so not its
+    # autovacuum workers, which only pgMonitor's sql_exporter has.
     - id: metrics
       label: Metrics
       placement: afterOverview
@@ -1999,7 +2003,7 @@ spec:
         - id: connections
           type: timeseries
           title: Connections
-          description: Backends open on each instance, whatever their state
+          description: "Backends open on each instance, whatever their state, against max_connections"
           colSpan: 6
           cluster: "{{object.$cluster}}"
           unit: number
@@ -2009,10 +2013,47 @@ spec:
               legend: "{{metric.pod}}"
           references:
             - { label: max_connections, path: object.spec.patroni.dynamicConfiguration.postgresql.parameters.max_connections }
+        - id: connection-states
+          type: timeseries
+          title: Connection states
+          description: "Backends of every instance by what they are doing: running a query, idle, or idle inside a transaction"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum(ccp_connection_stats_active{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"})'
+              legend: Active
+            - query: 'sum(ccp_connection_stats_idle_in_txn{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"})'
+              legend: Idle in transaction
+            - query: 'sum(ccp_connection_stats_idle{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"})'
+              legend: Idle
+        - id: idle-in-transaction
+          type: timeseries
+          title: Idle in transaction
+          description: "The longest a backend of each instance has sat idle inside an open transaction, holding its locks and vacuum back"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: seconds
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'max by (pod) (ccp_connection_stats_max_idle_in_txn_time{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"})'
+              legend: "{{metric.pod}}"
+        - id: cache-hit
+          type: timeseries
+          title: Cache hit ratio
+          description: "Blocks read from shared buffers rather than disk, per database, every instance together"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: ratio
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum by (dbname) (rate(ccp_stat_database_blks_hit{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}])) / (sum by (dbname) (rate(ccp_stat_database_blks_hit{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}])) + sum by (dbname) (rate(ccp_stat_database_blks_read{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}])))'
+              legend: "{{metric.dbname}}"
         - id: transactions
           type: timeseries
           title: Transactions
-          description: A second, in every database on every instance
+          description: "A second, in every database on every instance"
           colSpan: 6
           cluster: "{{object.$cluster}}"
           unit: number
@@ -2022,6 +2063,47 @@ spec:
               legend: Committed
             - query: 'sum(rate(ccp_stat_database_xact_rollback{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
               legend: Rolled back
+        - id: tps
+          type: timeseries
+          title: Transactions by database
+          description: "Committed and rolled back, a second, on every instance"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum by (dbname) (rate(ccp_stat_database_xact_commit{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]) + rate(ccp_stat_database_xact_rollback{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: "{{metric.dbname}}"
+        - id: rows
+          type: timeseries
+          title: Rows
+          description: "A second, in every database on every instance: returned by scans, fetched by index, and written"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum(rate(ccp_stat_database_tup_returned{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: Returned
+            - query: 'sum(rate(ccp_stat_database_tup_fetched{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: Fetched
+            - query: 'sum(rate(ccp_stat_database_tup_inserted{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: Inserted
+            - query: 'sum(rate(ccp_stat_database_tup_updated{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: Updated
+            - query: 'sum(rate(ccp_stat_database_tup_deleted{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: Deleted
+        - id: locks
+          type: timeseries
+          title: Locks
+          description: "Held or awaited, by mode, in every database on every instance"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum by (mode) (ccp_locks_count{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"})'
+              legend: "{{metric.mode}}"
         - id: lag
           type: timeseries
           title: Replication lag
@@ -2033,10 +2115,21 @@ spec:
           series:
             - query: 'max by (pod) (ccp_replication_lag_replay_time{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"})'
               legend: "{{metric.pod}}"
+        - id: lag-bytes
+          type: timeseries
+          title: Replication byte lag
+          description: "WAL the primary has that each replica hasn't replayed, by the replica's address"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'max by (replica) (ccp_replication_lag_size_bytes{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"})'
+              legend: "{{metric.replica}}"
         - id: databases
           type: timeseries
           title: Database size
-          description: On disk, per database, against each instance's data volume
+          description: "On disk, per database, against each instance's data volume"
           colSpan: 6
           cluster: "{{object.$cluster}}"
           unit: bytes
@@ -2046,11 +2139,99 @@ spec:
               legend: "{{metric.dbname}}"
           references:
             - { label: data volume, path: "object.spec.instances[0].dataVolumeClaimSpec.resources.requests.storage" }
+        - id: wal
+          type: timeseries
+          title: WAL size
+          description: "pg_wal on each instance: it grows while archiving or a replica falls behind"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'max by (pod) (ccp_wal_activity_total_size_bytes{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"})'
+              legend: "{{metric.pod}}"
+        - id: archiving
+          type: timeseries
+          title: WAL archiving
+          description: "Segments archive_command (pgBackRest) took, and failed to take, a minute"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum(rate(ccp_archive_command_status_archived_count{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}])) * 60'
+              legend: Archived
+            - query: 'sum(rate(ccp_archive_command_status_failed_count{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}])) * 60'
+              legend: Failed
+        # pgMonitor's postgres_exporter queries: from Postgres 17, pg_stat_bgwriter has only
+        # the allocated and bgwriter's, and the rest have no series.
+        - id: buffers
+          type: timeseries
+          title: Buffers
+          description: "Shared buffers a second, every instance together: allocated, and written by each process"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum(rate(ccp_stat_bgwriter_buffers_alloc{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: Allocated
+            - query: 'sum(rate(ccp_stat_bgwriter_buffers_clean{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: Written by bgwriter
+            - query: 'sum(rate(ccp_stat_bgwriter_buffers_checkpoint{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: Written at checkpoints
+            - query: 'sum(rate(ccp_stat_bgwriter_buffers_backend{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: Written by backends
+            - query: 'sum(rate(ccp_stat_bgwriter_buffers_backend_fsync{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: Fsyncs by backends
+        - id: vacuum
+          type: timeseries
+          title: Vacuum and analyze
+          description: "Runs a minute over every user table, by autovacuum and by hand"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum(rate(ccp_stat_user_tables_autovacuum_count{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}])) * 60'
+              legend: Autovacuum
+            - query: 'sum(rate(ccp_stat_user_tables_autoanalyze_count{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}])) * 60'
+              legend: Autoanalyze
+            - query: 'sum(rate(ccp_stat_user_tables_vacuum_count{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}])) * 60'
+              legend: Vacuum
+            - query: 'sum(rate(ccp_stat_user_tables_analyze_count{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}])) * 60'
+              legend: Analyze
+        - id: conflicts
+          type: timeseries
+          title: Conflicts and deadlocks
+          description: "A second, in every database: queries a replica cancelled for replay, and deadlocks broken"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum(rate(ccp_stat_database_conflicts{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: Conflicts
+            - query: 'sum(rate(ccp_stat_database_deadlocks{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: Deadlocks
+        - id: wraparound
+          type: timeseries
+          title: Transaction ID age
+          description: "The oldest unfrozen transaction ID, as a share of the way to wraparound and to the emergency autovacuum that prevents it"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: ratio
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
+          series:
+            - query: 'max(ccp_transaction_wraparound_percent_towards_wraparound{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}) / 100'
+              legend: Toward wraparound
+            - query: 'max(ccp_transaction_wraparound_percent_towards_emergency_autovac{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}) / 100'
+              legend: Toward emergency autovacuum
         - id: backup-age
           type: timeseries
           title: Since the last full backup
-          description: pgBackRest's own count, from the instances; it drops as each full backup completes
-          colSpan: 12
+          description: "pgBackRest's own count, from the instances; it drops as each full backup completes"
+          colSpan: 6
           cluster: "{{object.$cluster}}"
           unit: seconds
           pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}},postgres-operator.crunchydata.com/data=postgres", group: "", version: v1, resource: pods }
