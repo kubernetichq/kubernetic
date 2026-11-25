@@ -1,8 +1,9 @@
 import { useState } from "react"
-import { useForms, useView } from "@/api/idpHooks"
+import { useClusters, useForms, useView } from "@/api/idpHooks"
 import type { Intent, MeterThreshold, PageSpec, StatWidget as StatWidgetSpec, TableWidget, Widget } from "@/api/idp"
 import { ICON_NAMES } from "@/components/atoms/DynamicIcon"
-import { SelectField } from "@/components/molecules/SelectField"
+import { SelectField, type SelectOption } from "@/components/molecules/SelectField"
+import { metricsSources, SOURCE_NAME } from "@/lib/metricsSource"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -11,7 +12,45 @@ import { AreaField, Field, ListField, RequiresField, Section, SwitchField, TextF
 import { QueryEditor, WhereEditor } from "./QueryEditor"
 
 const WIDTHS = [3, 4, 6, 8, 12]
-const SOURCE_HINT = "Which of the cluster's Prometheuses: the name of one of its Cluster's spec.metrics, namespace/name as discovery adds them (e.g. postgres-operator/crunchy-prometheus). Empty, or one a cluster doesn't name: its default."
+
+/**
+ * Which of a cluster's Prometheuses a chart asks: every name the fleet's
+ * Clusters give an entry of their `spec.metrics`, with how many have it, or
+ * their default. A name no cluster has (yet) can still be typed, and one set
+ * already stays listed, saying so: a cluster without it answers from its
+ * default.
+ */
+function MetricsSourceField({ value, onChange }: { value: string | undefined; onChange: (source: string | undefined) => void }) {
+  const { clusters } = useClusters()
+  const counts = new Map<string, number>()
+  for (const c of clusters) for (const s of metricsSources(c.spec.metrics)) if (s.name) counts.set(s.name, (counts.get(s.name) ?? 0) + 1)
+  const entry = (name: string, n: number): SelectOption => ({
+    value: name,
+    label: (
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="truncate font-mono">{name}</span>
+        <span className="shrink-0 text-muted-foreground">{n ? (n === 1 ? "1 cluster" : `${n} clusters`) : "no cluster has it"}</span>
+      </span>
+    ),
+  })
+  const options: SelectOption[] = [
+    { value: "", label: "Default" },
+    ...[...counts].sort(([a], [b]) => a.localeCompare(b)).map(([name, n]) => entry(name, n)),
+    ...(value && !counts.has(value) ? [entry(value, 0)] : []),
+  ]
+  return (
+    <div className="flex flex-col gap-1">
+      <SelectField
+        label="Prometheus"
+        value={value ?? ""}
+        options={options}
+        onChange={(v) => onChange(v || undefined)}
+        custom={(typed) => (SOURCE_NAME.test(typed) ? entry(typed, 0) : null)}
+      />
+      <p className="text-[11px] text-muted-foreground">Which of each cluster's Prometheuses (its Cluster's spec.metrics). A cluster without the one picked answers from its default.</p>
+    </div>
+  )
+}
 const INTENTS: Intent[] = ["neutral", "good", "warning", "critical"]
 
 const METER_INTENTS: Intent[] = ["good", "info", "warning", "critical", "neutral"]
@@ -212,7 +251,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
           {widget.trend && (
             <>
               <TextField label="Cluster" value={widget.trend.cluster} mono placeholder={widget.query.cluster} onChange={(cluster) => set({ trend: { ...widget.trend!, cluster: cluster || undefined } })} hint="Whose Prometheus answers. Default: the query's cluster; * sums every cluster with monitoring." />
-              <TextField label="Source" value={widget.trend.source} mono placeholder="default" onChange={(source) => set({ trend: { ...widget.trend!, source: source || undefined } })} hint={SOURCE_HINT} />
+              <MetricsSourceField value={widget.trend.source} onChange={(source) => set({ trend: { ...widget.trend!, source } })} />
               <SelectField
                 label="Style"
                 value={widget.trend.style ?? "area"}
@@ -327,7 +366,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
       {widget.type === "timeseries" && (
         <Section title="Time series">
           <TextField label="Cluster" value={widget.cluster} onChange={(cluster) => set({ cluster })} mono hint="Whose Prometheus answers, e.g. {{object.$cluster}} on a detail tab." />
-          <TextField label="Source" value={widget.source} mono placeholder="default" onChange={(source) => set({ source: source || undefined })} hint={SOURCE_HINT} />
+          <MetricsSourceField value={widget.source} onChange={(source) => set({ source })} />
           <SelectField
             label="Unit"
             value={widget.unit}

@@ -51,6 +51,8 @@ func TestMetricsCandidates(t *testing.T) {
 			svc("openshift-monitoring", "thanos-querier", map[string]any{"app.kubernetes.io/name": "thanos-query"}, false, port("web", 9091), port("tenancy", 9092)),
 			svc("kube-system", "kps-kube-prometheus-coredns", map[string]any{"app": "kube-prometheus-stack-coredns"}, false, port("http-metrics", 9153)),
 			svc("monitoring", "kps-prometheus-node-exporter", nil, false, port("http-metrics", 9100)),
+			// Grafana, which kube-prometheus-stack names after itself, on the port a Prometheus would have.
+			svc("monitoring", "prometheus-community-grafana", map[string]any{"app.kubernetes.io/name": "grafana"}, false, port("http-web", 80)),
 		}, []string{"thanos openshift-monitoring/thanos-querier:web http", "prometheus monitoring/kps-kube-prometheus-prometheus:http-web http"}},
 		{"an unnamed port by number", []Object{
 			svc("metrics", "prometheus-server", map[string]any{"app": "prometheus"}, false, map[string]any{"port": float64(9090)}, map[string]any{"port": float64(8080)}),

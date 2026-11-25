@@ -107,7 +107,8 @@ type MetricsCandidate struct {
 }
 
 // Names that mention Prometheus but don't serve its query API.
-var notQueryAPIs = []string{"operator", "exporter", "alertmanager", "pushgateway", "adapter", "kube-state", "blackbox", "reloader", "node"}
+// Grafana: kube-prometheus-stack names it after itself (`…-prometheus-…-grafana`).
+var notQueryAPIs = []string{"operator", "exporter", "alertmanager", "pushgateway", "adapter", "kube-state", "blackbox", "reloader", "node", "grafana"}
 
 // MetricsCandidates picks, from a cluster's Services, those that look like a
 // Prometheus or a Thanos Querier, by their names and the labels charts and
