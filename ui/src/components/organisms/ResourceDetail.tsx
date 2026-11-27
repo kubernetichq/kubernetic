@@ -325,7 +325,7 @@ const METADATA_TAB: DetailTab = {
  * everything it manages in turn, as Views' `topology` relate them.
  * The app's own, as Metadata is; a view's tab of the same id replaces it.
  */
-const TOPOLOGY_TAB: DetailTab = {
+export const TOPOLOGY_TAB: DetailTab = {
   id: TOPOLOGY_TAB_ID,
   label: "Topology",
   widgets: [

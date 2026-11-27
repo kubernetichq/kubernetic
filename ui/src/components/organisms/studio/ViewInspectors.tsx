@@ -1,11 +1,9 @@
-import { ArrowDown, ArrowUp, ChevronRight, Plus, Trash2, X } from "lucide-react"
-import type { ActionSpec, DetailTab, ViewSpec, TopologySpec } from "@/api/idp"
+import { Trash2 } from "lucide-react"
+import type { ActionSpec, Column, ColumnFormat, DetailTab, ViewSpec, TopologySpec } from "@/api/idp"
 import { DynamicIcon, ICON_NAMES } from "@/components/atoms/DynamicIcon"
 import { SelectField } from "@/components/molecules/SelectField"
 import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
-import { ColumnsEditor } from "./ColumnsEditor"
-import { AreaField, NameField, Section, SwitchField, TextField, YamlField } from "./fields"
+import { AreaField, ListField, NameField, Section, SwitchField, TextField, YamlField } from "./fields"
 import { WhereEditor } from "./QueryEditor"
 import { uniqueId } from "./widgetTemplates"
 
@@ -39,41 +37,102 @@ export function ViewSettings({
   )
 }
 
-/** The list's columns: the type's own with some added, or the view's in their place. */
-export function ListInspector({ spec, onChange }: { spec: ViewSpec; onChange: (s: ViewSpec) => void }) {
-  const replacing = !!spec.columns
+const FORMATS: { value: ColumnFormat; label: string }[] = [
+  { value: "text", label: "Text" },
+  { value: "mono", label: "Monospace" },
+  { value: "status", label: "Status badge" },
+  { value: "age", label: "Age (counts on)" },
+  { value: "number", label: "Number" },
+  { value: "labels", label: "Labels" },
+  { value: "link", label: "Link" },
+  { value: "cluster", label: "Cluster" },
+  { value: "namespace", label: "Namespace" },
+  { value: "bytes", label: "Bytes (16Gi → 16 GiB)" },
+  { value: "cpu", label: "CPU (cores)" },
+]
+
+/**
+ * One column of the list, or one field of the Overview's summary: what it is
+ * called, what it reads of the object and how it shows it. A list's column can
+ * also be optional and filtered at first.
+ */
+export function ColumnInspector({ column: c, onChange, onRemove, list, first }: { column: Column; onChange: (c: Column) => void; onRemove: () => void; /** A list's column, not a summary field. */ list?: boolean; /** The first column, which opens the object and always shows. */ first?: boolean }) {
+  const set = (patch: Partial<Column>) => onChange({ ...c, ...patch })
+  const value = c.template ?? c.path ?? ""
   return (
-    <Section title="List">
-      <SwitchField
-        label="Replace the type's columns"
-        checked={replacing}
-        onChange={(on) =>
-          onChange(
-            on
-              ? { ...spec, columns: [{ header: "Name", path: "metadata.name", format: "link", link: "$detail" }, ...(spec.extraColumns ?? [])], extraColumns: undefined }
-              : { ...spec, columns: undefined },
-          )
+    <div className="flex flex-col">
+      <Section
+        title={list ? "Column" : "Summary field"}
+        action={
+          <Button variant="ghost" size="xs" onClick={onRemove}>
+            <Trash2 /> Remove
+          </Button>
         }
-      />
-      <p className="text-[11px] text-muted-foreground">
-        {replacing
-          ? "These columns replace what kubectl get prints, and no longer follow the type. Prefer its own with columns added, unless it prints too little. The first opens the object."
-          : "The list shows what kubectl get prints (the preferred way: it follows the type), and these after it: what the server can't print, such as $usage.cpu. One with the header of a column of the type's takes its place."}
+      >
+        <TextField label="Header" value={c.header} onChange={(header) => set({ header })} />
+        <TextField
+          label="Value"
+          value={value}
+          onChange={(v) => set(v.includes("{{") ? { template: v, path: undefined } : { path: v, template: undefined })}
+          mono
+          placeholder="spec.replicas or {{template}}"
+          hint={<>A path into the object (<code>status.conditions[type=Ready].status</code>, <code>$status</code>, <code>$usage.cpu</code>), or a template: <code>{"{{status.readyReplicas ?? 0}}/{{spec.replicas}}"}</code>.</>}
+        />
+        <SelectField label="Shown as" value={c.format ?? "text"} options={FORMATS} onChange={(format) => set({ format: format === "text" ? undefined : (format as ColumnFormat), ...(format === "link" && !c.link && !c.ref ? { link: "$detail" } : {}) })} />
+        {c.format === "link" && <TextField label="Links to" value={c.link} onChange={(link) => set({ link: link || undefined })} mono placeholder="$detail, or https://{{$value}}" hint="$detail opens the object; a URL template reads the value as $value." />}
+        <AreaField label="Description" value={c.description} onChange={(description) => set({ description: description || undefined })} rows={2} />
+        <SelectField
+          label="Align"
+          value={c.align ?? "left"}
+          options={[
+            { value: "left", label: "Left" },
+            { value: "right", label: "Right" },
+          ]}
+          onChange={(align) => set({ align: align === "right" ? "right" : undefined })}
+        />
+      </Section>
+      {list && (
+        <Section title="In the table">
+          {first ? (
+            <p className="text-[11px] text-muted-foreground">The first column opens the object and always shows.</p>
+          ) : (
+            <SwitchField label="Optional: off until turned on from the columns menu" checked={!!c.priority} onChange={(on) => set({ priority: on ? 1 : undefined })} />
+          )}
+          <ListField label="Filtered at first by" value={c.filterDefault} onChange={(values) => set({ filterDefault: values.length ? values : undefined })} hint="Values, comma-separated, as they read in its cells: the viewer can take them off." />
+          {(c.path ?? "").startsWith("$usage") && <TextField label="Pods it sums" value={c.pods} onChange={(pods) => set({ pods: pods || undefined })} mono placeholder="cnpg.io/cluster={{metadata.name}}" hint="A label selector for the pods an operator runs for the row, where it has no pod selector of its own." />}
+        </Section>
+      )}
+      {c.format === "status" && (
+        <Section title="Status">
+          <YamlField label="Intents" value={c.intents} onChange={(intents) => set({ intents: intents as Column["intents"] })} rows={3} hint="Values and how they read: good, warning, critical, info, neutral." />
+        </Section>
+      )}
+    </div>
+  )
+}
+
+/** One of the type's own columns, which the view follows: customized, the view's column takes its place. */
+export function TypeColumnInspector({ column, onCustomize }: { column: Column; onCustomize: () => void }) {
+  return (
+    <Section title="The type's column">
+      <p className="text-xs">
+        <span className="font-medium">{column.header}</span> is what <code>kubectl get</code> prints, which the list follows as the type changes.
       </p>
-      <ColumnsEditor
-        columns={(replacing ? spec.columns : spec.extraColumns) ?? []}
-        optional
-        onChange={(columns) => onChange(replacing ? { ...spec, columns } : { ...spec, extraColumns: columns.length ? columns : undefined })}
-      />
+      <p className="font-mono text-[11px] break-all text-muted-foreground">{column.template ?? column.path}</p>
+      <Button size="sm" variant="outline" className="self-start" onClick={onCustomize}>
+        Customize
+      </Button>
+      <p className="text-[11px] text-muted-foreground">Adds a column of the same header to the view, which takes this one's place: a capacity with its used meter, say.</p>
     </Section>
   )
 }
 
-export function OverviewInspector({ spec, onChange }: { spec: ViewSpec; onChange: (s: ViewSpec) => void }) {
+/** The Overview, picked: what the view puts on it. */
+export function OverviewInspector() {
   return (
     <Section title="Overview">
-      <p className="text-[11px] text-muted-foreground">Fields of the Overview tab's summary, before what every object has (its cluster, namespace, age).</p>
-      <ColumnsEditor columns={spec.summary ?? []} onChange={(summary) => onChange({ ...spec, summary: summary.length ? summary : undefined })} />
+      <p className="text-xs text-muted-foreground">Every object's first tab, unless the view places a tab of its own first. It has the view's summary fields, then what every object has, then the view's widgets (a Node's pods), then the object's conditions.</p>
+      <p className="text-xs text-muted-foreground">Click a field or a widget to edit it; + Field adds a field, and the left adds widgets.</p>
     </Section>
   )
 }
@@ -126,7 +185,7 @@ function ActionEditor({ action, onChange }: { action: ActionSpec; onChange: (a: 
     onChange({ ...compact(next), name: next.name, label: next.label })
   }
   return (
-    <div className="flex flex-col gap-3 border-t px-2 pt-3 pb-2">
+    <div className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-2">
         <TextField label="Name" value={action.name} onChange={(name) => set({ name })} mono />
         <TextField label="Key" value={action.key} onChange={(key) => set({ key: key.slice(0, 1).toLowerCase() || undefined })} mono placeholder="none" />
@@ -143,60 +202,19 @@ function ActionEditor({ action, onChange }: { action: ActionSpec; onChange: (a: 
   )
 }
 
-/** The view's actions, offered on its objects' pages and rows; one open at a time. */
-export function ActionsInspector({ actions, onChange, open, onOpen }: { actions: ActionSpec[]; onChange: (a: ActionSpec[] | undefined) => void; open: number | undefined; onOpen: (i: number | undefined) => void }) {
-  const set = (next: ActionSpec[]) => onChange(next.length ? next : undefined)
-  const move = (i: number, d: number) => {
-    const next = [...actions]
-    const [a] = next.splice(i, 1)
-    next.splice(i + d, 0, a)
-    set(next)
-    if (open === i) onOpen(i + d)
-  }
-  const add = () => {
-    const name = uniqueId("action", new Set(actions.map((a) => a.name)))
-    set([...actions, { name, label: "New action", icon: "play", confirm: "Annotate {{object.metadata.name}}?", patch: { metadata: { annotations: { "example.com/touched-at": "{{now}}" } } } }])
-    onOpen(actions.length)
-  }
+/** One of the view's actions, offered on its objects' pages and rows. */
+export function ActionInspector({ action, onChange, onRemove }: { action: ActionSpec; onChange: (a: ActionSpec) => void; onRemove: () => void }) {
   return (
     <Section
-      title={`Actions · ${actions.length}`}
+      title="Action"
       action={
-        <Button variant="ghost" size="xs" onClick={add}>
-          <Plus /> Action
+        <Button variant="ghost" size="xs" onClick={onRemove}>
+          <Trash2 /> Remove
         </Button>
       }
     >
-      <p className="text-[11px] text-muted-foreground">Offered on its objects' pages and rows. Each runs as whoever clicks it, after showing what it changes.</p>
-      <div className="flex flex-col gap-1.5">
-        {actions.map((a, i) => (
-          <div key={i} className="rounded-md border bg-muted/30">
-            <div className="flex items-center gap-1 p-1">
-              <button type="button" onClick={() => onOpen(open === i ? undefined : i)} className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-xs" aria-expanded={open === i}>
-                <ChevronRight className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", open === i && "rotate-90")} />
-                <DynamicIcon name={a.icon ?? "play"} className="size-3.5 shrink-0" />
-                <span className={cn("truncate font-medium", a.destructive && "text-destructive")}>{a.label}</span>
-                {a.key && <kbd className="ml-auto rounded border px-1 font-mono text-[10px] text-muted-foreground">{a.key.toUpperCase()}</kbd>}
-              </button>
-              <Button variant="ghost" size="icon-xs" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp /></Button>
-              <Button variant="ghost" size="icon-xs" aria-label="Move down" disabled={i === actions.length - 1} onClick={() => move(i, 1)}><ArrowDown /></Button>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Remove ${a.label}`}
-                onClick={() => {
-                  set(actions.filter((_, j) => j !== i))
-                  onOpen(undefined)
-                }}
-              >
-                <X />
-              </Button>
-            </div>
-            {open === i && <ActionEditor action={a} onChange={(next) => set(actions.map((x, j) => (j === i ? next : x)))} />}
-          </div>
-        ))}
-        {!actions.length && <p className="text-xs text-muted-foreground">No actions: its objects offer only Edit and Delete.</p>}
-      </div>
+      <p className="text-[11px] text-muted-foreground">Runs as whoever clicks it, after showing exactly what it changes.</p>
+      <ActionEditor action={action} onChange={onChange} />
     </Section>
   )
 }

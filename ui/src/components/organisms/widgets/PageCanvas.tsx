@@ -29,7 +29,7 @@ const INTERACTIVE = "input, textarea, select, button, a, label, [role=combobox],
  * pointer (inputs, buttons, links, editors): dragging there would steal text
  * selection. The toolbar's grip is a button, but it is the handle, so it drags.
  */
-class CanvasPointerSensor extends PointerSensor {
+export class CanvasPointerSensor extends PointerSensor {
   static activators = [
     {
       eventName: "onPointerDown" as const,
