@@ -1,6 +1,6 @@
 // Flux on every reachable cluster: bootstrapped from the fleet repo, it runs
-// the platform layer (ingress-nginx, metrics-server, and Argo CD itself on the
-// hub) while Argo CD delivers the apps. A few things are broken so the UI has
+// the platform layer (ingress-nginx, metrics-server, cert-manager from its OCI
+// chart, and Argo CD itself on the hub) while Argo CD delivers the apps. A few things are broken so the UI has
 // something to show: a Kustomization whose path went missing on staging, a
 // Helm upgrade that timed out in prod-us, and a suspended dev cluster.
 
@@ -115,6 +115,87 @@ function imageAutomation(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[], age: 
   return out
 }
 
+/**
+ * The newer sources, each from its own random stream so adding them doesn't
+ * change what the rest generates: cert-manager's chart pulled straight from
+ * its OCI repository (a HelmRelease `chartRef`, no HelmRepository or
+ * HelmChart), and on the hub a bucket of shared config and source-watcher
+ * splitting the fleet repo into an external artifact for Argo CD's config.
+ */
+function newerSources(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[], age: number): K8sObject[] {
+  const g: BuildCtx = { ...ctx, r: rng(`flux-sources:${c.name}`) }
+  const r = g.r
+  const hex = (n: number) => Array.from({ length: n }, () => "0123456789abcdef"[r.int(0, 15)]).join("")
+  const labels = { "kustomize.toolkit.fluxcd.io/name": "flux-system", "kustomize.toolkit.fluxcd.io/namespace": NS }
+  const out: K8sObject[] = []
+  const obj = (apiVersion: string, kind: string, name: string, spec: unknown, status: unknown) => {
+    out.push({ apiVersion, kind, metadata: meta(g, name, NS, age, { labels }), spec, status })
+  }
+
+  const certManager = objs.find((o) => o.kind === "Deployment" && o.metadata.namespace === "cert-manager" && o.metadata.name === "cert-manager")
+  if (certManager) {
+    const tag = (certManager.spec.template.spec.containers[0].image as string).split(":")[1]
+    const digest = `sha256:${hex(64)}`
+    const fetched = ago(r.int(2, 9) * DAY)
+    for (const o of objs.filter((x) => x.metadata.namespace === "cert-manager" && x.kind === "Deployment")) labelOrigin(o, "helm.toolkit.fluxcd.io", "cert-manager")
+    obj("source.toolkit.fluxcd.io/v1", "OCIRepository", "cert-manager", {
+      interval: "12h0m0s",
+      url: "oci://quay.io/jetstack/charts/cert-manager",
+      ref: { tag },
+      layerSelector: { mediaType: "application/vnd.cncf.helm.chart.content.v1.tar.gz", operation: "copy" },
+    }, {
+      artifact: { revision: `${tag}@${digest}`, digest: `sha256:${hex(64)}`, lastUpdateTime: fetched },
+      conditions: [ready(true, "Succeeded", `stored artifact for digest '${tag}@${digest}'`, fetched)],
+      observedGeneration: 1,
+    })
+    const deployed = ago(r.int(2, 9) * DAY)
+    obj("helm.toolkit.fluxcd.io/v2", "HelmRelease", "cert-manager", {
+      interval: "30m0s",
+      releaseName: "cert-manager",
+      targetNamespace: "cert-manager",
+      chartRef: { kind: "OCIRepository", name: "cert-manager" },
+      install: { crds: "CreateReplace" },
+      upgrade: { crds: "CreateReplace" },
+      values: { crds: { enabled: true } },
+    }, {
+      lastAttemptedRevision: tag,
+      history: [{ chartName: "cert-manager", chartVersion: tag, appVersion: tag, status: "deployed", version: 2, firstDeployed: ago(age), lastDeployed: deployed }],
+      conditions: [
+        ready(true, "UpgradeSucceeded", `Helm upgrade succeeded for release cert-manager/cert-manager.v2 with chart cert-manager@${tag}`, deployed),
+        { type: "Released", status: "True", reason: "UpgradeSucceeded", message: `Helm upgrade succeeded for release cert-manager/cert-manager.v2 with chart cert-manager@${tag}`, lastTransitionTime: deployed },
+      ],
+      observedGeneration: 1,
+    })
+  }
+
+  if (c.spec.environment !== "management") return out
+  const etag = hex(32)
+  const pulled = ago(r.int(5, 50) * MIN)
+  obj("source.toolkit.fluxcd.io/v1", "Bucket", "platform-config", { interval: "10m0s", provider: "gcp", bucketName: "acme-platform-config", endpoint: "storage.googleapis.com", prefix: `${shortName(c.name)}/` }, {
+    artifact: { revision: `sha256:${etag}`, digest: `sha256:${hex(64)}`, lastUpdateTime: ago(r.int(1, 6) * DAY) },
+    conditions: [ready(true, "Succeeded", `stored artifact for revision 'sha256:${etag}'`, pulled)],
+    observedGeneration: 1,
+  })
+  const revision = `main@sha1:${hex(40)}`
+  const built = ago(r.int(10, 50) * MIN)
+  obj("source.extensions.fluxcd.io/v1beta1", "ArtifactGenerator", "argocd-config", {
+    sources: [{ alias: "fleet", kind: "GitRepository", name: "flux-system" }],
+    artifacts: [{ name: "argocd-config", originRevision: "@fleet", copy: [{ from: "@fleet/argocd/**", to: "@artifact/" }] }],
+  }, {
+    inventory: [{ name: "argocd-config", namespace: NS, digest: `sha256:${hex(64)}`, filename: `${hex(8)}.tar.gz` }],
+    lastHandledReconcileAt: built,
+    conditions: [ready(true, "Succeeded", "reconciliation succeeded, generated 1 artifact(s)", built)],
+    observedGeneration: 1,
+  })
+  obj("source.toolkit.fluxcd.io/v1", "ExternalArtifact", "argocd-config", {
+    sourceRef: { apiVersion: "source.extensions.fluxcd.io/v1beta1", kind: "ArtifactGenerator", name: "argocd-config", namespace: NS },
+  }, {
+    artifact: { revision, digest: `sha256:${hex(64)}`, lastUpdateTime: built },
+    conditions: [ready(true, "Succeeded", `stored artifact for revision '${revision}'`, built)],
+  })
+  return out
+}
+
 const ready = (ok: boolean, reason: string, message: string, at: string) => ({ type: "Ready", status: ok ? "True" : "False", reason, message, lastTransitionTime: at, observedGeneration: 1 })
 
 export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K8sObject[] {
@@ -190,9 +271,9 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
   )
 
   // Notifications
-  obj("notification.toolkit.fluxcd.io/v1beta3", "Provider", "slack", { type: "slack", channel: c.spec.environment === "production" ? "platform-alerts" : "platform-alerts-nonprod", secretRef: { name: "slack-webhook" } }, {})
+  obj("notification.toolkit.fluxcd.io/v1", "Provider", "slack", { type: "slack", channel: c.spec.environment === "production" ? "platform-alerts" : "platform-alerts-nonprod", secretRef: { name: "slack-webhook" } }, {})
   obj(
-    "notification.toolkit.fluxcd.io/v1beta3",
+    "notification.toolkit.fluxcd.io/v1",
     "Alert",
     "platform",
     {
@@ -283,6 +364,7 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
     )
   }
   out.push(...imageAutomation(c, ctx, objs, age))
+  out.push(...newerSources(c, ctx, objs, age))
   // The root Kustomization applies Flux itself and everything above.
   const fluxNs = namespace(NS)!
   const root = kustomization(

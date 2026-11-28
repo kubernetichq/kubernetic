@@ -23,7 +23,7 @@ import { certManagerObjects } from "./certmanager"
 import { cnpgObjects, isCnpg } from "./cnpg"
 import { pgoObjects } from "./crunchy"
 import { crossplaneObjects, isManaged } from "./crossplane"
-import { ARGO_CRDS, CALICO_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KYVERNO_CRDS, MONITORING_CRDS, PGO_CRDS, SNAPSHOT_CRDS, TRAEFIK_CRDS, VPA_CRDS } from "./crds"
+import { ARGO_CRDS, CALICO_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KYVERNO_CRDS, MONITORING_CRDS, PGO_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, TRAEFIK_CRDS, VPA_CRDS } from "./crds"
 import { CALICO_NS, calicoObjects } from "./calico"
 import { ciliumObjects, hasCilium } from "./cilium"
 import { ISTIO_NS, istioObjects } from "./istio"
@@ -108,6 +108,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (nsNames.has("cert-manager")) out.push(...structuredClone(CERT_MANAGER_CRDS))
   if (nsNames.has("monitoring")) out.push(...structuredClone(MONITORING_CRDS))
   if (nsNames.has("flux-system")) out.push(...structuredClone(FLUX_CRDS))
+  if (nsNames.has("flux-system") && c.spec.environment === "management") out.push(...structuredClone(SOURCE_WATCHER_CRDS))
   if (nsNames.has("cnpg-system")) out.push(...structuredClone(CNPG_CRDS))
   if (nsNames.has("postgres-operator")) out.push(...structuredClone(PGO_CRDS))
   if (nsNames.has("external-secrets")) out.push(...structuredClone(ESO_CRDS))

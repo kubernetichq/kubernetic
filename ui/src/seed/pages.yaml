@@ -1907,10 +1907,11 @@ spec:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
-        - { header: Chart, template: "{{spec.chart.spec.chart}}@{{status.history[0].chartVersion ?? spec.chart.spec.version}}", format: mono }
+        - { header: Source, template: "{{spec.chartRef.kind ?? spec.chart.spec.sourceRef.kind}}/{{spec.chartRef.name ?? spec.chart.spec.sourceRef.name}}" }
+        - { header: Chart, template: "{{status.history[0].chartName ?? spec.chart.spec.chart}}@{{status.history[0].chartVersion ?? spec.chart.spec.version}}", format: mono }
         - { header: Release, template: "{{spec.targetNamespace ?? metadata.namespace}}/{{spec.releaseName ?? metadata.name}}", format: mono }
         - { header: Message, path: "status.conditions[type=Ready].message" }
-    - { id: sources-heading, type: markdown, colSpan: 12, content: "### Sources\nWhere Flux fetches what it applies. Kustomizations and Helm releases read the artifacts these produce." }
+    - { id: sources-heading, type: markdown, colSpan: 12, content: "### Sources\nWhere Flux fetches what it applies. Kustomizations and Helm releases read the artifacts these produce: a Helm release either from a Helm chart Flux builds out of a Helm repository, or straight from an OCI repository holding the chart." }
     - id: gitrepositories
       type: table
       title: Git repositories
@@ -1938,7 +1939,8 @@ spec:
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
         - { header: URL, path: spec.url, format: mono }
-        - { header: Ref, path: spec.ref.tag, format: mono }
+        - { header: Ref, template: "{{spec.ref.tag ?? spec.ref.semver ?? spec.ref.digest}}", format: mono }
+        - { header: Fetched, path: status.artifact.lastUpdateTime, format: age }
     - id: helmrepositories
       type: table
       title: Helm repositories
@@ -1946,11 +1948,13 @@ spec:
       rowClick: details
       pageSize: 5
       actions: [reconcile]
+      description: The chart repositories the Helm charts beside them pull from.
       query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: helmrepositories }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
+        - { header: Type, template: "{{spec.type ?? 'default'}}" }
         - { header: URL, path: spec.url, format: mono }
     - id: helmcharts
       type: table
@@ -1964,6 +1968,48 @@ spec:
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
         - { header: Chart, template: "{{spec.chart}}@{{status.artifact.revision ?? spec.version}}", format: mono }
+    - id: buckets
+      type: table
+      title: Buckets
+      colSpan: 4
+      rowClick: details
+      pageSize: 5
+      actions: [reconcile]
+      query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: buckets }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Bucket, template: "{{spec.provider ?? 'generic'}}://{{spec.bucketName}}", format: mono }
+    - id: artifactgenerators
+      type: table
+      title: Artifact generators
+      description: Compose and split sources into the external artifacts beside them.
+      colSpan: 4
+      rowClick: details
+      pageSize: 5
+      actions: [reconcile]
+      requires: [{ group: source.extensions.fluxcd.io, resource: artifactgenerators }]
+      query: { cluster: "{{scope.cluster}}", group: source.extensions.fluxcd.io, version: v1beta1, resource: artifactgenerators }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Sources, template: "{{spec.sources[0].kind}}/{{spec.sources[0].name}}" }
+    - id: externalartifacts
+      type: table
+      title: External artifacts
+      description: Artifacts another controller stores for Flux to apply.
+      colSpan: 4
+      rowClick: details
+      pageSize: 5
+      requires: [{ group: source.toolkit.fluxcd.io, resource: externalartifacts }]
+      query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: externalartifacts }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Producer, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}" }
     - id: images-heading
       type: markdown
       colSpan: 12
@@ -2016,7 +2062,7 @@ spec:
       colSpan: 4
       rowClick: details
       pageSize: 5
-      query: { cluster: "{{scope.cluster}}", group: notification.toolkit.fluxcd.io, version: v1beta3, resource: alerts }
+      query: { cluster: "{{scope.cluster}}", group: notification.toolkit.fluxcd.io, version: v1, resource: alerts }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
@@ -2028,7 +2074,7 @@ spec:
       colSpan: 4
       rowClick: details
       pageSize: 5
-      query: { cluster: "{{scope.cluster}}", group: notification.toolkit.fluxcd.io, version: v1beta3, resource: providers }
+      query: { cluster: "{{scope.cluster}}", group: notification.toolkit.fluxcd.io, version: v1, resource: providers }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }

@@ -1360,17 +1360,17 @@ spec:
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether its last install or upgrade succeeded and the release is healthy.", path: $status, format: status }
-    - { header: Chart, description: "The chart and the version installed.", template: "{{spec.chart.spec.chart}}@{{status.history[0].chartVersion ?? spec.chart.spec.version}}", format: mono }
+    - { header: Chart, description: "The chart and the version installed.", template: "{{status.history[0].chartName ?? spec.chart.spec.chart}}@{{status.history[0].chartVersion ?? spec.chart.spec.version}}", format: mono }
     - { header: Target, description: "The namespace the chart is installed into.", path: spec.targetNamespace }
     - { header: Reconciled, description: "When its Ready condition last changed.", path: "status.conditions[type=Ready].lastTransitionTime", format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Ready].message" }
-    - { header: Chart, path: spec.chart.spec.chart, format: mono }
+    - { header: Chart, template: "{{status.history[0].chartName ?? spec.chart.spec.chart}}", format: mono }
     - { header: Version constraint, path: spec.chart.spec.version, format: mono }
     - { header: Deployed version, path: "status.history[0].chartVersion", format: mono }
     - { header: Release, template: "{{spec.targetNamespace ?? metadata.namespace}}/{{spec.releaseName ?? metadata.name}} v{{status.history[0].version ?? '?'}}", format: mono }
-    - { header: Source, template: "{{spec.chart.spec.sourceRef.kind}}/{{spec.chart.spec.sourceRef.name}}" }
+    - { header: Source, template: "{{spec.chartRef.kind ?? spec.chart.spec.sourceRef.kind}}/{{spec.chartRef.name ?? spec.chart.spec.sourceRef.name}}" }
     - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
   actions:
     - name: reconcile
@@ -1490,6 +1490,93 @@ spec:
         metadata:
           annotations:
             reconcile.fluxcd.io/requestedAt: "{{now}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: flux-buckets
+spec:
+  target: { group: source.toolkit.fluxcd.io, resource: buckets }
+  icon: archive
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Whether Flux could fetch it on its last try.", path: $status, format: status }
+    - { header: Bucket, description: "The provider and the bucket it fetches from.", template: "{{spec.provider ?? 'generic'}}://{{spec.bucketName}}", format: mono }
+    - { header: Endpoint, path: spec.endpoint, format: mono }
+    - { header: Fetched, description: "When it last fetched a new artifact.", path: status.artifact.lastUpdateTime, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Bucket, template: "{{spec.provider ?? 'generic'}}://{{spec.bucketName}}", format: mono }
+    - { header: Endpoint, path: spec.endpoint, format: mono }
+    - { header: Prefix, path: spec.prefix, format: mono }
+    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Interval, path: spec.interval, format: mono }
+  actions:
+    - name: reconcile
+      key: "r"
+      label: Reconcile
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: flux-artifactgenerators
+spec:
+  target: { group: source.extensions.fluxcd.io, resource: artifactgenerators }
+  icon: split
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Whether it built every artifact from its sources on its last try.", path: $status, format: status }
+    - { header: Sources, description: "The first of the sources it reads.", template: "{{spec.sources[0].kind}}/{{spec.sources[0].name}}" }
+    - { header: Artifact, description: "The first of the external artifacts it produces.", path: "spec.artifacts[0].name" }
+    - { header: Reconciled, description: "When its Ready condition last changed.", path: "status.conditions[type=Ready].lastTransitionTime", format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Source, template: "{{spec.sources[0].kind}}/{{spec.sources[0].name}}" }
+    - { header: Artifact, path: "spec.artifacts[0].name" }
+  actions:
+    - name: reconcile
+      key: "r"
+      label: Reconcile
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: flux-externalartifacts
+spec:
+  target: { group: source.toolkit.fluxcd.io, resource: externalartifacts }
+  icon: box
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Whether its producer stored the artifact.", path: $status, format: status }
+    - { header: Producer, description: "The object that generates it.", template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}" }
+    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Updated, description: "When its producer last stored a new artifact.", path: status.artifact.lastUpdateTime, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Producer, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}" }
+    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Digest, path: status.artifact.digest, format: mono }
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: View

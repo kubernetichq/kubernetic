@@ -180,6 +180,14 @@ export const FLUX_CRDS = [
       ...fluxReady,
     ],
   }),
+  crd("source.toolkit.fluxcd.io", "v1", "Bucket", "buckets", "Namespaced", {
+    categories: ["fluxcd"],
+    columns: [{ name: "Endpoint", type: "string", jsonPath: ".spec.endpoint" }, age, ...fluxReady],
+  }),
+  crd("source.toolkit.fluxcd.io", "v1", "ExternalArtifact", "externalartifacts", "Namespaced", {
+    categories: ["fluxcd"],
+    columns: [age, ...fluxReady, { name: "Source", type: "string", jsonPath: ".spec.sourceRef.name" }],
+  }),
   crd("kustomize.toolkit.fluxcd.io", "v1", "Kustomization", "kustomizations", "Namespaced", {
     shortNames: ["ks"],
     categories: ["fluxcd"],
@@ -190,8 +198,8 @@ export const FLUX_CRDS = [
     categories: ["fluxcd"],
     columns: [age, ...fluxReady],
   }),
-  crd("notification.toolkit.fluxcd.io", "v1beta3", "Provider", "providers", "Namespaced", { categories: ["fluxcd"], columns: [age] }),
-  crd("notification.toolkit.fluxcd.io", "v1beta3", "Alert", "alerts", "Namespaced", { categories: ["fluxcd"], columns: [age] }),
+  crd("notification.toolkit.fluxcd.io", "v1", "Provider", "providers", "Namespaced", { categories: ["fluxcd"], columns: [age] }),
+  crd("notification.toolkit.fluxcd.io", "v1", "Alert", "alerts", "Namespaced", { categories: ["fluxcd"], columns: [age] }),
   crd("notification.toolkit.fluxcd.io", "v1", "Receiver", "receivers", "Namespaced", { categories: ["fluxcd"], columns: [age, ...fluxReady] }),
   // Image automation: the image reflector and automation controllers.
   crd("image.toolkit.fluxcd.io", "v1", "ImageRepository", "imagerepositories", "Namespaced", {
@@ -208,6 +216,14 @@ export const FLUX_CRDS = [
     shortNames: ["iua", "imgupd", "imgauto"],
     categories: ["fluxcd"],
     columns: [{ name: "Last run", type: "date", jsonPath: ".status.lastAutomationRunTime" }, ...fluxReady, age],
+  }),
+]
+
+/** source-watcher, Flux's optional controller that composes sources into ExternalArtifacts. */
+export const SOURCE_WATCHER_CRDS = [
+  crd("source.extensions.fluxcd.io", "v1beta1", "ArtifactGenerator", "artifactgenerators", "Namespaced", {
+    categories: ["fluxcd"],
+    columns: [age, ...fluxReady],
   }),
 ]
 
