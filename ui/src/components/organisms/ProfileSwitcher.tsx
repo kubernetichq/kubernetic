@@ -16,7 +16,8 @@ import { paths } from "@/lib/routing"
 function Brand({ subtitle, trailing }: { subtitle?: ReactNode; trailing?: ReactNode }) {
   return (
     <>
-      <KuberneticMark size={32} className="text-sidebar-foreground" title="" />
+      {/* 30px, so it sits inside the 32px button's ring when the sidebar is collapsed. */}
+      <KuberneticMark size={30} className="mx-px text-sidebar-foreground" title="" />
       <div className="grid flex-1 text-left text-sm leading-tight">
         <span className="truncate font-semibold">Kubernetic</span>
         {subtitle && <div className="truncate text-xs text-muted-foreground">{subtitle}</div>}

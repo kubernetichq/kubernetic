@@ -22,6 +22,16 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const AsPlatformAdmin: Story = { parameters: { persona: "alex", profile: "platform" } }
+/** Collapsed to icons with "[": the brand mark sits inside its button's ring. */
+export const Collapsed: Story = {
+  parameters: { persona: "alex", profile: "platform" },
+  play: async () => {
+    // Shortcuts wait while a field has the focus, and the sidebar's search takes it on load.
+    await new Promise((r) => setTimeout(r, 100))
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "[" }))
+  },
+}
 /**
  * Alex's own arrangement of Platform: Events moved to Delivery, Kyverno hidden,
  * Workloads (which the Profile leaves out) added, Security emptied, which
