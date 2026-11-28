@@ -13,8 +13,7 @@
     "build:embed": "vite build -c vite.embed.config.ts",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "typecheck": "tsc -p . --noEmit",
-    "favicon": "node scripts/favicon.ts"
+    "typecheck": "tsc -p . --noEmit"
   },
   "dependencies": {
     "@codemirror/lang-yaml": "^6.1.3",
