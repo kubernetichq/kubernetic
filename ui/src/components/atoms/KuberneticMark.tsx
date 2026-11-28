@@ -7,7 +7,7 @@ const CARD =
   "M449.2 644C395.8 644 363.3 605.8 371.7 553.2L424.6 222.7C433.8 165.5 482.4 124 540.4 124L710.8 124C768.8 124 814.8 165.8 820.3 223.5L851.7 552.4C856.7 605.5 821.8 644 768.4 644Z"
 const STEP = { x: -108.8, y: 116 }
 // Clear space between a card and the one in front of it, and the outline around each card.
-const GAP = 32
+const GAP = 44
 const OUTLINE = 14
 // A square box around the three cards and their outlines, so the mark fills the size it is given.
 const BOX = { x: 108, y: 105, size: 790 }
