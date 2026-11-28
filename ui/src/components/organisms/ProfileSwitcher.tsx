@@ -4,6 +4,7 @@ import { Link, NavLink } from "react-router"
 import { IDP_TYPES, useManageProfilesLink } from "@/api/idpHooks"
 import { useProfileState } from "@/app/profile"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
+import { KuberneticMark } from "@/components/atoms/KuberneticMark"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
   DropdownMenuSeparator, DropdownMenuTrigger,
@@ -15,12 +16,7 @@ import { paths } from "@/lib/routing"
 function Brand({ subtitle, trailing }: { subtitle?: ReactNode; trailing?: ReactNode }) {
   return (
     <>
-      <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
-          <path d="M12 2 20.5 7v10L12 22 3.5 17V7z" />
-          <path d="M9 8v8M9 12l5-4M10.5 11l4 5" />
-        </svg>
-      </div>
+      <KuberneticMark size={32} className="text-sidebar-foreground" title="" />
       <div className="grid flex-1 text-left text-sm leading-tight">
         <span className="truncate font-semibold">Kubernetic</span>
         {subtitle && <div className="truncate text-xs text-muted-foreground">{subtitle}</div>}
