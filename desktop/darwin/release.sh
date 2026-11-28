@@ -41,12 +41,27 @@ codesign --verify --strict --verbose=2 "$app"
 
 echo "Packing $dmg"
 mkdir -p "$(dirname "$dmg")"
-stage=$(mktemp -d)
-trap 'rm -rf "$stage"' EXIT
-cp -R "$app" "$stage/"
-ln -s /Applications "$stage/Applications"
+work=$(mktemp -d)
+mounted=
+# Detach only an image this script attached: detaching a path that is no
+# longer a mount point would act on the disk that holds it.
+trap '[[ -n $mounted ]] && hdiutil detach -quiet "$mounted"; rm -rf "$work"' EXIT
+mkdir "$work/stage"
+cp -R "$app" "$work/stage/"
+ln -s /Applications "$work/stage/Applications"
+# The mounted volume shows the app's icon, not macOS's blank disk: the icon
+# at the volume's root, and the root's custom-icon Finder flag, which only a
+# mounted image takes. So the image is made writable, mounted out of sight
+# (never on /Volumes, where another Kubernetic may be), flagged, then compressed.
+cp "$app/Contents/Resources/Kubernetic.icns" "$work/stage/.VolumeIcon.icns"
+hdiutil create -quiet -volname "Kubernetic" -srcfolder "$work/stage" -fs HFS+ -format UDRW "$work/rw.dmg"
+dev=$(hdiutil attach -nobrowse -noautoopen -mountpoint "$work/mnt" "$work/rw.dmg" | awk '/^\/dev\// && !d { d = $1 } END { print d }')
+mounted=$dev
+xattr -wx com.apple.FinderInfo 0000000000000000040000000000000000000000000000000000000000000000 "$work/mnt"
+hdiutil detach -quiet "$dev"
+mounted=
 rm -f "$dmg"
-hdiutil create -quiet -volname "Kubernetic" -srcfolder "$stage" -fs HFS+ -format UDZO "$dmg"
+hdiutil convert -quiet "$work/rw.dmg" -format UDZO -o "$dmg"
 codesign --force --timestamp --sign "$identity" "$dmg"
 
 if [[ ${SKIP_NOTARIZE:-} == 1 ]]; then
