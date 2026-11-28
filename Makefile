@@ -79,7 +79,7 @@ desktop: ui seed ## Build the desktop app (macOS: bin/Kubernetic.app), with CGO 
 		rm -rf "$(APP)" && mkdir -p "$(APP)/Contents/MacOS" && \
 		lipo -create $(foreach a,$(DESKTOP_ARCHS),bin/kubernetic-desktop-$(a)) -output "$(APP)/Contents/MacOS/kubernetic" && \
 		sed 's/VERSION/$(APP_VERSION)/g' desktop/darwin/Info.plist > "$(APP)/Contents/Info.plist" && \
-		$(MAKE) --no-print-directory icns ICNS="$(APP)/Contents/Resources/icon.icns" && \
+		$(MAKE) --no-print-directory mac-icon RESOURCES="$(APP)/Contents/Resources" && \
 		echo "Built $(APP) ($(DESKTOP_ARCHS))"; \
 	fi
 
@@ -193,8 +193,27 @@ desktop-linux-binary:
 		status=$$?; rm -f ../$(LINUX_ICON); [ $$status = 0 ] || exit $$status
 	@echo "Built $(DESKTOP_LINUX_BIN)"
 
+# The macOS app's icon is desktop/darwin/Kubernetic.icon, an Icon Composer
+# file: actool (Xcode 26) compiles it into Assets.car, which macOS 26 draws as
+# a native icon (glass, light, dark and tinted), and Kubernetic.icns for older
+# macOS. Without Xcode 26, Kubernetic.icns is made from desktop/icon.png, which
+# macOS 26 shows shrunk on a gray plate.
+.PHONY: mac-icon
+mac-icon:
+	@mkdir -p "$(RESOURCES)" bin
+	@if xcrun actool "$(CURDIR)/desktop/darwin/Kubernetic.icon" --compile "$(abspath $(RESOURCES))" \
+			--output-partial-info-plist "$(CURDIR)/bin/icon-partial.plist" --app-icon Kubernetic \
+			--enable-on-demand-resources NO --development-region en --target-device mac \
+			--minimum-deployment-target 11.0 --platform macosx >/dev/null 2>&1 && \
+		[ -f "$(RESOURCES)/Assets.car" ] && [ -f "$(RESOURCES)/Kubernetic.icns" ]; then \
+		rm -f bin/icon-partial.plist; \
+	else \
+		echo "actool from Xcode 26 not found: Kubernetic.icns from desktop/icon.png" >&2; \
+		$(MAKE) --no-print-directory icns ICNS="$(RESOURCES)/Kubernetic.icns"; \
+	fi
+
 # desktop/icon.png is the app's icon at 1024px, its shape inset on Apple's
-# grid (824px): macOS draws icons edge to edge.
+# grid (824px): the Windows and Linux apps' icon, and the macOS one without Xcode 26.
 .PHONY: icns
 icns:
 	@mkdir -p "$$(dirname "$(ICNS)")" bin/icon.iconset
