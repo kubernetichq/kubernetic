@@ -8,7 +8,6 @@ const meta = {
   args: { size: 96 },
   argTypes: {
     size: { control: { type: "range", min: 16, max: 256, step: 8 } },
-    dot: { control: { type: "number", min: 1, max: 12 } },
   },
 } satisfies Meta<typeof KuberneticMark>
 export default meta
