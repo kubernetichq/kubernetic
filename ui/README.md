@@ -1,8 +1,8 @@
 # Kubernetic — UI
 
-Kubernetic is a Kubernetes-native internal developer portal, in the spirit
-of Retool but for infrastructure. (In the code it is `idp`, for Internal
-Developer Portal, not Platform or identity provider.) **Everything is a
+Kubernetic is one portal for every Kubernetes resource, on every cluster.
+(In the code it is `idp`, for Internal Developer Portal, not Platform or
+identity provider.) **Everything is a
 Kubernetes resource**: the fleet, the workloads, third-party CRs like Argo CD
 Applications — and the portal's own screens, lists, actions, forms and
 permissions.
@@ -66,7 +66,7 @@ query:
   where: [{ path: $status, op: neq, value: Available }]
 ```
 
-Widgets publish state that others bind to, Retool-style:
+Widgets publish state that others bind to:
 `{{widgets.<id>.value}}` for filters, `{{widgets.<id>.selectedRow}}` for
 tables with `rowClick: select`. A widget whose bindings are unresolved waits and
 says why. With `rowClick: details`, clicking a row instead slides the object's

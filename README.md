@@ -1,10 +1,6 @@
 # Kubernetic
 
-A Kubernetes-native internal developer portal: "Retool for infrastructure".
-Its screens, lists, actions, forms and permissions are Kubernetes resources
-(`Page`, `View`, `Form`, `AccessPolicy`, `Profile`, `Cluster`, `Theme` in
-`portal.kubernetic.com`), and every request runs as the user who makes it, so
-Kubernetes RBAC is the only thing that decides what they may do.
+One portal for every Kubernetes resource, on every cluster.
 
 It comes in two editions, one binary:
 
