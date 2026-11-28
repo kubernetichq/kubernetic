@@ -8,11 +8,12 @@ import { iconForKind } from "@/components/atoms/DynamicIcon"
 import { ResourceGraph, type GraphBadge, type GraphNode, type ScreenPoint } from "@/components/molecules/ResourceGraph"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useFillHeight } from "@/hooks/use-fill-height"
-import { matchesLabelSelector, parseApiVersion, selectorToString } from "@/lib/k8s"
+import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
 import { matchesWhere } from "@/lib/where"
 import { paths } from "@/lib/routing"
-import { renderDeep, renderString } from "@/lib/template"
+import { renderDeep } from "@/lib/template"
+import { renderTopology as rendered } from "@/lib/topology"
 import { useDetailsPanel } from "../detailsPanel"
 import { byKindThenName, liveBadge, parseEntries } from "./treeNodes"
 import { WidgetFrame } from "./WidgetFrame"
@@ -115,17 +116,6 @@ function useTopologies(cluster: string) {
     // `views.views` is a new array while there are none; `views.data` changes only with them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [views.data, views.isPending, discovery.data, discovery.isPending])
-}
-
-/** A `topology` template rendered against an object: a selector or a namespace, or nothing where it reads what isn't there. */
-function rendered(tpl: string | undefined, obj: ClusterObject): string | undefined {
-  if (!tpl) return undefined
-  const missing: string[] = []
-  const v = renderString(tpl, { object: obj }, missing)
-  if (missing.length) return undefined
-  // A label map (`spec.selector.matchLabels`) becomes `k=v,…`; an empty one selects nothing here, not everything.
-  if (v && typeof v === "object") return selectorToString(v as Record<string, string>) || undefined
-  return typeof v === "string" && v.trim() ? v : undefined
 }
 
 /** A `topology` `where` rendered against an object, or nothing where it reads what isn't there. */

@@ -432,7 +432,7 @@ export function ResourceDetail({
   const discovery = useDiscovery(objRef.cluster)
   const type = discovery.data?.find((t) => t.group === objRef.group && t.resource === objRef.resource)
   const view = useView(objRef.group, objRef.resource)
-  const podSets = usePodSets(q.data)
+  const podSets = usePodSets(q.data, view?.spec.topology)
   const namespacePods = useNamespacePods(q.data)
   // What it is and where, on hover, stays open while ↑/↓ step to the next object.
   const typeTip = useCarriedOpen("object-type")

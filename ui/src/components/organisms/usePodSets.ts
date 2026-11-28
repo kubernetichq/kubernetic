@@ -1,7 +1,8 @@
 import { useDiscovery, useResourceLists } from "@/api/hooks"
-import { IDP_GROUP } from "@/api/idp"
+import { IDP_GROUP, type TopologySpec } from "@/api/idp"
 import type { ClusterObject, K8sObject, ListQuery, ObjectRef, OwnerReference } from "@/api/types"
 import { parseApiVersion, selectorToString } from "@/lib/k8s"
+import { renderTopology } from "@/lib/topology"
 
 export const containersOf = (pod: K8sObject): string[] => pod.spec?.containers?.map((c: { name: string }) => c.name) ?? []
 export const waitingOf = (pod: K8sObject, container: string | undefined) => pod.status?.containerStatuses?.find((c: { name: string }) => c.name === container)?.state?.waiting
@@ -58,7 +59,7 @@ function fluxWorkloadsOf(obj: ClusterObject): ListQuery[] | null {
   return FLUX_WORKLOADS.map((r) => list(obj.$cluster, "apps", r, { labelSelector }))
 }
 
-function sourceOf(obj: ClusterObject): Source | null {
+function sourceOf(obj: ClusterObject, topology: TopologySpec | undefined): Source | null {
   const c = obj.$cluster
   const ns = obj.metadata.namespace
   const { group } = parseApiVersion(obj.apiVersion)
@@ -78,6 +79,10 @@ function sourceOf(obj: ClusterObject): Source | null {
     const labelSelector = `pkg.crossplane.io/${obj.kind.toLowerCase()}=${obj.metadata.name}`
     return { pods: list(c, "", "pods", { labelSelector }), owners: [list(c, "apps", "replicasets", { labelSelector })], byOwner: false, always: true }
   }
+  // Its view names the pods it runs (`topology.pods`): those, also where the owner chain passes a kind not
+  // listed below (an XR's composed CNPG Cluster, whose pods it owns directly).
+  const declared = ns ? renderTopology(topology?.pods, obj) : undefined
+  if (declared) return { pods: list(c, "", "pods", { namespace: ns, labelSelector: declared }), owners: [], byOwner: false, always: false }
   // Any other resource (an operator's CR, a Crossplane XR, a CronJob) runs the pods its owner references lead back from.
   if (ns && group !== "" && group !== IDP_GROUP) {
     return {
@@ -163,9 +168,9 @@ function workloadOf(pod: K8sObject, byUid: Map<string, K8sObject>): Pick<PodGrou
   return { key: ref.uid, kind: ref.kind, name: ref.name }
 }
 
-/** The pods an object runs, one group per template, for its Logs tab. */
-export function usePodSets(obj: ClusterObject | undefined): PodSets {
-  const source = obj ? sourceOf(obj) : null
+/** The pods an object runs, one group per template, for its Logs tab; `topology` is its view's. */
+export function usePodSets(obj: ClusterObject | undefined, topology?: TopologySpec): PodSets {
+  const source = obj ? sourceOf(obj, topology) : null
   const results = useResourceLists(source ? [source.pods, ...source.owners] : [])
   const flux = useFluxPodSets(obj)
   if (flux) return flux
