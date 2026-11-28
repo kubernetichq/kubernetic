@@ -1948,7 +1948,7 @@ spec:
       rowClick: details
       pageSize: 5
       actions: [reconcile]
-      description: "An OCI one never shows a status: Flux pulls its charts only when a release needs one. Use an OCI repository instead."
+      description: The chart repositories the Helm charts beside them pull from.
       query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: helmrepositories }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
