@@ -285,7 +285,10 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   Composer to change it), which `make mac-icon` compiles with Xcode 26's
   actool into `Assets.car` (macOS 26 draws it natively; an icon it doesn't
   recognise is shrunk onto a gray plate) and `Kubernetic.icns` for older
-  macOS. Windows, Linux and a Mac without Xcode 26 use `desktop/icon.png`
+  macOS. Windows uses `desktop/windows/icon.ico`, whose tile fills the square
+  as Windows icons do, with a bigger mark at 32px and down (`make
+  windows-icon` packs it from `desktop/windows/icon.svg` and
+  `icon-small.svg`). Linux and a Mac without Xcode 26 use `desktop/icon.png`
   (1024px, inset on Apple's grid), rendered from `desktop/icon.svg`
   (`rsvg-convert -w 1024 -h 1024 desktop/icon.svg -o desktop/icon.png`).
   `make desktop-release` builds it universal, signs it (Developer ID,

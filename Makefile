@@ -151,7 +151,7 @@ RSRC   := cmd/kubernetic/rsrc
 .PHONY: desktop-windows
 desktop-windows: ui seed ## Cross-compile the Windows desktop app from any OS: bin/Kubernetic-windows-<arch>.exe
 	cd backend && for arch in $(DESKTOP_WINDOWS_ARCHS); do \
-		go run $(WINRES) simply --arch $$arch --out $(RSRC) --icon ../desktop/icon.png --manifest gui \
+		go run $(WINRES) simply --arch $$arch --out $(RSRC) --icon ../desktop/windows/icon.ico --manifest gui \
 			--product-name Kubernetic --file-description Kubernetic --original-filename Kubernetic.exe || exit 1; \
 		CGO_ENABLED=0 GOOS=windows GOARCH=$$arch go build -tags desktop,production -trimpath -ldflags "$(LDFLAGS) -H windowsgui" \
 			-o ../bin/Kubernetic-windows-$$arch.exe ./cmd/kubernetic; \
@@ -212,8 +212,20 @@ mac-icon:
 		$(MAKE) --no-print-directory icns ICNS="$(RESOURCES)/Kubernetic.icns"; \
 	fi
 
+# The Windows app's icon, desktop/windows/icon.ico: its tile fills the square
+# as Windows icons do, from icon.svg at 48px and up and from icon-small.svg (a
+# bigger mark) at 32px and down. Run after changing either; needs rsvg-convert
+# and ImageMagick.
+.PHONY: windows-icon
+windows-icon:
+	@mkdir -p bin/winicon
+	@for s in 256 64 48; do rsvg-convert -w $$s -h $$s desktop/windows/icon.svg -o bin/winicon/$$s.png || exit 1; done
+	@for s in 32 24 20 16; do rsvg-convert -w $$s -h $$s desktop/windows/icon-small.svg -o bin/winicon/$$s.png || exit 1; done
+	@magick $(foreach s,256 64 48 32 24 20 16,bin/winicon/$(s).png) desktop/windows/icon.ico && rm -rf bin/winicon
+	@echo "Wrote desktop/windows/icon.ico"
+
 # desktop/icon.png is the app's icon at 1024px, its shape inset on Apple's
-# grid (824px): the Windows and Linux apps' icon, and the macOS one without Xcode 26.
+# grid (824px): the Linux app's icon, and the macOS one without Xcode 26.
 .PHONY: icns
 icns:
 	@mkdir -p "$$(dirname "$(ICNS)")" bin/icon.iconset
