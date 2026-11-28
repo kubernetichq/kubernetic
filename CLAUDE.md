@@ -280,7 +280,9 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   is signed by its Apple team (`W97SF6G9ZU`): never change them. Versions go
   on from it: one `v*` tag versions everything (image, CLI, app, demo
   package), and the first is v5.0.0.
-  Its icon is `desktop/icon.png` (1024px, inset on Apple's grid).
+  Its icon is `desktop/icon.png` (1024px, inset on Apple's grid), rendered
+  from `desktop/icon.svg` (`rsvg-convert -w 1024 -h 1024 desktop/icon.svg -o
+  desktop/icon.png`): the mark of `KuberneticMark` on a dark tile.
   `make desktop-release` builds it universal, signs it (Developer ID,
   hardened runtime, no entitlements) and notarizes a `.dmg`
   (`desktop/darwin/release.sh`; credentials in `desktop/darwin/RELEASING.md`).
