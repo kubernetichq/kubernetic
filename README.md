@@ -2,9 +2,6 @@
 
 One portal for every Kubernetes resource, on every cluster.
 
-Every request runs as the user who makes it, so Kubernetes RBAC is the only
-thing that decides what they may do.
-
 It comes in two editions, one binary:
 
 - **Desktop edition**: the app, run locally with your own kubeconfig, every
