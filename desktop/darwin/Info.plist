@@ -13,8 +13,11 @@
   <string>com.kubernetic.desktop</string>
   <key>CFBundleExecutable</key>
   <string>kubernetic</string>
+  <!-- Assets.car and Kubernetic.icns, compiled from Kubernetic.icon by `make mac-icon`. -->
   <key>CFBundleIconFile</key>
-  <string>icon</string>
+  <string>Kubernetic</string>
+  <key>CFBundleIconName</key>
+  <string>Kubernetic</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleVersion</key>

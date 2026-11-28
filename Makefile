@@ -79,7 +79,7 @@ desktop: ui seed ## Build the desktop app (macOS: bin/Kubernetic.app), with CGO 
 		rm -rf "$(APP)" && mkdir -p "$(APP)/Contents/MacOS" && \
 		lipo -create $(foreach a,$(DESKTOP_ARCHS),bin/kubernetic-desktop-$(a)) -output "$(APP)/Contents/MacOS/kubernetic" && \
 		sed 's/VERSION/$(APP_VERSION)/g' desktop/darwin/Info.plist > "$(APP)/Contents/Info.plist" && \
-		$(MAKE) --no-print-directory icns ICNS="$(APP)/Contents/Resources/icon.icns" && \
+		$(MAKE) --no-print-directory mac-icon RESOURCES="$(APP)/Contents/Resources" && \
 		echo "Built $(APP) ($(DESKTOP_ARCHS))"; \
 	fi
 
@@ -151,7 +151,7 @@ RSRC   := cmd/kubernetic/rsrc
 .PHONY: desktop-windows
 desktop-windows: ui seed ## Cross-compile the Windows desktop app from any OS: bin/Kubernetic-windows-<arch>.exe
 	cd backend && for arch in $(DESKTOP_WINDOWS_ARCHS); do \
-		go run $(WINRES) simply --arch $$arch --out $(RSRC) --icon ../desktop/icon.png --manifest gui \
+		go run $(WINRES) simply --arch $$arch --out $(RSRC) --icon ../desktop/windows/icon.ico --manifest gui \
 			--product-name Kubernetic --file-description Kubernetic --original-filename Kubernetic.exe || exit 1; \
 		CGO_ENABLED=0 GOOS=windows GOARCH=$$arch go build -tags desktop,production -trimpath -ldflags "$(LDFLAGS) -H windowsgui" \
 			-o ../bin/Kubernetic-windows-$$arch.exe ./cmd/kubernetic; \
@@ -193,8 +193,39 @@ desktop-linux-binary:
 		status=$$?; rm -f ../$(LINUX_ICON); [ $$status = 0 ] || exit $$status
 	@echo "Built $(DESKTOP_LINUX_BIN)"
 
+# The macOS app's icon is desktop/darwin/Kubernetic.icon, an Icon Composer
+# file: actool (Xcode 26) compiles it into Assets.car, which macOS 26 draws as
+# a native icon (glass, light, dark and tinted), and Kubernetic.icns for older
+# macOS. Without Xcode 26, Kubernetic.icns is made from desktop/icon.png, which
+# macOS 26 shows shrunk on a gray plate.
+.PHONY: mac-icon
+mac-icon:
+	@mkdir -p "$(RESOURCES)" bin
+	@if xcrun actool "$(CURDIR)/desktop/darwin/Kubernetic.icon" --compile "$(abspath $(RESOURCES))" \
+			--output-partial-info-plist "$(CURDIR)/bin/icon-partial.plist" --app-icon Kubernetic \
+			--enable-on-demand-resources NO --development-region en --target-device mac \
+			--minimum-deployment-target 11.0 --platform macosx >/dev/null 2>&1 && \
+		[ -f "$(RESOURCES)/Assets.car" ] && [ -f "$(RESOURCES)/Kubernetic.icns" ]; then \
+		rm -f bin/icon-partial.plist; \
+	else \
+		echo "actool from Xcode 26 not found: Kubernetic.icns from desktop/icon.png" >&2; \
+		$(MAKE) --no-print-directory icns ICNS="$(RESOURCES)/Kubernetic.icns"; \
+	fi
+
+# The Windows app's icon, desktop/windows/icon.ico: its tile fills the square
+# as Windows icons do, from icon.svg at 48px and up and from icon-small.svg (a
+# bigger mark) at 32px and down. Run after changing either; needs rsvg-convert
+# and ImageMagick.
+.PHONY: windows-icon
+windows-icon:
+	@mkdir -p bin/winicon
+	@for s in 256 64 48; do rsvg-convert -w $$s -h $$s desktop/windows/icon.svg -o bin/winicon/$$s.png || exit 1; done
+	@for s in 32 24 20 16; do rsvg-convert -w $$s -h $$s desktop/windows/icon-small.svg -o bin/winicon/$$s.png || exit 1; done
+	@magick $(foreach s,256 64 48 32 24 20 16,bin/winicon/$(s).png) desktop/windows/icon.ico && rm -rf bin/winicon
+	@echo "Wrote desktop/windows/icon.ico"
+
 # desktop/icon.png is the app's icon at 1024px, its shape inset on Apple's
-# grid (824px): macOS draws icons edge to edge.
+# grid (824px): the Linux app's icon, and the macOS one without Xcode 26.
 .PHONY: icns
 icns:
 	@mkdir -p "$$(dirname "$(ICNS)")" bin/icon.iconset
