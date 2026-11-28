@@ -10,12 +10,15 @@ const STEP = { x: -108.8, y: 116 }
 const GAP = 28
 // A square box around the three cards, so the mark fills the size it is given.
 const BOX = { x: 124, y: 123, size: 754 }
+// The back card's dots are half a dither cell wide, so it fades behind the middle one.
+const BACK_DOT = 0.5
 
 const layer = (i: number) => `translate(${STEP.x * i} ${STEP.y * i})`
 
 /**
  * The Kubernetic mark: three cards rising from bottom-left to top-right, the
- * back two in 25% and 50% ordered dither and the front one solid, in
+ * back two in 25% and 50% ordered dither (the back card's dots half size, so
+ * it fades) and the front one solid, in
  * currentColor on a transparent ground. An empty `title` marks it decorative,
  * for when the name is written beside it. One dither dot is `dot` CSS pixels
  * (1px per 32px of mark by default), so the dots stay sharp at every size.
@@ -53,7 +56,7 @@ export function KuberneticMark({
     >
       <defs>
         <pattern id={`${id}-d25`} x={BOX.x} y={BOX.y} width={cell * 2} height={cell * 2} patternUnits="userSpaceOnUse">
-          <rect width={cell} height={cell} fill="currentColor" shapeRendering="crispEdges" />
+          <rect width={cell * BACK_DOT} height={cell * BACK_DOT} fill="currentColor" shapeRendering="crispEdges" />
         </pattern>
         <pattern id={`${id}-d50`} x={BOX.x} y={BOX.y} width={cell * 2} height={cell * 2} patternUnits="userSpaceOnUse">
           <rect width={cell} height={cell} fill="currentColor" shapeRendering="crispEdges" />
