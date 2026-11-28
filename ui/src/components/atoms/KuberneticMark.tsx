@@ -1,14 +1,15 @@
 import { useId } from "react"
 import { cn } from "@/lib/utils"
 
-// The front card, drawn on a 1000-unit grid; the two behind it are the same shape
+// The front card, drawn on a 1000-unit grid: a near-square card whose left edge
+// leans in slightly toward the top. The two behind it are the same shape
 // stepped down and to the left.
 const CARD =
-  "M449.2 644C395.8 644 363.3 605.8 371.7 553.2L424.6 222.7C433.8 165.5 482.4 124 540.4 124L710.8 124C768.8 124 814.8 165.8 820.3 223.5L851.7 552.4C856.7 605.5 821.8 644 768.4 644Z"
+  "M441.2 636C392.5 636 358.9 600.8 361.2 552.1L376.8 223.9C379.4 170.6 419.8 132 473.2 132L757.2 132C810.6 132 850.1 170.6 851.2 224L858.5 552C859.6 600.7 825.1 636 776.4 636Z"
 const STEP = { x: -108.8, y: 116 }
 const GAP = 28
 // A square box around the three cards, so the mark fills the size it is given.
-const BOX = { x: 116, y: 115, size: 770 }
+const BOX = { x: 124, y: 123, size: 754 }
 
 const layer = (i: number) => `translate(${STEP.x * i} ${STEP.y * i})`
 
