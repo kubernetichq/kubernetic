@@ -11,10 +11,13 @@ const GAP = 32
 const OUTLINE = 14
 // A square box around the three cards and their outlines, so the mark fills the size it is given.
 const BOX = { x: 108, y: 105, size: 790 }
-// The three cards' extent, which the ramp runs across from bottom-left to top-right.
+// The three cards' extent, which the ramp runs across.
 const STACK = { x0: 139.6, x1: 860.4, y0: 124, y1: 876 }
-// The ramp starts at 10% coverage and turns solid at 55% of the way, so a quarter of the front card is dithered.
-const RAMP = { from: 0.08, to: 0.55, floor: 0.1 }
+// The ramp runs mostly bottom to top (`across` is how much it also runs left to right).
+// It starts at 3% coverage and eases in (`curve`), so the lower cards stay sparse and the
+// gaps between dots grow toward the bottom; it turns solid halfway up, so a quarter of
+// the front card is dithered.
+const RAMP = { across: 0.15, from: 0.08, to: 0.5, floor: 0.03, curve: 2.2 }
 const BAYER = [
   [0, 8, 2, 10],
   [12, 4, 14, 6],
@@ -25,9 +28,9 @@ const BAYER = [
 const layer = (i: number) => `translate(${STEP.x * i} ${STEP.y * i})`
 
 function coverage(x: number, y: number) {
-  const t = ((x - STACK.x0) / (STACK.x1 - STACK.x0) + (STACK.y1 - y) / (STACK.y1 - STACK.y0)) / 2
+  const t = RAMP.across * ((x - STACK.x0) / (STACK.x1 - STACK.x0)) + (1 - RAMP.across) * ((STACK.y1 - y) / (STACK.y1 - STACK.y0))
   const k = Math.min(1, Math.max(0, (t - RAMP.from) / (RAMP.to - RAMP.from)))
-  return RAMP.floor + (1 - RAMP.floor) * k
+  return RAMP.floor + (1 - RAMP.floor) * k ** RAMP.curve
 }
 
 /** The lit dither cells, merged into one rect per run along each row. */
@@ -50,8 +53,8 @@ function ditherRuns(cell: number) {
 
 /**
  * The Kubernetic mark, "dither ramp, outlined": three outlined cards rising
- * from bottom-left to top-right, filled by one ordered-dither ramp that runs
- * from gray at the back card to solid at the front one, in currentColor on a
+ * from bottom-left to top-right, filled by one ordered-dither ramp that fades
+ * from solid at the top to sparse at the bottom, in currentColor on a
  * transparent ground. An empty `title` marks it decorative, for when the name
  * is written beside it. One dither dot is `dot` CSS pixels (1px per 32px of
  * mark by default), so the dots stay sharp at every size; the outline is never
