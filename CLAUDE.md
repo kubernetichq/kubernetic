@@ -1,7 +1,7 @@
 # kubernetic-portal
 
-Kubernetic: a Kubernetes-native Internal Developer Portal ("Retool for
-infrastructure"). Its user-facing name is always "Kubernetic" (or "the
+Kubernetic: one portal for every Kubernetes resource, on every cluster (a
+Kubernetes-native Internal Developer Portal). Its user-facing name is always "Kubernetic" (or "the
 portal"), never "Kubernetic Portal", nor "IDP", which readers also take for
 identity provider or Internal Developer Platform. It comes in two
 editions, never products of their own: the Desktop edition (the app, run
