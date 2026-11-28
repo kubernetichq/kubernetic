@@ -1,4 +1,4 @@
-import { useId } from "react"
+import { useId, useMemo } from "react"
 import { cn } from "@/lib/utils"
 
 // The front card, drawn on a 1000-unit grid; the two behind it are the same shape
@@ -11,16 +11,51 @@ const GAP = 32
 const OUTLINE = 14
 // A square box around the three cards and their outlines, so the mark fills the size it is given.
 const BOX = { x: 108, y: 105, size: 790 }
+// The three cards' extent, which the ramp runs across from bottom-left to top-right.
+const STACK = { x0: 139.6, x1: 860.4, y0: 124, y1: 876 }
+// The ramp starts at 10% coverage and turns solid at 55% of the way, so a quarter of the front card is dithered.
+const RAMP = { from: 0.08, to: 0.55, floor: 0.1 }
+const BAYER = [
+  [0, 8, 2, 10],
+  [12, 4, 14, 6],
+  [3, 11, 1, 9],
+  [15, 7, 13, 5],
+]
 
 const layer = (i: number) => `translate(${STEP.x * i} ${STEP.y * i})`
 
+function coverage(x: number, y: number) {
+  const t = ((x - STACK.x0) / (STACK.x1 - STACK.x0) + (STACK.y1 - y) / (STACK.y1 - STACK.y0)) / 2
+  const k = Math.min(1, Math.max(0, (t - RAMP.from) / (RAMP.to - RAMP.from)))
+  return RAMP.floor + (1 - RAMP.floor) * k
+}
+
+/** The lit dither cells, merged into one rect per run along each row. */
+function ditherRuns(cell: number) {
+  const n = Math.ceil(BOX.size / cell)
+  const runs: { x: number; y: number; w: number }[] = []
+  for (let gy = 0; gy < n; gy++) {
+    let start = -1
+    for (let gx = 0; gx <= n; gx++) {
+      const lit = gx < n && coverage(BOX.x + (gx + 0.5) * cell, BOX.y + (gy + 0.5) * cell) > (BAYER[gy % 4][gx % 4] + 0.5) / 16
+      if (lit && start < 0) start = gx
+      if (!lit && start >= 0) {
+        runs.push({ x: start, y: gy, w: gx - start })
+        start = -1
+      }
+    }
+  }
+  return runs
+}
+
 /**
- * The Kubernetic mark, "dither steps, outlined": three outlined cards rising
- * from bottom-left to top-right, the back two filled with 25% and 50% ordered
- * dither and the front one solid, in currentColor on a transparent ground. An
- * empty `title` marks it decorative, for when the name is written beside it.
- * One dither dot is `dot` CSS pixels (1px per 32px of mark by default), so the
- * dots stay sharp at every size; the outline is never thinner than 1px.
+ * The Kubernetic mark, "dither ramp, outlined": three outlined cards rising
+ * from bottom-left to top-right, filled by one ordered-dither ramp that runs
+ * from gray at the back card to solid at the front one, in currentColor on a
+ * transparent ground. An empty `title` marks it decorative, for when the name
+ * is written beside it. One dither dot is `dot` CSS pixels (1px per 32px of
+ * mark by default), so the dots stay sharp at every size; the outline is never
+ * thinner than 1px.
  */
 export function KuberneticMark({
   size = 32,
@@ -37,21 +72,16 @@ export function KuberneticMark({
   const px = BOX.size / size
   const cell = px * (dot ?? Math.max(1, Math.round(size / 32)))
   const line = Math.max(OUTLINE, px)
+  const runs = useMemo(() => ditherRuns(cell), [cell])
 
   // A card's visible part: itself and its outline, less the cards in front of it and the gap around them.
   const visible = (i: number) => (
-    <mask id={`${id}-m${i}`} maskUnits="userSpaceOnUse" x={BOX.x} y={BOX.y} width={BOX.size} height={BOX.size}>
+    <mask key={i} id={`${id}-m${i}`} maskUnits="userSpaceOnUse" x={BOX.x} y={BOX.y} width={BOX.size} height={BOX.size}>
       <path d={CARD} transform={layer(i)} fill="white" stroke="white" strokeWidth={line} />
       {Array.from({ length: i }, (_, up) => (
         <path key={up} d={CARD} transform={layer(up)} fill="black" stroke="black" strokeWidth={GAP * 2} strokeLinejoin="round" />
       ))}
     </mask>
-  )
-  const dithered = (i: number, pattern: string) => (
-    <g mask={`url(#${id}-m${i})`}>
-      <rect x={BOX.x} y={BOX.y} width={BOX.size} height={BOX.size} fill={`url(#${id}-${pattern})`} />
-      <path d={CARD} transform={layer(i)} fill="none" stroke="currentColor" strokeWidth={line} />
-    </g>
   )
 
   return (
@@ -68,19 +98,19 @@ export function KuberneticMark({
       aria-hidden={title ? undefined : true}
     >
       <defs>
-        <pattern id={`${id}-d25`} x={BOX.x} y={BOX.y} width={cell * 2} height={cell * 2} patternUnits="userSpaceOnUse">
-          <rect width={cell} height={cell} fill="currentColor" shapeRendering="crispEdges" />
-        </pattern>
-        <pattern id={`${id}-d50`} x={BOX.x} y={BOX.y} width={cell * 2} height={cell * 2} patternUnits="userSpaceOnUse">
-          <rect width={cell} height={cell} fill="currentColor" shapeRendering="crispEdges" />
-          <rect x={cell} y={cell} width={cell} height={cell} fill="currentColor" shapeRendering="crispEdges" />
-        </pattern>
-        {visible(2)}
-        {visible(1)}
+        <g id={`${id}-ramp`} fill="currentColor" shapeRendering="crispEdges">
+          {runs.map((r) => (
+            <rect key={`${r.x}-${r.y}`} x={BOX.x + r.x * cell} y={BOX.y + r.y * cell} width={r.w * cell} height={cell} />
+          ))}
+        </g>
+        {[2, 1, 0].map(visible)}
       </defs>
-      {dithered(2, "d25")}
-      {dithered(1, "d50")}
-      <path d={CARD} fill="currentColor" stroke="currentColor" strokeWidth={line} />
+      {[2, 1, 0].map((i) => (
+        <g key={i} mask={`url(#${id}-m${i})`}>
+          <use href={`#${id}-ramp`} />
+          <path d={CARD} transform={layer(i)} fill="none" stroke="currentColor" strokeWidth={line} />
+        </g>
+      ))}
     </svg>
   )
 }
