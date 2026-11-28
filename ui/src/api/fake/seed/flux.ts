@@ -142,7 +142,7 @@ function newerSources(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[], age: num
       interval: "12h0m0s",
       url: "oci://quay.io/jetstack/charts/cert-manager",
       ref: { tag },
-      layerSelector: { mediaType: "application/vnd.cncf.helm.chart.content.v1.tar.gz", operation: "copy" },
+      layerSelector: { mediaType: "application/vnd.cncf.helm.chart.content.v1.tar+gzip", operation: "copy" },
     }, {
       artifact: { revision: `${tag}@${digest}`, digest: `sha256:${hex(64)}`, lastUpdateTime: fetched },
       conditions: [ready(true, "Succeeded", `stored artifact for digest '${tag}@${digest}'`, fetched)],
