@@ -2,11 +2,8 @@
 
 One portal for every Kubernetes resource, on every cluster.
 
-Kubernetic is Kubernetes-native: its own screens, lists, actions, forms and
-permissions are Kubernetes resources too (`Page`, `View`, `Form`,
-`AccessPolicy`, `Profile`, `Cluster`, `Theme` in `portal.kubernetic.com`),
-and every request runs as the user who makes it, so Kubernetes RBAC is the
-only thing that decides what they may do.
+Every request runs as the user who makes it, so Kubernetes RBAC is the only
+thing that decides what they may do.
 
 It comes in two editions, one binary:
 
