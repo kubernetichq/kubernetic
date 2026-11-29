@@ -130,8 +130,9 @@ export function PageHeader({
               {description ? (
                 <Tooltip>
                   <TooltipTrigger asChild>{heading}</TooltipTrigger>
-                  <TooltipContent side="bottom" align="start" sideOffset={4}>
-                    <span>{description}</span>
+                  {/* Wide enough for a CRD's key (resource.group, one long word); a longer one breaks rather than leave the box. */}
+                  <TooltipContent side="bottom" align="start" sideOffset={4} className="max-w-lg">
+                    <span className="min-w-0 wrap-break-word">{description}</span>
                   </TooltipContent>
                 </Tooltip>
               ) : (
