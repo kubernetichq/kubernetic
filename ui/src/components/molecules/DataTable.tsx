@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { KeyboardHints, type KeyHint } from "./KeyboardHints"
 import { SearchInput } from "./SearchInput"
 import { TableCount, useReportCount } from "./tableCount"
-import { focusTable, SEARCH_KEY, TABLE_ROOT, useSearchKey, useTableRing } from "./tableFocus"
+import { SEARCH_KEY, TABLE_ROOT, useSearchKey, useTableRing } from "./tableFocus"
 
 export interface DataColumn<T> {
   id: string
@@ -499,12 +499,13 @@ export function DataTable<T>({
               }}
               // Only on the box "/" goes to now: with several tables, it says which.
               shortcut={searchTarget ? SEARCH_KEY : undefined}
-              // Esc hands the keyboard back to the rows (the query kept), and goes no further: not up a screen, nor closing a panel.
+              // Esc leaves the box (the query kept) for nothing in particular: no row takes the focus, which would
+              // look selected. It goes no further: not up a screen, nor closing a panel. T or a click reaches the rows.
               onKeyDown={(e) => {
                 if (e.key !== "Escape") return
                 e.preventDefault()
                 e.stopPropagation()
-                if (!focusTable(rootRef.current ?? undefined)) e.currentTarget.blur()
+                e.currentTarget.blur()
               }}
               // Small until it is used: it widens while focused or holding text, leaving the row to the filters.
               // In a narrow card it gives way, so the toolbar's buttons stay inside.

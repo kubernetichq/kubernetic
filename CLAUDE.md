@@ -662,8 +662,9 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   search box (`useSearchKey` in `tableFocus.ts`): the table the focus is
   in, else the one under the pointer, else the page's first; that box alone
   shows the key while empty, following the focus and the pointer, so the
-  hint says which (never a key cap on every box). Esc there hands the keyboard back to its rows and goes no
-  further (the details panel stays: its `onEscapeKeyDown`). Back and forward are
+  hint says which (never a key cap on every box). Esc there leaves the box,
+  its query kept, focusing nothing (never a row, which would look
+  selected), and goes no further (the details panel stays: its `onEscapeKeyDown`). Back and forward are
   ⌘[ / ⌘] and ⌘← / ⌘→ (`app/navHistory.tsx`), outside fields.
 - A screen's title and actions are the top bar's, not the page's: `PageHeader`
   renders them into `AppShell`'s `data-slot="top-bar-title"` (left) and
