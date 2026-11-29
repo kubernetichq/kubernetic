@@ -90,7 +90,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         ),
       },
       {
-        heading: `Resource types (${scope.cluster === "*" ? "all clusters" : scope.cluster})`,
+        heading: "Resources",
         entries: (discovery.data ?? []).map((t) =>
           entry({
             label: t.kind,
