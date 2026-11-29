@@ -61,3 +61,8 @@ export const BarListSelectable: Story = {
     return <BarList data={[{ label: "prod-eu-west-1", value: 6 }, { label: "prod-us-east-1", value: 5 }, { label: "staging-eu-west-1", value: 3 }]} selected={selected} onSelect={setSelected} />
   },
 }
+/** On a Page, a chart that doesn't select links each group to the table of what it counts, filtered by it. */
+export const BarListLinked: Story = {
+  render: () => <BarList colorMode="intent" data={[{ label: "Running", value: 42, intent: "good" }, { label: "Pending", value: 3, intent: "warning" }, { label: "CrashLoopBackOff", value: 1, intent: "critical" }]} linkTo={(label) => `/p/home/pods-by-status?group=${encodeURIComponent(label)}`} />,
+}
+export const StackedLinked: Story = { render: () => <StackedBar colorMode="intent" data={health} linkTo={(label) => `/p/home/health?group=${encodeURIComponent(label)}`} /> }

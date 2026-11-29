@@ -1,3 +1,4 @@
+import { Link } from "react-router"
 import { StatusDot } from "@/components/atoms/StatusBadge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
@@ -6,19 +7,22 @@ import { colorize, isFolded, selectionStyle, type ChartDatum, type ColorMode } f
 /**
  * Horizontal bars for comparing counts across groups, largest first. One
  * measure, one axis; the title names the series so there is no legend box.
- * With `onSelect`, rows toggle a selection and the others are muted.
+ * With `onSelect`, rows toggle a selection and the others are muted; with
+ * `linkTo` instead, each row is a link to what it counts.
  */
 export function BarList({
   data,
   colorMode = "single",
   selected,
   onSelect,
+  linkTo,
   className,
 }: {
   data: ChartDatum[]
   colorMode?: ColorMode
   selected?: string
   onSelect?: (label: string | undefined) => void
+  linkTo?: (label: string) => string
   className?: string
 }) {
   const total = data.reduce((n, d) => n + d.value, 0)
@@ -50,6 +54,10 @@ export function BarList({
                   <button type="button" aria-pressed={selected === d.label} onClick={() => onSelect(selected === d.label ? undefined : d.label)} className={cn(row, selected === d.label && "bg-muted font-medium")}>
                     {content}
                   </button>
+                ) : linkTo && !isFolded(d.label) ? (
+                  <Link to={linkTo(d.label)} className={row}>
+                    {content}
+                  </Link>
                 ) : (
                   <div className={row}>{content}</div>
                 )}
@@ -58,6 +66,7 @@ export function BarList({
             <TooltipContent side="top">
               <span className="font-medium">{d.label}</span>: {d.value} ({total ? Math.round((d.value / total) * 100) : 0}%)
               {onSelect && <span className="block text-[11px] opacity-70">{selected === d.label ? "Click to clear the filter" : "Click to filter"}</span>}
+              {!onSelect && linkTo && !isFolded(d.label) && <span className="block text-[11px] opacity-70">Click to list them</span>}
             </TooltipContent>
           </Tooltip>
         )

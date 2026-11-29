@@ -629,7 +629,9 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   default: no dot on the filters menu while it's on, and "Reset to default"
   puts it back (`useActiveFilters`' `changed` and `reset`). A chart's title
   opens `/p/<page>/<chart>` alike (`chartTable`), its rows grouped by the
-  chart's `groupBy`. Don't give a stat or a chart a table of its own on the
+  chart's `groupBy`, and each of its bars (a chart that isn't `selectable`)
+  is a link there filtered by that group (`?group=`, `useChartFilter`), its
+  default as a stat's `where` is. Don't give a stat or a chart a table of its own on the
   Page to show what it counts.
   Elsewhere (and inside an object's detail) links go to `/r/...`.
 - Esc goes up: `PageHeader` sends it to the nearest breadcrumb before the
