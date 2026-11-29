@@ -2,7 +2,6 @@ import { useMemo } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router"
 import { useResourceList } from "@/api/hooks"
 import type { Page, StatWidget, TableWidget, Where } from "@/api/idp"
-import { usePassThrough } from "@/app/navHistory"
 import { useScreenScope } from "@/app/scope"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { PageHeader } from "@/components/molecules/PageHeader"
@@ -74,8 +73,6 @@ function DrilledObject({ page, widget, stat, name }: { page: Page; widget: Table
   const next = index >= 0 ? siblings[index + 1] : undefined
   useArrowSteps(() => go(prev), () => go(next))
   useKeyShortcut(TABLE_KEY, () => navigate(paths.pageTable(pageName, widget.id)))
-  // Opened from the Page itself, the table is put behind it: Esc, Esc (or back, back) lead through it to the Page as it was.
-  usePassThrough(paths.page(pageName), paths.pageTable(pageName, widget.id), tableLabel(widget), page.spec.icon)
 
   return (
     <div className="flex flex-col gap-4">
