@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { Outlet, useLocation, useNavigate, useNavigationType } from "react-router"
+import { Outlet, resolvePath, useLocation, useNavigate, useNavigationType } from "react-router"
 import { WindowBar } from "@/components/organisms/WindowBar"
 import { drawsWindowBar } from "@/lib/desktopWindow"
 import { embedded, onWindowKey } from "@/lib/frame"
@@ -55,6 +55,30 @@ export function useNavHistory() {
   const ctx = useContext(NavHistoryContext)
   if (!ctx) throw new Error("useNavHistory must be used under <NavHistoryRoot>")
   return ctx
+}
+
+/**
+ * Goes up to `to` (a screen's parent, as Esc does): back, where the entry just
+ * behind is that screen (it was opened from there), so it comes back as back
+ * brings it, scrolled where it was; else to it, as a new entry. A `to` with no
+ * query matches the parent whatever query it had (its filters kept too).
+ */
+export function useGoUp() {
+  const nav = useContext(NavHistoryContext)
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  return useCallback(
+    (to: string) => {
+      const prev = nav?.canGoBack ? nav.backEntries[0] : undefined
+      if (prev?.delta === -1) {
+        const want = resolvePath(to, pathname)
+        const was = new URL(prev.entry.path, "http://x")
+        if (was.pathname === want.pathname && (!want.search || was.search === want.search)) return nav!.back()
+      }
+      void navigate(to)
+    },
+    [nav, navigate, pathname],
+  )
 }
 
 /** The desktop app's tabs, or null where the browser has them. */

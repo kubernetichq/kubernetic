@@ -1,9 +1,9 @@
 import { Star } from "lucide-react"
 import { Fragment, useLayoutEffect, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
-import { Link, useNavigate } from "react-router"
+import { Link } from "react-router"
 import { useFavorite } from "@/app/favorites"
-import { useNavTitle } from "@/app/navHistory"
+import { useGoUp, useNavTitle } from "@/app/navHistory"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { themeRoot } from "@/lib/frame"
 import { useEscape } from "@/lib/useKeyShortcut"
@@ -58,10 +58,10 @@ export function PageHeader({
 }) {
   // Names this screen in the back/forward history and the browser tab.
   useNavTitle(typeof title === "string" ? title : crumbs?.at(-1)?.label, icon)
-  // Esc goes up: to the nearest crumb before this screen's own that leads somewhere.
-  const navigate = useNavigate()
+  // Esc goes up: to the nearest crumb before this screen's own that leads somewhere (back, scrolled where it was, if it came from there).
+  const goUp = useGoUp()
   const parent = crumbs?.slice(0, -1).findLast((c) => c.to)?.to
-  useEscape(() => parent && navigate(parent), escapeToParent && !!parent)
+  useEscape(() => parent && goUp(parent), escapeToParent && !!parent)
   const bar = useTopBar()
   // The star beside the title puts the screen in the sidebar's Favorites; there is none for one the sidebar has elsewhere.
   const star = useFavorite(favorite ?? (typeof title === "string" ? title : crumbs?.at(-1)?.label), icon)

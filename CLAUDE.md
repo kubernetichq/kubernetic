@@ -640,7 +640,10 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   row steps out first). So a subpage gets it by its `crumbs`, not by code; a
   full-page form opts out (`escapeToParent={false}`). No table takes the
   focus on arrival (T goes to the first one): a focused row would take the
-  first Esc, and the focus from an object's tabs. Back and forward are
+  first Esc, and the focus from an object's tabs. Where the screen was
+  opened from that crumb (the entry just behind is it), Esc goes back
+  (`useGoUp`), so the parent is scrolled where it was, as back leaves it;
+  never push the parent anew then. Back and forward are
   ⌘[ / ⌘] and ⌘← / ⌘→ (`app/navHistory.tsx`), outside fields.
 - A screen's title and actions are the top bar's, not the page's: `PageHeader`
   renders them into `AppShell`'s `data-slot="top-bar-title"` (left) and
