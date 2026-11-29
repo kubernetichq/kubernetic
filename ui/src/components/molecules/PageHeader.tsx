@@ -127,18 +127,21 @@ export function PageHeader({
                   </BreadcrumbList>
                 </Breadcrumb>
               )}
-              {description ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>{heading}</TooltipTrigger>
-                  {/* Wide enough for a CRD's key (resource.group, one long word); a longer one breaks rather than leave the box. */}
-                  <TooltipContent side="bottom" align="start" sideOffset={4} className="max-w-lg">
-                    <span className="min-w-0 wrap-break-word">{description}</span>
-                  </TooltipContent>
-                </Tooltip>
-              ) : (
-                heading
-              )}
-              <TableCount count={count} />
+              {/* The count sits on the title's baseline (smaller, mono), as in the page's own header; centred, it floats. */}
+              <div className="flex min-w-0 items-baseline gap-1.5">
+                {description ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>{heading}</TooltipTrigger>
+                    {/* Wide enough for a CRD's key (resource.group, one long word); a longer one breaks rather than leave the box. */}
+                    <TooltipContent side="bottom" align="start" sideOffset={4} className="max-w-lg">
+                      <span className="min-w-0 wrap-break-word">{description}</span>
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  heading
+                )}
+                <TableCount count={count} />
+              </div>
               {star && (
                 <Tooltip>
                   <TooltipTrigger asChild>
