@@ -58,24 +58,31 @@ export function useNavHistory() {
 }
 
 /**
- * Goes up to `to` (a screen's parent, as Esc does): back, where the entry just
- * behind is that screen (it was opened from there), so it comes back as back
- * brings it, scrolled where it was; else to it, as a new entry. A `to` with no
- * query matches the parent whatever query it had (its filters kept too).
+ * Goes up, as Esc does. `up` is the screen's ancestors, nearest first (its
+ * crumbs that lead somewhere, the other way round). Where the entry just
+ * behind is one of them (the screen was opened from there, an object from its
+ * Page as from its table), it goes back there, as back does, scrolled where it
+ * was; else to the nearest, as a new entry, and so up a level at a time. An
+ * ancestor with no query matches that screen whatever query it had (its
+ * filters kept too).
  */
 export function useGoUp() {
   const nav = useContext(NavHistoryContext)
   const navigate = useNavigate()
   const { pathname } = useLocation()
   return useCallback(
-    (to: string) => {
+    (up: string[]) => {
+      if (!up.length) return
       const prev = nav?.canGoBack ? nav.backEntries[0] : undefined
       if (prev?.delta === -1) {
-        const want = resolvePath(to, pathname)
         const was = new URL(prev.entry.path, "http://x")
-        if (was.pathname === want.pathname && (!want.search || was.search === want.search)) return nav!.back()
+        const from = up.some((to) => {
+          const want = resolvePath(to, pathname)
+          return was.pathname === want.pathname && (!want.search || was.search === want.search)
+        })
+        if (from) return nav!.back()
       }
-      void navigate(to)
+      void navigate(up[0])
     },
     [nav, navigate, pathname],
   )

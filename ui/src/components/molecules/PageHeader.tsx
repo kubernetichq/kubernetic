@@ -58,10 +58,11 @@ export function PageHeader({
 }) {
   // Names this screen in the back/forward history and the browser tab.
   useNavTitle(typeof title === "string" ? title : crumbs?.at(-1)?.label, icon)
-  // Esc goes up: to the nearest crumb before this screen's own that leads somewhere (back, scrolled where it was, if it came from there).
+  // Esc goes up: back to the crumb it was opened from (scrolled where it was), else to the nearest one before this
+  // screen's own that leads somewhere.
   const goUp = useGoUp()
-  const parent = crumbs?.slice(0, -1).findLast((c) => c.to)?.to
-  useEscape(() => parent && goUp(parent), escapeToParent && !!parent)
+  const up = (crumbs?.slice(0, -1) ?? []).flatMap((c) => (c.to ? [c.to] : [])).reverse()
+  useEscape(() => goUp(up), escapeToParent && up.length > 0)
   const bar = useTopBar()
   // The star beside the title puts the screen in the sidebar's Favorites; there is none for one the sidebar has elsewhere.
   const star = useFavorite(favorite ?? (typeof title === "string" ? title : crumbs?.at(-1)?.label), icon)
