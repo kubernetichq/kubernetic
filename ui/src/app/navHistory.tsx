@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { Outlet, useLocation, useNavigate, useNavigationType } from "react-router"
+import { Outlet, resolvePath, useLocation, useNavigate, useNavigationType } from "react-router"
 import { WindowBar } from "@/components/organisms/WindowBar"
 import { drawsWindowBar } from "@/lib/desktopWindow"
 import { embedded, onWindowKey } from "@/lib/frame"
@@ -55,6 +55,37 @@ export function useNavHistory() {
   const ctx = useContext(NavHistoryContext)
   if (!ctx) throw new Error("useNavHistory must be used under <NavHistoryRoot>")
   return ctx
+}
+
+/**
+ * Goes up, as Esc does. `up` is the screen's ancestors, nearest first (its
+ * crumbs that lead somewhere, the other way round). Where the entry just
+ * behind is one of them (the screen was opened from there, an object from its
+ * Page as from its table), it goes back there, as back does, scrolled where it
+ * was; else to the nearest, as a new entry, and so up a level at a time. An
+ * ancestor with no query matches that screen whatever query it had (its
+ * filters kept too).
+ */
+export function useGoUp() {
+  const nav = useContext(NavHistoryContext)
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  return useCallback(
+    (up: string[]) => {
+      if (!up.length) return
+      const prev = nav?.canGoBack ? nav.backEntries[0] : undefined
+      if (prev?.delta === -1) {
+        const was = new URL(prev.entry.path, "http://x")
+        const from = up.some((to) => {
+          const want = resolvePath(to, pathname)
+          return was.pathname === want.pathname && (!want.search || was.search === want.search)
+        })
+        if (from) return nav!.back()
+      }
+      void navigate(up[0])
+    },
+    [nav, navigate, pathname],
+  )
 }
 
 /** The desktop app's tabs, or null where the browser has them. */
