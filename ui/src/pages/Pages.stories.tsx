@@ -42,6 +42,8 @@ export const PageViewCrossplaneAsPayments: Story = { render: () => <PageViewPage
 export const PageViewWithoutArgoCD: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/home", fakeBackend: { uninstalled: ["argoproj.io"] } } }
 /** Storage's claims table full screen, between the Page and a claim drilled into from it. */
 export const PageTable: Story = { render: () => <PageTablePage />, parameters: { routePath: "/p/:page/:widget", route: "/p/storage/claims" } }
+/** Overview's "Pods by status" opened from its Running bar: the pods it counts, filtered to Running (a chip, taken off as any filter). */
+export const PageTableFromChartBar: Story = { render: () => <PageTablePage />, parameters: { routePath: "/p/:page/:widget", route: "/p/home/pods-by-status?group=Running" } }
 /** A claim drilled into from Storage's table: breadcrumbs back to the Page, ↑/↓ through the table's other claims. */
 export const PageObject: Story = {
   render: () => <PageObjectPage />,

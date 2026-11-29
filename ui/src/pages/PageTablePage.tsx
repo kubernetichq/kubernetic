@@ -11,23 +11,26 @@ import { PageCanvas } from "@/components/organisms/widgets/PageCanvas"
 import { PageStateProvider, useBoundQuery } from "@/components/organisms/widgets/pageState"
 import { TrendCard } from "@/components/organisms/widgets/TrendCard"
 import { paths } from "@/lib/routing"
-import { PageTableGate, tableLabel, useStatFilter, type PageTable } from "./pageTable"
+import { PageTableGate, tableLabel, useChartFilter, useStatFilter, type PageTable } from "./pageTable"
 
 /**
  * One table of a Page, full screen (`/p/<page>/<widget>`): between the Page
  * and an object drilled into from the table, which lead back here. A stat's
- * is the table of what it counts, filtered as it counts. A stat's or a
+ * is the table of what it counts, filtered as it counts; a chart's, filtered
+ * by the group it was opened from (`?group=`, a bar clicked). A stat's or a
  * chart's with a `trend` switches between the table and the trend full size,
  * to hover (`?view=chart`), by the button right of the card's title. A
  * stat whose number is a share of the time (`value: share`, uptime) is about
  * time, not its objects: its screen is the chart alone.
  */
 export function PageTablePage() {
+  // A chart's table opened from another of its groups starts again from that one.
+  const group = useSearchParams()[0].get("group")
   return (
     <PageTableGate>
       {(t) => (
         // Its query binds as on the Page: the scope, and filters at their defaults.
-        <PageStateProvider widgets={t.widgets}>
+        <PageStateProvider key={group ?? ""} widgets={t.widgets}>
           <FullTable {...t} />
         </PageStateProvider>
       )}
@@ -38,8 +41,10 @@ export function PageTablePage() {
 function FullTable({ page, widget, widgets, stat, counted }: PageTable) {
   const name = page.metadata.name
   useScreenScope({ uses: scopeUses(widget) })
-  const initial = useStatFilter(stat)
   const [params, setParams] = useSearchParams()
+  const statFilter = useStatFilter(stat)
+  const chartFilter = useChartFilter(counted?.type === "chart" ? counted : undefined, params.get("group"))
+  const initial = statFilter ?? chartFilter
   const chartOnly = counted?.type === "stat" && counted.value === "share" && !!counted.trend
   const chart = chartOnly || (!!counted?.trend && params.get("view") === "chart")
   // In place: switching isn't a step back undoes.

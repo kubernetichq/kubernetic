@@ -20,6 +20,8 @@ export const paths = {
   page: (name: string) => `/p/${e(name)}`,
   /** One table of a Page, full screen. */
   pageTable: (page: string, widget: string) => `/p/${e(page)}/${e(widget)}`,
+  /** A chart's table full screen, filtered by one of its groups. */
+  pageTableGroup: (page: string, widget: string, group: string) => `/p/${e(page)}/${e(widget)}?group=${e(group)}`,
   /** An object drilled into from a Page's table, under that Page. */
   drill: (page: string, widget: string, r: { cluster: string; namespace?: string; name: string }) =>
     `/p/${e(page)}/${e(widget)}/${e(r.name)}?cluster=${e(r.cluster)}${r.namespace ? `&namespace=${e(r.namespace)}` : ""}`,

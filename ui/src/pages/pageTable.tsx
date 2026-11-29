@@ -5,6 +5,7 @@ import type { ChartWidget, Page, StatWidget, TableWidget, Widget } from "@/api/i
 import { usePage } from "@/api/idpHooks"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { ErrorState } from "@/components/molecules/ErrorState"
+import { chartFilter } from "@/components/organisms/widgets/ChartWidget"
 import { useBound, type WidgetState } from "@/components/organisms/widgets/pageState"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -63,7 +64,10 @@ export function PageTableGate({ children }: { children: (t: PageTable) => ReactN
   return <>{children({ page: page.data, widget, widgets: widgets.map((w) => (w === found ? widget : w)), stat: found.type === "stat" ? found : undefined, counted: found })}</>
 }
 
-/** The table of what a chart counts: its query, under its id, grouped as the chart is. */
+/**
+ * The table of what a chart counts: its query, under its id, grouped as the
+ * chart is, filtered by the group it was opened from, if any (`useChartFilter`).
+ */
 export function chartTable(chart: ChartWidget): TableWidget {
   return {
     id: chart.id,
@@ -74,8 +78,18 @@ export function chartTable(chart: ChartWidget): TableWidget {
     requires: chart.requires,
     query: chart.query,
     groupBy: chart.groupBy,
+    filterBy: [chart.id],
     rowClick: "details",
   }
+}
+
+/**
+ * The chart's group its table was opened from (`?group=`, a bar clicked) as
+ * the table's filter, as the chart publishes it when it selects: the
+ * screen's default, taken off as any filter and put back by "Reset".
+ */
+export function useChartFilter(chart: ChartWidget | undefined, group: string | null): Record<string, WidgetState> | undefined {
+  return useMemo(() => (chart && group ? { [chart.id]: chartFilter(chart, group) } : undefined), [chart, group])
 }
 
 /**

@@ -14,12 +14,18 @@ import { paths } from "@/lib/routing"
 import { intentOf } from "@/lib/status"
 import { matchesWhere } from "@/lib/where"
 import { useDrillPage } from "./drill"
-import { useBoundQuery, usePageState } from "./pageState"
+import { useBoundQuery, usePageState, type WidgetState } from "./pageState"
 import { useTrend } from "./trend"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
 
 /** The group of objects without a value, which filters as `missing`. */
 const NONE = "(none)"
+
+/** The filter one of a chart's groups stands for: `groupBy` equals its value (is missing, for the group of none). */
+export function chartFilter(widget: ChartWidgetSpec, label: string): WidgetState {
+  const where = label === NONE ? { path: widget.groupBy, op: "missing" as const } : { path: widget.groupBy, op: "eq" as const, value: label }
+  return { value: label, filter: { label, where: [where] } }
+}
 
 /**
  * What a chart counts: its objects per value of `groupBy`, and how it colors
@@ -55,23 +61,22 @@ export function groupColors(data: ChartDatum[], colorMode: ColorMode): (label: s
  * intent. When `selectable`, the clicked group is published as
  * `widgets.<id>.value` so tables can filter on it. On a Page, its title opens
  * what it counts as a table full screen (`/p/<page>/<chart>`), grouped by
- * `groupBy`. With a `trend`, its groups over time from Prometheus are drawn
+ * `groupBy`; on one that doesn't select, each group opens that table
+ * filtered by it (`?group=`). With a `trend`, its groups over time from Prometheus are drawn
  * behind it, each in its color.
  */
 export function ChartWidget({ widget }: { widget: ChartWidgetSpec }) {
   const { widgets, setWidget } = usePageState()
   const selected = widget.selectable ? (widgets[widget.id]?.value as string | undefined) || undefined : undefined
   const onSelect = widget.selectable
-    ? (label: string | undefined) =>
-        setWidget(widget.id, {
-          value: label,
-          filter: label ? { label, where: [label === NONE ? { path: widget.groupBy, op: "missing" } : { path: widget.groupBy, op: "eq", value: label }] } : undefined,
-        })
+    ? (label: string | undefined) => setWidget(widget.id, label ? chartFilter(widget, label) : { value: undefined, filter: undefined })
     : undefined
   const { list, data, colorMode, missing } = useChartGroups(widget)
-  // On a Page, the title opens what it counts as a table full screen, grouped as it counts.
+  // On a Page, the title opens what it counts as a table full screen, grouped as it counts,
+  // and a group (on a chart that doesn't select) that table filtered by it.
   const drillPage = useDrillPage()
   const titleLink = drillPage ? { to: paths.pageTable(drillPage, widget.id), label: "Open what it counts as a table" } : undefined
+  const linkTo = drillPage && !onSelect ? (label: string) => paths.pageTableGroup(drillPage, widget.id, label) : undefined
   return (
     <WidgetFrame
       title={widget.title}
@@ -103,9 +108,9 @@ export function ChartWidget({ widget }: { widget: ChartWidgetSpec }) {
         <div className="flex flex-col gap-3">
           <PartialErrorBanner errors={list.data.errors} />
           {widget.chart === "stacked" ? (
-            <StackedBar data={data} colorMode={colorMode} selected={selected} onSelect={onSelect} />
+            <StackedBar data={data} colorMode={colorMode} selected={selected} onSelect={onSelect} linkTo={linkTo} />
           ) : (
-            <BarList data={data} colorMode={colorMode} selected={selected} onSelect={onSelect} />
+            <BarList data={data} colorMode={colorMode} selected={selected} onSelect={onSelect} linkTo={linkTo} />
           )}
         </div>
       )}
