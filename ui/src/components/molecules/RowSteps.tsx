@@ -37,7 +37,8 @@ export function RowSteps({ index, count, onPrev, onNext }: { index: number; coun
       <StepButton label="Next item" shortcut="↓" disabled={!onNext} onClick={() => onNext?.()}>
         <ChevronDown />
       </StepButton>
-      <span className="px-1 text-xs text-muted-foreground tabular-nums">
+      {/* As a table's count beside its title (`TableCount`). */}
+      <span className="px-1 font-mono text-xs text-muted-foreground tabular-nums">
         {index + 1} of {count}
       </span>
     </div>
