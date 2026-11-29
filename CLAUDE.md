@@ -398,8 +398,8 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   which isn't shown while empty, and is dragged to other sections and hidden
   like any entry, kept in the same arrangement. A Page is one by its name;
   any other screen by its path (`lib/favorites.ts`, named by the layout's
-  `links`), which leaves out the cluster of a list or an explorer
-  (`/r/:cluster/…`) and the namespace: the scope fills them in when it is
+  `links`), which leaves out the cluster of an explorer (`/explore/:cluster`)
+  and the namespace, and a list's parameters: the scope fills them in when it is
   followed. An object's path stays whole. A screen the sidebar has in another
   section, or among Explore's clusters, has no star: never list one twice.
   Nor has any while the sidebar is locked or has no Profile.
@@ -415,15 +415,22 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   over it, a list and watch per namespace, merged; PromQL matches it with
   `namespace=~"{{scope.namespace ?? '.+'}}"` and a `where` with `in`. What
   makes one object takes `singleNamespace`, never the set.
-  Screens whose URL names a cluster (list, object, explorer) pin it with
+  Screens whose URL names a cluster (object, explorer) pin it with
   `useScreenScope`, and a pick navigates; following a link never changes
-  the scope. An object's screen sets `locked`: the pickers say where it is
+  the scope. A type's list is the scope's, as a Page is: a link's
+  `?cluster=`/`?namespace=` pin it until a pick, which goes to the scope
+  and leaves the URL bare, never writing the pick into it. An object's screen sets `locked`: the pickers say where it is
   (grayed out, no list, C and N do nothing; no lock icon: the bar stays lean).
   A picker the screen doesn't use (`uses`, read off a Page's templates) is
   inert the same way: never dim one and leave it opening.
-- Explore screens' trails read alike: the compass (`EXPLORE_ICON`), Explore,
-  the cluster, then a type by its singular Kind (never its plural resource or
-  key), then the object. The namespace is never a crumb: the picker says it.
+- A type's list is `/r/<group>/<version>/<resource>`, a link to one of a
+  cluster or namespace adding `?cluster=&namespace=` (`paths.list`): the
+  scope's when left out, the cluster never a segment (the former `/r/<cluster>/…` redirects). Its
+  trail is the type alone: its singular Kind with its apiVersion beside it,
+  no Explore and no cluster (the pickers say them). An object's trail reads:
+  the compass (`EXPLORE_ICON`), Explore, the cluster, then its type by its
+  singular Kind (never its plural resource or key), then the object. The
+  namespace is never a crumb: the picker says it.
 - Every object's screen has a Topology tab, right after Overview (cluster-scoped
   ones too; not the portal's own types, unless their view declares a
   `topology`: a Cluster's) (`TOPOLOGY_TAB` in

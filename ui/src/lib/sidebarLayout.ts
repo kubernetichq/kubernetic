@@ -8,7 +8,7 @@
 
 import { useCallback, useState, useSyncExternalStore } from "react"
 import type { Profile } from "@/api/idp"
-import { FAVORITES, isLink, type FavoriteLink } from "./favorites"
+import { FAVORITES, currentLink, isLink, type FavoriteLink } from "./favorites"
 
 const STORAGE_KEY = "idp.sidebar"
 
@@ -185,10 +185,23 @@ function valid(v: unknown): v is SidebarLayout {
   return !!l && typeof l === "object" && isPages(l.hidden) && !!l.sections && typeof l.sections === "object" && Object.values(l.sections).every(isPages) && titles(l.added) && titles(l.removed) && titles(l.order) && links(l.links)
 }
 
+/** A layout with its starred screens by their current paths (`currentLink`). */
+function current(l: SidebarLayout): SidebarLayout {
+  const at = (pages: string[]) => pages.map(currentLink)
+  return {
+    ...l,
+    sections: Object.fromEntries(Object.entries(l.sections).map(([t, pages]) => [t, at(pages)])),
+    hidden: at(l.hidden),
+    links: l.links && Object.fromEntries(Object.entries(l.links).map(([path, link]) => [currentLink(path), link])),
+  }
+}
+
 function stored(): Stored {
   try {
     const v = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}")
-    return v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([, l]) => valid(l))) as Stored : {}
+    return v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).flatMap(([k, l]) => (valid(l) ? [[k, current(l)]] : []))) as Stored
+      : {}
   } catch {
     return {}
   }

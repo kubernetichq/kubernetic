@@ -23,9 +23,9 @@ export const SelfService: Story = { args: { initialPath: "/p/self-service" } }
 export const Studio: Story = { args: { initialPath: "/p/studio" } }
 export const StudioBuilder: Story = { name: "Studio › Page builder", args: { initialPath: "/studio/workloads" } }
 export const StudioViewBuilder: Story = { name: "Studio › View builder", args: { initialPath: "/studio/views/deployments" } }
-export const AllPods: Story = { name: "Explore › Pods in all clusters", args: { initialPath: "/r/*/core/v1/pods" } }
-export const ArgoApplicationsCRD: Story = { name: "Explore › Argo CD Applications (CRD)", args: { initialPath: "/r/mgmt-eu-west/argoproj.io/v1alpha1/applications" } }
-export const GrafanaFoldersNoView: Story = { name: "Explore › CRD without a view", args: { initialPath: "/r/*/grafana.integreatly.org/v1beta1/grafanafolders" } }
+export const AllPods: Story = { name: "Explore › Pods in all clusters", args: { initialPath: "/r/core/v1/pods?cluster=*" } }
+export const ArgoApplicationsCRD: Story = { name: "Explore › Argo CD Applications (CRD)", args: { initialPath: "/r/argoproj.io/v1alpha1/applications?cluster=mgmt-eu-west" } }
+export const GrafanaFoldersNoView: Story = { name: "Explore › CRD without a view", args: { initialPath: "/r/grafana.integreatly.org/v1beta1/grafanafolders?cluster=*" } }
 export const DeploymentDetail: Story = { name: "Detail › Crash-looping deployment", args: { initialPath: "/r/staging-eu-west-1/apps/v1/deployments/payments/payments-worker" } }
 export const ArgoAppDetail: Story = { name: "Detail › Argo CD app (follows into cluster)", args: { initialPath: "/r/mgmt-eu-west/argoproj.io/v1alpha1/applications/argocd/payments-staging" } }
 export const PageCRDetail: Story = { name: "Detail › A Page is a CR too", args: { initialPath: "/r/mgmt-eu-west/portal.kubernetic.com/v1alpha1/pages/_/payments" } }

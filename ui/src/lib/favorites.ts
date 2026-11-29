@@ -15,7 +15,7 @@ export interface FavoriteLink {
   icon?: string
 }
 
-/** Stands for the cluster in a favorite's path: a type's list or an explorer is of whichever the scope names. */
+/** Stands for the cluster in a favorite's path: an explorer is of whichever the scope names. */
 const ANY_CLUSTER = ":cluster"
 
 /** A cluster's explorer, whichever the cluster: what the sidebar's Explore section lists already. */
@@ -24,10 +24,13 @@ export const EXPLORER = `/explore/${ANY_CLUSTER}`
 /** Whether a sidebar entry is a screen by its path rather than a Page by its name (which never has a slash). */
 export const isLink = (entry: string) => entry.startsWith("/")
 
+/** A type's list starred when its path named the cluster (`/r/:cluster/…`), as it is starred now. */
+export const currentLink = (entry: string) => (entry.startsWith(`/r/${ANY_CLUSTER}/`) ? `/r/${entry.slice(`/r/${ANY_CLUSTER}/`.length)}` : entry)
+
 /**
  * What the screen at `pathname` is as a sidebar entry: a Page's name, else its
- * path, the cluster left out of a list's and an explorer's and the namespace
- * of both. An object is where it is, so its path stays whole. Undefined for
+ * path, the cluster left out of an explorer's and the namespace of it and a
+ * list's (whose cluster is a parameter too). An object is where it is, so its path stays whole. Undefined for
  * a screen that isn't one to come back to.
  */
 export function favoriteOf(pathname: string, search = ""): string | undefined {
@@ -43,7 +46,8 @@ export function favoriteOf(pathname: string, search = ""): string | undefined {
   if (root === "p" && rest.length === 2) return path
   // An object drilled into from a Page's table: its cluster and namespace say which.
   if (root === "p" && rest.length === 3) return path + search
-  if (root === "r" && rest.length === 4) return anyCluster
+  // A type's list names no cluster in its path: its parameters, the scope's, are left out.
+  if (root === "r" && rest.length === 3) return path
   if (root === "r" && rest.length === 6) return path
   if (root === "explore" && (rest.length === 1 || rest.length === 2)) return anyCluster
   if (root === "create" && rest.length === 1) return path
