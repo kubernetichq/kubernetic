@@ -281,10 +281,11 @@ export function DataTable<T>({
   // `pageSize` rows tall as they measure, under the header (and the border), but
   // never taller than the screen leaves it under the top bar, its toolbar and hints:
   // a scroller longer than the screen would hide its own end.
-  // A `fill` table is as tall as the screen leaves it instead.
+  // A `fill` table is as tall as the screen leaves it instead, however few its rows: its sideways
+  // scrollbar stays at the bottom of the screen, never under the last row.
   const rowsHeight = headHeight + (virtualizer.measurementsCache[pageSize - 1]?.end ?? pageSize * ROW_ESTIMATE) + 2
   const fillHeight = useFillHeight(scrollRef, !!fill)
-  const maxHeight = fillHeight !== undefined ? `${Math.max(FILL_MIN_HEIGHT, fillHeight)}px` : `min(${rowsHeight}px, calc(var(--screen-svh) - 9rem))`
+  const scrollerSize = fillHeight !== undefined ? { height: Math.max(FILL_MIN_HEIGHT, fillHeight) } : { maxHeight: `min(${rowsHeight}px, calc(var(--screen-svh) - 9rem))` }
 
   // Follow a selection made from outside (e.g. a details panel's prev/next) into view.
   useEffect(() => {
@@ -540,7 +541,7 @@ export function DataTable<T>({
               ? "-mx-4 border-t md:-mx-6"
               : cn(CARD_INNER_BOTTOM, lineAbove ? "border-t" : CARD_INNER_TOP),
         )}
-        style={showRows ? { maxHeight, scrollPaddingTop: headHeight } : undefined}
+        style={showRows ? { ...scrollerSize, scrollPaddingTop: headHeight } : undefined}
       >
         <table
           data-slot="table"

@@ -57,6 +57,7 @@ export function TimeseriesCard({
   height = 180,
   legend: expectsLegend,
   onTable,
+  bare,
 }: {
   title: string
   description?: ReactNode
@@ -86,6 +87,11 @@ export function TimeseriesCard({
    * the way back.
    */
   onTable?: () => void
+  /**
+   * No card around it: a screen that is the chart (a Page's table full screen,
+   * switched to its trend) is the card, as it is when it shows the table.
+   */
+  bare?: boolean
 }) {
   const [table, setTable] = useState(false)
   // References at the same value (a request equal to its limit) are one line, named for all of them.
@@ -110,7 +116,7 @@ export function TimeseriesCard({
   const more = series.length > MAX_SERIES && <p className="text-xs text-muted-foreground">{series.length - MAX_SERIES} more not shown.</p>
   return (
     // As tall as its cell: beside a card with a legend, one without keeps the row's height.
-    <section className="flex h-full min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
+    <section className={cn("flex h-full min-w-0 flex-col gap-3", !bare && "rounded-xl border bg-card p-4")}>
       <header className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold">{title}</h3>

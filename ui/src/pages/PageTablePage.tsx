@@ -22,7 +22,7 @@ import { PageTableGate, tableLabel, useChartFilter, useStatFilter, type PageTabl
  * by the group it was opened from (`?group=`, a bar clicked). A stat's or a
  * chart's with a `trend` switches between the table and the trend full size,
  * to hover (`?view=chart`), by the button beside the table's filters, or
- * right of the chart's title. The table has no card: it is the screen. A
+ * right of the chart's title. Neither has a card: each is the screen. A
  * stat whose number is a share of the time (`value: share`, uptime) is about
  * time, not its objects: its screen is the chart alone.
  */
