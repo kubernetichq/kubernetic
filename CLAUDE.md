@@ -556,7 +556,8 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   the window resizes), so the table scrolls and the page doesn't.
   How many rows it shows is always beside its title, small, gray and mono,
   never on a line under it; while the viewer narrows them (the search, a
-  column's values, labels, a Page's filters, defaults too) it is `x/y`
+  column's values, labels, a Page's filters, defaults too) and they leave
+  fewer, it is `x/y` (one that leaves every row says just x)
   (never "x of y": that is an object's place among its rows, `RowSteps`), y
   what the table's own query matches (a Page's filters reach
   `ResourceTable` as `filterWhere`, apart from its `where`). A table reports it

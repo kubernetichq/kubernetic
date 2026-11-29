@@ -35,12 +35,13 @@ export function useReportCount(shown: number | undefined, total?: number) {
   return !!report
 }
 
-/** The count beside a title: small, gray, mono; `shown/total` while filtered: never "x of y", which is an object's place among its rows (`RowSteps`), not how many. */
+/** The count beside a title: small, gray, mono; `shown/total` while a filter leaves fewer: never "x of y", which is an object's place among its rows (`RowSteps`), not how many. */
 export function TableCount({ count, className }: { count: RowCount | undefined; className?: string }) {
   if (!count) return null
   return (
     <span className={cn("shrink-0 font-mono text-xs font-normal text-muted-foreground tabular-nums", className)}>
-      {count.total === undefined ? count.shown : `${count.shown}/${count.total}`}
+      {/* A filter that leaves every row changes nothing to say. */}
+      {count.total === undefined || count.total === count.shown ? count.shown : `${count.shown}/${count.total}`}
     </span>
   )
 }
