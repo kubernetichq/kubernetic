@@ -270,6 +270,10 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
         onOpenAutoFocus={(e) => e.preventDefault()}
         // It never took the focus, so on the way out it leaves it where it is — on the row.
         onCloseAutoFocus={(e) => e.preventDefault()}
+        // Esc in a table's search box only leaves the box (back to its rows), the panel kept.
+        onEscapeKeyDown={(e) => {
+          if (e.target instanceof Element && e.target.closest('[data-slot="search-input"]')) e.preventDefault()
+        }}
         onKeyDown={onPanelKey}
       >
         {objRef && (

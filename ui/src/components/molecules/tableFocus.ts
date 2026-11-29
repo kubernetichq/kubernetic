@@ -99,3 +99,43 @@ export function useTableRing(joined: boolean) {
   }, [joined])
   return useSyncExternalStore(subscribe, () => ring.size)
 }
+
+/** Marks a table's root, whatever it holds: where "/" looks for its search box. */
+export const TABLE_ROOT = "data-table"
+/** The key that focuses a table's search box. */
+export const SEARCH_KEY = "/"
+
+const searchBox = (table: Element | null | undefined) => table?.querySelector<HTMLInputElement>('[data-slot="search-input"] input') ?? undefined
+
+/**
+ * "/" focuses a table's search box, from anywhere but a field, a dialog or a
+ * menu, unless something on screen binds it: the table the focus is in, else
+ * the one under the pointer, else the first on the page that has one.
+ */
+function onSearchKey(e: KeyboardEvent) {
+  if (e.key !== SEARCH_KEY || e.metaKey || e.ctrlKey || e.altKey || e.repeat || isBound(e)) return
+  const active = document.activeElement
+  if (editing(active) || layered(active)) return
+  const roots = Array.from(document.querySelectorAll(`[${TABLE_ROOT}]`))
+  const here = active instanceof Element ? active.closest(`[${TABLE_ROOT}]`) : null
+  const hovered = roots.filter((t) => t.matches(":hover")).at(-1)
+  const box = searchBox(here) ?? searchBox(hovered) ?? roots.map(searchBox).find(Boolean)
+  if (!box) return
+  e.preventDefault()
+  box.focus()
+  box.select()
+}
+
+let searchTables = 0
+let unlistenSearch: (() => void) | undefined
+
+/** Listens for "/" while this table has a search box. */
+export function useSearchKey(enabled: boolean) {
+  useEffect(() => {
+    if (!enabled) return
+    if (searchTables++ === 0) unlistenSearch = onWindowKey(onSearchKey)
+    return () => {
+      if (--searchTables === 0) unlistenSearch?.()
+    }
+  }, [enabled])
+}

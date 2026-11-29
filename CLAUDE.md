@@ -658,7 +658,11 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   opened from any of its crumbs (the entry just behind is it: an object
   from its Page, not its table), Esc goes back there (`useGoUp`), scrolled
   where it was, as ⌘[ leaves it; never push it anew then. Else it goes up a
-  level at a time. Back and forward are
+  level at a time. / focuses a table's
+  search box (`useSearchKey` in `tableFocus.ts`): the table the focus is
+  in, else the one under the pointer, else the page's first; its empty box
+  shows the key. Esc there hands the keyboard back to its rows and goes no
+  further (the details panel stays: its `onEscapeKeyDown`). Back and forward are
   ⌘[ / ⌘] and ⌘← / ⌘→ (`app/navHistory.tsx`), outside fields.
 - A screen's title and actions are the top bar's, not the page's: `PageHeader`
   renders them into `AppShell`'s `data-slot="top-bar-title"` (left) and

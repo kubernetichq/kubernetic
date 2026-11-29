@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { KeyboardHints, type KeyHint } from "./KeyboardHints"
 import { SearchInput } from "./SearchInput"
 import { TableCount, useReportCount } from "./tableCount"
-import { useTableRing } from "./tableFocus"
+import { focusTable, SEARCH_KEY, TABLE_ROOT, useSearchKey, useTableRing } from "./tableFocus"
 
 export interface DataColumn<T> {
   id: string
@@ -233,6 +233,8 @@ export function DataTable<T>({
   const hasToolbar = !!(searchText || toolbar || filters)
 
   const siblingTables = useTableRing(navigable) > 1
+  // "/" focuses the search box: this table's, while the focus or the pointer is in it.
+  useSearchKey(!!searchText)
 
   // Keep the roving tabindex on a row that exists after searching, sorting or folding.
   const clampedActive = Math.min(Math.max(active, 0), visible.length - 1)
@@ -465,9 +467,10 @@ export function DataTable<T>({
     if (detailsOpen) out.push({ keys: ["F"], label: "full screen" })
     if (rowActions && !detailsOpen) out.push({ keys: ["A"], label: "actions" })
     if (siblingTables) out.push({ keys: ["T"], label: "next table" })
+    if (searchText) out.push({ keys: [SEARCH_KEY], label: "search" })
     out.push({ keys: ["Esc"], label: detailsOpen ? "close" : selectedId ? "clear selection" : "leave table" })
     return out
-  }, [visible.length, pageSize, onSelect, activeHasLink, rowActions, selectedId, siblingTables, detailsOpen])
+  }, [visible.length, pageSize, onSelect, activeHasLink, rowActions, selectedId, siblingTables, detailsOpen, searchText])
 
   const toggleSort = (id: string) =>
     setSort((s) => (s?.id !== id ? { id, dir: 1 } : s.dir === 1 ? { id, dir: -1 } : undefined))
@@ -475,6 +478,7 @@ export function DataTable<T>({
   return (
     <div
       ref={rootRef}
+      {...{ [TABLE_ROOT]: "" }}
       data-keyboard-table={interactive ? "" : undefined}
       // Marks the table whose row the panel is showing, so closing it returns here.
       data-details-open={detailsOpen ? "" : undefined}
@@ -492,6 +496,14 @@ export function DataTable<T>({
               onChange={(v) => {
                 setQuery(v)
                 scrollRef.current?.scrollTo({ top: 0 })
+              }}
+              shortcut={SEARCH_KEY}
+              // Esc hands the keyboard back to the rows (the query kept), and goes no further: not up a screen, nor closing a panel.
+              onKeyDown={(e) => {
+                if (e.key !== "Escape") return
+                e.preventDefault()
+                e.stopPropagation()
+                if (!focusTable(rootRef.current ?? undefined)) e.currentTarget.blur()
               }}
               // Small until it is used: it widens while focused or holding text, leaving the row to the filters.
               // In a narrow card it gives way, so the toolbar's buttons stay inside.
