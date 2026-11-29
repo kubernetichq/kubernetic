@@ -61,8 +61,10 @@ export function ResourceListPage() {
         ]}
         title={kind}
         description={
+          // A line each: a long key (a CRD's group) would leave the rest dangling under it.
           <>
-            <span className="font-mono">{typeKey({ group, resource })}</span> · {view ? `view “${view.metadata.name}”` : type?.builtin === false ? "CRD printer columns" : "default columns"}
+            <span className="block font-mono">{typeKey({ group, resource })}</span>
+            <span className="block">{view ? `Columns of view “${view.metadata.name}”` : type?.builtin === false ? "CRD printer columns" : "Default columns"}</span>
           </>
         }
         icon={EXPLORE_ICON}

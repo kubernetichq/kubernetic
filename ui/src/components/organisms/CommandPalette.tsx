@@ -1,5 +1,5 @@
 import { Compass, Plus } from "lucide-react"
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { useDiscovery } from "@/api/hooks"
 import { useClusters, useForms, useVisiblePages } from "@/api/idpHooks"
@@ -11,9 +11,31 @@ import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, C
 import { typeKey } from "@/lib/k8s"
 import { navSections } from "@/lib/profile"
 import { paths } from "@/lib/routing"
+import { rankAll, type Searchable } from "@/lib/searchMatch"
 import { onWindowKey } from "@/lib/frame"
+import { cn } from "@/lib/utils"
 
-/** ⌘K: jump to any page, form, cluster, or resource type across the fleet. */
+/** One result: what it shows, the names it is found by, and where it goes. */
+interface Entry extends Searchable {
+  /** Unique among entries (cmdk selects items by value): where it goes, then its label. */
+  value: string
+  icon: ReactNode
+  /** What tells it apart, on its right: a page's section, a type's group. */
+  detail?: string
+  mono?: "label" | "detail"
+  to: string
+}
+
+interface Group {
+  heading: string
+  entries: Entry[]
+}
+
+/**
+ * ⌘K: jump to any page, form, cluster, or resource type across the fleet.
+ * Searching, each group shows its best ten matches, the group with the best
+ * match first (`rankAll`).
+ */
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const navigate = useNavigate()
   const { pages } = useVisiblePages()
@@ -25,6 +47,74 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   // Types open in the scope's cluster, listed from it when it is one.
   const { scope } = useScope()
   const discovery = useDiscovery(scope.cluster === "*" ? DEFAULT_CLUSTER : scope.cluster)
+
+  const groups = useMemo<Group[]>(
+    () => [
+      {
+        heading: "Pages",
+        entries: pages.map((p) =>
+          entry({
+            label: p.spec.title,
+            names: [p.metadata.name],
+            keywords: ["page"],
+            icon: <DynamicIcon name={p.spec.icon} />,
+            detail: sectionOf.get(p.metadata.name),
+            to: paths.page(p.metadata.name),
+          }),
+        ),
+      },
+      {
+        heading: "Create",
+        entries: forms.map((f) =>
+          entry({
+            label: `New ${f.spec.title.toLowerCase()}`,
+            names: [f.metadata.name, f.spec.title],
+            keywords: ["create"],
+            icon: <Plus />,
+            to: paths.create(f.metadata.name),
+          }),
+        ),
+      },
+      {
+        heading: "Clusters",
+        entries: clusters.map((c) =>
+          entry({
+            label: c.metadata.name,
+            names: [c.spec.displayName ?? ""],
+            keywords: ["cluster"],
+            icon: <Compass />,
+            detail: c.spec.environment,
+            mono: "label",
+            to: paths.explore(c.metadata.name),
+          }),
+        ),
+      },
+      {
+        heading: "Resources",
+        entries: (discovery.data ?? []).map((t) =>
+          entry({
+            label: t.kind,
+            names: [t.resource, ...(t.shortNames ?? []), t.group],
+            keywords: ["type"],
+            icon: <DynamicIcon name={iconForKind(t.kind, t.group)} />,
+            detail: typeKey(t),
+            mono: "detail",
+            to: paths.list({ cluster: scope.cluster, group: t.group, version: t.version, resource: t.resource }),
+          }),
+        ),
+      },
+    ],
+    [pages, forms, clusters, discovery.data, sectionOf, scope.cluster],
+  )
+
+  // The palette matches, not cmdk: it ranks items within a group but never moves
+  // the groups (it looks one up by its React id, while its `data-value` is its
+  // heading), shows every match, and counts letters picked across a name.
+  const [search, setSearch] = useState("")
+  useEffect(() => {
+    if (!open) setSearch("")
+  }, [open])
+  const shown = useMemo(() => rankAll(groups, search), [groups, search])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -44,49 +134,38 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   // A new search starts at the top: cmdk selects the first result but leaves the list
   // scrolled where arrowing down took it, out of sight of it.
   const list = useRef<HTMLDivElement>(null)
-  const toTop = () => requestAnimationFrame(() => list.current?.scrollTo({ top: 0 }))
+  const onSearch = (v: string) => {
+    setSearch(v)
+    requestAnimationFrame(() => list.current?.scrollTo({ top: 0 }))
+  }
 
   return (
-    <CommandDialog open={open} onOpenChange={onOpenChange} title="Search" description="Pages, forms, clusters and resource types">
-      <CommandInput placeholder="Search pages, clusters, resource types…" onValueChange={toTop} />
+    <CommandDialog open={open} onOpenChange={onOpenChange} title="Search" description="Pages, forms, clusters and resource types" shouldFilter={false} className="sm:max-w-2xl">
+      <CommandInput placeholder="Search pages, clusters, resource types…" value={search} onValueChange={onSearch} />
       <CommandList ref={list}>
         <CommandEmpty>No results.</CommandEmpty>
-        <CommandGroup heading="Pages">
-          {pages.map((p) => (
-            <CommandItem key={p.metadata.name} value={`page ${p.spec.title} ${p.metadata.name}`} onSelect={() => go(paths.page(p.metadata.name))}>
-              <DynamicIcon name={p.spec.icon} /> {p.spec.title}
-              <CommandShortcut>{sectionOf.get(p.metadata.name)}</CommandShortcut>
-            </CommandItem>
-          ))}
-        </CommandGroup>
-        <CommandGroup heading="Create">
-          {forms.map((f) => (
-            <CommandItem key={f.metadata.name} value={`create new ${f.spec.title}`} onSelect={() => go(paths.create(f.metadata.name))}>
-              <Plus /> New {f.spec.title.toLowerCase()}
-            </CommandItem>
-          ))}
-        </CommandGroup>
-        <CommandGroup heading="Clusters">
-          {clusters.map((c) => (
-            <CommandItem key={c.metadata.name} value={`cluster ${c.metadata.name} ${c.spec.displayName}`} onSelect={() => go(paths.explore(c.metadata.name))}>
-              <Compass /> <span className="font-mono text-xs">{c.metadata.name}</span>
-              <CommandShortcut>{c.spec.environment}</CommandShortcut>
-            </CommandItem>
-          ))}
-        </CommandGroup>
-        <CommandGroup heading={`Resource types (${scope.cluster === "*" ? "all clusters" : scope.cluster})`}>
-          {(discovery.data ?? []).map((t) => (
-            <CommandItem
-              key={typeKey(t)}
-              value={`type ${t.kind} ${t.resource} ${t.group} ${(t.shortNames ?? []).join(" ")}`}
-              onSelect={() => go(paths.list({ cluster: scope.cluster, group: t.group, version: t.version, resource: t.resource }))}
-            >
-              <DynamicIcon name={iconForKind(t.kind, t.group)} /> {t.kind}
-              <CommandShortcut className="font-mono">{typeKey(t)}</CommandShortcut>
-            </CommandItem>
-          ))}
-        </CommandGroup>
+        {shown.map((g) => (
+          <CommandGroup key={g.heading} heading={g.heading}>
+            {g.entries.map((e) => (
+              <CommandItem key={e.value} value={e.value} onSelect={() => go(e.to)}>
+                {/* Both stay in the row: the label whole up to half of it, its detail in what is left. */}
+                {e.icon} <span className={cn("max-w-1/2 shrink-0 truncate", e.mono === "label" && "font-mono text-xs")}>{e.label}</span>
+                {e.detail && (
+                  <CommandShortcut className={cn("min-w-0 truncate pl-2 tracking-normal", e.mono === "detail" && "font-mono")} title={e.detail}>
+                    {e.detail}
+                  </CommandShortcut>
+                )}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ))}
       </CommandList>
     </CommandDialog>
   )
+}
+
+/** An entry, its empty names dropped and its value (cmdk selects by it) made unique by where it goes. */
+function entry(e: Omit<Entry, "value">): Entry {
+  const names = e.names.filter(Boolean)
+  return { ...e, names, value: `${e.to} ${e.label}` }
 }
