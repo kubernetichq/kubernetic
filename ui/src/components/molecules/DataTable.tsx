@@ -234,7 +234,7 @@ export function DataTable<T>({
 
   const siblingTables = useTableRing(navigable) > 1
   // "/" focuses the search box: this table's, while the focus or the pointer is in it.
-  useSearchKey(!!searchText)
+  const searchTarget = useSearchKey(!!searchText, rootRef)
 
   // Keep the roving tabindex on a row that exists after searching, sorting or folding.
   const clampedActive = Math.min(Math.max(active, 0), visible.length - 1)
@@ -497,7 +497,8 @@ export function DataTable<T>({
                 setQuery(v)
                 scrollRef.current?.scrollTo({ top: 0 })
               }}
-              shortcut={SEARCH_KEY}
+              // Only on the box "/" goes to now: with several tables, it says which.
+              shortcut={searchTarget ? SEARCH_KEY : undefined}
               // Esc hands the keyboard back to the rows (the query kept), and goes no further: not up a screen, nor closing a panel.
               onKeyDown={(e) => {
                 if (e.key !== "Escape") return

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react"
+import { useEffect, useRef, useSyncExternalStore, type RefObject } from "react"
 import { onWindowKey } from "@/lib/frame"
 import { isBound } from "@/lib/useKeyShortcut"
 
@@ -107,35 +107,80 @@ export const SEARCH_KEY = "/"
 
 const searchBox = (table: Element | null | undefined) => table?.querySelector<HTMLInputElement>('[data-slot="search-input"] input') ?? undefined
 
+/** The table whose search box "/" focuses: the one the focus is in, else the one under the pointer, else the first on the page that has one. */
+function searchTarget(): Element | undefined {
+  const roots = Array.from(document.querySelectorAll(`[${TABLE_ROOT}]`)).filter((t) => searchBox(t))
+  const active = document.activeElement
+  const here = active instanceof Element ? active.closest(`[${TABLE_ROOT}]`) : null
+  if (here && roots.includes(here)) return here
+  return roots.filter((t) => t.matches(":hover")).at(-1) ?? roots[0]
+}
+
 /**
- * "/" focuses a table's search box, from anywhere but a field, a dialog or a
- * menu, unless something on screen binds it: the table the focus is in, else
- * the one under the pointer, else the first on the page that has one.
+ * "/" focuses the search box of `searchTarget`, from anywhere but a field, a
+ * dialog or a menu, unless something on screen binds it.
  */
 function onSearchKey(e: KeyboardEvent) {
   if (e.key !== SEARCH_KEY || e.metaKey || e.ctrlKey || e.altKey || e.repeat || isBound(e)) return
   const active = document.activeElement
   if (editing(active) || layered(active)) return
-  const roots = Array.from(document.querySelectorAll(`[${TABLE_ROOT}]`))
-  const here = active instanceof Element ? active.closest(`[${TABLE_ROOT}]`) : null
-  const hovered = roots.filter((t) => t.matches(":hover")).at(-1)
-  const box = searchBox(here) ?? searchBox(hovered) ?? roots.map(searchBox).find(Boolean)
+  const box = searchBox(searchTarget())
   if (!box) return
   e.preventDefault()
   box.focus()
   box.select()
 }
 
+// Which table "/" goes to, kept as the focus and the pointer move (once a
+// frame), so only its box shows the key. One set of listeners serves them all.
+let target: Element | undefined
+const targetListeners = new Set<() => void>()
+let frame = 0
+const retarget = () => {
+  if (frame) return
+  frame = requestAnimationFrame(() => {
+    frame = 0
+    const next = searchTarget()
+    if (next === target) return
+    target = next
+    targetListeners.forEach((l) => l())
+  })
+}
+const subscribeTarget = (l: () => void) => {
+  targetListeners.add(l)
+  return () => targetListeners.delete(l)
+}
+
 let searchTables = 0
 let unlistenSearch: (() => void) | undefined
 
-/** Listens for "/" while this table has a search box. */
-export function useSearchKey(enabled: boolean) {
+function listenSearch() {
+  const unkey = onWindowKey(onSearchKey)
+  const events = ["focusin", "focusout", "pointerover"] as const
+  events.forEach((t) => document.addEventListener(t, retarget))
+  return () => {
+    unkey()
+    events.forEach((t) => document.removeEventListener(t, retarget))
+    cancelAnimationFrame(frame)
+    frame = 0
+    target = undefined
+  }
+}
+
+/**
+ * Listens for "/" while this table has a search box, and says whether it is
+ * the table "/" goes to now, whose box shows the key.
+ */
+export function useSearchKey(enabled: boolean, root: RefObject<Element | null>) {
   useEffect(() => {
     if (!enabled) return
-    if (searchTables++ === 0) unlistenSearch = onWindowKey(onSearchKey)
+    if (searchTables++ === 0) unlistenSearch = listenSearch()
+    retarget()
     return () => {
       if (--searchTables === 0) unlistenSearch?.()
+      else retarget()
     }
   }, [enabled])
+  const isTarget = useSyncExternalStore(subscribeTarget, () => !!root.current && target === root.current)
+  return enabled && isTarget
 }
