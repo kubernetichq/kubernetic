@@ -8,6 +8,7 @@ import { pageContent, roomBelow } from "@/lib/frame"
 import { cn } from "@/lib/utils"
 import { KeyboardHints, type KeyHint } from "./KeyboardHints"
 import { SearchInput } from "./SearchInput"
+import { useCardEdge } from "./cardEdge"
 import { TableCount, useReportCount } from "./tableCount"
 import { SEARCH_KEY, TABLE_ROOT, useSearchKey, useTableRing } from "./tableFocus"
 
@@ -231,6 +232,9 @@ export function DataTable<T>({
   const total = unfiltered ?? (query.trim() && searchText ? rows.length : undefined)
   const titled = useReportCount(count, count === undefined ? undefined : total)
   const hasToolbar = !!(searchText || toolbar || filters)
+  // In a card, it runs to the card's edges: a line under what is above it, no border of its own.
+  const edge = useCardEdge()
+  const lineAbove = !!edge && (edge.above || hasToolbar)
 
   const siblingTables = useTableRing(navigable) > 1
   // "/" focuses the search box: this table's, while the focus or the pointer is in it.
@@ -482,14 +486,14 @@ export function DataTable<T>({
       data-keyboard-table={interactive ? "" : undefined}
       // Marks the table whose row the panel is showing, so closing it returns here.
       data-details-open={detailsOpen ? "" : undefined}
-      className={cn("flex min-w-0 flex-col gap-2", className)}
+      className={cn("flex min-w-0 flex-col gap-2", edge && "gap-3", className)}
       onFocus={(e) => setShowHints(!!bodyRef.current?.contains(e.target as Node))}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setShowHints(false)
       }}
     >
       {hasToolbar && (
-        <div className="flex items-center gap-2">
+        <div className={cn("flex items-center gap-2", edge && "px-4")}>
           {searchText && (
             <SearchInput
               value={query}
@@ -522,8 +526,18 @@ export function DataTable<T>({
       )}
       {/* The scroller itself, both ways: the shadcn Table's own wrapper would scroll sideways and so keep the header from sticking.
           Past either end the wheel goes on to scroll the page: never contain its overscroll. */}
-      <div ref={scrollRef} className="overflow-auto rounded-lg border" style={showRows ? { maxHeight, scrollPaddingTop: headHeight } : undefined}>
-        <table data-slot="table" className="w-full caption-bottom text-[13px]">
+      {/* In a card, its corners are the card's, inside its 1px border; the outer cells line up with the card's title. */}
+      <div
+        ref={scrollRef}
+        className={cn(
+          "overflow-auto",
+          !edge
+            ? "rounded-lg border"
+            : cn("rounded-b-[calc(var(--radius-xl)-1px)]", lineAbove ? "border-t" : "rounded-t-[calc(var(--radius-xl)-1px)]"),
+        )}
+        style={showRows ? { maxHeight, scrollPaddingTop: headHeight } : undefined}
+      >
+        <table data-slot="table" className={cn("w-full caption-bottom text-[13px]", edge && "[&_tr>:first-child]:pl-4 [&_tr>:last-child]:pr-4")}>
           {/* Opaque, so rows scroll under it: the card, tinted as before. Collapsed borders
               don't stick, so the cells draw the line under it. */}
           <TableHeader
@@ -630,7 +644,7 @@ export function DataTable<T>({
         </table>
       </div>
       {(navigable && showHints) || (!titled && !hasToolbar && showRows) ? (
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+        <div className={cn("flex items-center gap-3 text-xs text-muted-foreground", edge && "px-4 pb-3")}>
           {/* One line of them: a hint the table is too narrow for wraps to a second, which is cut off. */}
           {navigable && showHints && <KeyboardHints hints={hints} className="h-5 min-w-0 flex-1 overflow-hidden" />}
           {/* No title above and no toolbar to say how many there are: under it. */}

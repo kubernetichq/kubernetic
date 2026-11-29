@@ -1,6 +1,7 @@
 import { MousePointerClick } from "lucide-react"
 import type { ReactNode } from "react"
 import { Link } from "react-router"
+import { CardEdgeContext } from "@/components/molecules/cardEdge"
 import { TableCount, TableCountProvider, useTableCount } from "@/components/molecules/tableCount"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
@@ -24,6 +25,10 @@ export function WaitingForInput({ missing }: { missing: string[] }) {
   )
 }
 
+// Constant, so the tables in a card don't render again with it.
+const ABOVE = { above: true }
+const ALONE = { above: false }
+
 export function WidgetFrame({
   title,
   description,
@@ -32,6 +37,7 @@ export function WidgetFrame({
   children,
   background,
   bare,
+  flush,
   className,
 }: {
   title?: string
@@ -44,6 +50,8 @@ export function WidgetFrame({
   background?: ReactNode
   /** No card chrome (stats, filters, markdown). */
   bare?: boolean
+  /** Its content runs to the card's edges, under a line (a table): the card pads none of it (`CardEdgeContext`). */
+  flush?: boolean
   className?: string
 }) {
   // A table in it says how many rows it has beside the title; with no title, the table says it itself.
@@ -86,8 +94,10 @@ export function WidgetFrame({
           {description && <p className="text-xs text-muted-foreground">{description}</p>}
         </header>
       )}
-      <div className={cn("min-w-0 flex-1 px-4 pb-4", !title && !actions && "pt-4")}>
-        <TableCountProvider value={title ? report : null}>{children}</TableCountProvider>
+      <div className={cn("min-w-0 flex-1", !flush && "px-4 pb-4", !flush && !title && !actions && "pt-4")}>
+        <TableCountProvider value={title ? report : null}>
+          {flush ? <CardEdgeContext.Provider value={title || actions ? ABOVE : ALONE}>{children}</CardEdgeContext.Provider> : children}
+        </TableCountProvider>
       </div>
     </section>
   )

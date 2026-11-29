@@ -5,6 +5,7 @@ import { useClusters, useFleetDiscovery, useView } from "@/api/idpHooks"
 import type { Column, Where } from "@/api/idp"
 import type { ClusterObject, ListQuery } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
+import { useCardEdge } from "@/components/molecules/cardEdge"
 import { ColumnFilterChips, ColumnFilterMenu, PageFilterChips, type PageFilter } from "@/components/molecules/ColumnFilters"
 import { ColumnPicker } from "@/components/molecules/ColumnPicker"
 import { DataTable, type DataColumn, type RowGrouping, type SelectReason } from "@/components/molecules/DataTable"
@@ -333,6 +334,8 @@ export function ResourceTable({
     },
     [details, trackRows, onRowsChange],
   )
+  // In a card whose edges the table runs to, the banner keeps the card's padding.
+  const edge = useCardEdge()
   const index = opened ? shown.findIndex((r) => rowKey(r) === rowKey(opened)) : -1
   const nav =
     index >= 0
@@ -346,7 +349,7 @@ export function ResourceTable({
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      {list.data && !list.isError && <PartialErrorBanner errors={list.data.errors} />}
+      {list.data && !list.isError && <PartialErrorBanner errors={list.data.errors} className={edge ? "mx-4 w-auto" : undefined} />}
       <DataTable
         rows={rows}
         total={filtering || filterWhere?.length ? all.length : undefined}

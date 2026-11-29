@@ -89,6 +89,7 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   return (
     <div className="contents" onPointerEnter={hover?.(true)} onPointerLeave={hover?.(false)}>
       <WidgetFrame
+        flush
         title={widget.title}
         description={widget.description}
         titleLink={titleLink}

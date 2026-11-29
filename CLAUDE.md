@@ -555,6 +555,9 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   is the card): its title and count are the top bar's. The table is as tall as the screen
   leaves it (`roomBelow` in `lib/frame.ts`, measured again as the page or
   the window resizes), so the table scrolls and the page doesn't.
+  On a Page's card a table runs to the card's edges (`WidgetFrame`'s
+  `flush`, `CardEdgeContext`): a line under the title and toolbar, no
+  border or margin of its own, its outer cells lined up with the title.
   How many rows it shows is always beside its title, small, gray and mono,
   never on a line under it; while the viewer narrows them (the search, a
   column's values, labels, a Page's filters, defaults too) and they leave
