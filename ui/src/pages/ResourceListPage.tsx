@@ -1,7 +1,6 @@
 import { useCallback } from "react"
-import { useNavigate, useParams, useSearchParams } from "react-router"
+import { Navigate, useNavigate, useParams, useSearchParams } from "react-router"
 import { useFleetDiscovery, useView } from "@/api/idpHooks"
-import { DEFAULT_CLUSTER } from "@/api/idp"
 import { useScope, useScreenScope } from "@/app/scope"
 import { EXPLORE_ICON } from "@/components/atoms/DynamicIcon"
 import { PageHeader } from "@/components/molecules/PageHeader"
@@ -16,16 +15,16 @@ import { TableCountProvider, useTableCount } from "@/components/molecules/tableC
 import { CardEdgeContext, PAGE_EDGE } from "@/components/molecules/cardEdge"
 
 /**
- * Any resource type, in one cluster or across the fleet (`*`). The URL names
- * the cluster, and the namespace when it has one; otherwise the scope's
- * namespace applies. The top bar's pickers move between them.
+ * Any resource type, in one cluster or across the fleet (`*`). The URL's
+ * parameters name the cluster and the namespace; one it leaves out is the
+ * scope's. The top bar's pickers move between them.
  */
 export function ResourceListPage() {
   const params = useParams()
   const [search] = useSearchParams()
   const navigate = useNavigate()
   const { scope } = useScope()
-  const cluster = params.cluster ?? "*"
+  const cluster = search.get("cluster") || scope.cluster
   const group = segmentToGroup(params.group ?? "core")
   const version = params.version ?? "v1"
   const resource = params.resource ?? "pods"
@@ -44,6 +43,7 @@ export function ResourceListPage() {
   })
 
   const kind = type?.kind ?? resource
+  const apiVersion = group ? `${group}/${version}` : version
   // What it shows, in order, for ↑/↓ on the object opened from it.
   const key = typeKey({ group, resource })
   const remember = useCallback((rows: ClusterObject[]) => rememberListRows(key, { cluster, namespace }, rows), [key, cluster, namespace])
@@ -53,13 +53,14 @@ export function ResourceListPage() {
     <div className="flex flex-col gap-5">
       <PageHeader
         count={count}
-        crumbs={[
-          { label: "Explore", to: paths.explore(cluster.includes("*") ? DEFAULT_CLUSTER : cluster) },
-          // A list of every cluster has no one explorer to go back to.
-          cluster.includes("*") ? { label: cluster === "*" ? "All clusters" : cluster } : { label: cluster, to: paths.explore(cluster) },
-          { label: kind },
-        ]}
-        title={kind}
+        // The type alone: the scope's pickers say the cluster and namespace.
+        crumbs={[{ label: kind }]}
+        title={
+          <>
+            {kind} <span className="font-normal text-muted-foreground">{apiVersion}</span>
+          </>
+        }
+        favorite={kind}
         description={
           // A line each: a long key (a CRD's group) would leave the rest dangling under it.
           <>
@@ -83,4 +84,15 @@ export function ResourceListPage() {
       </TableCountProvider>
     </div>
   )
+}
+
+/** A list's former path, `/r/<cluster>/<group>/<version>/<resource>`: the same list, its cluster a parameter. */
+export function ResourceListRedirect() {
+  const params = useParams()
+  const [search] = useSearchParams()
+  const to = paths.list(
+    { cluster: params.cluster ?? "*", group: segmentToGroup(params.group ?? "core"), version: params.version ?? "v1", resource: params.resource ?? "pods" },
+    search.get("namespace") || undefined,
+  )
+  return <Navigate to={to} replace />
 }

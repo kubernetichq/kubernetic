@@ -11,7 +11,7 @@ import { PageObjectPage } from "@/pages/PageObjectPage"
 import { PageTablePage } from "@/pages/PageTablePage"
 import { PageViewPage } from "@/pages/PageViewPage"
 import { ResourceDetailPage } from "@/pages/ResourceDetailPage"
-import { ResourceListPage } from "@/pages/ResourceListPage"
+import { ResourceListPage, ResourceListRedirect } from "@/pages/ResourceListPage"
 import { StudioFormPage, StudioNewForm, StudioNewPage, StudioNewView, StudioPage, StudioViewPage } from "@/pages/StudioPage"
 import { WelcomePage } from "@/pages/WelcomePage"
 
@@ -46,7 +46,9 @@ export const routes: RouteObject[] = [
           { path: "p/:page", element: <PageViewPage /> },
           { path: "p/:page/:widget", element: <PageTablePage /> },
           { path: "p/:page/:widget/:name", element: <PageObjectPage /> },
-          { path: "r/:cluster/:group/:version/:resource", element: <ResourceListPage /> },
+          { path: "r/:group/:version/:resource", element: <ResourceListPage /> },
+          // A list's former path, its cluster a segment: bookmarks, tabs and history still lead there.
+          { path: "r/:cluster/:group/:version/:resource", element: <ResourceListRedirect /> },
           { path: "r/:cluster/:group/:version/:resource/:namespace/:name", element: <ResourceDetailPage /> },
           { path: "create/:form", element: <CreatePage /> },
           { path: "clusters/new", element: <NewClusterPage /> },

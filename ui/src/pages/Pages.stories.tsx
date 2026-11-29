@@ -53,12 +53,12 @@ export const PageObject: Story = {
 export const PageViewNotInstalled: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/argocd", fakeBackend: { uninstalled: ["argoproj.io"] } } }
 export const PageViewLoading: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/home", fakeBackend: { latency: Infinity } } }
 export const PageViewMissing: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/does-not-exist" } }
-export const ResourceList: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource", route: "/r/*/apps/v1/deployments" } }
+export const ResourceList: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:group/:version/:resource", route: "/r/apps/v1/deployments?cluster=*" } }
 /** Claims of a cluster: how much of each is used, from the kubelet's volume stats in Prometheus. */
-export const ResourceListClaims: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource", route: "/r/staging-eu-west-1/core/v1/persistentvolumeclaims" } }
+export const ResourceListClaims: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:group/:version/:resource", route: "/r/core/v1/persistentvolumeclaims?cluster=staging-eu-west-1" } }
 /** Volumes of a cluster, bound to their claims. */
-export const ResourceListVolumes: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource", route: "/r/staging-eu-west-1/core/v1/persistentvolumes" } }
-export const ResourceListNamespaced: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource", route: "/r/prod-eu-west-1/core/v1/pods?namespace=payments" } }
+export const ResourceListVolumes: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:group/:version/:resource", route: "/r/core/v1/persistentvolumes?cluster=staging-eu-west-1" } }
+export const ResourceListNamespaced: Story = { render: () => <ResourceListPage />, parameters: { routePath: "/r/:group/:version/:resource", route: "/r/core/v1/pods?cluster=prod-eu-west-1&namespace=payments" } }
 export const ResourceDetail: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: "/r/:cluster/:group/:version/:resource/:namespace/:name", route: "/r/staging-eu-west-1/apps/v1/statefulsets/search/elasticsearch" } }
 /** A Deployment: its pods' usage now, and the last hour behind it. Restart it: the history keeps the pods the rollout replaced. */
 export const ResourceDetailDeployment: Story = {

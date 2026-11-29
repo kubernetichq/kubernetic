@@ -25,8 +25,9 @@ export const paths = {
   /** An object drilled into from a Page's table, under that Page. */
   drill: (page: string, widget: string, r: { cluster: string; namespace?: string; name: string }) =>
     `/p/${e(page)}/${e(widget)}/${e(r.name)}?cluster=${e(r.cluster)}${r.namespace ? `&namespace=${e(r.namespace)}` : ""}`,
+  /** A type's list. Its cluster (`*`: all) and namespace are parameters, as the scope's are: without them, the scope's apply. */
   list: (t: TypeRef, namespace?: string) =>
-    `/r/${e(t.cluster)}/${e(groupToSegment(t.group))}/${e(t.version)}/${e(t.resource)}${namespace ? `?namespace=${e(namespace)}` : ""}`,
+    `/r/${e(groupToSegment(t.group))}/${e(t.version)}/${e(t.resource)}?cluster=${e(t.cluster)}${namespace ? `&namespace=${e(namespace)}` : ""}`,
   /** An object's own page. A `Cluster` on the hub has its explorer as its page. */
   object: (r: ObjectRef): string =>
     isClusterObject(r)

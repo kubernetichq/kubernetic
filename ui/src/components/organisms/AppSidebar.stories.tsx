@@ -67,12 +67,12 @@ export const Favorites: Story = {
   parameters: { persona: "alex", profile: "platform" },
   beforeEach: () => {
     setSidebarLayout("alex", "platform", {
-      sections: { Favorites: ["/r/:cluster/apps/v1/deployments", "/explore/:cluster/apps", "workloads"] },
+      sections: { Favorites: ["/r/apps/v1/deployments", "/explore/:cluster/apps", "workloads"] },
       hidden: [],
       added: ["Favorites"],
       order: ["Favorites", "Overview", "Delivery", "Infrastructure", "Security", "Portal"],
       links: {
-        "/r/:cluster/apps/v1/deployments": { title: "Deployment", icon: "compass" },
+        "/r/apps/v1/deployments": { title: "Deployment", icon: "compass" },
         "/explore/:cluster/apps": { title: "apps", icon: "compass" },
       },
     })

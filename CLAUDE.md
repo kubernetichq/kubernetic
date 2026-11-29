@@ -398,8 +398,8 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   which isn't shown while empty, and is dragged to other sections and hidden
   like any entry, kept in the same arrangement. A Page is one by its name;
   any other screen by its path (`lib/favorites.ts`, named by the layout's
-  `links`), which leaves out the cluster of a list or an explorer
-  (`/r/:cluster/…`) and the namespace: the scope fills them in when it is
+  `links`), which leaves out the cluster of an explorer (`/explore/:cluster`)
+  and the namespace, and a list's parameters: the scope fills them in when it is
   followed. An object's path stays whole. A screen the sidebar has in another
   section, or among Explore's clusters, has no star: never list one twice.
   Nor has any while the sidebar is locked or has no Profile.
@@ -421,9 +421,14 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   (grayed out, no list, C and N do nothing; no lock icon: the bar stays lean).
   A picker the screen doesn't use (`uses`, read off a Page's templates) is
   inert the same way: never dim one and leave it opening.
-- Explore screens' trails read alike: the compass (`EXPLORE_ICON`), Explore,
-  the cluster, then a type by its singular Kind (never its plural resource or
-  key), then the object. The namespace is never a crumb: the picker says it.
+- A type's list is `/r/<group>/<version>/<resource>?cluster=&namespace=`
+  (`paths.list`): the cluster is a parameter as the namespace is, the scope's
+  when left out, never a segment (the former `/r/<cluster>/…` redirects). Its
+  trail is the type alone: its singular Kind with its apiVersion beside it,
+  no Explore and no cluster (the pickers say them). An object's trail reads:
+  the compass (`EXPLORE_ICON`), Explore, the cluster, then its type by its
+  singular Kind (never its plural resource or key), then the object. The
+  namespace is never a crumb: the picker says it.
 - Every object's screen has a Topology tab, right after Overview (cluster-scoped
   ones too; not the portal's own types, unless their view declares a
   `topology`: a Cluster's) (`TOPOLOGY_TAB` in
