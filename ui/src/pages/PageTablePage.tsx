@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router"
 import type { TableWidget } from "@/api/idp"
 import { scopeUses, useScreenScope } from "@/app/scope"
 import { PageHeader } from "@/components/molecules/PageHeader"
+import { TableCountProvider, useTableCount } from "@/components/molecules/tableCount"
 import { ViewSwitch } from "@/components/molecules/TimeseriesCard"
 import { CreateResourceButton } from "@/components/organisms/CreateResourceButton"
 import { ViewStudioButton } from "@/components/organisms/ViewStudioButton"
@@ -19,7 +20,8 @@ import { PageTableGate, tableLabel, useChartFilter, useStatFilter, type PageTabl
  * is the table of what it counts, filtered as it counts; a chart's, filtered
  * by the group it was opened from (`?group=`, a bar clicked). A stat's or a
  * chart's with a `trend` switches between the table and the trend full size,
- * to hover (`?view=chart`), by the button right of the card's title. A
+ * to hover (`?view=chart`), by the button beside the table's filters, or
+ * right of the chart's title. The table has no card: it is the screen. A
  * stat whose number is a share of the time (`value: share`, uptime) is about
  * time, not its objects: its screen is the chart alone.
  */
@@ -64,14 +66,24 @@ function FullTable({ page, widget, widgets, stat, counted }: PageTable) {
   // Memoized: it goes into the drill context, which the table reads.
   const hasTrend = !!counted?.trend && !chartOnly
   const toChart = useMemo(() => (hasTrend ? <ViewSwitch to="chart" onClick={() => setChart(true)} /> : undefined), [hasTrend, setChart])
+  // The table has no card here: how many rows it has goes beside the title, in the top bar, as on a list screen.
+  const { count, report } = useTableCount()
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader icon={page.spec.icon} crumbs={[{ label: page.spec.title, to: paths.page(name) }, { label: tableLabel(widget) }]} actions={chartOnly ? undefined : <TableActions widget={widget} />} />
+      <PageHeader
+        icon={page.spec.icon}
+        crumbs={[{ label: page.spec.title, to: paths.page(name) }, { label: tableLabel(widget) }]}
+        description={chart ? undefined : widget.description}
+        count={chart ? undefined : count}
+        actions={chartOnly ? undefined : <TableActions widget={widget} />}
+      />
       {chart ? (
         <TrendCard widget={counted!} height={320} onTable={chartOnly ? undefined : () => setChart(false)} />
       ) : (
         <DrillProvider page={name} table={widget.id} tableActions={toChart}>
-          <PageCanvas key={`${name}/${widget.id}`} widgets={widgets} only={widget.id} initial={initial} />
+          <TableCountProvider value={report}>
+            <PageCanvas key={`${name}/${widget.id}`} widgets={widgets} only={widget.id} initial={initial} />
+          </TableCountProvider>
         </DrillProvider>
       )}
     </div>

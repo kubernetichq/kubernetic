@@ -50,14 +50,9 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   const titleLink =
     drillPage && !fullScreen ? { to: paths.pageTable(drillPage, widget.id), label: "Open the table full screen", shortcut: TABLE_KEY.toUpperCase() } : undefined
   const drillActions = useDrillTableActions()
-  // Full screen, "New" is the top bar's, as on a list screen; the screen's own go there instead.
-  const header = fullScreen ? drillActions : widget.create && !missing.length ? <CreateResourceButton list={query} namespace={query.namespace} /> : undefined
   // The table under the pointer is the one V opens.
   const hover = drillPage ? (over: boolean) => () => hoverTable(drillPage, widget.id, over) : undefined
-  return (
-    <div className="contents" onPointerEnter={hover?.(true)} onPointerLeave={hover?.(false)}>
-    <WidgetFrame title={widget.title} description={widget.description} titleLink={titleLink} actions={header}>
-      {missing.length ? (
+  const table = missing.length ? (
         <WaitingForInput missing={missing} />
       ) : (
         <ResourceTable
@@ -84,9 +79,23 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
           pageFiltersChanged={filters.changed}
           onResetPageFilters={filters.reset}
           emptyText={filters.active.length ? "Nothing matches the active filters" : undefined}
+          // Full screen, the screen's own (the switch to the card's trend) go beside the table's filters.
+          toolbar={fullScreen ? drillActions : undefined}
         />
-      )}
-    </WidgetFrame>
+      )
+  // Full screen, the table is the screen, as a type's list is: no card around it. Its title and count are the
+  // top bar's (`PageTablePage`), and "New" is there too.
+  if (fullScreen) return table
+  return (
+    <div className="contents" onPointerEnter={hover?.(true)} onPointerLeave={hover?.(false)}>
+      <WidgetFrame
+        title={widget.title}
+        description={widget.description}
+        titleLink={titleLink}
+        actions={widget.create && !missing.length ? <CreateResourceButton list={query} namespace={query.namespace} /> : undefined}
+      >
+        {table}
+      </WidgetFrame>
     </div>
   )
 }

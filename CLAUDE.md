@@ -551,7 +551,8 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
 - Tables don't page: `pageSize` is how many rows tall one is (no taller than
   the screen), and the rest scroll inside it under a header that stays
   (`DataTable`). A screen that is one table (a type's list, a Page's table
-  full screen) sets `fill` instead: the table is as tall as the screen
+  full screen) sets `fill` instead, and has no card around it (the screen
+  is the card): its title and count are the top bar's. The table is as tall as the screen
   leaves it (`roomBelow` in `lib/frame.ts`, measured again as the page or
   the window resizes), so the table scrolls and the page doesn't.
   How many rows it shows is always beside its title, small, gray and mono,
@@ -778,8 +779,8 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   behind it. It is about time, not objects: its title opens the chart alone
   (no table, no switch, no list actions), its `query` only says whose
   Prometheus answers. Its table full screen
-  (`/p/<page>/<widget>`) then switches, by a "Chart"/"Table" button right
-  of the card's title (`ViewSwitch`, the chart's own), between the table and
+  (`/p/<page>/<widget>`) then switches, by a "Chart"/"Table" button (`ViewSwitch`:
+  beside the table's filters, right of the chart's title), between the table and
   the trend full size, to hover (`?view=chart`, `TrendCard`): one at a time,
   no tabs, the table first, as every card's screen opens, trend or not.
   Prefer it to a separate timeseries for what a card already counts.
