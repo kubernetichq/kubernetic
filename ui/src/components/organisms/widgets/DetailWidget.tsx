@@ -20,7 +20,8 @@ export function DetailWidget({ widget }: { widget: DetailWidgetSpec }) {
   const t = obj && discovery.data?.find((x) => x.group === parseApiVersion(obj.apiVersion).group && x.kind === obj.kind)
   const type = t && obj ? { cluster: obj.$cluster, group: t.group, version: t.version, resource: t.resource } : undefined
   return (
-    <WidgetFrame title={widget.title} description={widget.description}>
+    // A table of its rows runs to the card's edges (labels, annotations); its fields stay padded.
+    <WidgetFrame title={widget.title} description={widget.description} flush={!!obj && !!widget.rows}>
       {!obj ? (
         <EmptyState icon="circle-help" title="Nothing selected" description={widget.emptyText} />
       ) : widget.rows ? (

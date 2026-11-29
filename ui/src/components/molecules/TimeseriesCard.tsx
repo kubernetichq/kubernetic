@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatTick, formatTime, formatValue, xTicks, yTicks, type SeriesUnit } from "@/lib/timeseries"
 import { cn } from "@/lib/utils"
+import { CARD_INNER_BOTTOM } from "./cardEdge"
 
 /** One line: values at Unix seconds, oldest first; a step with no value is a gap. */
 export interface TimeseriesSeries {
@@ -29,6 +30,9 @@ const PAD = { top: 10, right: 12, bottom: 24, left: 64 }
 
 /** The card's body, whatever it shows (chart, table, loading, a note): the plot and its margins, so switching never moves the card. */
 const bodyHeight = (plot: number) => plot + PAD.top + PAD.bottom
+/** The legend's line and the gap above it; the card's padding (`p-4`). */
+const LEGEND_ROOM = 20 + 12
+const CARD_PAD = 16
 
 /**
  * How one value moved over a time range, in detail: a line per series on one
@@ -102,6 +106,8 @@ export function TimeseriesCard({
   const shown = series.slice(0, MAX_SERIES)
   const empty = !shown.some((s) => s.points.length)
   const hasLegend = !loading && !error && !note && !empty && (shown.length > 1 || refs.length > 0)
+  const showsTable = table && !loading && !error && !note && !empty
+  const more = series.length > MAX_SERIES && <p className="text-xs text-muted-foreground">{series.length - MAX_SERIES} more not shown.</p>
   return (
     // As tall as its cell: beside a card with a legend, one without keeps the row's height.
     <section className="flex h-full min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
@@ -128,16 +134,21 @@ export function TimeseriesCard({
           {error ?? note ?? "No data in this range."}
         </div>
       ) : table ? (
-        <ValuesTable series={shown} unit={unit} height={bodyHeight(height)} />
+        // To the card's edges, under a line, as a Page's card's table: its headers name the series, so no legend, and
+        // it takes the legend's room and the card's padding below, so switching never moves the card.
+        <>
+          {more}
+          <ValuesTable series={shown} unit={unit} height={bodyHeight(height) + (hasLegend || expectsLegend ? LEGEND_ROOM : 0) + CARD_PAD} />
+        </>
       ) : (
         <Plot series={shown} references={refs} unit={unit} start={start} end={end} step={step} height={height} refreshing={refreshing} picked={picked} />
       )}
-      {hasLegend ? (
+      {showsTable ? null : hasLegend ? (
         <Legend series={shown} references={refs} unit={unit} picked={picked} onToggle={toggle} onClear={() => setPicked(new Set())} />
       ) : (
         expectsLegend && <div aria-hidden className="h-5" />
       )}
-      {series.length > MAX_SERIES && <p className="text-xs text-muted-foreground">{series.length - MAX_SERIES} more not shown.</p>}
+      {!showsTable && more}
     </section>
   )
 }
@@ -429,8 +440,9 @@ function ValuesTable({ series, unit, height }: { series: TimeseriesSeries[]; uni
   const times = [...new Set(series.flatMap((s) => s.points.map(([t]) => t)))].sort((a, b) => b - a)
   const byTime = series.map((s) => new Map(s.points))
   return (
-    <div className="overflow-auto rounded-md border" style={{ height }}>
-      <Table>
+    // Past the card's padding to its sides and bottom, its corners inside the card's border; the outer cells line up with the title.
+    <div className={cn("-mx-4 -mb-4 overflow-auto border-t", CARD_INNER_BOTTOM)} style={{ height }}>
+      <Table className="[&_tr>:first-child]:pl-4 [&_tr>:last-child]:pr-4">
         <TableHeader className="sticky top-0 bg-card">
           <TableRow>
             <TableHead>Time</TableHead>
