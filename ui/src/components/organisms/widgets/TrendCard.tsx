@@ -9,7 +9,8 @@ import { useTrend } from "./trend"
  * A stat's or a chart's `trend` full size, over the table of what it counts
  * (`/p/<page>/<widget>?view=chart`, in its place): what the card draws
  * behind it, at a chart's resolution, to hover. A chart's groups keep their
- * colors in it. `onTable` makes its "Table" lead back to the table.
+ * colors in it. `onTable` makes its "Table" lead back to the table. It has
+ * no card: the screen is the card, as it is for the table it switches with.
  */
 export function TrendCard({ widget, height, onTable }: { widget: StatWidget | ChartWidget; height?: number; onTable?: () => void }) {
   return widget.type === "chart" ? <ChartTrendCard widget={widget} height={height} onTable={onTable} /> : <StatTrendCard widget={widget} height={height} onTable={onTable} />
@@ -52,6 +53,7 @@ function Card({ title, unit = "number", series, t, height, onTable }: { title: s
       note={t.monitored ? undefined : "No monitoring on any cluster in scope."}
       height={height}
       onTable={onTable}
+      bare
     />
   )
 }
