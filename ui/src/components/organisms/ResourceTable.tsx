@@ -1,5 +1,5 @@
 import { useQueries } from "@tanstack/react-query"
-import { useCallback, useMemo, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { promRangeOptions, useResourceList } from "@/api/hooks"
 import { useClusters, useFleetDiscovery, useView } from "@/api/idpHooks"
 import type { Column, Where } from "@/api/idp"
@@ -21,8 +21,10 @@ import { useGroupPref } from "@/lib/groupPrefs"
 import { typeColumns } from "@/lib/columns"
 import { singleNamespace, splitNamespaces } from "@/lib/names"
 import { hasMetrics } from "@/lib/metricsSource"
+import { isPartial } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
 import { quantityOf } from "@/lib/quantity"
+import { slimColumn, slimPath, slimQuery, slimWhere } from "@/lib/slim"
 import { renderString } from "@/lib/template"
 import { usageDescription, usageField, usageOf, type Usage } from "@/lib/usage"
 import { matchesWhere } from "@/lib/where"
@@ -60,6 +62,11 @@ const pathLabel = (path: string) => {
  * Rows are grouped by any column that can be filtered (`GroupByMenu`), as
  * Notion's are, the pick remembered as the columns are; `groupBy` is the
  * table's own.
+ * The list is metadata-only (`ListQuery.metadataOnly`) while nothing the
+ * table reads is beyond each object's metadata and its row's cells
+ * (`lib/slim.ts`): its columns, shown or not, conditions and grouping. A
+ * row's menu then fetches its object whole when opened, and the details
+ * panel shows its own.
  */
 export function ResourceTable({
   query,
@@ -87,6 +94,7 @@ export function ResourceTable({
   onClearPageFilter,
   pageFiltersChanged,
   onResetPageFilters,
+  needsObjects,
 }: {
   query: ListQuery
   where?: Where[]
@@ -126,12 +134,29 @@ export function ResourceTable({
   /** The page's filters differ from where it started; with `onResetPageFilters`, which puts them back. Unset: any is a change, and reset clears them. */
   pageFiltersChanged?: boolean
   onResetPageFilters?: () => void
+  /** What `onSelect` is given is read further than the table shows it (a Page's selected row, which its templates read): rows come whole. */
+  needsObjects?: boolean
 }) {
-  const list = useResourceList(query)
   const discovery = useFleetDiscovery(query.cluster, query.group)
   const type = discovery.data?.find((t) => t.group === query.group && t.resource === query.resource)
   const view = useView(query.group, query.resource)
   const fanOut = query.cluster.includes("*")
+
+  // Metadata-only, as far as what the table reads is known before its list: its own columns, its
+  // view's, its CRD's printer columns (the server's table is cells), its conditions and grouping.
+  // A type whose columns turn out to read more (one its table prints nothing but `-o wide` of) is
+  // listed whole from then on.
+  const typeId = `${query.group}/${query.resource}`
+  const [wholeType, setWholeType] = useState<string>()
+  const slim = useMemo(() => {
+    if (needsObjects || wholeType === typeId) return false
+    if (!slimWhere(where, query) || !slimWhere(filterWhere, query) || (groupBy && !slimPath(groupBy, query))) return false
+    const known = columns ?? [...(view?.spec.columns ?? view?.spec.extraColumns ?? []), ...(!view?.spec.columns && type?.printerColumns?.length ? typeColumns(undefined, type, { showCluster: true }) : [])]
+    return known.every((c) => slimColumn(c, query))
+  }, [needsObjects, wholeType, typeId, where, filterWhere, groupBy, columns, view, type, query])
+  const listQuery = useMemo(() => slimQuery(query, slim), [query, slim])
+  const list = useResourceList(listQuery)
+  const partial = !!listQuery.metadataOnly
 
   const ownCols = useMemo(() => {
     // A table's own column that reads what one of the view's does says what that one says.
@@ -150,6 +175,9 @@ export function ResourceTable({
   const allCols = picks.columns
   const cols = picks.shown
   const isAdded = picks.isAdded
+  useEffect(() => {
+    if (partial && list.data && !allCols.every((c) => slimColumn(c, query))) setWholeType(typeId)
+  }, [partial, list.data, allCols, query, typeId])
 
   // What the table holds, and what the page's filters leave of it.
   const all = useMemo(() => (list.data?.items ?? []).filter((o) => matchesWhere(o, where)), [list.data, where])
@@ -276,7 +304,16 @@ export function ResourceTable({
         header: c.header,
         description: c.description ?? usageDescription(query, field),
         align: c.align ?? "right",
-        cell: (o: ClusterObject) => <UsageCell usage={usage.get(c)?.get(rowKey(o))} field={field} loading={metrics.loading} note={metrics.unavailable.get(o.$cluster) ?? metrics.note} />,
+        cell: (o: ClusterObject) => (
+          <UsageCell
+            usage={usage.get(c)?.get(rowKey(o))}
+            field={field}
+            loading={metrics.loading}
+            note={metrics.unavailable.get(o.$cluster) ?? metrics.note}
+            // A row by its metadata alone says what its usage is a share of only once asked, on hover; not one `pods` picks for.
+            objRef={isPartial(o) && c.pods === undefined ? { cluster: o.$cluster, group: query.group, version: query.version, resource: query.resource, namespace: o.metadata.namespace, name: o.metadata.name } : undefined}
+          />
+        ),
         sortValue: (o: ClusterObject) => usage.get(c)?.get(rowKey(o))?.[field],
       }
     }
@@ -417,7 +454,7 @@ export function ResourceTable({
         rowActions={
           withActions
             ? (o) => (
-                <ResourceActions target={{ ...target, cluster: o.$cluster }} obj={o} actions={actionSpecs} only={only} allowDelete={allowDelete} allowEdit={allowEdit} />
+                <ResourceActions target={{ ...target, cluster: o.$cluster }} obj={o} partial={partial} actions={actionSpecs} only={only} allowDelete={allowDelete} allowEdit={allowEdit} />
               )
             : undefined
         }

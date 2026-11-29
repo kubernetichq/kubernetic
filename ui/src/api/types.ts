@@ -108,6 +108,14 @@ export interface TypeRef {
 export interface ListQuery extends TypeRef {
   namespace?: string
   labelSelector?: string
+  /**
+   * Each object's metadata and its row's cells alone (the backend's
+   * `metadataOnly`): what a list asks when nothing it is shown by reads
+   * more (`lib/slim.ts`). A cache entry apart, which never stands in for an
+   * object (`fromCachedLists`), and which a whole list of the same query
+   * already cached serves instead (`useResourceList`).
+   */
+  metadataOnly?: boolean
 }
 
 /**

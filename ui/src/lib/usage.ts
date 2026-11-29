@@ -4,7 +4,7 @@
 // is its own NodeMetrics: the whole machine, system daemons included.
 
 import type { K8sObject } from "@/api/types"
-import { parseApiVersion, selectorToString, matchesLabelSelector } from "./k8s"
+import { isPartial, parseApiVersion, selectorToString, matchesLabelSelector } from "./k8s"
 import { parseQuantity, sumAndCount } from "./quantity"
 
 export const METRICS_GROUP = "metrics.k8s.io"
@@ -31,12 +31,12 @@ export const USAGE_PATH = "$usage."
 export const usageField = (path: string | undefined) =>
   path?.startsWith(USAGE_PATH) ? (path.slice(USAGE_PATH.length) as "cpu" | "memory") : undefined
 
-/** What a `$usage` column's header says when its column doesn't: whose use it is, and what its bar is a share of. */
+/** What a `$usage` column's header says when its column doesn't: whose use it is, and what hovering a cell says it is a share of. */
 export function usageDescription(t: { group: string; resource: string }, field: "cpu" | "memory"): string {
   const what = field === "cpu" ? "CPU" : "Memory"
-  if (isNodes(t)) return `${what} the node uses now, from metrics-server (kubectl top). The bar is its share of what the node can allocate.`
-  if (t.group === "" && t.resource === "pods") return `${what} the pod uses now, from metrics-server (kubectl top). The bar is its share of what its containers request.`
-  return `${what} its running pods use now, together, from metrics-server (kubectl top). The bar is their share of what they request.`
+  if (isNodes(t)) return `${what} the node uses now, from metrics-server (kubectl top). On hover, its share of what the node can allocate.`
+  if (t.group === "" && t.resource === "pods") return `${what} the pod uses now, from metrics-server (kubectl top). On hover, its share of what its containers request.`
+  return `${what} its running pods use now, together, from metrics-server (kubectl top). On hover, their share of what they request.`
 }
 
 /**
@@ -44,6 +44,9 @@ export function usageDescription(t: { group: string; resource: string }, field: 
  * is its own, a Service picks by its selector, and anything with a pod
  * template (Deployment, StatefulSet, DaemonSet, ReplicaSet, Job, and custom
  * workloads such as an Argo Rollout) by `spec.selector.matchLabels`.
+ * An object that is only its metadata and cells (`isPartial`) by what those
+ * say: the `Selector` its type's table prints, else a StatefulSet's pods by
+ * the names it gives them (`<name>-<ordinal>`).
  * Undefined when neither says: a selector with `matchExpressions`, or a
  * resource whose pods only its owner references lead back to.
  */
@@ -52,11 +55,41 @@ export function podMatcher(obj: K8sObject): ((m: K8sObject) => boolean) | undefi
   if (!ns) return undefined
   const { group } = parseApiVersion(obj.apiVersion)
   if (group === "" && obj.kind === "Pod") return (m) => m.metadata.name === obj.metadata.name
+  if (isPartial(obj)) return partialMatcher(obj, group)
   let selector: string | undefined
   if (group === "" && obj.kind === "Service") selector = selectorToString(obj.spec?.selector)
   else if (obj.spec?.template && obj.spec?.selector?.matchLabels && !obj.spec.selector.matchExpressions?.length) selector = selectorToString(obj.spec.selector.matchLabels)
   if (!selector) return undefined
   return (m) => matchesLabelSelector(m.metadata.labels, selector)
+}
+
+/**
+ * The types whose rows' pods their metadata and cells tell (`podMatcher` of
+ * an `isPartial` object), by `group/resource`: a `$usage` column of theirs
+ * needs no more of the object (`slimColumn`).
+ */
+export const USAGE_FROM_METADATA: ReadonlySet<string> = new Set([
+  "/pods",
+  "/nodes",
+  "/services",
+  "apps/deployments",
+  "apps/statefulsets",
+  "apps/daemonsets",
+  "apps/replicasets",
+  "batch/jobs",
+])
+
+/** `podMatcher` of a row that is only its metadata and cells. */
+function partialMatcher(obj: K8sObject, group: string): ((m: K8sObject) => boolean) | undefined {
+  // A StatefulSet's table prints no selector: its pods are named after it, an ordinal each.
+  if (group === "apps" && obj.kind === "StatefulSet") {
+    const name = obj.metadata.name
+    return (m) => m.metadata.name.startsWith(`${name}-`) && /^\d+$/.test(m.metadata.name.slice(name.length + 1))
+  }
+  // As kubectl prints it: `<none>`, matchLabels' `k=v`, or set-based terms (`k in (a,b)`), which aren't told here, as matchExpressions aren't.
+  const printed = (obj as K8sObject & { $cells?: Record<string, unknown> }).$cells?.Selector
+  if (typeof printed !== "string" || !printed || printed === "<none>" || /[()!]|\s(in|notin)\s/.test(printed)) return undefined
+  return (m) => matchesLabelSelector(m.metadata.labels, printed)
 }
 
 /** CPU and memory of one PodMetrics: its containers' usage. */
@@ -130,7 +163,22 @@ export function usageOf(obj: K8sObject & { $cluster: string }, index: Map<string
   const usage = sumUsage((index.get(scopeKey(obj.$cluster, obj.metadata.namespace)) ?? []).filter(match))
   // Pods `pods` picks are an operator's, not the object's own spec.
   if (pods?.trim()) return usage
-  if (core && obj.kind === "Pod") return { ...usage, of: requestsOf(obj.spec, 1) }
-  if (obj.spec?.template?.spec) return { ...usage, of: requestsOf(obj.spec.template.spec, usage.pods) }
-  return usage
+  const of = shareOf(obj, usage)
+  return of ? { ...usage, of } : usage
+}
+
+/**
+ * What `usage`, of `obj`'s own pods, is a share of, read from `obj` whole: a
+ * Node's what it can allocate, a Pod's what it requests, a workload's (by its
+ * template) what its running pods request. None for anything else, nor for
+ * an object that is only its metadata (`isPartial`): `UsageCell` asks for it
+ * whole on hover.
+ */
+export function shareOf(obj: K8sObject, usage: Usage): Usage["of"] {
+  if (isPartial(obj)) return undefined
+  const core = parseApiVersion(obj.apiVersion).group === ""
+  if (core && obj.kind === "Node") return { what: "allocatable", cpu: parseQuantity(obj.status?.allocatable?.cpu), memory: parseQuantity(obj.status?.allocatable?.memory) }
+  if (core && obj.kind === "Pod") return requestsOf(obj.spec, 1)
+  if (obj.spec?.template?.spec) return requestsOf(obj.spec.template.spec, usage.pods)
+  return undefined
 }

@@ -105,9 +105,12 @@ export function metadataOnly(t: { group: string; resource: string; [WHOLE]?: tru
   return t.group === "" && t.resource === "secrets" && t[WHOLE] !== true
 }
 
-/** `metadataOnly` for a list, which is never whole, whatever it carries. */
+/**
+ * `metadataOnly` for a list, which is never whole, whatever it carries: a
+ * Secret's always, any other's when the list asks (`ListQuery.metadataOnly`).
+ */
 export function listMetadataOnly(q: ListQuery): boolean {
-  return metadataOnly({ group: q.group, resource: q.resource })
+  return metadataOnly({ group: q.group, resource: q.resource }) || q.metadataOnly === true
 }
 
 let backend: Backend | undefined

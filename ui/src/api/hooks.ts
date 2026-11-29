@@ -1,11 +1,11 @@
-import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, type Query, type QueryClient, type QueryKey, type UseQueryResult } from "@tanstack/react-query"
-import { useMemo } from "react"
+import { hashKey, keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, type Query, type QueryClient, type QueryKey, type UseQueryResult } from "@tanstack/react-query"
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { can, type AccessTarget } from "@/lib/access"
 import { isCustomized, parseApiVersion } from "@/lib/k8s"
 import { splitNamespaces } from "@/lib/names"
 import { api, metadataOnly } from "./client"
 import { IDP_GROUP, LOCAL_MODE, type Verb } from "./idp"
-import { DEPENDENT_TYPES, isList, queryKeys } from "./queryKeys"
+import { DEPENDENT_TYPES, isList, isSlimList, queryKeys } from "./queryKeys"
 import { WHOLE, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type ObjectRef, type PortForward, type PortForwardTarget, type TableColumn } from "./types"
 import { capLogs, isWatched, watchFailed, type WatchSpec } from "./watch"
 
@@ -41,9 +41,12 @@ function unkept(t: { group: string; resource: string; [WHOLE]?: true } | null) {
   return t?.[WHOLE] && metadataOnly({ group: t.group, resource: t.resource }) ? { gcTime: 0 } : {}
 }
 
-/** The object as a list already in the cache has it, to show without a GET of its own. */
+/**
+ * The object as a list already in the cache has it, to show without a GET of
+ * its own. Never from a metadata-only list, which has only part of it.
+ */
 function fromCachedLists(qc: QueryClient, ref: ObjectRef): { data: ClusterObject; updatedAt: number } | undefined {
-  for (const q of qc.getQueryCache().findAll({ queryKey: queryKeys.type(ref.group, ref.resource), predicate: isList })) {
+  for (const q of qc.getQueryCache().findAll({ queryKey: queryKeys.type(ref.group, ref.resource), predicate: (x) => isList(x) && !isSlimList(x) })) {
     const items = (q.state.data as Partial<ListResult> | undefined)?.items
     const obj = items?.find((o) => o.$cluster === ref.cluster && o.metadata.name === ref.name && (o.metadata.namespace ?? "") === (ref.namespace ?? ""))
     if (obj) return { data: obj, updatedAt: q.state.dataUpdatedAt }
@@ -134,7 +137,68 @@ function perNamespace(q: ListQuery): ListQuery[] {
   return ns.length > 1 ? ns.map((namespace) => ({ ...q, namespace })) : [q]
 }
 
-const listOptions = (q: ListQuery) => ({ queryKey: queryKeys.list(q), queryFn: () => api.list(q), ...watched<ListResult>({ list: q }), ...unkept(q) })
+/**
+ * The list to ask for `q`. A metadata-only one is asked as it is, unless a
+ * whole list of the same query is cached or on screen (for a widget that
+ * reads more, or left from a screen before): that has all it needs, and is
+ * watched once rather than beside a second list of the same objects. A
+ * Secret's lists are metadata-only anyway: one entry for both.
+ */
+function resolveList(qc: QueryClient, q: ListQuery): ListQuery {
+  if (!q.metadataOnly) return q
+  const { metadataOnly: _, ...whole } = q
+  void _
+  if (metadataOnly(q)) return whole
+  const there = qc.getQueryCache().get(hashKey(queryKeys.list(whole)))
+  return there && (there.state.data !== undefined || there.getObserversCount() > 0) ? whole : q
+}
+
+/**
+ * Whether what decides if a list may be metadata-only is known: the Views,
+ * whose columns may read more than metadata (a `$usage` column), so a table
+ * of their type lists them whole. While they load, nothing is asked by its
+ * metadata alone that a table may yet ask for whole.
+ */
+function viewsKnown(qc: QueryClient): boolean {
+  return qc
+    .getQueryCache()
+    .findAll({ queryKey: queryKeys.type(IDP_GROUP, "views"), predicate: isList })
+    .every((q) => q.state.status !== "pending")
+}
+
+/**
+ * `qs` as `resolveList` asks them, following the cache: a whole list of the
+ * same query coming on screen takes a metadata-only one's place. `held`: a
+ * metadata-only list isn't fetched until the Views are known, nor in the
+ * render its queries change, when a widget rendered after this one (a table
+ * beside a stat) may yet ask for it whole: one commit later, that one is
+ * observed, and this one asks it too.
+ */
+function useResolvedLists(qs: ListQuery[]): { lists: ListQuery[]; held: boolean } {
+  const qc = useQueryClient()
+  const slim = qs.some((q) => q.metadataOnly)
+  const subscribe = useCallback((changed: () => void) => (slim ? qc.getQueryCache().subscribe(changed) : () => {}), [qc, slim])
+  // Which of them are asked whole, and whether the Views are known: a string, so a change of
+  // anything else in the cache renders nothing.
+  const state = useSyncExternalStore(subscribe, () =>
+    slim ? `${viewsKnown(qc) ? "v" : "-"}${qs.map((q) => (resolveList(qc, q) === q ? "s" : "w")).join("")}` : "",
+  )
+  const asked = JSON.stringify(qs)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const lists = useMemo(() => qs.map((q) => resolveList(qc, q)), [asked, state])
+  const signature = `${asked}|${state[0] ?? ""}`
+  const [settled, setSettled] = useState<string>()
+  useEffect(() => setSettled(signature), [signature])
+  return { lists, held: slim && (settled !== signature || !state.startsWith("v")) }
+}
+
+const listOptions = (q: ListQuery, held = false) => ({
+  queryKey: queryKeys.list(q),
+  queryFn: () => api.list(q),
+  enabled: !(held && q.metadataOnly),
+  ...watched<ListResult>({ list: q }),
+  ...unkept(q),
+})
 
 /**
  * The lists of a query's namespaces as one: what they hold, in their order
@@ -185,17 +249,18 @@ const resultsKey = (results: UseQueryResult<unknown>[]) => results.map((r) => `$
  * Lists objects, and watches them while on screen; `cluster` may be a glob,
  * `namespace` several (`a|b`). Pass `null` to wait for inputs.
  */
-export function useResourceList(q: ListQuery | null) {
-  const qs = q ? perNamespace(q) : []
+export function useResourceList(asked: ListQuery | null) {
+  const { lists: qs, held } = useResolvedLists(asked ? perNamespace(asked) : [])
   const several = qs.length > 1
+  const q = several ? null : (qs[0] ?? null)
   const one = useQuery({
-    queryKey: q && !several ? queryKeys.list(q) : ["k8s", "disabled"],
+    queryKey: q ? queryKeys.list(q) : ["k8s", "disabled"],
     queryFn: () => api.list(q!),
-    enabled: !!q && !several,
-    ...watched<ListResult>(q && !several ? { list: q } : null),
+    enabled: !!q && !(held && q.metadataOnly),
+    ...watched<ListResult>(q ? { list: q } : null),
     ...unkept(q),
   })
-  const each = useQueries({ queries: several ? qs.map(listOptions) : [] })
+  const each = useQueries({ queries: several ? qs.map((x) => listOptions(x, held)) : [] })
   const key = resultsKey(each)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const merged = useMemo(() => (several ? mergeLists(qs, each) : undefined), [several, key])
@@ -203,9 +268,12 @@ export function useResourceList(q: ListQuery | null) {
 }
 
 /** Several lists at once, each cached and watched as `useResourceList` would. */
-export function useResourceLists(qs: ListQuery[]) {
-  const parts = qs.map(perNamespace)
-  const each = useQueries({ queries: parts.flat().map(listOptions) })
+export function useResourceLists(asked: ListQuery[]) {
+  const split = asked.map(perNamespace)
+  const { lists, held } = useResolvedLists(split.flat())
+  let at = 0
+  const parts = split.map((p) => lists.slice(at, (at += p.length)))
+  const each = useQueries({ queries: lists.map((x) => listOptions(x, held)) })
   const key = resultsKey(each)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => {

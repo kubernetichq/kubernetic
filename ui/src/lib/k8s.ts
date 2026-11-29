@@ -57,12 +57,94 @@ function condition(obj: K8sObject, type: string): { status?: string; reason?: st
 }
 
 /**
+ * Whether `obj` is only its metadata and its row's cells (a metadata-only
+ * list's, `ListQuery.metadataOnly`): nothing else but the portal's own `$`
+ * fields.
+ */
+export function isPartial(obj: K8sObject): boolean {
+  const o = obj as K8sObject & { $cells?: unknown }
+  return o.$cells !== undefined && Object.keys(o).every((k) => k === "apiVersion" || k === "kind" || k === "metadata" || k.startsWith("$"))
+}
+
+/** A count the API server printed: `3`, or `"3"`. */
+const count = (v: unknown) => (typeof v === "number" ? v : Number.parseInt(String(v ?? ""), 10) || 0)
+
+/** `"2/3"`, as a Ready cell prints ready of wanted. */
+function readyOf(v: unknown): { ready: number; want: number } | undefined {
+  const m = /^(\d+)\/(\d+)$/.exec(String(v ?? ""))
+  return m ? { ready: Number(m[1]), want: Number(m[2]) } : undefined
+}
+
+/**
+ * The types whose `displayStatus` their printed cells say, by `group/resource`:
+ * read from them, it is the same word it is from the object whole. So a list
+ * that shows or filters by `$status` of one of these may be metadata-only.
+ */
+const FROM_CELLS: Record<string, (cells: Record<string, unknown>) => string | undefined> = {
+  // kubectl's Status: a container's waiting or terminated reason, else the phase.
+  "/pods": (c) => (c.Status as string | undefined) || undefined,
+  "apps/deployments": (c) => replicated(readyOf(c.Ready)),
+  "apps/statefulsets": (c) => replicated(readyOf(c.Ready)),
+  "apps/daemonsets": (c) => (count(c.Ready) >= count(c.Desired) ? "Available" : "Progressing"),
+  "apps/replicasets": (c) => (count(c.Desired) === 0 ? "ScaledDown" : count(c.Ready) >= count(c.Desired) ? "Available" : "Progressing"),
+  // Printed since Kubernetes 1.30: Complete, Failed, Suspended, Running, and the targets on the way to the first two.
+  "batch/jobs": (c) => {
+    const s = c.Status as string | undefined
+    if (!s) return undefined
+    return s === "SuccessCriteriaMet" ? "Complete" : s === "FailureTarget" ? "Failed" : s === "Complete" || s === "Failed" || s === "Suspended" ? s : "Running"
+  },
+  // The API server prints `True`; a boolean is read alike.
+  "batch/cronjobs": (c) => (/^true$/i.test(String(c.Suspend)) ? "Suspended" : count(c.Active) > 0 ? "Running" : "Scheduled"),
+  // `Ready`, or `Ready,SchedulingDisabled` while cordoned.
+  "/nodes": (c) => (c.Status === undefined ? undefined : String(c.Status).split(",")[0] === "Ready" ? "Ready" : "NotReady"),
+  "/namespaces": (c) => (c.Status as string | undefined) || undefined,
+  "/persistentvolumeclaims": (c) => (c.Status as string | undefined) || undefined,
+  "/persistentvolumes": (c) => (c.Status as string | undefined) || undefined,
+  "/services": (c) => (c.Type as string | undefined) || undefined,
+  "/events": (c) => (c.Type as string | undefined) || undefined,
+}
+
+/** As `displayStatus` says a Deployment or StatefulSet is, from ready of wanted. */
+function replicated(r: { ready: number; want: number } | undefined): string | undefined {
+  if (!r) return undefined
+  if (r.want === 0) return "ScaledDown"
+  if (r.ready >= r.want) return "Available"
+  return r.ready === 0 ? "Unavailable" : "Progressing"
+}
+
+/** `FROM_CELLS`' types, by `group/resource`. */
+export const STATUS_FROM_CELLS: ReadonlySet<string> = new Set(Object.keys(FROM_CELLS))
+
+/** `FROM_CELLS`' types, by `group/Kind`: what a partial object says it is. */
+const FROM_CELLS_BY_KIND: Record<string, (cells: Record<string, unknown>) => string | undefined> = {
+  "/Pod": FROM_CELLS["/pods"],
+  "apps/Deployment": FROM_CELLS["apps/deployments"],
+  "apps/StatefulSet": FROM_CELLS["apps/statefulsets"],
+  "apps/DaemonSet": FROM_CELLS["apps/daemonsets"],
+  "apps/ReplicaSet": FROM_CELLS["apps/replicasets"],
+  "batch/Job": FROM_CELLS["batch/jobs"],
+  "batch/CronJob": FROM_CELLS["batch/cronjobs"],
+  "/Node": FROM_CELLS["/nodes"],
+  "/Namespace": FROM_CELLS["/namespaces"],
+  "/PersistentVolumeClaim": FROM_CELLS["/persistentvolumeclaims"],
+  "/PersistentVolume": FROM_CELLS["/persistentvolumes"],
+  "/Service": FROM_CELLS["/services"],
+  "/Event": FROM_CELLS["/events"],
+}
+
+/**
  * The one-word status kubectl would print. Known kinds get kubectl's logic;
  * custom resources fall back to common conventions (phase, health, Ready).
+ * An object that is only its metadata and cells (`isPartial`) has it from
+ * those, for the types that print it (`STATUS_FROM_CELLS`).
  */
 export function displayStatus(obj: K8sObject | undefined): string | undefined {
   if (!obj?.kind) return undefined
   if (obj.metadata?.deletionTimestamp) return "Terminating"
+  if (isPartial(obj)) {
+    const fromCells = FROM_CELLS_BY_KIND[`${parseApiVersion(obj.apiVersion).group}/${obj.kind}`]
+    return fromCells?.((obj as K8sObject & { $cells: Record<string, unknown> }).$cells)
+  }
   switch (obj.kind) {
     case "Pod": {
       const waiting = obj.status?.containerStatuses?.find((c: { state?: { waiting?: unknown } }) => c.state?.waiting)
