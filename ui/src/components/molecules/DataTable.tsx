@@ -54,6 +54,8 @@ export interface DataTableProps<T> {
   toolbar?: ReactNode
   /** Controls that narrow the rows, beside the search box. */
   filters?: ReactNode
+  /** While those narrow `rows`: how many there were before. The count then says how many are shown of it. */
+  total?: number
   /** Groups the rows under a header per value, as Notion's do (`RowGrouping`). */
   group?: RowGrouping<T>
   className?: string
@@ -133,6 +135,7 @@ export function DataTable<T>({
   keyboardNav,
   toolbar,
   filters,
+  total: unfiltered,
   group,
   className,
 }: DataTableProps<T>) {
@@ -223,8 +226,10 @@ export function DataTable<T>({
   const showRows = !loading && !error && filtered.length > 0
   const navigable = interactive && showRows
   // How many rows it has goes beside the title above it; with none, the table says it itself.
+  // Filtered (here by the search, or by the caller's filters): how many of how many.
   const count = !loading && !error ? filtered.length : undefined
-  const titled = useReportCount(count)
+  const total = unfiltered ?? (query.trim() && searchText ? rows.length : undefined)
+  const titled = useReportCount(count, count === undefined ? undefined : total)
   const hasToolbar = !!(searchText || toolbar || filters)
 
   const siblingTables = useTableRing(navigable) > 1
@@ -496,7 +501,7 @@ export function DataTable<T>({
           {/* More than fits scrolls sideways, so the toolbar keeps to one line. */}
           {filters && <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">{filters}</div>}
           <div className="ml-auto flex shrink-0 items-center gap-2">
-            {!titled && <TableCount count={count} />}
+            {!titled && <TableCount count={count === undefined ? undefined : { shown: count, total }} />}
             {toolbar}
           </div>
         </div>
@@ -615,7 +620,7 @@ export function DataTable<T>({
           {/* One line of them: a hint the table is too narrow for wraps to a second, which is cut off. */}
           {navigable && showHints && <KeyboardHints hints={hints} className="h-5 min-w-0 flex-1 overflow-hidden" />}
           {/* No title above and no toolbar to say how many there are: under it. */}
-          {!titled && !hasToolbar && showRows && <TableCount count={count} className="ml-auto h-5 leading-5" />}
+          {!titled && !hasToolbar && showRows && <TableCount count={{ shown: filtered.length, total }} className="ml-auto h-5 leading-5" />}
         </div>
       ) : null}
     </div>

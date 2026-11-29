@@ -554,8 +554,11 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   full screen) sets `fill` instead: the table is as tall as the screen
   leaves it (`roomBelow` in `lib/frame.ts`, measured again as the page or
   the window resizes), so the table scrolls and the page doesn't.
-  How many rows it shows (searched and filtered) is always beside its
-  title, small, gray and mono, never on a line under it: a table reports it
+  How many rows it shows is always beside its title, small, gray and mono,
+  never on a line under it; while the viewer narrows them (the search, a
+  column's values, labels, a Page's filters, defaults too) it is `x/y`, y
+  what the table's own query matches (a Page's filters reach
+  `ResourceTable` as `filterWhere`, apart from its `where`). A table reports it
   (`useReportCount` in `molecules/tableCount.tsx`) to the title that
   provides `useTableCount`'s `report` (`WidgetFrame`'s, a list screen's
   `PageHeader` `count`); the details panel provides none, so an object's

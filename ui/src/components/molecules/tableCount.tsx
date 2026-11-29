@@ -1,7 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
 
-type Report = (count: number | undefined) => void
+/** How many rows a table shows, and while the viewer filters them (a search, a column's values, a Page's filter), of how many. */
+export interface RowCount {
+  shown: number
+  total?: number
+}
+
+type Report = (count: RowCount | undefined) => void
 
 /**
  * How a table tells the title above it how many rows it has: a card's
@@ -14,23 +20,27 @@ export const TableCountProvider = TableCountContext.Provider
 
 /** For a title: the count its table reports, and the `report` to provide it. */
 export function useTableCount() {
-  const [count, setCount] = useState<number>()
+  const [count, setCount] = useState<RowCount>()
   const report = useCallback<Report>((n) => setCount(n), [])
   return { count, report }
 }
 
-/** For a table: reports `count` (undefined while it doesn't know) to the title above; false when there is none. */
-export function useReportCount(count: number | undefined) {
+/** For a table: reports `shown` (undefined while it doesn't know) of `total` to the title above; false when there is none. */
+export function useReportCount(shown: number | undefined, total?: number) {
   const report = useContext(TableCountContext)
   useEffect(() => {
-    report?.(count)
-  }, [report, count])
+    report?.(shown === undefined ? undefined : { shown, total })
+  }, [report, shown, total])
   useEffect(() => () => report?.(undefined), [report])
   return !!report
 }
 
-/** The count beside a title: small, gray, mono. */
-export function TableCount({ count, className }: { count: number | undefined; className?: string }) {
-  if (count === undefined) return null
-  return <span className={cn("shrink-0 font-mono text-xs font-normal text-muted-foreground tabular-nums", className)}>{count}</span>
+/** The count beside a title: small, gray, mono; `shown/total` while filtered. */
+export function TableCount({ count, className }: { count: RowCount | undefined; className?: string }) {
+  if (!count) return null
+  return (
+    <span className={cn("shrink-0 font-mono text-xs font-normal text-muted-foreground tabular-nums", className)}>
+      {count.total === undefined ? count.shown : `${count.shown}/${count.total}`}
+    </span>
+  )
 }

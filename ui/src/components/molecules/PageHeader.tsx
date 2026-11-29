@@ -10,7 +10,7 @@ import { useEscape } from "@/lib/useKeyShortcut"
 import { cn } from "@/lib/utils"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { TableCount } from "./tableCount"
+import { TableCount, type RowCount } from "./tableCount"
 
 export interface Crumb {
   label: string
@@ -58,7 +58,7 @@ export function PageHeader({
   /** Off where leaving would lose what was typed (a form). */
   escapeToParent?: boolean
   /** How many rows the screen's table has, beside the title (`useTableCount`). */
-  count?: number
+  count?: RowCount
 }) {
   // Names this screen in the back/forward history and the browser tab.
   useNavTitle(typeof title === "string" ? title : crumbs?.at(-1)?.label, icon)
