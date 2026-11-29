@@ -63,6 +63,7 @@ const pathLabel = (path: string) => {
 export function ResourceTable({
   query,
   where,
+  filterWhere,
   columns,
   actions,
   allowDelete = true,
@@ -88,6 +89,8 @@ export function ResourceTable({
 }: {
   query: ListQuery
   where?: Where[]
+  /** The conditions of `pageFilters`: they narrow the rows as `where` does, but are the viewer's, so the count says how many they leave of how many. */
+  filterWhere?: Where[]
   columns?: Column[]
   /** Action names to offer per row; `"all"` for every action in the view. */
   actions?: string[] | "all"
@@ -147,7 +150,9 @@ export function ResourceTable({
   const cols = picks.shown
   const isAdded = picks.isAdded
 
-  const matched = useMemo(() => (list.data?.items ?? []).filter((o) => matchesWhere(o, where)), [list.data, where])
+  // What the table holds, and what the page's filters leave of it.
+  const all = useMemo(() => (list.data?.items ?? []).filter((o) => matchesWhere(o, where)), [list.data, where])
+  const matched = useMemo(() => (filterWhere?.length ? all.filter((o) => matchesWhere(o, filterWhere)) : all), [all, filterWhere])
 
   // The labels and annotations to add as columns: the keys the rows hold.
   const addable = useMemo(
@@ -344,6 +349,7 @@ export function ResourceTable({
       {list.data && !list.isError && <PartialErrorBanner errors={list.data.errors} />}
       <DataTable
         rows={rows}
+        total={filtering || filterWhere?.length ? all.length : undefined}
         columns={dataColumns}
         getRowId={rowKey}
         loading={list.isPending}

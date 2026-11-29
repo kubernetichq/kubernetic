@@ -12,6 +12,7 @@ import { ViewStudioButton } from "@/components/organisms/ViewStudioButton"
 import { typeKey } from "@/lib/k8s"
 import { rememberListRows } from "@/lib/listRows"
 import { paths, segmentToGroup } from "@/lib/routing"
+import { TableCountProvider, useTableCount } from "@/components/molecules/tableCount"
 
 /**
  * Any resource type, in one cluster or across the fleet (`*`). The URL names
@@ -45,9 +46,12 @@ export function ResourceListPage() {
   // What it shows, in order, for ↑/↓ on the object opened from it.
   const key = typeKey({ group, resource })
   const remember = useCallback((rows: ClusterObject[]) => rememberListRows(key, { cluster, namespace }, rows), [key, cluster, namespace])
+  // How many there are goes beside the title, in the top bar.
+  const { count, report } = useTableCount()
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
+        count={count}
         crumbs={[
           { label: "Explore", to: paths.explore(cluster.includes("*") ? DEFAULT_CLUSTER : cluster) },
           // A list of every cluster has no one explorer to go back to.
@@ -68,7 +72,9 @@ export function ResourceListPage() {
           </>
         }
       />
-      <ResourceTable key={`${cluster}/${typeKey({ group, resource })}/${namespace}`} query={{ ...typeRef, namespace: namespace || undefined }} actions="all" pageSize={20} fill details onRowsChange={remember} />
+      <TableCountProvider value={report}>
+        <ResourceTable key={`${cluster}/${typeKey({ group, resource })}/${namespace}`} query={{ ...typeRef, namespace: namespace || undefined }} actions="all" pageSize={20} fill details onRowsChange={remember} />
+      </TableCountProvider>
     </div>
   )
 }

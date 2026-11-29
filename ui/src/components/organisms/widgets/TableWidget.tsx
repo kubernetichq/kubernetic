@@ -15,7 +15,6 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   const { widgets, setWidget } = usePageState()
   const panel = useDetailsPanel()
   const filters = useActiveFilters(widget.filterBy)
-  const where = useMemo(() => [...(query?.where ?? []), ...filters.where], [query?.where, filters.where])
   // `details` opens the page's shared panel; the row is not published for other widgets.
   // Inside the panel there is nothing left to open into, so those rows stop being selectable.
   const details = widget.rowClick === "details" && panel.enabled
@@ -63,7 +62,8 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
       ) : (
         <ResourceTable
           query={query}
-          where={where}
+          where={query.where}
+          filterWhere={filters.where}
           columns={widget.columns}
           actions={actions}
           allowEdit={actions.includes("edit")}

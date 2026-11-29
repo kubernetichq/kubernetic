@@ -10,6 +10,7 @@ import { ResourceDetail } from "./ResourceDetail"
 import { onWindowKey, pageScrollers, screenWidth, themeRoot, widthFromRight } from "@/lib/frame"
 import { holdInPlace } from "@/lib/scrollHold"
 import { selectedRow } from "@/components/molecules/tableFocus"
+import { TableCountProvider } from "@/components/molecules/tableCount"
 
 /** Where the shown object sits in the list it was opened from. */
 export interface SheetNavigation {
@@ -269,6 +270,10 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
         onOpenAutoFocus={(e) => e.preventDefault()}
         // It never took the focus, so on the way out it leaves it where it is — on the row.
         onCloseAutoFocus={(e) => e.preventDefault()}
+        // Esc in a table's search box only leaves the box (back to its rows), the panel kept.
+        onEscapeKeyDown={(e) => {
+          if (e.target instanceof Element && e.target.closest('[data-slot="search-input"]')) e.preventDefault()
+        }}
         onKeyDown={onPanelKey}
       >
         {objRef && (
@@ -341,7 +346,10 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
               onPointerDown={() => (restoring.current = false)}
             >
               <div ref={setBody}>
-                <ResourceDetail key={paths.object(objRef)} objRef={objRef} onDeleted={onClose} linkTitle={pageHref ?? true} tab={tab} onTabChange={setTab} />
+                {/* Its tables are the object's: never counted beside the title of the table it was opened from. */}
+                <TableCountProvider value={null}>
+                  <ResourceDetail key={paths.object(objRef)} objRef={objRef} onDeleted={onClose} linkTitle={pageHref ?? true} tab={tab} onTabChange={setTab} />
+                </TableCountProvider>
               </div>
             </div>
           </>

@@ -554,6 +554,18 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   full screen) sets `fill` instead: the table is as tall as the screen
   leaves it (`roomBelow` in `lib/frame.ts`, measured again as the page or
   the window resizes), so the table scrolls and the page doesn't.
+  How many rows it shows is always beside its title, small, gray and mono,
+  never on a line under it; while the viewer narrows them (the search, a
+  column's values, labels, a Page's filters, defaults too) and they leave
+  fewer, it is `x/y` (one that leaves every row says just x)
+  (never "x of y": that is an object's place among its rows, `RowSteps`), y
+  what the table's own query matches (a Page's filters reach
+  `ResourceTable` as `filterWhere`, apart from its `where`). A table reports it
+  (`useReportCount` in `molecules/tableCount.tsx`) to the title that
+  provides `useTableCount`'s `report` (`WidgetFrame`'s, a list screen's
+  `PageHeader` `count`); the details panel provides none, so an object's
+  tables never count for the list behind. With no title, the count goes
+  in the table's toolbar row.
 - Rows are grouped as Notion groups them: the table's menu beside the
   filters (`GroupByMenu`) picks a column, any that can be filtered but the
   first, and each value gets a header with its count that folds its rows
@@ -646,7 +658,13 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   opened from any of its crumbs (the entry just behind is it: an object
   from its Page, not its table), Esc goes back there (`useGoUp`), scrolled
   where it was, as ⌘[ leaves it; never push it anew then. Else it goes up a
-  level at a time. Back and forward are
+  level at a time. / focuses a table's
+  search box (`useSearchKey` in `tableFocus.ts`): the table the focus is
+  in, else the one under the pointer, else the page's first; that box alone
+  shows the key while empty, following the focus and the pointer, so the
+  hint says which (never a key cap on every box). Esc there leaves the box,
+  its query kept, focusing nothing (never a row, which would look
+  selected), and goes no further (the details panel stays: its `onEscapeKeyDown`). Back and forward are
   ⌘[ / ⌘] and ⌘← / ⌘→ (`app/navHistory.tsx`), outside fields.
 - A screen's title and actions are the top bar's, not the page's: `PageHeader`
   renders them into `AppShell`'s `data-slot="top-bar-title"` (left) and

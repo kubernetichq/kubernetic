@@ -8,7 +8,8 @@ import { pageContent, roomBelow } from "@/lib/frame"
 import { cn } from "@/lib/utils"
 import { KeyboardHints, type KeyHint } from "./KeyboardHints"
 import { SearchInput } from "./SearchInput"
-import { useTableRing } from "./tableFocus"
+import { TableCount, useReportCount } from "./tableCount"
+import { SEARCH_KEY, TABLE_ROOT, useSearchKey, useTableRing } from "./tableFocus"
 
 export interface DataColumn<T> {
   id: string
@@ -53,6 +54,8 @@ export interface DataTableProps<T> {
   toolbar?: ReactNode
   /** Controls that narrow the rows, beside the search box. */
   filters?: ReactNode
+  /** While those narrow `rows`: how many there were before. The count then says how many are shown of it. */
+  total?: number
   /** Groups the rows under a header per value, as Notion's do (`RowGrouping`). */
   group?: RowGrouping<T>
   className?: string
@@ -132,6 +135,7 @@ export function DataTable<T>({
   keyboardNav,
   toolbar,
   filters,
+  total: unfiltered,
   group,
   className,
 }: DataTableProps<T>) {
@@ -221,8 +225,16 @@ export function DataTable<T>({
   const interactive = keyboardNav ?? !!(onSelect || rowActions)
   const showRows = !loading && !error && filtered.length > 0
   const navigable = interactive && showRows
+  // How many rows it has goes beside the title above it; with none, the table says it itself.
+  // Filtered (here by the search, or by the caller's filters): how many of how many.
+  const count = !loading && !error ? filtered.length : undefined
+  const total = unfiltered ?? (query.trim() && searchText ? rows.length : undefined)
+  const titled = useReportCount(count, count === undefined ? undefined : total)
+  const hasToolbar = !!(searchText || toolbar || filters)
 
   const siblingTables = useTableRing(navigable) > 1
+  // "/" focuses the search box: this table's, while the focus or the pointer is in it.
+  const searchTarget = useSearchKey(!!searchText, rootRef)
 
   // Keep the roving tabindex on a row that exists after searching, sorting or folding.
   const clampedActive = Math.min(Math.max(active, 0), visible.length - 1)
@@ -455,9 +467,10 @@ export function DataTable<T>({
     if (detailsOpen) out.push({ keys: ["F"], label: "full screen" })
     if (rowActions && !detailsOpen) out.push({ keys: ["A"], label: "actions" })
     if (siblingTables) out.push({ keys: ["T"], label: "next table" })
+    if (searchText) out.push({ keys: [SEARCH_KEY], label: "search" })
     out.push({ keys: ["Esc"], label: detailsOpen ? "close" : selectedId ? "clear selection" : "leave table" })
     return out
-  }, [visible.length, pageSize, onSelect, activeHasLink, rowActions, selectedId, siblingTables, detailsOpen])
+  }, [visible.length, pageSize, onSelect, activeHasLink, rowActions, selectedId, siblingTables, detailsOpen, searchText])
 
   const toggleSort = (id: string) =>
     setSort((s) => (s?.id !== id ? { id, dir: 1 } : s.dir === 1 ? { id, dir: -1 } : undefined))
@@ -465,6 +478,7 @@ export function DataTable<T>({
   return (
     <div
       ref={rootRef}
+      {...{ [TABLE_ROOT]: "" }}
       data-keyboard-table={interactive ? "" : undefined}
       // Marks the table whose row the panel is showing, so closing it returns here.
       data-details-open={detailsOpen ? "" : undefined}
@@ -474,7 +488,7 @@ export function DataTable<T>({
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setShowHints(false)
       }}
     >
-      {(searchText || toolbar || filters) && (
+      {hasToolbar && (
         <div className="flex items-center gap-2">
           {searchText && (
             <SearchInput
@@ -483,6 +497,16 @@ export function DataTable<T>({
                 setQuery(v)
                 scrollRef.current?.scrollTo({ top: 0 })
               }}
+              // Only on the box "/" goes to now: with several tables, it says which.
+              shortcut={searchTarget ? SEARCH_KEY : undefined}
+              // Esc leaves the box (the query kept) for nothing in particular: no row takes the focus, which would
+              // look selected. It goes no further: not up a screen, nor closing a panel. T or a click reaches the rows.
+              onKeyDown={(e) => {
+                if (e.key !== "Escape") return
+                e.preventDefault()
+                e.stopPropagation()
+                e.currentTarget.blur()
+              }}
               // Small until it is used: it widens while focused or holding text, leaving the row to the filters.
               // In a narrow card it gives way, so the toolbar's buttons stay inside.
               className={cn("min-w-24 shrink transition-[width] duration-150", query ? "w-80" : "w-44 focus-within:w-80")}
@@ -490,7 +514,10 @@ export function DataTable<T>({
           )}
           {/* More than fits scrolls sideways, so the toolbar keeps to one line. */}
           {filters && <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">{filters}</div>}
-          <div className="ml-auto flex shrink-0 items-center gap-2">{toolbar}</div>
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {!titled && <TableCount count={count === undefined ? undefined : { shown: count, total }} />}
+            {toolbar}
+          </div>
         </div>
       )}
       {/* The scroller itself, both ways: the shadcn Table's own wrapper would scroll sideways and so keep the header from sticking.
@@ -602,14 +629,12 @@ export function DataTable<T>({
           </TableBody>
         </table>
       </div>
-      {(navigable && showHints) || (showRows && filtered.length > pageSize) ? (
+      {(navigable && showHints) || (!titled && !hasToolbar && showRows) ? (
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
           {/* One line of them: a hint the table is too narrow for wraps to a second, which is cut off. */}
           {navigable && showHints && <KeyboardHints hints={hints} className="h-5 min-w-0 flex-1 overflow-hidden" />}
-          {/* More than it shows scroll: say how many there are, where the pager was. */}
-          {showRows && filtered.length > pageSize && (
-            <span className="ml-auto h-5 shrink-0 leading-5 whitespace-nowrap tabular-nums">{filtered.length} items</span>
-          )}
+          {/* No title above and no toolbar to say how many there are: under it. */}
+          {!titled && !hasToolbar && showRows && <TableCount count={{ shown: filtered.length, total }} className="ml-auto h-5 leading-5" />}
         </div>
       ) : null}
     </div>

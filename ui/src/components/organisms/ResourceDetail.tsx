@@ -15,6 +15,7 @@ import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
 import { CopyButton } from "@/components/atoms/CopyButton"
 import { ConditionsTable } from "@/components/molecules/ConditionsTable"
+import { TableCount, TableCountProvider, useTableCount } from "@/components/molecules/tableCount"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { KeyValueList } from "@/components/molecules/KeyValueList"
 import { YamlEditor } from "@/components/molecules/YamlEditor"
@@ -286,12 +287,25 @@ function OverviewTab({ obj, view, objRef }: { obj: ClusterObject; view: View | u
       {/* The view's own (a Node's pods) before what every object has. */}
       {!!view?.spec.overview?.length && <PageCanvas widgets={view.spec.overview} context={context} />}
       {Array.isArray(obj.status?.conditions) && (
-        <section className="flex flex-col gap-3 rounded-xl border px-4 py-3">
-          <h3 className="text-sm font-semibold">Conditions</h3>
-          <ConditionsTable conditions={obj.status.conditions} />
-        </section>
+        <ConditionsSection conditions={obj.status.conditions} />
       )}
     </div>
+  )
+}
+
+/** The object's conditions, how many beside the title as a card's table has them. */
+function ConditionsSection({ conditions }: { conditions: Parameters<typeof ConditionsTable>[0]["conditions"] }) {
+  const { count, report } = useTableCount()
+  return (
+    <section className="flex flex-col gap-3 rounded-xl border px-4 py-3">
+      <h3 className="flex items-baseline gap-1.5 text-sm font-semibold">
+        Conditions
+        <TableCount count={count} />
+      </h3>
+      <TableCountProvider value={report}>
+        <ConditionsTable conditions={conditions} />
+      </TableCountProvider>
+    </section>
   )
 }
 
