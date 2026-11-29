@@ -10,6 +10,7 @@ import { useEscape } from "@/lib/useKeyShortcut"
 import { cn } from "@/lib/utils"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { TableCount } from "./tableCount"
 
 export interface Crumb {
   label: string
@@ -44,6 +45,7 @@ export function PageHeader({
   actions,
   favorite,
   escapeToParent = true,
+  count,
 }: {
   title?: ReactNode
   /** In the top bar, what hovering the title says. */
@@ -55,6 +57,8 @@ export function PageHeader({
   favorite?: string
   /** Off where leaving would lose what was typed (a form). */
   escapeToParent?: boolean
+  /** How many rows the screen's table has, beside the title (`useTableCount`). */
+  count?: number
 }) {
   // Names this screen in the back/forward history and the browser tab.
   useNavTitle(typeof title === "string" ? title : crumbs?.at(-1)?.label, icon)
@@ -133,6 +137,7 @@ export function PageHeader({
               ) : (
                 heading
               )}
+              <TableCount count={count} />
               {star && (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -174,7 +179,10 @@ export function PageHeader({
           </div>
         )}
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl leading-9 font-semibold tracking-tight">{title}</h1>
+          <h1 className="flex min-w-0 items-baseline gap-2 text-xl leading-9 font-semibold tracking-tight">
+            <span className="truncate">{title}</span>
+            <TableCount count={count} />
+          </h1>
           {description && <p className="-mt-1 text-sm text-muted-foreground">{description}</p>}
         </div>
         {actions && <div className="flex min-h-9 shrink-0 items-center gap-2">{actions}</div>}

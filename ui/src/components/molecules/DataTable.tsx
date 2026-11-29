@@ -8,6 +8,7 @@ import { pageContent, roomBelow } from "@/lib/frame"
 import { cn } from "@/lib/utils"
 import { KeyboardHints, type KeyHint } from "./KeyboardHints"
 import { SearchInput } from "./SearchInput"
+import { TableCount, useReportCount } from "./tableCount"
 import { useTableRing } from "./tableFocus"
 
 export interface DataColumn<T> {
@@ -221,6 +222,10 @@ export function DataTable<T>({
   const interactive = keyboardNav ?? !!(onSelect || rowActions)
   const showRows = !loading && !error && filtered.length > 0
   const navigable = interactive && showRows
+  // How many rows it has goes beside the title above it; with none, the table says it itself.
+  const count = !loading && !error ? filtered.length : undefined
+  const titled = useReportCount(count)
+  const hasToolbar = !!(searchText || toolbar || filters)
 
   const siblingTables = useTableRing(navigable) > 1
 
@@ -474,7 +479,7 @@ export function DataTable<T>({
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setShowHints(false)
       }}
     >
-      {(searchText || toolbar || filters) && (
+      {hasToolbar && (
         <div className="flex items-center gap-2">
           {searchText && (
             <SearchInput
@@ -490,7 +495,10 @@ export function DataTable<T>({
           )}
           {/* More than fits scrolls sideways, so the toolbar keeps to one line. */}
           {filters && <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">{filters}</div>}
-          <div className="ml-auto flex shrink-0 items-center gap-2">{toolbar}</div>
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {!titled && <TableCount count={count} />}
+            {toolbar}
+          </div>
         </div>
       )}
       {/* The scroller itself, both ways: the shadcn Table's own wrapper would scroll sideways and so keep the header from sticking.
@@ -602,14 +610,12 @@ export function DataTable<T>({
           </TableBody>
         </table>
       </div>
-      {(navigable && showHints) || (showRows && filtered.length > pageSize) ? (
+      {(navigable && showHints) || (!titled && !hasToolbar && showRows) ? (
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
           {/* One line of them: a hint the table is too narrow for wraps to a second, which is cut off. */}
           {navigable && showHints && <KeyboardHints hints={hints} className="h-5 min-w-0 flex-1 overflow-hidden" />}
-          {/* More than it shows scroll: say how many there are, where the pager was. */}
-          {showRows && filtered.length > pageSize && (
-            <span className="ml-auto h-5 shrink-0 leading-5 whitespace-nowrap tabular-nums">{filtered.length} items</span>
-          )}
+          {/* No title above and no toolbar to say how many there are: under it. */}
+          {!titled && !hasToolbar && showRows && <TableCount count={count} className="ml-auto h-5 leading-5" />}
         </div>
       ) : null}
     </div>

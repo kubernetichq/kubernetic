@@ -1,6 +1,7 @@
 import { MousePointerClick } from "lucide-react"
 import type { ReactNode } from "react"
 import { Link } from "react-router"
+import { TableCount, TableCountProvider, useTableCount } from "@/components/molecules/tableCount"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
@@ -45,11 +46,13 @@ export function WidgetFrame({
   bare?: boolean
   className?: string
 }) {
+  // A table in it says how many rows it has beside the title; with no title, the table says it itself.
+  const { count, report } = useTableCount()
   if (bare) {
     return (
       <div className={cn("flex h-full min-w-0 flex-col gap-2", className)}>
         {actions && <div className="flex justify-end">{actions}</div>}
-        {children}
+        <TableCountProvider value={null}>{children}</TableCountProvider>
       </div>
     )
   }
@@ -62,7 +65,8 @@ export function WidgetFrame({
               chip no taller than the title (a chart's filter) never rewraps the description. */}
           {actions && <div className="float-right ml-3 flex items-center gap-2">{actions}</div>}
           {title && (
-            <h3 className="truncate text-sm font-semibold">
+            <h3 className="flex min-w-0 items-baseline gap-1.5 text-sm font-semibold">
+              <span className="truncate">
               {titleLink ? (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -75,12 +79,16 @@ export function WidgetFrame({
               ) : (
                 title
               )}
+              </span>
+              <TableCount count={count} />
             </h3>
           )}
           {description && <p className="text-xs text-muted-foreground">{description}</p>}
         </header>
       )}
-      <div className={cn("min-w-0 flex-1 px-4 pb-4", !title && !actions && "pt-4")}>{children}</div>
+      <div className={cn("min-w-0 flex-1 px-4 pb-4", !title && !actions && "pt-4")}>
+        <TableCountProvider value={title ? report : null}>{children}</TableCountProvider>
+      </div>
     </section>
   )
 }
