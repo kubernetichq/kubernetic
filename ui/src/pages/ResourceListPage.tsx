@@ -15,9 +15,10 @@ import { TableCountProvider, useTableCount } from "@/components/molecules/tableC
 import { CardEdgeContext, PAGE_EDGE } from "@/components/molecules/cardEdge"
 
 /**
- * Any resource type, in one cluster or across the fleet (`*`). The URL's
- * parameters name the cluster and the namespace; one it leaves out is the
- * scope's. The top bar's pickers move between them.
+ * Any resource type, in one cluster or across the fleet (`*`), through the
+ * scope, as a Page is. A link may name the cluster and namespace as
+ * parameters (an object's crumb back to its list): they hold until a pick in
+ * the top bar, which goes to the scope and leaves the URL bare.
  */
 export function ResourceListPage() {
   const params = useParams()
@@ -39,7 +40,10 @@ export function ResourceListPage() {
   useScreenScope({
     uses: { cluster: true, namespace: namespaced },
     pinned: { cluster, namespace: picked },
-    onChange: (next) => navigate(paths.list({ ...typeRef, cluster: next.cluster }, next.namespace || undefined)),
+    // A pick is the scope's, as on a Page: the URL keeps no parameters, and what it arrived with gives way.
+    onChange: () => {
+      if (search.has("cluster") || search.has("namespace")) navigate(paths.list({ group, version, resource }))
+    },
   })
 
   const kind = type?.kind ?? resource

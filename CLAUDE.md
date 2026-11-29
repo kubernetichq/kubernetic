@@ -415,15 +415,17 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   over it, a list and watch per namespace, merged; PromQL matches it with
   `namespace=~"{{scope.namespace ?? '.+'}}"` and a `where` with `in`. What
   makes one object takes `singleNamespace`, never the set.
-  Screens whose URL names a cluster (list, object, explorer) pin it with
+  Screens whose URL names a cluster (object, explorer) pin it with
   `useScreenScope`, and a pick navigates; following a link never changes
-  the scope. An object's screen sets `locked`: the pickers say where it is
+  the scope. A type's list is the scope's, as a Page is: a link's
+  `?cluster=`/`?namespace=` pin it until a pick, which goes to the scope
+  and leaves the URL bare, never writing the pick into it. An object's screen sets `locked`: the pickers say where it is
   (grayed out, no list, C and N do nothing; no lock icon: the bar stays lean).
   A picker the screen doesn't use (`uses`, read off a Page's templates) is
   inert the same way: never dim one and leave it opening.
-- A type's list is `/r/<group>/<version>/<resource>?cluster=&namespace=`
-  (`paths.list`): the cluster is a parameter as the namespace is, the scope's
-  when left out, never a segment (the former `/r/<cluster>/…` redirects). Its
+- A type's list is `/r/<group>/<version>/<resource>`, a link to one of a
+  cluster or namespace adding `?cluster=&namespace=` (`paths.list`): the
+  scope's when left out, the cluster never a segment (the former `/r/<cluster>/…` redirects). Its
   trail is the type alone: its singular Kind with its apiVersion beside it,
   no Explore and no cluster (the pickers say them). An object's trail reads:
   the compass (`EXPLORE_ICON`), Explore, the cluster, then its type by its
