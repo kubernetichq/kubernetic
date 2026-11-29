@@ -1,7 +1,7 @@
 import { MousePointerClick } from "lucide-react"
 import type { ReactNode } from "react"
 import { Link } from "react-router"
-import { CardEdgeContext } from "@/components/molecules/cardEdge"
+import { CARD_ALONE, CARD_TITLED, CardEdgeContext } from "@/components/molecules/cardEdge"
 import { TableCount, TableCountProvider, useTableCount } from "@/components/molecules/tableCount"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
@@ -24,10 +24,6 @@ export function WaitingForInput({ missing }: { missing: string[] }) {
     </div>
   )
 }
-
-// Constant, so the tables in a card don't render again with it.
-const ABOVE = { above: true }
-const ALONE = { above: false }
 
 export function WidgetFrame({
   title,
@@ -96,7 +92,8 @@ export function WidgetFrame({
       )}
       <div className={cn("min-w-0 flex-1", !flush && "px-4 pb-4", !flush && !title && !actions && "pt-4")}>
         <TableCountProvider value={title ? report : null}>
-          {flush ? <CardEdgeContext.Provider value={title || actions ? ABOVE : ALONE}>{children}</CardEdgeContext.Provider> : children}
+          {/* Not flush, a table in it keeps its border, whatever is around the card (a list screen's page). */}
+          <CardEdgeContext.Provider value={!flush ? null : title || actions ? CARD_TITLED : CARD_ALONE}>{children}</CardEdgeContext.Provider>
         </TableCountProvider>
       </div>
     </section>

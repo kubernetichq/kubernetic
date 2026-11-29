@@ -4,6 +4,7 @@ import type { TableWidget } from "@/api/idp"
 import { scopeUses, useScreenScope } from "@/app/scope"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { TableCountProvider, useTableCount } from "@/components/molecules/tableCount"
+import { CardEdgeContext, PAGE_EDGE } from "@/components/molecules/cardEdge"
 import { ViewSwitch } from "@/components/molecules/TimeseriesCard"
 import { CreateResourceButton } from "@/components/organisms/CreateResourceButton"
 import { ViewStudioButton } from "@/components/organisms/ViewStudioButton"
@@ -82,7 +83,10 @@ function FullTable({ page, widget, widgets, stat, counted }: PageTable) {
       ) : (
         <DrillProvider page={name} table={widget.id} tableActions={toChart}>
           <TableCountProvider value={report}>
-            <PageCanvas key={`${name}/${widget.id}`} widgets={widgets} only={widget.id} initial={initial} />
+            {/* The screen is the table: it runs to the sides and the bottom of the page's card. */}
+            <CardEdgeContext.Provider value={PAGE_EDGE}>
+              <PageCanvas key={`${name}/${widget.id}`} widgets={widgets} only={widget.id} initial={initial} />
+            </CardEdgeContext.Provider>
           </TableCountProvider>
         </DrillProvider>
       )}

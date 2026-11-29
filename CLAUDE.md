@@ -555,9 +555,15 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   is the card): its title and count are the top bar's. The table is as tall as the screen
   leaves it (`roomBelow` in `lib/frame.ts`, measured again as the page or
   the window resizes), so the table scrolls and the page doesn't.
-  On a Page's card a table runs to the card's edges (`WidgetFrame`'s
-  `flush`, `CardEdgeContext`): a line under the title and toolbar, no
-  border or margin of its own, its outer cells lined up with the title.
+  Every table runs to the edges of what holds it (`CardEdgeContext` in
+  `molecules/cardEdge.ts`): a line under the title and toolbar, no border
+  or margin of its own, its outer cells lined up with the title. On a card
+  (`WidgetFrame`'s `flush`, an object's Conditions, Labels and Annotations,
+  a chart's table) to the card's sides and bottom; on a screen that is one
+  table (`PAGE_EDGE`: a type's list, a Page's table full screen) past the
+  page's padding to its card's. What holds a table but isn't its edge
+  (another card, the details panel, a portal under a list) sets it back to
+  null.
   How many rows it shows is always beside its title, small, gray and mono,
   never on a line under it; while the viewer narrows them (the search, a
   column's values, labels, a Page's filters, defaults too) and they leave

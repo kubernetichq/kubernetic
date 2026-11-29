@@ -8,7 +8,7 @@ import { pageContent, roomBelow } from "@/lib/frame"
 import { cn } from "@/lib/utils"
 import { KeyboardHints, type KeyHint } from "./KeyboardHints"
 import { SearchInput } from "./SearchInput"
-import { useCardEdge } from "./cardEdge"
+import { CARD_INNER_BOTTOM, CARD_INNER_TOP, useCardEdge } from "./cardEdge"
 import { TableCount, useReportCount } from "./tableCount"
 import { SEARCH_KEY, TABLE_ROOT, useSearchKey, useTableRing } from "./tableFocus"
 
@@ -232,8 +232,9 @@ export function DataTable<T>({
   const total = unfiltered ?? (query.trim() && searchText ? rows.length : undefined)
   const titled = useReportCount(count, count === undefined ? undefined : total)
   const hasToolbar = !!(searchText || toolbar || filters)
-  // In a card, it runs to the card's edges: a line under what is above it, no border of its own.
+  // In a card, or a screen that is this table, it runs to the edges: a line under what is above it, no border of its own.
   const edge = useCardEdge()
+  const inCard = !!edge && !edge.page
   const lineAbove = !!edge && (edge.above || hasToolbar)
 
   const siblingTables = useTableRing(navigable) > 1
@@ -486,14 +487,15 @@ export function DataTable<T>({
       data-keyboard-table={interactive ? "" : undefined}
       // Marks the table whose row the panel is showing, so closing it returns here.
       data-details-open={detailsOpen ? "" : undefined}
-      className={cn("flex min-w-0 flex-col gap-2", edge && "gap-3", className)}
+      // On a screen, down past the page's padding to its card's bottom: `roomBelow` counts that padding as room, so a `fill` table takes it.
+      className={cn("flex min-w-0 flex-col gap-2", edge && "gap-3", edge?.page && "-mb-4 md:-mb-6", className)}
       onFocus={(e) => setShowHints(!!bodyRef.current?.contains(e.target as Node))}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node)) setShowHints(false)
       }}
     >
       {hasToolbar && (
-        <div className={cn("flex items-center gap-2", edge && "px-4")}>
+        <div className={cn("flex items-center gap-2", inCard && "px-4")}>
           {searchText && (
             <SearchInput
               value={query}
@@ -526,18 +528,28 @@ export function DataTable<T>({
       )}
       {/* The scroller itself, both ways: the shadcn Table's own wrapper would scroll sideways and so keep the header from sticking.
           Past either end the wheel goes on to scroll the page: never contain its overscroll. */}
-      {/* In a card, its corners are the card's, inside its 1px border; the outer cells line up with the card's title. */}
+      {/* In a card, its corners are the card's, inside its 1px border; on a screen, past the page's padding to its
+          card's sides, whose frame cuts the corners. Either way the outer cells line up with the title and the toolbar. */}
       <div
         ref={scrollRef}
         className={cn(
           "overflow-auto",
           !edge
             ? "rounded-lg border"
-            : cn("rounded-b-[calc(var(--radius-xl)-1px)]", lineAbove ? "border-t" : "rounded-t-[calc(var(--radius-xl)-1px)]"),
+            : edge.page
+              ? "-mx-4 border-t md:-mx-6"
+              : cn(CARD_INNER_BOTTOM, lineAbove ? "border-t" : CARD_INNER_TOP),
         )}
         style={showRows ? { maxHeight, scrollPaddingTop: headHeight } : undefined}
       >
-        <table data-slot="table" className={cn("w-full caption-bottom text-[13px]", edge && "[&_tr>:first-child]:pl-4 [&_tr>:last-child]:pr-4")}>
+        <table
+          data-slot="table"
+          className={cn(
+            "w-full caption-bottom text-[13px]",
+            edge && "[&_tr>:first-child]:pl-4 [&_tr>:last-child]:pr-4",
+            edge?.page && "md:[&_tr>:first-child]:pl-6 md:[&_tr>:last-child]:pr-6",
+          )}
+        >
           {/* Opaque, so rows scroll under it: the card, tinted as before. Collapsed borders
               don't stick, so the cells draw the line under it. */}
           <TableHeader
@@ -644,7 +656,7 @@ export function DataTable<T>({
         </table>
       </div>
       {(navigable && showHints) || (!titled && !hasToolbar && showRows) ? (
-        <div className={cn("flex items-center gap-3 text-xs text-muted-foreground", edge && "px-4 pb-3")}>
+        <div className={cn("flex items-center gap-3 text-xs text-muted-foreground", edge && "pb-3", inCard && "px-4")}>
           {/* One line of them: a hint the table is too narrow for wraps to a second, which is cut off. */}
           {navigable && showHints && <KeyboardHints hints={hints} className="h-5 min-w-0 flex-1 overflow-hidden" />}
           {/* No title above and no toolbar to say how many there are: under it. */}

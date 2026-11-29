@@ -349,7 +349,7 @@ export function ResourceTable({
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      {list.data && !list.isError && <PartialErrorBanner errors={list.data.errors} className={edge ? "mx-4 w-auto" : undefined} />}
+      {list.data && !list.isError && <PartialErrorBanner errors={list.data.errors} className={edge && !edge.page ? "mx-4 w-auto" : undefined} />}
       <DataTable
         rows={rows}
         total={filtering || filterWhere?.length ? all.length : undefined}

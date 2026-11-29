@@ -15,6 +15,7 @@ import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
 import { CopyButton } from "@/components/atoms/CopyButton"
 import { ConditionsTable } from "@/components/molecules/ConditionsTable"
+import { CARD_TITLED, CardEdgeContext } from "@/components/molecules/cardEdge"
 import { TableCount, TableCountProvider, useTableCount } from "@/components/molecules/tableCount"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { KeyValueList } from "@/components/molecules/KeyValueList"
@@ -297,13 +298,16 @@ function OverviewTab({ obj, view, objRef }: { obj: ClusterObject; view: View | u
 function ConditionsSection({ conditions }: { conditions: Parameters<typeof ConditionsTable>[0]["conditions"] }) {
   const { count, report } = useTableCount()
   return (
-    <section className="flex flex-col gap-3 rounded-xl border px-4 py-3">
-      <h3 className="flex items-baseline gap-1.5 text-sm font-semibold">
+    // The table runs to the card's edges, under its title, as a Page's card's does.
+    <section className="flex flex-col gap-3 rounded-xl border pt-3">
+      <h3 className="flex items-baseline gap-1.5 px-4 text-sm font-semibold">
         Conditions
         <TableCount count={count} />
       </h3>
       <TableCountProvider value={report}>
-        <ConditionsTable conditions={conditions} />
+        <CardEdgeContext.Provider value={CARD_TITLED}>
+          <ConditionsTable conditions={conditions} />
+        </CardEdgeContext.Provider>
       </TableCountProvider>
     </section>
   )

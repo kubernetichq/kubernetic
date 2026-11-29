@@ -13,6 +13,7 @@ import { typeKey } from "@/lib/k8s"
 import { rememberListRows } from "@/lib/listRows"
 import { paths, segmentToGroup } from "@/lib/routing"
 import { TableCountProvider, useTableCount } from "@/components/molecules/tableCount"
+import { CardEdgeContext, PAGE_EDGE } from "@/components/molecules/cardEdge"
 
 /**
  * Any resource type, in one cluster or across the fleet (`*`). The URL names
@@ -73,7 +74,10 @@ export function ResourceListPage() {
         }
       />
       <TableCountProvider value={report}>
-        <ResourceTable key={`${cluster}/${typeKey({ group, resource })}/${namespace}`} query={{ ...typeRef, namespace: namespace || undefined }} actions="all" pageSize={20} fill details onRowsChange={remember} />
+        {/* The screen is the table: it runs to the sides and the bottom of the page's card. */}
+        <CardEdgeContext.Provider value={PAGE_EDGE}>
+          <ResourceTable key={`${cluster}/${typeKey({ group, resource })}/${namespace}`} query={{ ...typeRef, namespace: namespace || undefined }} actions="all" pageSize={20} fill details onRowsChange={remember} />
+        </CardEdgeContext.Provider>
       </TableCountProvider>
     </div>
   )

@@ -11,6 +11,7 @@ import { onWindowKey, pageScrollers, screenWidth, themeRoot, widthFromRight } fr
 import { holdInPlace } from "@/lib/scrollHold"
 import { selectedRow } from "@/components/molecules/tableFocus"
 import { TableCountProvider } from "@/components/molecules/tableCount"
+import { CardEdgeContext } from "@/components/molecules/cardEdge"
 
 /** Where the shown object sits in the list it was opened from. */
 export interface SheetNavigation {
@@ -251,6 +252,8 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
   }, [])
 
   return (
+    // A portal, but under the list that opened it as far as context goes: its tables aren't that screen's.
+    <CardEdgeContext.Provider value={null}>
     <Sheet open={!!current} modal={false} onOpenChange={(open) => !open && onClose()}>
       <SheetContent
         side="right"
@@ -356,5 +359,6 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
         )}
       </SheetContent>
     </Sheet>
+    </CardEdgeContext.Provider>
   )
 }
