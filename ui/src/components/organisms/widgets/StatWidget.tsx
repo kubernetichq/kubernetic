@@ -5,6 +5,7 @@ import { StatTrend } from "@/components/molecules/StatTrend"
 import { paths } from "@/lib/routing"
 import { formatQuantity, sumQuantities } from "@/lib/quantity"
 import { formatShare, formatValue, type SeriesUnit } from "@/lib/timeseries"
+import { slimPath, slimQuery, slimWhere } from "@/lib/slim"
 import { matchesWhere } from "@/lib/where"
 import { useDrillPage } from "./drill"
 import { useBound, useBoundQuery, usePageState } from "./pageState"
@@ -25,7 +26,9 @@ function CountStat({ widget }: { widget: StatWidgetSpec }) {
   const { value: query, missing } = useBoundQuery(widget.query)
   const { value: where } = useBound(widget.where)
   const { widgets, setWidget } = usePageState()
-  const list = useResourceList(missing.length ? null : query)
+  // Metadata-only when what it counts by and sums reads no more.
+  const slim = slimWhere(query.where, query) && slimWhere(where, query) && (!widget.sum || slimPath(widget.sum, query))
+  const list = useResourceList(missing.length ? null : slimQuery(query, slim))
   const base = (list.data?.items ?? []).filter((o) => matchesWhere(o, query.where))
   const measure = (objs: readonly unknown[]) => (widget.sum ? sumQuantities(objs, widget.sum) : objs.length)
   const count = measure(base.filter((o) => matchesWhere(o, where)))

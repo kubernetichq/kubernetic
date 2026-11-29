@@ -2,7 +2,7 @@ import { ChevronDown, Ellipsis, Pencil, RotateCcw, Trash2 } from "lucide-react"
 import { Fragment, useRef, useState, type ReactNode, type RefObject } from "react"
 import { toast } from "sonner"
 import { stringify } from "yaml"
-import { useAccess, useCreateResources, useDeleteResource, useDiscovery, usePatchResource, useWhoami } from "@/api/hooks"
+import { useAccess, useCreateResources, useDeleteResource, useDiscovery, usePatchResource, useResource, useWhoami } from "@/api/hooks"
 import { useFormOf } from "@/api/idpHooks"
 import { LOCAL_MODE, onTheHub, type ActionSpec, type Verb } from "@/api/idp"
 import type { ClusterObject, TypeRef } from "@/api/types"
@@ -140,7 +140,8 @@ function ActionChanges({ plan }: { plan: ActionPlan }) {
  */
 export function ResourceActions({
   target,
-  obj,
+  obj: given,
+  partial,
   actions,
   only,
   allowDelete = true,
@@ -152,6 +153,12 @@ export function ResourceActions({
 }: {
   target: ActionTarget
   obj: ClusterObject
+  /**
+   * `obj` is only its metadata and its row's cells (a metadata-only list's):
+   * the object is fetched whole when the menu opens, and its actions and
+   * edits wait for it, since they read and write the rest.
+   */
+  partial?: boolean
   actions: ActionSpec[] | undefined
   /** Restricts to these action names (e.g. a table widget's `actions`). */
   only?: string[]
@@ -173,18 +180,24 @@ export function ResourceActions({
   const [inputs, setInputs] = useState<Record<string, unknown>>({})
   const [touched, setTouched] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
+  // A table has a menu in every row: its dialogs mount once one is first opened, and stay for their closing animation.
+  const [dialogsUsed, setDialogsUsed] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const whole = useResource(partial && (menuOpen || dialogsUsed) ? refOf(target, given) : null)
+  const obj = partial ? (whole.data ?? given) : given
+  // What reads or writes more than the row has waits for the object whole.
+  const loading = !!partial && !whole.data
   const form = useFormOf(obj)
   // The port is on the user's machine: only the portal run locally forwards one.
   const forwardable = LOCAL_MODE ? forwardableOf(obj) : null
   const [forwarding, setForwarding] = useState(false)
-  // A table has a menu in every row: its dialogs mount once one is first opened, and stay for their closing animation.
-  const [dialogsUsed, setDialogsUsed] = useState(false)
   if (!dialogsUsed && (pending || forwarding)) setDialogsUsed(true)
   const forwardItem = forwardable ? <PortForwardMenuItem key="port-forward" forwardable={forwardable} onOther={() => setForwarding(true)} /> : undefined
 
   const ref = refOf(target, obj)
   const allowed = (verb: Verb) => can(access, verb, { cluster: ref.cluster, group: target.group, resource: target.resource, namespace: ref.namespace, namespaced: target.namespaced })
-  const visible = (actions ?? []).filter((a) => (!only || only.includes(a.name)) && matchesWhere(obj, a.when))
+  // An action's `when` reads the object whole: until it is here, every action the row may offer, disabled.
+  const visible = (actions ?? []).filter((a) => (!only || only.includes(a.name)) && (loading || matchesWhere(obj, a.when)))
   const ctx = (extra: Record<string, unknown> = {}) => ({ ...obj, user, now: new Date().toISOString(), ...extra })
   // What an action creates, discovery says the type of: whether it is namespaced, and what RBAC calls it.
   const types = useDiscovery(visible.some((a) => a.create) ? ref.cluster : undefined).data
@@ -248,11 +261,12 @@ export function ResourceActions({
     const t = plan.op === "create" && !plan.refusal ? typeOfObject(types, plan.manifest) : undefined
     return !!t && can(access, "create", { cluster: ref.cluster, group: t.group, resource: t.resource, namespace: ref.namespace, namespaced: t.namespaced })
   }
-  const refusals = visible.flatMap((a) => {
+  // Planned from the object whole: nothing said of them until it is here.
+  const refusals = (loading ? [] : visible).flatMap((a) => {
     const why = refusalOf(a)
     return why ? [`${a.label}: ${why}`] : []
   })
-  const someDenied = visible.some((a) => !canRun(a) && !refusalOf(a))
+  const someDenied = !loading && visible.some((a) => !canRun(a) && !refusalOf(a))
   const canDelete = !builtIn && allowed("delete")
   // One "Edit", two ways in: a form patches only what the user changes in it; without
   // one, the object opens as YAML, and saving that replaces the object (an update).
@@ -279,7 +293,7 @@ export function ResourceActions({
     keysWithin,
   )
 
-  const dialogs = dialogsUsed && (
+  const dialogs = dialogsUsed && !loading && (
     <>
       {forwardable && <PortForwardDialog target={forwardable.target} open={forwarding} onOpenChange={setForwarding} />}
       {allowEdit && form && <FormDialog form={form} edit={obj} editRef={ref} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />}
@@ -433,7 +447,7 @@ export function ResourceActions({
   if (!visible.length && !allowDelete && !allowEdit && !forwardable) return null
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           {/* Not a tab stop: in a table the rows are what Tab walks, and the menu opens with A. */}
           <Button ref={trigger} tabIndex={-1} variant="ghost" size="icon-xs" aria-label={`Actions for ${obj.metadata.name}`}>
@@ -461,14 +475,14 @@ export function ResourceActions({
             </>
           )}
           {visible.map((a) => (
-            <DropdownMenuItem key={a.name} disabled={!canRun(a)} onSelect={() => start(a)}>
+            <DropdownMenuItem key={a.name} disabled={loading || !canRun(a)} onSelect={() => start(a)}>
               <DynamicIcon name={a.icon} /> {a.label}
             </DropdownMenuItem>
           ))}
           {allowEdit && (
             <>
               {visible.length > 0 && <DropdownMenuSeparator />}
-              <DropdownMenuItem disabled={!canEdit} onSelect={() => setPending({ kind: "edit" })}>
+              <DropdownMenuItem disabled={loading || !canEdit} onSelect={() => setPending({ kind: "edit" })}>
                 <Pencil /> Edit
               </DropdownMenuItem>
             </>

@@ -12,6 +12,7 @@ import { StackedBar } from "@/components/molecules/StackedBar"
 import { getPath } from "@/lib/path"
 import { paths } from "@/lib/routing"
 import { intentOf } from "@/lib/status"
+import { slimPath, slimQuery, slimWhere } from "@/lib/slim"
 import { matchesWhere } from "@/lib/where"
 import { useDrillPage } from "./drill"
 import { useBoundQuery, usePageState, type WidgetState } from "./pageState"
@@ -34,7 +35,8 @@ export function chartFilter(widget: ChartWidgetSpec, label: string): WidgetState
  */
 export function useChartGroups(widget: ChartWidgetSpec) {
   const { value: query, missing } = useBoundQuery(widget.query)
-  const list = useResourceList(missing.length ? null : query)
+  // Metadata-only when what it groups and filters by reads no more.
+  const list = useResourceList(missing.length ? null : slimQuery(query, slimPath(widget.groupBy, query) && slimWhere(query.where, query)))
   const data = useMemo<ChartDatum[]>(() => {
     const counts = new Map<string, number>()
     for (const o of list.data?.items ?? []) {

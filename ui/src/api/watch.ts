@@ -218,8 +218,9 @@ export function connectWatches(qc: QueryClient): () => void {
     const events = pending as WatchEvent[]
     if ("list" in spec) {
       qc.setQueryData<ListResult>(q.queryKey, (d) => d && applyToList(d, events))
-      // Objects open elsewhere see the change too, without a GET of their own.
-      for (const ev of events) {
+      // Objects open elsewhere see the change too, without a GET of their own;
+      // not from a metadata-only list, whose objects are only part of theirs.
+      for (const ev of spec.list.metadataOnly ? [] : events) {
         const o = ev.object
         if (!o || ev.type === "BOOKMARK") continue
         const key = queryKeys.object({ ...spec.list, cluster: o.$cluster, namespace: o.metadata.namespace, name: o.metadata.name })

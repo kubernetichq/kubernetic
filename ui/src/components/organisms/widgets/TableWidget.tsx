@@ -72,6 +72,8 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
           detailsOpen={details && panel.isOpen && !!selected}
           onCloseDetails={details ? panel.close : undefined}
           onSelect={onSelect}
+          // A selected row that isn't the panel's is the page's, whose templates read it whole.
+          needsObjects={!!widget.rowClick && !details}
           onRowsChange={details || drillPage ? onRowsChange : undefined}
           objectHref={objectHref}
           pageFilters={filters.active}

@@ -10,6 +10,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useFillHeight } from "@/hooks/use-fill-height"
 import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
+import { slimPath, slimQuery, slimStatus, slimTemplate, slimWhere } from "@/lib/slim"
 import { matchesWhere } from "@/lib/where"
 import { paths } from "@/lib/routing"
 import { renderDeep } from "@/lib/template"
@@ -116,6 +117,21 @@ function useTopologies(cluster: string) {
     // `views.views` is a new array while there are none; `views.data` changes only with them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [views.data, views.isPending, discovery.data, discovery.isPending])
+}
+
+/**
+ * Whether the graph may list a type by its objects' metadata and cells alone
+ * (`ListQuery.metadataOnly`): what it reads of each (owners, labels, uid), its
+ * status badge, and what its view's `topology` reads of it (its `pods`
+ * selector, `badges`, `history`) are all there. What lists, selects, routes or
+ * hosts reads the rest.
+ */
+function slimInTopology(t: ResourceType, spec: TypeTopology | undefined): boolean {
+  if (!slimStatus(t)) return false
+  if (!spec) return true
+  if (spec.resources || spec.selects || spec.sendsTo || spec.hosts?.length) return false
+  if (spec.pods && !slimTemplate(spec.pods, t, [], { under: "object" })) return false
+  return (spec.badges ?? []).every((b) => slimPath(b.path, t)) && slimWhere(spec.history, t)
 }
 
 /** A `topology` `where` rendered against an object, or nothing where it reads what isn't there. */
@@ -325,8 +341,13 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
     }
     // The pods it hosts (a Node's): every pod in the cluster, matched by its `where` here.
     const hostLists: ListQuery[] = own?.hosts?.length ? [{ cluster, group: "", version: "v1", resource: "pods" }] : []
-    const all = [...[...namespaces, ...(inside ? [inside] : [])].flatMap((namespace) => served.map((t) => ({ cluster, namespace, ...t }))), ...entryLists, ...labeledLists, ...targetLists, ...insideLists, ...hostLists]
-    return [...new Map(all.map((q) => [queryKey(q), q])).values()]
+    const all = [...[...namespaces, ...(inside ? [inside] : [])].flatMap((namespace) => served.map((t) => ({ cluster, namespace, ...t }))), ...entryLists, ...labeledLists, ...targetLists, ...insideLists]
+    // Each by its metadata alone where that's all the graph reads of it; a Node's pods whole, which its `hosts` match by spec.
+    const slim = (q: ListQuery) => {
+      const t = topo.types?.find((x) => x.group === q.group && x.resource === q.resource)
+      return slimQuery(q, !!t && slimInTopology(t, topo.of(t.group, t.kind)))
+    }
+    return [...new Map([...all.map(slim), ...hostLists].map((q) => [queryKey(q), q])).values()]
   }, [current, topo, hidden, widget.children, cluster])
   const baseLists = useResourceLists(base)
   // The cluster it stands for (a portal Cluster's), whose Nodes are beneath it.
@@ -339,7 +360,8 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
   // The tree from what's listed: `wanted` is the Pods its objects say are theirs.
   const build = (objects: ClusterObject[]) => {
     const live = new Map<string, ClusterObject>()
-    for (const o of [...above, current, ...objects]) live.set(keyOf(o), o)
+    // What's above and the current object come whole: their rows in a list (by their metadata alone, maybe) don't replace them.
+    for (const o of [...objects, ...above, current]) live.set(keyOf(o), o)
     // What can be drawn beneath the current object: what's above it shows only the next one down.
     const aboveKeys = new Set(above.map(keyOf))
     const below = new Map([...live].filter(([k]) => !aboveKeys.has(k)))
@@ -509,11 +531,14 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
     const perNamespace = new Map<string, number>()
     for (const q of wanted) perNamespace.set(q.namespace!, (perNamespace.get(q.namespace!) ?? 0) + 1)
     for (const [ns, n] of perNamespace) if (n >= MERGE_SELECTORS_AT) whole.add(ns)
+    // By their metadata and cells: owners, labels and status are all the graph reads of a pod.
+    const pods = topo.types?.find(isPods)
+    const slim = !!pods && slimInTopology(pods, topo.of("", "Pod"))
     return [
       ...[...whole].map((namespace) => ({ cluster, group: "", version: "v1", resource: "pods", namespace })),
       ...wanted.filter((q) => !whole.has(q.namespace!)),
-    ]
-  }, [first, base, cluster])
+    ].map((q) => slimQuery(q, slim))
+  }, [first, base, cluster, topo])
   const podLists = useResourceLists(podQueries)
   const lists = [...baseLists, ...podLists]
   const { root } = useMemo(

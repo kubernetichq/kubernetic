@@ -745,11 +745,39 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   WebSocket) while the query has observers, patching what arrives into the
   cache. Cached data never goes stale; polling is only the fallback when a
   watch fails. Don't add `refetchInterval` to them.
+- **A list comes by its objects' metadata and cells alone whenever what
+  shows it reads no more** (`ListQuery.metadataOnly`, the backend's
+  `includeObject=Metadata`; `lib/slim.ts`): a table whose columns (shown or
+  not), `where`, filters and grouping read only `metadata`, `$cells`,
+  `$cluster` and a `$status` its cells say (`STATUS_FROM_CELLS` in
+  `lib/k8s.ts`: Kubernetes' own types, read as `displayStatus` reads the
+  object), a stat or chart alike, and a topology's types whose badge and
+  View `topology` read no more. A few times fewer bytes, listed and watched.
+  It is a cache entry apart that never stands in for an object
+  (`fromCachedLists`; its watch patches no object's entry). A whole list of
+  the same query, cached or on screen, serves it instead (`resolveList`), and
+  none is fetched before the Views are known, so a page never lists a type
+  twice. A row's menu fetches its object whole when opened, its actions and
+  edits waiting for it (`ResourceActions`' `partial`). A `$usage` column is
+  metadata-only for the types `USAGE_FROM_METADATA` names and by a `pods`
+  template of the row's metadata.
+  Never read past `metadata` and `$cells` of a list made metadata-only:
+  teach its decision the path instead, or ask for that row whole when it is
+  looked at, as a row's menu and a usage cell's tooltip do.
 - Current CPU and memory (`kubectl top`) come from metrics-server
   (`metrics.k8s.io`), never Prometheus: RBAC scopes it per namespace, and it
   can't be watched, so its lists poll. Tables show it with `$usage.cpu` and
   `$usage.memory` columns (`lib/usage.ts`), matched by a pod selector or the
-  column's `pods` template; detail pages sum an object's pods (`PodUsage`: beside its name, the details on hover,
+  column's `pods` template: what is used now, as `kubectl top pod` says it,
+  never over a bar. Hovering a cell says its share of what the pods request
+  (a Node's, of what it can allocate): from the row when it is whole, else
+  from that one object, asked for while the tooltip is open (`UsageCell`'s
+  `objRef`, `shareOf`), so no table lists whole for it. A row that is only
+  its metadata tells its pods by what its cells say (`podMatcher`): the
+  `Selector` its type's table prints (a Deployment's, DaemonSet's,
+  ReplicaSet's, Job's, Service's), a StatefulSet's by the names it gives
+  them (`<name>-<ordinal>`); so their tables stay metadata-only
+  (`USAGE_FROM_METADATA`); detail pages sum an object's pods (`PodUsage`: beside its name, the details on hover,
   never a row per pod: its Pods table has them; a pod's containers have one each);
   a Namespace's are every pod in it (`useNamespacePods`, the list its Pods
   screen shares), its history every pod there ever ran.
