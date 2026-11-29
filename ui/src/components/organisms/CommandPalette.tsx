@@ -148,9 +148,13 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           <CommandGroup key={g.heading} heading={g.heading}>
             {g.entries.map((e) => (
               <CommandItem key={e.value} value={e.value} onSelect={() => go(e.to)}>
-                {/* Both give way rather than leave the row: the label as it must, its detail past half the row. */}
-                {e.icon} <span className={cn("min-w-0 truncate", e.mono === "label" && "font-mono text-xs")}>{e.label}</span>
-                {e.detail && <CommandShortcut className={cn("max-w-1/2 shrink-0 truncate pl-2", e.mono === "detail" && "font-mono")}>{e.detail}</CommandShortcut>}
+                {/* Both stay in the row: the label whole up to half of it, its detail in what is left. */}
+                {e.icon} <span className={cn("max-w-1/2 shrink-0 truncate", e.mono === "label" && "font-mono text-xs")}>{e.label}</span>
+                {e.detail && (
+                  <CommandShortcut className={cn("min-w-0 truncate pl-2 tracking-normal", e.mono === "detail" && "font-mono")} title={e.detail}>
+                    {e.detail}
+                  </CommandShortcut>
+                )}
               </CommandItem>
             ))}
           </CommandGroup>
