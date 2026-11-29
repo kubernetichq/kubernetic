@@ -127,18 +127,20 @@ export function PageHeader({
                   </BreadcrumbList>
                 </Breadcrumb>
               )}
-              {description ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>{heading}</TooltipTrigger>
-                  {/* Wide enough for a CRD's key (resource.group, one long word); a longer one breaks rather than leave the box. */}
-                  <TooltipContent side="bottom" align="start" sideOffset={4} className="max-w-lg">
-                    <span className="min-w-0 wrap-break-word">{description}</span>
-                  </TooltipContent>
-                </Tooltip>
-              ) : (
-                heading
-              )}
-              <TableCount count={count} />
+              {/* The count sits on the title's baseline (smaller, mono), as in the page's own header; centred, it floats.
+                  It comes after the star, so filtering, which changes it, never moves the star. */}
+              <div className="flex min-w-0 items-baseline gap-1.5">
+                {description ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>{heading}</TooltipTrigger>
+                    {/* Wide enough for a CRD's key (resource.group, one long word); a longer one breaks rather than leave the box. */}
+                    <TooltipContent side="bottom" align="start" sideOffset={4} className="max-w-lg">
+                      <span className="min-w-0 wrap-break-word">{description}</span>
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  heading
+                )}
               {star && (
                 <Tooltip>
                   <TooltipTrigger asChild>
@@ -147,7 +149,7 @@ export function PageHeader({
                       type="button"
                       aria-pressed={star.starred}
                       aria-label={star.starred ? "Remove from Favorites" : "Add to Favorites"}
-                      className="group/star -m-0.5 shrink-0 rounded-sm p-0.5 text-muted-foreground outline-none hover:text-amber-500 focus-visible:ring-2 focus-visible:ring-ring dark:hover:text-amber-400"
+                      className="group/star -m-0.5 shrink-0 self-center rounded-sm p-0.5 text-muted-foreground outline-none hover:text-amber-500 focus-visible:ring-2 focus-visible:ring-ring dark:hover:text-amber-400"
                       onClick={star.toggle}
                     >
                       <Star className={cn("size-3.5", star.starred ? "fill-current text-amber-500 dark:text-amber-400" : "group-hover/star:fill-amber-500/30")} />
@@ -158,6 +160,8 @@ export function PageHeader({
                   </TooltipContent>
                 </Tooltip>
               )}
+                <TableCount count={count} />
+              </div>
               </div>
               {/* The tooltip is the pointer's: a screen reader gets the description after the title. */}
               {description && <p className="sr-only">{description}</p>}
