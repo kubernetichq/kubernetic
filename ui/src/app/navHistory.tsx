@@ -20,6 +20,14 @@ type NavHistory = {
   /** Entries ahead of the current one, nearest first. */
   forwardEntries: { entry: NavEntry; delta: number }[]
   go: (delta: number) => void
+  /** The entry on show, once this root has it: until then (a screen's first effects) it is the one left. */
+  current: NavEntry | null
+  /**
+   * Puts an entry of `path` just behind the one on show, which stays where it
+   * is (nothing renders again): back then leads there, and on from it to what
+   * was behind. The entries ahead are dropped, as a navigation drops them.
+   */
+  insertBehind: (path: string, title?: string, icon?: string) => void
 }
 
 /**
@@ -79,6 +87,27 @@ export function useGoUp() {
     },
     [nav, navigate, pathname],
   )
+}
+
+/**
+ * Where this screen was pushed from `from` (a link followed there), puts `path`
+ * behind it in the history, once: so back, and Esc (`useGoUp`), go through
+ * `path` on the way back to `from`, which comes back scrolled where it was. An
+ * object opened from a Page's table drills in under the table this way.
+ */
+export function usePassThrough(from: string, path: string, title?: string, icon?: string) {
+  const nav = useContext(NavHistoryContext)
+  const { key } = useLocation()
+  const [pushed] = useState(useNavigationType() === "PUSH")
+  const done = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    // Waits for the root to have this entry: before, what is behind it is not yet known.
+    if (!nav || !pushed || done.current === key || nav.current?.key !== key) return
+    done.current = key
+    const prev = nav.backEntries[0]
+    if (prev?.delta !== -1 || new URL(prev.entry.path, "http://x").pathname !== resolvePath(from).pathname) return
+    nav.insertBehind(path, title, icon)
+  }, [nav, key, pushed, from, path, title, icon])
 }
 
 /** The desktop app's tabs, or null where the browser has them. */
@@ -330,6 +359,31 @@ export function NavHistoryRoot() {
       return out
     }
     const go = (delta: number) => (withTabs ? visit(active, stack.index + delta) : navigate(delta))
+    const current = stack.entries[stack.index] ?? null
+    const insertBehind = (path: string, title?: string, icon?: string) => {
+      if (!current) return
+      let key = `behind:${current.key}`
+      if (!withTabs) {
+        // The browser's own history, which back walks there: the entry on show becomes `path`, and it is pushed
+        // again after, in the shape react-router keeps (`idx`, `key`), so the router stays where it is.
+        const idx = browserIndex()
+        if (idx === undefined) return
+        const here = window.history.state as { key: string; idx: number }
+        const url = window.location.href
+        key = Math.random().toString(36).slice(2, 10)
+        window.history.replaceState({ usr: null, key, idx }, "", path)
+        window.history.pushState({ ...here, idx: idx + 1 }, "", url)
+      }
+      const at = active.id
+      setState((s) => {
+        const tabs = s.tabs.map((t) => {
+          if (t.id !== at || t.stack.entries[t.stack.index]?.key !== current.key) return t
+          const { entries, index } = t.stack
+          return { id: t.id, stack: { entries: [...entries.slice(0, index), { key, path, title, icon }, entries[index]], index: index + 1 } }
+        })
+        return { ...s, tabs }
+      })
+    }
     return {
       canGoBack: stack.index > 0 && (!withTabs || !!stack.entries[stack.index - 1]),
       canGoForward: stack.index < stack.entries.length - 1,
@@ -338,6 +392,8 @@ export function NavHistoryRoot() {
       backEntries: around(stack.index - 1, -1, -1),
       forwardEntries: around(stack.index + 1, stack.entries.length, 1),
       go,
+      current,
+      insertBehind,
     }
   }, [active, stack, navigate, visit, withTabs])
 

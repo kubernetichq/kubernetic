@@ -643,7 +643,9 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   first Esc, and the focus from an object's tabs. Where the screen was
   opened from that crumb (the entry just behind is it), Esc goes back
   (`useGoUp`), so the parent is scrolled where it was, as back leaves it;
-  never push the parent anew then. Back and forward are
+  never push the parent anew then. An object opened from a Page itself (not
+  its table) puts the table behind it in the history (`usePassThrough`,
+  `insertBehind`), so Esc, Esc lead through the table to the Page as it was. Back and forward are
   ⌘[ / ⌘] and ⌘← / ⌘→ (`app/navHistory.tsx`), outside fields.
 - A screen's title and actions are the top bar's, not the page's: `PageHeader`
   renders them into `AppShell`'s `data-slot="top-bar-title"` (left) and
