@@ -30,7 +30,7 @@ export function NewClusterPage() {
         title="Add a cluster"
         description="Register a cluster with a Cluster on the hub, created as you, and choose where its metrics come from."
       />
-      <div className="rounded-lg border bg-card p-6 dark:bg-background">
+      <div className="rounded-lg border bg-card p-6">
         {candidates.isPending || clusters.isPending ? (
           <Skeleton className="h-72" />
         ) : candidates.isError ? (

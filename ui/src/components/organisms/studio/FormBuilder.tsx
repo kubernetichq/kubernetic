@@ -358,7 +358,7 @@ export function FormBuilder({ form, onCreated }: { form: ClusterObject<Form>; on
   // The form as it opens, what it renders beside it: it starts from its fields, so it starts again when they change.
   const previewStep = index !== undefined ? fields[index].step : undefined
   const runner = (
-    <div className="mx-auto max-w-5xl rounded-xl border bg-card p-4 shadow-sm md:p-6 dark:bg-background">
+    <div className="mx-auto max-w-5xl rounded-xl border bg-card p-4 shadow-sm md:p-6">
       <div className="mb-4 flex items-center gap-2">
         <DynamicIcon name={draft.icon} />
         <h2 className="font-semibold">{draft.title}</h2>

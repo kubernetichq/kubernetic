@@ -26,7 +26,7 @@ export function WelcomePage() {
   if (clusters.isSuccess && clusters.clusters.length) return <Navigate to={paths.home()} replace />
 
   return (
-    <main className="flex min-h-(--screen-svh) justify-center bg-muted/30 px-4 py-12">
+    <main className="flex min-h-(--screen-svh) justify-center bg-background px-4 py-12">
       <div className="flex w-full max-w-2xl flex-col gap-6">
         <header className="flex flex-col gap-2">
           <h1 className="text-2xl font-semibold tracking-tight">Welcome to Kubernetic</h1>
@@ -35,7 +35,7 @@ export function WelcomePage() {
             portal's own resources. Everything below runs as you, with your own credentials, and nothing is saved until you register.
           </p>
         </header>
-        <div className="rounded-lg border bg-card p-6 dark:bg-background">
+        <div className="rounded-lg border bg-card p-6">
           {candidates.isPending ? (
             <Skeleton className="h-72" />
           ) : candidates.isError ? (

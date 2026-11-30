@@ -177,11 +177,12 @@ export function LogViewer({
           </>
         )}
       </div>
-      {/* A dialog of its own, so it covers the window even from inside a sheet, and Esc leaves only it. */}
+      {/* A dialog of its own, so it covers the window even from inside a sheet, and Esc leaves only it. It
+          stands for the page, so it is the page's shade (`bg-sidebar`), not a dialog's, as the log is inline. */}
       <Dialog open={fullscreen} onOpenChange={setFullscreen}>
         <DialogContent
           showCloseButton={false}
-          className="top-(--window-bar) left-0 flex h-(--screen-dvh) w-(--screen-vw) max-w-none translate-x-0 translate-y-0 flex-col gap-3 rounded-none p-4 ring-0 sm:max-w-none"
+          className="top-(--window-bar) left-0 flex h-(--screen-dvh) w-(--screen-vw) max-w-none translate-x-0 translate-y-0 flex-col gap-3 rounded-none bg-sidebar p-4 ring-0 sm:max-w-none"
         >
           <DialogTitle className="text-sm">{title}</DialogTitle>
           <DialogDescription className="sr-only">The log in full screen. Press Escape to leave.</DialogDescription>
