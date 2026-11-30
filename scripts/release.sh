@@ -7,8 +7,8 @@
 #      test it, build the image and make the GitHub Release with the CLI
 #      binaries;
 #   2. meanwhile builds every desktop app here (`make desktop-dist`): the
-#      macOS app signed and notarized (desktop/darwin/RELEASING.md), Windows',
-#      and Linux' (in Docker);
+#      macOS app signed and notarized (desktop/darwin/RELEASING.md), Windows'
+#      signed (desktop/windows/RELEASING.md), and Linux' (in Docker);
 #   3. waits for CI's release job, which makes the GitHub Release;
 #   4. attaches the apps to it (`make desktop-publish`).
 #
@@ -93,6 +93,12 @@ main() {
   [[ $(uname) == Darwin ]] || die "release from a Mac: the macOS app is signed with its keychain's certificate"
   command -v gh >/dev/null && gh auth status >/dev/null 2>&1 || die "gh isn't signed in: gh auth login"
   docker info >/dev/null 2>&1 || die "Docker isn't running: the Linux apps build in it"
+  if [[ ${SKIP_WINDOWS_SIGN:-} != 1 ]]; then
+    command -v jsign >/dev/null && command -v osslsigncode >/dev/null ||
+      die "the Windows app is signed with jsign and checked with osslsigncode: brew install jsign osslsigncode"
+    az account get-access-token --resource https://codesigning.azure.net --output none >/dev/null 2>&1 ||
+      die "az has no token to sign the Windows app: az login (desktop/windows/RELEASING.md), or SKIP_WINDOWS_SIGN=1"
+  fi
   [[ $(git branch --show-current) == main ]] || die "not on main: releases are tagged on main"
   [[ -z $(git status --porcelain) ]] || die "the tree has changes: commit or drop them"
   git fetch --quiet origin main --tags
