@@ -11,7 +11,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { useQuietRefocus } from "@/hooks/use-quiet-refocus"
 import { cn } from "@/lib/utils"
 import { MENU, MENU_FOOT, MENU_OPTIONS, MENU_WIDTH } from "./ColumnFilters"
 
@@ -40,12 +39,11 @@ export function GroupByMenu({
   onChange: (id: string) => void
   onReset: () => void
 }) {
-  const quiet = useQuietRefocus()
   const on = options.find((o) => o.id === value)
   return (
     <DropdownMenu>
       <Tooltip>
-        <TooltipTrigger asChild onFocus={quiet.onFocus}>
+        <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button
               variant="outline"
@@ -60,7 +58,7 @@ export function GroupByMenu({
         </TooltipTrigger>
         <TooltipContent>{on ? `Grouped by ${on.label}` : "Group by"}</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className={cn(MENU, MENU_WIDTH)} onCloseAutoFocus={quiet.onCloseAutoFocus}>
+      <DropdownMenuContent align="end" className={cn(MENU, MENU_WIDTH)}>
         <div className={MENU_OPTIONS}>
           <DropdownMenuLabel>Group by</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={on ? value : ""} onValueChange={onChange}>

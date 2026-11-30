@@ -49,10 +49,41 @@ function Tooltip({
   )
 }
 
+/**
+ * A trigger that also opens a popup (a menu, a picker) gets the focus back as
+ * the popup closes, wherever the pointer is: that focus never opens its
+ * tooltip (`refocusFromPopup`). Any other still does: Tab onto it.
+ */
 function TooltipTrigger({
+  onFocus,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
+  return (
+    <TooltipPrimitive.Trigger
+      data-slot="tooltip-trigger"
+      onFocus={(e) => {
+        onFocus?.(e)
+        // Radix opens the tooltip on focus unless the event was prevented.
+        if (refocusFromPopup(e)) e.preventDefault()
+      }}
+      {...props}
+    />
+  )
+}
+
+/**
+ * Whether the focus is a popup handing it back to its trigger: the trigger
+ * opens one (`aria-haspopup`), and the focus comes from nowhere (what had it
+ * left the page with the popup, or the popup never had it: opened by a key)
+ * or from inside the popup still on its way out.
+ */
+function refocusFromPopup(e: React.FocusEvent<HTMLElement>): boolean {
+  const el = e.currentTarget
+  if (!el.hasAttribute("aria-haspopup")) return false
+  const from = e.relatedTarget
+  if (!(from instanceof Node) || !from.isConnected) return true
+  const popup = el.getAttribute("aria-controls")
+  return !!popup && !!el.ownerDocument.getElementById(popup)?.contains(from)
 }
 
 /**
