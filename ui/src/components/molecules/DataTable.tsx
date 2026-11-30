@@ -536,7 +536,7 @@ export function DataTable<T>({
         className={cn(
           "overflow-auto",
           !edge
-            ? "rounded-lg border"
+            ? "rounded-lg border bg-card"
             : edge.page
               ? "-mx-4 border-t md:-mx-6"
               : cn(CARD_INNER_BOTTOM, lineAbove ? "border-t" : CARD_INNER_TOP),

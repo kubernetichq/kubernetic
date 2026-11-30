@@ -572,7 +572,7 @@ function SummaryDesign({ spec, onChange, sample, typeRef, selection, onSelect }:
     if (selection.kind === "field" && selection.index === a) onSelect({ kind: "field", index: b })
   }
   return (
-    <section className="flex flex-col gap-2 rounded-xl border px-3 py-3">
+    <section className="flex flex-col gap-2 rounded-xl border bg-card px-3 py-3">
       <h3 className="px-1 text-sm font-semibold">Summary</h3>
       <Sortable ids={ids} onMove={move} strategy={rectSortingStrategy}>
         <div className="grid grid-cols-1 gap-1.5 @xl:grid-cols-2 @4xl:grid-cols-3">

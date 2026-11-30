@@ -249,7 +249,7 @@ function OverviewTab({ obj, view, objRef }: { obj: ClusterObject; view: View | u
   const context = useMemo(() => ({ object: obj }), [obj])
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-col gap-2 rounded-xl border px-4 py-3">
+      <section className="flex flex-col gap-2 rounded-xl border bg-card px-4 py-3">
         <h3 className="text-sm font-semibold">Summary</h3>
         <KeyValueList
           dense
@@ -299,7 +299,7 @@ function ConditionsSection({ conditions }: { conditions: Parameters<typeof Condi
   const { count, report } = useTableCount()
   return (
     // The table runs to the card's edges, under its title, as a Page's card's does.
-    <section className="flex flex-col gap-3 rounded-xl border pt-3">
+    <section className="flex flex-col gap-3 rounded-xl border bg-card pt-3">
       <h3 className="flex items-baseline gap-1.5 px-4 text-sm font-semibold">
         Conditions
         <TableCount count={count} />

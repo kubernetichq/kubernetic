@@ -80,7 +80,7 @@ export function YamlEditor({
   }, [value, revealChanges])
 
   return (
-    <div className={cn("overflow-hidden rounded-lg border text-[12.5px] [&_.cm-editor]:outline-none", className)}>
+    <div className={cn("overflow-hidden rounded-lg border bg-card text-[12.5px] [&_.cm-editor]:outline-none", className)}>
       {/* Its wrapper fills this box, so a `height` of 100% fills it too. */}
       <CodeMirror
         className="h-full"
