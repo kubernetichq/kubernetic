@@ -698,13 +698,20 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   shows only that: so give every action an icon, and a tooltip or `title`
   that names it.
 - The page is a card (`AppShell`): the top bar and the content under it share
-  `bg-sidebar` (a step lighter than the background, in light mode and in
-  dark: white on light gray, so the card is in front), rounded, with
-  `bg-background` around it and in the sidebar (`AppSidebar` sets `--sidebar`
-  to it on itself; no colour is new). So `bg-background` is what is behind,
-  never the lightest surface: what stands on the card and must stay white in
-  light mode is `bg-card` (an outline button, the active tab), with
-  `dark:bg-background` where dark mode had it darker. Light or dark is the
+  `bg-sidebar`, rounded, with `bg-background` around it and in the sidebar
+  (`AppSidebar` sets `--sidebar` to it on itself). Three surfaces, each a
+  step lighter as it comes forward, in light mode and in dark: the
+  background (behind), the page (`--sidebar`: the page's card, the details
+  panel, the Studio's chrome), and the cards on it (`--card`: widgets,
+  stats, an object's Summary, popovers; white in light mode). The page is
+  always halfway between the other two (`page` in `lib/theme.ts`, a
+  `color-mix`), so a Theme sets only `background` and `card` and keeps the
+  steps. What stands on the page as a card is `bg-card`, never
+  `dark:bg-background` to set it apart (that sinks it in dark mode); what
+  stands for a page (the Studio's object preview) is `bg-sidebar`, and what
+  is behind a canvas (the Studio's) is `bg-background`. What paints over a
+  surface opaquely to match it (a table's sticky header) reads `--surface`,
+  which each `bg-*` surface sets (`index.css`). Light or dark is the
   user menu's pick, remembered per browser (`lib/colorMode.ts`,
   `idp.colorMode`): dark until they pick, and never remembered from a box on
   another page, whose `theme` option says which. The page still scrolls

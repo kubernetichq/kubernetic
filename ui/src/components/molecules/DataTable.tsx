@@ -551,11 +551,11 @@ export function DataTable<T>({
             edge?.page && "md:[&_tr>:first-child]:pl-6 md:[&_tr>:last-child]:pr-6",
           )}
         >
-          {/* Opaque, so rows scroll under it: the card, tinted as before. Collapsed borders
-              don't stick, so the cells draw the line under it. */}
+          {/* Opaque, so rows scroll under it: what the table stands on (`--surface`: the card, the page),
+              tinted. Collapsed borders don't stick, so the cells draw the line under it. */}
           <TableHeader
             ref={headRef}
-            className="sticky top-0 z-10 [&_th]:bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))] [&_th]:shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-b-0"
+            className="sticky top-0 z-10 [&_th]:bg-[color-mix(in_oklab,var(--muted)_40%,var(--surface))] [&_th]:shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-b-0"
           >
             <TableRow className="hover:bg-transparent">
               {columns.map((c) => (

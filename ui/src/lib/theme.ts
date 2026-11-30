@@ -138,20 +138,20 @@ type Surfaces = Omit<ResolvedColors, keyof Action>
 function presetSurfaces(mode: ColorMode, { hue, chroma: c }: Tint): Surfaces {
   if (mode === "light") {
     return {
-      background: oklch(0.965, c, hue),
+      background: oklch(0.952, c, hue),
       // A tinted page's card is paper, not pure white.
       card: c > 0 ? oklch(0.993, c * 0.3, hue) : "oklch(1 0 0)",
       foreground: oklch(0.145, c * 0.8, hue),
-      muted: oklch(0.97, c * 0.9, hue),
+      muted: oklch(0.955, c * 0.9, hue),
       mutedForeground: oklch(0.556, c * 2, hue),
       border: oklch(0.922, c * 1.3, hue),
     }
   }
   return {
-    background: oklch(0.175, c, hue),
-    card: oklch(0.205, c * 1.05, hue),
+    background: oklch(0.16, c, hue),
+    card: oklch(0.235, c * 1.05, hue),
     foreground: oklch(0.985, c * 0.15, hue),
-    muted: oklch(0.269, c, hue),
+    muted: oklch(0.285, c, hue),
     mutedForeground: oklch(0.708, c * 0.9, hue),
     // Translucent, so it reads on the background and the card alike.
     border: c > 0 ? `oklch(0.9 ${+(c * 2).toFixed(4)} ${hue} / 12%)` : "oklch(1 0 0 / 10%)",
@@ -177,6 +177,9 @@ export function themeColors(spec: ThemeSpec | undefined, mode: ColorMode): Resol
   }
 }
 
+/** The page's surface, between what is behind it and the cards on it (`index.css`'s three steps). */
+export const page = (c: Pick<ResolvedColors, "background" | "card">) => `color-mix(in oklch, ${c.background}, ${c.card})`
+
 function vars(c: ResolvedColors, mode: ColorMode) {
   // Inputs' outlines: the border, a little stronger where it is translucent (dark mode's).
   const input = c.border.replace(/\/\s*[\d.]+%\s*\)$/, "/ 15%)")
@@ -198,8 +201,9 @@ function vars(c: ResolvedColors, mode: ColorMode) {
     "--accent-foreground": c.foreground,
     "--border": c.border,
     "--input": input,
-    // The page's card (AppShell); the sidebar sets it to the background on itself (AppSidebar).
-    "--sidebar": c.card,
+    // The page (AppShell's card, the details panel): halfway from the background to the cards on it, so
+    // the three stack a step apart whatever a Theme sets. The sidebar sets it to the background on itself (AppSidebar).
+    "--sidebar": page(c),
     "--sidebar-foreground": c.foreground,
     "--sidebar-primary": c.primary,
     "--sidebar-primary-foreground": c.primaryForeground,

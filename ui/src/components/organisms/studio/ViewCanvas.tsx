@@ -208,7 +208,7 @@ export function ListDesign({
         </ToggleGroup>
       }
     >
-      <div className="overflow-x-auto rounded-xl border bg-card p-1.5 dark:bg-background">
+      <div className="overflow-x-auto rounded-xl border bg-card p-1.5">
         <Sortable ids={ids} onMove={move} strategy={horizontalListSortingStrategy} horizontal>
           <div className="flex w-max min-w-full gap-1">
             {columns.map((c, i) => {
@@ -348,7 +348,7 @@ export function ObjectDesign({
   const widgets = shownWidgets(spec, shown)
   return (
     <CanvasSection title="Object" hint="Its page, on the object picked under Preview with. Drag actions, tabs, fields and widgets; click one to edit it.">
-      <div className="@container flex flex-col gap-4 rounded-xl border bg-card p-4 dark:bg-background">
+      <div className="@container flex flex-col gap-4 rounded-xl border bg-sidebar p-4">
         <ObjectHeader spec={spec} onChange={onChange} sample={sample} kind={kind} icon={icon} selection={selection} onSelect={onSelect} />
         <TabStrip spec={spec} onChange={onChange} shown={shown} onShow={onShow} selection={selection} onSelect={onSelect} onAdd={onAddTab} />
         {!sample ? (

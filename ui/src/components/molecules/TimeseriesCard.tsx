@@ -449,7 +449,7 @@ function ValuesTable({ series, unit, height }: { series: TimeseriesSeries[]; uni
     // Past the card's padding to its sides and bottom, its corners inside the card's border; the outer cells line up with the title.
     <div className={cn("-mx-4 -mb-4 overflow-auto border-t", CARD_INNER_BOTTOM)} style={{ height }}>
       <Table className="[&_tr>:first-child]:pl-4 [&_tr>:last-child]:pr-4">
-        <TableHeader className="sticky top-0 bg-card">
+        <TableHeader className="sticky top-0 bg-(--surface)">
           <TableRow>
             <TableHead>Time</TableHead>
             {series.map((s) => (
