@@ -16,7 +16,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
-import { useQuietRefocus } from "@/hooks/use-quiet-refocus"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
@@ -96,11 +95,10 @@ export function ColumnFilterMenu({
 }) {
   // Unless the page says where it started, its filters are none of the table's defaults.
   const differs = changed || (pageChanged ?? page.length > 0)
-  const quiet = useQuietRefocus()
   return (
     <DropdownMenu>
       <Tooltip>
-        <TooltipTrigger asChild onFocus={quiet.onFocus}>
+        <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="icon-sm" className="relative" aria-label={differs ? "Filters (changed)" : "Filters"}>
               <ListFilter />
@@ -110,7 +108,7 @@ export function ColumnFilterMenu({
         </TooltipTrigger>
         <TooltipContent>Filters</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className={cn(MENU, MENU_WIDTH)} onCloseAutoFocus={quiet.onCloseAutoFocus}>
+      <DropdownMenuContent align="end" className={cn(MENU, MENU_WIDTH)}>
         <div className={MENU_OPTIONS}>
         {filters.length > 0 && <DropdownMenuLabel>Filter by</DropdownMenuLabel>}
         {filters.map((f) => (

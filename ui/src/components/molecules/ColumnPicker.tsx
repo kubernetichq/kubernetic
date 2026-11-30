@@ -12,7 +12,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { useQuietRefocus } from "@/hooks/use-quiet-refocus"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { FilterValues, MENU, MENU_FOOT, MENU_OPTIONS, MENU_WIDTH, SUB_CONTENT, type ColumnFilterOption } from "./ColumnFilters"
@@ -58,11 +57,10 @@ export function ColumnPicker({
   add?: AddableColumns[]
   onAdd?: (id: string, selected: string[]) => void
 }) {
-  const quiet = useQuietRefocus()
   return (
     <DropdownMenu>
       <Tooltip>
-        <TooltipTrigger asChild onFocus={quiet.onFocus}>
+        <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="icon-sm" className="relative" aria-label={changed ? "Columns (changed)" : "Columns"}>
               <Columns3 />
@@ -72,7 +70,7 @@ export function ColumnPicker({
         </TooltipTrigger>
         <TooltipContent>Columns</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className={cn(MENU, MENU_WIDTH)} onCloseAutoFocus={quiet.onCloseAutoFocus}>
+      <DropdownMenuContent align="end" className={cn(MENU, MENU_WIDTH)}>
         <div className={MENU_OPTIONS}>
         <DropdownMenuLabel>Columns</DropdownMenuLabel>
         {columns.map((c) => (
