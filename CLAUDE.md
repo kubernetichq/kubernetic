@@ -261,7 +261,7 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   what sticks to its top sticks at `--page-top` (0 there), and the box
   takes the focus so the keys scroll it. Nothing `fixed` goes inside it:
   WebKit cuts it to the box. The bar
-  holds back and forward and the tabs, as Linear's: each a screen with a
+  holds the sidebar's button (on a screen with a sidebar), back and forward and the tabs, as Linear's: each a screen with a
   history of its own (`useTabs`; back and forward walk the tab's, through
   `TAB_NAV` in the location's state), ⌘T, ⌘W (the native menu leaves it to
   the page; ⇧⌘W closes the window), ⇧⌘T (closed tabs stack up, history
@@ -694,9 +694,12 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   for the last crumb (a screen with no title shows its last crumb as one);
   they give way before the title and a phone shows the title alone. The description is the title's
   tooltip, and the tooltip of the Page's sidebar entry. The bar has no
-  sidebar or back/forward buttons (the desktop app's window bar has back
-  and forward): `[` toggles the sidebar (its rail too; a
-  phone keeps the button) and the history keys go back and forward. Outside
+  back/forward buttons (the desktop app's window bar has them), and the
+  sidebar's button only while the sidebar is hidden, left of the title
+  (always on a phone; never where the window bar has one, before its back
+  and forward). Hidden, the sidebar leaves the screen whole (`offcanvas`,
+  never an icon rail), out or hidden as `lib/sidebarOpen.ts` says,
+  remembered per browser. `[` toggles it (its rail too) and the history keys go back and forward. Outside
   the shell (a story) the header stays in the page. Under 60rem of bar (its
   own width, `@container topbar` in `index.css`) an action with an icon
   shows only that: so give every action an icon, and a tooltip or `title`

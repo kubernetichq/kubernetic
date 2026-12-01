@@ -11,6 +11,8 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { closeWindow, dragWindow, framelessWindow, minimiseWindow, titleBarDoubleClick, toggleMaximiseWindow, windowMaximised } from "@/lib/desktopWindow"
 import { onWindowKey } from "@/lib/frame"
+import { toggleSidebarOpen, useSidebarOpen, useSidebarPresent } from "@/lib/sidebarOpen"
+import { SidebarToggle } from "@/components/molecules/SidebarToggle"
 import { ctrlKey, MOD_KEY, modHeld, modKey } from "@/lib/platform"
 import { cn } from "@/lib/utils"
 
@@ -93,6 +95,8 @@ function useCommandHeld() {
 export function WindowBar() {
   const history = useNavHistory()
   const tabs = useTabs()
+  const sidebar = useSidebarPresent()
+  const sidebarOpen = useSidebarOpen()
   const fullscreen = useFullscreen()
   const frameless = framelessWindow()
   // A tab is dragged once the pointer has moved a little: a press alone picks it.
@@ -133,6 +137,8 @@ export function WindowBar() {
       )}
       {...dragProps}
     >
+      {/* The sidebar's button, always here (left of back and forward) on a screen that has one. */}
+      {sidebar && <SidebarToggle size="icon-xs" open={sidebarOpen} onToggle={toggleSidebarOpen} className="mr-1" />}
       <HistoryButton label="Back" shortcut={modKey("[")} enabled={history.canGoBack} onClick={history.back} entries={history.backEntries} go={history.go}>
         <ArrowLeft />
       </HistoryButton>

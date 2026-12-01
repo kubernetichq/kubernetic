@@ -262,7 +262,7 @@ function Sidebar({
         data-side={side}
         className={cn(
           // Over the top bar beside it (z-20): the rail's line is on that card's edge.
-          "fixed top-(--window-bar) z-30 hidden h-(--screen-svh) w-(--sidebar-width) transition-[left,right,width] duration-(--slide-duration) ease-(--slide-ease) group-data-resizing/sidebar-wrapper:transition-none data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
+          "fixed top-(--window-bar) z-30 hidden h-(--screen-svh) w-(--sidebar-width) transition-[translate,width] duration-(--slide-duration) ease-(--slide-ease) group-data-resizing/sidebar-wrapper:transition-none data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:-translate-x-full data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:translate-x-full md:flex",
           // Adjust the padding for floating and inset variants.
           variant === "floating" || variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"

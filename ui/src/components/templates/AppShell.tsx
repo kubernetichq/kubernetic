@@ -1,14 +1,28 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
+import { SidebarInset, SidebarProvider, useSidebar } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/organisms/AppSidebar"
 import { CommandPalette } from "@/components/organisms/CommandPalette"
 import { PortForwardsMenu } from "@/components/organisms/PortForwardsMenu"
 import { ScopePicker } from "@/components/organisms/ScopePicker"
 import { TerminalDock } from "@/components/organisms/TerminalDock"
 import { TimeRangePicker } from "@/components/organisms/TimeRangePicker"
+import { SidebarToggle } from "@/components/molecules/SidebarToggle"
 import { selectedRow } from "@/components/molecules/tableFocus"
+import { drawsWindowBar } from "@/lib/desktopWindow"
 import { pageInBox } from "@/lib/frame"
 import { keepTopSteady } from "@/lib/scrollHold"
+import { setSidebarOpen, useSidebarHere, useSidebarOpen } from "@/lib/sidebarOpen"
+import { cn } from "@/lib/utils"
+
+/**
+ * The top bar's sidebar button, left of the title: a phone's way to the sidebar, and elsewhere there while the
+ * sidebar is hidden, which puts it out of the screen. The desktop app's window bar has one always, before back and
+ * forward (`WindowBar`): none here then.
+ */
+function TopBarSidebarToggle() {
+  const { open, openMobile, isMobile, toggleSidebar } = useSidebar()
+  return <SidebarToggle open={isMobile ? openMobile : open} onToggle={toggleSidebar} className={cn("-ml-1", (open || drawsWindowBar()) && "md:hidden")} />
+}
 
 /**
  * A bottom corner of the card (`rounded-xl`, as `--r`), drawn over what scrolls
@@ -30,6 +44,9 @@ const corner = (center: string) => {
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const [search, setSearch] = useState(false)
+  // Out or hidden, as the window bar's button, [ and the rail set it.
+  const sidebarOpen = useSidebarOpen()
+  useSidebarHere()
   const bar = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   // The sidebar hidden or shown, the window or the details panel resized: the row the
@@ -40,7 +57,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     // Behind the card, and in the sidebar beside it (`AppSidebar`), is the one background. The card is
     // `--sidebar`, a step off it in light mode and in dark: white on white, only its border would tell it apart.
-    <SidebarProvider className="bg-background">
+    <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen} className="bg-background">
       <AppSidebar onSearch={() => setSearch(true)} />
       {/* The page and the details panel side by side, and the terminals under both. */}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -53,14 +70,19 @@ export function AppShell({ children }: { children: ReactNode }) {
             ones below. A phone has no room for a frame and gets none.
             Beside the details panel's column the page keeps this much, and the panel gives way.
           */}
-          <SidebarInset className="min-w-0 bg-transparent md:pr-2 lg:min-w-[360px]">
+          {/* With the sidebar hidden the card keeps the gap at its left it keeps at its right. */}
+          <SidebarInset
+            className={cn(
+              "min-w-0 bg-transparent transition-[padding] duration-(--slide-duration) ease-(--slide-ease) md:pr-2 lg:min-w-[360px]",
+              !sidebarOpen && "md:pl-2",
+            )}
+          >
             {/* The card. In the desktop app the page scrolls in here, not the document (`scrollInBox`): the
                 details panel beside it and the terminals under it apart. */}
             <div data-page-scroller tabIndex={pageInBox() ? -1 : undefined} className="flex min-w-0 flex-1 flex-col">
               <div ref={bar} className="sticky top-(--page-top) z-20 md:bg-background md:pt-(--card-gap-top,0.5rem)">
                 <div className="@container/topbar relative flex h-11 items-center gap-2 bg-sidebar px-3 md:rounded-t-xl md:border md:border-b-0">
-                  {/* A phone has no keys: the sidebar's button stays there. Elsewhere it is [ and the rail. */}
-                  <SidebarTrigger className="md:hidden" />
+                  <TopBarSidebarToggle />
                   {/* `PageHeader` renders the screen's title here and its actions there. Short of room, the
                       actions keep only their icons (`index.css`), then the title and the pickers are cut short. */}
                   <div data-slot="top-bar-title" className="flex min-w-0 flex-auto items-center gap-2" />
