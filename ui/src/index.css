@@ -256,6 +256,22 @@ html[data-page-box] [data-page-scroller]:focus {
   html, body {
     overscroll-behavior: none;
     }
+  /* An app, not a document: a click or a drag selects nothing, and the pointer stays an arrow over text.
+     Text is selectable only where it is there to be copied or typed: fields and editors, code, logs,
+     errors, an object's values (`dd`) but not inside a link (a card that opens one), and what opts in
+     with `select-text` (a Page's Markdown, an object's name). Fields say so too: WebKit (Safari, the
+     desktop app) won't let one under `none` be typed in. */
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: default;
+    }
+  input, textarea, [contenteditable]:not([contenteditable="false"]), .cm-editor,
+  :is(pre, code, dd, [role="log"], [role="alert"]):not(a *), .select-text {
+    -webkit-user-select: text;
+    user-select: text;
+    cursor: auto;
+    }
   html {
     @apply font-sans bg-background;
     }

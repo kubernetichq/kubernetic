@@ -533,7 +533,7 @@ export function ResourceDetail({
         {/* Wide enough to read the name before the actions give way to their own row. */}
         <div className="min-w-48 flex-1">
           <p className="text-xs text-muted-foreground">{obj.kind}</p>
-          <h1 className="truncate text-xl font-semibold tracking-tight">
+          <h1 className="truncate text-xl font-semibold tracking-tight select-text">
             {linkTitle ? (
               <Link
                 to={typeof linkTitle === "string" ? linkTitle : paths.object(objRef)}
