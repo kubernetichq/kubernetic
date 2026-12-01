@@ -1,6 +1,7 @@
 # Builds the Linux desktop app where make can't natively (`make desktop-linux`
-# on macOS): GTK 4 and WebKitGTK 6.0 to build against, on the oldest base that
-# has both (the glibc it links is the oldest the app runs with), and Go.
+# on macOS): GTK 4 and WebKitGTK 6.0 to build against, and Go. The glibc it
+# links is the oldest the app runs with: the base follows Renovate, older
+# distributions only once a user asks.
 FROM golang:1.27 AS go
 
 FROM ubuntu:26.04

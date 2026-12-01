@@ -322,8 +322,9 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   read. `make desktop-linux` builds the Linux app
   (`bin/Kubernetic-linux-<arch>`): CGO against GTK 4 and
   WebKitGTK 6.0, so natively on Linux, else in Docker
-  (`desktop/linux/Dockerfile`, Ubuntu 24.04: it runs where that glibc,
-  GTK 4.14 and WebKitGTK 6.0 are). It keeps its title bar and has no
+  (`desktop/linux/Dockerfile`, Ubuntu 26.04 as Renovate brings it: it runs
+  where that glibc (2.43), GTK 4 and WebKitGTK 6.0 are; older distributions
+  only once a user asks). It keeps its title bar and has no
   menu, the page as in a browser (no `WindowBar` or tabs), links to the browser through WebKitGTK's `external` handler, which Wails
   can't mark with a user agent there), its window carrying the icon
   (`desktop_linux.go`) and its GTK app ID the bundle's.
