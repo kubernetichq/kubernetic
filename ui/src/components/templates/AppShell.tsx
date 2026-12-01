@@ -44,7 +44,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <AppSidebar onSearch={() => setSearch(true)} />
       {/* The page and the details panel side by side, and the terminals under both. */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <div data-slot="page-row" className="flex min-w-0 flex-1">
+        {/* A container: the details panel sizes itself by it (`100cqw`), not by its column, which slides. */}
+        <div data-slot="page-row" className="@container/page-row flex min-w-0 flex-1">
           {/*
             The card every screen renders in: the top bar and the page under it, rounded, with the
             background around it. The page scrolls as the window does, so the card is as tall as the
@@ -101,7 +102,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             data-slot="details-panel"
             // It reaches over the gap the card leaves beside it: the panel's handle is there, and would be clipped.
             className="sticky top-(--window-bar) h-[calc(var(--screen-svh)-var(--terminal-dock-height,0px))] min-w-0 shrink self-start overflow-hidden data-fullscreen:z-50 lg:-ml-2 lg:pl-2"
-            style={{ flexBasis: "var(--details-panel-width, 0px)", transition: "flex-basis var(--details-panel-slide, 200ms) ease-in-out" }}
+            style={{ flexBasis: "var(--details-panel-width, 0px)", transition: "flex-basis var(--details-panel-slide, var(--slide-duration)) var(--slide-ease)" }}
           />
         </div>
         {/* The terminals, under the card and the panel, outside both: at the bottom of the screen. */}

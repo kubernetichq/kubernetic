@@ -1,6 +1,6 @@
 import { onPageScroll, scrollPageBy } from "./frame"
 
-/** A panel's slide (200ms), and a little more for the page to settle. */
+/** A panel's slide (`--slide-duration`, 240ms), and a little more for the page to settle. */
 const HOLD_MS = 350
 /** How long after its width last changed a page may still be reflowing. */
 const SETTLE_MS = 600

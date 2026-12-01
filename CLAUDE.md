@@ -597,7 +597,8 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   find those in the DOM (`tableFocus.ts`): never look up another row there.
   Scrolling renders the table each frame, so a row (`DataRow`) renders again
   only when its object, its columns or its state change: memoize a table's
-  columns, and keep hooks out of cells that don't need them (a query per
+  columns and its `rowActions` (a new one each render rendered every row
+  again on a click that opened the panel), and keep hooks out of cells that don't need them (a query per
   cell, or a closed dialog per row's actions, is what made 1k rows crawl).
 - Tables filter by column in the browser, not by a widget's own list of
   options: the filters menu (left of the columns menu) lists every shown
@@ -745,6 +746,14 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   is a layer of its own (sticky), so never raise the panel alone: it stays
   under the sidebar and the top bar. So what a panel or a squeezed page shows lays out by its
   own width (`@container`, `@3xl:`), never the window's (`lg:`).
+  The panel and the sidebar slide on one curve, `--slide-duration` and
+  `--slide-ease` (`index.css`): never `ease-linear`, and nothing inside them
+  on a clock of its own. The column's width is the motion: the panel inside
+  is already as wide as it will be (`inColumnWidth`, by `page-row`'s
+  `100cqw`), so it slides in whole and nothing in it wraps anew each frame,
+  and it doesn't fade or move by itself. Nothing heavy renders with the
+  click: the object mounts in a transition as the slide starts (`bodyShown`),
+  and is rendered again only when it is another one (`PanelBody`).
 - A page that changes width keeps what the reader was looking at where it is
   on the screen (`lib/scrollHold.ts`): the row the details panel shows while
   it is in view, else what is at the top of the view. `AppShell` runs
