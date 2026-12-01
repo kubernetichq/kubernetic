@@ -61,8 +61,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <AppSidebar onSearch={() => setSearch(true)} />
       {/* The page and the details panel side by side, and the terminals under both. */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* A container: the details panel sizes itself by it (`100cqw`), not by its column, which slides. */}
-        <div data-slot="page-row" className="@container/page-row flex min-w-0 flex-1">
+        {/* Never a container (`@container`): WebKit would restyle the whole page each frame it is resized. */}
+        <div data-slot="page-row" className="flex min-w-0 flex-1">
           {/*
             The card every screen renders in: the top bar and the page under it, rounded, with the
             background around it. The page scrolls as the window does, so the card is as tall as the

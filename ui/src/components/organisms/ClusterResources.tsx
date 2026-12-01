@@ -9,6 +9,12 @@ import { ErrorState } from "@/components/molecules/ErrorState"
 import { SearchInput } from "@/components/molecules/SearchInput"
 import { Skeleton } from "@/components/ui/skeleton"
 import { paths } from "@/lib/routing"
+import { useWidthSteps } from "@/lib/widthSteps"
+
+/** Two columns from 42rem of its own width, three from 64rem (Tailwind's `@2xl`, `@5xl`). */
+const STEPS = { two: 42, three: 64 } as const
+const COLUMNS = "[[data-two]:not([data-three])>&]:columns-2 [[data-three]>&]:columns-3"
+const GRID_COLUMNS = "[[data-two]:not([data-three])>&]:grid-cols-2 [[data-three]>&]:grid-cols-3"
 
 /**
  * Every API resource a cluster serves — built-ins and CRDs alike. Nothing here
@@ -17,6 +23,7 @@ import { paths } from "@/lib/routing"
 export function ClusterResources({ cluster }: { cluster: string }) {
   const [q, setQ] = useState("")
   const discovery = useDiscovery(cluster)
+  const steps = useWidthSteps<HTMLDivElement>(STEPS)
 
   const groups = useMemo(() => {
     const m = new Map<string, ResourceType[]>()
@@ -32,12 +39,12 @@ export function ClusterResources({ cluster }: { cluster: string }) {
   if (discovery.isError) return <ErrorState error={discovery.error} />
   return (
     // Columns by its own width, never the window's: in the details panel it is only as wide as the panel.
-    <div className="@container flex flex-col gap-4">
+    <div ref={steps} className="flex flex-col gap-4">
       <SearchInput value={q} onChange={setQ} placeholder="Filter resource types (kind, group, short name)…" className="max-w-md" />
       {discovery.isPending ? (
-        <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-40 rounded-xl" />)}</div>
+        <div className={`grid grid-cols-1 gap-3 ${GRID_COLUMNS}`}>{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-40 rounded-xl" />)}</div>
       ) : (
-        <div className="columns-1 gap-4 @2xl:columns-2 @5xl:columns-3">
+        <div className={`columns-1 gap-4 ${COLUMNS}`}>
           {groups.map(([group, types]) => (
             <section key={group} className="mb-4 break-inside-avoid rounded-xl border bg-card p-3">
               <h2 className="mb-2 text-xs font-semibold text-muted-foreground">

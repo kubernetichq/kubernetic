@@ -5,7 +5,7 @@ import type { SelectReason } from "@/components/molecules/DataTable"
 import { CreateResourceButton } from "../CreateResourceButton"
 import { ResourceTable, rowKey } from "../ResourceTable"
 import { isClusterObject, paths } from "@/lib/routing"
-import { useDetailsPanel } from "../detailsPanel"
+import { useDetailsPanel, usePanelRow, usePanelShowing } from "../detailsPanel"
 import { hoverTable, rememberRows, TABLE_KEY, useDrillPage, useDrillTable, useDrillTableActions } from "./drill"
 import { useActiveFilters, useBoundQuery, usePageState } from "./pageState"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
@@ -18,13 +18,16 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   // `details` opens the page's shared panel; the row is not published for other widgets.
   // Inside the panel there is nothing left to open into, so those rows stop being selectable.
   const details = widget.rowClick === "details" && panel.enabled
-  const selected = details ? (panel.opened?.source === widget.id ? panel.opened.row : undefined) : widgets[widget.id]?.selectedRow
+  // Only this table's own row: the panel opening from another table renders this one not at all.
+  const panelRow = usePanelRow(widget.id)
+  const showing = usePanelShowing(widget.id)
+  const selected = details ? panelRow : widgets[widget.id]?.selectedRow
   const onSelect = (row: ClusterObject | undefined, reason: SelectReason) => {
     if (!details) return setWidget(widget.id, { selectedRow: row })
     if (!row) return panel.clear()
     const next = { source: widget.id, type: { group: query.group, version: query.version, resource: query.resource }, row, drills: true }
     // Arrowing with the panel closed moves the selection without reopening it.
-    if (reason === "browse" && !panel.isOpen) panel.select(next)
+    if (reason === "browse" && !panel.isOpen()) panel.select(next)
     else panel.open(next)
   }
   const { setRows } = panel
@@ -69,7 +72,7 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
           search={widget.search}
           selectable={widget.rowClick === "details" ? details : !!widget.rowClick}
           selectedKey={selected ? rowKey(selected) : undefined}
-          detailsOpen={details && panel.isOpen && !!selected}
+          detailsOpen={details && showing}
           onCloseDetails={details ? panel.close : undefined}
           onSelect={onSelect}
           // A selected row that isn't the panel's is the page's, whose templates read it whole.

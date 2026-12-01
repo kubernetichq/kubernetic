@@ -35,13 +35,8 @@ const MIN_MAIN = 360
 /** Read by `AppShell`'s column for the panel: how wide it would be, and how long it takes to get there. */
 const PUSH_VAR = "--details-panel-width"
 const SLIDE_VAR = "--details-panel-slide"
-/**
- * The panel in its column: as wide as it will be once the column has slid open, so it slides in whole and
- * nothing in it wraps anew each frame. That is the width asked for, or what the page leaves it (the page
- * keeps `MIN_MAIN`, and the column reaches 0.5rem under it): the column's width less its own 0.5rem each
- * side, by the row's (`AppShell`'s `page-row`, a container), never the column's, which is still sliding.
- */
-const inColumnWidth = (width: number) => `calc(min(${width}px, 100cqw - ${MIN_MAIN}px + 0.5rem) - 1rem)`
+/** What the column's own 0.5rem each side (its padding, the panel's margin) leaves the panel of it. */
+const COLUMN_INSET = 16
 /** Toggles full screen from anywhere while the panel is open. */
 const FULLSCREEN_KEY = "f"
 
@@ -153,11 +148,6 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
 
   // The page makes room as the panel slides in, and takes it back as it leaves.
   const open = !!current
-  // Opening, the panel starts sliding at once and the object renders as it does, in pieces between its
-  // frames: rendered with the click, it held the first frame back, and the slide jumped ahead to catch up.
-  useEffect(() => {
-    if (open && !bodyShown) startTransition(() => setBodyShown(true))
-  }, [open, bodyShown])
   // Before the push below, each way: the row it was opened from stays under the pointer.
   useEffect(() => {
     if (!open) return
@@ -173,13 +163,42 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
     return () => window.removeEventListener("resize", find)
   }, [])
   // All the panel says is how wide it would be. The layout gives it that, or what the page can spare,
-  // as the window and the sidebar change: nothing here follows them.
+  // as the window and the sidebar change: nothing here follows them. Said on the column, the one thing that
+  // reads it: a variable changed on the root restyles the whole document in WebKit, a frame's work and more.
   useEffect(() => {
     if (!open || !column) return
-    const root = themeRoot()
-    root.style.setProperty(PUSH_VAR, `${width}px`)
-    return () => void root.style.removeProperty(PUSH_VAR)
+    column.style.setProperty(PUSH_VAR, `${width}px`)
+    return () => void column.style.removeProperty(PUSH_VAR)
   }, [open, width, column])
+  // While its column slides, the panel is as wide as it will be (opening: the width asked for, or what the
+  // page can give, `clampWidth`) or as it was (closing), in pixels: it slides in and out whole, and nothing
+  // in it wraps anew each frame. At rest it fills its column, which the window and the sidebar may resize.
+  // (Not by a container query on the row: a container above the page makes WebKit restyle all of it, each frame.)
+  const [sliding, setSliding] = useState<number>()
+  useLayoutEffect(() => {
+    if (!column) return
+    const px = open ? clampWidth(width) - COLUMN_INSET : column.querySelector<HTMLElement>('[data-slot="sheet-content"]')?.offsetWidth
+    // Where motion is reduced the column doesn't slide: nothing to wait for.
+    if (!px || !parseFloat(getComputedStyle(column).transitionDuration)) return setSliding(undefined)
+    setSliding(px)
+    const settle = () => setSliding(undefined)
+    const done = (e: TransitionEvent) => e.target === column && e.propertyName === "flex-basis" && settle()
+    column.addEventListener("transitionend", done)
+    // Reduced motion, or a transition that never runs, ends it too.
+    const timer = window.setTimeout(settle, 1000)
+    return () => {
+      column.removeEventListener("transitionend", done)
+      window.clearTimeout(timer)
+    }
+    // Only opening and closing slide: a drag to resize changes `width` and moves no slide.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, column])
+  // Opening, the panel slides in with its header, and the object renders once it is there: rendered with
+  // the click it held the slide back, and rendered as it slides its first layout (some 70ms in WebKit)
+  // stopped it halfway. Not sliding (covering a narrow screen, motion reduced), it renders at once.
+  useEffect(() => {
+    if (open && !bodyShown && sliding === undefined) startTransition(() => setBodyShown(true))
+  }, [open, bodyShown, sliding])
   const inColumn = !!column && !fullScreen
   // Filling the window, it is still in its column (moving it out would mount the object again, and
   // lose what was typed in it), which the page keeps room for: nothing behind reflows. The column
@@ -260,7 +279,7 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
     e.preventDefault()
     dragging.current = true
     // The page follows the handle, not a slide behind it.
-    themeRoot().style.setProperty(SLIDE_VAR, "0ms")
+    panelColumn()?.style.setProperty(SLIDE_VAR, "0ms")
     e.currentTarget.setPointerCapture(e.pointerId)
   }, [])
   const onHandleMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
@@ -270,7 +289,7 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (!dragging.current) return
       dragging.current = false
-      themeRoot().style.removeProperty(SLIDE_VAR)
+      panelColumn()?.style.removeProperty(SLIDE_VAR)
       e.currentTarget.releasePointerCapture(e.pointerId)
       storeWidth(width)
     },
@@ -306,7 +325,7 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
           // Radix keeps it until an animation ends, and this one, as long as the slide, changes nothing.
           inColumn && "data-open:animate-none! data-closed:animate-[slide-hold_var(--slide-duration)]!",
         )}
-        style={inColumn ? { width: inColumnWidth(width), height: "calc(100% - 0.5rem - var(--card-gap-top, 0.5rem))", margin: "var(--card-gap-top, 0.5rem) 0.5rem 0.5rem 0", maxWidth: "none", minWidth: MIN_WIDTH } : { width: fullScreen ? "var(--screen-vw)" : width, maxWidth: "var(--screen-vw)" }}
+        style={inColumn ? { width: sliding !== undefined ? `${sliding}px` : "calc(100% - 0.5rem)", height: "calc(100% - 0.5rem - var(--card-gap-top, 0.5rem))", margin: "var(--card-gap-top, 0.5rem) 0.5rem 0.5rem 0", maxWidth: "none", minWidth: MIN_WIDTH } : { width: fullScreen ? "var(--screen-vw)" : width, maxWidth: "var(--screen-vw)" }}
         // Clicks on the page (e.g. another row) must not close the panel, and opening it must not steal focus.
         onInteractOutside={(e) => e.preventDefault()}
         onOpenAutoFocus={(e) => e.preventDefault()}
@@ -388,7 +407,12 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
               onPointerDown={() => (restoring.current = false)}
             >
               <div ref={setBody}>
-                {bodyShown && <PanelBody objRef={objRef} pageHref={pageHref} tab={tab} onTabChange={setTab} onDeleted={onDeleted} />}
+                {bodyShown && (
+                  // Arriving after the slide, it fades in rather than appearing in one frame.
+                  <div className="animate-in fade-in-0">
+                    <PanelBody objRef={objRef} pageHref={pageHref} tab={tab} onTabChange={setTab} onDeleted={onDeleted} />
+                  </div>
+                )}
               </div>
             </div>
           </>
