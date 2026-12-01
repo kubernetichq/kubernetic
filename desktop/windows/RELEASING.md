@@ -6,7 +6,7 @@ names the publisher "Unknown". A signed one names its publisher, and
 SmartScreen learns to trust it as it is downloaded. `make
 desktop-windows-release` builds the app and signs it with
 [`sign.sh`](sign.sh). The result is `bin/dist/Kubernetic-<version>-windows-amd64.exe`,
-signed by Harbur Cloud Solutions S.L. and timestamped by Microsoft.
+signed by Harbur Cloud Solutions S.L.U. and timestamped by Microsoft.
 
 It signs with **Azure Artifact Signing** (formerly Trusted Signing). It is
 Microsoft's own signing service, so no certificate file or USB token is
@@ -74,7 +74,7 @@ company, not a person. Public Trust is open to organizations in the EU.
 1. Go to the account in the [Azure portal](https://portal.azure.com), then
    Identity validations › **New identity** › **Public** (Private Trust is
    for code only your own machines trust). Enter the company's legal name
-   exactly as the Registro Mercantil has it (Harbur Cloud Solutions S.L.),
+   exactly as the Registro Mercantil has it (Harbur Cloud Solutions S.L.U.),
    its website, its business identifier as **Tax ID** (the NIF,
    `B66473513`, no `ES`), its registered address, and a primary email on
    the website's domain.
@@ -83,7 +83,7 @@ company, not a person. Public Trust is open to organizations in the EU.
    30 business days.
 
 The portal shows a "Certificate subject preview". Its `O=` value is the
-publisher that Windows shows. If it differs from Harbur Cloud Solutions S.L.,
+publisher that Windows shows. If it differs from Harbur Cloud Solutions S.L.U.,
 set `WINDOWS_SIGN_PUBLISHER` in the Makefile to it. `sign.sh` refuses a
 signature that names any other organization.
 
@@ -121,7 +121,7 @@ Check what a user's Windows will say, in PowerShell:
 
 ```powershell
 Get-AuthenticodeSignature .\Kubernetic-5.0.0-windows-amd64.exe | Format-List
-#  Status: Valid   SignerCertificate: CN=Harbur Cloud Solutions S.L., O=…
+#  Status: Valid   SignerCertificate: CN=Harbur Cloud Solutions S.L.U., O=…
 ```
 
 SmartScreen may still warn about the first releases. A new certificate

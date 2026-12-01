@@ -163,7 +163,7 @@ desktop-windows: ui seed ## Cross-compile the Windows desktop app from any OS: b
 desktop-windows-release: export WINDOWS_SIGN_ENDPOINT  ?= neu.codesigning.azure.net
 desktop-windows-release: export WINDOWS_SIGN_ACCOUNT   ?= harbur
 desktop-windows-release: export WINDOWS_SIGN_PROFILE   ?= kubernetic
-desktop-windows-release: export WINDOWS_SIGN_PUBLISHER ?= Harbur Cloud Solutions S.L.
+desktop-windows-release: export WINDOWS_SIGN_PUBLISHER ?= Harbur Cloud Solutions S.L.U.
 
 .PHONY: desktop-windows-release
 desktop-windows-release: desktop-version ## Build the Windows app and sign it: bin/dist/Kubernetic-<version>-windows-<arch>.exe (desktop/windows/RELEASING.md)
