@@ -565,6 +565,11 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   is the card): its title and count are the top bar's. The table is as tall as the screen
   leaves it (`roomBelow` in `lib/frame.ts`, measured again as the page or
   the window resizes), so the table scrolls and the page doesn't.
+  The first column takes the room the others' content leaves, as Linear's
+  lists do (`[&_tr>:first-child]:w-full` on `DataTable`'s table): the rest
+  keep their content's width, so a page changing width (a panel sliding, the
+  window resized) moves only the name's edge, never every column at its own
+  pace. Don't give another column a share of the slack.
   Every table runs to the edges of what holds it (`CardEdgeContext` in
   `molecules/cardEdge.ts`): a line under the title and toolbar, no border
   or margin of its own, its outer cells lined up with the title. On a card
