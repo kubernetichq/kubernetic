@@ -176,8 +176,9 @@ desktop-windows-release: desktop-version ## Build the Windows app and sign it: b
 # this builds on Linux only, with libgtk-4-dev and libwebkitgtk-6.0-dev; on
 # any other OS it builds in a container (desktop/linux/Dockerfile) for the
 # container's architecture, emulated if it isn't the machine's. Built on
-# Ubuntu 24.04, it runs where glibc 2.39, GTK 4.14 and WebKitGTK 6.0 are:
-# Ubuntu 24.04, Debian 13, Fedora 40 and later. The icon is the window's
+# Ubuntu 26.04 (whichever release Renovate brings), it runs where its glibc
+# (2.43), GTK 4 and WebKitGTK 6.0 are: Ubuntu 26.04, and other distributions
+# as recent. Older ones only once a user asks. The icon is the window's
 # (desktop_linux.go embeds it), copied in for the build only.
 DESKTOP_LINUX_ARCHS ?= $(shell go env GOARCH)
 DESKTOP_LINUX_ARCH  ?= $(shell go env GOARCH)
