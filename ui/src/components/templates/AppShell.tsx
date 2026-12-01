@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { SidebarInset, SidebarProvider, useSidebar } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/organisms/AppSidebar"
 import { CommandPalette } from "@/components/organisms/CommandPalette"
@@ -9,7 +9,8 @@ import { TimeRangePicker } from "@/components/organisms/TimeRangePicker"
 import { SidebarToggle } from "@/components/molecules/SidebarToggle"
 import { selectedRow } from "@/components/molecules/tableFocus"
 import { drawsWindowBar } from "@/lib/desktopWindow"
-import { pageInBox } from "@/lib/frame"
+import { pageInBox, themeRoot } from "@/lib/frame"
+import { pageWidthChanging, slideMs } from "@/lib/widthSteps"
 import { keepTopSteady } from "@/lib/scrollHold"
 import { setSidebarOpen, useSidebarHere, useSidebarOpen } from "@/lib/sidebarOpen"
 import { cn } from "@/lib/utils"
@@ -19,6 +20,23 @@ import { cn } from "@/lib/utils"
  * sidebar is hidden, which puts it out of the screen. The desktop app's window bar has one always, before back and
  * forward (`WindowBar`): none here then.
  */
+function SidebarSlideSteps() {
+  const { open, width, isMobile } = useSidebar()
+  const first = useRef(true)
+  // The sidebar starting to slide: the page's layouts take the width it will end at, now (`pageWidthChanging`).
+  // Out, the page gives up the sidebar's width and the 0.5rem gap it keeps at its left while the sidebar is hidden.
+  useLayoutEffect(() => {
+    if (first.current) return void (first.current = false)
+    const gap = themeRoot().querySelector('[data-slot="sidebar-gap"]')
+    const ms = gap && !isMobile ? slideMs(gap) : 0
+    if (!ms) return
+    const inset = parseFloat(getComputedStyle(document.documentElement).fontSize) / 2
+    pageWidthChanging(open ? inset - width : width - inset, ms)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+  return null
+}
+
 function TopBarSidebarToggle() {
   const { open, openMobile, isMobile, toggleSidebar } = useSidebar()
   return <SidebarToggle open={isMobile ? openMobile : open} onToggle={toggleSidebar} className={cn("-ml-1", (open || drawsWindowBar()) && "md:hidden")} />
@@ -59,6 +77,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     // `--sidebar`, a step off it in light mode and in dark: white on white, only its border would tell it apart.
     <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen} className="bg-background">
       <AppSidebar onSearch={() => setSearch(true)} />
+      <SidebarSlideSteps />
       {/* The page and the details panel side by side, and the terminals under both. */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Never a container (`@container`): WebKit would restyle the whole page each frame it is resized. */}

@@ -753,15 +753,31 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   on the column, which goes over the rest of the shell (`z-50`). The column
   is a layer of its own (sticky), so never raise the panel alone: it stays
   under the sidebar and the top bar. So what a panel or a squeezed page shows lays out by its
-  own width (`@container`, `@3xl:`), never the window's (`lg:`).
+  own width, never the window's (`lg:`): `@container` (`@3xl:`) around a few
+  things (a card's header, the top bar), and `useWidthSteps`
+  (`lib/widthSteps.ts`, a `data-*` attribute per width: a Page's grid, a
+  cluster's resource types) around a large part of the page. Never a
+  container above the page or a Page's widgets: WebKit restyles everything
+  under a container each time it changes size, a Page's every table cell
+  each frame of a slide, which halved the desktop app's frame rate. Nor
+  set a variable that changes as something slides on the root
+  (`themeRoot()`): that restyles the whole document in WebKit too; set it
+  on what reads it (the panel's on its column).
   The panel and the sidebar slide on one curve, `--slide-duration` and
   `--slide-ease` (`index.css`): never `ease-linear`, and nothing inside them
-  on a clock of its own. The column's width is the motion: the panel inside
-  is already as wide as it will be (`inColumnWidth`, by `page-row`'s
-  `100cqw`), so it slides in whole and nothing in it wraps anew each frame,
-  and it doesn't fade or move by itself. Nothing heavy renders with the
-  click: the object mounts in a transition as the slide starts (`bodyShown`),
-  and is rendered again only when it is another one (`PanelBody`).
+  on a clock of its own. As either starts to slide, the page's
+  `useWidthSteps` layouts take the width it will end at
+  (`pageWidthChanging`), so a Page that will be one column is one at the
+  click, the row held in place in that same frame (`holdInPlace`,
+  `reflowing`), never switching halfway (a frame of everything misplaced).
+  The column's width is the motion: the panel inside is as wide as it will
+  be while it slides (`sliding`, from `clampWidth`), so it slides in whole
+  and nothing in it wraps anew each frame, and it doesn't move by itself.
+  Opening, the object renders once the panel has slid in, and fades in
+  (`bodyShown`): its first layout stopped the slide halfway in WebKit. It
+  is rendered again only when it is another one (`PanelBody`), and a Page's
+  tables read the panel's selection each for its own row (`usePanelRow`,
+  `usePanelShowing`): opening the panel renders the table it came from alone.
 - A page that changes width keeps what the reader was looking at where it is
   on the screen (`lib/scrollHold.ts`): the row the details panel shows while
   it is in view, else what is at the top of the view. `AppShell` runs

@@ -6,6 +6,17 @@ const HOLD_MS = 450
 const SETTLE_MS = 600
 /** While `holdInPlace` holds something, it alone scrolls the page. */
 let holdingUntil = 0
+/** Until when the page is reflowing for a width it is sliding to (`pageWidthChanging`), its width not yet changed. */
+let reflowingUntil = 0
+
+/**
+ * The page's layouts are about to change for a width it will slide to over
+ * `ms` (`pageWidthChanging`): `keepTopSteady` holds the top of the view through
+ * it, as it does when the width itself changes. Call it before the change.
+ */
+export function reflowing(ms: number) {
+  reflowingUntil = performance.now() + ms + SETTLE_MS
+}
 
 /**
  * Keeps `el` where it is on the screen while the page around it reflows: a
@@ -80,7 +91,7 @@ export function keepTopSteady(content: HTMLElement, from: () => number, prefer?:
     queued ||= requestAnimationFrame(() => {
       queued = 0
       // Until then the scrolling is this putting things back, not the reader moving on.
-      if (performance.now() >= settledAt) mark()
+      if (performance.now() >= Math.max(settledAt, reflowingUntil)) mark()
     })
   })
   const observer = new ResizeObserver(() => {
@@ -89,7 +100,7 @@ export function keepTopSteady(content: HTMLElement, from: () => number, prefer?:
     width = content.clientWidth
     if (width !== was) settledAt = now + SETTLE_MS
     // Grown or shrunk at a settled width (rows arriving), or held by a row: only note where things are now.
-    if (now >= settledAt || now < holdingUntil || !anchor?.isConnected) return mark()
+    if (now >= Math.max(settledAt, reflowingUntil) || now < holdingUntil || !anchor?.isConnected) return mark()
     const moved = anchor.getBoundingClientRect().top - top
     if (Math.abs(moved) >= 1) scrollPageBy(moved)
   })

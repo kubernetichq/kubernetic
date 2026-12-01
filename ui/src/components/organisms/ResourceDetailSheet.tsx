@@ -9,6 +9,7 @@ import { paths } from "@/lib/routing"
 import { ResourceDetail } from "./ResourceDetail"
 import { onWindowKey, pageScrollers, screenWidth, themeRoot, widthFromRight } from "@/lib/frame"
 import { holdInPlace } from "@/lib/scrollHold"
+import { pageWidthChanging, slideMs } from "@/lib/widthSteps"
 import { selectedRow } from "@/components/molecules/tableFocus"
 import { TableCountProvider } from "@/components/molecules/tableCount"
 import { CardEdgeContext } from "@/components/molecules/cardEdge"
@@ -148,11 +149,26 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
 
   // The page makes room as the panel slides in, and takes it back as it leaves.
   const open = !!current
-  // Before the push below, each way: the row it was opened from stays under the pointer.
+  // Before the push below, each way: the row it was opened from stays under the pointer. Then the page's
+  // layouts take the width it will have once the column has slid (`pageWidthChanging`): a Page that is one
+  // column at that width is one now, as the slide starts, never halfway through it.
+  const widthNow = useRef(width)
+  widthNow.current = width
   useEffect(() => {
     if (!open) return
+    const slide = (opening: boolean) => {
+      const col = panelColumn()
+      const ms = col ? slideMs(col) : 0
+      if (!col || !ms) return
+      const final = opening ? clampWidth(widthNow.current) : parseFloat(getComputedStyle(col).paddingLeft) || 0
+      pageWidthChanging(col.offsetWidth - final, ms)
+    }
     holdInPlace(selectedRow())
-    return () => holdInPlace(selectedRow())
+    slide(true)
+    return () => {
+      holdInPlace(selectedRow())
+      slide(false)
+    }
   }, [open])
   // The column it renders in, known before it first opens: finding it only then would show it over the page first.
   const [column, setColumn] = useState<HTMLElement | null>(null)
@@ -185,7 +201,7 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
     const done = (e: TransitionEvent) => e.target === column && e.propertyName === "flex-basis" && settle()
     column.addEventListener("transitionend", done)
     // Reduced motion, or a transition that never runs, ends it too.
-    const timer = window.setTimeout(settle, 1000)
+    const timer = window.setTimeout(settle, slideMs(column) + 200)
     return () => {
       column.removeEventListener("transitionend", done)
       window.clearTimeout(timer)
