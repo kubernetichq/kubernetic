@@ -31,19 +31,21 @@ export function ClusterResources({ cluster }: { cluster: string }) {
 
   if (discovery.isError) return <ErrorState error={discovery.error} />
   return (
-    <div className="flex flex-col gap-4">
+    // Columns by its own width, never the window's: in the details panel it is only as wide as the panel.
+    <div className="@container flex flex-col gap-4">
       <SearchInput value={q} onChange={setQ} placeholder="Filter resource types (kind, group, short name)…" className="max-w-md" />
       {discovery.isPending ? (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-40 rounded-xl" />)}</div>
+        <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-40 rounded-xl" />)}</div>
       ) : (
-        <div className="columns-1 gap-4 md:columns-2 xl:columns-3">
+        <div className="columns-1 gap-4 @2xl:columns-2 @5xl:columns-3">
           {groups.map(([group, types]) => (
             <section key={group} className="mb-4 break-inside-avoid rounded-xl border bg-card p-3">
               <h2 className="mb-2 text-xs font-semibold text-muted-foreground">
                 <Link to={paths.exploreGroup(cluster, types[0].group)} className="flex items-center gap-2 rounded-md px-1 py-0.5 hover:bg-accent hover:text-foreground">
-                  <span className="font-mono">{group}</span>
-                  {!types[0].builtin && <span className="rounded border px-1 text-[10px] tracking-wide uppercase">CRD</span>}
-                  <ChevronRight className="ml-auto size-3.5" />
+                  {/* A long group is cut, all of it on hover: the badge and the chevron keep their place. */}
+                  <TruncatedText text={group} className="min-w-0 font-mono" />
+                  {!types[0].builtin && <span className="shrink-0 rounded border px-1 text-[10px] tracking-wide uppercase">CRD</span>}
+                  <ChevronRight className="ml-auto size-3.5 shrink-0" />
                 </Link>
               </h2>
               <ul>
