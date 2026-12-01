@@ -844,6 +844,13 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   REST mapping) belongs to one caller's `ClusterAPI` and never serves another.
   Every `/api/` answer is `Cache-Control: no-store` (`noStore`). Never
   persist the query cache to storage.
+- Text is not selectable, as in an app (`body` in `index.css`, the pointer an
+  arrow over it), except what is there to be copied or typed: fields and
+  editors, `pre`/`code`, logs, errors (`role="alert"`), an object's values
+  (`dd`, not inside a link) and what says `select-text` (a Page's Markdown, an
+  object's name). A table's cell is copied from its tooltip (`TruncatedText`),
+  never by selecting rows. Opt a new place in with `select-text`; never turn
+  selection back on for a whole screen.
 - **A Secret's values are read in two places only: its YAML tab, and an
   edit** (the Edit YAML dialog, or the Form that created it, several objects
   and all). Everything else has Secrets by their metadata and their row's

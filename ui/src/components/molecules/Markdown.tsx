@@ -26,7 +26,7 @@ function inline(text: string): ReactNode[] {
 export function Markdown({ content, className }: { content: string; className?: string }) {
   const blocks = content.trim().split(/\n\s*\n/)
   return (
-    <div className={cn("flex flex-col gap-2 text-sm leading-6", className)}>
+    <div className={cn("flex flex-col gap-2 text-sm leading-6 select-text", className)}>
       {blocks.map((block, i) => {
         const lines = block.split("\n")
         const h = block.match(/^(#{1,4})\s+(.*)$/m)
