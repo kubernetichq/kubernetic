@@ -113,12 +113,11 @@ DESKTOP_SUMS   := $(DIST)/Kubernetic-$(REL)-checksums.txt
 # The apps for a release are built on a Mac: it holds the certificate the
 # macOS app is signed with, and Docker builds the Linux ones (amd64 emulated).
 .PHONY: desktop-dist
-desktop-dist: desktop-version ## Build every desktop app for VERSION into bin/dist: macOS (signed, notarized), Windows, Linux amd64 and arm64
+desktop-dist: desktop-version ## Build every desktop app for VERSION into bin/dist: macOS (signed, notarized), Windows (signed), Linux amd64 and arm64
 	$(MAKE) desktop-release
-	$(MAKE) desktop-windows DESKTOP_WINDOWS_ARCHS="$(RELEASE_WINDOWS_ARCHS)"
+	$(MAKE) desktop-windows-release
 	$(MAKE) desktop-linux DESKTOP_LINUX_ARCHS="$(RELEASE_LINUX_ARCHS)"
 	mkdir -p $(DIST)
-	$(foreach a,$(RELEASE_WINDOWS_ARCHS),cp bin/Kubernetic-windows-$(a).exe $(DIST)/Kubernetic-$(REL)-windows-$(a).exe &&) true
 	$(foreach a,$(RELEASE_LINUX_ARCHS),cp bin/Kubernetic-linux-$(a) $(DIST)/Kubernetic-$(REL)-linux-$(a) &&) true
 	cd $(DIST) && shasum -a 256 $(notdir $(DESKTOP_APPS)) > $(notdir $(DESKTOP_SUMS))
 
@@ -157,6 +156,21 @@ desktop-windows: ui seed ## Cross-compile the Windows desktop app from any OS: b
 			-o ../bin/Kubernetic-windows-$$arch.exe ./cmd/kubernetic; \
 		status=$$?; rm -f $(RSRC)_windows_*.syso; [ $$status = 0 ] || exit $$status; \
 	done
+
+# Who signs it, with Azure Artifact Signing (desktop/windows/RELEASING.md).
+# None is a secret: the publisher is in every signature, the rest only name
+# where it is; az's sign-in on your Mac is the credential.
+desktop-windows-release: export WINDOWS_SIGN_ENDPOINT  ?= neu.codesigning.azure.net
+desktop-windows-release: export WINDOWS_SIGN_ACCOUNT   ?= harbur
+desktop-windows-release: export WINDOWS_SIGN_PROFILE   ?= kubernetic
+desktop-windows-release: export WINDOWS_SIGN_PUBLISHER ?= Harbur Cloud Solutions S.L.U.
+
+.PHONY: desktop-windows-release
+desktop-windows-release: desktop-version ## Build the Windows app and sign it: bin/dist/Kubernetic-<version>-windows-<arch>.exe (desktop/windows/RELEASING.md)
+	$(MAKE) desktop-windows DESKTOP_WINDOWS_ARCHS="$(RELEASE_WINDOWS_ARCHS)"
+	mkdir -p $(DIST)
+	$(foreach a,$(RELEASE_WINDOWS_ARCHS),cp bin/Kubernetic-windows-$(a).exe $(DIST)/Kubernetic-$(REL)-windows-$(a).exe &&) true
+	desktop/windows/sign.sh $(foreach a,$(RELEASE_WINDOWS_ARCHS),$(DIST)/Kubernetic-$(REL)-windows-$(a).exe)
 
 # Linux's webview is WebKitGTK, reached through CGO (GTK 4, WebKitGTK 6.0), so
 # this builds on Linux only, with libgtk-4-dev and libwebkitgtk-6.0-dev; on

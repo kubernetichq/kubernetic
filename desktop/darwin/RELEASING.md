@@ -90,9 +90,10 @@ make release VERSION=v5.1.0   # or says it
 
 It tags HEAD and pushes the tag, which has CI make the GitHub Release with the
 CLI binaries. Meanwhile it builds every desktop app into `bin/dist`
-(`make desktop-dist`: this `.dmg`, the Windows `.exe`, the Linux amd64 and
-arm64 binaries in Docker, and their checksums), waits for CI's release job,
-and attaches them (`make desktop-publish`). It needs Docker running and `gh`
-signed in. After a failure, run it again: a tag already on HEAD is kept, and
+(`make desktop-dist`: this `.dmg`, the Windows `.exe`, signed as
+[`../windows/RELEASING.md`](../windows/RELEASING.md) says, the Linux amd64
+and arm64 binaries in Docker, and their checksums), waits for CI's release job,
+and attaches them (`make desktop-publish`). It needs Docker running, and `gh` and
+`az` signed in. After a failure, run it again: a tag already on HEAD is kept, and
 so is what the Release already has; to replace an app, delete it from the
 Release first.

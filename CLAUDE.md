@@ -26,7 +26,7 @@ binaries from `make dist`. Releasing is `make release` on main, from a Mac
 (`scripts/release.sh`): it asks the version (a revision, minor or major bump
 of the latest tag, in a menu; `VERSION=vX.Y.Z` skips it), pushes the tag, builds every
 desktop app meanwhile (`make desktop-dist`: the macOS app needs the Mac's
-certificate), waits for CI's release job and attaches them
+certificate, the Windows one `az`'s sign-in to Azure Artifact Signing), waits for CI's release job and attaches them
 (`desktop-publish`, keeping what the Release has). Rerun it after a failure.
 Outside contributions are merged only once their authors sign the CLA
 (`CLA.md`, checked by `.github/workflows/cla.yml`, signatures on the
@@ -295,7 +295,10 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   hardened runtime, no entitlements) and notarizes a `.dmg`
   (`desktop/darwin/release.sh`; credentials in `desktop/darwin/RELEASING.md`).
   `make desktop-windows` cross-compiles the Windows app from any OS, no CGO
-  (`bin/Kubernetic-windows-amd64.exe`, unsigned; WebView2
+  (`bin/Kubernetic-windows-amd64.exe`, unsigned; `make
+  desktop-windows-release` signs it with Azure Artifact Signing through
+  jsign, from the Mac too: `desktop/windows/sign.sh`, set up in
+  `desktop/windows/RELEASING.md`; WebView2
   must be on the machine, as it is on current Windows). Its window is
   frameless (`frameless`, `desktop_windows.go`; the shadow and Windows 11's
   corners kept) and has no menu: the page draws its top as on macOS
