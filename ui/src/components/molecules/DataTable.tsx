@@ -546,7 +546,10 @@ export function DataTable<T>({
         <table
           data-slot="table"
           className={cn(
-            "w-full caption-bottom text-[13px]",
+            // The first column (the name) takes the room the others' content leaves, as Linear's lists do: the rest
+            // keep their width, so as the page's width changes (a panel sliding, the window resized) only the name
+            // narrows or widens, and nothing else moves. Spread over every column, each slid at its own pace.
+            "w-full caption-bottom text-[13px] [&_tr>:first-child]:w-full",
             edge && "[&_tr>:first-child]:pl-4 [&_tr>:last-child]:pr-4",
             edge?.page && "md:[&_tr>:first-child]:pl-6 md:[&_tr>:last-child]:pr-6",
           )}

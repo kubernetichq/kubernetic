@@ -9,6 +9,7 @@ import { useServedTypes } from "@/api/idpHooks"
 import { Button } from "@/components/ui/button"
 import { unmetRequirements } from "@/lib/requires"
 import { cn } from "@/lib/utils"
+import { useWidthSteps } from "@/lib/widthSteps"
 import { DetailsPanelProvider } from "../detailsPanel"
 import { PageStateProvider, useBoundQuery, type WidgetState } from "./pageState"
 import { WidgetRenderer } from "./WidgetRenderer"
@@ -41,6 +42,12 @@ export class CanvasPointerSensor extends PointerSensor {
   ]
 }
 
+/** From 48rem of its own width (Tailwind's `@3xl`) the Page is 12 columns, each widget its span of them: `data-wide`. */
+const PAGE_STEPS = { wide: 48 } as const
+const GRID = "grid grid-cols-1 gap-4 data-wide:grid-cols-12"
+/** A widget in the grid: its span once the grid is wide. */
+const CELL = "min-w-0 [[data-wide]>&]:[grid-column:var(--span)]"
+
 const span = (n: number): CSSProperties => ({ gridColumn: `span ${Math.min(12, Math.max(1, n))} / span ${Math.min(12, Math.max(1, n))}` })
 
 /**
@@ -56,7 +63,8 @@ function EditableWidget({ widget: w, index: i, count, editing }: { widget: Widge
       ref={setNodeRef}
       {...listeners}
       className={cn(
-        "group/widget relative min-w-0 cursor-grab rounded-xl outline-offset-4 select-none active:cursor-grabbing @3xl:[grid-column:var(--span)]",
+        CELL,
+        "group/widget relative cursor-grab rounded-xl outline-offset-4 select-none active:cursor-grabbing",
         selected ? "outline-2 outline-primary" : "outline-1 outline-transparent hover:outline-dashed hover:outline-primary/40",
         isDragging && "z-20 bg-card dark:bg-background shadow-xl",
       )}
@@ -140,6 +148,7 @@ export function PageCanvas({
   initial?: Record<string, WidgetState>
 }) {
   const sensors = useSensors(useSensor(CanvasPointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }))
+  const grid = useWidthSteps<HTMLDivElement>(PAGE_STEPS)
   // Widgets for a tool no cluster runs are left out, except while editing, where they must stay reachable.
   // Until the Clusters say, they wait rather than show and go.
   const served = useServedTypes()
@@ -159,29 +168,25 @@ export function PageCanvas({
             onDragEnd={({ active, over }) => over && active.id !== over.id && editing.onMove(ids.indexOf(String(active.id)), ids.indexOf(String(over.id)))}
           >
             <SortableContext items={ids} strategy={rectSortingStrategy}>
-              <div className="@container">
-                <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-12">
-                  {widgets.map((w, i) => (
-                    <EditableWidget key={w.id} widget={w} index={i} count={widgets.length} editing={editing} />
-                  ))}
-                </div>
+              <div ref={grid} className={GRID}>
+                {widgets.map((w, i) => (
+                  <EditableWidget key={w.id} widget={w} index={i} count={widgets.length} editing={editing} />
+                ))}
               </div>
             </SortableContext>
           </DndContext>
         ) : (
           // By the page's own width, not the window's: the sidebar (or the box the demo is mounted in) may leave it far less.
-          <div className="@container">
-            <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-12">
-              {shown.map((w) => {
-                const query = hiddenWhenForbidden(w)
-                const cell = (
-                  <div key={w.id} className="min-w-0 @3xl:[grid-column:var(--span)]" style={{ "--span": span(w.colSpan).gridColumn } as CSSProperties}>
-                    <WidgetRenderer widget={w} />
-                  </div>
-                )
-                return query ? <UnlessForbidden key={w.id} query={query}>{cell}</UnlessForbidden> : cell
-              })}
-            </div>
+          <div ref={grid} className={GRID}>
+            {shown.map((w) => {
+              const query = hiddenWhenForbidden(w)
+              const cell = (
+                <div key={w.id} className={CELL} style={{ "--span": span(w.colSpan).gridColumn } as CSSProperties}>
+                  <WidgetRenderer widget={w} />
+                </div>
+              )
+              return query ? <UnlessForbidden key={w.id} query={query}>{cell}</UnlessForbidden> : cell
+            })}
           </div>
         )}
       </DetailsPanelProvider>

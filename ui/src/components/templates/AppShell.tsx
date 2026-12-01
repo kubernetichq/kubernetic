@@ -1,14 +1,46 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { SidebarInset, SidebarProvider, useSidebar } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/organisms/AppSidebar"
 import { CommandPalette } from "@/components/organisms/CommandPalette"
 import { PortForwardsMenu } from "@/components/organisms/PortForwardsMenu"
 import { ScopePicker } from "@/components/organisms/ScopePicker"
 import { TerminalDock } from "@/components/organisms/TerminalDock"
 import { TimeRangePicker } from "@/components/organisms/TimeRangePicker"
+import { SidebarToggle } from "@/components/molecules/SidebarToggle"
 import { selectedRow } from "@/components/molecules/tableFocus"
-import { pageInBox } from "@/lib/frame"
+import { drawsWindowBar } from "@/lib/desktopWindow"
+import { pageInBox, themeRoot } from "@/lib/frame"
+import { pageWidthChanging, slideMs } from "@/lib/widthSteps"
 import { keepTopSteady } from "@/lib/scrollHold"
+import { setSidebarOpen, useSidebarHere, useSidebarOpen } from "@/lib/sidebarOpen"
+import { cn } from "@/lib/utils"
+
+/**
+ * The top bar's sidebar button, left of the title: a phone's way to the sidebar, and elsewhere there while the
+ * sidebar is hidden, which puts it out of the screen. The desktop app's window bar has one always, before back and
+ * forward (`WindowBar`): none here then.
+ */
+function SidebarSlideSteps() {
+  const { open, width, isMobile } = useSidebar()
+  const first = useRef(true)
+  // The sidebar starting to slide: the page's layouts take the width it will end at, now (`pageWidthChanging`).
+  // Out, the page gives up the sidebar's width and the 0.5rem gap it keeps at its left while the sidebar is hidden.
+  useLayoutEffect(() => {
+    if (first.current) return void (first.current = false)
+    const gap = themeRoot().querySelector('[data-slot="sidebar-gap"]')
+    const ms = gap && !isMobile ? slideMs(gap) : 0
+    if (!ms) return
+    const inset = parseFloat(getComputedStyle(document.documentElement).fontSize) / 2
+    pageWidthChanging(open ? inset - width : width - inset, ms)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+  return null
+}
+
+function TopBarSidebarToggle() {
+  const { open, openMobile, isMobile, toggleSidebar } = useSidebar()
+  return <SidebarToggle open={isMobile ? openMobile : open} onToggle={toggleSidebar} className={cn("-ml-1", (open || drawsWindowBar()) && "md:hidden")} />
+}
 
 /**
  * A bottom corner of the card (`rounded-xl`, as `--r`), drawn over what scrolls
@@ -30,6 +62,9 @@ const corner = (center: string) => {
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const [search, setSearch] = useState(false)
+  // Out or hidden, as the window bar's button, [ and the rail set it.
+  const sidebarOpen = useSidebarOpen()
+  useSidebarHere()
   const bar = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   // The sidebar hidden or shown, the window or the details panel resized: the row the
@@ -40,10 +75,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     // Behind the card, and in the sidebar beside it (`AppSidebar`), is the one background. The card is
     // `--sidebar`, a step off it in light mode and in dark: white on white, only its border would tell it apart.
-    <SidebarProvider className="bg-background">
+    <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen} className="bg-background">
       <AppSidebar onSearch={() => setSearch(true)} />
+      <SidebarSlideSteps />
       {/* The page and the details panel side by side, and the terminals under both. */}
       <div className="flex min-w-0 flex-1 flex-col">
+        {/* Never a container (`@container`): WebKit would restyle the whole page each frame it is resized. */}
         <div data-slot="page-row" className="flex min-w-0 flex-1">
           {/*
             The card every screen renders in: the top bar and the page under it, rounded, with the
@@ -52,14 +89,19 @@ export function AppShell({ children }: { children: ReactNode }) {
             ones below. A phone has no room for a frame and gets none.
             Beside the details panel's column the page keeps this much, and the panel gives way.
           */}
-          <SidebarInset className="min-w-0 bg-transparent md:pr-2 lg:min-w-[360px]">
+          {/* With the sidebar hidden the card keeps the gap at its left it keeps at its right. */}
+          <SidebarInset
+            className={cn(
+              "min-w-0 bg-transparent transition-[padding] duration-(--slide-duration) ease-(--slide-ease) md:pr-2 lg:min-w-[360px]",
+              !sidebarOpen && "md:pl-2",
+            )}
+          >
             {/* The card. In the desktop app the page scrolls in here, not the document (`scrollInBox`): the
                 details panel beside it and the terminals under it apart. */}
             <div data-page-scroller tabIndex={pageInBox() ? -1 : undefined} className="flex min-w-0 flex-1 flex-col">
               <div ref={bar} className="sticky top-(--page-top) z-20 md:bg-background md:pt-(--card-gap-top,0.5rem)">
                 <div className="@container/topbar relative flex h-11 items-center gap-2 bg-sidebar px-3 md:rounded-t-xl md:border md:border-b-0">
-                  {/* A phone has no keys: the sidebar's button stays there. Elsewhere it is [ and the rail. */}
-                  <SidebarTrigger className="md:hidden" />
+                  <TopBarSidebarToggle />
                   {/* `PageHeader` renders the screen's title here and its actions there. Short of room, the
                       actions keep only their icons (`index.css`), then the title and the pickers are cut short. */}
                   <div data-slot="top-bar-title" className="flex min-w-0 flex-auto items-center gap-2" />
@@ -101,7 +143,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             data-slot="details-panel"
             // It reaches over the gap the card leaves beside it: the panel's handle is there, and would be clipped.
             className="sticky top-(--window-bar) h-[calc(var(--screen-svh)-var(--terminal-dock-height,0px))] min-w-0 shrink self-start overflow-hidden data-fullscreen:z-50 lg:-ml-2 lg:pl-2"
-            style={{ flexBasis: "var(--details-panel-width, 0px)", transition: "flex-basis var(--details-panel-slide, 200ms) ease-in-out" }}
+            style={{ flexBasis: "var(--details-panel-width, 0px)", transition: "flex-basis var(--details-panel-slide, var(--slide-duration)) var(--slide-ease)" }}
           />
         </div>
         {/* The terminals, under the card and the panel, outside both: at the bottom of the screen. */}

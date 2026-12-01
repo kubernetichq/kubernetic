@@ -12,7 +12,7 @@ import { getPath } from "@/lib/path"
 import { paths } from "@/lib/routing"
 import { intentOf } from "@/lib/status"
 import { columnText } from "../CellValue"
-import { useDetailsPanel } from "../detailsPanel"
+import { useDetailsPanel, usePanelRow, usePanelShowing } from "../detailsPanel"
 import { OwnershipTopology } from "./OwnershipTopology"
 import { useBound } from "./pageState"
 import { byKindThenName, liveBadge, parseEntries } from "./treeNodes"
@@ -145,7 +145,8 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lists.map((l) => l.dataUpdatedAt).join(), entries, hidden, cluster, discovery.data, rootDiscovery.data, source, widget.badges, widget.rootBadges, widget.liveStatus])
 
-  const opened = panel.isOpen && panel.opened?.source === widget.id ? panel.opened.row : undefined
+  const panelRow = usePanelRow(widget.id)
+  const opened = usePanelShowing(widget.id) ? panelRow : undefined
   const selectedId = opened && [...rows].find(([, { row }]) => row.$cluster === opened.$cluster && row.kind === opened.kind && row.metadata.namespace === opened.metadata.namespace && row.metadata.name === opened.metadata.name)?.[0]
   // Inside the details panel there is no panel left to open into: nodes link to the object's page instead.
   const onOpen = panel.enabled

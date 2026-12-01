@@ -38,7 +38,8 @@ export function AppSidebar({ onSearch }: { onSearch?: () => void }) {
   const canRegister = useCan("create", { cluster: HUB_CLUSTER, group: IDP_GROUP, resource: "clusters", namespaced: false }) && !clusters.some((c) => c.$builtIn === "original") && !LOCAL_MODE
   return (
     // The sidebar is the background's colour, as what is behind the card beside it: `--sidebar` is the card's (`AppShell`).
-    <Sidebar collapsible="icon" style={{ "--sidebar": "var(--background)" } as CSSProperties}>
+    // Hidden, it leaves the screen whole: the top bar (or the desktop app's window bar) has its button then.
+    <Sidebar collapsible="offcanvas" style={{ "--sidebar": "var(--background)" } as CSSProperties}>
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>

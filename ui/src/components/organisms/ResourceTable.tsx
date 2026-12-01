@@ -340,11 +340,20 @@ export function ResourceTable({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [cols, allCols, query, usage, metrics, usedOf, objectHref])
 
-  const target = { ...query, namespaced: type?.namespaced ?? true }
+  const namespaced = type?.namespaced ?? true
   const actionSpecs = view?.spec.actions
-  const only = actions === "all" ? undefined : (actions ?? [])
   // No action this table would offer means no actions column, and no hint for a key that does nothing.
-  const withActions = allowDelete || allowEdit || !!actionSpecs?.some((a) => !only || only.includes(a.name))
+  const withActions = allowDelete || allowEdit || !!actionSpecs?.some((a) => actions === "all" || (actions ?? []).includes(a.name))
+  // The same function from one render to the next: a row (`DataRow`) renders again only when what it shows
+  // changes, and a new one would render every row again on anything the table does (a click opening the panel).
+  const rowActions = useMemo(() => {
+    if (!withActions) return undefined
+    const target = { ...query, namespaced }
+    const only = actions === "all" ? undefined : (actions ?? [])
+    return (o: ClusterObject) => (
+      <ResourceActions target={{ ...target, cluster: o.$cluster }} obj={o} partial={partial} actions={actionSpecs} only={only} allowDelete={allowDelete} allowEdit={allowEdit} />
+    )
+  }, [withActions, query, namespaced, actions, partial, actionSpecs, allowDelete, allowEdit])
 
   // `details` mode: this table owns the panel, and the rows it is showing are
   // what the panel's prev/next step through. The selected row and whether the
@@ -451,13 +460,7 @@ export function ResourceTable({
             </>
           ) : undefined
         }
-        rowActions={
-          withActions
-            ? (o) => (
-                <ResourceActions target={{ ...target, cluster: o.$cluster }} obj={o} partial={partial} actions={actionSpecs} only={only} allowDelete={allowDelete} allowEdit={allowEdit} />
-              )
-            : undefined
-        }
+        rowActions={rowActions}
       />
       {details && (
         <ResourceDetailSheet

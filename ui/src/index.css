@@ -59,6 +59,9 @@
     --window-bar: 0px;
     /* Where what sticks to the top of the page sticks: under the window's bar, or the top of the box the page scrolls in. */
     --page-top: var(--window-bar);
+    /* How the sidebar and the details panel slide in and out: off at once and settling in, never linear. */
+    --slide-duration: 300ms;
+    --slide-ease: cubic-bezier(0.33, 1, 0.68, 1);
     --scrollbar-thumb: oklch(0.145 0 0 / 15%);
     --scrollbar-thumb-hover: oklch(0.145 0 0 / 28%);
     /* Three surfaces, each a step lighter as it comes forward, in light mode and in dark: the background
@@ -158,6 +161,24 @@ html[data-page-box] [data-slot="details-panel"] {
 html[data-page-box] [data-page-scroller] {
     min-height: 0;
     overflow-y: auto;
+}
+
+/* Where motion is reduced, the sidebar and the details panel are there or gone at once. */
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --slide-duration: 0ms;
+    }
+}
+
+/* The details panel leaving its column changes nothing in itself (the column narrowing is the motion), but
+   Radix keeps it until an animation ends: this one lasts the slide (`ResourceDetailSheet`). */
+@keyframes slide-hold {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 1;
+    }
 }
 
 /* The Windows app's window has no frame: near its edge the pointer says which way a press resizes it (resizeFromEdges). */

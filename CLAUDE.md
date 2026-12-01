@@ -261,7 +261,7 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   what sticks to its top sticks at `--page-top` (0 there), and the box
   takes the focus so the keys scroll it. Nothing `fixed` goes inside it:
   WebKit cuts it to the box. The bar
-  holds back and forward and the tabs, as Linear's: each a screen with a
+  holds the sidebar's button (on a screen with a sidebar), back and forward and the tabs, as Linear's: each a screen with a
   history of its own (`useTabs`; back and forward walk the tab's, through
   `TAB_NAV` in the location's state), ⌘T, ⌘W (the native menu leaves it to
   the page; ⇧⌘W closes the window), ⇧⌘T (closed tabs stack up, history
@@ -566,6 +566,11 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   is the card): its title and count are the top bar's. The table is as tall as the screen
   leaves it (`roomBelow` in `lib/frame.ts`, measured again as the page or
   the window resizes), so the table scrolls and the page doesn't.
+  The first column takes the room the others' content leaves, as Linear's
+  lists do (`[&_tr>:first-child]:w-full` on `DataTable`'s table): the rest
+  keep their content's width, so a page changing width (a panel sliding, the
+  window resized) moves only the name's edge, never every column at its own
+  pace. Don't give another column a share of the slack.
   Every table runs to the edges of what holds it (`CardEdgeContext` in
   `molecules/cardEdge.ts`): a line under the title and toolbar, no border
   or margin of its own, its outer cells lined up with the title. On a card
@@ -598,7 +603,8 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   find those in the DOM (`tableFocus.ts`): never look up another row there.
   Scrolling renders the table each frame, so a row (`DataRow`) renders again
   only when its object, its columns or its state change: memoize a table's
-  columns, and keep hooks out of cells that don't need them (a query per
+  columns and its `rowActions` (a new one each render rendered every row
+  again on a click that opened the panel), and keep hooks out of cells that don't need them (a query per
   cell, or a closed dialog per row's actions, is what made 1k rows crawl).
 - Tables filter by column in the browser, not by a widget's own list of
   options: the filters menu (left of the columns menu) lists every shown
@@ -694,9 +700,12 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   for the last crumb (a screen with no title shows its last crumb as one);
   they give way before the title and a phone shows the title alone. The description is the title's
   tooltip, and the tooltip of the Page's sidebar entry. The bar has no
-  sidebar or back/forward buttons (the desktop app's window bar has back
-  and forward): `[` toggles the sidebar (its rail too; a
-  phone keeps the button) and the history keys go back and forward. Outside
+  back/forward buttons (the desktop app's window bar has them), and the
+  sidebar's button only while the sidebar is hidden, left of the title
+  (always on a phone; never where the window bar has one, before its back
+  and forward). Hidden, the sidebar leaves the screen whole (`offcanvas`,
+  never an icon rail), out or hidden as `lib/sidebarOpen.ts` says,
+  remembered per browser. `[` toggles it (its rail too) and the history keys go back and forward. Outside
   the shell (a story) the header stays in the page. Under 60rem of bar (its
   own width, `@container topbar` in `index.css`) an action with an icon
   shows only that: so give every action an icon, and a tooltip or `title`
@@ -745,7 +754,31 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   on the column, which goes over the rest of the shell (`z-50`). The column
   is a layer of its own (sticky), so never raise the panel alone: it stays
   under the sidebar and the top bar. So what a panel or a squeezed page shows lays out by its
-  own width (`@container`, `@3xl:`), never the window's (`lg:`).
+  own width, never the window's (`lg:`): `@container` (`@3xl:`) around a few
+  things (a card's header, the top bar), and `useWidthSteps`
+  (`lib/widthSteps.ts`, a `data-*` attribute per width: a Page's grid, a
+  cluster's resource types) around a large part of the page. Never a
+  container above the page or a Page's widgets: WebKit restyles everything
+  under a container each time it changes size, a Page's every table cell
+  each frame of a slide, which halved the desktop app's frame rate. Nor
+  set a variable that changes as something slides on the root
+  (`themeRoot()`): that restyles the whole document in WebKit too; set it
+  on what reads it (the panel's on its column).
+  The panel and the sidebar slide on one curve, `--slide-duration` and
+  `--slide-ease` (`index.css`): never `ease-linear`, and nothing inside them
+  on a clock of its own. As either starts to slide, the page's
+  `useWidthSteps` layouts take the width it will end at
+  (`pageWidthChanging`), so a Page that will be one column is one at the
+  click, the row held in place in that same frame (`holdInPlace`,
+  `reflowing`), never switching halfway (a frame of everything misplaced).
+  The column's width is the motion: the panel inside is as wide as it will
+  be while it slides (`sliding`, from `clampWidth`), so it slides in whole
+  and nothing in it wraps anew each frame, and it doesn't move by itself.
+  Opening, the object renders once the panel has slid in, and fades in
+  (`bodyShown`): its first layout stopped the slide halfway in WebKit. It
+  is rendered again only when it is another one (`PanelBody`), and a Page's
+  tables read the panel's selection each for its own row (`usePanelRow`,
+  `usePanelShowing`): opening the panel renders the table it came from alone.
 - A page that changes width keeps what the reader was looking at where it is
   on the screen (`lib/scrollHold.ts`): the row the details panel shows while
   it is in view, else what is at the top of the view. `AppShell` runs
