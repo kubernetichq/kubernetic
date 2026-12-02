@@ -6,7 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatTick, formatTime, formatValue, xTicks, yTicks, type SeriesUnit } from "@/lib/timeseries"
 import { cn } from "@/lib/utils"
 import { CARD_INNER_BOTTOM } from "./cardEdge"
-import { MetricsTitle, type MetricsProvenance } from "./MetricsTitle"
+import { MetricsTitle } from "./MetricsTitle"
 
 /** One line: values at Unix seconds, oldest first; a step with no value is a gap. */
 export interface TimeseriesSeries {
@@ -58,7 +58,7 @@ export function TimeseriesCard({
   height = 180,
   legend: expectsLegend,
   bare,
-  provenance,
+  queries,
 }: {
   title: string
   description?: ReactNode
@@ -84,8 +84,8 @@ export function TimeseriesCard({
   legend?: boolean
   /** No card around it: a screen that is the chart alone is the card. */
   bare?: boolean
-  /** Where its numbers come from, said on the title's hover (`MetricsTitle`). */
-  provenance?: MetricsProvenance
+  /** The PromQL behind it, as sent: said on the title's hover (`MetricsTitle`). */
+  queries?: string[]
 }) {
   const [table, setTable] = useState(false)
   // References at the same value (a request equal to its limit) are one line, named for all of them.
@@ -114,7 +114,7 @@ export function TimeseriesCard({
       <header className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold">
-            <MetricsTitle title={title} provenance={provenance} />
+            <MetricsTitle title={title} queries={queries} />
           </h3>
           {description && <p className="text-xs text-muted-foreground">{description}</p>}
         </div>

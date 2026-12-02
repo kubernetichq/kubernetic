@@ -27,37 +27,6 @@ export function metricsTarget(metrics: ClusterSpec["metrics"] | null | undefined
 /** Whether `cluster` has monitoring set up for `source` (see `metricsTarget`). */
 export const hasMetrics = (cluster: Cluster, source?: string) => !!metricsTarget(cluster.spec.metrics, source)
 
-/** The Prometheus a cluster's query went to. */
-export interface MetricsOrigin {
-  cluster: string
-  target: ClusterMetricsSource
-}
-
-/** Where the PromQL from `source` goes on each of `names` (see `metricsTarget`): those with no monitoring left out. */
-export function metricsOrigins(clusters: Cluster[], names: string[], source?: string): MetricsOrigin[] {
-  return names.flatMap((name) => {
-    const target = metricsTarget(clusters.find((c) => c.metadata.name === name)?.spec.metrics, source)
-    return target ? [{ cluster: name, target }] : []
-  })
-}
-
-/** Seconds as Prometheus' UI writes a range: `1h`, `30m`, `7d`, in the largest unit that divides them. */
-export function promDuration(seconds: number): string {
-  for (const [unit, s] of [["w", 604800], ["d", 86400], ["h", 3600], ["m", 60]] as const) if (seconds >= s && seconds % s === 0) return `${seconds / s}${unit}`
-  return `${seconds}s`
-}
-
-/**
- * `query` over the last `seconds` in the UI of the Prometheus (or Thanos
- * Querier) a Route reaches: what the browser can open itself, with the
- * user's own sign-in there. A Service has none: it is reached only through
- * the API server, as the user.
- */
-export function promGraphUrl(route: RouteRef, query: string, seconds: number): string {
-  const q = new URLSearchParams({ "g0.expr": query, "g0.tab": "0", "g0.range_input": promDuration(seconds) })
-  return `https://${route.host}/graph?${q}`
-}
-
 /** What a source may be called, as the backend checks it: `namespace/name`, or a DNS label of one's own. */
 export const SOURCE_NAME = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?(\/[a-z0-9]([-.a-z0-9]{0,251}[a-z0-9])?)?$/
 

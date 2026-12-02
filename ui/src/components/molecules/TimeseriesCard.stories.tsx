@@ -50,19 +50,7 @@ export const Loading: Story = { args: { loading: true } }
 export const Error: Story = { args: { error: "You may not query this cluster's Prometheus (get on services/proxy)." } }
 export const Note: Story = { args: { title: "CPU throttling", unit: "ratio", note: "No container sets a CPU limit, so none is throttled." } }
 export const Empty: Story = { args: { series: [] } }
-/** Hover the title: where its numbers come from. A Service opens its screen; OpenShift's querier Route also opens the query in its own UI. */
-export const WithProvenance: Story = {
-  args: {
-    provenance: {
-      queries: ['sum(rate(container_cpu_usage_seconds_total{namespace="storefront",container!=""}[60s]))'],
-      seconds: 3600,
-      origins: [
-        { cluster: "prod-eu-west-1", target: { kind: "prometheus", service: { namespace: "monitoring", name: "prometheus-k8s", port: "web" } } },
-        {
-          cluster: "ocp-prod",
-          target: { kind: "thanos", route: { namespace: "openshift-monitoring", name: "thanos-querier", host: "thanos-querier-openshift-monitoring.apps.ocp.example" } },
-        },
-      ],
-    },
-  },
+/** Hover the title: the PromQL behind it, on one line that scrolls sideways, to copy. */
+export const WithQuery: Story = {
+  args: { queries: ['sum by (container) (rate(container_cpu_usage_seconds_total{namespace="storefront",pod=~"storefront-api-[a-z0-9]+-[a-z0-9]+",container!="",container!="POD"}[60s]))'] },
 }

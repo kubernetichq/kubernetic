@@ -75,7 +75,7 @@ function Card({
       height={height}
       // Its legend's row held from the start, so the card doesn't grow (and the table under it shrink) as the series arrive.
       legend={legend}
-      provenance={t.provenance}
+      queries={t.queries}
       bare={!slim}
     />
   )

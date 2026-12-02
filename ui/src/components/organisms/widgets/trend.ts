@@ -4,8 +4,7 @@ import type { PromMatrix } from "@/api/types"
 import { useClusters } from "@/api/idpHooks"
 import { useTimeRange } from "@/app/timeRange"
 import { glob } from "@/lib/access"
-import type { MetricsProvenance } from "@/components/molecules/MetricsTitle"
-import { hasMetrics, metricsOrigins } from "@/lib/metricsSource"
+import { hasMetrics } from "@/lib/metricsSource"
 import { promString } from "@/lib/promql"
 import { renderString } from "@/lib/template"
 import { stepFor } from "@/lib/timeseries"
@@ -65,8 +64,9 @@ export function useTrend({ query, cluster: clusterTemplate, source, legend, poin
   const answered = targets.length > 0 && !missing.length && results.every((r) => r.isSuccess && !r.isPlaceholderData)
   const loading = clustersPending || results.some((r) => r.isPending && r.fetchStatus !== "idle")
   const failed = results.length > 0 && results.every((r) => r.isError) ? results[0].error : undefined
-  const provenance: MetricsProvenance = { queries: missing.length ? [] : [promql], origins: metricsOrigins(clusters, targets, source), seconds: range.seconds }
-  return { series, raw, start: end - range.seconds, end, step, answered, loading, failed, monitored: targets.length > 0, provenance }
+  // What was asked, for the chart's title to say: nothing while a template still waits, or with nowhere to ask.
+  const queries = missing.length || !targets.length ? [] : [promql]
+  return { series, raw, start: end - range.seconds, end, step, answered, loading, failed, monitored: targets.length > 0, queries }
 }
 
 /**
