@@ -8,7 +8,7 @@ import { paths } from "@/lib/routing"
 
 /**
  * A list's way into the Studio for its type, as an item of the screen's "…":
- * "Edit view" when the type has one, else "Create view". None for those the
+ * "Edit in Studio" when the type has a view, else "Create view". None for those the
  * Studio isn't shared with, so the "…" shows only when it has something.
  */
 export function useViewStudioItem(group: string, resource: string): ReactNode | undefined {
@@ -20,7 +20,7 @@ export function useViewStudioItem(group: string, resource: string): ReactNode | 
   return (
     <DropdownMenuItem asChild>
       <Link to={view ? paths.studioView(view.metadata.name) : paths.newView({ group, resource })}>
-        <LayoutTemplate /> {view ? "Edit view" : "Create view"}
+        <LayoutTemplate /> {view ? "Edit in Studio" : "Create view"}
       </Link>
     </DropdownMenuItem>
   )
