@@ -1,5 +1,6 @@
-import { useQueries } from "@tanstack/react-query"
+import { useQueries, useQueryClient } from "@tanstack/react-query"
 import { promRangeOptions } from "@/api/hooks"
+import type { PromMatrix } from "@/api/types"
 import { useClusters } from "@/api/idpHooks"
 import { useTimeRange } from "@/app/timeRange"
 import { glob } from "@/lib/access"
@@ -9,6 +10,9 @@ import { renderString } from "@/lib/template"
 import { stepFor } from "@/lib/timeseries"
 import { useBound, useTemplateContext } from "./pageState"
 
+/** How many steps a card's trend holds: a few dozen. */
+const CARD_POINTS = 40
+
 /**
  * A card's history behind it (a stat's or a chart's `trend`): its PromQL
  * over the top bar's time range, a few dozen steps, from each monitored
@@ -17,18 +21,31 @@ import { useBound, useTemplateContext } from "./pageState"
  * whose `$cluster` is the cluster that answered), across clusters too:
  * without one, everything into one series, `""`.
  */
-export function useTrend({ query, cluster: clusterTemplate, source, legend, points = 40 }: { query: string; cluster: string; source?: string; legend?: string; points?: number }) {
+export function useTrend({ query, cluster: clusterTemplate, source, legend, points = CARD_POINTS }: { query: string; cluster: string; source?: string; legend?: string; points?: number }) {
   const range = useTimeRange()
   // A card holds a few dozen steps (the default), a chart hundreds.
   const step = stepFor(range.seconds, points)
   const base = useTemplateContext()
   const cluster = String(useBound(clusterTemplate).value ?? "")
   const { clusters, isPending: clustersPending } = useClusters()
+  const queryClient = useQueryClient()
   const targets = clusters.filter((c) => hasMetrics(c, source) && glob(cluster, c.metadata.name)).map((c) => c.metadata.name)
   const missing: string[] = []
-  const ctx = { ...base, range: { rate: `${Math.max(60, 2 * step)}s`, step: `${step}s`, seconds: range.seconds } }
+  const at = (s: number) => ({ ...base, range: { rate: `${Math.max(60, 2 * s)}s`, step: `${s}s`, seconds: range.seconds } })
+  const ctx = at(step)
   const promql = String(renderString(query, ctx, missing, promString))
-  const results = useQueries({ queries: targets.map((c) => promRangeOptions(c, missing.length ? null : promql, range.seconds, step, source)) })
+  // Finer than a card's (the trend full size), it starts from what the card behind it has cached, at the card's
+  // steps (the Page showed it), until its own arrive: never a skeleton for what was just on screen.
+  const cardStep = stepFor(range.seconds, CARD_POINTS)
+  const cardPromql = cardStep !== step && !missing.length ? String(renderString(query, at(cardStep), [], promString)) : undefined
+  const results = useQueries({
+    queries: targets.map((c) => {
+      const options = promRangeOptions(c, missing.length ? null : promql, range.seconds, step, source)
+      if (!cardPromql) return options
+      const cardKey = promRangeOptions(c, cardPromql, range.seconds, cardStep, source).queryKey
+      return { ...options, placeholderData: (prev: PromMatrix | undefined) => prev ?? queryClient.getQueryData<PromMatrix>(cardKey) }
+    }),
+  })
 
   const sums = new Map<string, Map<number, number>>()
   // Each series as it came, every cluster's: what a share is averaged over.
