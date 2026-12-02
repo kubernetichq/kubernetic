@@ -861,7 +861,7 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   Charts over time are `timeseries` widgets (templated PromQL, escaped for
   PromQL strings, reading `range.rate`, `range.step` and `pods`), drawn by
   `TimeseriesCard` over the top bar's time range (`app/timeRange.tsx`, key
-  M), which appears while one is on screen. Metrics tabs are View
+  M), always there, inert while none is on screen. Metrics tabs are View
   `tabs` with `placement: afterOverview`, not code: add a type's there.
   Built-ins read only what a standard install exports (an operator's own
   exporter, kube-state-metrics' defaults), never a custom config's metric,

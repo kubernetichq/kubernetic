@@ -24,7 +24,7 @@ export const DEFAULT_TIME_RANGE = TIME_RANGES[1]
 interface TimeRangeState {
   range: TimeRange
   setRange: (key: string) => void
-  /** How many things on screen read the range: the top bar offers it while any does. */
+  /** How many things on screen read the range: the top bar's picker opens while any does. */
   users: number
   use: () => () => void
 }
@@ -43,8 +43,9 @@ const TimeRangeContext = createContext<TimeRangeState>({ range: DEFAULT_TIME_RAN
 
 /**
  * The time range metrics are looked at over, picked in the top bar beside the
- * scope and remembered in this browser, like it. Unlike the scope, it is only
- * offered while something on screen reads it (`useTimeRange`).
+ * scope and remembered in this browser, like it. As with a scope picker the
+ * screen doesn't use, it is inert while nothing on screen reads it
+ * (`useTimeRange`).
  */
 export function TimeRangeProvider({ initial, children }: { initial?: string; children: ReactNode }) {
   const [range, setRangeState] = useState<TimeRange>(() => TIME_RANGES.find((r) => r.key === initial) ?? stored())
@@ -67,7 +68,7 @@ export function TimeRangeProvider({ initial, children }: { initial?: string; chi
   return <TimeRangeContext.Provider value={value}>{children}</TimeRangeContext.Provider>
 }
 
-/** The time range, for something that shows metrics over it: while mounted, the top bar offers it. */
+/** The time range, for something that shows metrics over it: while mounted, the top bar's picker opens. */
 export function useTimeRange(): TimeRange {
   const { range, use } = useContext(TimeRangeContext)
   useEffect(() => use(), [use])
