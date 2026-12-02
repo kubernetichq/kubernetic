@@ -106,8 +106,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                       actions keep only their icons (`index.css`), then the title and the pickers are cut short. */}
                   <div data-slot="top-bar-title" className="flex min-w-0 flex-auto items-center gap-2" />
                   <div data-slot="top-bar-actions" className="flex shrink-0 items-center gap-2 empty:hidden" />
-                  <ScopePicker />
-                  <TimeRangePicker />
+                  {/* The pickers sit together, the time range as near the namespace as the namespace is to the cluster. */}
+                  <div className="flex min-w-0 items-center">
+                    <ScopePicker />
+                    <TimeRangePicker />
+                  </div>
                   <PortForwardsMenu />
                   {/* The bar is the card's own: only a line that fades out at both ends sets it apart from the page. */}
                   <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-border to-transparent" />
