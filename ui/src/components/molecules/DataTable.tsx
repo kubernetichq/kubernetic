@@ -530,7 +530,8 @@ export function DataTable<T>({
       {/* The scroller itself, both ways: the shadcn Table's own wrapper would scroll sideways and so keep the header from sticking.
           Past either end the wheel goes on to scroll the page: never contain its overscroll. */}
       {/* In a card, its corners are the card's, inside its 1px border; on a screen, past the page's padding to its
-          card's sides, whose frame cuts the corners. Either way the outer cells line up with the title and the toolbar. */}
+          card's sides, whose frame cuts the corners, a card itself: its rows stand on a card wherever it is. Either way
+          the outer cells line up with the title and the toolbar. */}
       <div
         ref={scrollRef}
         className={cn(
@@ -538,10 +539,11 @@ export function DataTable<T>({
           !edge
             ? "rounded-lg border bg-card"
             : edge.page
-              ? "-mx-4 border-t md:-mx-6"
+              ? "-mx-4 border-t bg-card md:-mx-6"
               : cn(CARD_INNER_BOTTOM, lineAbove ? "border-t" : CARD_INNER_TOP),
         )}
-        style={showRows ? { ...scrollerSize, scrollPaddingTop: headHeight } : undefined}
+        // A `fill` table keeps the screen's height with no rows too (loading, nothing matching, an error).
+        style={showRows ? { ...scrollerSize, scrollPaddingTop: headHeight } : fillHeight !== undefined ? scrollerSize : undefined}
       >
         <table
           data-slot="table"
