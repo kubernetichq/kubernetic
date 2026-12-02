@@ -56,7 +56,7 @@ export function TimeseriesCard({
   note,
   height = 180,
   legend: expectsLegend,
-  onTable,
+  switchable = true,
   bare,
 }: {
   title: string
@@ -82,18 +82,15 @@ export function TimeseriesCard({
    */
   legend?: boolean
   /**
-   * Its "Table" leads here (the table of what it counts, which it stands in
-   * for) in place of its own values: shown whatever it says, so it's always
-   * the way back.
+   * Its switch to a table of its values (on by default). Off over the table of
+   * what it counts (a Page's table full screen), which is the table.
    */
-  onTable?: () => void
-  /**
-   * No card around it: a screen that is the chart (a Page's table full screen,
-   * switched to its trend) is the card, as it is when it shows the table.
-   */
+  switchable?: boolean
+  /** No card around it: a screen that is the chart alone is the card. */
   bare?: boolean
 }) {
-  const [table, setTable] = useState(false)
+  const [switched, setTable] = useState(false)
+  const table = switchable && switched
   // References at the same value (a request equal to its limit) are one line, named for all of them.
   const refs = references.reduce<TimeseriesReference[]>((out, r) => {
     const same = out.find((o) => o.value === r.value)
@@ -122,9 +119,7 @@ export function TimeseriesCard({
           <h3 className="text-sm font-semibold">{title}</h3>
           {description && <p className="text-xs text-muted-foreground">{description}</p>}
         </div>
-        {onTable ? (
-          <ViewSwitch to="table" onClick={onTable} />
-        ) : !loading && !error && !note && !empty ? (
+        {!switchable ? null : !loading && !error && !note && !empty ? (
           <ViewSwitch to={table ? "chart" : "table"} onClick={() => setTable(!table)} pressed={table} />
         ) : (
           // Its room is kept while there's nothing to switch to, so the description wraps alike before and after.

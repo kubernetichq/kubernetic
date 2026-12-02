@@ -44,6 +44,8 @@ export const PageViewWithoutArgoCD: Story = { render: () => <PageViewPage />, pa
 export const PageTable: Story = { render: () => <PageTablePage />, parameters: { routePath: "/p/:page/:widget", route: "/p/storage/claims" } }
 /** Overview's "Pods by status" opened from its Running bar: the pods it counts, filtered to Running (a chip, taken off as any filter). */
 export const PageTableFromChartBar: Story = { render: () => <PageTablePage />, parameters: { routePath: "/p/:page/:widget", route: "/p/home/pods-by-status?group=Running" } }
+/** Workloads' "Deployments available" opened: its trend, a slim card, over the deployments it counts, the table filling the rest. */
+export const PageTableWithTrend: Story = { render: () => <PageTablePage />, parameters: { routePath: "/p/:page/:widget", route: "/p/workloads/deployments-available" } }
 /** A claim drilled into from Storage's table: breadcrumbs back to the Page, ↑/↓ through the table's other claims. */
 export const PageObject: Story = {
   render: () => <PageObjectPage />,

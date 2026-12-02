@@ -5,18 +5,30 @@ import { errorText } from "./TimeseriesWidget"
 import type { SeriesUnit } from "@/lib/timeseries"
 import { useTrend } from "./trend"
 
-/**
- * A stat's or a chart's `trend` full size, over the table of what it counts
- * (`/p/<page>/<widget>?view=chart`, in its place): what the card draws
- * behind it, at a chart's resolution, to hover. A chart's groups keep their
- * colors in it. `onTable` makes its "Table" lead back to the table. It has
- * no card: the screen is the card, as it is for the table it switches with.
- */
-export function TrendCard({ widget, height, onTable }: { widget: StatWidget | ChartWidget; height?: number; onTable?: () => void }) {
-  return widget.type === "chart" ? <ChartTrendCard widget={widget} height={height} onTable={onTable} /> : <StatTrendCard widget={widget} height={height} onTable={onTable} />
+/** A slim trend's plot: a strip over the table, which keeps the rest of the screen. */
+const SLIM_HEIGHT = 96
+
+interface Size {
+  /** Of the plot. */
+  height?: number
+  /**
+   * A short card over the table of what it counts (`/p/<page>/<widget>`),
+   * with no switch of its own: the table under it is the table. Otherwise it
+   * is the screen alone (a stat about time, `value: share`), with no card.
+   */
+  slim?: boolean
 }
 
-function StatTrendCard({ widget, height, onTable }: { widget: StatWidget; height?: number; onTable?: () => void }) {
+/**
+ * A stat's or a chart's `trend` at a chart's resolution, to hover: what the
+ * card draws behind it. A chart's groups keep their colors in it.
+ */
+export function TrendCard({ widget, height, slim }: { widget: StatWidget | ChartWidget } & Size) {
+  const size = { height: slim ? SLIM_HEIGHT : height, slim }
+  return widget.type === "chart" ? <ChartTrendCard widget={widget} {...size} /> : <StatTrendCard widget={widget} {...size} />
+}
+
+function StatTrendCard({ widget, ...size }: { widget: StatWidget } & Size) {
   const trend = widget.trend!
   // One series each its `legend` names, else the stat's own.
   const t = useTrend({ query: trend.query, cluster: trend.cluster ?? widget.query.cluster, source: trend.source, legend: trend.legend, points: 300 })
@@ -25,10 +37,10 @@ function StatTrendCard({ widget, height, onTable }: { widget: StatWidget; height
     .filter(([, points]) => points.length)
     .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
     .map(([key, points]) => ({ key, label: key || label, points }))
-  return <Card title={label} unit={(trend.legend && trend.seriesUnit) || widget.unit} series={series} t={t} height={height} onTable={onTable} />
+  return <Card title={label} unit={(trend.legend && trend.seriesUnit) || widget.unit} series={series} t={t} legend={!!trend.legend} {...size} />
 }
 
-function ChartTrendCard({ widget, height, onTable }: { widget: ChartWidget; height?: number; onTable?: () => void }) {
+function ChartTrendCard({ widget, ...size }: { widget: ChartWidget } & Size) {
   const trend = widget.trend!
   const t = useTrend({ query: trend.query, cluster: trend.cluster ?? widget.query.cluster, source: trend.source, legend: trend.legend, points: 300 })
   const { data, colorMode } = useChartGroups(widget)
@@ -36,10 +48,18 @@ function ChartTrendCard({ widget, height, onTable }: { widget: ChartWidget; heig
   const series = [...t.series]
     .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
     .map(([label, points]) => ({ key: label, label, points, color: colorOf(label) }))
-  return <Card title={widget.title ?? widget.id} series={series} t={t} height={height} onTable={onTable} />
+  return <Card title={widget.title ?? widget.id} series={series} t={t} legend={!!trend.legend} {...size} />
 }
 
-function Card({ title, unit = "number", series, t, height, onTable }: { title: string; unit?: SeriesUnit; series: TimeseriesSeries[]; t: ReturnType<typeof useTrend>; height?: number; onTable?: () => void }) {
+function Card({
+  title,
+  unit = "number",
+  series,
+  t,
+  legend,
+  height,
+  slim,
+}: { title: string; unit?: SeriesUnit; series: TimeseriesSeries[]; t: ReturnType<typeof useTrend>; legend?: boolean } & Size) {
   return (
     <TimeseriesCard
       title={`${title} over time`}
@@ -52,8 +72,10 @@ function Card({ title, unit = "number", series, t, height, onTable }: { title: s
       error={t.failed ? errorText(t.failed) : undefined}
       note={t.monitored ? undefined : "No monitoring on any cluster in scope."}
       height={height}
-      onTable={onTable}
-      bare
+      // Its legend's row held from the start, so the card doesn't grow (and the table under it shrink) as the series arrive.
+      legend={legend}
+      switchable={!slim}
+      bare={!slim}
     />
   )
 }

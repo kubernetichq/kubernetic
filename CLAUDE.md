@@ -876,12 +876,12 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   to its nines (`formatShare`: 99.95%, never 100% short of it), their mean
   behind it. It is about time, not objects: its title opens the chart alone
   (no table, no switch, no list actions), its `query` only says whose
-  Prometheus answers. Its table full screen
-  (`/p/<page>/<widget>`) then switches, by a "Chart"/"Table" button (`ViewSwitch`:
-  beside the table's filters, right of the chart's title), between the table and
-  the trend full size, to hover (`?view=chart`, `TrendCard`): one at a time,
-  no tabs, the table first, as every card's screen opens, trend or not.
-  Prefer it to a separate timeseries for what a card already counts.
+  Prometheus answers. Any other card with a trend has its table full screen
+  (`/p/<page>/<widget>`) show both at once: the trend over the table, a
+  slim card to hover (`TrendCard`'s `slim`, no switch of its own), and the
+  table under it as tall as the screen leaves it (`fill`). Never a switch
+  between them, nor tabs. Prefer it to a separate timeseries for what a
+  card already counts.
 - Caching lives in the browser's query cache, which is per user. The backend
   keeps no responses: users see different things, and RBAC answers every
   request. The only state a cluster client keeps (client-go's discovery and
