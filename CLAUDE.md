@@ -862,8 +862,8 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   PromQL strings, reading `range.rate`, `range.step` and `pods`), drawn by
   `TimeseriesCard` over the top bar's time range (`app/timeRange.tsx`, key
   M), always there, inert while none is on screen. Its title says, on
-  hover, the PromQL as sent, on one line that scrolls sideways, to copy
-  (`MetricsTitle`): nothing more. Metrics tabs are View
+  hover, the PromQL as sent, highlighted and wrapped, to copy
+  (`MetricsTitle`, `lib/promqlHighlight.ts`): nothing more. Metrics tabs are View
   `tabs` with `placement: afterOverview`, not code: add a type's there.
   Built-ins read only what a standard install exports (an operator's own
   exporter, kube-state-metrics' defaults), never a custom config's metric,

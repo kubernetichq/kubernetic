@@ -24,8 +24,8 @@ function PromQL({ query }: { query: string }) {
 
 /**
  * A metrics chart's title, saying on hover the PromQL behind it as sent
- * (templates filled in, the range's step included), each query on one line
- * that scrolls sideways, to copy. Dotted, as every hint is.
+ * (templates filled in, the range's step included), highlighted and
+ * wrapped, to copy. Dotted, as every hint is.
  */
 export function MetricsTitle({ title, queries }: { title: string; queries?: string[] }) {
   if (!queries?.length) return <>{title}</>
@@ -36,11 +36,12 @@ export function MetricsTitle({ title, queries }: { title: string; queries?: stri
           {title}
         </span>
       </HoverCardTrigger>
-      <HoverCardContent align="start" className="flex w-[32rem] max-w-[calc(var(--screen-vw)-2rem)] flex-col gap-1.5 p-3 font-normal">
+      <HoverCardContent align="start" className="flex w-[44rem] max-w-[calc(var(--screen-vw)-2rem)] flex-col gap-1.5 p-3 font-normal">
         <h4 className="text-xs font-medium text-muted-foreground">{queries.length > 1 ? "Prometheus queries" : "Prometheus query"}</h4>
         {queries.map((q, i) => (
-          <div key={i} className="flex items-center gap-1 rounded-md bg-muted/60 py-1 pr-1 pl-2">
-            <pre className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-xs whitespace-pre">
+          <div key={i} className="flex items-start gap-1 rounded-md bg-muted/60 py-1 pr-1 pl-2">
+            {/* Wrapped at its spaces, else wherever a long name or matcher needs; a very long one scrolls down. */}
+            <pre className="max-h-48 min-w-0 flex-1 overflow-y-auto py-1 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
               <PromQL query={q} />
             </pre>
             <CopyButton text={q} />

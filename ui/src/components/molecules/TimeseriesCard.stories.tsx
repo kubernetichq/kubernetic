@@ -50,7 +50,7 @@ export const Loading: Story = { args: { loading: true } }
 export const Error: Story = { args: { error: "You may not query this cluster's Prometheus (get on services/proxy)." } }
 export const Note: Story = { args: { title: "CPU throttling", unit: "ratio", note: "No container sets a CPU limit, so none is throttled." } }
 export const Empty: Story = { args: { series: [] } }
-/** Hover the title: the PromQL behind it, on one line that scrolls sideways, to copy. */
+/** Hover the title: the PromQL behind it, highlighted and wrapped, to copy. */
 export const WithQuery: Story = {
   args: { queries: ['sum by (container) (rate(container_cpu_usage_seconds_total{namespace="storefront",pod=~"storefront-api-[a-z0-9]+-[a-z0-9]+",container!="",container!="POD"}[60s]))'] },
 }
