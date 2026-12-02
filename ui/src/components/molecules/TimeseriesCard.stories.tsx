@@ -52,5 +52,12 @@ export const Note: Story = { args: { title: "CPU throttling", unit: "ratio", not
 export const Empty: Story = { args: { series: [] } }
 /** Hover the title: the PromQL behind it, highlighted and wrapped, to copy. */
 export const WithQuery: Story = {
-  args: { queries: ['sum by (container) (rate(container_cpu_usage_seconds_total{namespace="storefront",pod=~"storefront-api-[a-z0-9]+-[a-z0-9]+",container!="",container!="POD"}[60s]))'] },
+  args: {
+    queries: [
+      {
+        query: 'sum by (container) (rate(container_cpu_usage_seconds_total{namespace="storefront",pod=~"storefront-api-[a-z0-9]+-[a-z0-9]+",container!="",container!="POD"}[60s]))',
+        legend: "{{metric.container}}",
+      },
+    ],
+  },
 }

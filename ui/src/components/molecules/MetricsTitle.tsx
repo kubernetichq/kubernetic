@@ -22,12 +22,19 @@ function PromQL({ query }: { query: string }) {
   ))
 }
 
+/** A query of a chart, and the legend that names the series it returns, as written (`{{metric.pod}}`). */
+export interface ChartQuery {
+  query: string
+  legend?: string
+}
+
 /**
  * A metrics chart's title, saying on hover the PromQL behind it as sent
  * (templates filled in, the range's step included), highlighted and
- * wrapped, to copy. Dotted, as every hint is.
+ * wrapped, to copy, each with its legend: which lines it draws. Dotted, as
+ * every hint is.
  */
-export function MetricsTitle({ title, queries }: { title: string; queries?: string[] }) {
+export function MetricsTitle({ title, queries }: { title: string; queries?: ChartQuery[] }) {
   if (!queries?.length) return <>{title}</>
   return (
     <HoverCard>
@@ -38,13 +45,21 @@ export function MetricsTitle({ title, queries }: { title: string; queries?: stri
       </HoverCardTrigger>
       <HoverCardContent align="start" className="flex w-[44rem] max-w-[calc(var(--screen-vw)-2rem)] flex-col gap-1.5 p-3 font-normal">
         <h4 className="text-xs font-medium text-muted-foreground">{queries.length > 1 ? "Prometheus queries" : "Prometheus query"}</h4>
-        {queries.map((q, i) => (
-          <div key={i} className="flex items-start gap-1 rounded-md bg-muted/60 py-1 pr-1 pl-2">
-            {/* Wrapped at its spaces, else wherever a long name or matcher needs; a very long one scrolls down. */}
-            <pre className="max-h-48 min-w-0 flex-1 overflow-y-auto py-1 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
-              <PromQL query={q} />
-            </pre>
-            <CopyButton text={q} />
+        {queries.map(({ query, legend }, i) => (
+          <div key={i} className="flex flex-col gap-1 rounded-md bg-muted/60 py-1 pr-1 pl-2">
+            <div className="flex items-start gap-1">
+              {/* Wrapped at its spaces, else wherever a long name or matcher needs; a very long one scrolls down. */}
+              <pre className="max-h-48 min-w-0 flex-1 overflow-y-auto py-1 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
+                <PromQL query={query} />
+              </pre>
+              <CopyButton text={query} />
+            </div>
+            {legend && (
+              <p className="flex min-w-0 items-baseline gap-2 border-t border-border/60 py-1 text-xs">
+                <span className="shrink-0 text-muted-foreground">Legend</span>
+                <code className="min-w-0 font-mono [overflow-wrap:anywhere] select-text">{legend}</code>
+              </p>
+            )}
           </div>
         ))}
       </HoverCardContent>

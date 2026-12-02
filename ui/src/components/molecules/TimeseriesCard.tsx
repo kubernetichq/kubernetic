@@ -6,7 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatTick, formatTime, formatValue, xTicks, yTicks, type SeriesUnit } from "@/lib/timeseries"
 import { cn } from "@/lib/utils"
 import { CARD_INNER_BOTTOM } from "./cardEdge"
-import { MetricsTitle } from "./MetricsTitle"
+import { MetricsTitle, type ChartQuery } from "./MetricsTitle"
 
 /** One line: values at Unix seconds, oldest first; a step with no value is a gap. */
 export interface TimeseriesSeries {
@@ -85,7 +85,7 @@ export function TimeseriesCard({
   /** No card around it: a screen that is the chart alone is the card. */
   bare?: boolean
   /** The PromQL behind it, as sent: said on the title's hover (`MetricsTitle`). */
-  queries?: string[]
+  queries?: ChartQuery[]
 }) {
   const [table, setTable] = useState(false)
   // References at the same value (a request equal to its limit) are one line, named for all of them.

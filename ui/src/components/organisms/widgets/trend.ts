@@ -4,6 +4,7 @@ import type { PromMatrix } from "@/api/types"
 import { useClusters } from "@/api/idpHooks"
 import { useTimeRange } from "@/app/timeRange"
 import { glob } from "@/lib/access"
+import type { ChartQuery } from "@/components/molecules/MetricsTitle"
 import { hasMetrics } from "@/lib/metricsSource"
 import { promString } from "@/lib/promql"
 import { renderString } from "@/lib/template"
@@ -65,7 +66,7 @@ export function useTrend({ query, cluster: clusterTemplate, source, legend, poin
   const loading = clustersPending || results.some((r) => r.isPending && r.fetchStatus !== "idle")
   const failed = results.length > 0 && results.every((r) => r.isError) ? results[0].error : undefined
   // What was asked, for the chart's title to say: nothing while a template still waits, or with nowhere to ask.
-  const queries = missing.length || !targets.length ? [] : [promql]
+  const queries: ChartQuery[] = missing.length || !targets.length ? [] : [{ query: promql, legend }]
   return { series, raw, start: end - range.seconds, end, step, answered, loading, failed, monitored: targets.length > 0, queries }
 }
 
