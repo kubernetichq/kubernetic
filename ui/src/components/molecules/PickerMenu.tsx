@@ -149,8 +149,9 @@ export function PickerMenu({
               className={cn(
                 // The pickers sit with no gap, so a focus ring reaches over a neighbor: it stays above that one's hover, whichever side.
                 "h-7 max-w-56 gap-1.5 px-2 text-xs font-normal focus-visible:relative focus-visible:z-10",
+                // The ghost button's hover is `hover:not-disabled:`, which outranks a plain `hover:`: undo it with the same variants.
                 readOnly &&
-                  "cursor-default text-muted-foreground opacity-60 hover:bg-transparent hover:text-muted-foreground focus-visible:border-transparent focus-visible:ring-0 dark:hover:bg-transparent",
+                  "cursor-default text-muted-foreground opacity-60 hover:not-disabled:bg-transparent hover:not-disabled:text-muted-foreground focus-visible:border-transparent focus-visible:ring-0 dark:hover:not-disabled:bg-transparent",
                 className,
               )}
             >
