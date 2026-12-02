@@ -314,7 +314,7 @@ export function DataTable<T>({
   )
 
   /**
-   * Space or a click on a row. The ladder is: open the row, close its
+   * Space on a row, or a click where no details panel is. The ladder is: open the row, close its
    * panel but keep it selected, then open it again — and with no panel at all,
    * the second activation deselects.
    */
@@ -447,7 +447,9 @@ export function DataTable<T>({
       setActive(index)
       // Clicking a row hands it the keyboard too, so Esc and the arrows carry on from here.
       if (navigable) e.currentTarget.focus()
-      activate(row)
+      // A table with a details panel opens it on Space alone: a click selects the row, and the panel, if open, follows it.
+      if (onCloseDetails) onSelect?.(row, "browse")
+      else activate(row)
     },
   }
   const [handlers] = useState<RowHandlers<T>>(() => ({

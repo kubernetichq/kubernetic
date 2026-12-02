@@ -752,7 +752,8 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   past its narrowest); its line, and the panel's handle, are the card's own
   border lit up on hover: 1px, on the border, and gone before the corners
   start to turn. The sidebar is above the top bar (`z-30`) for that.
-- The details panel (`ResourceDetailSheet`) is a column of the layout, never
+- The details panel (`ResourceDetailSheet`) opens on Space alone: a click on
+  a row selects it (`"browse"`), and the open panel follows it. It is a column of the layout, never
   over the page: it renders in `AppShell`'s `data-slot="details-panel"`, a
   flex item beside the page, and only says how wide it would be
   (`--details-panel-width` on `themeRoot()`). The layout does the rest: the
