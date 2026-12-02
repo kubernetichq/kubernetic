@@ -1,5 +1,26 @@
 import { CopyButton } from "@/components/atoms/CopyButton"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
+import { promqlTokens, type PromToken } from "@/lib/promqlHighlight"
+
+/** A color a kind, from the palette, which steps for light and dark: metrics in the text's own. */
+const TOKEN_CLASS: Record<PromToken["kind"], string> = {
+  function: "text-(--viz-1)",
+  keyword: "text-(--viz-7)",
+  label: "text-(--viz-5)",
+  string: "text-(--viz-3)",
+  number: "text-(--viz-4)",
+  metric: "text-foreground",
+  punct: "text-muted-foreground",
+}
+
+/** PromQL, highlighted (`promqlTokens`): copying it gives the text as written. */
+function PromQL({ query }: { query: string }) {
+  return promqlTokens(query).map((t, i) => (
+    <span key={i} className={TOKEN_CLASS[t.kind]}>
+      {t.text}
+    </span>
+  ))
+}
 
 /**
  * A metrics chart's title, saying on hover the PromQL behind it as sent
@@ -19,7 +40,9 @@ export function MetricsTitle({ title, queries }: { title: string; queries?: stri
         <h4 className="text-xs font-medium text-muted-foreground">{queries.length > 1 ? "Prometheus queries" : "Prometheus query"}</h4>
         {queries.map((q, i) => (
           <div key={i} className="flex items-center gap-1 rounded-md bg-muted/60 py-1 pr-1 pl-2">
-            <pre className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-xs whitespace-pre">{q}</pre>
+            <pre className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-xs whitespace-pre">
+              <PromQL query={q} />
+            </pre>
             <CopyButton text={q} />
           </div>
         ))}
