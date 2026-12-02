@@ -16,6 +16,7 @@ export function MetricsTitle({ title, queries }: { title: string; queries?: stri
         </span>
       </HoverCardTrigger>
       <HoverCardContent align="start" className="flex w-[32rem] max-w-[calc(var(--screen-vw)-2rem)] flex-col gap-1.5 p-3 font-normal">
+        <h4 className="text-xs font-medium text-muted-foreground">{queries.length > 1 ? "Prometheus queries" : "Prometheus query"}</h4>
         {queries.map((q, i) => (
           <div key={i} className="flex items-center gap-1 rounded-md bg-muted/60 py-1 pr-1 pl-2">
             <pre className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-xs whitespace-pre">{q}</pre>
