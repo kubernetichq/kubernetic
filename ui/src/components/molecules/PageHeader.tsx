@@ -5,7 +5,7 @@ import { Link } from "react-router"
 import { useFavorite } from "@/app/favorites"
 import { useGoUp, useNavTitle } from "@/app/navHistory"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
-import { themeRoot } from "@/lib/frame"
+import { portalContainer, themeRoot } from "@/lib/frame"
 import { useEscape } from "@/lib/useKeyShortcut"
 import { cn } from "@/lib/utils"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -226,7 +226,14 @@ function ScreenMenu({ items }: { items: ReactNode }) {
           More actions
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="start" className="min-w-48">
+      <DropdownMenuContent
+        align="start"
+        className="min-w-48"
+        // An item that opened a dialog (Create from YAML) keeps the focus there, not on the "…".
+        onCloseAutoFocus={(e) => {
+          if ((portalContainer() ?? document).querySelector('[role="dialog"][data-state="open"]')) e.preventDefault()
+        }}
+      >
         {items}
       </DropdownMenuContent>
     </DropdownMenu>

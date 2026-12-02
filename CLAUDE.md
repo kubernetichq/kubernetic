@@ -654,9 +654,9 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   full screen (`PageTablePage`, with the filters it binds to, its rows
   opening the details panel whatever its `rowClick`; a table's title
   opens it, as V does the table under the pointer, else the first; its top
-  bar offers what its type's list screen does, "Edit view" and "New"
-  (`ViewStudioButton`, `CreateResourceButton`), the card's own "New" giving
-  way), and
+  bar offers what its type's list screen does, "Edit view" in the title's
+  "…" and creating as the bar's + (`useViewStudioItem`, `useCreateResource`),
+  the card's own "New" giving way), and
   a row's name opens
   `/p/<page>/<widget>/<name>?cluster=&namespace=` (`PageObjectPage`), whose
   type comes from the widget's query, with breadcrumbs back through the table
@@ -712,7 +712,10 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   that names it.
   A screen's secondary actions go in the "…" after the title's star
   (`PageHeader`'s `menu`, menu items), not as buttons on the bar's right: a
-  Page's "Edit in Studio" (E) is one. Whether a Page is built-in or
+  Page's "Edit in Studio" (E) and a list's "Edit view" are. Creating stays
+  on the bar: a list's "Create from YAML" is a + alone (its tooltip names
+  it), and where a Form gives "New …" the YAML editor is the "…"'s instead,
+  so the bar has one way to create. Whether a Page is built-in or
   customized is the Studio's to say, not the Page's bar.
 - The page is a card (`AppShell`): the top bar and the content under it share
   `bg-sidebar`, rounded, with `bg-background` around it and in the sidebar
