@@ -13,9 +13,10 @@ interface Size {
   height?: number
   /**
    * A short card over the table of what it counts (`/p/<page>/<widget>`),
-   * switching between its chart and its values as any chart card does.
-   * Otherwise it is the screen alone (a stat about time, `value: share`),
-   * with no card.
+   * switching between its chart and its values as any chart card does, and
+   * not there at all when there is nothing to draw. Otherwise it is the
+   * screen alone (a stat about time, `value: share`), with no card, saying
+   * why it is empty.
    */
   slim?: boolean
 }
@@ -61,6 +62,10 @@ function Card({
   height,
   slim,
 }: { title: string; unit?: SeriesUnit; series: TimeseriesSeries[]; t: ReturnType<typeof useTrend>; legend?: boolean } & Size) {
+  // Over a table, it is there only for what it draws: no monitoring in scope (run locally, the hub's Prometheus isn't
+  // there), no points, or a failure leave the table alone. While it loads its room is kept, so the table doesn't move
+  // when it arrives.
+  if (slim && !t.loading && (!t.monitored || t.failed || !series.some((s) => s.points.length))) return null
   return (
     <TimeseriesCard
       title={`${title} over time`}
