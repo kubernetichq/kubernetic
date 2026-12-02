@@ -1,5 +1,5 @@
 import { yaml } from "@codemirror/lang-yaml"
-import CodeMirror, { Decoration, EditorView, StateEffect, StateField, type DecorationSet, type Text } from "@uiw/react-codemirror"
+import CodeMirror, { Decoration, EditorView, Prec, StateEffect, StateField, type DecorationSet, type Text } from "@uiw/react-codemirror"
 import { useEffect, useRef } from "react"
 import { useDarkMode } from "@/hooks/use-dark-mode"
 import { changedLines } from "@/lib/lineDiff"
@@ -27,7 +27,11 @@ const flashTheme = EditorView.baseTheme({
   ".cm-changed-line": { backgroundColor: "color-mix(in oklab, var(--primary) 18%, transparent)", transition: "background-color 1s ease-out" },
 })
 
-const extensions = [yaml(), EditorView.lineWrapping, flashLines, flashTheme]
+// The card it is in shows through: the themes' own backgrounds (one dark's, a light white) are a colour of their own.
+// Highest, so it wins over the theme's.
+const onCard = Prec.highest(EditorView.theme({ "&": { backgroundColor: "transparent" }, ".cm-gutters": { backgroundColor: "transparent" } }))
+
+const extensions = [yaml(), EditorView.lineWrapping, flashLines, flashTheme, onCard]
 
 /**
  * Scrolls the editor's own scroller so line `n` is in its middle. Only that one:

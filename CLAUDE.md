@@ -722,7 +722,10 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   steps. What stands on the page as a card is `bg-card`, never
   `dark:bg-background` to set it apart (that sinks it in dark mode); what
   stands for a page (the Studio's object preview) is `bg-sidebar`, and what
-  is behind a canvas (the Studio's) is `bg-background`. What paints over a
+  is behind a canvas (the Studio's) is `bg-background`. A table's rows stand
+  on a card wherever it is: on a screen that is one table, the table itself
+  (its header down, `PAGE_EDGE`) is `bg-card`, the toolbar above it the
+  page's. What paints over a
   surface opaquely to match it (a table's sticky header) reads `--surface`,
   which each `bg-*` surface sets (`index.css`). Light or dark is the
   user menu's pick, remembered per browser (`lib/colorMode.ts`,
