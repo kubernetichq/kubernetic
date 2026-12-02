@@ -114,6 +114,7 @@ export function TimeseriesWidget({ widget }: { widget: TimeseriesWidgetSpec }) {
       refreshing={results.some((r) => r.isPlaceholderData)}
       error={failed ? errorText(failed.error) : undefined}
       note={note}
+      queries={ready ? queries : undefined}
     />
   )
 }

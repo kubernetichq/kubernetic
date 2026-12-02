@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatTick, formatTime, formatValue, xTicks, yTicks, type SeriesUnit } from "@/lib/timeseries"
 import { cn } from "@/lib/utils"
 import { CARD_INNER_BOTTOM } from "./cardEdge"
+import { MetricsTitle } from "./MetricsTitle"
 
 /** One line: values at Unix seconds, oldest first; a step with no value is a gap. */
 export interface TimeseriesSeries {
@@ -56,8 +57,8 @@ export function TimeseriesCard({
   note,
   height = 180,
   legend: expectsLegend,
-  onTable,
   bare,
+  queries,
 }: {
   title: string
   description?: ReactNode
@@ -81,17 +82,10 @@ export function TimeseriesCard({
    * keeps its height when the series arrive.
    */
   legend?: boolean
-  /**
-   * Its "Table" leads here (the table of what it counts, which it stands in
-   * for) in place of its own values: shown whatever it says, so it's always
-   * the way back.
-   */
-  onTable?: () => void
-  /**
-   * No card around it: a screen that is the chart (a Page's table full screen,
-   * switched to its trend) is the card, as it is when it shows the table.
-   */
+  /** No card around it: a screen that is the chart alone is the card. */
   bare?: boolean
+  /** The PromQL behind it, as sent: said on the title's hover (`MetricsTitle`). */
+  queries?: string[]
 }) {
   const [table, setTable] = useState(false)
   // References at the same value (a request equal to its limit) are one line, named for all of them.
@@ -119,12 +113,12 @@ export function TimeseriesCard({
     <section className={cn("flex h-full min-w-0 flex-col gap-3", !bare && "rounded-xl border bg-card p-4")}>
       <header className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold">{title}</h3>
+          <h3 className="text-sm font-semibold">
+            <MetricsTitle title={title} queries={queries} />
+          </h3>
           {description && <p className="text-xs text-muted-foreground">{description}</p>}
         </div>
-        {onTable ? (
-          <ViewSwitch to="table" onClick={onTable} />
-        ) : !loading && !error && !note && !empty ? (
+        {!loading && !error && !note && !empty ? (
           <ViewSwitch to={table ? "chart" : "table"} onClick={() => setTable(!table)} pressed={table} />
         ) : (
           // Its room is kept while there's nothing to switch to, so the description wraps alike before and after.

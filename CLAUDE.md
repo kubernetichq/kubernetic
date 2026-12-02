@@ -861,7 +861,9 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   Charts over time are `timeseries` widgets (templated PromQL, escaped for
   PromQL strings, reading `range.rate`, `range.step` and `pods`), drawn by
   `TimeseriesCard` over the top bar's time range (`app/timeRange.tsx`, key
-  M), always there, inert while none is on screen. Metrics tabs are View
+  M), always there, inert while none is on screen. Its title says, on
+  hover, the PromQL as sent, highlighted and wrapped, to copy
+  (`MetricsTitle`, `lib/promqlHighlight.ts`): nothing more. Metrics tabs are View
   `tabs` with `placement: afterOverview`, not code: add a type's there.
   Built-ins read only what a standard install exports (an operator's own
   exporter, kube-state-metrics' defaults), never a custom config's metric,
@@ -876,12 +878,13 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   to its nines (`formatShare`: 99.95%, never 100% short of it), their mean
   behind it. It is about time, not objects: its title opens the chart alone
   (no table, no switch, no list actions), its `query` only says whose
-  Prometheus answers. Its table full screen
-  (`/p/<page>/<widget>`) then switches, by a "Chart"/"Table" button (`ViewSwitch`:
-  beside the table's filters, right of the chart's title), between the table and
-  the trend full size, to hover (`?view=chart`, `TrendCard`): one at a time,
-  no tabs, the table first, as every card's screen opens, trend or not.
-  Prefer it to a separate timeseries for what a card already counts.
+  Prometheus answers. Any other card with a trend has its table full screen
+  (`/p/<page>/<widget>`) show both at once: the trend over the table, a
+  slim card to hover (`TrendCard`'s `slim`, with its own Chart/Table switch
+  to its values, as every chart card has), and the table under it as tall
+  as the screen leaves it (`fill`). Never a switch between the trend and
+  the table, nor tabs. Prefer it to a separate timeseries for what a card
+  already counts.
 - Caching lives in the browser's query cache, which is per user. The backend
   keeps no responses: users see different things, and RBAC answers every
   request. The only state a cluster client keeps (client-go's discovery and

@@ -6,7 +6,7 @@ import { CreateResourceButton } from "../CreateResourceButton"
 import { ResourceTable, rowKey } from "../ResourceTable"
 import { isClusterObject, paths } from "@/lib/routing"
 import { useDetailsPanel, usePanelRow, usePanelShowing } from "../detailsPanel"
-import { hoverTable, rememberRows, TABLE_KEY, useDrillPage, useDrillTable, useDrillTableActions } from "./drill"
+import { hoverTable, rememberRows, TABLE_KEY, useDrillPage, useDrillTable } from "./drill"
 import { useActiveFilters, useBoundQuery, usePageState } from "./pageState"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
 
@@ -52,7 +52,6 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   const fullScreen = useDrillTable() === widget.id
   const titleLink =
     drillPage && !fullScreen ? { to: paths.pageTable(drillPage, widget.id), label: "Open the table full screen", shortcut: TABLE_KEY.toUpperCase() } : undefined
-  const drillActions = useDrillTableActions()
   // The table under the pointer is the one V opens.
   const hover = drillPage ? (over: boolean) => () => hoverTable(drillPage, widget.id, over) : undefined
   const table = missing.length ? (
@@ -84,8 +83,6 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
           pageFiltersChanged={filters.changed}
           onResetPageFilters={filters.reset}
           emptyText={filters.active.length ? "Nothing matches the active filters" : undefined}
-          // Full screen, the screen's own (the switch to the card's trend) go beside the table's filters.
-          toolbar={fullScreen ? drillActions : undefined}
         />
       )
   // Full screen, the table is the screen, as a type's list is: no card around it. Its title and count are the
