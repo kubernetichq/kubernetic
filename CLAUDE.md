@@ -710,6 +710,10 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   own width, `@container topbar` in `index.css`) an action with an icon
   shows only that: so give every action an icon, and a tooltip or `title`
   that names it.
+  A screen's secondary actions go in the "…" after the title's star
+  (`PageHeader`'s `menu`, menu items), not as buttons on the bar's right: a
+  Page's "Edit in Studio" (E) is one. Whether a Page is built-in or
+  customized is the Studio's to say, not the Page's bar.
 - The page is a card (`AppShell`): the top bar and the content under it share
   `bg-sidebar`, rounded, with `bg-background` around it and in the sidebar
   (`AppSidebar` sets `--sidebar` to it on itself). Three surfaces, each a

@@ -4,16 +4,14 @@ import { useAccess } from "@/api/hooks"
 import type { Page, Widget } from "@/api/idp"
 import { usePage, useServedTypes } from "@/api/idpHooks"
 import { scopeUses, useScreenScope } from "@/app/scope"
-import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { hoveredTable, DrillProvider, TABLE_KEY } from "@/components/organisms/widgets/drill"
 import { PageCanvas } from "@/components/organisms/widgets/PageCanvas"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
+import { DropdownMenuItem, DropdownMenuShortcut } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { canSeePage } from "@/lib/access"
 import { typeName, unmetRequirements } from "@/lib/requires"
 import { paths } from "@/lib/routing"
@@ -57,22 +55,14 @@ export function PageViewPage() {
         title={spec.title}
         description={spec.description}
         icon={spec.icon}
-        actions={
-          <>
-          <BuiltInBadge obj={page.data} />
-          {access.studio && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button size="sm" variant="outline" asChild>
-                  <Link to={studioPath}>
-                    <LayoutTemplate /> Edit in Studio
-                  </Link>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent shortcut={STUDIO_KEY.toUpperCase()}>Edit this page's widgets and layout</TooltipContent>
-            </Tooltip>
-          )}
-          </>
+        menu={
+          access.studio && (
+            <DropdownMenuItem asChild>
+              <Link to={studioPath}>
+                <LayoutTemplate /> Edit in Studio <DropdownMenuShortcut>{STUDIO_KEY.toUpperCase()}</DropdownMenuShortcut>
+              </Link>
+            </DropdownMenuItem>
+          )
         }
       />
       <MissingTypes page={page.data} />

@@ -1,4 +1,4 @@
-import { Star } from "lucide-react"
+import { Ellipsis, Star } from "lucide-react"
 import { Fragment, useLayoutEffect, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { Link } from "react-router"
@@ -8,6 +8,7 @@ import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { themeRoot } from "@/lib/frame"
 import { useEscape } from "@/lib/useKeyShortcut"
 import { cn } from "@/lib/utils"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { TableCount, type RowCount } from "./tableCount"
@@ -43,6 +44,7 @@ export function PageHeader({
   icon,
   crumbs,
   actions,
+  menu,
   favorite,
   escapeToParent = true,
   count,
@@ -53,6 +55,11 @@ export function PageHeader({
   icon?: string
   crumbs?: Crumb[]
   actions?: ReactNode
+  /**
+   * What the "…" beside the title opens (after the star): the screen's own actions, as menu items, so the
+   * bar's right side stays lean. None, no button.
+   */
+  menu?: ReactNode
   /** What the screen's entry in the sidebar says once starred, where its title wouldn't do (it names a cluster, which the entry leaves out). */
   favorite?: string
   /** Off where leaving would lose what was typed (a form). */
@@ -160,6 +167,7 @@ export function PageHeader({
                   </TooltipContent>
                 </Tooltip>
               )}
+                <ScreenMenu items={menu} />
                 <TableCount count={count} />
               </div>
               </div>
@@ -186,6 +194,7 @@ export function PageHeader({
         <div className="min-w-0 flex-1">
           <h1 className="flex min-w-0 items-baseline gap-2 text-xl leading-9 font-semibold tracking-tight">
             <span className="truncate">{title}</span>
+            <ScreenMenu items={menu} />
             <TableCount count={count} />
           </h1>
           {description && <p className="-mt-1 text-sm text-muted-foreground">{description}</p>}
@@ -193,5 +202,33 @@ export function PageHeader({
         {actions && <div className="flex min-h-9 shrink-0 items-center gap-2">{actions}</div>}
       </div>}
     </header>
+  )
+}
+
+/** The "…" after the title's star: a quiet icon, as the star is, opening the screen's menu under it. */
+function ScreenMenu({ items }: { items: ReactNode }) {
+  if (!items) return null
+  return (
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label="More actions"
+              className="-m-0.5 shrink-0 self-center rounded-sm p-0.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:text-foreground"
+            >
+              <Ellipsis className="size-3.5" />
+            </button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={4}>
+          More actions
+        </TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="start" className="min-w-48">
+        {items}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
