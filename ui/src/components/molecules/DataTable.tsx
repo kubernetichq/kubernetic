@@ -6,7 +6,6 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { pageContent, roomBelow } from "@/lib/frame"
 import { cn } from "@/lib/utils"
-import { KeyboardHints, type KeyHint } from "./KeyboardHints"
 import { SearchInput } from "./SearchInput"
 import { CARD_INNER_BOTTOM, CARD_INNER_TOP, useCardEdge } from "./cardEdge"
 import { TableCount, useReportCount } from "./tableCount"
@@ -88,10 +87,9 @@ const FILL_MIN_HEIGHT = 240
 
 /**
  * How tall `ref` can be with the page not scrolling (`roomBelow`), measured
- * again as the screen or the page around it changes size, and as what is under
- * it (`below`: the keyboard hints) comes and goes, which changes neither.
+ * again as the screen or the page around it changes size.
  */
-function useFillHeight(ref: RefObject<HTMLElement | null>, enabled: boolean, below: boolean): number | undefined {
+function useFillHeight(ref: RefObject<HTMLElement | null>, enabled: boolean): number | undefined {
   const [height, setHeight] = useState<number>()
   useLayoutEffect(() => {
     const el = ref.current
@@ -108,7 +106,7 @@ function useFillHeight(ref: RefObject<HTMLElement | null>, enabled: boolean, bel
       observer.disconnect()
       window.removeEventListener("resize", measure)
     }
-  }, [ref, enabled, below])
+  }, [ref, enabled])
   return height
 }
 
@@ -145,7 +143,6 @@ export function DataTable<T>({
   const [sort, setSort] = useState<{ id: string; dir: 1 | -1 } | undefined>()
   // Index into `visible` of the row the roving tabindex sits on.
   const [active, setActive] = useState(0)
-  const [showHints, setShowHints] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLTableSectionElement>(null)
   const headRef = useRef<HTMLTableSectionElement>(null)
@@ -238,7 +235,7 @@ export function DataTable<T>({
   const inCard = !!edge && !edge.page
   const lineAbove = !!edge && (edge.above || hasToolbar)
 
-  const siblingTables = useTableRing(navigable) > 1
+  useTableRing(navigable)
   // "/" focuses the search box: this table's, while the focus or the pointer is in it.
   const searchTarget = useSearchKey(!!searchText, rootRef)
 
@@ -280,12 +277,12 @@ export function DataTable<T>({
   })
   const items = virtualizer.getVirtualItems()
   // `pageSize` rows tall as they measure, under the header (and the border), but
-  // never taller than the screen leaves it under the top bar, its toolbar and hints:
+  // never taller than the screen leaves it under the top bar and its toolbar:
   // a scroller longer than the screen would hide its own end.
   // A `fill` table is as tall as the screen leaves it instead, however few its rows: its sideways
   // scrollbar stays at the bottom of the screen, never under the last row.
   const rowsHeight = headHeight + (virtualizer.measurementsCache[pageSize - 1]?.end ?? pageSize * ROW_ESTIMATE) + 2
-  const fillHeight = useFillHeight(scrollRef, !!fill, navigable && showHints)
+  const fillHeight = useFillHeight(scrollRef, !!fill)
   const scrollerSize = fillHeight !== undefined ? { height: Math.max(FILL_MIN_HEIGHT, fillHeight) } : { maxHeight: `min(${rowsHeight}px, calc(var(--screen-svh) - 9rem))` }
 
   // Follow a selection made from outside (e.g. a details panel's prev/next) into view.
@@ -317,7 +314,7 @@ export function DataTable<T>({
   )
 
   /**
-   * Space or a click on a row. The ladder is: open the row, close its
+   * Space on a row, or a click where no details panel is. The ladder is: open the row, close its
    * panel but keep it selected, then open it again — and with no panel at all,
    * the second activation deselects.
    */
@@ -331,12 +328,6 @@ export function DataTable<T>({
   /** The link a row goes to on Enter: its first one within the app (the name, usually). */
   const rowLink = (index: number) =>
     bodyRef.current?.querySelector<HTMLAnchorElement>(`[data-row-index="${index}"] a[href]:not([target=_blank])`) ?? undefined
-
-  // Whether the focused row has a link, for the Enter hint: only the rendered cells know.
-  const [activeHasLink, setActiveHasLink] = useState(false)
-  useLayoutEffect(() => {
-    setActiveHasLink(navigable && !!rowLink(clampedActive))
-  })
 
   const openActions = (index: number) => {
     const trigger = bodyRef.current?.querySelector<HTMLElement>(`[data-row-index="${index}"] [data-row-actions] button`)
@@ -456,7 +447,9 @@ export function DataTable<T>({
       setActive(index)
       // Clicking a row hands it the keyboard too, so Esc and the arrows carry on from here.
       if (navigable) e.currentTarget.focus()
-      activate(row)
+      // A table with a details panel opens it on Space alone: a click selects the row, and the panel, if open, follows it.
+      if (onCloseDetails) onSelect?.(row, "browse")
+      else activate(row)
     },
   }
   const [handlers] = useState<RowHandlers<T>>(() => ({
@@ -464,20 +457,6 @@ export function DataTable<T>({
     focus: (...a) => latest.current.focus(...a),
     click: (...a) => latest.current.click(...a),
   }))
-
-  const hints = useMemo<KeyHint[]>(() => {
-    const out: KeyHint[] = [{ keys: ["↑", "↓"], label: "navigate" }]
-    if (visible.length > pageSize) out.push({ keys: ["←", "→"], label: "page" })
-    if (onSelect) out.push({ keys: ["Space"], label: detailsOpen ? "close" : "select" })
-    if (activeHasLink) out.push({ keys: ["Enter"], label: "go to" })
-    else if (onSelect) out.push({ keys: ["Enter"], label: detailsOpen ? "close" : "select" })
-    if (detailsOpen) out.push({ keys: ["F"], label: "full screen" })
-    if (rowActions && !detailsOpen) out.push({ keys: ["A"], label: "actions" })
-    if (siblingTables) out.push({ keys: ["T"], label: "next table" })
-    if (searchText) out.push({ keys: [SEARCH_KEY], label: "search" })
-    out.push({ keys: ["Esc"], label: detailsOpen ? "close" : selectedId ? "clear selection" : "leave table" })
-    return out
-  }, [visible.length, pageSize, onSelect, activeHasLink, rowActions, selectedId, siblingTables, detailsOpen, searchText])
 
   const toggleSort = (id: string) =>
     setSort((s) => (s?.id !== id ? { id, dir: 1 } : s.dir === 1 ? { id, dir: -1 } : undefined))
@@ -491,10 +470,6 @@ export function DataTable<T>({
       data-details-open={detailsOpen ? "" : undefined}
       // On a screen, down past the page's padding to its card's bottom: `roomBelow` counts that padding as room, so a `fill` table takes it.
       className={cn("flex min-w-0 flex-col gap-2", edge && "gap-3", edge?.page && "-mb-4 md:-mb-6", className)}
-      onFocus={(e) => setShowHints(!!bodyRef.current?.contains(e.target as Node))}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node)) setShowHints(false)
-      }}
     >
       {hasToolbar && (
         <div className={cn("flex items-center gap-2", inCard && "px-4")}>
@@ -662,14 +637,12 @@ export function DataTable<T>({
           </TableBody>
         </table>
       </div>
-      {(navigable && showHints) || (!titled && !hasToolbar && showRows) ? (
+      {/* No title above and no toolbar to say how many there are: under it. */}
+      {!titled && !hasToolbar && showRows && (
         <div className={cn("flex items-center gap-3 text-xs text-muted-foreground", edge && "pb-3", inCard && "px-4")}>
-          {/* One line of them: a hint the table is too narrow for wraps to a second, which is cut off. */}
-          {navigable && showHints && <KeyboardHints hints={hints} className="h-5 min-w-0 flex-1 overflow-hidden" />}
-          {/* No title above and no toolbar to say how many there are: under it. */}
-          {!titled && !hasToolbar && showRows && <TableCount count={{ shown: filtered.length, total }} className="ml-auto h-5 leading-5" />}
+          <TableCount count={{ shown: filtered.length, total }} className="ml-auto h-5 leading-5" />
         </div>
-      ) : null}
+      )}
     </div>
   )
 }

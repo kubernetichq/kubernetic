@@ -654,7 +654,7 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   full screen (`PageTablePage`, with the filters it binds to, its rows
   opening the details panel whatever its `rowClick`; a table's title
   opens it, as V does the table under the pointer, else the first; its top
-  bar offers what its type's list screen does, "Edit in Studio" in the title's
+  bar offers what its type's list screen does, "Open in Studio" in the title's
   "…" and creating as the bar's + (`useViewStudioItem`, `useCreateResource`),
   the card's own "New" giving way), and
   a row's name opens
@@ -693,6 +693,8 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   its query kept, focusing nothing (never a row, which would look
   selected), and goes no further (the details panel stays: its `onEscapeKeyDown`). Back and forward are
   ⌘[ / ⌘] and ⌘← / ⌘→ (`app/navHistory.tsx`), outside fields.
+  ? lists every key (`ShortcutsDialog`, also the user menu's "Keyboard
+  shortcuts"): a key bound anywhere goes in its `shortcutGroups` too.
 - A screen's title and actions are the top bar's, not the page's: `PageHeader`
   renders them into `AppShell`'s `data-slot="top-bar-title"` (left) and
   `"top-bar-actions"` (right, before the scope and time range pickers), and
@@ -712,7 +714,8 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   that names it.
   A screen's secondary actions go in the "…" after the title's star
   (`PageHeader`'s `menu`, menu items), not as buttons on the bar's right: a
-  Page's "Edit in Studio" (E) and a list's (its view) are, E alike. Creating stays
+  Page's "Open in Studio" (S) and a list's (its view) are, S alike, as is an
+  object's: always "Open in Studio", never "Edit in Studio". Creating stays
   on the bar: a list's "Create from YAML" is a + alone (its tooltip names
   it), and where a Form gives "New …" the YAML editor is the "…"'s instead,
   so the bar has one way to create. Whether a Page is built-in or
@@ -750,7 +753,8 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   past its narrowest); its line, and the panel's handle, are the card's own
   border lit up on hover: 1px, on the border, and gone before the corners
   start to turn. The sidebar is above the top bar (`z-30`) for that.
-- The details panel (`ResourceDetailSheet`) is a column of the layout, never
+- The details panel (`ResourceDetailSheet`) opens on Space alone: a click on
+  a row selects it (`"browse"`), and the open panel follows it. It is a column of the layout, never
   over the page: it renders in `AppShell`'s `data-slot="details-panel"`, a
   flex item beside the page, and only says how wide it would be
   (`--details-panel-width` on `themeRoot()`). The layout does the rest: the

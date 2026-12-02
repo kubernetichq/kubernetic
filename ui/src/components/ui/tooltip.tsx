@@ -88,7 +88,7 @@ function refocusFromPopup(e: React.FocusEvent<HTMLElement>): boolean {
 
 /**
  * `shortcut` names the key that does the same thing as the control, shown as a
- * key cap after the label: "Edit in Studio [E]", never "Edit in Studio (E)".
+ * key cap after the label: "Open in Studio [S]", never "Open in Studio (S)".
  *
  * A hoverable tooltip opens to the right: its values sit in table rows, and
  * above or below it would cover the next row while moving up and down.

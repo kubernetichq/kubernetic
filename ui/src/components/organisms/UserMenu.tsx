@@ -1,4 +1,4 @@
-import { Check, ChevronsUpDown, LogOut, Moon, Palette, Sun, UserRound } from "lucide-react"
+import { Check, ChevronsUpDown, Keyboard, LogOut, Moon, Palette, Sun, UserRound } from "lucide-react"
 import { useEffect, useState } from "react"
 import { api, canSignOut } from "@/api/client"
 import { useWhoami } from "@/api/hooks"
@@ -15,12 +15,14 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { SidebarMenuButton } from "@/components/ui/sidebar"
+import { SHORTCUTS_KEY } from "./ShortcutsDialog"
 import { rememberDark } from "@/lib/colorMode"
 import { themeRoot } from "@/lib/frame"
 
@@ -39,8 +41,8 @@ function useTheme() {
   return [dark, pick] as const
 }
 
-/** The signed-in user, their effective policies, and (in demo mode) a persona switcher. */
-export function UserMenu() {
+/** The signed-in user, their effective policies, (in demo mode) a persona switcher, and the keyboard shortcuts (`onShortcuts`). */
+export function UserMenu({ onShortcuts }: { onShortcuts?: () => void }) {
   const me = useWhoami().data
   const { personas, switchUser } = useSession()
   const [dark, setDark] = useTheme()
@@ -108,6 +110,11 @@ export function UserMenu() {
         <DropdownMenuItem onSelect={() => setDark(!dark)}>
           {dark ? <Sun /> : <Moon />} {dark ? "Light" : "Dark"} theme
         </DropdownMenuItem>
+        {onShortcuts && (
+          <DropdownMenuItem onSelect={onShortcuts}>
+            <Keyboard /> Keyboard shortcuts <DropdownMenuShortcut>{SHORTCUTS_KEY}</DropdownMenuShortcut>
+          </DropdownMenuItem>
+        )}
         {canSignOut() && (
           <>
             <DropdownMenuSeparator />

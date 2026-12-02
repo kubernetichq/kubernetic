@@ -4,6 +4,7 @@ import { AppSidebar } from "@/components/organisms/AppSidebar"
 import { CommandPalette } from "@/components/organisms/CommandPalette"
 import { PortForwardsMenu } from "@/components/organisms/PortForwardsMenu"
 import { ScopePicker } from "@/components/organisms/ScopePicker"
+import { SHORTCUTS_KEY, ShortcutsDialog } from "@/components/organisms/ShortcutsDialog"
 import { TerminalDock } from "@/components/organisms/TerminalDock"
 import { TimeRangePicker } from "@/components/organisms/TimeRangePicker"
 import { SidebarToggle } from "@/components/molecules/SidebarToggle"
@@ -13,6 +14,7 @@ import { pageInBox, themeRoot } from "@/lib/frame"
 import { pageWidthChanging, slideMs } from "@/lib/widthSteps"
 import { keepTopSteady } from "@/lib/scrollHold"
 import { setSidebarOpen, useSidebarHere, useSidebarOpen } from "@/lib/sidebarOpen"
+import { useKeyShortcut } from "@/lib/useKeyShortcut"
 import { cn } from "@/lib/utils"
 
 /**
@@ -58,10 +60,12 @@ const corner = (center: string) => {
 /**
  * The frame every screen renders in: data-driven sidebar, the screen's title
  * and actions, the cluster and namespace scope, the port forwards (run
- * locally, while any runs), ⌘K palette, scrolling content, terminal panel.
+ * locally, while any runs), ⌘K palette, ? shortcuts, scrolling content, terminal panel.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const [search, setSearch] = useState(false)
+  const [shortcuts, setShortcuts] = useState(false)
+  useKeyShortcut(SHORTCUTS_KEY, () => setShortcuts(true))
   // Out or hidden, as the window bar's button, [ and the rail set it.
   const sidebarOpen = useSidebarOpen()
   useSidebarHere()
@@ -76,7 +80,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     // Behind the card, and in the sidebar beside it (`AppSidebar`), is the one background. The card is
     // `--sidebar`, a step off it in light mode and in dark: white on white, only its border would tell it apart.
     <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen} className="bg-background">
-      <AppSidebar onSearch={() => setSearch(true)} />
+      <AppSidebar onSearch={() => setSearch(true)} onShortcuts={() => setShortcuts(true)} />
       <SidebarSlideSteps />
       {/* The page and the details panel side by side, and the terminals under both. */}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -155,6 +159,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </div>
       <CommandPalette open={search} onOpenChange={setSearch} />
+      <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} />
     </SidebarProvider>
   )
 }

@@ -8,11 +8,11 @@ import { paths } from "@/lib/routing"
 import { useKeyShortcut } from "@/lib/useKeyShortcut"
 
 /** A screen's way into the Studio, from its "…" or by key: a Page's and a list's alike. */
-export const STUDIO_KEY = "e"
+export const STUDIO_KEY = "s"
 
 /**
  * A list's way into the Studio for its type, as an item of the screen's "…"
- * and the key E: "Edit in Studio" when the type has a view, else "Create
+ * and the key S: "Open in Studio" when the type has a view, else "Create
  * view". None for those the Studio isn't shared with, so the "…" shows only
  * when it has something.
  */
@@ -28,7 +28,7 @@ export function useViewStudioItem(group: string, resource: string, enabled = tru
   return (
     <DropdownMenuItem asChild>
       <Link to={to}>
-        <LayoutTemplate /> {view ? "Edit in Studio" : "Create view"} <DropdownMenuShortcut>{STUDIO_KEY.toUpperCase()}</DropdownMenuShortcut>
+        <LayoutTemplate /> {view ? "Open in Studio" : "Create view"} <DropdownMenuShortcut>{STUDIO_KEY.toUpperCase()}</DropdownMenuShortcut>
       </Link>
     </DropdownMenuItem>
   )
