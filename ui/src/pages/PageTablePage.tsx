@@ -1,13 +1,12 @@
 import { useCallback, useMemo } from "react"
 import { useSearchParams } from "react-router"
-import type { TableWidget } from "@/api/idp"
 import { scopeUses, useScreenScope } from "@/app/scope"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { TableCountProvider, useTableCount } from "@/components/molecules/tableCount"
 import { CardEdgeContext, PAGE_EDGE } from "@/components/molecules/cardEdge"
 import { ViewSwitch } from "@/components/molecules/TimeseriesCard"
-import { CreateResourceButton } from "@/components/organisms/CreateResourceButton"
-import { ViewStudioButton } from "@/components/organisms/ViewStudioButton"
+import { useCreateResource } from "@/components/organisms/CreateResourceButton"
+import { useViewStudioItem } from "@/components/organisms/ViewStudioItem"
 import { DrillProvider } from "@/components/organisms/widgets/drill"
 import { PageCanvas } from "@/components/organisms/widgets/PageCanvas"
 import { PageStateProvider, useBoundQuery } from "@/components/organisms/widgets/pageState"
@@ -69,6 +68,12 @@ function FullTable({ page, widget, widgets, stat, counted }: PageTable) {
   const toChart = useMemo(() => (hasTrend ? <ViewSwitch to="chart" onClick={() => setChart(true)} /> : undefined), [hasTrend, setChart])
   // The table has no card here: how many rows it has goes beside the title, in the top bar, as on a list screen.
   const { count, report } = useTableCount()
+  // What its type's list screen offers: its view in the Studio in the title's "…", and creating as the bar's +.
+  const { value: query, missing } = useBoundQuery(widget.query)
+  const studio = useViewStudioItem(query.group, query.resource, !chartOnly)
+  const create = useCreateResource({ list: query, namespace: query.namespace, yaml: true, bar: true })
+  const creates = !chartOnly && !missing.length
+  const menuItems = (creates && create.menuItem) || studio
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
@@ -76,8 +81,15 @@ function FullTable({ page, widget, widgets, stat, counted }: PageTable) {
         crumbs={[{ label: page.spec.title, to: paths.page(name) }, { label: tableLabel(widget) }]}
         description={chart ? undefined : widget.description}
         count={chart ? undefined : count}
-        actions={chartOnly ? undefined : <TableActions widget={widget} />}
+        menu={menuItems && (
+          <>
+            {creates && create.menuItem}
+            {studio}
+          </>
+        )}
+        actions={creates ? create.button : undefined}
       />
+      {creates && create.dialogs}
       {chart ? (
         <TrendCard widget={counted!} height={320} onTable={chartOnly ? undefined : () => setChart(false)} />
       ) : (
@@ -91,16 +103,5 @@ function FullTable({ page, widget, widgets, stat, counted }: PageTable) {
         </DrillProvider>
       )}
     </div>
-  )
-}
-
-/** What a list screen offers for its type: its view in the Studio, and "New". */
-function TableActions({ widget }: { widget: TableWidget }) {
-  const { value: query, missing } = useBoundQuery(widget.query)
-  return (
-    <>
-      <ViewStudioButton group={query.group} resource={query.resource} />
-      {!missing.length && <CreateResourceButton list={query} namespace={query.namespace} yaml />}
-    </>
   )
 }

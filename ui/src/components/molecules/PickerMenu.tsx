@@ -143,14 +143,16 @@ export function PickerMenu({
               aria-label={`${label}: ${typeof display === "string" ? display : value || "all"}`}
               aria-readonly={readOnly || undefined}
               className={cn(
-                "h-7 max-w-56 gap-1.5 px-2 text-xs font-normal",
+                // The pickers sit with no gap, so a focus ring reaches over a neighbor: it stays above that one's hover, whichever side.
+                "h-7 max-w-56 gap-1.5 px-2 text-xs font-normal focus-visible:relative focus-visible:z-10",
                 readOnly && "cursor-default text-muted-foreground opacity-60 hover:bg-transparent hover:text-muted-foreground dark:hover:bg-transparent",
                 className,
               )}
             >
               {icon}
               <span className="truncate">{display}</span>
-              {!readOnly && <ChevronDown className="size-3 opacity-60" />}
+              {/* Kept while inert (grayed with the rest): the picker keeps its width, so nothing beside it moves. */}
+              <ChevronDown className="size-3 opacity-60" />
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>

@@ -654,9 +654,9 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   full screen (`PageTablePage`, with the filters it binds to, its rows
   opening the details panel whatever its `rowClick`; a table's title
   opens it, as V does the table under the pointer, else the first; its top
-  bar offers what its type's list screen does, "Edit view" and "New"
-  (`ViewStudioButton`, `CreateResourceButton`), the card's own "New" giving
-  way), and
+  bar offers what its type's list screen does, "Edit in Studio" in the title's
+  "…" and creating as the bar's + (`useViewStudioItem`, `useCreateResource`),
+  the card's own "New" giving way), and
   a row's name opens
   `/p/<page>/<widget>/<name>?cluster=&namespace=` (`PageObjectPage`), whose
   type comes from the widget's query, with breadcrumbs back through the table
@@ -710,6 +710,13 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   own width, `@container topbar` in `index.css`) an action with an icon
   shows only that: so give every action an icon, and a tooltip or `title`
   that names it.
+  A screen's secondary actions go in the "…" after the title's star
+  (`PageHeader`'s `menu`, menu items), not as buttons on the bar's right: a
+  Page's "Edit in Studio" (E) and a list's (its view) are, E alike. Creating stays
+  on the bar: a list's "Create from YAML" is a + alone (its tooltip names
+  it), and where a Form gives "New …" the YAML editor is the "…"'s instead,
+  so the bar has one way to create. Whether a Page is built-in or
+  customized is the Studio's to say, not the Page's bar.
 - The page is a card (`AppShell`): the top bar and the content under it share
   `bg-sidebar`, rounded, with `bg-background` around it and in the sidebar
   (`AppSidebar` sets `--sidebar` to it on itself). Three surfaces, each a
@@ -854,7 +861,7 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   Charts over time are `timeseries` widgets (templated PromQL, escaped for
   PromQL strings, reading `range.rate`, `range.step` and `pods`), drawn by
   `TimeseriesCard` over the top bar's time range (`app/timeRange.tsx`, key
-  M), which appears while one is on screen. Metrics tabs are View
+  M), always there, inert while none is on screen. Metrics tabs are View
   `tabs` with `placement: afterOverview`, not code: add a type's there.
   Built-ins read only what a standard install exports (an operator's own
   exporter, kube-state-metrics' defaults), never a custom config's metric,

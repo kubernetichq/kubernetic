@@ -8,14 +8,14 @@ const RANGE_KEY = "m"
 
 /**
  * The top bar's time range, beside the scope: what every metric on screen is
- * looked at over. Only there while something on screen shows metrics; M
- * opens it.
+ * looked at over; M opens it. Always there, as the scope's pickers are, and
+ * inert as they are (grayed out, closed, M doing nothing) while nothing on
+ * screen shows metrics.
  */
 export function TimeRangePicker() {
   const { range, setRange, used } = useTimeRangeControls()
   const [open, setOpen] = useState(false)
   useKeyShortcut(RANGE_KEY, () => setOpen(true), used)
-  if (!used) return null
   return (
     <PickerMenu
       label="Time range"
@@ -26,7 +26,8 @@ export function TimeRangePicker() {
       onChange={setRange}
       open={open}
       onOpenChange={setOpen}
-      tooltip="Time range of the metrics on screen"
+      tooltip={used ? "Time range of the metrics on screen" : "Time range · not used on this screen"}
+      readOnly={!used}
       shortcut={RANGE_KEY.toUpperCase()}
       placeholder="Find a range…"
     />

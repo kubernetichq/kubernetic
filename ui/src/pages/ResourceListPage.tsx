@@ -5,9 +5,9 @@ import { useScope, useScreenScope } from "@/app/scope"
 import { EXPLORE_ICON } from "@/components/atoms/DynamicIcon"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import type { ClusterObject } from "@/api/types"
-import { CreateResourceButton } from "@/components/organisms/CreateResourceButton"
+import { useCreateResource } from "@/components/organisms/CreateResourceButton"
 import { ResourceTable } from "@/components/organisms/ResourceTable"
-import { ViewStudioButton } from "@/components/organisms/ViewStudioButton"
+import { useViewStudioItem } from "@/components/organisms/ViewStudioItem"
 import { typeKey } from "@/lib/k8s"
 import { rememberListRows } from "@/lib/listRows"
 import { paths, segmentToGroup } from "@/lib/routing"
@@ -53,6 +53,9 @@ export function ResourceListPage() {
   const remember = useCallback((rows: ClusterObject[]) => rememberListRows(key, { cluster, namespace }, rows), [key, cluster, namespace])
   // How many there are goes beside the title, in the top bar.
   const { count, report } = useTableCount()
+  // Its view in the Studio is the title's "…"; creating is the bar's +.
+  const studio = useViewStudioItem(group, resource)
+  const create = useCreateResource({ list: typeRef, namespace: namespace || undefined, yaml: true, bar: true })
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
@@ -73,13 +76,15 @@ export function ResourceListPage() {
           </>
         }
         icon={EXPLORE_ICON}
-        actions={
+        menu={(create.menuItem || studio) && (
           <>
-            <ViewStudioButton group={group} resource={resource} />
-            <CreateResourceButton list={typeRef} namespace={namespace || undefined} yaml />
+            {create.menuItem}
+            {studio}
           </>
-        }
+        )}
+        actions={create.button}
       />
+      {create.dialogs}
       <TableCountProvider value={report}>
         {/* The screen is the table: it runs to the sides and the bottom of the page's card. */}
         <CardEdgeContext.Provider value={PAGE_EDGE}>
