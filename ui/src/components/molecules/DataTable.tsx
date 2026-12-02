@@ -88,9 +88,10 @@ const FILL_MIN_HEIGHT = 240
 
 /**
  * How tall `ref` can be with the page not scrolling (`roomBelow`), measured
- * again as the screen or the page around it changes size.
+ * again as the screen or the page around it changes size, and as what is under
+ * it (`below`: the keyboard hints) comes and goes, which changes neither.
  */
-function useFillHeight(ref: RefObject<HTMLElement | null>, enabled: boolean): number | undefined {
+function useFillHeight(ref: RefObject<HTMLElement | null>, enabled: boolean, below: boolean): number | undefined {
   const [height, setHeight] = useState<number>()
   useLayoutEffect(() => {
     const el = ref.current
@@ -107,7 +108,7 @@ function useFillHeight(ref: RefObject<HTMLElement | null>, enabled: boolean): nu
       observer.disconnect()
       window.removeEventListener("resize", measure)
     }
-  }, [ref, enabled])
+  }, [ref, enabled, below])
   return height
 }
 
@@ -284,7 +285,7 @@ export function DataTable<T>({
   // A `fill` table is as tall as the screen leaves it instead, however few its rows: its sideways
   // scrollbar stays at the bottom of the screen, never under the last row.
   const rowsHeight = headHeight + (virtualizer.measurementsCache[pageSize - 1]?.end ?? pageSize * ROW_ESTIMATE) + 2
-  const fillHeight = useFillHeight(scrollRef, !!fill)
+  const fillHeight = useFillHeight(scrollRef, !!fill, navigable && showHints)
   const scrollerSize = fillHeight !== undefined ? { height: Math.max(FILL_MIN_HEIGHT, fillHeight) } : { maxHeight: `min(${rowsHeight}px, calc(var(--screen-svh) - 9rem))` }
 
   // Follow a selection made from outside (e.g. a details panel's prev/next) into view.
