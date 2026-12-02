@@ -878,10 +878,11 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   (no table, no switch, no list actions), its `query` only says whose
   Prometheus answers. Any other card with a trend has its table full screen
   (`/p/<page>/<widget>`) show both at once: the trend over the table, a
-  slim card to hover (`TrendCard`'s `slim`, no switch of its own), and the
-  table under it as tall as the screen leaves it (`fill`). Never a switch
-  between them, nor tabs. Prefer it to a separate timeseries for what a
-  card already counts.
+  slim card to hover (`TrendCard`'s `slim`, with its own Chart/Table switch
+  to its values, as every chart card has), and the table under it as tall
+  as the screen leaves it (`fill`). Never a switch between the trend and
+  the table, nor tabs. Prefer it to a separate timeseries for what a card
+  already counts.
 - Caching lives in the browser's query cache, which is per user. The backend
   keeps no responses: users see different things, and RBAC answers every
   request. The only state a cluster client keeps (client-go's discovery and

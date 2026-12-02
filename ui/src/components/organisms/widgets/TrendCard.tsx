@@ -13,8 +13,9 @@ interface Size {
   height?: number
   /**
    * A short card over the table of what it counts (`/p/<page>/<widget>`),
-   * with no switch of its own: the table under it is the table. Otherwise it
-   * is the screen alone (a stat about time, `value: share`), with no card.
+   * switching between its chart and its values as any chart card does.
+   * Otherwise it is the screen alone (a stat about time, `value: share`),
+   * with no card.
    */
   slim?: boolean
 }
@@ -74,7 +75,6 @@ function Card({
       height={height}
       // Its legend's row held from the start, so the card doesn't grow (and the table under it shrink) as the series arrive.
       legend={legend}
-      switchable={!slim}
       bare={!slim}
     />
   )
