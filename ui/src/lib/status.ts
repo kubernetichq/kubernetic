@@ -1,7 +1,7 @@
 import type { Intent } from "@/api/idp"
 
 const GOOD = new Set([
-  "running", "ready", "true", "healthy", "synced", "bound", "active", "succeeded", "completed", "complete",
+  "running", "ready", "true", "healthy", "synced", "bound", "active",
   "available", "normal", "established", "issued", "connected",
   // CloudNativePG
   "cluster in healthy state",
@@ -18,6 +18,8 @@ const GOOD = new Set([
   // Vertical Pod Autoscaler
   "provided",
 ])
+// Ran and finished: blue, so a pod that is done never reads as one still running.
+const INFO = new Set(["succeeded", "completed", "complete"])
 const WARNING = new Set([
   "pending", "progressing", "containercreating", "outofsync", "unknown", "terminating", "suspended",
   "podinitializing", "degraded-partial", "scaleddown", "warning", "missing", "renewing", "dependencynotready",
@@ -70,6 +72,7 @@ export function intentOf(value: unknown, overrides?: Record<string, Intent>): In
   if (overrides?.[s]) return overrides[s]
   const k = s.toLowerCase()
   if (GOOD.has(k)) return "good"
+  if (INFO.has(k)) return "info"
   if (WARNING.has(k)) return "warning"
   if (CRITICAL.has(k)) return "critical"
   return "neutral"
