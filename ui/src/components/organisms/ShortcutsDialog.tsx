@@ -1,4 +1,4 @@
-import { Fragment } from "react"
+import { Fragment, useRef } from "react"
 import { Kbd } from "@/components/atoms/Kbd"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { drawsWindowBar } from "@/lib/desktopWindow"
@@ -104,9 +104,18 @@ function Keys({ keys }: { keys: string[][] }) {
 /** The keyboard's shortcuts, by where they work: opened by ? and from the user menu. */
 export function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const groups = shortcutGroups()
+  const content = useRef<HTMLDivElement>(null)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(var(--screen-svh)-4rem)] overflow-y-auto sm:max-w-3xl">
+      <DialogContent
+        ref={content}
+        // The dialog itself takes the focus, not its close button (which would show its ring): Esc and the arrows still work.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault()
+          content.current?.focus({ preventScroll: true })
+        }}
+        className="max-h-[calc(var(--screen-svh)-4rem)] overflow-y-auto sm:max-w-3xl"
+      >
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>
           <DialogDescription>An object's own actions show their keys in its menu.</DialogDescription>
