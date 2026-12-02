@@ -58,7 +58,7 @@ export function PageViewPage() {
           access.studio && (
             <DropdownMenuItem asChild>
               <Link to={studioPath}>
-                <LayoutTemplate /> Edit in Studio <DropdownMenuShortcut>{STUDIO_KEY.toUpperCase()}</DropdownMenuShortcut>
+                <LayoutTemplate /> Open in Studio <DropdownMenuShortcut>{STUDIO_KEY.toUpperCase()}</DropdownMenuShortcut>
               </Link>
             </DropdownMenuItem>
           )

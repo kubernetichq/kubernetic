@@ -11,7 +11,7 @@ const meta = {
     tooltip: { children: "Edit this page's widgets and layout", shortcut: "E" },
     children: (
       <button type="button">
-        <LayoutTemplate /> Edit in Studio
+        <LayoutTemplate /> Open in Studio
       </button>
     ),
     menu: (

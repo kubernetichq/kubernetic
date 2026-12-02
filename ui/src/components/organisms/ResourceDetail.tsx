@@ -134,7 +134,7 @@ function DetailActions({
             node: (
               <DropdownMenuItem asChild>
                 <Link to={paths.studioView(studioView)}>
-                  <LayoutTemplate /> {obj.kind === "View" ? "Open in Studio" : "Edit view in Studio"} <DropdownMenuShortcut>{keyLabel(STUDIO_KEY)}</DropdownMenuShortcut>
+                  <LayoutTemplate /> Open in Studio <DropdownMenuShortcut>{keyLabel(STUDIO_KEY)}</DropdownMenuShortcut>
                 </Link>
               </DropdownMenuItem>
             ),

@@ -654,7 +654,7 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   full screen (`PageTablePage`, with the filters it binds to, its rows
   opening the details panel whatever its `rowClick`; a table's title
   opens it, as V does the table under the pointer, else the first; its top
-  bar offers what its type's list screen does, "Edit in Studio" in the title's
+  bar offers what its type's list screen does, "Open in Studio" in the title's
   "…" and creating as the bar's + (`useViewStudioItem`, `useCreateResource`),
   the card's own "New" giving way), and
   a row's name opens
@@ -714,7 +714,8 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   that names it.
   A screen's secondary actions go in the "…" after the title's star
   (`PageHeader`'s `menu`, menu items), not as buttons on the bar's right: a
-  Page's "Edit in Studio" (E) and a list's (its view) are, E alike. Creating stays
+  Page's "Open in Studio" (S) and a list's (its view) are, S alike, as is an
+  object's: always "Open in Studio", never "Edit in Studio". Creating stays
   on the bar: a list's "Create from YAML" is a + alone (its tooltip names
   it), and where a Form gives "New …" the YAML editor is the "…"'s instead,
   so the bar has one way to create. Whether a Page is built-in or
