@@ -712,7 +712,7 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   that names it.
   A screen's secondary actions go in the "…" after the title's star
   (`PageHeader`'s `menu`, menu items), not as buttons on the bar's right: a
-  Page's "Edit in Studio" (E) and a list's (its view) are. Creating stays
+  Page's "Edit in Studio" (E) and a list's (its view) are, E alike. Creating stays
   on the bar: a list's "Create from YAML" is a + alone (its tooltip names
   it), and where a Form gives "New …" the YAML editor is the "…"'s instead,
   so the bar has one way to create. Whether a Page is built-in or

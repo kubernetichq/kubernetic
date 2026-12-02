@@ -9,6 +9,7 @@ import { ErrorState } from "@/components/molecules/ErrorState"
 import { PageHeader } from "@/components/molecules/PageHeader"
 import { hoveredTable, DrillProvider, TABLE_KEY } from "@/components/organisms/widgets/drill"
 import { PageCanvas } from "@/components/organisms/widgets/PageCanvas"
+import { STUDIO_KEY } from "@/components/organisms/ViewStudioItem"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { DropdownMenuItem, DropdownMenuShortcut } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -16,8 +17,6 @@ import { canSeePage } from "@/lib/access"
 import { typeName, unmetRequirements } from "@/lib/requires"
 import { paths } from "@/lib/routing"
 import { useKeyShortcut } from "@/lib/useKeyShortcut"
-
-const STUDIO_KEY = "e"
 
 /** Renders a Page CR. Everything on screen comes from its spec. */
 export function PageViewPage() {

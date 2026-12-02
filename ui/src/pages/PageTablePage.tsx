@@ -70,10 +70,10 @@ function FullTable({ page, widget, widgets, stat, counted }: PageTable) {
   const { count, report } = useTableCount()
   // What its type's list screen offers: its view in the Studio in the title's "…", and creating as the bar's +.
   const { value: query, missing } = useBoundQuery(widget.query)
-  const studio = useViewStudioItem(query.group, query.resource)
+  const studio = useViewStudioItem(query.group, query.resource, !chartOnly)
   const create = useCreateResource({ list: query, namespace: query.namespace, yaml: true, bar: true })
   const creates = !chartOnly && !missing.length
-  const menuItems = !chartOnly && ((creates && create.menuItem) || studio)
+  const menuItems = (creates && create.menuItem) || studio
   return (
     <div className="flex flex-col gap-4">
       <PageHeader
