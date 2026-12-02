@@ -67,37 +67,23 @@ function onKeyDown(e: KeyboardEvent) {
   if (focusTable(next)) e.preventDefault()
 }
 
-// The tables currently on the page, and who wants to hear about it. One
-// keydown listener serves them all.
+// The tables currently on the page. One keydown listener serves them all.
 const ring = new Set<object>()
 let unlisten: (() => void) | undefined
-const listeners = new Set<() => void>()
-const announce = () => listeners.forEach((l) => l())
-const subscribe = (l: () => void) => {
-  listeners.add(l)
-  return () => listeners.delete(l)
-}
 
-/**
- * Joins this table to the page's ring while it has rows to show, and reports
- * how many tables are in it — a table that loads later is counted as it
- * arrives, so the hint for T appears with it.
- */
+/** Joins this table to the page's ring, which T steps through, while it has rows to show. */
 export function useTableRing(joined: boolean) {
   const token = useRef({})
   useEffect(() => {
     if (!joined) return
     if (ring.size === 0) unlisten = onWindowKey(onKeyDown)
     ring.add(token.current)
-    announce()
     const self = token.current
     return () => {
       ring.delete(self)
-      announce()
       if (ring.size === 0) unlisten?.()
     }
   }, [joined])
-  return useSyncExternalStore(subscribe, () => ring.size)
 }
 
 /** Marks a table's root, whatever it holds: where "/" looks for its search box. */
