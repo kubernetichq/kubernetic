@@ -142,10 +142,15 @@ export function PickerMenu({
               size="sm"
               aria-label={`${label}: ${typeof display === "string" ? display : value || "all"}`}
               aria-readonly={readOnly || undefined}
+              // Inert, it takes no focus: out of the Tab order, a click doesn't focus it, and no ring if focus lands there anyway
+              // (handed back as a list closes). Still hovered, so its tooltip says why.
+              tabIndex={readOnly ? -1 : undefined}
+              onMouseDown={readOnly ? (e) => e.preventDefault() : undefined}
               className={cn(
                 // The pickers sit with no gap, so a focus ring reaches over a neighbor: it stays above that one's hover, whichever side.
                 "h-7 max-w-56 gap-1.5 px-2 text-xs font-normal focus-visible:relative focus-visible:z-10",
-                readOnly && "cursor-default text-muted-foreground opacity-60 hover:bg-transparent hover:text-muted-foreground dark:hover:bg-transparent",
+                readOnly &&
+                  "cursor-default text-muted-foreground opacity-60 hover:bg-transparent hover:text-muted-foreground focus-visible:border-transparent focus-visible:ring-0 dark:hover:bg-transparent",
                 className,
               )}
             >
