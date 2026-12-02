@@ -151,7 +151,8 @@ export function PickerMenu({
             >
               {icon}
               <span className="truncate">{display}</span>
-              {!readOnly && <ChevronDown className="size-3 opacity-60" />}
+              {/* Kept while inert (grayed with the rest): the picker keeps its width, so nothing beside it moves. */}
+              <ChevronDown className="size-3 opacity-60" />
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
