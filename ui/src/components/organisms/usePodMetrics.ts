@@ -43,7 +43,7 @@ function combine(results: { isPending: boolean; error: unknown; data?: ListResul
  * metrics-server's usage for the pods of a list, as `kubectl top` reads it:
  * one PodMetrics list for its cluster (or fan-out) and namespace; for a
  * list of Nodes, their NodeMetrics. The Metrics API can't be watched: the
- * list is polled while on screen.
+ * list is polled while on screen (`listFreshness`).
  */
 export function usePodMetrics(query: ListQuery | null): PodMetrics {
   const on = !!query

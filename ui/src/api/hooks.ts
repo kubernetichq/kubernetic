@@ -31,6 +31,18 @@ function watched<T>(spec: WatchSpec | null) {
 }
 
 /**
+ * metrics-server's lists (`metrics.k8s.io`, `kubectl top`) can't be watched:
+ * the API server answers 405. They poll while on screen, never asking.
+ */
+const UNWATCHABLE_GROUPS = new Set(["metrics.k8s.io"])
+
+/** A list's freshness: watched, or polled where it can't be. */
+function listFreshness(q: ListQuery | null) {
+  if (q && UNWATCHABLE_GROUPS.has(q.group)) return { staleTime: 0, refetchInterval: POLL_INTERVAL }
+  return watched<ListResult>(q ? { list: q } : null)
+}
+
+/**
  * A Secret's values are never kept: an object asked `whole` of a type that
  * otherwise comes by its metadata alone leaves the cache with the last screen
  * showing it (its YAML tab, an edit), rather than waiting there to be come
@@ -196,7 +208,7 @@ const listOptions = (q: ListQuery, held = false) => ({
   queryKey: queryKeys.list(q),
   queryFn: () => api.list(q),
   enabled: !(held && q.metadataOnly),
-  ...watched<ListResult>({ list: q }),
+  ...listFreshness(q),
   ...unkept(q),
 })
 
@@ -257,7 +269,7 @@ export function useResourceList(asked: ListQuery | null) {
     queryKey: q ? queryKeys.list(q) : ["k8s", "disabled"],
     queryFn: () => api.list(q!),
     enabled: !!q && !(held && q.metadataOnly),
-    ...watched<ListResult>(q ? { list: q } : null),
+    ...listFreshness(q),
     ...unkept(q),
   })
   const each = useQueries({ queries: several ? qs.map((x) => listOptions(x, held)) : [] })
