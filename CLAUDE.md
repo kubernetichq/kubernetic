@@ -693,6 +693,8 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   its query kept, focusing nothing (never a row, which would look
   selected), and goes no further (the details panel stays: its `onEscapeKeyDown`). Back and forward are
   ⌘[ / ⌘] and ⌘← / ⌘→ (`app/navHistory.tsx`), outside fields.
+  ? lists every key (`ShortcutsDialog`, also the user menu's "Keyboard
+  shortcuts"): a key bound anywhere goes in its `shortcutGroups` too.
 - A screen's title and actions are the top bar's, not the page's: `PageHeader`
   renders them into `AppShell`'s `data-slot="top-bar-title"` (left) and
   `"top-bar-actions"` (right, before the scope and time range pickers), and
