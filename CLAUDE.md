@@ -861,7 +861,12 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   Charts over time are `timeseries` widgets (templated PromQL, escaped for
   PromQL strings, reading `range.rate`, `range.step` and `pods`), drawn by
   `TimeseriesCard` over the top bar's time range (`app/timeRange.tsx`, key
-  M), always there, inert while none is on screen. Metrics tabs are View
+  M), always there, inert while none is on screen. Its title says, on
+  hover, where the numbers come from (`MetricsTitle`, its `provenance`):
+  each cluster's Prometheus, opening its Service's or Route's screen, the
+  PromQL as sent, to copy, and for a Route the query in its own UI (the
+  browser reaches a Route; a Service only through the API server, so it
+  gets no such link). Metrics tabs are View
   `tabs` with `placement: afterOverview`, not code: add a type's there.
   Built-ins read only what a standard install exports (an operator's own
   exporter, kube-state-metrics' defaults), never a custom config's metric,

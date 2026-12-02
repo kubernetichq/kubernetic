@@ -1,7 +1,7 @@
 import { useQueries } from "@tanstack/react-query"
 import { Link } from "react-router"
 import { promRangeOptions, useResourceList } from "@/api/hooks"
-import { hasMetrics } from "@/lib/metricsSource"
+import { hasMetrics, metricsOrigins } from "@/lib/metricsSource"
 import type { TimeseriesWidget as TimeseriesWidgetSpec } from "@/api/idp"
 import { useClusters } from "@/api/idpHooks"
 import { useTimeRange } from "@/app/timeRange"
@@ -114,6 +114,7 @@ export function TimeseriesWidget({ widget }: { widget: TimeseriesWidgetSpec }) {
       refreshing={results.some((r) => r.isPlaceholderData)}
       error={failed ? errorText(failed.error) : undefined}
       note={note}
+      provenance={{ queries: ready ? queries : [], origins: metricsOrigins(clusters, targets, widget.source), seconds: range.seconds }}
     />
   )
 }
