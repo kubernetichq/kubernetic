@@ -1,7 +1,8 @@
 import { useQueries } from "@tanstack/react-query"
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { promRangeOptions, useResourceList } from "@/api/hooks"
 import { useClusters, useFleetDiscovery, useView } from "@/api/idpHooks"
+import { HUB_CLUSTER, LOCAL_MODE } from "@/api/idp"
 import type { Column, Where } from "@/api/idp"
 import type { ClusterObject, ListQuery } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
@@ -15,6 +16,7 @@ import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorStat
 import { UsageCell } from "@/components/molecules/UsageCell"
 import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
+import { TableMenu } from "@/components/molecules/TableMenu"
 import { columnFilterOptions, filterValues, matchesColumnFilter, matchesMetadataFilter, metadataFilterOptions, metadataFilterText, metadataKeyCounts, metadataKeyOptions } from "@/lib/columnFilters"
 import { columnsKey, useColumnPrefs, type MetadataField } from "@/lib/columnPrefs"
 import { useGroupPref } from "@/lib/groupPrefs"
@@ -26,6 +28,8 @@ import { getPath } from "@/lib/path"
 import { quantityOf } from "@/lib/quantity"
 import { slimColumn, slimPath, slimQuery, slimWhere } from "@/lib/slim"
 import { renderString } from "@/lib/template"
+import { fileName } from "@/lib/download"
+import { kubectlCommand } from "@/lib/tableExport"
 import { usageDescription, usageField, usageOf, type Usage } from "@/lib/usage"
 import { matchesWhere } from "@/lib/where"
 import { CellValue, columnText, columnValue, type ObjectHref } from "./CellValue"
@@ -341,6 +345,48 @@ export function ResourceTable({
   [cols, allCols, query, usage, metrics, usedOf, objectHref])
 
   const namespaced = type?.namespaced ?? true
+
+  // What the "…" exports (`TableMenu`): the rows listed, in their order, under the columns shown,
+  // read when asked, so the menu doesn't render anew on every change to them.
+  const exported = useRef<{ rows: ClusterObject[]; cols: Column[]; usage: typeof usage }>({ rows: [], cols, usage })
+  useEffect(() => {
+    exported.current.cols = cols
+    exported.current.usage = usage
+  }, [cols, usage])
+  const onListed = useCallback((rows: ClusterObject[]) => {
+    exported.current.rows = rows
+  }, [])
+  const exportData = useCallback(() => {
+    const { rows, cols, usage } = exported.current
+    return {
+      headers: cols.map((c) => c.header),
+      rows: rows.map((o) => cols.map((c) => {
+        const field = usageField(c.path)
+        return field ? usage.get(c)?.get(rowKey(o))?.[field] : columnValue(c, o)
+      })),
+    }
+  }, [])
+  // The command lists the clusters a fan-out found what the filters leave in (each a kubeconfig context of
+  // its name), never the local store, which no kubectl reaches; and the namespaces ticked in the Namespace
+  // column's filter, else the scope's.
+  const nsColumn = cols.find((c) => c.path === "metadata.namespace" && !isAdded(c))
+  const tickedNamespaces = (nsColumn && columnFilters.find((f) => f.id === nsColumn.header)?.selected.filter(Boolean)) || []
+  const commandClusters = useMemo(
+    () => (fanOut ? [...new Set(rows.map((o) => o.$cluster))].sort() : [query.cluster]).filter((c) => !(LOCAL_MODE && c === HUB_CLUSTER)),
+    [fanOut, rows, query.cluster],
+  )
+  const command = commandClusters.length
+    ? kubectlCommand({
+        group: query.group,
+        resource: query.resource,
+        namespaced,
+        clusters: commandClusters,
+        namespace: tickedNamespaces.length ? tickedNamespaces.join("|") : query.namespace,
+        labelSelector: query.labelSelector,
+      })
+    : undefined
+  const exportName = fileName(query.resource, fanOut ? undefined : query.cluster, singleNamespace(query.namespace))
+
   const actionSpecs = view?.spec.actions
   // No action this table would offer means no actions column, and no hint for a key that does nothing.
   const withActions = allowDelete || allowEdit || !!actionSpecs?.some((a) => actions === "all" || (actions ?? []).includes(a.name))
@@ -393,6 +439,41 @@ export function ResourceTable({
         }
       : undefined
 
+  // The toolbar's menus: its buttons where it has room, else the "…"'s submenus (`InTableMenu`).
+  const menusRef = useRef<HTMLDivElement>(null)
+  const menusShown = useCallback(() => !!menusRef.current?.getClientRects().length, [])
+  const filtersDiffer = columnFilters.some((f) => f.changed) || (pageFiltersChanged ?? !!pageFilters?.length)
+  const toolbarMenus = (
+    <>
+      {(columnFilters.length > 0 || !!pageFilters?.length || !!pageFiltersChanged) && (
+        <ColumnFilterMenu
+          filters={columnFilters}
+          changed={columnFilters.some((f) => f.changed)}
+          onChange={pick}
+          onReset={() => setPicked({})}
+          page={pageFilters}
+          onClearPage={onClearPageFilter}
+          pageChanged={pageFiltersChanged}
+          onResetPage={onResetPageFilters}
+        />
+      )}
+      {groupOptions.length > 0 && (
+        <GroupByMenu options={groupOptions} value={grouping?.id ?? ""} changed={groupPref.changed} onChange={groupPref.set} onReset={groupPref.reset} />
+      )}
+      {allCols.length > 1 && (
+        <ColumnPicker
+          // Those added are ticked where they were added, so the menu doesn't move under the pointer adding one.
+          columns={allCols.flatMap((c, i) => (picks.isAdded(c) ? [] : [{ id: String(i), label: c.header, shown: picks.isShown(c), locked: i === 0 }]))}
+          changed={picks.changed}
+          onToggle={(id) => picks.toggle(allCols[Number(id)])}
+          onReset={picks.reset}
+          add={addable}
+          onAdd={(field, keys) => picks.setAdded(field as MetadataField, keys)}
+        />
+      )}
+    </>
+  )
+
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {list.data && !list.isError && <PartialErrorBanner errors={list.data.errors} className={edge && !edge.page ? "mx-4 w-auto" : undefined} />}
@@ -418,38 +499,25 @@ export function ResourceTable({
         selectedId={details ? (opened && rowKey(opened)) : selectedKey}
         onSelect={details ? select : selectable ? onSelect : undefined}
         onRowsChange={rowsChanged}
+        onListedChange={onListed}
         keyboardNav
         detailsOpen={details ? showPanel && !!opened : detailsOpen}
         onCloseDetails={details ? closePanel : onCloseDetails}
         toolbar={
           <>
             {toolbar}
-            {(columnFilters.length > 0 || !!pageFilters?.length || !!pageFiltersChanged) && (
-              <ColumnFilterMenu
-                filters={columnFilters}
-                changed={columnFilters.some((f) => f.changed)}
-                onChange={pick}
-                onReset={() => setPicked({})}
-                page={pageFilters}
-                onClearPage={onClearPageFilter}
-                pageChanged={pageFiltersChanged}
-                onResetPage={onResetPageFilters}
-              />
-            )}
-            {groupOptions.length > 0 && (
-              <GroupByMenu options={groupOptions} value={grouping?.id ?? ""} changed={groupPref.changed} onChange={groupPref.set} onReset={groupPref.reset} />
-            )}
-            {allCols.length > 1 && (
-              <ColumnPicker
-                // Those added are ticked where they were added, so the menu doesn't move under the pointer adding one.
-                columns={allCols.flatMap((c, i) => (picks.isAdded(c) ? [] : [{ id: String(i), label: c.header, shown: picks.isShown(c), locked: i === 0 }]))}
-                changed={picks.changed}
-                onToggle={(id) => picks.toggle(allCols[Number(id)])}
-                onReset={picks.reset}
-                add={addable}
-                onAdd={(field, keys) => picks.setAdded(field as MetadataField, keys)}
-              />
-            )}
+            {/* Shown while the toolbar has room for them; else they are submenus of the "…". */}
+            <div ref={menusRef} className="hidden items-center gap-2 @min-[28rem]/toolbar:flex">
+              {toolbarMenus}
+            </div>
+            <TableMenu
+              name={exportName}
+              data={exportData}
+              command={command}
+              menus={toolbarMenus}
+              menusShown={menusShown}
+              menusChanged={filtersDiffer || (groupOptions.length > 0 && groupPref.changed) || (allCols.length > 1 && picks.changed)}
+            />
           </>
         }
         filters={
