@@ -40,7 +40,7 @@ export function ErrorState({ error, action, className }: { error: unknown; actio
  * Renews the user's login to a cluster, when the app offers it: the sign-in
  * itself happens in a browser tab the backend opens, so this waits for it.
  */
-function SignInButton({ cluster, size = "sm" }: { cluster: string; size?: "sm" | "xs" }) {
+export function SignInButton({ cluster, size = "sm", label, autoFocus }: { cluster: string; size?: "sm" | "xs"; label?: string; autoFocus?: boolean }) {
   const signIn = useSignIn()
   const [pending, setPending] = useState(false)
   const [failed, setFailed] = useState<string>()
@@ -58,9 +58,9 @@ function SignInButton({ cluster, size = "sm" }: { cluster: string; size?: "sm" |
   }
   return (
     <span className="inline-flex flex-col items-center gap-1">
-      <Button size={size} onClick={run} disabled={pending}>
+      <Button size={size} onClick={run} disabled={pending} autoFocus={autoFocus}>
         {pending ? <Loader2 className="animate-spin" /> : <KeyRound />}
-        {pending ? "Waiting for sign-in in your browser…" : `Sign in to ${cluster}`}
+        {pending ? "Waiting for sign-in in your browser…" : (label ?? `Sign in to ${cluster}`)}
       </Button>
       {failed && <span className="max-w-lg font-mono text-xs break-words text-status-critical">{failed}</span>}
     </span>

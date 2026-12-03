@@ -23,32 +23,39 @@ func TestClusterStatus(t *testing.T) {
 			"answers, every node Ready",
 			ClusterProbe{Version: "v1.33.2", Nodes: n(3), NotReadyNodes: n(0), Pods: n(87), ResourceTypes: []string{}},
 			nil,
-			map[string]any{"phase": "Ready", "kubernetesVersion": "v1.33.2", "nodeCount": 3, "podCount": 87, "lastHeartbeat": "2026-09-23T10:00:00Z", "message": nil, "resourceTypes": []string{}},
+			map[string]any{"phase": "Ready", "kubernetesVersion": "v1.33.2", "nodeCount": 3, "podCount": 87, "lastHeartbeat": "2026-09-23T10:00:00Z", "message": nil, "reason": nil, "resourceTypes": []string{}},
 		},
 		{
 			// Left out of the patch, the last known types stay.
 			"answers, discovery fails",
 			ClusterProbe{Version: "v1.33.2"},
 			nil,
-			map[string]any{"phase": "Ready", "kubernetesVersion": "v1.33.2", "lastHeartbeat": "2026-09-23T10:00:00Z", "message": nil},
+			map[string]any{"phase": "Ready", "kubernetesVersion": "v1.33.2", "lastHeartbeat": "2026-09-23T10:00:00Z", "message": nil, "reason": nil},
 		},
 		{
 			"answers, a node NotReady",
 			ClusterProbe{Version: "v1.33.2", Nodes: n(3), NotReadyNodes: n(1)},
 			nil,
-			map[string]any{"phase": "Degraded", "kubernetesVersion": "v1.33.2", "nodeCount": 3, "lastHeartbeat": "2026-09-23T10:00:00Z", "message": "1 of 3 nodes are NotReady"},
+			map[string]any{"phase": "Degraded", "kubernetesVersion": "v1.33.2", "nodeCount": 3, "lastHeartbeat": "2026-09-23T10:00:00Z", "message": "1 of 3 nodes are NotReady", "reason": nil},
 		},
 		{
 			"answers, nodes not listable",
 			ClusterProbe{Version: "v1.33.2"},
 			nil,
-			map[string]any{"phase": "Ready", "kubernetesVersion": "v1.33.2", "lastHeartbeat": "2026-09-23T10:00:00Z", "message": nil},
+			map[string]any{"phase": "Ready", "kubernetesVersion": "v1.33.2", "lastHeartbeat": "2026-09-23T10:00:00Z", "message": nil, "reason": nil},
 		},
 		{
 			"doesn't answer: keeps what was last known",
 			ClusterProbe{},
 			errors.New("dial tcp: i/o timeout"),
-			map[string]any{"phase": "Unreachable", "message": "dial tcp: i/o timeout", "kubernetesVersion": "v1.33.1", "nodeCount": 3, "lastHeartbeat": "2026-09-23T09:59:30Z", "resourceTypes": argo},
+			map[string]any{"phase": "Unreachable", "message": "dial tcp: i/o timeout", "reason": nil, "kubernetesVersion": "v1.33.1", "nodeCount": 3, "lastHeartbeat": "2026-09-23T09:59:30Z", "resourceTypes": argo},
+		},
+		{
+			// Signing in again fixes it: the reason says so.
+			"login expired",
+			ClusterProbe{},
+			LoginRequired("dev", "your login to cluster dev has expired"),
+			map[string]any{"phase": "Unreachable", "message": "your login to cluster dev has expired", "reason": "LoginRequired", "kubernetesVersion": "v1.33.1", "nodeCount": 3, "lastHeartbeat": "2026-09-23T09:59:30Z", "resourceTypes": argo},
 		},
 	}
 	for _, tt := range tests {

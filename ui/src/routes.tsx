@@ -1,6 +1,7 @@
 import { Navigate, Outlet, type RouteObject } from "react-router"
 import { NavHistoryRoot } from "@/app/navHistory"
 import { OnboardingGate } from "@/app/onboarding"
+import { StartupGate } from "@/app/startupCheck"
 import { AppShell } from "@/components/templates/AppShell"
 import { CreatePage } from "@/pages/CreatePage"
 import { ExploreGroupPage } from "@/pages/ExploreGroupPage"
@@ -36,9 +37,11 @@ export const routes: RouteObject[] = [
       {
         element: (
           <OnboardingGate>
-            <AppShell>
-              <Outlet />
-            </AppShell>
+            <StartupGate>
+              <AppShell>
+                <Outlet />
+              </AppShell>
+            </StartupGate>
           </OnboardingGate>
         ),
         children: [
