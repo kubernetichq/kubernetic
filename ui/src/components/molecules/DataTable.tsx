@@ -44,6 +44,8 @@ export interface DataTableProps<T> {
   onSelect?: (row: T | undefined, reason: SelectReason) => void
   /** Called with the rows in display order (searched and sorted, all of them). */
   onRowsChange?: (rows: T[]) => void
+  /** Called with every row the table lists, in its order: those of folded groups too (what an export takes). */
+  onListedChange?: (rows: T[]) => void
   rowActions?: (row: T) => ReactNode
   /** A details panel is showing the selected row; the actions shortcut steps aside for it. */
   detailsOpen?: boolean
@@ -129,6 +131,7 @@ export function DataTable<T>({
   selectedId,
   onSelect,
   onRowsChange,
+  onListedChange,
   rowActions,
   detailsOpen,
   onCloseDetails,
@@ -217,6 +220,10 @@ export function DataTable<T>({
   useEffect(() => {
     onRowsChange?.(visible)
   }, [visible, onRowsChange])
+  const listed = useMemo(() => (groups ? groups.flatMap((g) => g.rows) : filtered), [groups, filtered])
+  useEffect(() => {
+    onListedChange?.(listed)
+  }, [listed, onListedChange])
 
   const colCount = columns.length + (rowActions ? 1 : 0)
   // Navigable tables hold their place in the page's table order even while loading.
@@ -472,7 +479,8 @@ export function DataTable<T>({
       className={cn("flex min-w-0 flex-col gap-2", edge && "gap-3", edge?.page && "-mb-4 md:-mb-6", className)}
     >
       {hasToolbar && (
-        <div className={cn("flex items-center gap-2", inCard && "px-4")}>
+        // A container (`@container/toolbar`): what it holds is a few things, and a toolbar too narrow moves its menus into its "…".
+        <div className={cn("@container/toolbar flex items-center gap-2", inCard && "px-4")}>
           {searchText && (
             <SearchInput
               value={query}

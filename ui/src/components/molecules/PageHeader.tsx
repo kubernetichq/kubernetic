@@ -205,7 +205,7 @@ export function PageHeader({
   )
 }
 
-/** The "…" after the title's star: a quiet icon, as the star is, opening the screen's menu under it. */
+/** The "…" after the title's star: a quiet icon, shaded on hover as a ghost button is, opening the screen's menu under it. */
 function ScreenMenu({ items }: { items: ReactNode }) {
   if (!items) return null
   return (
@@ -216,7 +216,7 @@ function ScreenMenu({ items }: { items: ReactNode }) {
             <button
               type="button"
               aria-label="More actions"
-              className="-my-0.5 shrink-0 self-center rounded-sm p-0.5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:text-foreground"
+              className="-my-0.5 shrink-0 self-center rounded-sm p-0.5 text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted data-[state=open]:text-foreground dark:hover:bg-muted/50 dark:data-[state=open]:bg-muted/50"
             >
               <Ellipsis className="size-3.5" />
             </button>

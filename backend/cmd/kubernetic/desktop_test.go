@@ -55,3 +55,26 @@ func TestNoServerCommands(t *testing.T) {
 		}
 	}
 }
+
+// A save message names the file only: its folder is the save dialog's to pick.
+func TestParseSave(t *testing.T) {
+	for message, want := range map[string]string{
+		saveMessage + `{"name":"pods.csv","content":"a"}`:            "pods.csv",
+		saveMessage + `{"name":"../../etc/passwd","content":"a"}`:    "passwd",
+		saveMessage + `{"name":"C:\\Users\\x\\a.json","content":""}`: "a.json",
+		saveMessage + `{"name":"","content":"a"}`:                    "",
+		saveMessage + `{"name":"..","content":"a"}`:                  "",
+		saveMessage + `not json`:                                     "",
+	} {
+		f, ok, err := parseSave(message)
+		if !ok {
+			t.Errorf("%q: not taken as a save", message)
+		}
+		if (err == nil) != (want != "") || f.Name != want {
+			t.Errorf("%q: name %q, err %v; want %q", message, f.Name, err, want)
+		}
+	}
+	if _, ok, _ := parseSave(openMessage + "https://example.com/"); ok {
+		t.Error("a link taken as a save")
+	}
+}

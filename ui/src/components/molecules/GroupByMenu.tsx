@@ -1,18 +1,14 @@
 import { Group, RotateCcw } from "lucide-react"
-import { Button } from "@/components/ui/button"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { MENU, MENU_FOOT, MENU_OPTIONS, MENU_WIDTH } from "./ColumnFilters"
+import { ToolbarMenu } from "./toolbarMenu"
 
 export interface GroupOption {
   id: string
@@ -41,24 +37,14 @@ export function GroupByMenu({
 }) {
   const on = options.find((o) => o.id === value)
   return (
-    <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="outline"
-              size="icon-sm"
-              className={cn("relative", on && "text-primary")}
-              aria-label={on ? `Grouped by ${on.label}${changed ? " (changed)" : ""}` : changed ? "Group by (changed)" : "Group by"}
-            >
-              <Group />
-              {changed && <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-background" />}
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>{on ? `Grouped by ${on.label}` : "Group by"}</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent align="end" className={cn(MENU, MENU_WIDTH)}>
+    <ToolbarMenu
+      icon={Group}
+      label={on ? `Grouped by ${on.label}` : "Group by"}
+      ariaLabel={on ? `Grouped by ${on.label}${changed ? " (changed)" : ""}` : changed ? "Group by (changed)" : "Group by"}
+      changed={changed}
+      active={!!on}
+      contentClassName={cn(MENU, MENU_WIDTH)}
+    >
         <div className={MENU_OPTIONS}>
           <DropdownMenuLabel>Group by</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={on ? value : ""} onValueChange={onChange}>
@@ -77,7 +63,6 @@ export function GroupByMenu({
             Reset to default
           </DropdownMenuItem>
         </div>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    </ToolbarMenu>
   )
 }

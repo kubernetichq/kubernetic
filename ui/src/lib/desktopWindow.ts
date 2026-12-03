@@ -135,6 +135,20 @@ export function resizeFromEdges() {
   )
 }
 
+/** What asks the app to save a file: `saveMessage` in desktop.go. */
+const SAVE = "kubernetic:save:"
+
+/**
+ * In the desktop app, saves a file the page made through the app's own save
+ * dialog, since its webview downloads nothing; false anywhere else.
+ */
+export function saveInApp(name: string, content: string): boolean {
+  const h = handler()
+  if (!h) return false
+  h.postMessage(SAVE + JSON.stringify({ name, content }))
+  return true
+}
+
 /** What asks the app to open a link in the browser: `openMessage` in desktop.go. */
 const OPEN = "kubernetic:open:"
 

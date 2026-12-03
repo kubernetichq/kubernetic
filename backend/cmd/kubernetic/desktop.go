@@ -20,12 +20,15 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 
@@ -73,6 +76,13 @@ const (
 	// window) or close, is a button of a frameless window's top, which the
 	// page draws (ui/src/lib/desktopWindow.ts).
 	windowMessage = "kubernetic:window:"
+	// saveMessage, then JSON of a file's name and content, asks the app to
+	// save what the page made (a table's CSV or JSON): the webview downloads
+	// nothing, so the app asks where in its own save dialog and writes it
+	// there (ui/src/lib/download.ts).
+	saveMessage = "kubernetic:save:"
+	// maxSave is the most a page may ask to save.
+	maxSave = 64 << 20
 )
 
 // extraCommand runs the desktop app, and what it asks of itself.
@@ -110,7 +120,7 @@ func desktop(ctx context.Context, args []string) error {
 		// named after it matches.
 		Linux: application.LinuxOptions{ApplicationID: desktopID},
 		RawMessageHandler: func(w application.Window, message string, from *application.OriginInfo) {
-			if fromPage(from, pageAddr.Load()) && !windowCommand(w, message) {
+			if fromPage(from, pageAddr.Load()) && !windowCommand(w, message) && !saveFile(app, w, message) {
 				openInBrowser(app, message)
 			}
 		},
@@ -267,6 +277,65 @@ func openInBrowser(app *application.App, message string) {
 	if err := app.Browser.OpenURL(u.String()); err != nil {
 		slog.Warn("opening a link in the browser", "link", u.String(), "err", err)
 	}
+}
+
+// savedFile is what a saveMessage carries.
+type savedFile struct {
+	Name    string `json:"name"`
+	Content string `json:"content"`
+}
+
+// parseSave reads a saveMessage: false for any other message, an error for
+// one that asks too much or names no file. The name is only what the save
+// dialog suggests: its folder, if any, is dropped.
+func parseSave(message string) (savedFile, bool, error) {
+	body, ok := strings.CutPrefix(message, saveMessage)
+	if !ok {
+		return savedFile{}, false, nil
+	}
+	if len(body) > maxSave {
+		return savedFile{}, true, fmt.Errorf("%d bytes, more than %d", len(body), maxSave)
+	}
+	var f savedFile
+	if err := json.Unmarshal([]byte(body), &f); err != nil {
+		return savedFile{}, true, err
+	}
+	f.Name = filepath.Base(filepath.Clean("/" + strings.ReplaceAll(f.Name, "\\", "/")))
+	if f.Name == "/" || f.Name == "." || f.Name == "" {
+		return savedFile{}, true, errors.New("no file name")
+	}
+	return f, true, nil
+}
+
+// saveFile runs a saveMessage: the save dialog, then the file written where
+// the user picked. It is false for any other message.
+func saveFile(app *application.App, w application.Window, message string) bool {
+	f, ok, err := parseSave(message)
+	if !ok {
+		return false
+	}
+	if err != nil {
+		slog.Warn("not saving a file", "err", err)
+		return true
+	}
+	// The dialog waits for the user: off the thread the message came on.
+	go func() {
+		dialog := app.Dialog.SaveFile().SetFilename(f.Name).CanCreateDirectories(true)
+		if w != nil {
+			dialog.AttachToWindow(w)
+		}
+		path, err := dialog.PromptForSingleSelection()
+		if err != nil || path == "" {
+			if err != nil {
+				slog.Warn("save dialog", "err", err)
+			}
+			return
+		}
+		if err := os.WriteFile(path, []byte(f.Content), 0o644); err != nil {
+			slog.Warn("saving a file", "path", path, "err", err)
+		}
+	}()
+	return true
 }
 
 // appMenu is Wails' default menu, but for ⌘W: that closes the tab, in the

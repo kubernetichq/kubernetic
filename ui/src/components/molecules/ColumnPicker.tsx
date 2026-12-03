@@ -1,20 +1,16 @@
 import { Columns3, RotateCcw } from "lucide-react"
-import { Button } from "@/components/ui/button"
 import {
-  DropdownMenu,
   DropdownMenuCheckboxItem,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { FilterValues, MENU, MENU_FOOT, MENU_OPTIONS, MENU_WIDTH, SUB_CONTENT, type ColumnFilterOption } from "./ColumnFilters"
+import { ToolbarMenu } from "./toolbarMenu"
 
 export interface PickableColumn {
   id: string
@@ -58,19 +54,7 @@ export function ColumnPicker({
   onAdd?: (id: string, selected: string[]) => void
 }) {
   return (
-    <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="icon-sm" className="relative" aria-label={changed ? "Columns (changed)" : "Columns"}>
-              <Columns3 />
-              {changed && <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-background" />}
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>Columns</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent align="end" className={cn(MENU, MENU_WIDTH)}>
+    <ToolbarMenu icon={Columns3} label="Columns" ariaLabel={changed ? "Columns (changed)" : "Columns"} changed={changed} contentClassName={cn(MENU, MENU_WIDTH)}>
         <div className={MENU_OPTIONS}>
         <DropdownMenuLabel>Columns</DropdownMenuLabel>
         {columns.map((c) => (
@@ -105,7 +89,6 @@ export function ColumnPicker({
           Reset to default
         </DropdownMenuItem>
         </div>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    </ToolbarMenu>
   )
 }

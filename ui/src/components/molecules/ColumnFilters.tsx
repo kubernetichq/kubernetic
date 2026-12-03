@@ -1,11 +1,8 @@
 import { ListFilter, RotateCcw, X } from "lucide-react"
 import { useState } from "react"
 import { TruncatedText } from "@/components/atoms/TruncatedText"
-import { Button } from "@/components/ui/button"
 import {
-  DropdownMenu,
   DropdownMenuCheckboxItem,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -13,11 +10,10 @@ import {
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
+import { ToolbarMenu } from "./toolbarMenu"
 
 export interface ColumnFilterOption {
   /** `""` stands for rows without a value. */
@@ -96,19 +92,7 @@ export function ColumnFilterMenu({
   // Unless the page says where it started, its filters are none of the table's defaults.
   const differs = changed || (pageChanged ?? page.length > 0)
   return (
-    <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="icon-sm" className="relative" aria-label={differs ? "Filters (changed)" : "Filters"}>
-              <ListFilter />
-              {differs && <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-background" />}
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>Filters</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent align="end" className={cn(MENU, MENU_WIDTH)}>
+    <ToolbarMenu icon={ListFilter} label="Filters" ariaLabel={differs ? "Filters (changed)" : "Filters"} changed={differs} contentClassName={cn(MENU, MENU_WIDTH)}>
         <div className={MENU_OPTIONS}>
         {filters.length > 0 && <DropdownMenuLabel>Filter by</DropdownMenuLabel>}
         {filters.map((f) => (
@@ -145,8 +129,7 @@ export function ColumnFilterMenu({
           Reset to default
         </DropdownMenuItem>
         </div>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    </ToolbarMenu>
   )
 }
 

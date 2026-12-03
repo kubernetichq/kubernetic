@@ -601,6 +601,20 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   `PageHeader` `count`); the details panel provides none, so an object's
   tables never count for the list behind. With no title, the count goes
   in the table's toolbar row.
+  Every table's toolbar ends in a "…", right of the columns menu
+  (`TableMenu`): Download as CSV, JSON, Markdown or YAML (the rows it
+  lists, in its order, under the columns shown, values as read, not as
+  drawn) and "Copy kubectl command" (`kubectl get` per cluster and
+  namespace: each cluster the filtered rows are in a `--context`, the
+  namespaces ticked in the Namespace column's filter, else the scope's;
+  none for the local store). A file is saved through `lib/download.ts`,
+  which in the desktop app asks the app's save dialog
+  (`kubernetic:save:`): its webview downloads nothing.
+  Under 28rem of toolbar (`@container/toolbar`, on `DataTable`'s toolbar
+  row: a few things) the filters, grouping and columns menus leave the
+  toolbar for the "…", as its submenus (`ToolbarMenu`, `InTableMenu`), the
+  "…" carrying their dot. A new toolbar menu is a `ToolbarMenu`, so it
+  moves with them.
 - Rows are grouped as Notion groups them: the table's menu beside the
   filters (`GroupByMenu`) picks a column, any that can be filtered but the
   first, and each value gets a header with its count that folds its rows
