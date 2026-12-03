@@ -88,6 +88,15 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   `POST /api/clusters/{cluster}/login`: the backend runs the command
   `kubeconfig.logins` maps the plugin to (`gcloud auth login`, which signs in
   through the browser). Commands come from config only, never the request.
+  The status controller's probe records it as the Cluster's
+  `status.reason: LoginRequired`, and run locally (`LOCAL_MODE`: the desktop
+  app, or `serve` in a browser) the UI reads that before its first screen
+  (`StartupGate` in `app/startupCheck.tsx`, around `AppShell`): it waits for
+  the first probes (12s at most), then asks to sign in to those clusters,
+  the current context first, once per window or tab (sessionStorage), so the
+  first page's widgets don't each fail and offer their own "Sign in". A
+  login that expires later is signed in to where it fails. oidc mode has
+  none: its controller never probes as the user.
   An OpenShift token `oc login` wrote has no plugin to renew it: a cluster
   reached with a token alone whose API server serves OpenShift's OAuth
   metadata (`/.well-known/oauth-authorization-server`, asked anonymously

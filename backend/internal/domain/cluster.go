@@ -35,9 +35,14 @@ var ClusterPhases = []string{"Ready", "Degraded", "Unreachable"}
 // its heartbeat included: the heartbeat is the last time it answered. Keys set
 // to nil are removed by a merge patch. `resourceTypes` is what the UI shows or
 // hides a tool's screens by; a cluster whose discovery fails keeps the last.
+// `reason` is LoginRequired while the caller's login to it has expired, which
+// signing in again fixes: run locally, the UI asks for it before its first screen.
 func ClusterStatus(previous map[string]any, probe ClusterProbe, probeErr error, now time.Time) map[string]any {
 	if probeErr != nil {
-		st := map[string]any{"phase": "Unreachable", "message": probeErr.Error()}
+		st := map[string]any{"phase": "Unreachable", "message": probeErr.Error(), "reason": nil}
+		if e := AsError(probeErr); e.Reason == "LoginRequired" {
+			st["reason"] = e.Reason
+		}
 		for _, k := range []string{"kubernetesVersion", "nodeCount", "podCount", "lastHeartbeat", "resourceTypes"} {
 			if v, ok := previous[k]; ok {
 				st[k] = v
@@ -50,6 +55,7 @@ func ClusterStatus(previous map[string]any, probe ClusterProbe, probeErr error, 
 		"kubernetesVersion": probe.Version,
 		"lastHeartbeat":     now.UTC().Format(time.RFC3339),
 		"message":           nil,
+		"reason":            nil,
 	}
 	if probe.Nodes != nil {
 		st["nodeCount"] = *probe.Nodes

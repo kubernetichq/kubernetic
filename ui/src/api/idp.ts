@@ -1087,6 +1087,8 @@ export interface ClusterStatus {
   podCount?: number
   lastHeartbeat?: string
   message?: string
+  /** `LoginRequired` while the user's login to it has expired (run locally): signing in again fixes it. */
+  reason?: "LoginRequired"
   /**
    * The types it serves outside Kubernetes' core groups, as kubectl names
    * (`applications.argoproj.io`); what Pages and widgets `require`. Kept from
