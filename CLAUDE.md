@@ -1,9 +1,13 @@
 # kubernetic-portal
 
-Kubernetic: one portal for every Kubernetes resource, on every cluster (a
-Kubernetes-native Internal Developer Portal). Its user-facing name is always "Kubernetic" (or "the
-portal"), never "Kubernetic Portal", nor "IDP", which readers also take for
-identity provider or Internal Developer Platform. It comes in two
+Kubernetic: one portal for every Kubernetes resource, on every cluster. What
+it is, its category, is "the Kubernetes-native developer portal" ("for your
+desktop or your whole team", where both editions need naming), never
+abbreviated: Kubernetic is its short form. Never "Internal Developer
+Portal", which names the Portal edition alone and invites a comparison with
+Backstage, nor "next-gen" or the like. Its user-facing name is always
+"Kubernetic" (or "the portal"), never "Kubernetic Portal", nor "IDP", which
+readers also take for identity provider or Internal Developer Platform. It comes in two
 editions, never products of their own: the Desktop edition (the app, run
 locally, free) and the Portal edition (any installation on a cluster, in two
 tiers, Free and Premium, the paid one `ee/` with a license key; over 25

@@ -25,8 +25,9 @@ value. A tool one person can try in five minutes gets adopted.
 ## One brand: Kubernetic
 
 The product is Kubernetic and nothing more: not "Kubernetic Portal", and not a
-separate product beside the desktop client. "An internal developer portal, not
-a platform" says what it is; it's no part of the name. It comes in two
+separate product beside the desktop client. "The Kubernetes-native developer
+portal" says what it is (for your desktop or your whole team); it's no part
+of the name, and it is never abbreviated. It comes in two
 editions: the Desktop edition (the app, run locally) and the Portal edition
 (any installation on a cluster, in Free and Premium tiers: see
 [Licensing](licensing.md)). "Portal" names an edition, never the product.
