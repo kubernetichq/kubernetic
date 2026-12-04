@@ -54,7 +54,7 @@ func NewHandler(svc *app.Service, opts Options) http.Handler {
 	config := huma.DefaultConfig("Kubernetic", opts.Version)
 	// No `$schema` link in responses: objects go back to clusters as they came.
 	config.CreateHooks = nil
-	config.Info.Description = "The API of Kubernetic, an internal developer portal: a multi-cluster proxy over the Kubernetes API. Every call acts as the caller, " +
+	config.Info.Description = "The API of Kubernetic, the Kubernetes-native developer portal: a multi-cluster proxy over the Kubernetes API. Every call acts as the caller, " +
 		"on the cluster it names; a list may name a glob (`prod-*`) or `*` to fan out across the fleet. " +
 		"In paths, `core` stands for the core API group."
 	api := humago.New(statusOnce{mux}, config)

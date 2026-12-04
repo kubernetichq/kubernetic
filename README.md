@@ -1,6 +1,7 @@
 # Kubernetic
 
-One portal for every Kubernetes resource, on every cluster.
+The Kubernetes-native developer portal, for your desktop or your whole team:
+one portal for every Kubernetes resource, on every cluster.
 
 It comes in two editions, one binary:
 
