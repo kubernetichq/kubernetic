@@ -160,20 +160,7 @@ mcp:
 
 In cluster mode the organization's agent policy narrows it further by group,
 cluster and namespace, and the audit log records each tool call and each
-approved plan (both paid, see below).
-
-## Licensing
-
-| | Local mode / desktop | Cluster mode (hub) |
-|---|---|---|
-| MCP server (the user's own agent) | Free | Paid (`ee/`) |
-| The assistant in the app | Free, the user's own key | Paid, an org-wide provider |
-| Pull requests to GitOps repos | The user's own agent | Paid, the assistant as the user |
-| Agent policy, audit, usage limits | n/a | Paid |
-
-Building the vocabulary is free: the desktop app and Studio. Sharing it with
-an organization's agents, governed and audited, is the hub's. See
-[Licensing](licensing.md).
+approved plan.
 
 ## Order
 

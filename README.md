@@ -28,7 +28,7 @@ make test         # go vet, go test, UI typecheck
 make              # every target
 ```
 
-The design decisions (access model, licensing, metrics, navigation) are in
+The design decisions (access model, identity, metrics, navigation) are in
 [`docs/design/`](docs/design/README.md).
 
 ## License
@@ -49,5 +49,4 @@ Contributions are welcome under the [Contributor License Agreement](CLA.md):
 see [Contributing](CONTRIBUTING.md).
 
 The image and the binaries include the `ee/` code. Without a license key it
-runs as the free edition. See [Licensing](docs/design/licensing.md) for what
-is free and what is paid.
+runs as the free edition.
