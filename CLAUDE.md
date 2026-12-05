@@ -10,8 +10,7 @@ Backstage, nor "next-gen" or the like. Its user-facing name is always
 readers also take for identity provider or Internal Developer Platform. It comes in two
 editions, never products of their own: the Desktop edition (the app, run
 locally, free) and the Portal edition (any installation on a cluster, in two
-tiers, Free and Premium, the paid one `ee/` with a license key; over 25
-clusters Premium is bought by volume licensing, never a third tier), so "Portal" names an
+tiers, Free and Premium, the paid one `ee/` with a license key), so "Portal" names an
 edition and never stands beside "Kubernetic" as a name. The repo, Go module, image and metrics are
 `kubernetic-portal` (`kubernetic_portal_*`); the binary, `backend/cmd/`,
 the CLI release assets, the field manager and the `managed-by` label are
@@ -954,8 +953,16 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
 - `pnpm typecheck` and `pnpm build-storybook` must pass, and so must `make test`
   (go vet, go test, typecheck).
 
-Design decisions (access, licensing, product) live in `docs/design/`. Read the
-relevant doc before changing auth, `Cluster`/`AccessPolicy` semantics, or `ee/`.
+Design decisions (access, identity, metrics, navigation, product) live in
+`docs/design/`. Read the relevant doc before changing auth, or
+`Cluster`/`AccessPolicy` semantics.
+
+**The repo is public: write it for a public reader.** Docs, design docs,
+comments, commits and PRs say what Kubernetic does, how and why, for its users
+and contributors. Nothing commercial goes in: no prices or contract terms, no
+sales reasoning or positioning against competitors, no customer or prospect
+names. That the core is Apache-2.0 and `ee/` needs a key under `ee/LICENSE` is
+public; comparing how other tools solve a technical problem is design.
 
 ## Access model
 
