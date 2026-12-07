@@ -141,4 +141,4 @@ The image and the binaries include the `ee/` code. Without a license key it
 runs as the free edition.
 
 [website]: https://www.kubernetic.com
-[discord]: https://discord.gg/TODO-K-274
+[discord]: https://discord.com/invite/kPdmFP8nn
