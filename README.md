@@ -3,33 +3,125 @@
 The Kubernetes-native developer portal, for your desktop or your whole team:
 one portal for every Kubernetes resource, on every cluster.
 
-It comes in two editions, one binary:
+[Website][website] · [Discord][discord] · [Releases](../../releases/latest) ·
+[Discussions](../../discussions)
 
-- **Desktop edition**: the app, run locally with your own kubeconfig, every
-  context a cluster. Free.
-- **Portal edition**: an installation on a cluster (the hub), shared by a team
-  that signs in with their identity provider. Free up to 2 clusters; the
-  Premium tier with a license key.
+![Kubernetic's Overview: six clusters, their nodes and pods, and the pods that need attention across the fleet](docs/images/overview.png)
 
-## Quick start
+## What it does
 
-Run locally against your kubeconfig, no config file needed:
+- **Every resource, every cluster.** Any type a cluster serves, CRDs
+  included, listed across all your clusters and namespaces at once, with the
+  columns `kubectl get` prints. Lists are watched, not polled, so what you
+  see is what is there now.
+- **Topology.** What manages an object and everything it manages in turn:
+  a Deployment down to its pods, a Flux Kustomization down to what it
+  applied, a Service to the pods it sends to.
+- **Built from Kubernetes resources.** The portal's own screens, list views,
+  forms and navigation are custom resources (`Page`, `View`, `Form`,
+  `Profile`, `Theme`): version them in git and roll them out like anything
+  else. Design them in the built-in Studio, or start from the built-in
+  ones.
+- **Self-service.** Forms that create what your platform offers (a web
+  service, a namespace, a Postgres database), with the YAML they'll apply
+  shown alongside.
+- **Metrics and logs.** CPU and memory from metrics-server, history from your
+  Prometheus, logs followed live.
+- **As you, never as an admin.** Every request reaches the cluster with your
+  own credentials, so Kubernetes RBAC alone decides what you see and do. The
+  portal holds no credentials that act for its users.
+  [How it works](docs/design/access-model.md).
+
+## Editions
+
+| | Desktop edition | Portal edition, Free | Portal edition, Premium |
+|---|---|---|---|
+| **Runs** | On your machine, with your kubeconfig | In a cluster (the hub), shared by your team | In a cluster (the hub), shared by your team |
+| **Signs in with** | Your kubeconfig's credentials | Your identity provider | Your identity provider |
+| **Clusters** | Every kubeconfig context | Up to 2, the hub's own included | As many as the license covers |
+| **Cost** | Free | Free | A license key |
+
+One binary does it all. The Desktop edition and the Portal edition's Free
+tier need no license key; Premium, for a team with more clusters, does. See
+the [website][website].
+
+## Install
+
+### Desktop edition
+
+Download the app for your system from the
+[latest release](../../releases/latest):
+
+- **macOS:** `Kubernetic-<version>.dmg`, signed and notarized. It replaces
+  Kubernetic 4.x in place.
+- **Windows:** `Kubernetic-<version>-windows-amd64.exe`, signed. It needs
+  WebView2, which current Windows has. It reads your WSL distro's kubeconfig
+  too.
+- **Linux:** `Kubernetic-<version>-linux-amd64` or `-arm64`. It needs GTK 4
+  and WebKitGTK 6.0 (Ubuntu 26.04 or newer).
+
+Open it: every context of your kubeconfig is a cluster. Nothing is installed
+in them.
+
+### In a browser, from the command line
+
+The CLI is in the same release (`kubernetic-<os>-<arch>`). Run it with no
+arguments:
+
+```sh
+kubernetic
+```
+
+and open <http://127.0.0.1:8080>. It is the Desktop edition in your browser:
+your kubeconfig, nothing to configure, listening on your own machine only.
+
+### Portal edition
+
+Install the portal's resource types and starting access policies on the
+cluster that will be your hub, from a kubeconfig context that is an admin
+there:
+
+```sh
+kubernetic install
+```
+
+Then run the image, `ghcr.io/harbur/kubernetic-portal`, in that cluster, with
+an `application.yaml` that sets `auth.mode: oidc` and your identity provider
+([how sign-in works](docs/design/identity-providers.md)). The first admin to
+sign in registers the hub's own cluster, and then the others.
+
+A step-by-step guide for the Portal edition is coming with the v5 docs. Until
+then, ask on [Discord][discord] and we'll help you set it up.
+
+## Build from source
+
+You need Go, Node.js and pnpm.
 
 ```sh
 make run          # builds bin/kubernetic, serves http://127.0.0.1:8080
-```
-
-For development:
-
-```sh
 make dev          # backend from source, UI with hot reload on :5173
-make demo         # the UI alone, on an in-memory fake backend
+make demo         # the UI alone, on an in-memory demo backend: no cluster needed
 make test         # go vet, go test, UI typecheck
 make              # every target
 ```
 
-The design decisions (access model, identity, metrics, navigation) are in
-[`docs/design/`](docs/design/README.md).
+How the code is laid out, and the rules it follows, are in
+[`CLAUDE.md`](CLAUDE.md); the decisions behind them (access model, identity,
+metrics, navigation) in [`docs/design/`](docs/design/README.md).
+
+## Community and support
+
+- **Questions and ideas:** [Discussions](../../discussions), or
+  [Discord][discord].
+- **Bugs:** [open an issue](../../issues/new/choose).
+- **Security:** never in public. See [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+Kubernetic is open source, but not open to unsolicited pull requests: start
+with an issue, and send a pull request once a maintainer has agreed to the
+change. Every contributor signs the [Contributor License Agreement](CLA.md).
+See [Contributing](CONTRIBUTING.md).
 
 ## License
 
@@ -41,12 +133,12 @@ Kubernetic is open core, in one repository:
   under the [Kubernetic Enterprise Edition (EE) License](ee/LICENSE). You may
   read it, and change and test it to work on Kubernetic itself. Running it is
   free in the Desktop edition and in local mode, and in a Portal installation
-  of up to 2 clusters (the hub's own, dev and staging included) that doesn't use the features
-  a license key unlocks. Beyond that, it needs a subscription, or a trial key
-  to evaluate it.
-
-Contributions are welcome under the [Contributor License Agreement](CLA.md):
-see [Contributing](CONTRIBUTING.md).
+  of up to 2 clusters (the hub's own, dev and staging included) that doesn't
+  use the features a license key unlocks. Beyond that, it needs a
+  subscription, or a trial key to evaluate it.
 
 The image and the binaries include the `ee/` code. Without a license key it
 runs as the free edition.
+
+[website]: https://www.kubernetic.com
+[discord]: https://discord.gg/TODO-K-274
