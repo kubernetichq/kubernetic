@@ -30,6 +30,12 @@ provided that you do not enable or use any feature that the Software makes
 available only with a license key (such as the agent access mode or the GitHub
 API server), and that you do not circumvent the limits described above.
 
+The Free Allowance applies to each installation on its own: every installation
+on a cluster may have up to two (2) clusters registered with it, whatever other
+installations you run. Circumventing the limits means, for example, modifying
+or disabling the checks that enforce them, or reaching a cluster from an
+installation without it being registered and counted there.
+
 A cluster counts toward these limits while it is registered with the
 installation (as a `Cluster` object or otherwise), whether it is used for
 production, staging or development.

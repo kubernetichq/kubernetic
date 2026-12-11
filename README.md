@@ -134,8 +134,9 @@ Kubernetic is open core, in one repository:
   read it, and change and test it to work on Kubernetic itself. Running it is
   free in the Desktop edition and in local mode, and in a Portal installation
   of up to 2 clusters (the hub's own, dev and staging included) that doesn't
-  use the features a license key unlocks. Beyond that, it needs a
-  subscription, or a trial key to evaluate it.
+  use the features a license key unlocks. Each installation has its own 2
+  free clusters. Beyond that, it needs a subscription, or a trial key to
+  evaluate it.
 
 The image and the binaries include the `ee/` code. Without a license key it
 runs as the free edition.
