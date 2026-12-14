@@ -37,6 +37,13 @@ type Logins interface {
 	Login(ctx context.Context, cluster string) error
 }
 
+// Licenses is implemented by Clusters that limit how many clusters the
+// installation reaches (oidc mode, with ee/): License says the limit and how
+// much of it is used.
+type Licenses interface {
+	License(ctx context.Context) (domain.License, error)
+}
+
 // Changes is implemented by Clusters whose credentials change as they run
 // (kubeconfig mode): Changed fires once a cluster is reached anew, after the
 // kubeconfig changed or a sign-in, so what probes clusters needn't wait.

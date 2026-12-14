@@ -262,6 +262,22 @@ export interface RouteRef {
 }
 
 /** A cluster the IDP reaches by name before a `Cluster` registers it: the hub, and in kubeconfig mode each context. */
+/**
+ * What an installation on a cluster (oidc mode) may reach, and how much of it
+ * is used (`GET /api/license`). Without a license key, the free allowance:
+ * the hub and one more cluster, those registered first.
+ */
+export interface License {
+  /** Without a license key: the free allowance. */
+  free: boolean
+  clusters: {
+    /** How many clusters it reaches, the hub's own included. */
+    limit: number
+    /** How many are registered with it, the hub's own included. Past the limit, the oldest are reached. */
+    registered: number
+  }
+}
+
 export interface ClusterCandidate {
   /** What its `Cluster` must be named. */
   name: string

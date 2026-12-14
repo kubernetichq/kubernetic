@@ -556,3 +556,23 @@ func TestListFanOutMergesTableColumns(t *testing.T) {
 		t.Fatalf("one cluster's columns %v, %v", res.Columns, err)
 	}
 }
+
+type licensedClusters struct {
+	*fakeClusters
+	license domain.License
+}
+
+func (l licensedClusters) License(context.Context) (domain.License, error) { return l.license, nil }
+
+func TestLicense(t *testing.T) {
+	ctx := context.Background()
+	// Run locally, or without ee/: nothing is limited.
+	if _, err := NewService(&fakeClusters{hub: "hub"}, time.Second, nil).License(ctx); domain.StatusOf(err) != 404 {
+		t.Fatalf("unlimited: %v", err)
+	}
+	want := domain.License{Free: true, Clusters: domain.ClusterAllowance{Limit: 2, Registered: 1}}
+	got, err := NewService(licensedClusters{&fakeClusters{hub: "hub"}, want}, time.Second, nil).License(ctx)
+	if err != nil || got != want {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}

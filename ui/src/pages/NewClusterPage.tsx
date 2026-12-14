@@ -2,6 +2,7 @@ import { Link, useNavigate } from "react-router"
 import { useClusterCandidates } from "@/api/hooks"
 import { LOCAL_MODE } from "@/api/idp"
 import { IDP_TYPES, useClusters } from "@/api/idpHooks"
+import { ClusterAllowance } from "@/components/molecules/ClusterAllowance"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { EXPLORE_ICON } from "@/components/atoms/DynamicIcon"
 import { PageHeader } from "@/components/molecules/PageHeader"
@@ -30,6 +31,7 @@ export function NewClusterPage() {
         title="Add a cluster"
         description="Register a cluster with a Cluster on the hub, created as you, and choose where its metrics come from."
       />
+      <ClusterAllowance />
       <div className="rounded-lg border bg-card p-6">
         {candidates.isPending || clusters.isPending ? (
           <Skeleton className="h-72" />

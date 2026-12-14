@@ -2,6 +2,7 @@ import { Navigate, useNavigate } from "react-router"
 import { useClusterCandidates } from "@/api/hooks"
 import { HUB_CLUSTER } from "@/api/idp"
 import { useClusters } from "@/api/idpHooks"
+import { ClusterAllowance } from "@/components/molecules/ClusterAllowance"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { ClusterSetupForm } from "@/components/organisms/ClusterSetupForm"
 import { Button } from "@/components/ui/button"
@@ -34,6 +35,7 @@ export function WelcomePage() {
             The portal is installed on <span className="font-mono">{HUB_CLUSTER}</span>, but no cluster is registered yet. Start with the hub itself: it holds the
             portal's own resources. Everything below runs as you, with your own credentials, and nothing is saved until you register.
           </p>
+          <ClusterAllowance />
         </header>
         <div className="rounded-lg border bg-card p-6">
           {candidates.isPending ? (

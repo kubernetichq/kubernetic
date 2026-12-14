@@ -111,5 +111,9 @@ export const Welcome: Story = { render: () => <WelcomePage />, parameters: { lay
 export const WelcomeAsDeveloper: Story = { render: () => <WelcomePage />, parameters: { layout: "fullscreen", persona: "sam", routePath: "/welcome", route: "/welcome", fakeBackend: { noClusters: true } } }
 /** Every kubeconfig context not registered yet is offered, the hub first. */
 export const NewCluster: Story = { render: () => <NewClusterPage />, parameters: { routePath: "/clusters/new", route: "/clusters/new", fakeBackend: { noClusters: true } } }
+/** On the free allowance, before it is reached: the count says how many clusters the installation reaches. */
+export const NewClusterFreeAllowance: Story = { render: () => <NewClusterPage />, parameters: { routePath: "/clusters/new", route: "/clusters/new", fakeBackend: { noClusters: true, clusterLimit: 2 } } }
+/** Past the free allowance: the newest clusters registered aren't reached, and the page says so. */
+export const NewClusterPastTheAllowance: Story = { render: () => <NewClusterPage />, parameters: { routePath: "/clusters/new", route: "/clusters/new", fakeBackend: { clusterLimit: 2 } } }
 /** Every context is registered: a cluster reached by its server is added from YAML. */
 export const NewClusterAllRegistered: Story = { render: () => <NewClusterPage />, parameters: { routePath: "/clusters/new", route: "/clusters/new" } }

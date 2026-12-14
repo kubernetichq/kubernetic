@@ -124,6 +124,11 @@ export function promRangeOptions(cluster: string | undefined, query: string | nu
   }
 }
 
+/** How many clusters the installation reaches, and how many are registered (see `Backend.license`); null where nothing is limited. */
+export function useLicense() {
+  return useQuery({ queryKey: queryKeys.license(), queryFn: api.license, enabled: !LOCAL_MODE, staleTime: 30_000 })
+}
+
 /** The clusters a `Cluster` could register (see `Backend.clusterCandidates`). */
 export function useClusterCandidates() {
   return useQuery({ queryKey: queryKeys.clusterCandidates(), queryFn: api.clusterCandidates, staleTime: DISCOVERY_STALE_MS })

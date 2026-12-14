@@ -4,7 +4,7 @@
 // in-memory fake (`./fake/server`). Nothing above this file knows which.
 
 import type { EffectiveAccess } from "@/lib/access"
-import { WHOLE, type ClusterCandidate, type ClusterObject, type ExecSession, type PortForward, type PortForwardTarget, type K8sObject, type LicenseNotices, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PromMatrix, type RangeQuery, type ResourceType, type User, type WatchHandlers, type WatchTarget } from "./types"
+import { WHOLE, type ClusterCandidate, type ClusterObject, type ExecSession, type PortForward, type PortForwardTarget, type K8sObject, type License, type LicenseNotices, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PromMatrix, type RangeQuery, type ResourceType, type User, type WatchHandlers, type WatchTarget } from "./types"
 
 export interface Backend {
   /** GET /api/whoami — the caller and their effective AccessPolicies. */
@@ -24,6 +24,12 @@ export interface Backend {
    * mode, every other context.
    */
   clusterCandidates(): Promise<ClusterCandidate[]>
+  /**
+   * GET /api/license — how many clusters the installation reaches, the hub's
+   * own included, and how many are registered. Null where nothing is limited
+   * (a 404): run locally, every cluster is free.
+   */
+  license(): Promise<License | null>
   /**
    * GET /api/clusters/{cluster}/metrics/discovery — the Services that look like
    * a Prometheus or Thanos Querier, best first, each asked through the API
@@ -141,6 +147,7 @@ export const api: Backend = {
   login: (cluster) => current().login(cluster),
   discovery: (cluster) => current().discovery(cluster),
   clusterCandidates: () => current().clusterCandidates(),
+  license: () => current().license(),
   discoverMetrics: (cluster) => current().discoverMetrics(cluster),
   queryRange: (cluster, q) => current().queryRange(cluster, q),
   list: (q) => current().list(q),
