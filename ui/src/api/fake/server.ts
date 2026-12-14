@@ -7,7 +7,7 @@ import { parseAllDocuments } from "yaml"
 import { listMetadataOnly, metadataOnly } from "../client"
 import { HUB_CLUSTER, IDP_GROUP, LOCAL_MODE, type AccessPolicy } from "../idp"
 import { FAKE_LICENSES } from "./licenses"
-import { ApiError, WHOLE, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PortForward, type PortForwardTarget, type PromMatrix, type RangeQuery, type ResourceType, type TableColumn, type User, type WatchHandlers, type WatchTarget } from "../types"
+import { ApiError, WHOLE, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type License, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PortForward, type PortForwardTarget, type PromMatrix, type RangeQuery, type ResourceType, type TableColumn, type User, type WatchHandlers, type WatchTarget } from "../types"
 import { can, effectiveAccess, glob, unconfiguredAccess, type EffectiveAccess } from "@/lib/access"
 import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { defaultSource, metricsSources, SOURCE_NAME } from "@/lib/metricsSource"
@@ -87,6 +87,12 @@ export interface FakeBackendConfig {
   noClusters?: boolean
   /** Clusters that don't answer (`edge-ap-south-1`): every cluster does unless a story says so. */
   unreachable?: string[]
+  /**
+   * How many clusters the installation reaches, the hub's own included, as
+   * on the free allowance (2). Unset, nothing is limited: the fake's fleet is
+   * past any allowance.
+   */
+  clusterLimit?: number
 }
 
 const config: FakeBackendConfig = { latency: 180 }
@@ -97,6 +103,7 @@ export function configureFakeBackend(c: Partial<FakeBackendConfig>) {
   config.uninstalled = c.uninstalled
   config.noClusters = c.noClusters
   config.unreachable = c.unreachable
+  config.clusterLimit = c.clusterLimit
   // A fleet seeded the other way round is another fleet.
   const unreachable = [...new Set(c.unreachable)].sort().join()
   if (db && (db.noClusters !== !!c.noClusters || [...db.unreachable].sort().join() !== unreachable)) db = undefined
@@ -2438,6 +2445,14 @@ export const fakeServer = {
     respond(() => {
       store(cluster)
       return typesFor(cluster)
+    }),
+
+  // The hub counts whether or not its own Cluster is registered yet.
+  license: () =>
+    respond<License | null>(() => {
+      if (config.clusterLimit === undefined) return null
+      const names = new Set([HUB_CLUSTER, ...all(HUB_CLUSTER, "Cluster").filter(isIdpCluster).map((c) => c.metadata.name)])
+      return { free: true, clusters: { limit: config.clusterLimit, registered: names.size } }
     }),
 
   // As kubeconfig mode sees it: the hub, then a context per cluster of the fleet.

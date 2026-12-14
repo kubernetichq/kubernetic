@@ -84,6 +84,6 @@ components are licensed under the original license provided by the owner of
 the applicable component.
 
 This EE License applies only to the contents of the `ee/` directories of this
-repository (`ee/` and `ui/src/ee/`). All content outside of those directories
+repository (`ee/`, `backend/ee/` and `ui/src/ee/`). All content outside of those directories
 is licensed under the Apache License, Version 2.0, as set out in the `LICENSE`
 file at the root of this repository.

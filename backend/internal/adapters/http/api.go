@@ -170,6 +170,19 @@ func register(api huma.API, svc *app.Service, opts Options) {
 	})
 
 	huma.Register(api, huma.Operation{
+		OperationID: "get-license", Method: http.MethodGet, Path: "/api/license", Tags: tagIDP,
+		Summary: "Get what this installation may reach",
+		Description: "An installation on a cluster reaches its hub and, without a license key, one more cluster (the free allowance): those registered first. " +
+			"This says the limit and how many clusters are registered against it, the hub's own included. A 404 where nothing is limited: run locally, every cluster is free.",
+	}, func(ctx context.Context, _ *struct{}) (*body[LicenseModel], error) {
+		l, err := svc.License(ctx)
+		if err != nil {
+			return nil, toHTTP(err)
+		}
+		return &body[LicenseModel]{Body: LicenseModel{Free: l.Free, Clusters: ClusterAllowanceModel(l.Clusters)}}, nil
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID: "list-cluster-candidates", Method: http.MethodGet, Path: "/api/setup/clusters", Tags: tagIDP,
 		Summary: "List the clusters you could register",
 		Description: "The clusters the portal reaches by name, before a `Cluster` registers them: the hub first, then, in kubeconfig mode, every other kubeconfig context. " +

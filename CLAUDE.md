@@ -34,7 +34,11 @@ certificate, the Windows one `az`'s sign-in to Azure Artifact Signing), waits fo
 Outside contributions are merged only once their authors sign the CLA
 (`CLA.md`, checked by `.github/workflows/cla.yml`, signatures on the
 `cla-signatures` branch): never merge past that check. The core is
-Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
+Apache-2.0 and `ee/` (and `backend/ee/`, `ui/src/ee/`) under `ee/LICENSE`.
+Go's `ee/` is `backend/ee/` (Go's `internal` keeps it in the module). The
+core never imports it: only `cmd/kubernetic/ee.go` (`//go:build !oss`)
+links it, through a port of the core's (`kube.Remote`), and `make test-oss`
+(in CI) builds and tests without it and checks nothing else imports it.
 
 - The backend proxies the Kubernetes API of each cluster, acting as the caller.
   Two modes, by `auth.mode`. `kubeconfig` is **local**: your own credentials,
@@ -50,6 +54,20 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   designed in `docs/design/identity-providers.md`. A 401 `Unauthenticated`
   (no IDP session) sends the UI to sign in; a cluster's 401 `Unauthorized`
   never does.
+- **In oidc mode the core reaches the hub alone; other clusters are `ee/`'s**
+  (`backend/ee/remote`, the kube adapter's `Remote`): it reads where each is
+  from its `Cluster` (as the caller, whose RBAC answers first) and reaches
+  only as many as the allowance admits, the hub's own counted first, then the
+  oldest registered (`remote.Order`), counted on the hub as the
+  ServiceAccount (every `Cluster` counts, whoever asks), recounted every 10s.
+  Without a license key that is the free allowance, 2. Past it a cluster
+  answers 403 `ClusterLimitExceeded` (so fan-outs skip it, as one you can't
+  read), its status says so (`reason`), and a kept client is asked again on
+  every use. `GET /api/license` gives the count (`ClusterAllowance`: "1 of 2
+  free clusters", on `/clusters/new` and `/welcome`), a 404 where nothing is
+  limited (run locally). Run locally nothing is limited. Never put a limit,
+  or a way past it, in the core: a limit in Apache code is removed by the
+  first fork.
 - **Run locally, the portal needs no config file.** Local mode's defaults are
   embedded (`backend/internal/config/application-default.yaml`, complete and
   valid by itself). An `application.yaml` where it runs is optional, and it

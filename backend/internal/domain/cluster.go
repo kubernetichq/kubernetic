@@ -37,10 +37,12 @@ var ClusterPhases = []string{"Ready", "Degraded", "Unreachable"}
 // hides a tool's screens by; a cluster whose discovery fails keeps the last.
 // `reason` is LoginRequired while the caller's login to it has expired, which
 // signing in again fixes: run locally, the UI asks for it before its first screen.
+// It is ClusterLimitExceeded while it is registered past what the installation
+// may reach (its free allowance, or a license's), and never reached.
 func ClusterStatus(previous map[string]any, probe ClusterProbe, probeErr error, now time.Time) map[string]any {
 	if probeErr != nil {
 		st := map[string]any{"phase": "Unreachable", "message": probeErr.Error(), "reason": nil}
-		if e := AsError(probeErr); e.Reason == "LoginRequired" {
+		if e := AsError(probeErr); e.Reason == "LoginRequired" || e.Reason == ReasonClusterLimitExceeded {
 			st["reason"] = e.Reason
 		}
 		for _, k := range []string{"kubernetesVersion", "nodeCount", "podCount", "lastHeartbeat", "resourceTypes"} {

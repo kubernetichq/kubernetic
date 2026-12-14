@@ -255,3 +255,13 @@ func toMetricsCandidateModels(ms []domain.MetricsCandidate) []MetricsCandidateMo
 	}
 	return out
 }
+
+type LicenseModel struct {
+	Free     bool                  `json:"free" doc:"Without a license key: the free allowance."`
+	Clusters ClusterAllowanceModel `json:"clusters"`
+}
+
+type ClusterAllowanceModel struct {
+	Limit      int `json:"limit" doc:"How many clusters the installation reaches, the hub's own included."`
+	Registered int `json:"registered" doc:"How many are registered with it, the hub's own included. Past the limit, the oldest are reached."`
+}

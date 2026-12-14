@@ -1,15 +1,17 @@
-import { KeyRound, Loader2, Lock, TriangleAlert, Unplug } from "lucide-react"
+import { Gauge, KeyRound, Loader2, Lock, TriangleAlert, Unplug } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import type { ClusterError } from "@/api/types"
 import { useSignIn } from "@/app/signIn"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { CONTACT_URL } from "@/components/molecules/ClusterAllowance"
 import { cn } from "@/lib/utils"
 
 type Explained = { status?: number; reason?: string; message?: string; cluster?: string }
 
 function describe(e: Explained | undefined) {
   if (e?.reason === "LoginRequired") return { icon: KeyRound, title: "Sign in required" }
+  if (e?.reason === "ClusterLimitExceeded") return { icon: Gauge, title: "Past this installation's clusters" }
   if (e?.status === 403) return { icon: Lock, title: "You don't have access" }
   if (e?.status === 404) return { icon: TriangleAlert, title: "Not found" }
   if (e?.status === 503) return { icon: Unplug, title: "Cluster unreachable" }
@@ -23,6 +25,7 @@ export function ErrorState({ error, action, className }: { error: unknown; actio
   const e = error as Explained | undefined
   const { icon: Icon, title } = describe(e)
   const muted = e?.status === 403 || e?.reason === "LoginRequired"
+  const limited = e?.reason === "ClusterLimitExceeded"
   return (
     <div className={cn("flex flex-col items-center gap-2 px-6 py-8 text-center", className)} role="alert">
       <div className={cn("flex size-10 items-center justify-center rounded-full", muted ? "bg-muted text-muted-foreground" : "bg-status-critical/10 text-status-critical")}>
@@ -31,6 +34,13 @@ export function ErrorState({ error, action, className }: { error: unknown; actio
       <p className="text-sm font-medium">{title}</p>
       <p className="max-w-lg font-mono text-xs wrap-anywhere text-muted-foreground">{e?.message ?? String(error)}</p>
       {e?.reason === "LoginRequired" && e.cluster && <SignInButton cluster={e.cluster} />}
+      {limited && (
+        <Button size="sm" variant="outline" asChild>
+          <a href={CONTACT_URL} target="_blank" rel="noreferrer">
+            Contact us
+          </a>
+        </Button>
+      )}
       {action}
     </div>
   )

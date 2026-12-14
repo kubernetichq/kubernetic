@@ -322,6 +322,14 @@ test: seed ## go vet, go test, UI typecheck
 	cd backend && go vet ./... && go test ./...
 	pnpm -C ui typecheck
 
+# The core never imports ee/: only cmd/kubernetic/ee.go links it, and a build
+# with -tags oss leaves it out. That build isn't published, but stays tested.
+.PHONY: test-oss
+test-oss: seed ## Build and test without ee/ (-tags oss), and check the core never imports it
+	cd backend && go vet -tags oss ./cmd/... ./internal/... && go test -tags oss ./cmd/... ./internal/...
+	@cd backend && if go list -deps -tags oss ./cmd/kubernetic | grep '/backend/ee/'; then echo "the oss build links ee/" >&2; exit 1; fi
+	@cd backend && if go list -f '{{.ImportPath}}: {{join .Imports " "}} {{join .TestImports " "}}' ./internal/... | grep '/backend/ee/'; then echo "the core imports ee/" >&2; exit 1; fi
+
 ##@ Release
 
 # Tags HEAD of main, builds the desktop apps while CI builds the rest from the

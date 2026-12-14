@@ -2,8 +2,7 @@ package kube
 
 import (
 	"context"
-	"encoding/base64"
-	"net/http"
+		"net/http"
 	"sync"
 
 	"k8s.io/client-go/rest"
@@ -12,56 +11,60 @@ import (
 	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 )
 
-// AccessOIDC is the only Cluster.spec.access.mode served so far: the cluster
-// trusts the IdP, and gets the user's token as is. Agent mode is designed in
-// docs/design/access-model.md.
-const AccessOIDC = "oidc"
+// Remote reaches the clusters an installation registers beside the hub's
+// own: `ee/`'s, which reads where each is from its `Cluster` and applies the
+// free allowance or a license. The core has none, and reaches the hub alone.
+type Remote interface {
+	// Endpoint is where cluster's API server is, read from its `Cluster`
+	// through hubAPI, without credentials; an error when the installation may
+	// not reach it.
+	Endpoint(ctx context.Context, hubAPI app.ClusterAPI, cluster string) (*rest.Config, error)
+	// Admits is nil while cluster, reached before through Endpoint, may still
+	// be: kept clients ask it on every use.
+	Admits(ctx context.Context, cluster string) error
+	// License is what the installation may reach, and how much of it is used.
+	License(ctx context.Context) (domain.License, error)
+}
 
 // endpoints finds clusters when the IDP runs in the hub cluster: the hub is
-// the API server the pod runs next to, every other cluster the server its
-// `Cluster` on the hub names. The configs carry no credentials.
+// the API server the pod runs next to, every other cluster what remote finds.
+// The configs carry no credentials.
 type endpoints struct {
 	hub     string
 	hubHost rest.Config
+	// remote reaches the other clusters; nil reaches none.
+	remote Remote
 }
 
-func newEndpoints(hub string, inCluster *rest.Config) endpoints {
-	return endpoints{hub: hub, hubHost: *rest.AnonymousClientConfig(inCluster)}
+func newEndpoints(hub string, inCluster *rest.Config, remote Remote) endpoints {
+	return endpoints{hub: hub, hubHost: *rest.AnonymousClientConfig(inCluster), remote: remote}
 }
 
-// of is where cluster's API server is, read from its `Cluster` through hubAPI.
+// of is where cluster's API server is: the hub's own, else what remote finds
+// through hubAPI.
 func (e endpoints) of(ctx context.Context, hubAPI app.ClusterAPI, cluster string) (*rest.Config, error) {
 	if cluster == e.hub {
 		return rest.CopyConfig(&e.hubHost), nil
 	}
-	obj, err := hubAPI.Get(ctx, domain.ObjectRef{
-		TypeRef: domain.TypeRef{Cluster: e.hub, Group: domain.IDPGroup, Version: domain.IDPVersion, Resource: "clusters"},
-		Name:    cluster,
-	})
-	if domain.StatusOf(err) == 404 {
-		return nil, domain.NotFound("no Cluster named %s on the hub", cluster)
+	if e.remote == nil {
+		return nil, domain.Unavailable("cluster %s is unreachable: this build of the portal reaches the hub's own cluster only", cluster)
 	}
-	if err != nil {
-		return nil, err
+	return e.remote.Endpoint(ctx, hubAPI, cluster)
+}
+
+// admits is nil while a client kept for cluster may still be used.
+func (e endpoints) admits(ctx context.Context, cluster string) error {
+	if cluster == e.hub || e.remote == nil {
+		return nil
 	}
-	if mode, _ := obj.Lookup("spec", "access", "mode").(string); mode != "" && mode != AccessOIDC {
-		return nil, domain.Unavailable("cluster %s is unreachable: its access mode %q is not supported yet, only %q", cluster, mode, AccessOIDC)
+	return e.remote.Admits(ctx, cluster)
+}
+
+func (e endpoints) License(ctx context.Context) (domain.License, error) {
+	if e.remote == nil {
+		return domain.License{}, domain.NotFound("no license applies here: this build of the portal reaches the hub's own cluster only")
 	}
-	server, _ := obj.Lookup("spec", "server").(string)
-	if server == "" {
-		return nil, domain.Unavailable("cluster %s is unreachable: its Cluster has no spec.server", cluster)
-	}
-	cfg := &rest.Config{Host: server}
-	// Base64 PEM, as a kubeconfig's certificate-authority-data. Without one,
-	// the system's roots.
-	if ca, _ := obj.Lookup("spec", "caData").(string); ca != "" {
-		pem, err := base64.StdEncoding.DecodeString(ca)
-		if err != nil {
-			return nil, domain.Unavailable("cluster %s is unreachable: its spec.caData is not base64: %v", cluster, err)
-		}
-		cfg.CAData = pem
-	}
-	return cfg, nil
+	return e.remote.License(ctx)
 }
 
 // OIDCClusters reaches clusters as the caller in ctx (oidc mode): each
@@ -78,9 +81,12 @@ type OIDCClusters struct {
 
 var _ app.Clusters = (*OIDCClusters)(nil)
 
-// NewOIDCClusters reaches the hub at inCluster's API server, without its credentials.
-func NewOIDCClusters(hub string, inCluster *rest.Config, limits Limits) *OIDCClusters {
-	return &OIDCClusters{endpoints: newEndpoints(hub, inCluster), limits: limits, clients: map[string]map[string]*Cluster{}}
+var _ app.Licenses = (*OIDCClusters)(nil)
+
+// NewOIDCClusters reaches the hub at inCluster's API server, without its
+// credentials, and other clusters through remote (nil: none).
+func NewOIDCClusters(hub string, inCluster *rest.Config, limits Limits, remote Remote) *OIDCClusters {
+	return &OIDCClusters{endpoints: newEndpoints(hub, inCluster, remote), limits: limits, clients: map[string]map[string]*Cluster{}}
 }
 
 func (o *OIDCClusters) Hub() string { return o.hub }
@@ -94,6 +100,9 @@ func (o *OIDCClusters) Client(ctx context.Context, cluster string) (app.ClusterA
 	c, ok := o.clients[caller.ID][cluster]
 	o.mu.Unlock()
 	if ok {
+		if err := o.admits(ctx, cluster); err != nil {
+			return nil, err
+		}
 		return c, nil
 	}
 	var hubAPI app.ClusterAPI
@@ -163,8 +172,10 @@ type ServiceAccountClusters struct {
 
 var _ app.Clusters = (*ServiceAccountClusters)(nil)
 
-func NewServiceAccountClusters(hub string, inCluster *rest.Config, limits Limits) *ServiceAccountClusters {
-	return &ServiceAccountClusters{endpoints: newEndpoints(hub, inCluster), limits: limits, hubCfg: inCluster}
+// NewServiceAccountClusters reaches the hub as inCluster's ServiceAccount,
+// and other clusters through remote (nil: none), anonymously.
+func NewServiceAccountClusters(hub string, inCluster *rest.Config, limits Limits, remote Remote) *ServiceAccountClusters {
+	return &ServiceAccountClusters{endpoints: newEndpoints(hub, inCluster, remote), limits: limits, hubCfg: inCluster}
 }
 
 func (s *ServiceAccountClusters) Hub() string { return s.hub }

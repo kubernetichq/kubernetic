@@ -88,6 +88,14 @@ export const Errors: Story = {
           message: 'your login to cluster prod-eu-west-1 has expired: Post "https://34.147.61.35/apis/authentication.k8s.io/v1/selfsubjectreviews": getting credentials: exec: executable gke-gcloud-auth-plugin failed with exit code 1',
         }}
       />
+      <ErrorState
+        error={{
+          status: 403,
+          reason: "ClusterLimitExceeded",
+          message:
+            "cluster prod-us-east-1 is not reached: this installation reaches 2 clusters without a license key, the hub's own included, and 3 are registered (the oldest are reached first). To reach more, contact us: https://www.kubernetic.com/pricing",
+        }}
+      />
     </div>
   ),
 }

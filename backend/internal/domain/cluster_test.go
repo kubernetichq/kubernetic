@@ -57,6 +57,13 @@ func TestClusterStatus(t *testing.T) {
 			LoginRequired("dev", "your login to cluster dev has expired"),
 			map[string]any{"phase": "Unreachable", "message": "your login to cluster dev has expired", "reason": "LoginRequired", "kubernetesVersion": "v1.33.1", "nodeCount": 3, "lastHeartbeat": "2026-09-23T09:59:30Z", "resourceTypes": argo},
 		},
+		{
+			// Registered past the installation's allowance: never reached, and said why.
+			"past the allowance",
+			ClusterProbe{},
+			ClusterLimitExceeded("cluster dev is not reached"),
+			map[string]any{"phase": "Unreachable", "message": "cluster dev is not reached", "reason": "ClusterLimitExceeded", "kubernetesVersion": "v1.33.1", "nodeCount": 3, "lastHeartbeat": "2026-09-23T09:59:30Z", "resourceTypes": argo},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

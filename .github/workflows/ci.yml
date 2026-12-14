@@ -40,6 +40,8 @@ jobs:
       - run: make ui-deps
       - name: go vet, go test, UI typecheck
         run: make test
+      - name: Builds and tests without ee/ (-tags oss)
+        run: make test-oss
       - name: Storybook builds
         run: pnpm -C ui build-storybook
       - name: Binary builds with the UI and license notices embedded

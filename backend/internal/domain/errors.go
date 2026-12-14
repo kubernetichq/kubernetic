@@ -64,6 +64,16 @@ func LoginRequired(cluster, format string, args ...any) *Error {
 	return e
 }
 
+// ClusterLimitExceeded is a cluster registered past what the installation
+// may reach: its free allowance, or a license's. A 403, as Kubernetes refuses
+// past a quota, so a fan-out skips the cluster as one the caller can't read.
+func ClusterLimitExceeded(format string, args ...any) *Error {
+	return newError(403, ReasonClusterLimitExceeded, format, args...)
+}
+
+// ReasonClusterLimitExceeded is ClusterLimitExceeded's reason.
+const ReasonClusterLimitExceeded = "ClusterLimitExceeded"
+
 func Unavailable(format string, args ...any) *Error {
 	return newError(503, "ServiceUnavailable", format, args...)
 }

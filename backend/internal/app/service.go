@@ -53,6 +53,16 @@ func (s *Service) Login(ctx context.Context, cluster string) error {
 	return l.Login(ctx, cluster)
 }
 
+// License is what the installation may reach and how much of it is used: a
+// 404 where nothing is licensed (run locally, or a build without ee/).
+func (s *Service) License(ctx context.Context) (domain.License, error) {
+	l, ok := s.clusters.(Licenses)
+	if !ok {
+		return domain.License{}, domain.NotFound("no license applies here: every cluster is free")
+	}
+	return l.License(ctx)
+}
+
 func (s *Service) hub(ctx context.Context) (ClusterAPI, error) {
 	return s.clusters.Client(ctx, s.clusters.Hub())
 }

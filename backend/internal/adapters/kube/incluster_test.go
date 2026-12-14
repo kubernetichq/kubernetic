@@ -54,12 +54,39 @@ func fakeAPIServer(t *testing.T, seen *atomic.Value, clusterJSON string) *httpte
 	return srv
 }
 
+// stubRemote reaches prod-eu at server, while it isn't refused.
+type stubRemote struct {
+	server string
+	refuse atomic.Bool
+}
+
+func (s *stubRemote) Endpoint(ctx context.Context, hubAPI app.ClusterAPI, cluster string) (*rest.Config, error) {
+	if _, err := hubAPI.Get(ctx, domain.ObjectRef{TypeRef: domain.TypeRef{Cluster: "hub", Group: domain.IDPGroup, Version: domain.IDPVersion, Resource: "clusters"}, Name: cluster}); err != nil {
+		return nil, err
+	}
+	if err := s.Admits(ctx, cluster); err != nil {
+		return nil, err
+	}
+	return &rest.Config{Host: s.server}, nil
+}
+
+func (s *stubRemote) Admits(context.Context, string) error {
+	if s.refuse.Load() {
+		return domain.ClusterLimitExceeded("past the allowance")
+	}
+	return nil
+}
+
+func (s *stubRemote) License(context.Context) (domain.License, error) {
+	return domain.License{Free: true, Clusters: domain.ClusterAllowance{Limit: 2, Registered: 2}}, nil
+}
+
 func TestOIDCClustersSendTheCallersToken(t *testing.T) {
 	var hubSeen, remoteSeen atomic.Value
 	remote := fakeAPIServer(t, &remoteSeen, "")
 	hub := fakeAPIServer(t, &hubSeen, `{"apiVersion":"portal.kubernetic.com/v1alpha1","kind":"Cluster","metadata":{"name":"prod-eu"},"spec":{"server":"`+remote.URL+`"}}`)
 	// The pod's own ServiceAccount token must never reach a cluster for a user.
-	o := NewOIDCClusters("hub", &rest.Config{Host: hub.URL, BearerToken: "service-account"}, Limits{QPS: 50, Burst: 100})
+	o := NewOIDCClusters("hub", &rest.Config{Host: hub.URL, BearerToken: "service-account"}, Limits{QPS: 50, Burst: 100}, &stubRemote{server: remote.URL})
 
 	if _, err := o.Client(context.Background(), "hub"); domain.AsError(err).Reason != "Unauthenticated" {
 		t.Fatalf("no caller: %v", err)
@@ -92,10 +119,58 @@ func TestOIDCClustersSendTheCallersToken(t *testing.T) {
 	}
 }
 
+// A client kept for another cluster is used only while the remote admits it.
+func TestOIDCClustersAskTheRemoteForKeptClients(t *testing.T) {
+	var hubSeen, remoteSeen atomic.Value
+	remoteSrv := fakeAPIServer(t, &remoteSeen, "")
+	hub := fakeAPIServer(t, &hubSeen, `{"apiVersion":"portal.kubernetic.com/v1alpha1","kind":"Cluster","metadata":{"name":"prod-eu"},"spec":{"server":"`+remoteSrv.URL+`"}}`)
+	remote := &stubRemote{server: remoteSrv.URL}
+	o := NewOIDCClusters("hub", &rest.Config{Host: hub.URL}, Limits{QPS: 50, Burst: 100}, remote)
+	ctx := app.WithCaller(context.Background(), app.Caller{ID: "s1", Credential: staticCred{token: "user-token"}})
+	if _, err := o.Client(ctx, "prod-eu"); err != nil {
+		t.Fatal(err)
+	}
+	remote.refuse.Store(true)
+	if _, err := o.Client(ctx, "prod-eu"); domain.AsError(err).Reason != domain.ReasonClusterLimitExceeded {
+		t.Fatalf("kept client past the allowance: %v", err)
+	}
+	if _, err := o.Client(ctx, "hub"); err != nil {
+		t.Fatalf("the hub is always reached: %v", err)
+	}
+	if l, err := o.License(ctx); err != nil || l.Clusters.Limit != 2 {
+		t.Fatalf("license: %+v, %v", l, err)
+	}
+}
+
+// Without a remote (a build without ee/), the hub alone is reached, by users
+// and controllers alike, and no license applies.
+func TestWithoutRemoteTheHubAlone(t *testing.T) {
+	var hubSeen, remoteSeen atomic.Value
+	remote := fakeAPIServer(t, &remoteSeen, "")
+	hub := fakeAPIServer(t, &hubSeen, `{"apiVersion":"portal.kubernetic.com/v1alpha1","kind":"Cluster","metadata":{"name":"prod-eu"},"spec":{"server":"`+remote.URL+`"}}`)
+	ctx := app.WithCaller(context.Background(), app.Caller{ID: "s1", Credential: staticCred{token: "user-token"}})
+	o := NewOIDCClusters("hub", &rest.Config{Host: hub.URL}, Limits{QPS: 50, Burst: 100}, nil)
+	s := NewServiceAccountClusters("hub", &rest.Config{Host: hub.URL}, Limits{QPS: 50, Burst: 100}, nil)
+	for name, cs := range map[string]app.Clusters{"users": o, "controller": s} {
+		if _, err := cs.Client(ctx, "hub"); err != nil {
+			t.Fatalf("%s: hub: %v", name, err)
+		}
+		if _, err := cs.Client(ctx, "prod-eu"); domain.StatusOf(err) != 503 {
+			t.Fatalf("%s: another cluster without a remote: %v", name, err)
+		}
+	}
+	if remoteSeen.Load() != nil {
+		t.Fatal("another cluster was dialed without a remote")
+	}
+	if _, err := o.License(ctx); domain.StatusOf(err) != 404 {
+		t.Fatalf("license without a remote: %v", err)
+	}
+}
+
 func TestOIDCClustersRevokedToken(t *testing.T) {
 	var seen atomic.Value
 	hub := fakeAPIServer(t, &seen, "")
-	o := NewOIDCClusters("hub", &rest.Config{Host: hub.URL}, Limits{QPS: 50, Burst: 100})
+	o := NewOIDCClusters("hub", &rest.Config{Host: hub.URL}, Limits{QPS: 50, Burst: 100}, nil)
 	ctx := app.WithCaller(context.Background(), app.Caller{ID: "s1", Credential: staticCred{err: errors.New("invalid_grant")}})
 	c, err := o.Client(ctx, "hub")
 	if err != nil {
@@ -110,7 +185,7 @@ func TestServiceAccountClustersProbeOthersAnonymously(t *testing.T) {
 	var hubSeen, remoteSeen atomic.Value
 	remote := fakeAPIServer(t, &remoteSeen, "")
 	hub := fakeAPIServer(t, &hubSeen, `{"apiVersion":"portal.kubernetic.com/v1alpha1","kind":"Cluster","metadata":{"name":"prod-eu"},"spec":{"server":"`+remote.URL+`"}}`)
-	s := NewServiceAccountClusters("hub", &rest.Config{Host: hub.URL, BearerToken: "service-account"}, Limits{QPS: 50, Burst: 100})
+	s := NewServiceAccountClusters("hub", &rest.Config{Host: hub.URL, BearerToken: "service-account"}, Limits{QPS: 50, Burst: 100}, &stubRemote{server: remote.URL})
 	ctx := context.Background()
 
 	c, err := s.Client(ctx, "prod-eu")
@@ -125,14 +200,5 @@ func TestServiceAccountClustersProbeOthersAnonymously(t *testing.T) {
 	}
 	if got := remoteSeen.Load(); got != "" {
 		t.Fatalf("the ServiceAccount's token reached another cluster: %q", got)
-	}
-}
-
-func TestEndpointsRefuseOtherAccessModes(t *testing.T) {
-	var seen atomic.Value
-	hub := fakeAPIServer(t, &seen, `{"apiVersion":"portal.kubernetic.com/v1alpha1","kind":"Cluster","metadata":{"name":"prod-eu"},"spec":{"server":"https://x","access":{"mode":"agent"}}}`)
-	s := NewServiceAccountClusters("hub", &rest.Config{Host: hub.URL}, Limits{QPS: 50, Burst: 100})
-	if _, err := s.Client(context.Background(), "prod-eu"); domain.StatusOf(err) != 503 {
-		t.Fatalf("agent mode: %v", err)
 	}
 }

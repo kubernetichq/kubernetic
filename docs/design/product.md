@@ -19,7 +19,7 @@ of the name, and it is never abbreviated. It comes in two editions:
 - **One version line:** the desktop app is the same binary, run locally. It
   replaces Kubernetic.app 4.x in place, and one `v*` tag versions everything,
   from v5.0.0.
-- **Open core, one repository:** everything outside `ee/` and `ui/src/ee/` is
+- **Open core, one repository:** everything outside `ee/`, `backend/ee/` and `ui/src/ee/` is
   Apache-2.0. Premium's features live in `ee/`, under the
   [`ee/LICENSE`](../../ee/LICENSE), and a license key unlocks them. The image
   and the binaries include them; without a key they run as the Free tier.

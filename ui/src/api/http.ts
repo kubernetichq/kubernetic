@@ -2,7 +2,7 @@
 // Vite in `pnpm dev`). Its OpenAPI docs are at /docs.
 
 import { listMetadataOnly, metadataOnly, type Backend } from "./client"
-import { ApiError, type ExecSession, type ObjectRef, type TypeRef } from "./types"
+import { ApiError, type ExecSession, type License, type ObjectRef, type TypeRef } from "./types"
 import { followLogsOverSocket, watchOverSocket } from "./watchSocket"
 
 /** The backend's configuration, needed before the app renders. */
@@ -93,6 +93,11 @@ export const httpBackend: Backend = {
   login: (cluster) => request("POST", `/api/clusters/${seg(cluster)}/login`),
   discovery: (cluster) => request("GET", `/api/clusters/${seg(cluster)}/discovery`),
   clusterCandidates: () => request("GET", "/api/setup/clusters"),
+  license: () =>
+    request<License>("GET", "/api/license").catch((err: unknown) => {
+      if (err instanceof ApiError && err.status === 404) return null
+      throw err
+    }),
   discoverMetrics: (cluster) => request("GET", `/api/clusters/${seg(cluster)}/metrics/discovery`),
   queryRange: (cluster, q) =>
     request("GET", `/api/clusters/${seg(cluster)}/metrics/query_range${query({ source: q.source, query: q.query, start: String(q.start), end: String(q.end), step: String(q.step) })}`),

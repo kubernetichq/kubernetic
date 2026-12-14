@@ -299,6 +299,11 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	(*s.handler.Load()).ServeHTTP(w, r)
 }
 
+// reachOthers reaches the clusters an installation on a cluster registers
+// beside the hub's own, counting them through hubAPI: ee/'s (ee.go), nil in
+// a build without it.
+var reachOthers func(hub string, hubAPI app.ClusterAPI) kube.Remote
+
 // apply builds the IDP for cfg and switches to it. Nothing changes when it
 // fails: everything that can fail comes before the switch.
 func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
@@ -373,9 +378,20 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 			return nil, fmt.Errorf("auth.mode oidc serves from inside the hub cluster: %w", err)
 		}
 		o := cfg.Auth.OIDC
-		oidcClusters := kube.NewOIDCClusters(cfg.Hub.Name, inCluster, limits(cfg))
+		// Clusters other than the hub are reached through ee/, which counts
+		// them on the hub as the pod's ServiceAccount; a build without it
+		// reaches the hub alone.
+		var remote kube.Remote
+		if reachOthers != nil {
+			counter, err := kube.NewCluster(cfg.Hub.Name, inCluster, limits(cfg))
+			if err != nil {
+				return nil, fmt.Errorf("hub %s: %w", cfg.Hub.Name, err)
+			}
+			remote = reachOthers(cfg.Hub.Name, counter)
+		}
+		oidcClusters := kube.NewOIDCClusters(cfg.Hub.Name, inCluster, limits(cfg), remote)
 		// The pod's ServiceAccount is for the controllers only, never a user.
-		users, controller = oidcClusters, kube.NewServiceAccountClusters(cfg.Hub.Name, inCluster, limits(cfg))
+		users, controller = oidcClusters, kube.NewServiceAccountClusters(cfg.Hub.Name, inCluster, limits(cfg), remote)
 		idp, err := oidcadapter.NewGoogle(s.ctx, o.ClientID, o.ClientSecret, o.CallbackURL(), o.AllowedDomains)
 		if err != nil {
 			return nil, err
