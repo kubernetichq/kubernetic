@@ -1,0 +1,12 @@
+Kubernetic
+Copyright (c) 2026-present Harbur Cloud Solutions S.L.
+
+Kubernetic is licensed under the Apache License, Version 2.0 (LICENSE),
+except for the ee/ and ui/src/ee/ directories, which are licensed under the
+Kubernetic Enterprise Edition (EE) License (ee/LICENSE).
+
+It includes software developed by third parties, each under its own
+license. Their copyright notices and license texts are in
+THIRD_PARTY_NOTICES, which ships with every build: beside the binaries of a
+release, in the image's /licenses, in the desktop app's
+"About Kubernetic", and printed by `kubernetic licenses`.

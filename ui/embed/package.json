@@ -11,6 +11,6 @@
   "exports": {
     ".": { "types": "./index.d.ts", "import": "./dist/index.js" }
   },
-  "files": ["dist/index.js", "index.d.ts", "LICENSE", "ee/LICENSE"],
+  "files": ["dist/index.js", "dist/THIRD_PARTY_NOTICES", "index.d.ts", "LICENSE", "NOTICE", "ee/LICENSE"],
   "publishConfig": { "registry": "https://npm.pkg.github.com" }
 }

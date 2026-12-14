@@ -323,6 +323,33 @@ export interface PortForwardTarget {
   object?: string
 }
 
+/** A license or notice file of a package, as written. */
+export interface LicenseFile {
+  name: string
+  text: string
+}
+
+/** A third-party package the binary carries: a Go module it links or an npm package its UI bundles. */
+export interface LicensedPackage {
+  /** The Go module's path or the npm package's name. */
+  name: string
+  version: string
+  ecosystem: "go" | "npm"
+  /** In SPDX's terms (MIT, Apache-2.0); empty when neither its files nor its package.json tell. */
+  license: string
+  files: LicenseFile[]
+}
+
+/** GET /api/licenses: Kubernetic's own license and NOTICE, and every third-party package's license files. */
+export interface LicenseNotices {
+  notice: string
+  /** LICENSE: Apache-2.0, but for ee/. */
+  license: string
+  /** ee/LICENSE: the Kubernetic Enterprise Edition License. */
+  eeLicense: string
+  packages: LicensedPackage[]
+}
+
 /**
  * A port on the user's machine forwarded to a pod, run locally: it listens
  * on 127.0.0.1 until stopped or the portal exits. A Service's or a

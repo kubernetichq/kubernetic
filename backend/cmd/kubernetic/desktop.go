@@ -29,6 +29,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 
@@ -51,6 +53,7 @@ const usage = `Usage: Kubernetic [command]
 Commands:
   desktop   Open the app: the portal on this machine, as you (default)
   version   Print the version
+  licenses  Print the license, and the third-party notices it carries
 `
 
 const (
@@ -340,9 +343,23 @@ func saveFile(app *application.App, w application.Window, message string) bool {
 
 // appMenu is Wails' default menu, but for ⌘W: that closes the tab, in the
 // page (as ⌘T opens one), and closing the window is ⇧⌘W, as in a browser.
+// And on macOS, "About Kubernetic" is the page's About dialog, with the
+// open-source licenses, not the native panel, which has no room for them.
 func appMenu(app *application.App) *application.Menu {
 	menu := app.Menu.New()
-	menu.AddRole(application.AppMenu)
+	if runtime.GOOS == "darwin" {
+		// Wails' AppMenu role, with About our own.
+		m := menu.AddSubmenu("Kubernetic")
+		m.Add("About Kubernetic").OnClick(func(*application.Context) { showAbout(app) })
+		m.AddSeparator()
+		m.AddRole(application.ServicesMenu)
+		m.AddSeparator()
+		m.AddRole(application.Hide)
+		m.AddRole(application.HideOthers)
+		m.AddRole(application.UnHide)
+		m.AddSeparator()
+		m.AddRole(application.Quit)
+	}
 	menu.AddSubmenu("File").Add("Close Window").SetAccelerator("CmdOrCtrl+Shift+w").OnClick(func(*application.Context) {
 		if w := app.Window.Current(); w != nil {
 			w.Close()
@@ -353,4 +370,22 @@ func appMenu(app *application.App) *application.Menu {
 	menu.AddRole(application.WindowMenu)
 	menu.AddRole(application.HelpMenu)
 	return menu
+}
+
+// aboutEvent, dispatched on the page's window, opens its About dialog
+// (ui/src/lib/desktopWindow.ts): Kubernetic's version and license, and the
+// third-party notices the binary carries.
+const aboutEvent = "kubernetic:about"
+
+// showAbout brings the window up and opens the page's About dialog. Wails
+// runs the script only once the page has said it is ready, as its runtime
+// would: the page says so once it listens for aboutEvent (onAboutRequest).
+func showAbout(app *application.App) {
+	w, ok := app.Window.GetByName(mainWindow)
+	if !ok {
+		return
+	}
+	w.Show()
+	w.Focus()
+	w.ExecJS("window.dispatchEvent(new Event(" + strconv.Quote(aboutEvent) + "))")
 }

@@ -19,6 +19,7 @@ Commands:
   github    Serve GitHub's repositories and open pull requests as a Kubernetes
             API, in the cluster, behind an APIService (a config of its own)
   version   Print the version
+  licenses  Print the license, and the third-party notices it carries
 
 Configuration is built in, for running on your machine. An application.yaml
 here, or the file $CONFIG_FILE names, changes what it sets.

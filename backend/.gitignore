@@ -3,3 +3,7 @@ web/dist/*
 !web/dist/.gitkeep
 manifests/seed/*
 !manifests/seed/.gitkeep
+
+# Made by make notices (see the Makefile).
+notices/dist/*
+!notices/dist/.gitkeep

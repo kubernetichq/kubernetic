@@ -2,12 +2,14 @@ import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { thirdPartyNotices } from "./vite.notices";
 
 // The backend `pnpm dev` proxies to: `make run` serves it here.
 const backend = process.env.IDP_BACKEND ?? "http://127.0.0.1:8080";
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  // The notices of what it bundles, which the binary carries (backend/notices).
+  plugins: [react(), tailwindcss(), thirdPartyNotices({ json: "third-party-notices.json" })],
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "./src") },
   },

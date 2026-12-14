@@ -105,6 +105,7 @@ export const httpBackend: Backend = {
   remove: (ref) => request("DELETE", objectPath(ref)),
   logs: (ref, container) => request("GET", objectPath(ref, "/log", { container })),
   exec: (ref, container, command) => openExec(ref, container, command),
+  licenses: () => request("GET", "/api/licenses"),
   portForwards: () => request("GET", "/api/portforwards"),
   startPortForward: (target, localPort) => request("POST", "/api/portforwards", { ...target, localPort }),
   stopPortForward: (id) => request("DELETE", `/api/portforwards/${seg(id)}`),

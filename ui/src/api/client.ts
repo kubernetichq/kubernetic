@@ -4,7 +4,7 @@
 // in-memory fake (`./fake/server`). Nothing above this file knows which.
 
 import type { EffectiveAccess } from "@/lib/access"
-import { WHOLE, type ClusterCandidate, type ClusterObject, type ExecSession, type PortForward, type PortForwardTarget, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PromMatrix, type RangeQuery, type ResourceType, type User, type WatchHandlers, type WatchTarget } from "./types"
+import { WHOLE, type ClusterCandidate, type ClusterObject, type ExecSession, type PortForward, type PortForwardTarget, type K8sObject, type LicenseNotices, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PromMatrix, type RangeQuery, type ResourceType, type User, type WatchHandlers, type WatchTarget } from "./types"
 
 export interface Backend {
   /** GET /api/whoami — the caller and their effective AccessPolicies. */
@@ -64,6 +64,12 @@ export interface Backend {
    * Resolves once the process is attached; 403 without `create` on `pods/exec`.
    */
   exec(ref: ObjectRef, container: string, command: string[]): Promise<ExecSession>
+  /**
+   * GET /api/licenses — Kubernetic's license and NOTICE, and the license
+   * files of every third-party package the binary carries. 404 for a binary
+   * built without them.
+   */
+  licenses(): Promise<LicenseNotices>
   /** GET /api/portforwards — the ports forwarded, oldest first. Local mode only (405 otherwise). */
   portForwards(): Promise<PortForward[]>
   /**
@@ -146,6 +152,7 @@ export const api: Backend = {
   remove: (ref) => current().remove(ref),
   logs: (ref, container) => current().logs(ref, container),
   exec: (ref, container, command) => current().exec(ref, container, command),
+  licenses: () => current().licenses(),
   portForwards: () => current().portForwards(),
   startPortForward: (target, localPort) => current().startPortForward(target, localPort),
   stopPortForward: (id) => current().stopPortForward(id),

@@ -3,6 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import type { AtRule, Node, Plugin as PostcssPlugin, Rule } from "postcss";
 import { defineConfig, type Plugin } from "vite";
+import { thirdPartyNotices } from "./vite.notices";
 
 /**
  * The demo as a package (`src/embed.tsx`, published from `embed/`): one ES
@@ -91,7 +92,8 @@ function cssIntoModule(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), cssIntoModule()],
+  // The notices of what it bundles, as text: the package ships them beside LICENSE.
+  plugins: [react(), tailwindcss(), cssIntoModule(), thirdPartyNotices({ text: "THIRD_PARTY_NOTICES" })],
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "./src") },
   },

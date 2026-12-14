@@ -13,6 +13,7 @@ import (
 
 	"github.com/harbur/kubernetic-portal/backend/internal/app"
 	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/harbur/kubernetic-portal/backend/notices"
 )
 
 // Options configures the handler.
@@ -43,6 +44,9 @@ type Options struct {
 	PublicURL string
 	// CreateKinds is what a View's actions may create.
 	CreateKinds []KindModel
+	// Licenses is the license notices the binary carries (backend/notices);
+	// nil for one built without them.
+	Licenses *notices.Notices
 }
 
 // NewHandler serves the API under /api, its docs under /docs (spec at
@@ -128,6 +132,18 @@ func register(api huma.API, svc *app.Service, opts Options) {
 		Summary: "Get the portal's configuration", Description: "What the UI needs to know before it starts.",
 	}, func(ctx context.Context, _ *struct{}) (*body[ConfigModel], error) {
 		return &body[ConfigModel]{Body: ConfigModel{Hub: svc.Hub(), DefaultCluster: svc.DefaultCluster(), Store: opts.LocalStore, Auth: opts.AuthMode, Version: opts.Version, CreateKinds: append([]KindModel{}, opts.CreateKinds...)}}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-licenses", Method: http.MethodGet, Path: "/api/licenses", Tags: tagIDP,
+		Summary: "Get the license notices",
+		Description: "Kubernetic's own license and NOTICE, and the copyright and license files of every third-party package the binary carries: " +
+			"the Go modules it links and the npm packages its UI bundles. 404 for a binary built without them.",
+	}, func(ctx context.Context, _ *struct{}) (*body[LicensesModel], error) {
+		if opts.Licenses == nil {
+			return nil, &APIError{Status: http.StatusNotFound, Reason: "NotFound", Message: notices.ErrMissing.Error()}
+		}
+		return &body[LicensesModel]{Body: licensesModel(*opts.Licenses)}, nil
 	})
 
 	huma.Register(api, huma.Operation{

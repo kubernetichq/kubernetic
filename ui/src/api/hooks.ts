@@ -69,6 +69,11 @@ export function useWhoami() {
   return useQuery({ queryKey: queryKeys.whoami(), queryFn: api.whoami, staleTime: 60_000 })
 }
 
+/** The license notices the binary carries: they never change while it runs, so they are fetched once, when asked for. */
+export function useLicenses(enabled = true) {
+  return useQuery({ queryKey: queryKeys.licenses(), queryFn: api.licenses, staleTime: Infinity, enabled })
+}
+
 export function useAccess() {
   return useWhoami().data?.access
 }

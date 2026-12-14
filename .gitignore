@@ -7,6 +7,7 @@
 # Your own local config (make run / make dev read it from where they run).
 /application.yaml
 /backend/application.yaml
-# Copied into the demo package by `make embed`, from LICENSE and ee/LICENSE.
+# Copied into the demo package by `make embed`, from LICENSE, NOTICE and ee/LICENSE.
 /ui/embed/LICENSE
+/ui/embed/NOTICE
 /ui/embed/ee/

@@ -348,6 +348,29 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   deleted. Built-ins fill 404s only, never 403s. With no AccessPolicies on the
   hub, `whoami` is `unconfigured`: nothing hidden, RBAC alone answers. See
   `docs/design/built-ins.md`.
+- **Every build carries its license notices** (`backend/notices`): MIT,
+  BSD and Apache ask for them in every copy distributed. `make notices` (run
+  by `build`, `dist`, every `desktop*` and the Dockerfile, after `ui`) lists
+  the Go modules of every build of `cmd/kubernetic` (CLI and desktop app, each
+  OS: `go list -deps`), reads their license and notice files, names each
+  license (`licensecheck`), and adds what the UI bundles (`ui/vite.notices.ts`:
+  each chunk's modules, each asset's source, the app's CSS `@import`s, which
+  Tailwind inlines), into `notices/dist/notices.json.gz`, which the binary
+  embeds, and `bin/THIRD_PARTY_NOTICES`. License files are read at a
+  module's root and in every folder down to a package it links (vendored
+  code under its own license). A dependency ships only under a permissive
+  license (`allowed` in `notices/gen`, `ALLOWED` in `vite.notices.ts`, kept in
+  step), which sits with ee/'s proprietary license too: no license found, one
+  not allowed (GPL, LGPL, AGPL, MPL, EPL…), or a license file less than 75%
+  a known license fails the build until it is reviewed (`reviewed`, saying
+  why). Never widen the list to get a build through. `kubernetic licenses` prints
+  them, `GET /api/licenses` serves them, and the user menu's "About
+  Kubernetic" (`AboutDialog`; on macOS the app menu's too, by the
+  `kubernetic:about` event) lists them. LICENSE, NOTICE, ee/LICENSE and
+  THIRD_PARTY_NOTICES also go beside the binary: on a release (ee's as
+  `LICENSE-EE`), in the .app's Resources, the image's `/licenses`, and the
+  demo package (`dist/THIRD_PARTY_NOTICES`). No license agreement at start:
+  Apache-2.0 asks for no acceptance.
 - `kubernetic install` applies the CRDs (`backend/manifests/crds/`) and
   creates the seed AccessPolicies, making the installer a `platform-admins`
   subject. It doesn't register the hub: while the hub serves Clusters but
