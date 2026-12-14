@@ -3,7 +3,7 @@ module github.com/harbur/kubernetic-portal/backend
 go 1.26.10
 
 require (
-	github.com/coder/websocket v1.8.15
+	github.com/coder/websocket v1.8.16
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/danielgtaylor/huma/v2 v2.41.0
 	github.com/go-logr/logr v1.4.4
