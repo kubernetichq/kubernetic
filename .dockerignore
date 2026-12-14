@@ -4,6 +4,7 @@ ui/dist-demo
 ui/storybook-static
 backend/web/dist
 backend/manifests/seed
+backend/notices/dist
 bin
 .git
 .claude

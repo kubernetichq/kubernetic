@@ -4,6 +4,7 @@
 //	kubernetic [serve]    serve on server.address
 //	kubernetic install    install the CRDs and starting AccessPolicies on the hub
 //	kubernetic github     serve GitHub's repositories and pull requests as a Kubernetes API
+//	kubernetic licenses   print its license and the third-party notices it carries
 //
 // Configuration is built in: an application.yaml, or the file $CONFIG_FILE
 // names, changes what it sets.
@@ -37,6 +38,7 @@ import (
 	"github.com/harbur/kubernetic-portal/backend/internal/config"
 	"github.com/harbur/kubernetic-portal/backend/internal/domain"
 	"github.com/harbur/kubernetic-portal/backend/manifests"
+	"github.com/harbur/kubernetic-portal/backend/notices"
 	"github.com/harbur/kubernetic-portal/backend/web"
 )
 
@@ -78,6 +80,13 @@ func run(ctx context.Context, args []string) error {
 		os.Exit(code)
 	case cmd == "version":
 		fmt.Println(version)
+		return nil
+	case cmd == "licenses":
+		n, err := notices.Load()
+		if err != nil {
+			return err
+		}
+		fmt.Print(n.Text())
 		return nil
 	case cmd == "help":
 		fmt.Print(usage)
@@ -178,6 +187,10 @@ func runServer(ctx context.Context, cfg config.Config, opts serveOptions) error 
 	pinned := opts.listener != nil
 	if pinned {
 		cfg.Server.Address = ln.Addr().String()
+	}
+	if _, err := notices.Load(); err != nil {
+		// A binary run from source (make dev): /api/licenses answers 404.
+		slog.Warn("no license notices to serve", "err", err)
 	}
 	idp := &server{ctx: ctx, metrics: metrics.NewRegistry(), token: opts.token}
 	logArgs, err := idp.apply(cfg)
@@ -304,6 +317,9 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 		return nil, err
 	}
 	opts := httpadapter.Options{Version: version, UI: web.UI(), AuthMode: cfg.Auth.Mode}
+	if n, err := notices.Load(); err == nil {
+		opts.Licenses = &n
+	}
 	for _, k := range cfg.Actions.Create {
 		opts.CreateKinds = append(opts.CreateKinds, httpadapter.KindModel{Group: k.Group, Kind: k.Kind})
 	}

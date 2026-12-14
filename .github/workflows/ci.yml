@@ -1,5 +1,6 @@
 # One workflow: test on every PR and push; build the image on main and v* tags;
-# on v* tags also publish the CLI binaries as a GitHub Release and the demo
+# on v* tags also publish the CLI binaries (with LICENSE, NOTICE, LICENSE-EE
+# and THIRD_PARTY_NOTICES beside them) as a GitHub Release and the demo
 # package (@harbur/kubernetic-portal-demo) to GitHub Packages.
 name: CI
 
@@ -41,8 +42,11 @@ jobs:
         run: make test
       - name: Storybook builds
         run: pnpm -C ui build-storybook
-      - name: Binary builds with the UI embedded
-        run: make build && bin/kubernetic version
+      - name: Binary builds with the UI and license notices embedded
+        run: |
+          make build && bin/kubernetic version
+          bin/kubernetic licenses > bin/licenses.txt
+          grep -q '^k8s.io/client-go ' bin/licenses.txt && grep -q '^react ' bin/licenses.txt
       - name: Windows desktop app cross-compiles
         run: make desktop-windows
       - name: Linux desktop app builds

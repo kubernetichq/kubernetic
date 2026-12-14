@@ -17,6 +17,10 @@ IMAGE   ?= ghcr.io/harbur/kubernetic-portal:$(VERSION)
 UI_DIST   := backend/web/dist
 SEED_SRC  := ui/src/seed
 SEED_DST  := backend/manifests/seed
+# The license notices: what the binary embeds (backend/notices), and the same
+# as text, shipped beside it.
+NOTICES     := backend/notices/dist/notices.json.gz
+NOTICES_TXT := bin/THIRD_PARTY_NOTICES
 LDFLAGS   := -s -w -X main.version=$(VERSION)
 DIST      := bin/dist
 # The desktop app replaces Kubernetic.app (4.x) in place: its name and bundle
@@ -33,7 +37,7 @@ help: ## Display this help
 ##@ Build
 
 .PHONY: build
-build: ui seed backend ## Build bin/kubernetic: the UI and seed embedded in the Go binary
+build: ui seed notices backend ## Build bin/kubernetic: the UI, seed and license notices embedded in the Go binary
 
 .PHONY: ui-deps
 ui-deps: ## Install the UI's dependencies
@@ -50,12 +54,19 @@ seed: ## Copy the seed the fake backend runs on: built-ins to serve, AccessPolic
 	find $(SEED_DST) -mindepth 1 ! -name .gitkeep -delete
 	cp $(SEED_SRC)/*.yaml $(SEED_DST)/
 
+# MIT, BSD and Apache ask for their notices in every copy distributed: the
+# Go modules of every build (CLI and desktop app, each OS) and the npm
+# packages the UI bundles (ui/vite.notices.ts lists them as it builds).
+.PHONY: notices
+notices: ui ## Make the license notices the binary embeds, and bin/THIRD_PARTY_NOTICES
+	cd backend && go run ./notices/gen -ui web/dist/third-party-notices.json -root .. -out notices/dist -text ../$(NOTICES_TXT)
+
 .PHONY: backend
-backend: ## Build the Go binary with whatever UI and seed are in place
+backend: ## Build the Go binary with whatever UI, seed and notices are in place
 	cd backend && CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o ../$(BIN) ./cmd/kubernetic
 
 .PHONY: dist
-dist: ui seed ## Cross-compile the release binaries for PLATFORMS into bin/dist, with checksums
+dist: ui seed notices ## Cross-compile the release binaries for PLATFORMS into bin/dist, with checksums and license notices
 	rm -rf $(DIST) && mkdir -p $(DIST)
 	cd backend && for p in $(PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; ext=; if [ $$os = windows ]; then ext=.exe; fi; \
@@ -63,6 +74,15 @@ dist: ui seed ## Cross-compile the release binaries for PLATFORMS into bin/dist,
 			-o ../$(DIST)/kubernetic-$$os-$$arch$$ext ./cmd/kubernetic || exit 1; \
 	done
 	cd $(DIST) && shasum -a 256 kubernetic-* > checksums.txt
+	$(MAKE) --no-print-directory license-files DIR=$(DIST) EE=LICENSE-EE
+
+# LICENSE, NOTICE, ee/LICENSE (as EE, under DIR) and THIRD_PARTY_NOTICES, to
+# ship beside a binary: in a release, the macOS app's Resources, the image.
+.PHONY: license-files
+license-files:
+	mkdir -p "$(DIR)" "$$(dirname "$(DIR)/$(EE)")"
+	cp LICENSE NOTICE $(NOTICES_TXT) "$(DIR)/"
+	cp ee/LICENSE "$(DIR)/$(EE)"
 
 # The desktop app's CPU architectures: arm64 amd64 makes a universal binary.
 DESKTOP_ARCHS ?= $(shell go env GOARCH)
@@ -70,7 +90,7 @@ DESKTOP_ARCHS ?= $(shell go env GOARCH)
 APP_VERSION := $(firstword $(subst -, ,$(patsubst v%,%,$(VERSION))))
 
 .PHONY: desktop
-desktop: ui seed ## Build the desktop app (macOS: bin/Kubernetic.app), with CGO for the system's webview
+desktop: ui seed notices ## Build the desktop app (macOS: bin/Kubernetic.app), with CGO for the system's webview
 	cd backend && for arch in $(DESKTOP_ARCHS); do \
 		CGO_ENABLED=1 GOARCH=$$arch MACOSX_DEPLOYMENT_TARGET=11.0 go build -tags desktop -trimpath -ldflags "$(LDFLAGS)" \
 			-o ../bin/kubernetic-desktop-$$arch ./cmd/kubernetic || exit 1; \
@@ -80,6 +100,7 @@ desktop: ui seed ## Build the desktop app (macOS: bin/Kubernetic.app), with CGO 
 		lipo -create $(foreach a,$(DESKTOP_ARCHS),bin/kubernetic-desktop-$(a)) -output "$(APP)/Contents/MacOS/kubernetic" && \
 		sed 's/VERSION/$(APP_VERSION)/g' desktop/darwin/Info.plist > "$(APP)/Contents/Info.plist" && \
 		$(MAKE) --no-print-directory mac-icon RESOURCES="$(APP)/Contents/Resources" && \
+		$(MAKE) --no-print-directory license-files DIR="$(APP)/Contents/Resources" EE=ee/LICENSE && \
 		echo "Built $(APP) ($(DESKTOP_ARCHS))"; \
 	fi
 
@@ -148,7 +169,7 @@ WINRES := github.com/tc-hib/go-winres@v0.3.3
 RSRC   := cmd/kubernetic/rsrc
 
 .PHONY: desktop-windows
-desktop-windows: ui seed ## Cross-compile the Windows desktop app from any OS: bin/Kubernetic-windows-<arch>.exe
+desktop-windows: ui seed notices ## Cross-compile the Windows desktop app from any OS: bin/Kubernetic-windows-<arch>.exe
 	cd backend && for arch in $(DESKTOP_WINDOWS_ARCHS); do \
 		go run $(WINRES) simply --arch $$arch --out $(RSRC) --icon ../desktop/windows/icon.ico --manifest gui \
 			--product-name Kubernetic --file-description Kubernetic --original-filename Kubernetic.exe || exit 1; \
@@ -187,7 +208,7 @@ LINUX_BUILDER       := kubernetic-desktop-linux-builder
 LINUX_ICON          := backend/cmd/kubernetic/icon_linux.png
 
 .PHONY: desktop-linux
-desktop-linux: ui seed ## Build the Linux desktop app (natively on Linux, else in Docker): bin/Kubernetic-linux-<arch>
+desktop-linux: ui seed notices ## Build the Linux desktop app (natively on Linux, else in Docker): bin/Kubernetic-linux-<arch>
 	@for arch in $(DESKTOP_LINUX_ARCHS); do \
 		if [ "$$(uname)" = Linux ] && [ "$$arch" = "$$(go env GOHOSTARCH)" ]; then \
 			$(MAKE) --no-print-directory desktop-linux-binary DESKTOP_LINUX_ARCH=$$arch || exit 1; \
@@ -199,7 +220,7 @@ desktop-linux: ui seed ## Build the Linux desktop app (natively on Linux, else i
 		fi; \
 	done
 
-# What desktop-linux runs on Linux, with the UI and seed in place.
+# What desktop-linux runs on Linux, with the UI, seed and notices in place.
 .PHONY: desktop-linux-binary
 desktop-linux-binary:
 	cp desktop/icon.png $(LINUX_ICON)
@@ -254,7 +275,7 @@ icns:
 embed: ui-deps ## Build the demo package (@harbur/kubernetic-portal-demo) into ui/embed/dist
 	pnpm -C ui build:embed
 	mkdir -p ui/embed/ee
-	cp LICENSE ui/embed/LICENSE
+	cp LICENSE NOTICE ui/embed/
 	cp ee/LICENSE ui/embed/ee/LICENSE
 
 .PHONY: docker
@@ -264,7 +285,7 @@ docker: ## Build the container image
 .PHONY: clean
 clean: ## Remove build outputs
 	rm -rf bin ui/dist ui/dist-demo ui/embed/dist
-	find $(UI_DIST) $(SEED_DST) -mindepth 1 ! -name .gitkeep -delete
+	find $(UI_DIST) $(SEED_DST) backend/notices/dist -mindepth 1 ! -name .gitkeep -delete
 
 ##@ Run
 

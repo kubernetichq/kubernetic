@@ -6,6 +6,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/harbur/kubernetic-portal/backend/notices"
 )
 
 // coreGroup stands for the core API group ("") in paths.
@@ -37,6 +38,38 @@ func (KubeObject) Schema(huma.Registry) *huma.Schema {
 			},
 		},
 	}
+}
+
+type LicensesModel struct {
+	Notice    string                 `json:"notice" doc:"Kubernetic's NOTICE file."`
+	License   string                 `json:"license" doc:"Kubernetic's LICENSE: Apache-2.0, but for ee/."`
+	EELicense string                 `json:"eeLicense" doc:"ee/LICENSE: the Kubernetic Enterprise Edition License, for ee/ and ui/src/ee/."`
+	Packages  []LicensedPackageModel `json:"packages" doc:"Every third-party package in the binary, Go's first, then npm's, each by name."`
+}
+
+type LicensedPackageModel struct {
+	Name      string             `json:"name" doc:"The Go module's path or the npm package's name." example:"k8s.io/client-go"`
+	Version   string             `json:"version" example:"v0.37.3"`
+	Ecosystem string             `json:"ecosystem" enum:"go,npm"`
+	License   string             `json:"license" doc:"In SPDX's terms, as its files read or its package.json says; empty when neither tells." example:"Apache-2.0"`
+	Files     []LicenseFileModel `json:"files" doc:"Its license and notice files, as written."`
+}
+
+type LicenseFileModel struct {
+	Name string `json:"name" example:"LICENSE"`
+	Text string `json:"text"`
+}
+
+func licensesModel(n notices.Notices) LicensesModel {
+	m := LicensesModel{Notice: n.Notice, License: n.License, EELicense: n.EELicense, Packages: make([]LicensedPackageModel, 0, len(n.Packages))}
+	for _, p := range n.Packages {
+		files := make([]LicenseFileModel, 0, len(p.Files))
+		for _, f := range p.Files {
+			files = append(files, LicenseFileModel{Name: f.Name, Text: f.Text})
+		}
+		m.Packages = append(m.Packages, LicensedPackageModel{Name: p.Name, Version: p.Version, Ecosystem: p.Ecosystem, License: p.License, Files: files})
+	}
+	return m
 }
 
 type ConfigModel struct {

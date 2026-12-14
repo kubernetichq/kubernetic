@@ -21,6 +21,7 @@ export const queryKeys = {
   formEdit: (form: string, r: ObjectRef) => ["k8s", "form-edit", form, r.cluster, r.group, r.resource, r.namespace ?? "", r.name] as const,
   /** The user's own port forwards, local mode only: not under `k8s`, as no write to a cluster changes them. */
   portForwards: () => ["portforwards"] as const,
+  licenses: () => ["licenses"] as const,
   logs: (r: ObjectRef, container: string) => ["logs", r.cluster, r.namespace ?? "", r.name, container] as const,
 }
 

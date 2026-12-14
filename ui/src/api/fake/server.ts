@@ -6,6 +6,7 @@
 import { parseAllDocuments } from "yaml"
 import { listMetadataOnly, metadataOnly } from "../client"
 import { HUB_CLUSTER, IDP_GROUP, LOCAL_MODE, type AccessPolicy } from "../idp"
+import { FAKE_LICENSES } from "./licenses"
 import { ApiError, WHOLE, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PortForward, type PortForwardTarget, type PromMatrix, type RangeQuery, type ResourceType, type TableColumn, type User, type WatchHandlers, type WatchTarget } from "../types"
 import { can, effectiveAccess, glob, unconfiguredAccess, type EffectiveAccess } from "@/lib/access"
 import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
@@ -2781,6 +2782,8 @@ export const fakeServer = {
       if (!running) throw new ApiError(400, "BadRequest", `unable to upgrade connection: container not found ("${container}")`)
       return fakeExec(obj, container)
     }),
+
+  licenses: () => respond(() => FAKE_LICENSES),
 
   portForwards: () =>
     respond(() => {

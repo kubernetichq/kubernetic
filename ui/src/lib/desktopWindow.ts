@@ -173,6 +173,19 @@ export function openInBrowser(href: string) {
   else window.open(href, "_blank", "noopener,noreferrer")
 }
 
+/** What the app's own "About Kubernetic" (macOS' app menu) dispatches on the page: `aboutEvent` in desktop.go. */
+const ABOUT = "kubernetic:about"
+
+/**
+ * Calls `open` when the desktop app asks for the About dialog, from its menu.
+ * Returns what stops listening; does nothing outside the app.
+ */
+export function onAboutRequest(open: () => void): () => void {
+  if (!inDesktopApp()) return () => {}
+  window.addEventListener(ABOUT, open)
+  return () => window.removeEventListener(ABOUT, open)
+}
+
 /**
  * In the desktop app, links elsewhere that would open a tab (`target="_blank"`:
  * a port forward, a link in a description or a cell) open in the browser

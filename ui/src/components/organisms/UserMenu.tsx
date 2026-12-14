@@ -1,4 +1,4 @@
-import { Check, ChevronsUpDown, Keyboard, LogOut, Moon, Palette, Sun, UserRound } from "lucide-react"
+import { Check, ChevronsUpDown, Info, Keyboard, LogOut, Moon, Palette, Sun, UserRound } from "lucide-react"
 import { useEffect, useState } from "react"
 import { api, canSignOut } from "@/api/client"
 import { useWhoami } from "@/api/hooks"
@@ -41,8 +41,12 @@ function useTheme() {
   return [dark, pick] as const
 }
 
-/** The signed-in user, their effective policies, (in demo mode) a persona switcher, and the keyboard shortcuts (`onShortcuts`). */
-export function UserMenu({ onShortcuts }: { onShortcuts?: () => void }) {
+/**
+ * The signed-in user, their effective policies, (in demo mode) a persona
+ * switcher, the keyboard shortcuts (`onShortcuts`) and About Kubernetic, with
+ * its open-source licenses (`onAbout`).
+ */
+export function UserMenu({ onShortcuts, onAbout }: { onShortcuts?: () => void; onAbout?: () => void }) {
   const me = useWhoami().data
   const { personas, switchUser } = useSession()
   const [dark, setDark] = useTheme()
@@ -113,6 +117,11 @@ export function UserMenu({ onShortcuts }: { onShortcuts?: () => void }) {
         {onShortcuts && (
           <DropdownMenuItem onSelect={onShortcuts}>
             <Keyboard /> Keyboard shortcuts <DropdownMenuShortcut>{SHORTCUTS_KEY}</DropdownMenuShortcut>
+          </DropdownMenuItem>
+        )}
+        {onAbout && (
+          <DropdownMenuItem onSelect={onAbout}>
+            <Info /> About Kubernetic
           </DropdownMenuItem>
         )}
         {canSignOut() && (
