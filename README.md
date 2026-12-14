@@ -85,7 +85,7 @@ there:
 kubernetic install
 ```
 
-Then run the image, `ghcr.io/harbur/kubernetic-portal`, in that cluster, with
+Then run the image, `ghcr.io/kubernetichq/kubernetic`, in that cluster, with
 an `application.yaml` that sets `auth.mode: oidc` and your identity provider
 ([how sign-in works](docs/design/identity-providers.md)). The first admin to
 sign in registers the hub's own cluster, and then the others.

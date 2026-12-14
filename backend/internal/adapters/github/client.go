@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 const DefaultURL = "https://api.github.com/graphql"
@@ -356,7 +356,7 @@ func (c *Client) query(ctx context.Context, query string, variables map[string]a
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "kubernetic-portal")
+	req.Header.Set("User-Agent", "kubernetic")
 	res, err := c.http.Do(req)
 	if err != nil {
 		return nil, domain.Unavailable("GitHub: %s", err)

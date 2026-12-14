@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 // A kubeconfig whose hub user signs in through a credential plugin that

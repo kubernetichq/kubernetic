@@ -12,8 +12,8 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/app"
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/app"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 // Delegated is what an aggregated API server asks its cluster, as its own

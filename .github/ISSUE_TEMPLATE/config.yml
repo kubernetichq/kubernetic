@@ -1,7 +1,7 @@
 blank_issues_enabled: false
 contact_links:
   - name: Questions and ideas
-    url: https://github.com/harbur/kubernetic-portal/discussions
+    url: https://github.com/kubernetichq/kubernetic/discussions
     about: Ask how to do something, or talk an idea through before filing it.
   - name: Discord
     url: https://discord.gg/rwMKFKtCv4

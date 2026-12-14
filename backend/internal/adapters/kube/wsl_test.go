@@ -11,7 +11,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/adapters/wsl"
+	"github.com/kubernetichq/kubernetic/backend/internal/adapters/wsl"
 )
 
 const windowsKubeconfig = `apiVersion: v1

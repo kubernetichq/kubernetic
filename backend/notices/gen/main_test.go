@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harbur/kubernetic-portal/backend/notices"
+	"github.com/kubernetichq/kubernetic/backend/notices"
 )
 
 const mitText = `MIT License

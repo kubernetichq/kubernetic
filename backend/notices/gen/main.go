@@ -31,7 +31,7 @@ import (
 
 	"github.com/google/licensecheck"
 
-	"github.com/harbur/kubernetic-portal/backend/notices"
+	"github.com/kubernetichq/kubernetic/backend/notices"
 )
 
 // builds are the binaries ./cmd/kubernetic is built as (the Makefile's dist,

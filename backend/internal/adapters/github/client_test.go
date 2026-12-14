@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 // serve answers the repositories query with repositories and the pull

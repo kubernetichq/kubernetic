@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/app"
-	"github.com/harbur/kubernetic-portal/backend/notices"
+	"github.com/kubernetichq/kubernetic/backend/internal/app"
+	"github.com/kubernetichq/kubernetic/backend/notices"
 )
 
 func TestLicenses(t *testing.T) {

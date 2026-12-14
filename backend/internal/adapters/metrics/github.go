@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 // GitHubSource is each organization as the GitHub API server last read it,
@@ -43,27 +43,27 @@ func githubText(orgs map[string]domain.GitHubSnapshot) string {
 			}
 		}
 	}
-	family("kubernetic_portal_github_pull_requests_open", "gauge", "Open pull requests of each repository.", func(r domain.GitHubRepository) (int, bool) {
+	family("kubernetic_github_pull_requests_open", "gauge", "Open pull requests of each repository.", func(r domain.GitHubRepository) (int, bool) {
 		return r.OpenPullRequests, true
 	})
 	// A repository whose totals GitHub wouldn't say has no series, rather
 	// than a 0 that would read as a burst of merges the day it does.
-	family("kubernetic_portal_github_pull_requests_merged_total", "counter", "Pull requests each repository has merged since it was created.", func(r domain.GitHubRepository) (int, bool) {
+	family("kubernetic_github_pull_requests_merged_total", "counter", "Pull requests each repository has merged since it was created.", func(r domain.GitHubRepository) (int, bool) {
 		if r.PullRequestTotals == nil {
 			return 0, false
 		}
 		return r.PullRequestTotals.Merged, true
 	})
-	family("kubernetic_portal_github_pull_requests_closed_total", "counter", "Pull requests each repository has closed without merging since it was created.", func(r domain.GitHubRepository) (int, bool) {
+	family("kubernetic_github_pull_requests_closed_total", "counter", "Pull requests each repository has closed without merging since it was created.", func(r domain.GitHubRepository) (int, bool) {
 		if r.PullRequestTotals == nil {
 			return 0, false
 		}
 		return r.PullRequestTotals.Closed, true
 	})
-	b.WriteString("# HELP kubernetic_portal_github_read_timestamp_seconds When each organization was last read from GitHub: how old the counts are.\n")
-	b.WriteString("# TYPE kubernetic_portal_github_read_timestamp_seconds gauge\n")
+	b.WriteString("# HELP kubernetic_github_read_timestamp_seconds When each organization was last read from GitHub: how old the counts are.\n")
+	b.WriteString("# TYPE kubernetic_github_read_timestamp_seconds gauge\n")
 	for _, owner := range owners {
-		fmt.Fprintf(&b, "kubernetic_portal_github_read_timestamp_seconds{organization=\"%s\"} %d\n", label(owner), orgs[owner].ReadAt.Unix())
+		fmt.Fprintf(&b, "kubernetic_github_read_timestamp_seconds{organization=\"%s\"} %d\n", label(owner), orgs[owner].ReadAt.Unix())
 	}
 	return b.String()
 }

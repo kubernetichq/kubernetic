@@ -1,4 +1,4 @@
-module github.com/harbur/kubernetic-portal/backend
+module github.com/kubernetichq/kubernetic/backend
 
 go 1.26.10
 

@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 // PortForwardAddress is where forwards listen: this machine only, as

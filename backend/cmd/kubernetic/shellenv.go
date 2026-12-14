@@ -26,7 +26,7 @@ const shellEnvCommand = "shell-env"
 
 // shellEnvMarker starts what printEnv prints: an interactive shell may print
 // a banner of its own first.
-const shellEnvMarker = "\x00kubernetic-portal-env\x00"
+const shellEnvMarker = "\x00kubernetic-env\x00"
 
 // shellEnvSkipped are a shell's own, never the app's.
 var shellEnvSkipped = map[string]bool{"PWD": true, "OLDPWD": true, "SHLVL": true, "_": true}

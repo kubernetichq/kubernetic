@@ -1,6 +1,6 @@
 # Design docs
 
-Decisions about how Kubernetic (`kubernetic-portal`; `idp` in code
+Decisions about how Kubernetic (`kubernetic`; `idp` in code
 identifiers) is built. Each doc has a status:
 **Accepted** decisions are reflected in `CLAUDE.md` and should be followed;
 **Proposed** ones are the current recommendation, not yet committed to.

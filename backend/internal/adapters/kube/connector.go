@@ -21,10 +21,10 @@ import (
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 	"k8s.io/client-go/util/flowcontrol"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/adapters/browser"
-	"github.com/harbur/kubernetic-portal/backend/internal/adapters/wsl"
-	"github.com/harbur/kubernetic-portal/backend/internal/app"
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/adapters/browser"
+	"github.com/kubernetichq/kubernetic/backend/internal/adapters/wsl"
+	"github.com/kubernetichq/kubernetic/backend/internal/app"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 // FieldManager is who the IDP's writes are recorded as in managedFields.

@@ -29,7 +29,7 @@ auth:
   #     # holds is sealed with the key in the file $OIDC_SESSION_KEY_FILE
   #     # names (or $OIDC_SESSION_KEY) and each session's own cookie.
   #     sessionStore:
-  #       secret: kubernetic-portal-sessions
+  #       secret: kubernetic-sessions
 store:
   name: local                 # what the store goes by where a cluster is named; no context may have it
   path: ~/.kubernetic/store   # one YAML file an object: <resource>/<name>.yaml

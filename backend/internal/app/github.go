@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 // GitHub reads an organization from GitHub, with the one read-only token the

@@ -1,17 +1,17 @@
 package http
 
 import (
-	"log/slog"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
 
 	"github.com/coder/websocket"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/app"
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/app"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 // maxStreams bounds the watches and log streams one connection may hold open at once.
@@ -58,7 +58,7 @@ type watchMessage struct {
 	Namespace        string            `json:"namespace,omitempty"`
 	LabelSelector    string            `json:"labelSelector,omitempty"`
 	MetadataOnly     bool              `json:"metadataOnly,omitempty"`
-	Name          string            `json:"name,omitempty"`
+	Name             string            `json:"name,omitempty"`
 	ResourceVersions map[string]string `json:"resourceVersions,omitempty"`
 	Container        string            `json:"container,omitempty"`
 	SinceTime        string            `json:"sinceTime,omitempty"`

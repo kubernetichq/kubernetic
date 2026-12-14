@@ -1,7 +1,7 @@
 // Whether the user put off onboarding in this browser tab: the welcome
 // screen comes back in the next one, until the hub has a `Cluster`.
 
-const KEY = "kubernetic-portal:onboarding-skipped"
+const KEY = "kubernetic:onboarding-skipped"
 
 export function onboardingSkipped(): boolean {
   try {

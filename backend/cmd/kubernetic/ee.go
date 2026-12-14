@@ -3,9 +3,9 @@
 package main
 
 import (
-	"github.com/harbur/kubernetic-portal/backend/ee/remote"
-	"github.com/harbur/kubernetic-portal/backend/internal/adapters/kube"
-	"github.com/harbur/kubernetic-portal/backend/internal/app"
+	"github.com/kubernetichq/kubernetic/backend/ee/remote"
+	"github.com/kubernetichq/kubernetic/backend/internal/adapters/kube"
+	"github.com/kubernetichq/kubernetic/backend/internal/app"
 )
 
 // The one place the core links ee/ (under ee/LICENSE): an installation on a

@@ -15,12 +15,12 @@ import (
 
 	"k8s.io/client-go/rest"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/adapters/aggregated"
-	githubadapter "github.com/harbur/kubernetic-portal/backend/internal/adapters/github"
-	"github.com/harbur/kubernetic-portal/backend/internal/adapters/kube"
-	"github.com/harbur/kubernetic-portal/backend/internal/adapters/metrics"
-	"github.com/harbur/kubernetic-portal/backend/internal/app"
-	"github.com/harbur/kubernetic-portal/backend/internal/config"
+	"github.com/kubernetichq/kubernetic/backend/internal/adapters/aggregated"
+	githubadapter "github.com/kubernetichq/kubernetic/backend/internal/adapters/github"
+	"github.com/kubernetichq/kubernetic/backend/internal/adapters/kube"
+	"github.com/kubernetichq/kubernetic/backend/internal/adapters/metrics"
+	"github.com/kubernetichq/kubernetic/backend/internal/app"
+	"github.com/kubernetichq/kubernetic/backend/internal/config"
 )
 
 // frontProxyInterval is how often the API server's front-proxy CA is read again.

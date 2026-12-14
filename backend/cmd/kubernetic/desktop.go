@@ -37,8 +37,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
-	httpadapter "github.com/harbur/kubernetic-portal/backend/internal/adapters/http"
-	"github.com/harbur/kubernetic-portal/backend/internal/config"
+	httpadapter "github.com/kubernetichq/kubernetic/backend/internal/adapters/http"
+	"github.com/kubernetichq/kubernetic/backend/internal/config"
 )
 
 const defaultCommand = "desktop"

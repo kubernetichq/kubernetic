@@ -12,7 +12,7 @@ BIN     := bin/kubernetic
 # worktree (CONFIG_FILE itself is too generic to export). None runs on the
 # binary's built-in defaults.
 CONFIG  ?= $(KUBERNETIC_PORTAL_CONFIG)
-IMAGE   ?= ghcr.io/harbur/kubernetic-portal:$(VERSION)
+IMAGE   ?= ghcr.io/kubernetichq/kubernetic:$(VERSION)
 
 UI_DIST   := backend/web/dist
 SEED_SRC  := ui/src/seed
@@ -272,7 +272,7 @@ icns:
 	@iconutil -c icns bin/icon.iconset -o "$(ICNS)" && rm -rf bin/icon.iconset
 
 .PHONY: embed
-embed: ui-deps ## Build the demo package (@harbur/kubernetic-portal-demo) into ui/embed/dist
+embed: ui-deps ## Build the demo package (@kubernetichq/kubernetic-demo) into ui/embed/dist
 	pnpm -C ui build:embed
 	mkdir -p ui/embed/ee
 	cp LICENSE NOTICE ui/embed/

@@ -17,7 +17,7 @@ import (
 	utilexec "k8s.io/client-go/util/exec"
 	"k8s.io/streaming/pkg/httpstream"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 func (c *Cluster) Logs(ctx context.Context, ref domain.ObjectRef, container string, tail int) ([]string, error) {
