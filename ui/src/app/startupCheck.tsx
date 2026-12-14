@@ -4,7 +4,7 @@ import { useClusters } from "@/api/idpHooks"
 import { StartupCheck } from "@/components/organisms/StartupCheck"
 
 // Asked once per window or browser tab: a reload goes straight to its screen.
-const KEY = "kubernetic-portal:startup-checked"
+const KEY = "kubernetic:startup-checked"
 
 // How long the first screen waits for the status controller's first probes:
 // a fan-out's timeout (each probe's) and a little more.

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 // HubResources are the IDP's types a hub's objects stand in for under the

@@ -4487,9 +4487,9 @@ spec:
           cluster: "{{object.$cluster}}"
           unit: number
           series:
-            - query: 'max(increase(kubernetic_portal_github_pull_requests_merged_total{organization="{{object.spec.owner}}",repository="{{object.spec.name}}"}[{{range.rate}}]))'
+            - query: 'max(increase(kubernetic_github_pull_requests_merged_total{organization="{{object.spec.owner}}",repository="{{object.spec.name}}"}[{{range.rate}}]))'
               legend: Merged
-            - query: 'max(increase(kubernetic_portal_github_pull_requests_closed_total{organization="{{object.spec.owner}}",repository="{{object.spec.name}}"}[{{range.rate}}]))'
+            - query: 'max(increase(kubernetic_github_pull_requests_closed_total{organization="{{object.spec.owner}}",repository="{{object.spec.name}}"}[{{range.rate}}]))'
               legend: Closed without merging
         - id: open
           type: timeseries
@@ -4499,7 +4499,7 @@ spec:
           cluster: "{{object.$cluster}}"
           unit: number
           series:
-            - query: 'max(kubernetic_portal_github_pull_requests_open{organization="{{object.spec.owner}}",repository="{{object.spec.name}}"})'
+            - query: 'max(kubernetic_github_pull_requests_open{organization="{{object.spec.owner}}",repository="{{object.spec.name}}"})'
               legend: Open
 ---
 apiVersion: portal.kubernetic.com/v1alpha1

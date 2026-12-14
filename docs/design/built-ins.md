@@ -80,7 +80,7 @@ two have. Saving one writes a file in its place, never the hub, and deleting
 that brings the hub's back. The built-ins stay under all of them.
 There is no onboarding, and `install` is only for the hub of a shared
 deployment. On a hub an older version installed,
-it removes the admission policy and the copies of built-ins nobody edited,
+it removes the copies of built-ins nobody edited,
 which would otherwise hide newer originals. Edited copies stay as
 customizations, unless `--replace` is given.
 

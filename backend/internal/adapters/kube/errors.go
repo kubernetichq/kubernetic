@@ -8,7 +8,7 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 // toDomain carries the cluster's answer over as is; anything that isn't one,

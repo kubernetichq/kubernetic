@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 // fakeStore is a SessionStore in memory, which fails while err is set.

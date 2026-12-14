@@ -16,7 +16,7 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/util/retry"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/app"
+	"github.com/kubernetichq/kubernetic/backend/internal/app"
 )
 
 // namespaceFile is where a pod reads the namespace it runs in.

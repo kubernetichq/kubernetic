@@ -5,8 +5,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
-	"github.com/harbur/kubernetic-portal/backend/notices"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/notices"
 )
 
 // coreGroup stands for the core API group ("") in paths.

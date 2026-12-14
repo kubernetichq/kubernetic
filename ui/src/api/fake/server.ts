@@ -1707,7 +1707,7 @@ function fakeConditionCount(cluster: string, group: string, kind: string, label:
 }
 
 /**
- * The IDP's own `kubernetic_portal_cluster_phase`, which the hub's Prometheus
+ * The IDP's own `kubernetic_cluster_phase`, which the hub's Prometheus
  * scrapes: how many registered clusters were in a phase the query's `phase`
  * matcher takes at each step, as the status controller would have found
  * them. A cluster that doesn't answer has been Unreachable since its last
@@ -2087,7 +2087,7 @@ function fakePostgresUp(cluster: string, q: RangeQuery): PromMatrix {
 }
 
 /**
- * The GitHub API server's `kubernetic_portal_github_pull_requests_*`, which
+ * The GitHub API server's `kubernetic_github_pull_requests_*`, which
  * the hub's Prometheus scrapes, summed over the repositories the query's
  * `organization` and `repository` matchers take. `_open` is the pull
  * requests open now, each since it was opened. `_merged_total` and
@@ -2101,7 +2101,7 @@ function fakeGitHubPullRequests(cluster: string, q: RangeQuery): PromMatrix {
   const inRepo = labelMatcher(q.query, "repository") ?? (() => true)
   const repos = all(HUB_CLUSTER, "Repository").filter((o) => github(o) && inOrg(o.spec?.owner ?? "") && inRepo(o.spec?.name ?? ""))
   if (!repos.length) return { resultType: "matrix", result: [] }
-  const total = /kubernetic_portal_github_pull_requests_(merged|closed)_total/.exec(q.query)?.[1] as "merged" | "closed" | undefined
+  const total = /kubernetic_github_pull_requests_(merged|closed)_total/.exec(q.query)?.[1] as "merged" | "closed" | undefined
   if (total) {
     const window = Number(/increase\([^[]*\[(\d+)s\]/.exec(q.query)?.[1])
     if (!window) return { resultType: "matrix", result: [] }
@@ -2493,8 +2493,8 @@ export const fakeServer = {
       if (q.query.includes("kube_node_status_capacity")) return fakeNodeCapacity(cluster, q)
       const state = fakeStateCount(cluster, q)
       if (state) return state
-      if (q.query.includes("kubernetic_portal_cluster_phase")) return fakeClusterPhase(cluster, q)
-      if (q.query.includes("kubernetic_portal_github_pull_requests_")) return fakeGitHubPullRequests(cluster, q)
+      if (q.query.includes("kubernetic_cluster_phase")) return fakeClusterPhase(cluster, q)
+      if (q.query.includes("kubernetic_github_pull_requests_")) return fakeGitHubPullRequests(cluster, q)
       if (q.query.includes("cnpg_collector_postgres_version")) return fakePostgresVersions(cluster, q)
       if (q.query.includes("cnpg_collector_up")) return fakePostgresUp(cluster, q)
       if (/cnpg_(backends_total|pg_stat_database_xact_|pg_replication_lag|pg_database_size_bytes)|ccp_(connection_stats_|stat_database_|replication_lag_|database_size_bytes|postmaster_uptime_seconds|postgresql_version_current|backrest_last_full_backup_time_since_completion_seconds|locks_count|wal_activity_|archive_command_status_|stat_bgwriter_|stat_user_tables_|transaction_wraparound_)/.test(q.query)) return fakePostgresStats(cluster, q)

@@ -488,7 +488,7 @@ func (o OIDC) validate() []error {
 	}
 	if name := o.SessionStore.Secret; name != "" {
 		if !dns1123Subdomain.MatchString(name) || len(name) > 253 {
-			errs = append(errs, fmt.Errorf("auth.oidc.sessionStore.secret: %q must be a Secret's name, such as kubernetic-portal-sessions", name))
+			errs = append(errs, fmt.Errorf("auth.oidc.sessionStore.secret: %q must be a Secret's name, such as kubernetic-sessions", name))
 		}
 		// Without the store the key is unused, and may be there all the same.
 		if len(o.SessionKey) < MinSessionKey {

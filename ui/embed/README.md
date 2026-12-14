@@ -1,4 +1,4 @@
-# @harbur/kubernetic-portal-demo
+# @kubernetichq/kubernetic-demo
 
 Kubernetic's demo, on its in-memory fake backend, as a package another
 page imports and mounts into a box: no iframe, no server. It brings its own
@@ -14,19 +14,19 @@ GitHub Packages' npm registry needs a token even for public packages
 (`read:packages`). In the importing repo's `.npmrc`:
 
 ```
-@harbur:registry=https://npm.pkg.github.com
+@kubernetichq:registry=https://npm.pkg.github.com
 //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
 ```
 
 ```sh
-npm install @harbur/kubernetic-portal-demo
+npm install @kubernetichq/kubernetic-demo
 ```
 
 ## Use
 
 ```tsx
 import { useEffect, useRef } from "react"
-import type { Demo } from "@harbur/kubernetic-portal-demo"
+import type { Demo } from "@kubernetichq/kubernetic-demo"
 
 export function PortalDemo() {
   const box = useRef<HTMLDivElement>(null)
@@ -34,7 +34,7 @@ export function PortalDemo() {
     let demo: Demo | undefined
     let cancelled = false
     // Imported on the client only: the module touches the DOM when mounted.
-    import("@harbur/kubernetic-portal-demo").then(({ mount }) => {
+    import("@kubernetichq/kubernetic-demo").then(({ mount }) => {
       if (!cancelled && box.current) demo = mount(box.current, { path: "/" })
     })
     return () => {

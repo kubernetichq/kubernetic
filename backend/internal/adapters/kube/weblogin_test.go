@@ -18,7 +18,7 @@ import (
 
 	"k8s.io/client-go/tools/clientcmd"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 // fakeOpenShift is an API server that takes one token, and the OAuth server

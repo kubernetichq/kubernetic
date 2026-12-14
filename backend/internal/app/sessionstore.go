@@ -16,7 +16,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 // SessionStore keeps sessions through a restart: one opaque record a
@@ -84,11 +84,11 @@ func (s *Sessions) sealer(id string) (name string, aead cipher.AEAD, err error) 
 	if err != nil {
 		return "", nil, err
 	}
-	n, err := hkdf.Expand(sha256.New, prk, "kubernetic-portal session name", sha256.Size)
+	n, err := hkdf.Expand(sha256.New, prk, "kubernetic session name", sha256.Size)
 	if err != nil {
 		return "", nil, err
 	}
-	k, err := hkdf.Expand(sha256.New, prk, "kubernetic-portal session key", 32)
+	k, err := hkdf.Expand(sha256.New, prk, "kubernetic session key", 32)
 	if err != nil {
 		return "", nil, err
 	}

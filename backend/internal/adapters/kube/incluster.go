@@ -2,13 +2,13 @@ package kube
 
 import (
 	"context"
-		"net/http"
+	"net/http"
 	"sync"
 
 	"k8s.io/client-go/rest"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/app"
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/app"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 // Remote reaches the clusters an installation registers beside the hub's

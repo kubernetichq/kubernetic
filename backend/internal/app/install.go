@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"strconv"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 // Bundle is what the IDP ships: its CRDs, the built-ins it serves itself, and
@@ -96,18 +96,6 @@ func (i *Installer) Install(ctx context.Context, b Bundle, opts InstallOptions, 
 		}
 	}
 
-	// The policy goes first: it refuses deleting the copies it guards.
-	for _, l := range legacyAdmission {
-		err := hub.Delete(ctx, l.ref)
-		switch domain.StatusOf(err) {
-		case 0:
-			report(InstallStep{Kind: l.kind, Name: l.ref.Name, Action: "removed: built-ins are served by the portal now"})
-		case 404:
-		default:
-			return fmt.Errorf("remove %s %s: %w", l.kind, l.ref.Name, err)
-		}
-	}
-
 	types := typesOf(b.CRDs)
 	for _, obj := range b.BuiltIns {
 		action, err := retireCopy(ctx, hub, types, obj, opts.Replace)
@@ -130,16 +118,6 @@ func (i *Installer) Install(ctx context.Context, b Bundle, opts InstallOptions, 
 		report(InstallStep{Kind: obj.Kind(), Name: obj.Name(), Action: action})
 	}
 	return nil
-}
-
-// legacyAdmission is the ValidatingAdmissionPolicy, and its binding, that
-// installs put on the hub before the IDP served its built-ins itself.
-var legacyAdmission = []struct {
-	kind string
-	ref  domain.ObjectRef
-}{
-	{"ValidatingAdmissionPolicyBinding", domain.ObjectRef{TypeRef: domain.TypeRef{Group: "admissionregistration.k8s.io", Version: "v1", Resource: "validatingadmissionpolicybindings"}, Name: "kubernetic-portal-built-ins"}},
-	{"ValidatingAdmissionPolicy", domain.ObjectRef{TypeRef: domain.TypeRef{Group: "admissionregistration.k8s.io", Version: "v1", Resource: "validatingadmissionpolicies"}, Name: "kubernetic-portal-built-ins"}},
 }
 
 // retireCopy removes the hub's copy of a built-in when an older install

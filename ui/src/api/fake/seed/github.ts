@@ -101,7 +101,7 @@ function unit(seed: number, n: number): number {
  * How many of a repository's pull requests were merged, or closed without
  * merging (one for every ten merged), after `from` and up to `to` (Unix
  * seconds): what `increase()` of the GitHub API server's
- * `kubernetic_portal_github_pull_requests_merged_total` and `_closed_total`
+ * `kubernetic_github_pull_requests_merged_total` and `_closed_total`
  * comes to. Made up, but the same at every load: a repository merges
  * `mergedPerDay` over the twelve working hours (UTC) of a weekday, and a
  * quarter as often in every other hour.

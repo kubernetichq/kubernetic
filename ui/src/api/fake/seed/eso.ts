@@ -123,10 +123,10 @@ export function esoObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K8
   }
   if (has("kubernetic-system")) {
     seeds.push({
-      name: "kubernetic-portal-oidc",
+      name: "kubernetic-oidc",
       namespace: "kubernetic-system",
       store: platform,
-      labels: { app: "kubernetic-portal" },
+      labels: { app: "kubernetic" },
       data: [
         { secretKey: "client-secret", key: "idp-oidc-client-secret" },
         { secretKey: "session-key", key: "idp-session-encryption-key" },

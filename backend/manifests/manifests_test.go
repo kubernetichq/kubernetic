@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/app"
+	"github.com/kubernetichq/kubernetic/backend/internal/app"
 )
 
 func TestLoad(t *testing.T) {

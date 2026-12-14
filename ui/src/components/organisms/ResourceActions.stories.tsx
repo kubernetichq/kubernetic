@@ -27,7 +27,7 @@ const pod: ObjectRef = { cluster: "mgmt-eu-west", group: "", version: "v1", reso
 /** Created by the Argo CD application form, so Edit opens that form in a dialog, prefilled from the object. */
 export const ArgoEditWithForm: Story = { args: { objRef: argoApp } }
 /** Bootstrapped by hand, not through the form: Edit still opens the form for Applications, which patches only what changes, and whose manifest can be edited too. */
-export const ArgoNotFromForm: Story = { args: { objRef: { ...argoApp, name: "kubernetic-portal" }, variant: "menu" } }
+export const ArgoNotFromForm: Story = { args: { objRef: { ...argoApp, name: "kubernetic" }, variant: "menu" } }
 /** Sam may create and patch applications but not delete them. */
 export const ArgoNoDeleteForSam: Story = { args: { objRef: argoApp, variant: "menu" }, parameters: { persona: "sam" } }
 /** No Form targets pods, so a row's Edit is the object's YAML (the detail page has its YAML tab instead). */

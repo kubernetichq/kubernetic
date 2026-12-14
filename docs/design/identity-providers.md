@@ -62,7 +62,7 @@ portal's namespace. Left out, sessions are in memory only.
 auth:
   oidc:
     sessionStore:
-      secret: kubernetic-portal-sessions
+      secret: kubernetic-sessions
 ```
 
 What a deployment adds for it:
@@ -70,7 +70,7 @@ What a deployment adds for it:
 - **The Secret**, empty, created with the deployment. The portal never
   creates it, so that RBAC can name it.
 - **A Role** for the portal's ServiceAccount: `get` and `update` on
-  `secrets`, `resourceNames: [kubernetic-portal-sessions]`. No `list`, no
+  `secrets`, `resourceNames: [kubernetic-sessions]`. No `list`, no
   other Secret.
 - **A key** of 32 characters or more (`openssl rand -base64 32`), from
   Secret Manager, in the file `$OIDC_SESSION_KEY_FILE` names (mounted as a

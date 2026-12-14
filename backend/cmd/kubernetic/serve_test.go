@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/adapters/metrics"
-	"github.com/harbur/kubernetic-portal/backend/internal/config"
+	"github.com/kubernetichq/kubernetic/backend/internal/adapters/metrics"
+	"github.com/kubernetichq/kubernetic/backend/internal/config"
 )
 
 // What `serve` logs as it starts, or reloads its config, never carries the

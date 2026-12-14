@@ -8,7 +8,7 @@ import { BOX_CLASS, ROOT_CLASS, setFrame, setFrameActive } from "./lib/frame"
 import { hasBinding } from "./lib/useKeyShortcut"
 
 /**
- * The demo as a package (`@harbur/kubernetic-portal-demo`, built by
+ * The demo as a package (`@kubernetichq/kubernetic-demo`, built by
  * `vite.embed.config.ts`): the whole app on the fake backend, in a box on
  * another page (the landing page), without an iframe. It brings its own React,
  * so the page's doesn't matter, and its own stylesheet, scoped to the box at
@@ -48,7 +48,7 @@ export interface Demo {
   unmount(): void
 }
 
-const STYLE_ID = "kubernetic-portal-demo-css"
+const STYLE_ID = "kubernetic-demo-css"
 let mounted = false
 
 /**
@@ -60,7 +60,7 @@ let mounted = false
  * navigate it and unmount it. One demo per page.
  */
 export function mount(box: HTMLElement, { path = "/", user, theme = "dark", zoom = 1 }: DemoOptions = {}): Demo {
-  if (mounted) throw new Error("kubernetic-portal-demo: already mounted on this page")
+  if (mounted) throw new Error("kubernetic-demo: already mounted on this page")
   mounted = true
 
   if (!document.getElementById(STYLE_ID)) {

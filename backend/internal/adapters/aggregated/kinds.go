@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 // object is a Repository or PullRequest as the API serves it. Everything

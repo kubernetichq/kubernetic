@@ -28,18 +28,18 @@ import (
 
 	"k8s.io/client-go/rest"
 
-	httpadapter "github.com/harbur/kubernetic-portal/backend/internal/adapters/http"
-	"github.com/harbur/kubernetic-portal/backend/internal/adapters/kube"
-	"github.com/harbur/kubernetic-portal/backend/internal/adapters/localstore"
-	"github.com/harbur/kubernetic-portal/backend/internal/adapters/metrics"
-	oidcadapter "github.com/harbur/kubernetic-portal/backend/internal/adapters/oidc"
-	"github.com/harbur/kubernetic-portal/backend/internal/adapters/wsl"
-	"github.com/harbur/kubernetic-portal/backend/internal/app"
-	"github.com/harbur/kubernetic-portal/backend/internal/config"
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
-	"github.com/harbur/kubernetic-portal/backend/manifests"
-	"github.com/harbur/kubernetic-portal/backend/notices"
-	"github.com/harbur/kubernetic-portal/backend/web"
+	httpadapter "github.com/kubernetichq/kubernetic/backend/internal/adapters/http"
+	"github.com/kubernetichq/kubernetic/backend/internal/adapters/kube"
+	"github.com/kubernetichq/kubernetic/backend/internal/adapters/localstore"
+	"github.com/kubernetichq/kubernetic/backend/internal/adapters/metrics"
+	oidcadapter "github.com/kubernetichq/kubernetic/backend/internal/adapters/oidc"
+	"github.com/kubernetichq/kubernetic/backend/internal/adapters/wsl"
+	"github.com/kubernetichq/kubernetic/backend/internal/app"
+	"github.com/kubernetichq/kubernetic/backend/internal/config"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/manifests"
+	"github.com/kubernetichq/kubernetic/backend/notices"
+	"github.com/kubernetichq/kubernetic/backend/web"
 )
 
 // version is set at build time with -ldflags "-X main.version=…".

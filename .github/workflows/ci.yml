@@ -1,7 +1,7 @@
 # One workflow: test on every PR and push; build the image on main and v* tags;
 # on v* tags also publish the CLI binaries (with LICENSE, NOTICE, LICENSE-EE
 # and THIRD_PARTY_NOTICES beside them) as a GitHub Release and the demo
-# package (@harbur/kubernetic-portal-demo) to GitHub Packages.
+# package (@kubernetichq/kubernetic-demo) to GitHub Packages.
 name: CI
 
 on:
@@ -141,7 +141,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: ui/pnpm-lock.yaml
           registry-url: https://npm.pkg.github.com
-          scope: "@harbur"
+          scope: "@kubernetichq"
       - run: make embed
       - name: Publish to GitHub Packages
         working-directory: ui/embed

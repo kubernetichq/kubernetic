@@ -1,4 +1,4 @@
-# kubernetic-portal
+# kubernetic
 
 Kubernetic: one portal for every Kubernetes resource, on every cluster. What
 it is, its category, is "the Kubernetes-native developer portal" ("for your
@@ -11,12 +11,12 @@ readers also take for identity provider or Internal Developer Platform. It comes
 editions, never products of their own: the Desktop edition (the app, run
 locally, free) and the Portal edition (any installation on a cluster, in two
 tiers, Free and Premium, the paid one `ee/` with a license key), so "Portal" names an
-edition and never stands beside "Kubernetic" as a name. The repo, Go module, image and metrics are
-`kubernetic-portal` (`kubernetic_portal_*`); the binary, `backend/cmd/`,
-the CLI release assets, the field manager and the `managed-by` label are
-`kubernetic` (in the image the binary is still `/kubernetic-portal`: the image
-goes by the repo's name). `idp` stays only in code identifiers and paths
-inside it. The API group (and label and annotation prefix) is `portal.kubernetic.com`, the kubectl
+edition and never stands beside "Kubernetic" as a name. The repo
+(`kubernetichq/kubernetic`), Go module, image (`ghcr.io/kubernetichq/kubernetic`,
+its binary `/kubernetic`), demo package (`@kubernetichq/kubernetic-demo`),
+metrics (`kubernetic_*`), the binary, `backend/cmd/`, the CLI release assets,
+the field manager and the `managed-by` label are all `kubernetic`. `idp`
+stays only in code identifiers and paths inside it. The API group (and label and annotation prefix) is `portal.kubernetic.com`, the kubectl
 category `portal`.
 
 `ui/` is the React app; `backend/` is the Go server (Huma, client-go, hexagonal) that embeds the built
@@ -169,7 +169,7 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   Rendering AccessPolicies into RBAC is not built yet.
 - The IDP's own metrics (`adapters/metrics`) are what its controllers last
   found, never what a user's request returned: so far
-  `kubernetic_portal_cluster_phase{cluster,phase}`, reported by the status
+  `kubernetic_cluster_phase{cluster,phase}`, reported by the status
   controller each pass (`app.ClusterPhases`). They're served at `/metrics`
   on `metrics.address`, a listener apart from `server.address`: it needs no
   session, the route to users never exposes it, and in kubeconfig mode it
@@ -192,9 +192,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
 - The GitHub API server's own metrics (`metrics.GitHubHandler`, at
   `/metrics` on its `metrics.address`, off unless set) are GitHub's counts
   per repository, read with the rest and stored nowhere:
-  `kubernetic_portal_github_pull_requests_open{organization,repository}`,
+  `kubernetic_github_pull_requests_open{organization,repository}`,
   `…_merged_total` and `…_closed_total` (closed without merging), and
-  `kubernetic_portal_github_read_timestamp_seconds{organization}`. The
+  `kubernetic_github_read_timestamp_seconds{organization}`. The
   totals are GitHub's since the repository was created, so they are counters
   a restart doesn't reset: never count merges in the server. Graph them as
   `max(increase(…[{{range.rate}}]))` (max: replicas count once), as a
@@ -399,8 +399,8 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   `kubeconfig.context` in kubeconfig mode. Existing seed
   resources are upgraded unless edited since install (their `generation` moved past the
   `portal.kubernetic.com/installed-generation` annotation); `--replace` overwrites
-  those too. It removes what older installs left for built-ins: the admission
-  policy, and copies nobody edited. The seed lives in `ui/src/seed/` (real,
+  those too. It removes the copies of built-ins older installs left that nobody
+  edited. The seed lives in `ui/src/seed/` (real,
   not the fake's: the fake runs on it too) and is copied at build time
   (`make seed`, which `serve` needs too), renaming the fake's hub
   `mgmt-eu-west` to `hub.name`. Keep the CRD YAML
@@ -409,7 +409,7 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   HTTP (`ui/src/api/http.ts`) by default, the fake in Storybook and in
   `--mode demo`. Keep the fake out of the standalone bundle: only `App.tsx`,
   Storybook, the demo branch of `main.tsx` and `embed.tsx` may import `api/fake`.
-- The demo also ships as a package, `@harbur/kubernetic-portal-demo`
+- The demo also ships as a package, `@kubernetichq/kubernetic-demo`
   (`ui/src/embed.tsx`, built by `make embed` from `ui/vite.embed.config.ts`,
   published to GitHub Packages on `v*` tags): `mount(box)` runs the app in a box
   on another page (the landing page), no iframe, with its own React and a

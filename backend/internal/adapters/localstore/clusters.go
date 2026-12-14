@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/harbur/kubernetic-portal/backend/internal/app"
-	"github.com/harbur/kubernetic-portal/backend/internal/domain"
+	"github.com/kubernetichq/kubernetic/backend/internal/app"
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
 // Fleet is the clusters a kubeconfig reaches: each context, by its name.

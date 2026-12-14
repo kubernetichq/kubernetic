@@ -21,7 +21,7 @@ spec:
       # The IDP's own metric (metrics.address), which the hub's Prometheus
       # scrapes: max by cluster, so replicas of the IDP count once.
       trend:
-        query: 'sum(max by (cluster) (kubernetic_portal_cluster_phase{phase="Ready"}))'
+        query: 'sum(max by (cluster) (kubernetic_cluster_phase{phase="Ready"}))'
     - id: nodes-ready
       type: stat
       title: Nodes ready
@@ -3495,7 +3495,7 @@ spec:
       # cluster's Prometheus scrapes it: max by repository, so its replicas
       # count once. Every organization it serves, whatever the namespace.
       trend:
-        query: 'sum(max by (organization, repository) (kubernetic_portal_github_pull_requests_open))'
+        query: 'sum(max by (organization, repository) (kubernetic_github_pull_requests_open))'
     - id: review-count
       type: stat
       title: Waiting for your review
