@@ -377,7 +377,9 @@ func appMenu(app *application.App) *application.Menu {
 // third-party notices the binary carries.
 const aboutEvent = "kubernetic:about"
 
-// showAbout brings the window up and opens the page's About dialog.
+// showAbout brings the window up and opens the page's About dialog. Wails
+// runs the script only once the page has said it is ready, as its runtime
+// would: the page says so once it listens for aboutEvent (onAboutRequest).
 func showAbout(app *application.App) {
 	w, ok := app.Window.GetByName(mainWindow)
 	if !ok {

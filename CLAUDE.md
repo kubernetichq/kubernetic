@@ -356,8 +356,14 @@ Apache-2.0 and `ee/` (and `ui/src/ee/`) under `ee/LICENSE`.
   license (`licensecheck`), and adds what the UI bundles (`ui/vite.notices.ts`:
   each chunk's modules, each asset's source, the app's CSS `@import`s, which
   Tailwind inlines), into `notices/dist/notices.json.gz`, which the binary
-  embeds, and `bin/THIRD_PARTY_NOTICES`. A module or package with no license
-  found fails the build: its terms are unknown. `kubernetic licenses` prints
+  embeds, and `bin/THIRD_PARTY_NOTICES`. License files are read at a
+  module's root and in every folder down to a package it links (vendored
+  code under its own license). A dependency ships only under a permissive
+  license (`allowed` in `notices/gen`, `ALLOWED` in `vite.notices.ts`, kept in
+  step), which sits with ee/'s proprietary license too: no license found, one
+  not allowed (GPL, LGPL, AGPL, MPL, EPL…), or a license file less than 75%
+  a known license fails the build until it is reviewed (`reviewed`, saying
+  why). Never widen the list to get a build through. `kubernetic licenses` prints
   them, `GET /api/licenses` serves them, and the user menu's "About
   Kubernetic" (`AboutDialog`; on macOS the app menu's too, by the
   `kubernetic:about` event) lists them. LICENSE, NOTICE, ee/LICENSE and

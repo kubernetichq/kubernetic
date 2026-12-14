@@ -179,10 +179,16 @@ const ABOUT = "kubernetic:about"
 /**
  * Calls `open` when the desktop app asks for the About dialog, from its menu.
  * Returns what stops listening; does nothing outside the app.
+ *
+ * The app reaches the page by running a script in it (`showAbout` in
+ * desktop.go), which Wails holds back until the page says it is ready, as
+ * its own runtime would (`wails:runtime:ready`): so the page says so once it
+ * listens, and a menu click from before then reaches it now.
  */
 export function onAboutRequest(open: () => void): () => void {
   if (!inDesktopApp()) return () => {}
   window.addEventListener(ABOUT, open)
+  handler()?.postMessage("wails:runtime:ready")
   return () => window.removeEventListener(ABOUT, open)
 }
 

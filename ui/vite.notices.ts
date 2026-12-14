@@ -116,6 +116,54 @@ function cssImports(code: string, root: string): string[] {
   return roots;
 }
 
+/**
+ * The licenses a bundled package may be under: backend/notices/gen's
+ * `allowed`, which says why (permissive, so they sit with Apache-2.0 and ee/'s
+ * proprietary license alike; OFL-1.1 for fonts). Keep the two in step.
+ */
+export const ALLOWED = new Set(["0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "BSL-1.0", "CC0-1.0", "ISC", "MIT", "MIT-0", "OFL-1.1", "Unlicense", "Zlib"]);
+
+/**
+ * Whether a package.json's SPDX expression lets the package ship: `OR` takes
+ * either side, `AND` needs both; an exception (`WITH`) or anything else
+ * (`SEE LICENSE IN …`) needs a review first.
+ */
+export function allowedLicense(expr: string): boolean {
+  const tokens = expr.match(/\(|\)|[^\s()]+/g) ?? [];
+  let i = 0;
+  const term = (): boolean => {
+    const t = tokens[i++];
+    if (t === "(") {
+      const v = either();
+      return tokens[i++] === ")" && v;
+    }
+    if (tokens[i] === "WITH") {
+      i += 2;
+      return false;
+    }
+    return t !== undefined && ALLOWED.has(t);
+  };
+  const both = (): boolean => {
+    let v = term();
+    while (tokens[i] === "AND") {
+      i++;
+      const r = term();
+      v = v && r;
+    }
+    return v;
+  };
+  const either = (): boolean => {
+    let v = both();
+    while (tokens[i] === "OR") {
+      i++;
+      const r = both();
+      v = v || r;
+    }
+    return v;
+  };
+  return tokens.length > 0 && either() && i === tokens.length;
+}
+
 /** The packages a bundle holds, by name and version, sorted. */
 export function bundledPackages(ids: Iterable<string>, root: string, extraRoots: Iterable<string> = []): NoticePackage[] {
   const roots = new Set<string>(extraRoots);
@@ -145,8 +193,8 @@ export function noticesText(packages: NoticePackage[]): string {
 /**
  * Emits the notices of what the build bundles: `json` the list, which
  * `backend/notices` reads; `text` the same as text, for a package that ships
- * it beside the code. A package with no license file, or none named, fails
- * the build: its terms are unknown.
+ * it beside the code. A package whose package.json names no license, or one
+ * not ALLOWED, fails the build until it is reviewed.
  */
 export function thirdPartyNotices(out: { json?: string; text?: string }): Plugin {
   let root = process.cwd();
@@ -173,8 +221,9 @@ export function thirdPartyNotices(out: { json?: string; text?: string }): Plugin
         else ids.push(...(file.originalFileNames ?? []));
       }
       const packages = bundledPackages(ids, root, fromCss);
-      const unknown = packages.filter((p) => !p.license && p.files.length === 0);
-      if (unknown.length) this.error(`no license found for ${unknown.map((p) => `${p.name}@${p.version}`).join(", ")}`);
+      const refused = packages.filter((p) => !allowedLicense(p.license));
+      if (refused.length)
+        this.error(`not under a license Kubernetic may ship (ALLOWED in vite.notices.ts): ${refused.map((p) => `${p.name}@${p.version} (${p.license || "none named"})`).join(", ")}`);
       if (out.json) this.emitFile({ type: "asset", fileName: out.json, source: JSON.stringify(packages) });
       if (out.text) this.emitFile({ type: "asset", fileName: out.text, source: noticesText(packages) });
     },
