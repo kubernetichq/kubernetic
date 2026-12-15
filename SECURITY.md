@@ -8,8 +8,10 @@ reports about it seriously and thank everyone who sends one.
 **Please don't open a public issue, discussion or pull request for a
 vulnerability.** Report it privately, in either of two ways:
 
-- **GitHub:** the repository's **Security** tab, then **Report a
-  vulnerability**. This is the one we prefer: the report, our discussion and
+- **GitHub:** the repository's **Security and quality** tab, then **Report a
+  vulnerability**
+  ([straight to the form](https://github.com/kubernetichq/kubernetic/security/advisories/new)).
+  This is the one we prefer: the report, our discussion and
   the fix stay together, and we can credit you in the advisory.
 - **Email:** [security@kubernetic.com](mailto:security@kubernetic.com).
 
