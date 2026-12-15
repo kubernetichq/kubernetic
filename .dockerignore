@@ -4,7 +4,9 @@ ui/dist-demo
 ui/storybook-static
 backend/web/dist
 backend/manifests/seed
-backend/notices/dist
+# Generated in the build; .gitkeep stays so //go:embed all:dist compiles first.
+backend/notices/dist/*
+!backend/notices/dist/.gitkeep
 bin
 .git
 .claude
