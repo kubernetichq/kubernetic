@@ -1,5 +1,5 @@
 import { Check, ChevronDown } from "lucide-react"
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react"
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -29,12 +29,38 @@ function CheckBox({ checked }: { checked: boolean }) {
   )
 }
 
+/** A row's label, on one line: cut short with an ellipsis where the list is too narrow, and only then shown whole on hover. */
+function RowLabel({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [open, setOpen] = useState(false)
+  const onOpenChange = (next: boolean) => {
+    const el = ref.current
+    setOpen(next && !!el && el.scrollWidth > el.clientWidth)
+  }
+  return (
+    <Tooltip open={open} onOpenChange={onOpenChange}>
+      <TooltipTrigger asChild>
+        <span ref={ref} className="min-w-0 truncate">
+          {children}
+        </span>
+      </TooltipTrigger>
+      {/* Over the label, the whole name starting where the cut one does; only as wide as the window has room for. */}
+      <TooltipContent side="top" align="start" className="max-w-(--radix-tooltip-content-available-width) break-all">
+        {children}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 /**
  * A compact button naming what is picked, opening a searchable list: for
  * choices a whole screen is looked at through, like the top bar's cluster.
  * `readOnly` is a choice that can't be made here (the screen on show doesn't
  * use it, or fixes it). `custom` lets what is typed be picked though it isn't
  * listed (a namespace the user may not list namespaces to find).
+ *
+ * The list is as wide as its longest row, up to 40rem and the room the window
+ * has; a row longer than that is cut short, its tooltip showing all of it.
  *
  * With `onToggle`, several can be picked: a click (or Enter) picks one alone
  * and closes the list; its box, a ⌘-click or ⌘Enter adds it to those picked
@@ -92,6 +118,14 @@ export function PickerMenu({
   // Whether the pick under way adds to those picked: its box, or ⌘ held as it was clicked or Enter pressed.
   const adding = useRef(false)
   open = open && !readOnly
+  // The widest the list has been since it opened: what is typed hides rows, and the list keeps its width rather than narrow under the cursor.
+  const content = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    if (!open) return setWidth(0)
+    const w = content.current?.getBoundingClientRect().width ?? 0
+    if (w > width) setWidth(w)
+  })
   const typed = search.trim()
   const extra = custom && typed && !options.some((o) => o.value === typed) ? custom(typed) : null
   const select = (o: PickerOption) => {
@@ -123,7 +157,7 @@ export function PickerMenu({
       onSelect={() => select(o)}
     >
       {onToggle && !o.single && <CheckBox checked={isPicked(o)} />}
-      {o.label}
+      <RowLabel>{o.label}</RowLabel>
     </CommandItem>
   )
   return (
@@ -166,10 +200,17 @@ export function PickerMenu({
           {tooltip}
         </TooltipContent>
       </Tooltip>
-      <PopoverContent align="start" className="w-64 p-0">
+      <PopoverContent
+        ref={content}
+        align="start"
+        collisionPadding={8}
+        className="w-max max-w-[min(40rem,var(--radix-popover-content-available-width))] min-w-64 p-0"
+        style={width ? { minWidth: `min(${width}px, var(--radix-popover-content-available-width, 100vw))` } : undefined}
+      >
         <Command onKeyDown={keyDown}>
           <CommandInput placeholder={placeholder ?? `Find ${label.toLowerCase()}…`} aria-label={label} value={search} onValueChange={setSearch} />
-          {note && <p className="border-b px-3 py-2 text-xs text-muted-foreground">{note}</p>}
+          {/* The note and the footer take the list's width; their text never widens it. */}
+          {note && <p className="border-b px-3 py-2 text-xs text-muted-foreground [contain:inline-size]">{note}</p>}
           <CommandList>
             {/* cmdk doesn't count what is typed as a match. */}
             {!extra && <CommandEmpty>{loading ? "Loading…" : "No match."}</CommandEmpty>}
@@ -180,7 +221,7 @@ export function PickerMenu({
             )}
           </CommandList>
           {onToggle && (
-            <p className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">
+            <p className="border-t px-3 py-1.5 text-[11px] text-muted-foreground [contain:inline-size]">
               {MOD}-click or {modKey("↵")} to pick several
             </p>
           )}

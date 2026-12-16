@@ -103,8 +103,9 @@ const LONG_NAMESPACES = [
 ].sort()
 /**
  * Long names, as the top bar's namespace picker shows them: the button cuts
- * the picked one short, and the list wraps each at its hyphens. Typing `foo`
- * puts `foo` first, ahead of the names that only contain it.
+ * the picked one short, and the list widens to fit them, up to 40rem and the
+ * window's room. Past that a name is cut short, and hovering it shows it whole.
+ * Typing `foo` puts `foo` first, ahead of the names that only contain it.
  */
 export const LongNames: Story = {
   args: { label: "Namespace", open: true },
