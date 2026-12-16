@@ -4,7 +4,7 @@ import { useState } from "react"
 import { PickerMenu } from "./PickerMenu"
 
 const OPTIONS = [
-  { value: "*", label: "All clusters" },
+  { value: "*", label: "All clusters", all: true },
   { value: "prod-eu-west-1", label: "prod-eu-west-1" },
   { value: "prod-us-east-1", label: "prod-us-east-1" },
   { value: "staging-eu-west-1", label: "staging-eu-west-1" },
@@ -55,7 +55,7 @@ export const TypedValue: Story = {
     open: true,
     label: "Namespace",
     value: "",
-    options: [{ value: "", label: "All namespaces" }],
+    options: [{ value: "", label: "All namespaces", all: true }],
     placeholder: "Type a namespace…",
     note: "You may not list namespaces here: type the name of one.",
     custom: (typed) => ({ value: typed, label: `Use ${typed}` }),
@@ -78,7 +78,52 @@ export const Several: Story = {
         onOpenChange={setOpen}
         value={picked.join("|")}
         display={picked.length > 1 ? `${picked[0]} +${picked.length - 1}` : picked[0] || "All namespaces"}
-        options={[{ value: "", label: "All namespaces", single: true }, ...NAMESPACES.map((n) => ({ value: n, label: n }))]}
+        options={[{ value: "", label: "All namespaces", single: true, all: true }, ...NAMESPACES.map((n) => ({ value: n, label: n }))]}
+        selected={picked}
+        onChange={(v) => setPicked(v ? [v] : [])}
+        onToggle={(v) => setPicked((p) => (p.includes(v) ? p.filter((x) => x !== v) : [...p, v].sort()))}
+      />
+    )
+  },
+}
+
+// Up to Kubernetes' 63 characters, and `foo` among many names that contain it.
+const LONG_NAMESPACES = [
+  "observability-opentelemetry-collector-gateway-production-eu-001",
+  "preview-storefront-pr-4821-feature-checkout-redesign-a1b2c3d4",
+  "kube-prometheus-stack-alertmanager-notifications-staging",
+  "team-payments-reconciliation-worker-staging-eu-west-1",
+  "foo",
+  "bar-foojob-1",
+  "bar-foojob-2",
+  "baz-foojob-8",
+  "baz-foojob-3034",
+  "qux-foojob-7",
+  "default",
+].sort()
+/**
+ * Long names, as the top bar's namespace picker shows them: the button cuts
+ * the picked one short, and the list widens to fit them, up to 40rem and the
+ * window's room. Past that a name is cut short, and hovering it shows it whole.
+ * Typing `foo` puts `foo` first, ahead of the names that only contain it.
+ */
+export const LongNames: Story = {
+  args: { label: "Namespace", open: true },
+  parameters: { layout: "padded" },
+  render: function Render(args) {
+    const [open, setOpen] = useState(args.open)
+    const [picked, setPicked] = useState(["observability-opentelemetry-collector-gateway-production-eu-001"])
+    return (
+      <PickerMenu
+        {...args}
+        open={open}
+        onOpenChange={setOpen}
+        value={picked.join("|")}
+        display={picked.length > 1 ? `${picked[0]} +${picked.length - 1}` : picked[0] || "All namespaces"}
+        options={[
+          { value: "", label: "All namespaces", single: true, all: true },
+          ...LONG_NAMESPACES.map((n) => ({ value: n, label: <span className="font-mono text-xs">{n}</span> })),
+        ]}
         selected={picked}
         onChange={(v) => setPicked(v ? [v] : [])}
         onToggle={(v) => setPicked((p) => (p.includes(v) ? p.filter((x) => x !== v) : [...p, v].sort()))}

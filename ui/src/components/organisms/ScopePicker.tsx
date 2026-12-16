@@ -31,7 +31,7 @@ export function ScopePicker() {
 
   const clusterOptions = useMemo<PickerOption[]>(
     () => [
-      ...(screen?.singleCluster ? [] : [{ value: "*", label: "All clusters", keywords: ["all"] }]),
+      ...(screen?.singleCluster ? [] : [{ value: "*", label: "All clusters", all: true }]),
       ...clusters.map((c) => ({ value: c.metadata.name, label: <ClusterBadge name={c.metadata.name} environment={c.spec.environment} />, keywords: [c.spec.environment, c.spec.displayName] })),
     ],
     [clusters, screen?.singleCluster],
@@ -42,7 +42,7 @@ export function ScopePicker() {
     const names = new Set((namespaces.data?.items ?? []).map((n) => n.metadata.name))
     // The picked ones stay listed even where they don't exist, so they can be seen and changed.
     for (const n of picked) names.add(n)
-    return [{ value: "", label: "All namespaces", keywords: ["all"], single: true }, ...[...names].sort().map((n) => ({ value: n, label: <span className="font-mono text-xs">{n}</span> }))]
+    return [{ value: "", label: "All namespaces", single: true, all: true }, ...[...names].sort().map((n) => ({ value: n, label: <span className="font-mono text-xs">{n}</span> }))]
   }, [namespaces.data, picked])
   const toggleNamespace = (n: string) => pick({ namespace: joinNamespaces(picked.includes(n) ? picked.filter((p) => p !== n) : [...picked, n]) })
 
