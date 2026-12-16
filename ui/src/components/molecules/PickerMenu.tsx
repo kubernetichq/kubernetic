@@ -63,8 +63,10 @@ function RowLabel({ children }: { children: ReactNode }) {
  * has; a row longer than that is cut short, its tooltip showing all of it.
  *
  * With `onToggle`, several can be picked: a click (or Enter) picks one alone
- * and closes the list; its box, a ⌘-click or ⌘Enter adds it to those picked
- * (`selected`) or takes it off, and the list stays open.
+ * and closes the list; its box, a ⌘-click, ⌘Enter or Space adds it to those
+ * picked (`selected`) or takes it off, and the list stays open. Where only one
+ * can be, Space picks the row the arrows are on and the list stays open. Space
+ * is typed into the search instead while a search is being typed.
  */
 export function PickerMenu({
   label,
@@ -117,12 +119,20 @@ export function PickerMenu({
   const [search, setSearch] = useState("")
   // Whether the pick under way adds to those picked: its box, or ⌘ held as it was clicked or Enter pressed.
   const adding = useRef(false)
+  // The row the arrows are on (cmdk's value), and whether a search is being typed, when Space types a space rather than picks.
+  const [active, setActive] = useState("")
+  const typing = useRef(false)
   open = open && !readOnly
   // The widest the list has been since it opened: what is typed hides rows, and the list keeps its width rather than narrow under the cursor.
   const content = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   useLayoutEffect(() => {
-    if (!open) return setWidth(0)
+    if (!open) {
+      // Each opening starts afresh: cmdk highlights the first row.
+      typing.current = false
+      setActive("")
+      return setWidth(0)
+    }
     const w = content.current?.getBoundingClientRect().width ?? 0
     if (w > width) setWidth(w)
   })
@@ -144,7 +154,22 @@ export function PickerMenu({
   }
   const keyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter") adding.current = e.metaKey || e.ctrlKey
+    if (["ArrowDown", "ArrowUp", "Home", "End", "PageDown", "PageUp"].includes(e.key)) typing.current = false
+    if (e.key === " " && !typing.current && !e.nativeEvent.isComposing) {
+      const o = rows.get(active)
+      if (!o) return
+      e.preventDefault()
+      // Picked and the list kept open: one of several added or taken off, else the one picked.
+      if (onToggle && !o.single) onToggle(o.value)
+      else onChange(o.value)
+      if (o === extra) setSearch("")
+    }
   }
+  // cmdk's value for a row, what typing matches. Never empty: cmdk then highlights nothing, and the arrows go nowhere.
+  // A row with no value nor keywords ("All namespaces" given neither) goes by its label, or else by a character no one types.
+  const itemValue = (o: PickerOption) => [o.value, ...(o.keywords ?? [])].join(" ").trim() || (typeof o.label === "string" ? o.label : "") || "\u200b"
+  const rows = new Map<string, PickerOption>(options.map((o) => [itemValue(o), o]))
+  if (extra) rows.set(`custom:${extra.value}`, extra)
   const isPicked = (o: PickerOption) => (selected?.length ? selected.includes(o.value) : o.value === value)
   const row = (o: PickerOption, itemValue: string, forceMount?: boolean) => (
     <CommandItem
@@ -165,6 +190,7 @@ export function PickerMenu({
       open={open}
       onOpenChange={(o) => {
         if (o) setSearch("")
+        typing.current = false
         onOpenChange(o && !readOnly)
       }}
     >
@@ -207,14 +233,22 @@ export function PickerMenu({
         className="w-max max-w-[min(40rem,var(--radix-popover-content-available-width))] min-w-64 p-0"
         style={width ? { minWidth: `min(${width}px, var(--radix-popover-content-available-width, 100vw))` } : undefined}
       >
-        <Command onKeyDown={keyDown}>
-          <CommandInput placeholder={placeholder ?? `Find ${label.toLowerCase()}…`} aria-label={label} value={search} onValueChange={setSearch} />
+        <Command value={active} onValueChange={setActive} onKeyDown={keyDown}>
+          <CommandInput
+            placeholder={placeholder ?? `Find ${label.toLowerCase()}…`}
+            aria-label={label}
+            value={search}
+            onValueChange={(v) => {
+              typing.current = v !== ""
+              setSearch(v)
+            }}
+          />
           {/* The note and the footer take the list's width; their text never widens it. */}
           {note && <p className="border-b px-3 py-2 text-xs text-muted-foreground [contain:inline-size]">{note}</p>}
           <CommandList>
             {/* cmdk doesn't count what is typed as a match. */}
             {!extra && <CommandEmpty>{loading ? "Loading…" : "No match."}</CommandEmpty>}
-            <CommandGroup>{options.map((o) => row(o, `${o.value} ${o.keywords?.join(" ") ?? ""}`))}</CommandGroup>
+            <CommandGroup>{options.map((o) => row(o, itemValue(o)))}</CommandGroup>
             {extra && (
               // Shown whatever the filter makes of it: it is what was typed.
               <CommandGroup forceMount>{row(extra, `custom:${extra.value}`, true)}</CommandGroup>
@@ -222,7 +256,7 @@ export function PickerMenu({
           </CommandList>
           {onToggle && (
             <p className="border-t px-3 py-1.5 text-[11px] text-muted-foreground [contain:inline-size]">
-              {MOD}-click or {modKey("↵")} to pick several
+              Space, {MOD}-click or {modKey("↵")} to pick several
             </p>
           )}
         </Command>

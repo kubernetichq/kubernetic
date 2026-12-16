@@ -78,7 +78,7 @@ export const Several: Story = {
         onOpenChange={setOpen}
         value={picked.join("|")}
         display={picked.length > 1 ? `${picked[0]} +${picked.length - 1}` : picked[0] || "All namespaces"}
-        options={[{ value: "", label: "All namespaces", single: true }, ...NAMESPACES.map((n) => ({ value: n, label: n }))]}
+        options={[{ value: "", label: "All namespaces", keywords: ["all"], single: true }, ...NAMESPACES.map((n) => ({ value: n, label: n }))]}
         selected={picked}
         onChange={(v) => setPicked(v ? [v] : [])}
         onToggle={(v) => setPicked((p) => (p.includes(v) ? p.filter((x) => x !== v) : [...p, v].sort()))}
@@ -121,7 +121,7 @@ export const LongNames: Story = {
         value={picked.join("|")}
         display={picked.length > 1 ? `${picked[0]} +${picked.length - 1}` : picked[0] || "All namespaces"}
         options={[
-          { value: "", label: "All namespaces", single: true },
+          { value: "", label: "All namespaces", keywords: ["all"], single: true },
           ...LONG_NAMESPACES.map((n) => ({ value: n, label: <span className="font-mono text-xs">{n}</span> })),
         ]}
         selected={picked}
