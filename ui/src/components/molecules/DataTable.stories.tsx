@@ -38,6 +38,29 @@ export const Default: Story = {}
 export const Grouped: Story = {
   args: { keyboardNav: true, group: { id: "status", key: (r: Row) => r.status, label: (key: string) => <StatusBadge value={key} /> } },
 }
+const APPS = ["payments-api", "checkout-web", "search-indexer", "orders-worker", "ledger-sync", "media-resizer", "notifications", "auth-gateway"]
+const STATUSES = ["Running", "Running", "Running", "Running", "Running", "Running", "Running", "Pending", "Evicted", "CrashLoopBackOff", "Completed"]
+
+/** Pods as a large cluster lists them: invented names, a mix of statuses, Evicted ones among them. */
+function manyRows(count: number): Row[] {
+  return Array.from({ length: count }, (_, i) => ({
+    name: `${APPS[i % APPS.length]}-${(((i + 1) * 2654435761) >>> 0).toString(36).padStart(5, "0").slice(-5)}-${i.toString(36).padStart(3, "0")}`,
+    status: STATUSES[(i * 7) % STATUSES.length],
+    restarts: (i * 13) % 17 === 0 ? (i * 31) % 240 : (i * 7) % 3,
+  }))
+}
+
+/**
+ * 5,000 rows, 25 tall. Only the rows in view are rendered, so scrolling,
+ * sorting, search, grouping and ↑/↓ stay quick however long the list is.
+ */
+export const ThousandsOfRows: Story = {
+  args: { rows: manyRows(5000), pageSize: 25, keyboardNav: true },
+}
+/** The same 5,000 rows grouped by status: each group folds away from its header. */
+export const ThousandsOfRowsGrouped: Story = {
+  args: { ...ThousandsOfRows.args, group: { id: "status", key: (r: Row) => r.status, label: (key: string) => <StatusBadge value={key} /> } },
+}
 export const Loading: Story = { args: { loading: true } }
 export const Empty: Story = { args: { rows: [] } }
 export const Error: Story = { args: { error: <ErrorState error={{ status: 503, message: "cluster edge-ap-south-1 is unreachable: dial tcp: i/o timeout" }} /> } }
