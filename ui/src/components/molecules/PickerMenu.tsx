@@ -14,6 +14,8 @@ export interface PickerOption {
   keywords?: string[]
   /** Picked only by itself, never one of several (all of them). */
   single?: boolean
+  /** Stands for every option ("All namespaces"): listed only while nothing is typed, so a search finds only real ones. */
+  all?: boolean
 }
 
 /** A row's box, ticked while it is one of those picked. */
@@ -155,7 +157,9 @@ export function PickerMenu({
   const keyDown = (e: KeyboardEvent) => {
     if (e.key === "Enter") adding.current = e.metaKey || e.ctrlKey
     if (["ArrowDown", "ArrowUp", "Home", "End", "PageDown", "PageUp"].includes(e.key)) typing.current = false
-    if (e.key === " " && !typing.current && !e.nativeEvent.isComposing) {
+    // Known by the key as well as by what it types: macOS turns a second Space in quick succession into ". ",
+    // and WebKit (the desktop app's) may then report it as typed by its input method, not as a space.
+    if ((e.key === " " || e.code === "Space") && !typing.current && !e.nativeEvent.isComposing) {
       const o = rows.get(active)
       if (!o) return
       e.preventDefault()
@@ -239,6 +243,9 @@ export function PickerMenu({
             aria-label={label}
             value={search}
             onValueChange={(v) => {
+              // Spaces and periods typed while picking rows aren't a search: the ". " macOS puts for a double Space, should
+              // it get through. No namespace or cluster name holds either.
+              if (!typing.current && v.replace(/[\s.]+$/, "") === search.replace(/[\s.]+$/, "")) return
               typing.current = v !== ""
               setSearch(v)
             }}
@@ -250,7 +257,7 @@ export function PickerMenu({
             {!extra && <CommandEmpty>{loading ? "Loading…" : "No match."}</CommandEmpty>}
             {/* cmdk sorts the rows by how well they match what is typed, and leaves them so once it is wiped out:
                 they are mounted afresh then, back in their own order ("All namespaces" first). */}
-            <CommandGroup key={search ? "matching" : "all"}>{options.map((o) => row(o, itemValue(o)))}</CommandGroup>
+            <CommandGroup key={search ? "matching" : "all"}>{(typed ? options.filter((o) => !o.all) : options).map((o) => row(o, itemValue(o)))}</CommandGroup>
             {extra && (
               // Shown whatever the filter makes of it: it is what was typed.
               <CommandGroup forceMount>{row(extra, `custom:${extra.value}`, true)}</CommandGroup>

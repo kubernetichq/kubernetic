@@ -4,7 +4,7 @@ import { useState } from "react"
 import { PickerMenu } from "./PickerMenu"
 
 const OPTIONS = [
-  { value: "*", label: "All clusters" },
+  { value: "*", label: "All clusters", all: true },
   { value: "prod-eu-west-1", label: "prod-eu-west-1" },
   { value: "prod-us-east-1", label: "prod-us-east-1" },
   { value: "staging-eu-west-1", label: "staging-eu-west-1" },
@@ -55,7 +55,7 @@ export const TypedValue: Story = {
     open: true,
     label: "Namespace",
     value: "",
-    options: [{ value: "", label: "All namespaces" }],
+    options: [{ value: "", label: "All namespaces", all: true }],
     placeholder: "Type a namespace…",
     note: "You may not list namespaces here: type the name of one.",
     custom: (typed) => ({ value: typed, label: `Use ${typed}` }),
@@ -78,7 +78,7 @@ export const Several: Story = {
         onOpenChange={setOpen}
         value={picked.join("|")}
         display={picked.length > 1 ? `${picked[0]} +${picked.length - 1}` : picked[0] || "All namespaces"}
-        options={[{ value: "", label: "All namespaces", keywords: ["all"], single: true }, ...NAMESPACES.map((n) => ({ value: n, label: n }))]}
+        options={[{ value: "", label: "All namespaces", single: true, all: true }, ...NAMESPACES.map((n) => ({ value: n, label: n }))]}
         selected={picked}
         onChange={(v) => setPicked(v ? [v] : [])}
         onToggle={(v) => setPicked((p) => (p.includes(v) ? p.filter((x) => x !== v) : [...p, v].sort()))}
@@ -121,7 +121,7 @@ export const LongNames: Story = {
         value={picked.join("|")}
         display={picked.length > 1 ? `${picked[0]} +${picked.length - 1}` : picked[0] || "All namespaces"}
         options={[
-          { value: "", label: "All namespaces", keywords: ["all"], single: true },
+          { value: "", label: "All namespaces", single: true, all: true },
           ...LONG_NAMESPACES.map((n) => ({ value: n, label: <span className="font-mono text-xs">{n}</span> })),
         ]}
         selected={picked}
