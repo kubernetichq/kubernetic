@@ -4,6 +4,7 @@ import { useState } from "react"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { formatAge } from "@/lib/k8s"
 import { DataTable } from "./DataTable"
 import { ErrorState } from "./ErrorState"
 
@@ -37,6 +38,71 @@ export const Default: Story = {}
 /** Grouped by status, as Notion groups rows: each header says how many it holds, and clicking it folds them away. ↑/↓ walk the rows shown, past the headers. */
 export const Grouped: Story = {
   args: { keyboardNav: true, group: { id: "status", key: (r: Row) => r.status, label: (key: string) => <StatusBadge value={key} /> } },
+}
+interface Pod {
+  name: string
+  containers: number
+  ready: number
+  status: string
+  restarts: number
+  ageMs: number
+}
+
+const APPS = ["payments-api", "checkout-web", "search-indexer", "orders-worker", "ledger-sync", "media-resizer", "notifications", "auth-gateway"]
+const STATUSES = ["Running", "Running", "Running", "Running", "Running", "Running", "Running", "Pending", "Evicted", "CrashLoopBackOff", "Completed"]
+const NOW = Date.now()
+const MINUTE = 60_000
+
+/** Pods as a large cluster lists them: invented names, a mix of statuses, Evicted ones among them. */
+function manyPods(count: number): Pod[] {
+  return Array.from({ length: count }, (_, i) => {
+    const status = STATUSES[(i * 7) % STATUSES.length]
+    const containers = 1 + ((i * 5) % 3)
+    // Running pods are all ready, but for one in 23 whose sidecar isn't yet; a crashing pod has one container down.
+    const ready = status === "Running" ? containers - (i % 23 === 0 && containers > 1 ? 1 : 0) : status === "CrashLoopBackOff" ? containers - 1 : 0
+    return {
+      name: `${APPS[i % APPS.length]}-${(((i + 1) * 2654435761) >>> 0).toString(36).padStart(5, "0").slice(-5)}-${i.toString(36).padStart(3, "0")}`,
+      containers,
+      ready,
+      status,
+      restarts: status === "CrashLoopBackOff" ? 20 + ((i * 31) % 220) : status === "Pending" || (i * 7) % 3 === 0 ? 0 : (i * 13) % 4,
+      // From a few minutes to about 90 days, spread unevenly as rollouts leave them.
+      ageMs: (((i * 7919) % 1000) ** 2 / 1000) * 130 * MINUTE + 2 * MINUTE,
+    }
+  })
+}
+
+const podColumns = [
+  { id: "name", header: "Name", cell: (p: Pod) => <span className="font-medium">{p.name}</span>, sortValue: (p: Pod) => p.name },
+  { id: "ready", header: "Ready", cell: (p: Pod) => `${p.ready}/${p.containers}`, sortValue: (p: Pod) => p.ready / p.containers },
+  { id: "status", header: "Status", cell: (p: Pod) => <StatusBadge value={p.status} />, sortValue: (p: Pod) => p.status },
+  { id: "restarts", header: "Restarts", align: "right" as const, cell: (p: Pod) => p.restarts, sortValue: (p: Pod) => p.restarts },
+  { id: "age", header: "Age", align: "right" as const, cell: (p: Pod) => formatAge(new Date(NOW - p.ageMs).toISOString(), NOW), sortValue: (p: Pod) => p.ageMs },
+]
+
+const PODS = manyPods(5000)
+
+/**
+ * 5,000 pods with `kubectl get pods`' columns, 25 rows tall. Only the rows in
+ * view are rendered, so scrolling, sorting, search, grouping and ↑/↓ stay
+ * quick however long the list is.
+ */
+export const ThousandsOfRows: Story = {
+  render: () => <DataTable rows={PODS} columns={podColumns} getRowId={(p) => p.name} searchText={(p) => p.name} pageSize={25} keyboardNav />,
+}
+/** The same 5,000 pods grouped by status: each group folds away from its header. */
+export const ThousandsOfRowsGrouped: Story = {
+  render: () => (
+    <DataTable
+      rows={PODS}
+      columns={podColumns}
+      getRowId={(p) => p.name}
+      searchText={(p) => p.name}
+      pageSize={25}
+      keyboardNav
+      group={{ id: "status", key: (p) => p.status, label: (key) => <StatusBadge value={key} /> }}
+    />
+  ),
 }
 export const Loading: Story = { args: { loading: true } }
 export const Empty: Story = { args: { rows: [] } }
