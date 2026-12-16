@@ -86,3 +86,47 @@ export const Several: Story = {
     )
   },
 }
+
+// Up to Kubernetes' 63 characters, and `foo` among many names that contain it.
+const LONG_NAMESPACES = [
+  "observability-opentelemetry-collector-gateway-production-eu-001",
+  "preview-storefront-pr-4821-feature-checkout-redesign-a1b2c3d4",
+  "kube-prometheus-stack-alertmanager-notifications-staging",
+  "team-payments-reconciliation-worker-staging-eu-west-1",
+  "foo",
+  "bar-foojob-1",
+  "bar-foojob-2",
+  "baz-foojob-8",
+  "baz-foojob-3034",
+  "qux-foojob-7",
+  "default",
+].sort()
+/**
+ * Long names, as the top bar's namespace picker shows them: the button cuts
+ * the picked one short, and the list wraps each at its hyphens. Typing `foo`
+ * puts `foo` first, ahead of the names that only contain it.
+ */
+export const LongNames: Story = {
+  args: { label: "Namespace", open: true },
+  parameters: { layout: "padded" },
+  render: function Render(args) {
+    const [open, setOpen] = useState(args.open)
+    const [picked, setPicked] = useState(["observability-opentelemetry-collector-gateway-production-eu-001"])
+    return (
+      <PickerMenu
+        {...args}
+        open={open}
+        onOpenChange={setOpen}
+        value={picked.join("|")}
+        display={picked.length > 1 ? `${picked[0]} +${picked.length - 1}` : picked[0] || "All namespaces"}
+        options={[
+          { value: "", label: "All namespaces", single: true },
+          ...LONG_NAMESPACES.map((n) => ({ value: n, label: <span className="font-mono text-xs">{n}</span> })),
+        ]}
+        selected={picked}
+        onChange={(v) => setPicked(v ? [v] : [])}
+        onToggle={(v) => setPicked((p) => (p.includes(v) ? p.filter((x) => x !== v) : [...p, v].sort()))}
+      />
+    )
+  },
+}
