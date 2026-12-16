@@ -248,7 +248,9 @@ export function PickerMenu({
           <CommandList>
             {/* cmdk doesn't count what is typed as a match. */}
             {!extra && <CommandEmpty>{loading ? "Loading…" : "No match."}</CommandEmpty>}
-            <CommandGroup>{options.map((o) => row(o, itemValue(o)))}</CommandGroup>
+            {/* cmdk sorts the rows by how well they match what is typed, and leaves them so once it is wiped out:
+                they are mounted afresh then, back in their own order ("All namespaces" first). */}
+            <CommandGroup key={search ? "matching" : "all"}>{options.map((o) => row(o, itemValue(o)))}</CommandGroup>
             {extra && (
               // Shown whatever the filter makes of it: it is what was typed.
               <CommandGroup forceMount>{row(extra, `custom:${extra.value}`, true)}</CommandGroup>
