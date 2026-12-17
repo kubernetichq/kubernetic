@@ -47,6 +47,10 @@ the [website][website].
 
 ## Install
 
+Kubernetic supports the Kubernetes versions that
+[Kubernetes itself still maintains](https://kubernetes.io/releases/). Older
+ones may work, but aren't tested or fixed for.
+
 ### Desktop edition
 
 Download the app for your system from the
