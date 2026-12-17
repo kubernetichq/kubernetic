@@ -876,7 +876,10 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   `ui/src/api/watch.ts` runs a watch or log follow (over one `/api/watch`
   WebSocket) while the query has observers, patching what arrives into the
   cache. Cached data never goes stale; polling is only the fallback when a
-  watch fails. Don't add `refetchInterval` to them.
+  watch fails, or a fetch got no answer (5xx, `unanswered`: a first load in
+  an outage too short for the cluster's phase to change), every 5s with its
+  error kept on screen meanwhile (`meta.keepError`). Don't add
+  `refetchInterval` to them.
 - **A list comes by its objects' metadata and cells alone whenever what
   shows it reads no more** (`ListQuery.metadataOnly`, the backend's
   `includeObject=Metadata`; `lib/slim.ts`): a table whose columns (shown or

@@ -10,7 +10,7 @@ import { servedTypes, unmetRequirements, type ServedTypes } from "@/lib/requires
 import { paths } from "@/lib/routing"
 import { renderDeep } from "@/lib/template"
 import { api } from "./client"
-import { DISCOVERY_STALE_MS, useAccess, useResource, useResourceList, useWhoami } from "./hooks"
+import { DISCOVERY_STALE_MS, discoveryOptions, useAccess, useResource, useResourceList, useWhoami } from "./hooks"
 import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, typesCluster, type Cluster, type Page, type Profile, type Form, type View, type Theme } from "./idp"
 import { queryKeys } from "./queryKeys"
 import { wholeRef, type ClusterObject, type K8sObject, type ObjectRef, type ResourceType } from "./types"
@@ -47,7 +47,7 @@ export function useFleetDiscovery(cluster: string, group?: string): { data: Reso
   // The portal's own types are the hub's alone, which run locally is no `Cluster`.
   const names = (fanOut && group === IDP_GROUP) || matched.length === 0 ? [typesCluster(group)] : matched
   const results = useQueries({
-    queries: names.map((name) => ({ queryKey: queryKeys.discovery(name), queryFn: () => api.discovery(name), staleTime: DISCOVERY_STALE_MS })),
+    queries: names.map(discoveryOptions),
   })
   // By what each cluster last answered, not by the array of them, which is new every render.
   const answered = results.map((r, i) => `${names[i]}@${r.dataUpdatedAt}`).join()

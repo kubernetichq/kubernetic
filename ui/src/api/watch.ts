@@ -88,6 +88,19 @@ export function watchFailed(q: AnyQuery): boolean {
   return !!entries.get(q)?.failed
 }
 
+/**
+ * Whether a query's last fetch got no answer: its cluster, or the portal's
+ * backend, couldn't be reached or broke (5xx). It may answer next time, and
+ * nothing else would say when: no watch runs without data to start from, and
+ * the cluster's status is probed too seldom to show a short outage. An answer
+ * (401, 403, 404…) is one, and asking again would only get it again.
+ */
+export function unanswered(q: AnyQuery): boolean {
+  return q.state.status === "error" && isUnanswered(q.state.error)
+}
+
+const isUnanswered = (err: unknown) => ((err as Partial<ApiError> | null)?.status ?? 500) >= 500
+
 /** Whether a watch keeps this query's data current, so a mutation needn't refetch it. */
 export function isWatched(q: AnyQuery): boolean {
   return !!entries.get(q)?.stop
@@ -332,13 +345,31 @@ export function connectWatches(qc: QueryClient): () => void {
     sync(q)
   }
 
+  // What a query without data failed with, while it is on screen and asked again.
+  const unansweredWith = new WeakMap<Query, Error>()
+  /**
+   * A query without data forgets its error as it is fetched again, so one
+   * asked every few seconds would blink between its error and a skeleton.
+   * Keep the error until something answers.
+   */
+  const keepError = (q: Query, action: "fetch" | "error" | "success") => {
+    const err = unansweredWith.get(q)
+    if (action === "fetch") {
+      if (err && q.state.status === "pending") q.setState({ status: "error", error: err })
+    } else if (unanswered(q) && q.state.error) unansweredWith.set(q, q.state.error)
+    else unansweredWith.delete(q)
+  }
+
   const unsubscribe = cache.subscribe((ev) => {
     switch (ev.type) {
       case "observerAdded":
       case "observerRemoved":
+        // Left: coming back loads it as new.
+        if (ev.query.getObserversCount() === 0) unansweredWith.delete(ev.query)
         sync(ev.query)
         break
       case "updated":
+        if (ev.query.meta?.keepError && (ev.action.type === "fetch" || ev.action.type === "error" || ev.action.type === "success")) keepError(ev.query, ev.action.type)
         // `manual` is our own setQueryData: nothing to do.
         if (ev.action.type === "success" && !ev.action.manual) fetched(ev.query)
         break
