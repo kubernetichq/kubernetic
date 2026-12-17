@@ -6,13 +6,14 @@ import { splitNamespaces } from "@/lib/names"
 import { api, metadataOnly } from "./client"
 import { IDP_GROUP, LOCAL_MODE, type Verb } from "./idp"
 import { DEPENDENT_TYPES, isList, isSlimList, queryKeys } from "./queryKeys"
-import { WHOLE, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type ObjectRef, type PortForward, type PortForwardTarget, type TableColumn } from "./types"
-import { capLogs, isWatched, watchFailed, type WatchSpec } from "./watch"
+import { WHOLE, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type ObjectRef, type PortForward, type PortForwardTarget, type ResourceType, type TableColumn } from "./types"
+import { capLogs, isWatched, unanswered, watchFailed, type WatchSpec } from "./watch"
 
 /**
  * How often what can't be watched is fetched again: a list whose watch failed
  * (say, the user may list but not watch), a fan-out missing clusters, the logs
- * of a container that isn't running.
+ * of a container that isn't running, anything that got no answer. The next
+ * fetch waits for the one before, however long a cluster takes to fail.
  */
 export const POLL_INTERVAL = 5_000
 
@@ -20,13 +21,13 @@ export const POLL_INTERVAL = 5_000
  * Lists, objects and logs are watched while on screen (see `./watch`): their
  * cached data is current, so it never goes stale and is never polled, and
  * coming back to a page reuses it rather than fetching again. They fall back
- * to polling when their watch fails.
+ * to polling when their watch fails, or their fetch gets no answer.
  */
 function watched<T>(spec: WatchSpec | null) {
   return {
-    meta: spec ? { watch: spec } : undefined,
+    meta: spec ? { watch: spec, keepError: true } : undefined,
     staleTime: (q: Query<T, Error, T, QueryKey>) => (watchFailed(q) ? 0 : Infinity),
-    refetchInterval: (q: Query<T, Error, T, QueryKey>) => (watchFailed(q) || !!(q.state.data as Partial<ListResult> | undefined)?.errors?.length ? POLL_INTERVAL : false),
+    refetchInterval: (q: Query<T, Error, T, QueryKey>) => (watchFailed(q) || unanswered(q) || !!(q.state.data as Partial<ListResult> | undefined)?.errors?.length ? POLL_INTERVAL : false),
   }
 }
 
@@ -87,13 +88,17 @@ export function useCan(verb: Verb, target: AccessTarget | undefined): boolean {
 /** A cluster's types change only when a CRD comes or goes. */
 export const DISCOVERY_STALE_MS = 5 * 60_000
 
+/** A cluster's types, asked again while it doesn't answer. */
+export const discoveryOptions = (cluster: string) => ({
+  queryKey: queryKeys.discovery(cluster),
+  queryFn: () => api.discovery(cluster),
+  staleTime: DISCOVERY_STALE_MS,
+  meta: { keepError: true },
+  refetchInterval: (q: Query<ResourceType[], Error, ResourceType[], QueryKey>) => (unanswered(q) ? POLL_INTERVAL : false),
+})
+
 export function useDiscovery(cluster: string | undefined) {
-  return useQuery({
-    queryKey: queryKeys.discovery(cluster ?? ""),
-    queryFn: () => api.discovery(cluster!),
-    enabled: !!cluster && !cluster.includes("*"),
-    staleTime: DISCOVERY_STALE_MS,
-  })
+  return useQuery({ ...discoveryOptions(cluster ?? ""), enabled: !!cluster && !cluster.includes("*") })
 }
 
 /**
