@@ -4,7 +4,7 @@ The Kubernetes-native developer portal, for your desktop or your whole team:
 one portal for every Kubernetes resource, on every cluster.
 
 [Website][website] · [Discord][discord] · [Releases](../../releases/latest) ·
-[Discussions](../../discussions)
+[Changelog][changelog] · [Discussions](../../discussions)
 
 ![Kubernetic's Overview: six clusters, their nodes and pods, and the pods that need attention across the fleet](docs/images/overview.png)
 
@@ -148,4 +148,5 @@ runs as the free edition. A Portal installation reaches clusters other than
 its hub through `ee/` (`backend/ee/remote`), which applies the free allowance.
 
 [website]: https://www.kubernetic.com
+[changelog]: https://www.kubernetic.com/changelog
 [discord]: https://discord.gg/rwMKFKtCv4
