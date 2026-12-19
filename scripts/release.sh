@@ -3,20 +3,27 @@
 # which version (a revision, minor or major bump of the latest), or
 # `make release VERSION=vX.Y.Z`.
 #
-#   1. tags HEAD of main with the version and pushes the tag, which has CI
+#   1. moves what CHANGELOG.md has under Unreleased under the version, in a
+#      commit on main ("Release vX.Y.Z", pushed: an admin's push skips the
+#      checks main asks for), unless the version has its section already;
+#   2. tags that commit with the version and pushes the tag, which has CI
 #      test it, build the image and make the GitHub Release with the CLI
-#      binaries;
-#   2. meanwhile builds every desktop app here (`make desktop-dist`): the
+#      binaries, its notes the version's section of CHANGELOG.md;
+#   3. meanwhile builds every desktop app here (`make desktop-dist`): the
 #      macOS app signed and notarized (desktop/darwin/RELEASING.md), Windows'
 #      signed (desktop/windows/RELEASING.md), and Linux' (in Docker);
-#   3. waits for CI's release job, which makes the GitHub Release;
-#   4. attaches the apps to it (`make desktop-publish`).
+#   4. waits for CI's release job, which makes the GitHub Release;
+#   5. attaches the apps to it (`make desktop-publish`).
 #
 # Run it again after a failure: a tag already on HEAD is offered first and
-# kept, the apps are built again, and what the Release has already is kept.
+# kept, as is a version's section in CHANGELOG.md, the apps are built again,
+# and what the Release has already is kept.
 set -euo pipefail
 
 die() { echo "release: $*" >&2; exit 1; }
+
+# changelog <command> [<arg>]: CHANGELOG.md's tool (backend/changelog/cmd).
+changelog() { (cd backend && go run ./changelog/cmd "$@"); }
 
 # choose <prompt> <option>...: a menu on the terminal, picked with the arrows
 # (or j/k, or an option's number) and Enter. Prints the picked option's index.
@@ -105,25 +112,46 @@ main() {
   commit=$(git rev-parse HEAD)
   [[ $commit == "$(git rev-parse origin/main)" ]] || die "main isn't origin/main: pull or push first"
 
+  changelog check
+  # What goes out, before the version is asked: it says which bump it is.
+  if notes=$(changelog notes Unreleased 2>/dev/null); then
+    printf '\033[1mUnreleased in CHANGELOG.md:\033[0m\n\n%s\n\n' "$notes" >&2
+  fi
   [[ -n $version ]] || version=$(pick_version)
   [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "VERSION is '$version', not vX.Y.Z"
   echo "release: releasing $version"
 
-  # 1. The tag: made unless it is there already, on this commit.
+  # 1 and 2. CHANGELOG.md's section for the version, then the tag: each made
+  # unless it is there already, the tag on this commit.
   if git rev-parse --quiet --verify "refs/tags/$version" >/dev/null; then
     [[ $(git rev-parse "$version^{commit}") == "$commit" ]] || die "$version tags another commit than HEAD"
+    changelog has "$version" >/dev/null 2>&1 ||
+      die "$version tags HEAD, but CHANGELOG.md there has no section for it: CI's Release takes its notes from there"
     echo "release: $version tags HEAD already: going on"
   else
+    if changelog has "$version" >/dev/null 2>&1; then
+      echo "release: CHANGELOG.md has $version's section already"
+    else
+      changelog release "$version"
+      git commit --quiet --message "Release $version" \
+        --message "Moves what CHANGELOG.md had under Unreleased under $version." CHANGELOG.md
+      if ! git push --quiet origin HEAD:main; then
+        git reset --quiet --keep "$commit"
+        die "main didn't take the commit that moves Unreleased under $version (pushing to it skips its checks: an admin's to do). Move it in a pull request (cd backend && go run ./changelog/cmd release $version), then release again"
+      fi
+      commit=$(git rev-parse HEAD)
+      echo "release: moved CHANGELOG.md's Unreleased under $version, on main"
+    fi
     git tag --annotate "$version" --message "$version"
     echo "release: tagged $version"
   fi
   git push --quiet origin "refs/tags/$version"
 
-  # 2. The apps, while CI runs. VERSION is the tag's: git describe would say so
+  # 3. The apps, while CI runs. VERSION is the tag's: git describe would say so
   # too, but say it outright.
   make desktop-dist VERSION="$version"
 
-  # 3. CI's run for the tag (it shows up a few seconds after the push), then its
+  # 4. CI's run for the tag (it shows up a few seconds after the push), then its
   # release job. Only that job matters to the apps; another one failing (the
   # image) is said, not waited on.
   echo "release: waiting for CI on $version"
@@ -150,7 +178,7 @@ main() {
   done
   gh release view "$version" >/dev/null || die "CI's release job passed, but there is no Release $version"
 
-  # 4. The apps on the Release.
+  # 5. The apps on the Release.
   make desktop-publish VERSION="$version"
 
   failed=$(gh run view "$run" --json jobs --jq '[.jobs[] | select(.conclusion == "failure") | .name] | join(", ")')

@@ -1,0 +1,80 @@
+# Changelog
+
+What changes in Kubernetic, version by version, newest first. One version
+covers everything released together: the desktop apps, the CLI, the image and
+the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Changed
+
+- In the cluster and namespace lists, Space picks the row the arrows are on
+  and keeps the list open: where several can be picked, it adds the row or
+  takes it off, as a ⌘-click does.
+
+### Fixed
+
+- A list, an object or a log a cluster didn't answer on its first load is
+  asked for again every 5 seconds, instead of showing "Cluster unreachable"
+  until you left the screen.
+- The cluster and namespace lists widen to fit long names, instead of
+  wrapping them. The arrow keys always move, a search finds only the
+  clusters and namespaces there are, and clearing it puts the rows back in
+  their order.
+
+## [5.1.0] - 2026-12-15
+
+The first public release of Kubernetic 5: Kubernetic rebuilt as the
+Kubernetes-native developer portal, for your desktop or your whole team. It
+replaces Kubernetic 4.x, the Electron app, in place. Versions 5.0.0 to 5.0.9
+came before it, unannounced; this entry covers them too.
+
+### Added
+
+- **Two editions.** The Desktop edition runs on your machine with your
+  kubeconfig, every context a cluster, and is free. The Portal edition runs
+  in a cluster (the hub), shared by your team, who sign in with Google.
+- **Two clusters free.** A Portal installation reaches up to 2 clusters, the
+  hub's own included, without a license key. Premium's key covers more. The
+  Desktop edition reaches every context of your kubeconfig.
+- **Open source.** Everything outside the `ee/` directories is under the
+  Apache License 2.0, in one public repository; `ee/` is source-available
+  under the Kubernetic EE License.
+- **As you, never as an admin.** Every request reaches a cluster with your
+  own credentials, so Kubernetes RBAC alone decides what you see and do. The
+  Portal edition holds no credentials that act for its users.
+- **Apps for macOS, Windows and Linux,** and a CLI, `kubernetic`, that serves
+  the same portal in your browser. On Windows the app reads your WSL
+  distro's kubeconfig too.
+- **Every resource, every cluster.** Any type a cluster serves, CRDs
+  included, listed across clusters and namespaces at once, with the columns
+  `kubectl get` prints, and watched: what you see is what is there now.
+  Filter by any column's values, group the rows, download them as CSV,
+  JSON, Markdown or YAML, or copy the `kubectl` command that lists them.
+- **Topology.** Every object's tab shows what manages it and everything it
+  manages in turn: a Deployment down to its pods, a Flux Kustomization down
+  to what it applied, a Service to the pods it sends to.
+- **Built from Kubernetes resources.** The portal's screens, list views,
+  forms, navigation and themes are custom resources (`Page`, `View`, `Form`,
+  `Profile`, `Theme`), designed in the built-in Studio. It comes with screens
+  for Flux, Argo CD, cert-manager, Crossplane, CloudNativePG, Kyverno, the
+  Gateway API, Istio and more.
+- **Self-service.** Forms that create what your platform offers, with the
+  YAML they'll apply shown alongside.
+- **Metrics and logs.** CPU and memory from metrics-server, history from
+  your Prometheus, logs followed live.
+- **Port forwarding,** run locally: to a pod, a Service or a workload, on
+  your machine only.
+- **Sign in where a login expired.** A cluster whose `gcloud` or OpenShift
+  login expired offers "Sign in" in place.
+- **Tabs and keys.** The desktop app has tabs on macOS and Windows, and `?`
+  lists every keyboard shortcut.
+
+### Changed
+
+- **One app, one version.** The desktop app is no longer an Electron app: it
+  is the same binary as the CLI and the server, in your system's webview.
+  One version covers the apps, the CLI and the image.
+
+[Unreleased]: https://github.com/kubernetichq/kubernetic/compare/v5.1.0...HEAD
+[5.1.0]: https://github.com/kubernetichq/kubernetic/releases/tag/v5.1.0

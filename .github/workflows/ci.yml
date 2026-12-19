@@ -1,7 +1,8 @@
 # One workflow: test on every PR and push; build the image on main and v* tags;
-# on v* tags also publish the CLI binaries (with LICENSE, NOTICE, LICENSE-EE
-# and THIRD_PARTY_NOTICES beside them) as a GitHub Release and the demo
-# package (@kubernetichq/kubernetic-demo) to GitHub Packages.
+# on v* tags also publish the CLI binaries (with LICENSE, NOTICE, LICENSE-EE,
+# THIRD_PARTY_NOTICES and CHANGELOG.md beside them) as a GitHub Release, whose
+# notes are the tag's section of CHANGELOG.md, and the demo package
+# (@kubernetichq/kubernetic-demo) to GitHub Packages.
 name: CI
 
 on:
@@ -112,6 +113,10 @@ jobs:
           node-version: 26
           cache: pnpm
           cache-dependency-path: ui/pnpm-lock.yaml
+      - name: Release notes, from CHANGELOG.md
+        # The tag's section (scripts/release.sh moved Unreleased under it);
+        # a prerelease (v1.2.0-rc.1), which has none, gets Unreleased's.
+        run: mkdir -p bin && cd backend && go run ./changelog/cmd notes "$GITHUB_REF_NAME" > ../bin/release-notes.md
       - name: Cross-compile the CLI
         run: make dist VERSION="$GITHUB_REF_NAME"
       - name: Publish the GitHub Release
@@ -121,7 +126,7 @@ jobs:
           # A tag with a suffix (v1.2.0-rc.1) is a prerelease.
           prerelease=; [[ "$GITHUB_REF_NAME" == *-* ]] && prerelease=--prerelease
           gh release create "$GITHUB_REF_NAME" bin/dist/* \
-            --verify-tag --generate-notes --title "$GITHUB_REF_NAME" $prerelease
+            --verify-tag --notes-file bin/release-notes.md --title "$GITHUB_REF_NAME" $prerelease
 
   demo-package:
     needs: test

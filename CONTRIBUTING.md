@@ -60,3 +60,11 @@ changing auth, `Cluster` or `AccessPolicy` semantics, or `ee/`.
 Keep a pull request to one change, say in its description what changed and
 why, and how you tested it. `make test` must pass, and so must
 `pnpm build-storybook` in `ui/` if you changed the UI.
+
+If users will notice the change, add a line for it to
+[`CHANGELOG.md`](CHANGELOG.md), under "Unreleased", in the heading it belongs
+to (Added, Changed, Deprecated, Removed, Fixed or Security). Write it for
+someone using Kubernetic: what they see or can do now, not how the code
+does it. Refactors, tests and dependency updates get none. Releasing moves
+what is under "Unreleased" under the new version, and that section is the
+version's release notes.
