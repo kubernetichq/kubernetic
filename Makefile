@@ -66,7 +66,7 @@ backend: ## Build the Go binary with whatever UI, seed and notices are in place
 	cd backend && CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o ../$(BIN) ./cmd/kubernetic
 
 .PHONY: dist
-dist: ui seed notices ## Cross-compile the release binaries for PLATFORMS into bin/dist, with checksums and license notices
+dist: ui seed notices ## Cross-compile the release binaries for PLATFORMS into bin/dist, with checksums, license notices and CHANGELOG.md
 	rm -rf $(DIST) && mkdir -p $(DIST)
 	cd backend && for p in $(PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; ext=; if [ $$os = windows ]; then ext=.exe; fi; \
@@ -75,6 +75,7 @@ dist: ui seed notices ## Cross-compile the release binaries for PLATFORMS into b
 	done
 	cd $(DIST) && shasum -a 256 kubernetic-* > checksums.txt
 	$(MAKE) --no-print-directory license-files DIR=$(DIST) EE=LICENSE-EE
+	cd backend && go run ./changelog/cmd released > ../$(DIST)/CHANGELOG.md
 
 # LICENSE, NOTICE, ee/LICENSE (as EE, under DIR) and THIRD_PARTY_NOTICES, to
 # ship beside a binary: in a release, the macOS app's Resources, the image.

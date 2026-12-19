@@ -31,6 +31,14 @@ of the latest tag, in a menu; `VERSION=vX.Y.Z` skips it), pushes the tag, builds
 desktop app meanwhile (`make desktop-dist`: the macOS app needs the Mac's
 certificate, the Windows one `az`'s sign-in to Azure Artifact Signing), waits for CI's release job and attaches them
 (`desktop-publish`, keeping what the Release has). Rerun it after a failure.
+**`CHANGELOG.md` is the one source of release notes** (Keep a Changelog;
+`backend/changelog`, whose test checks the file): a pull request users will
+notice adds its line under "Unreleased", in their words, never a dependency
+bump. `make release` moves those lines under the version in a "Release
+vX.Y.Z" commit on main, which it tags; CI's release job takes that section as
+the Release's body (never `--generate-notes`) and attaches the file without
+"Unreleased" (`make dist`), which the website's changelog reads from
+`releases/latest/download/CHANGELOG.md`.
 Outside contributions are merged only once their authors sign the CLA
 (`CLA.md`, checked by `.github/workflows/cla.yml`, signatures on the
 `cla-signatures` branch): never merge past that check. The core is
