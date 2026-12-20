@@ -391,6 +391,16 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   users only (`useToldOfUpdates`: they upgrade it; nobody else is told): Download in the app, else the release notes and,
   in oidc mode, the README's upgrade steps. Nothing installs in place yet:
   Download opens the browser.
+- **"What's new" is told after upgrading, never before** (`WhatsNewDialog`).
+  The UI bundles `CHANGELOG.md` (`lib/changelog.ts`, `?raw`; "Unreleased"
+  left out), so a version holds every version's notes up to its own and
+  asks the network for none. The first start on a newer release than this
+  browser last ran (`lib/whatsNew.ts`, per browser) opens it once, with
+  every version since, a skipped one too, the rest behind "Show earlier
+  versions" in the same scroll; the user menu and About open it again. No
+  record (a fresh install) tells nothing, nor a build that is no release,
+  nor the demo mounted elsewhere. Everyone is told, in both editions: it is
+  what changed for them, not a call to upgrade.
 - **Built-ins need no install.** Every seed Page, View, Form,
   Profile and Theme is embedded in the binary and served on the hub under
   whatever the hub holds (`app.BuiltIns`): a hub object of the same name

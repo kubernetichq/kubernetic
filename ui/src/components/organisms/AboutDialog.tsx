@@ -1,9 +1,10 @@
-import { ChevronRight } from "lucide-react"
+import { ChevronRight, Sparkles } from "lucide-react"
 import { useDeferredValue, useMemo, useRef, useState } from "react"
 import { useLicenses } from "@/api/hooks"
 import { APP_VERSION } from "@/api/idp"
 import type { LicenseFile, LicensedPackage } from "@/api/types"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -49,9 +50,10 @@ const matches = (p: LicensedPackage, q: string) => p.name.toLowerCase().includes
  * everything it is made of, as the binary carries them (`GET /api/licenses`,
  * `backend/notices`): the Go modules it links and the npm packages its UI
  * bundles, each folded to its license files. The user menu opens it, and the
- * desktop app's "About Kubernetic" (`onAboutRequest`).
+ * desktop app's "About Kubernetic" (`onAboutRequest`). Beside its version,
+ * "What's new" (`onWhatsNew`) opens that version's notes.
  */
-export function AboutDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function AboutDialog({ open, onOpenChange, onWhatsNew }: { open: boolean; onOpenChange: (open: boolean) => void; onWhatsNew?: () => void }) {
   const { data, error, isPending } = useLicenses(open)
   const [query, setQuery] = useState("")
   const q = useDeferredValue(query.trim().toLowerCase())
@@ -71,8 +73,15 @@ export function AboutDialog({ open, onOpenChange }: { open: boolean; onOpenChang
       >
         <DialogHeader>
           <DialogTitle>About Kubernetic</DialogTitle>
-          <DialogDescription>
-            The Kubernetes-native developer portal{APP_VERSION && <span className="font-mono"> · {APP_VERSION}</span>}
+          <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>
+              The Kubernetes-native developer portal{APP_VERSION && <span className="font-mono"> · {APP_VERSION}</span>}
+            </span>
+            {onWhatsNew && (
+              <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onWhatsNew}>
+                <Sparkles /> What's new
+              </Button>
+            )}
           </DialogDescription>
         </DialogHeader>
         <UpdateStatus />

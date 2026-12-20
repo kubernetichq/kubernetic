@@ -9,6 +9,8 @@ WORKDIR /src/ui
 COPY ui/package.json ui/pnpm-lock.yaml ui/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY ui/ ./
+# What's new: the UI bundles the changelog (ui/src/lib/changelog.ts).
+COPY CHANGELOG.md /src/
 RUN pnpm build
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS backend
