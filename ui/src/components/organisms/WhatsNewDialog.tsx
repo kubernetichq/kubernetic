@@ -20,7 +20,8 @@ function ReleaseNotes({ release }: { release: Release }) {
         </time>
       </header>
       {release.groups.map((g, i) => (
-        <div key={i} className="flex flex-col gap-1.5">
+        // In dark mode the text is a step dimmer than its bold, which stands out and is easier to read at length.
+        <div key={i} className="flex flex-col gap-1.5 dark:text-foreground/80 dark:[&_strong]:text-foreground">
           {g.kind && <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{g.kind}</h4>}
           {g.blocks.map((b, j) =>
             b.type === "p" ? (
