@@ -93,8 +93,8 @@ export function AppSidebar({ onSearch, onShortcuts, onAbout }: { onSearch?: () =
         )}
       </SidebarNav>
       <SidebarFooter>
-        <UpdateNotice />
         <SidebarMenu>
+          <UpdateNotice />
           {LOCAL_MODE && (
             <SidebarMenuItem>
               {/* Which of the two ways the portal runs: said only where it isn't the shared one. */}
