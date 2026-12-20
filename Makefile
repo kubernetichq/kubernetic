@@ -131,24 +131,33 @@ DESKTOP_APPS   := $(DMG) \
 	$(foreach a,$(RELEASE_WINDOWS_ARCHS),$(DIST)/Kubernetic-$(REL)-windows-$(a).exe) \
 	$(foreach a,$(RELEASE_LINUX_ARCHS),$(DIST)/Kubernetic-$(REL)-linux-$(a))
 DESKTOP_SUMS   := $(DIST)/Kubernetic-$(REL)-checksums.txt
+# What every install reads to learn of a newer version (backend/latest): the
+# version, its notes, and each app's URL, SHA-256 and minimum OS.
+DESKTOP_LATEST := $(DIST)/latest.json
 
 # The apps for a release are built on a Mac: it holds the certificate the
 # macOS app is signed with, and Docker builds the Linux ones (amd64 emulated).
 .PHONY: desktop-dist
-desktop-dist: desktop-version ## Build every desktop app for VERSION into bin/dist: macOS (signed, notarized), Windows (signed), Linux amd64 and arm64
+desktop-dist: desktop-version ## Build every desktop app for VERSION into bin/dist: macOS (signed, notarized), Windows (signed), Linux amd64 and arm64, and latest.json
 	$(MAKE) desktop-release
 	$(MAKE) desktop-windows-release
 	$(MAKE) desktop-linux DESKTOP_LINUX_ARCHS="$(RELEASE_LINUX_ARCHS)"
 	mkdir -p $(DIST)
 	$(foreach a,$(RELEASE_LINUX_ARCHS),cp bin/Kubernetic-linux-$(a) $(DIST)/Kubernetic-$(REL)-linux-$(a) &&) true
 	cd $(DIST) && shasum -a 256 $(notdir $(DESKTOP_APPS)) > $(notdir $(DESKTOP_SUMS))
+	cd backend && go run ./latest/cmd make -version "$(VERSION)" -o ../$(DESKTOP_LATEST) $(addprefix ../,$(DESKTOP_APPS))
 
 # CI makes the GitHub Release when the tag is pushed; the apps go on it from
 # your Mac. One the Release has already is kept, never replaced: delete it
 # from the Release first to replace it.
+#
+# latest.json goes last, as installs act on it the moment the Release is the
+# latest: only once each app it names is on the Release, as built here. An app
+# kept from an earlier run (built again since, so signed anew) isn't: delete
+# it from the Release and run this again.
 .PHONY: desktop-publish
-desktop-publish: desktop-version ## Attach the desktop apps desktop-dist made to its version's GitHub Release
-	@for f in $(DESKTOP_APPS) $(DESKTOP_SUMS); do \
+desktop-publish: desktop-version ## Attach the desktop apps desktop-dist made, then latest.json, to its version's GitHub Release
+	@for f in $(DESKTOP_APPS) $(DESKTOP_SUMS) $(DESKTOP_LATEST); do \
 		[ -f "$$f" ] || { echo "desktop-publish: no $$f: run make desktop-dist" >&2; exit 1; }; \
 	done
 	@have=$$(gh release view "$(VERSION)" --json assets --jq '.assets[].name') || exit 1; \
@@ -158,7 +167,14 @@ desktop-publish: desktop-version ## Attach the desktop apps desktop-dist made to
 		else \
 			gh release upload "$(VERSION)" "$$f" || exit 1; \
 		fi; \
-	done
+	done; \
+	gh release view "$(VERSION)" --json assets | (cd backend && go run ./latest/cmd check ../$(DESKTOP_LATEST)) || { \
+		echo "desktop-publish: latest.json not attached: delete those apps from the $(VERSION) Release and run make desktop-publish again" >&2; exit 1; }; \
+	if printf '%s\n' "$$have" | grep -qxF latest.json; then \
+		echo "$(VERSION) has latest.json already: kept"; \
+	else \
+		gh release upload "$(VERSION)" $(DESKTOP_LATEST) || exit 1; \
+	fi
 
 # Wails reaches Windows' webview (WebView2) from pure Go, so this needs no CGO
 # and builds on any OS. windowsgui: no console opens with the window. production:

@@ -30,7 +30,10 @@ binaries from `make dist`. Releasing is `make release` on main, from a Mac
 of the latest tag, in a menu; `VERSION=vX.Y.Z` skips it), pushes the tag, builds every
 desktop app meanwhile (`make desktop-dist`: the macOS app needs the Mac's
 certificate, the Windows one `az`'s sign-in to Azure Artifact Signing), waits for CI's release job and attaches them
-(`desktop-publish`, keeping what the Release has). Rerun it after a failure.
+(`desktop-publish`, keeping what the Release has), then `latest.json`
+(`backend/latest`: what every install reads, through
+www.kubernetic.com/desktop/latest.json, to learn of a newer version), only once
+each app it names is the Release's. Rerun it after a failure.
 **`CHANGELOG.md` is the one source of release notes** (Keep a Changelog;
 `backend/changelog`, whose test checks the file): a pull request users will
 notice adds its line under "Unreleased", in their words, never a dependency

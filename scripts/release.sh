@@ -11,9 +11,11 @@
 #      binaries, its notes the version's section of CHANGELOG.md;
 #   3. meanwhile builds every desktop app here (`make desktop-dist`): the
 #      macOS app signed and notarized (desktop/darwin/RELEASING.md), Windows'
-#      signed (desktop/windows/RELEASING.md), and Linux' (in Docker);
+#      signed (desktop/windows/RELEASING.md), and Linux' (in Docker), and
+#      latest.json, which every install reads to learn of a newer version;
 #   4. waits for CI's release job, which makes the GitHub Release;
-#   5. attaches the apps to it (`make desktop-publish`).
+#   5. attaches the apps to it, then latest.json once each app it names is
+#      the Release's (`make desktop-publish`).
 #
 # Run it again after a failure: a tag already on HEAD is offered first and
 # kept, as is a version's section in CHANGELOG.md, the apps are built again,

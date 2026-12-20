@@ -92,8 +92,17 @@ It tags HEAD and pushes the tag, which has CI make the GitHub Release with the
 CLI binaries. Meanwhile it builds every desktop app into `bin/dist`
 (`make desktop-dist`: this `.dmg`, the Windows `.exe`, signed as
 [`../windows/RELEASING.md`](../windows/RELEASING.md) says, the Linux amd64
-and arm64 binaries in Docker, and their checksums), waits for CI's release job,
-and attaches them (`make desktop-publish`). It needs Docker running, and `gh` and
-`az` signed in. After a failure, run it again: a tag already on HEAD is kept, and
-so is what the Release already has; to replace an app, delete it from the
-Release first.
+and arm64 binaries in Docker, their checksums, and `latest.json`), waits for
+CI's release job, and attaches them (`make desktop-publish`). It needs Docker
+running, and `gh` and `az` signed in. After a failure, run it again: a tag
+already on HEAD is kept, and so is what the Release already has; to replace an
+app, delete it from the Release first.
+
+`latest.json` is what every install reads, through
+<https://www.kubernetic.com/desktop/latest.json>, to learn of a newer version:
+the version, its notes, and each app's URL, SHA-256 and minimum OS
+(`backend/latest`). It is attached last, and only once each app it names is on
+the Release as built in this run. A rerun builds the apps again, signed anew,
+so one kept from an earlier run doesn't match: `desktop-publish` says which,
+and attaches `latest.json` once those are deleted from the Release and it runs
+again.
