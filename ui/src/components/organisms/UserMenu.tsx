@@ -1,4 +1,4 @@
-import { Check, ChevronsUpDown, Info, Keyboard, LogOut, Moon, Palette, Sun, UserRound } from "lucide-react"
+import { Check, ChevronsUpDown, Info, Keyboard, LogOut, Moon, Palette, Sparkles, Sun, UserRound } from "lucide-react"
 import { useEffect, useState } from "react"
 import { api, canSignOut } from "@/api/client"
 import { useWhoami } from "@/api/hooks"
@@ -44,10 +44,11 @@ function useTheme() {
 
 /**
  * The signed-in user, their effective policies, (in demo mode) a persona
- * switcher, the keyboard shortcuts (`onShortcuts`) and About Kubernetic, with
- * its open-source licenses (`onAbout`).
+ * switcher, the keyboard shortcuts (`onShortcuts`), About Kubernetic, with
+ * its open-source licenses (`onAbout`), and what's new in the version
+ * running (`onWhatsNew`).
  */
-export function UserMenu({ onShortcuts, onAbout }: { onShortcuts?: () => void; onAbout?: () => void }) {
+export function UserMenu({ onShortcuts, onAbout, onWhatsNew }: { onShortcuts?: () => void; onAbout?: () => void; onWhatsNew?: () => void }) {
   const me = useWhoami().data
   const { personas, switchUser } = useSession()
   const [dark, setDark] = useTheme()
@@ -118,6 +119,12 @@ export function UserMenu({ onShortcuts, onAbout }: { onShortcuts?: () => void; o
         {onShortcuts && (
           <DropdownMenuItem onSelect={onShortcuts}>
             <Keyboard /> Keyboard shortcuts <DropdownMenuShortcut>{SHORTCUTS_KEY}</DropdownMenuShortcut>
+          </DropdownMenuItem>
+        )}
+        {onWhatsNew && (
+          <DropdownMenuItem onSelect={onWhatsNew}>
+            <Sparkles /> What's new
+            {APP_VERSION && <span className="ml-auto font-mono text-xs text-muted-foreground">{APP_VERSION}</span>}
           </DropdownMenuItem>
         )}
         {onAbout && (

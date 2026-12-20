@@ -8,6 +8,7 @@ import { AboutDialog } from "@/components/organisms/AboutDialog"
 import { SHORTCUTS_KEY, ShortcutsDialog } from "@/components/organisms/ShortcutsDialog"
 import { TerminalDock } from "@/components/organisms/TerminalDock"
 import { TimeRangePicker } from "@/components/organisms/TimeRangePicker"
+import { WhatsNewDialog } from "@/components/organisms/WhatsNewDialog"
 import { SidebarToggle } from "@/components/molecules/SidebarToggle"
 import { selectedRow } from "@/components/molecules/tableFocus"
 import { drawsWindowBar, onAboutRequest } from "@/lib/desktopWindow"
@@ -16,6 +17,8 @@ import { pageWidthChanging, slideMs } from "@/lib/widthSteps"
 import { keepTopSteady } from "@/lib/scrollHold"
 import { setSidebarOpen, useSidebarHere, useSidebarOpen } from "@/lib/sidebarOpen"
 import { useKeyShortcut } from "@/lib/useKeyShortcut"
+import { whatsNewOnStart } from "@/lib/whatsNew"
+import { APP_VERSION } from "@/api/idp"
 import { cn } from "@/lib/utils"
 
 /**
@@ -61,7 +64,8 @@ const corner = (center: string) => {
 /**
  * The frame every screen renders in: data-driven sidebar, the screen's title
  * and actions, the cluster and namespace scope, the port forwards (run
- * locally, while any runs), ⌘K palette, ? shortcuts, About, scrolling content, terminal panel.
+ * locally, while any runs), ⌘K palette, ? shortcuts, About, What's new (once by itself on the first start on a
+ * newer version), scrolling content, terminal panel.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const [search, setSearch] = useState(false)
@@ -69,6 +73,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   useKeyShortcut(SHORTCUTS_KEY, () => setShortcuts(true))
   const [about, setAbout] = useState(false)
   useEffect(() => onAboutRequest(() => setAbout(true)), [])
+  // Since the version this browser last ran, on the first start on a newer one; else the version running.
+  const [whatsNew, setWhatsNew] = useState<{ open: boolean; since?: string }>({ open: false })
+  useEffect(() => {
+    const since = whatsNewOnStart(APP_VERSION)
+    if (since) setWhatsNew({ open: true, since })
+  }, [])
+  // Kept while it closes, so its notes don't change as it fades.
+  const showWhatsNew = (open: boolean) => setWhatsNew((w) => (open ? { open } : { ...w, open }))
   // Out or hidden, as the window bar's button, [ and the rail set it.
   const sidebarOpen = useSidebarOpen()
   useSidebarHere()
@@ -83,7 +95,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     // Behind the card, and in the sidebar beside it (`AppSidebar`), is the one background. The card is
     // `--sidebar`, a step off it in light mode and in dark: white on white, only its border would tell it apart.
     <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen} className="bg-background">
-      <AppSidebar onSearch={() => setSearch(true)} onShortcuts={() => setShortcuts(true)} onAbout={() => setAbout(true)} />
+      <AppSidebar onSearch={() => setSearch(true)} onShortcuts={() => setShortcuts(true)} onAbout={() => setAbout(true)} onWhatsNew={() => showWhatsNew(true)} />
       <SidebarSlideSteps />
       {/* The page and the details panel side by side, and the terminals under both. */}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -163,7 +175,15 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
       <CommandPalette open={search} onOpenChange={setSearch} />
       <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} />
-      <AboutDialog open={about} onOpenChange={setAbout} />
+      <AboutDialog
+        open={about}
+        onOpenChange={setAbout}
+        onWhatsNew={() => {
+          setAbout(false)
+          showWhatsNew(true)
+        }}
+      />
+      <WhatsNewDialog open={whatsNew.open} onOpenChange={showWhatsNew} since={whatsNew.since} />
     </SidebarProvider>
   )
 }

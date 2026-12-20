@@ -1,7 +1,7 @@
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, searchForWorkspaceRoot } from "vite";
 import { thirdPartyNotices } from "./vite.notices";
 
 // The backend `pnpm dev` proxies to: `make run` serves it here.
@@ -14,6 +14,8 @@ export default defineConfig({
     alias: { "@": path.resolve(import.meta.dirname, "./src") },
   },
   server: {
+    // The changelog "What's new" bundles (lib/changelog.ts) is the repo's, outside ui/.
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), path.resolve(import.meta.dirname, "../CHANGELOG.md")] },
     // Host stays localhost:5173, which the backend checks the Origin against,
     // and whose port names the cookie its token is traded for: never the
     // string shorthand, which sets the backend's own.

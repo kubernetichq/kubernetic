@@ -25,7 +25,17 @@ import { UserMenu } from "./UserMenu"
  * is for them) lays out sections of the Page CRs their AccessPolicies
  * make visible, which the user arranges for themselves (`SidebarNav`).
  */
-export function AppSidebar({ onSearch, onShortcuts, onAbout }: { onSearch?: () => void; onShortcuts?: () => void; onAbout?: () => void }) {
+export function AppSidebar({
+  onSearch,
+  onShortcuts,
+  onAbout,
+  onWhatsNew,
+}: {
+  onSearch?: () => void
+  onShortcuts?: () => void
+  onAbout?: () => void
+  onWhatsNew?: () => void
+}) {
   const { active, isPending: loadingProfiles } = useProfileState()
   const { clusters } = useClusters()
   // On a phone the sidebar is a sheet over the screen: going anywhere puts it away.
@@ -123,7 +133,7 @@ export function AppSidebar({ onSearch, onShortcuts, onAbout }: { onSearch?: () =
             </SidebarMenuItem>
           )}
           <SidebarMenuItem>
-            <UserMenu onShortcuts={onShortcuts} onAbout={onAbout} />
+            <UserMenu onShortcuts={onShortcuts} onAbout={onAbout} onWhatsNew={onWhatsNew} />
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>

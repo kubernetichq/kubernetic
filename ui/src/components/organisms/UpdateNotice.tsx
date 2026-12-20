@@ -19,7 +19,7 @@ export function updateLinks(update: Update): { label: string; href: string; prim
   if (update.download) {
     return [
       { label: "Download", href: update.download.url, primary: true },
-      { label: "What's new", href: update.url, primary: false },
+      { label: "Release notes", href: update.url, primary: false },
     ]
   }
   if (LOCAL_MODE) return [{ label: "Release notes", href: update.url, primary: true }]
@@ -90,7 +90,7 @@ export function UpdateNotice() {
               <span className="font-medium">Kubernetic {update.version} is out</span>
               {running && <span className="text-muted-foreground">You have {running}.</span>}
               {update.download?.minimumOs && <span className="text-muted-foreground">It needs {update.download.minimumOs} or later.</span>}
-              <span className="text-muted-foreground">{update.download ? "Click for what's new." : "Click for the release notes."}</span>
+              <span className="text-muted-foreground">Click for the release notes.</span>
             </span>
           ),
         }}

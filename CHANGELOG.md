@@ -6,6 +6,12 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ## [Unreleased]
 
+### Added
+
+- **What's new.** After an upgrade, Kubernetic shows what changed since the
+  version you last used, every version in between included, once. The user
+  menu and About open it again, with every earlier version a click away.
+
 ### Changed
 
 - In the cluster and namespace lists, Space picks the row the arrows are on

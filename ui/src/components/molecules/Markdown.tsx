@@ -23,6 +23,11 @@ function inline(text: string): ReactNode[] {
   })
 }
 
+/** One line of that subset's inline Markdown: **bold**, `code` and [links](url). */
+export function MarkdownInline({ text }: { text: string }) {
+  return <>{inline(text)}</>
+}
+
 export function Markdown({ content, className }: { content: string; className?: string }) {
   const blocks = content.trim().split(/\n\s*\n/)
   return (
