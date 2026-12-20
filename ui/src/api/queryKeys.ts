@@ -24,6 +24,7 @@ export const queryKeys = {
   /** The user's own port forwards, local mode only: not under `k8s`, as no write to a cluster changes them. */
   portForwards: () => ["portforwards"] as const,
   licenses: () => ["licenses"] as const,
+  updates: () => ["updates"] as const,
   logs: (r: ObjectRef, container: string) => ["logs", r.cluster, r.namespace ?? "", r.name, container] as const,
 }
 

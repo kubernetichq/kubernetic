@@ -17,6 +17,7 @@ import { intentOf } from "@/lib/status"
 import { paths } from "@/lib/routing"
 import { ProfileSwitcher } from "./ProfileSwitcher"
 import { NavItem, SidebarNav } from "./SidebarNav"
+import { UpdateNotice } from "./UpdateNotice"
 import { UserMenu } from "./UserMenu"
 
 /**
@@ -92,6 +93,7 @@ export function AppSidebar({ onSearch, onShortcuts, onAbout }: { onSearch?: () =
         )}
       </SidebarNav>
       <SidebarFooter>
+        <UpdateNotice />
         <SidebarMenu>
           {LOCAL_MODE && (
             <SidebarMenuItem>

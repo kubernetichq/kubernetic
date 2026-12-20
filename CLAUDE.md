@@ -369,6 +369,28 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   menu, the page as in a browser (no `WindowBar` or tabs), links to the browser through WebKitGTK's `external` handler, which Wails
   can't mark with a user agent there), its window carrying the icon
   (`desktop_linux.go`) and its GTK app ID the bundle's.
+- **The portal says when a newer version is out** (`app.Updates`,
+  `adapters/releases`): at start and once a day it reads
+  `www.kubernetic.com/desktop/latest.json` (`backend/latest`), sending only
+  its version, edition (`desktop` run locally, `portal` in oidc mode) and
+  platform as query parameters: never an identifier, nothing of the user or
+  their clusters. `updates.check` turns it on, a default run locally only (a
+  shared deployment says `true` itself), and a reload turns it on or off in
+  place. At most once a day however often it starts: run locally, the
+  last check that answered is kept (`releases.CheckFile`,
+  `~/.kubernetic/update-check.json`: when, and what it said) and a start
+  within a day of it reuses its answer, so the day's checks count the
+  installs alive with no identifier; in a cluster, in memory. Never add an
+  install ID or fingerprint to count them. Only a release checks: a build from source (`git describe` between
+  tags, `dev`) asks nothing. A failed check (offline, the Worker past its
+  daily limit) keeps what the last one found and is logged, never shown.
+  `GET /api/updates` says what it found; the desktop app alone
+  (`serveOptions.app`) gets its platform's download, a Release's own asset
+  only. The UI (`UpdateNotice`) shows it in the sidebar's foot (closed per
+  browser and version), the user menu and About, in oidc mode to Studio
+  users only (`useToldOfUpdates`: they upgrade it; nobody else is told): Download in the app, else the release notes and,
+  in oidc mode, the README's upgrade steps. Nothing installs in place yet:
+  Download opens the browser.
 - **Built-ins need no install.** Every seed Page, View, Form,
   Profile and Theme is embedded in the binary and served on the hub under
   whatever the hub holds (`app.BuiltIns`): a hub object of the same name

@@ -80,6 +80,15 @@ type Config struct {
 	Controllers Controllers `yaml:"controllers"`
 	Metrics     Metrics     `yaml:"metrics"`
 	Actions     Actions     `yaml:"actions"`
+	Updates     Updates     `yaml:"updates"`
+}
+
+// Updates is whether the portal checks for a newer version of itself: at
+// start and once a day, asking www.kubernetic.com's latest.json and saying
+// only its version, edition and platform. The UI shows what it finds. On by
+// default run locally; a shared deployment checks only when it says so.
+type Updates struct {
+	Check bool `yaml:"check"`
 }
 
 // Actions bounds what a View's actions may do. An action runs as

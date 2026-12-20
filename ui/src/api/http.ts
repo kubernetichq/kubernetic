@@ -98,6 +98,7 @@ export const httpBackend: Backend = {
       if (err instanceof ApiError && err.status === 404) return null
       throw err
     }),
+  updates: () => request("GET", "/api/updates"),
   discoverMetrics: (cluster) => request("GET", `/api/clusters/${seg(cluster)}/metrics/discovery`),
   queryRange: (cluster, q) =>
     request("GET", `/api/clusters/${seg(cluster)}/metrics/query_range${query({ source: q.source, query: q.query, start: String(q.start), end: String(q.end), step: String(q.step) })}`),

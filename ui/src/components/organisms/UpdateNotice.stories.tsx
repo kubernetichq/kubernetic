@@ -1,0 +1,66 @@
+import type { Meta, StoryObj } from "@storybook/react-vite"
+import type { Updates } from "@/api/types"
+import { AboutDialog } from "./AboutDialog"
+import { UpdateNotice } from "./UpdateNotice"
+
+const NOTES = "### Fixed\n\n- Lists of a cluster that stopped answering ask again every 5s.\n"
+
+const portal: Updates = {
+  checked: true,
+  latest: { version: "5.2.0", notes: NOTES, url: "https://github.com/kubernetichq/kubernetic/releases/tag/v5.2.0" },
+}
+
+const desktopApp: Updates = {
+  checked: true,
+  latest: {
+    ...portal.latest!,
+    download: { url: "https://github.com/kubernetichq/kubernetic/releases/download/v5.2.0/Kubernetic-5.2.0.dmg", minimumOs: "macOS 11.0" },
+  },
+}
+
+/**
+ * The notice of a newer version, at the foot of the sidebar, once the
+ * portal's daily check (`GET /api/updates`) has found one. The desktop app
+ * offers its download; a browser, the release notes, and in the Portal
+ * edition the upgrade steps, shown only to those who may change the portal.
+ * Closed, it stays closed for that version (per browser); the user menu and
+ * About still say it. In the Portal edition, a user without the Studio is
+ * told nothing of updates anywhere: they don't upgrade it.
+ */
+const meta = {
+  title: "Organisms/UpdateNotice",
+  component: UpdateNotice,
+  decorators: [
+    (Story) => {
+      localStorage.removeItem("idp.update.dismissed")
+      return (
+        <div className="w-64 bg-background py-2">
+          <Story />
+        </div>
+      )
+    },
+  ],
+} satisfies Meta<typeof UpdateNotice>
+export default meta
+type Story = StoryObj<typeof meta>
+
+export const Portal: Story = { parameters: { fakeBackend: { updates: portal } } }
+
+export const DesktopApp: Story = { parameters: { fakeBackend: { updates: desktopApp } } }
+
+/** Up to date, checks off, or a check that failed: nothing. */
+export const UpToDate: Story = { parameters: { fakeBackend: { updates: { checked: true } } } }
+
+/** A developer on a Portal (no Studio): nothing, in the sidebar, the user menu or About. */
+export const PortalDeveloper: Story = { parameters: { persona: "sam", fakeBackend: { updates: portal } } }
+
+/** About says it too, and that a version is the latest once a check has answered. */
+export const InAbout: Story = {
+  render: () => <AboutDialog open onOpenChange={() => {}} />,
+  parameters: { fakeBackend: { updates: desktopApp } },
+}
+
+export const InAboutUpToDate: Story = {
+  render: () => <AboutDialog open onOpenChange={() => {}} />,
+  parameters: { fakeBackend: { updates: { checked: true } } },
+}

@@ -75,6 +75,15 @@ export function useLicenses(enabled = true) {
   return useQuery({ queryKey: queryKeys.licenses(), queryFn: api.licenses, staleTime: Infinity, enabled })
 }
 
+/**
+ * Whether a newer version is out. The backend checks once a day and keeps
+ * what it found: this asks it again each hour, so a page left open learns of
+ * it the same day. Not a resource, so polled, not watched.
+ */
+export function useUpdates(enabled = true) {
+  return useQuery({ queryKey: queryKeys.updates(), queryFn: api.updates, staleTime: 60 * 60_000, refetchInterval: 60 * 60_000, enabled })
+}
+
 export function useAccess() {
   return useWhoami().data?.access
 }

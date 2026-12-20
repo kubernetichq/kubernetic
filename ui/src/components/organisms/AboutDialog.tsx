@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { UpdateStatus } from "./UpdateNotice"
 
 /**
  * A package, or one of Kubernetic's own files, folded until it is opened: its
@@ -74,6 +75,7 @@ export function AboutDialog({ open, onOpenChange }: { open: boolean; onOpenChang
             The Kubernetes-native developer portal{APP_VERSION && <span className="font-mono"> · {APP_VERSION}</span>}
           </DialogDescription>
         </DialogHeader>
+        <UpdateStatus />
         {error ? (
           <p role="alert" className="text-sm text-destructive">
             {error.message}

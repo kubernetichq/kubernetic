@@ -97,6 +97,32 @@ sign in registers the hub's own cluster, and then the others.
 A step-by-step guide for the Portal edition is coming with the v5 docs. Until
 then, ask on [Discord][discord] and we'll help you set it up.
 
+#### Upgrading
+
+Set the image's tag to the new version, then run that version's
+`kubernetic install` against the hub: it upgrades the resource types and the
+starting access policies, leaving any you have edited as they are. The
+built-in Pages, views and forms come with the image.
+
+### Updates
+
+Kubernetic checks for a newer version once a day (at start, unless it
+checked less than a day ago) and says so in the sidebar, the user menu and
+About: the desktop app offers the
+download, a browser the release notes. It asks
+`https://www.kubernetic.com/desktop/latest.json`, saying only its version,
+edition and platform, with no identifier. A check that fails shows nothing.
+To turn it off, set this in `application.yaml`:
+
+```yaml
+updates:
+  check: false
+```
+
+The Portal edition checks only when its `application.yaml` sets
+`updates.check: true`, and tells only those who may use the Studio, who
+upgrade it: everyone else sees the version they run, and nothing more.
+
 ## Build from source
 
 You need Go, Node.js and pnpm.

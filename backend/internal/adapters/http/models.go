@@ -265,3 +265,31 @@ type ClusterAllowanceModel struct {
 	Limit      int `json:"limit" doc:"How many clusters the installation reaches, the hub's own included."`
 	Registered int `json:"registered" doc:"How many are registered with it, the hub's own included. Past the limit, the oldest are reached."`
 }
+
+type UpdatesModel struct {
+	Checked bool         `json:"checked" doc:"Whether a check for a newer version has answered: with no latest, this version is the latest. False while updates.check is off, and until a check answers."`
+	Latest  *UpdateModel `json:"latest,omitempty" doc:"A newer version than the one running, when one is out."`
+}
+
+type UpdateModel struct {
+	Version  string         `json:"version" example:"5.2.0"`
+	Notes    string         `json:"notes" doc:"Its section of the changelog, Markdown."`
+	URL      string         `json:"url" doc:"Its GitHub Release: the notes, and every download." format:"uri"`
+	Download *DownloadModel `json:"download,omitempty" doc:"The desktop app for this platform: only in the desktop app."`
+}
+
+type DownloadModel struct {
+	URL       string `json:"url" format:"uri"`
+	MinimumOS string `json:"minimumOs,omitempty" doc:"What it needs to run." example:"macOS 11.0"`
+}
+
+func updatesModel(u *domain.Update, checked bool) UpdatesModel {
+	m := UpdatesModel{Checked: checked}
+	if u != nil {
+		m.Latest = &UpdateModel{Version: u.Version, Notes: u.Notes, URL: u.URL}
+		if u.Download != nil {
+			m.Latest.Download = &DownloadModel{URL: u.Download.URL, MinimumOS: u.Download.MinimumOS}
+		}
+	}
+	return m
+}
