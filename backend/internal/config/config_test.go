@@ -86,6 +86,23 @@ func TestParseDefaultCreatableKinds(t *testing.T) {
 	}
 }
 
+// Run locally, the portal checks for a newer version unless told not to.
+func TestParseUpdates(t *testing.T) {
+	c, err := Parse(nil)
+	if err != nil || !c.Updates.Check {
+		t.Fatalf("want updates.check on by default, got %+v, %v", c.Updates, err)
+	}
+	c, err = Parse([]byte("updates:\n  check: false\n"))
+	if err != nil || c.Updates.Check {
+		t.Fatalf("want updates.check off, got %+v, %v", c.Updates, err)
+	}
+	t.Setenv(EnvOIDCClientSecret, "s")
+	c, err = Parse([]byte(validOIDC + "updates:\n  check: true\n"))
+	if err != nil || !c.Updates.Check {
+		t.Fatalf("a shared deployment checks when it says so, got %+v, %v", c.Updates, err)
+	}
+}
+
 func TestLoadWithoutFile(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv(EnvFile, "")
@@ -192,7 +209,7 @@ func TestParseOIDCTakesNoDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(c.Store, Store{}) || len(c.Kubeconfig.Logins) != 0 || len(c.Actions.Create) != 0 {
+	if !reflect.DeepEqual(c.Store, Store{}) || len(c.Kubeconfig.Logins) != 0 || len(c.Actions.Create) != 0 || c.Updates.Check {
 		t.Fatalf("want nothing of local mode's, got %+v, %+v", c.Store, c.Kubeconfig)
 	}
 	for _, tt := range []struct{ drop, want string }{

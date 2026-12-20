@@ -267,6 +267,25 @@ export interface RouteRef {
  * is used (`GET /api/license`). Without a license key, the free allowance:
  * the hub and one more cluster, those registered first.
  */
+/** What the portal's last check for a newer version found (`GET /api/updates`). */
+export interface Updates {
+  /** A check has answered: with no `latest`, this version is the latest. False while checks are off (`updates.check`) and until one answers. */
+  checked: boolean
+  /** A newer version than the one running, when one is out. */
+  latest?: Update
+}
+
+export interface Update {
+  /** X.Y.Z */
+  version: string
+  /** Its section of the changelog, Markdown. */
+  notes: string
+  /** Its GitHub Release: the notes, and every download. */
+  url: string
+  /** The desktop app for this platform: only in the desktop app. */
+  download?: { url: string; minimumOs?: string }
+}
+
 export interface License {
   /** Without a license key: the free allowance. */
   free: boolean

@@ -214,7 +214,7 @@ func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[s
 		Linux: application.LinuxWindow{Icon: windowIcon},
 	})
 	stopRubberBanding(w)
-	return runServer(ctx, cfg, serveOptions{listener: ln, token: token})
+	return runServer(ctx, cfg, serveOptions{listener: ln, token: token, app: true})
 }
 
 // fromPage is whether a message came from the main frame of the page the

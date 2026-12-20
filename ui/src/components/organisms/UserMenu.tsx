@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { SidebarMenuButton } from "@/components/ui/sidebar"
 import { SHORTCUTS_KEY } from "./ShortcutsDialog"
+import { UpdateMenuItem } from "./UpdateNotice"
 import { rememberDark } from "@/lib/colorMode"
 import { themeRoot } from "@/lib/frame"
 
@@ -124,6 +125,7 @@ export function UserMenu({ onShortcuts, onAbout }: { onShortcuts?: () => void; o
             <Info /> About Kubernetic
           </DropdownMenuItem>
         )}
+        <UpdateMenuItem />
         {canSignOut() && (
           <>
             <DropdownMenuSeparator />

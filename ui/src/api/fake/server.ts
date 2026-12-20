@@ -7,7 +7,7 @@ import { parseAllDocuments } from "yaml"
 import { listMetadataOnly, metadataOnly } from "../client"
 import { HUB_CLUSTER, IDP_GROUP, LOCAL_MODE, type AccessPolicy } from "../idp"
 import { FAKE_LICENSES } from "./licenses"
-import { ApiError, WHOLE, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type License, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PortForward, type PortForwardTarget, type PromMatrix, type RangeQuery, type ResourceType, type TableColumn, type User, type WatchHandlers, type WatchTarget } from "../types"
+import { ApiError, WHOLE, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type License, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PortForward, type PortForwardTarget, type PromMatrix, type RangeQuery, type ResourceType, type TableColumn, type Updates, type User, type WatchHandlers, type WatchTarget } from "../types"
 import { can, effectiveAccess, glob, unconfiguredAccess, type EffectiveAccess } from "@/lib/access"
 import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { defaultSource, metricsSources, SOURCE_NAME } from "@/lib/metricsSource"
@@ -93,6 +93,8 @@ export interface FakeBackendConfig {
    * past any allowance.
    */
   clusterLimit?: number
+  /** What the check for a newer version found: by default, nothing (checks off). */
+  updates?: Updates
 }
 
 const config: FakeBackendConfig = { latency: 180 }
@@ -104,6 +106,7 @@ export function configureFakeBackend(c: Partial<FakeBackendConfig>) {
   config.noClusters = c.noClusters
   config.unreachable = c.unreachable
   config.clusterLimit = c.clusterLimit
+  config.updates = c.updates
   // A fleet seeded the other way round is another fleet.
   const unreachable = [...new Set(c.unreachable)].sort().join()
   if (db && (db.noClusters !== !!c.noClusters || [...db.unreachable].sort().join() !== unreachable)) db = undefined
@@ -2454,6 +2457,8 @@ export const fakeServer = {
       const names = new Set([HUB_CLUSTER, ...all(HUB_CLUSTER, "Cluster").filter(isIdpCluster).map((c) => c.metadata.name)])
       return { free: true, clusters: { limit: config.clusterLimit, registered: names.size } }
     }),
+
+  updates: () => respond<Updates>(() => config.updates ?? { checked: false }),
 
   // As kubeconfig mode sees it: the hub, then a context per cluster of the fleet.
   clusterCandidates: () =>

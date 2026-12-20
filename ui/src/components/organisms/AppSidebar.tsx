@@ -17,6 +17,7 @@ import { intentOf } from "@/lib/status"
 import { paths } from "@/lib/routing"
 import { ProfileSwitcher } from "./ProfileSwitcher"
 import { NavItem, SidebarNav } from "./SidebarNav"
+import { UpdateNotice } from "./UpdateNotice"
 import { UserMenu } from "./UserMenu"
 
 /**
@@ -93,6 +94,7 @@ export function AppSidebar({ onSearch, onShortcuts, onAbout }: { onSearch?: () =
       </SidebarNav>
       <SidebarFooter>
         <SidebarMenu>
+          <UpdateNotice />
           {LOCAL_MODE && (
             <SidebarMenuItem>
               {/* Which of the two ways the portal runs: said only where it isn't the shared one. */}

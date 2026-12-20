@@ -33,6 +33,7 @@ import (
 	"github.com/kubernetichq/kubernetic/backend/internal/adapters/localstore"
 	"github.com/kubernetichq/kubernetic/backend/internal/adapters/metrics"
 	oidcadapter "github.com/kubernetichq/kubernetic/backend/internal/adapters/oidc"
+	"github.com/kubernetichq/kubernetic/backend/internal/adapters/releases"
 	"github.com/kubernetichq/kubernetic/backend/internal/adapters/wsl"
 	"github.com/kubernetichq/kubernetic/backend/internal/app"
 	"github.com/kubernetichq/kubernetic/backend/internal/config"
@@ -173,6 +174,9 @@ type serveOptions struct {
 	// to the log: `serve --token`, whose user opens it. The desktop app's
 	// window opens it itself.
 	printLink bool
+	// app is the desktop app, which is offered its platform's download when
+	// a newer version is out.
+	app bool
 }
 
 func runServer(ctx context.Context, cfg config.Config, opts serveOptions) error {
@@ -192,7 +196,7 @@ func runServer(ctx context.Context, cfg config.Config, opts serveOptions) error 
 		// A binary run from source (make dev): /api/licenses answers 404.
 		slog.Warn("no license notices to serve", "err", err)
 	}
-	idp := &server{ctx: ctx, metrics: metrics.NewRegistry(), token: opts.token}
+	idp := &server{ctx: ctx, metrics: metrics.NewRegistry(), token: opts.token, app: opts.app}
 	logArgs, err := idp.apply(cfg)
 	if err != nil {
 		ln.Close()
@@ -284,6 +288,10 @@ type server struct {
 	// every reload.
 	wsl    *wsl.Distro
 	wslFor *config.Kubeconfig
+	// app is the desktop app; updates, what checks for a newer version,
+	// made once and kept through reloads, which only turn it on or off.
+	app     bool
+	updates *app.Updates
 }
 
 // findWSL is findWSL's distro for k, asked again only when the config says
@@ -427,8 +435,29 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 	// controllers find.
 	ctx, stop := context.WithCancel(s.ctx)
 	opts.Lifetime = ctx
+	if s.updates == nil {
+		// Run locally it is the Desktop edition, in the app or a browser;
+		// auth.mode changing restarts the process, so this one never does.
+		edition := "desktop"
+		if cfg.Auth.Mode == config.AuthOIDC {
+			edition = "portal"
+		}
+		platform := runtime.GOOS + "-" + runtime.GOARCH
+		// Run locally, the last check is kept on this machine, so starting
+		// again the same day asks nothing; in a cluster, in memory.
+		var checks app.UpdateChecks
+		if cfg.Auth.Mode == config.AuthKubeconfig {
+			if f, err := releases.DefaultCheckFile(); err == nil {
+				checks = f
+			}
+		}
+		s.updates = app.NewUpdates(releases.NewFeed(releases.URL, version, edition, platform), checks, version, platform, s.app)
+		go s.updates.Run(s.ctx, app.UpdateInterval, slog.Default())
+	}
+	opts.Updates = s.updates
 	handler := httpadapter.NewHandler(app.NewService(users, cfg.FanOut.Timeout, builtIns).WithPortForwards(forwards), opts)
 	s.handler.Store(&handler)
+	s.updates.SetEnabled(cfg.Updates.Check)
 
 	if s.stop != nil {
 		s.stop()

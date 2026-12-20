@@ -80,3 +80,10 @@ actions:
   create:
     - { group: batch, kind: Job }                    # a CronJob's Run now
     - { group: postgresql.cnpg.io, kind: Backup }    # a ScheduledBackup's Back up now
+# Whether the portal checks for a newer version of itself, at start and once a
+# day: it asks https://www.kubernetic.com/desktop/latest.json, saying only its
+# version, edition and platform (no identifier), and the UI says when one is
+# out. A check that fails shows nothing. A shared deployment (auth.mode: oidc)
+# checks only when its config sets this to true.
+updates:
+  check: true

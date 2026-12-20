@@ -47,6 +47,14 @@ type Options struct {
 	// Licenses is the license notices the binary carries (backend/notices);
 	// nil for one built without them.
 	Licenses *notices.Notices
+	// Updates is what the last check for a newer version found; nil: none
+	// is made.
+	Updates Updates
+}
+
+// Updates tells of a newer version than the one running (app.Updates).
+type Updates interface {
+	Available() (update *domain.Update, checked bool)
 }
 
 // NewHandler serves the API under /api, its docs under /docs (spec at
@@ -167,6 +175,19 @@ func register(api huma.API, svc *app.Service, opts Options) {
 			"through the browser as `oc login --web` does and keeping the new token in the kubeconfig; returns once you have signed in. Kubeconfig mode only.",
 	}, func(ctx context.Context, in *ClusterPath) (*struct{}, error) {
 		return nil, toHTTP(svc.Login(ctx, in.Cluster))
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "get-updates", Method: http.MethodGet, Path: "/api/updates", Tags: tagIDP,
+		Summary: "Get whether a newer version is out",
+		Description: "What the portal's last check of www.kubernetic.com's latest.json found (`updates.check`: at start, then once a day). " +
+			"A check that fails is not an error: it keeps what the last one found. Nothing while checks are off.",
+	}, func(ctx context.Context, _ *struct{}) (*body[UpdatesModel], error) {
+		var m UpdatesModel
+		if opts.Updates != nil {
+			m = updatesModel(opts.Updates.Available())
+		}
+		return &body[UpdatesModel]{Body: m}, nil
 	})
 
 	huma.Register(api, huma.Operation{
