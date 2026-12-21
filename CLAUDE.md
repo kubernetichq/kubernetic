@@ -294,15 +294,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   past its end, as in a browser, by WebKit's feature switch
   (`stopRubberBanding`, `rubberband_darwin.go`). The document itself
   bounces under the keyboard whatever any switch or `overscroll-behavior`
-  says, so there it never scrolls: the page scrolls in the card's box,
-  under the top bar and inside the card's sides, its scrollbar the card's
-  (`data-page-scroller` in `AppShell`, under `data-page-box`;
-  `scrollInBox` in `lib/desktopWindow.ts`), the details panel beside it
-  and the terminals under it apart, the layout as tall as the window. What
-  scrolls or measures the page goes through `lib/frame.ts` (`pageBox`),
-  what sticks to its top sticks at `--page-top` (0 there), and the box
-  takes the focus so the keys scroll it. Nothing `fixed` goes inside it:
-  WebKit cuts it to the box. The bar
+  says, so it never scrolls: the page scrolls in the card's box, as in a
+  browser (below). Nothing `fixed` goes inside it: WebKit cuts it to the
+  box. The bar
   holds the sidebar's button (on a screen with a sidebar), back and forward and the tabs, as Linear's: each a screen with a
   history of its own (`useTabs`; back and forward walk the tab's, through
   `TAB_NAV` in the location's state), ⌘T, ⌘W (the native menu leaves it to
@@ -851,13 +845,19 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   which each `bg-*` surface sets (`index.css`). Light or dark is the
   user menu's pick, remembered per browser (`lib/colorMode.ts`,
   `idp.colorMode`): dark until they pick, and never remembered from a box on
-  another page, whose `theme` option says which. The page still scrolls
-  as the window does (but in the desktop app, which scrolls the card's box,
-  below), so the card is as tall as the page and its frame is
-  what sticks: the bar's wrapper covers the gap above and carries the top
-  corners, a strip `sticky bottom-0` the gap below and the bottom ones
-  (`corner`, a radial gradient over what scrolls past). Don't give the card
-  a scroller of its own outside the desktop app. The bar is the card's: only a line fading at both
+  another page, whose `theme` option says which. The window never
+  scrolls, in the browser and the desktop app alike: the page scrolls in
+  the card's box, under the top bar and inside the card's sides, its
+  scrollbar the card's, never the window's (`data-page-scroller` in
+  `AppShell`, under `data-page-box`; `scrollInBox` in `lib/frame.ts`, run
+  by `main.tsx`), the details panel beside it and the terminals under it
+  apart, the layout as tall as the window. What scrolls or measures the
+  page goes through `lib/frame.ts` (`pageBox`), what sticks to its top
+  sticks at `--page-top` (0 there), and the box takes the focus so the
+  keys scroll it. Only Storybook scrolls the window, the card as tall as
+  the page and its frame what sticks: the bar's wrapper and a strip
+  `sticky bottom-0` with the bottom corners (`corner`, a radial gradient
+  over what scrolls past). The bar is the card's: only a line fading at both
   ends is under it. The details panel in its column is a second card. A
   phone gets no frame. The sidebar's rail is clicked to collapse and dragged
   to resize (`SidebarRail`, `idp.sidebar.width` per browser, collapsing well

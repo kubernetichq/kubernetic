@@ -105,9 +105,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div data-slot="page-row" className="flex min-w-0 flex-1">
           {/*
             The card every screen renders in: the top bar and the page under it, rounded, with the
-            background around it. The page scrolls as the window does, so the card is as tall as the
-            page and what frames it stays on screen instead: the bar's top corners here, the bottom
-            ones below. A phone has no room for a frame and gets none.
+            background around it, as tall as the screen: the page scrolls in it, under the bar
+            (`scrollInBox`). Where the window scrolls instead (Storybook), the card is as tall as the
+            page and what frames it stays on screen: the bar's top corners here, the bottom ones
+            below. A phone has no room for a frame and gets none.
             Beside the details panel's column the page keeps this much, and the panel gives way.
           */}
           {/* With the sidebar hidden the card keeps the gap at its left it keeps at its right. */}
@@ -136,9 +137,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-border to-transparent" />
                 </div>
               </div>
-              {/* In the desktop app the page scrolls in here, not the document (`scrollInBox`): under the bar and
-                  inside the card's sides, so its scrollbar is the card's own; the details panel beside it and the
-                  terminals under it apart. Elsewhere the window scrolls, and this is only what holds the page. */}
+              {/* The page scrolls in here, never the document (`scrollInBox`): under the bar and inside the card's
+                  sides, so its scrollbar is the card's own; the details panel beside it and the terminals under it
+                  apart. Where the window scrolls (Storybook) this only holds the page. */}
               <div
                 data-page-scroller
                 tabIndex={inBox ? -1 : undefined}
@@ -150,7 +151,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </div>
               </div>
               {/* The card's bottom edge, at the bottom of the screen above the terminals (`--terminal-dock-height`,
-                  while the page scrolls as the window does; under the page's box in the desktop app): the background
+                  where the window scrolls; under the page's box otherwise): the background
                   under it, and its two corners cut out of what scrolls past. */}
               <div
                 aria-hidden

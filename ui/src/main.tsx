@@ -3,7 +3,8 @@ import { createRoot } from "react-dom/client"
 import "./index.css"
 import { setBackend } from "./api/client"
 import { startsDark } from "./lib/colorMode"
-import { openLinksInBrowser, resizeFromEdges, scrollInBox } from "./lib/desktopWindow"
+import { openLinksInBrowser, resizeFromEdges } from "./lib/desktopWindow"
+import { scrollInBox } from "./lib/frame"
 
 // Dark by default, as in Storybook, until the user picks light.
 document.documentElement.classList.toggle("dark", startsDark())

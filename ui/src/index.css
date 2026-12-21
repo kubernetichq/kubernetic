@@ -119,7 +119,7 @@ html[data-window-bar] body {
 }
 
 /*
-  The desktop app's page scrolls in a box, the document never (lib/desktopWindow.ts' scrollInBox): the
+  The page scrolls in a box, the document never (lib/frame.ts' scrollInBox), in the browser and the desktop app: the
   card's page under its top bar (`data-page-scroller`, AppShell's), else the body. The layout is as tall as
   the screen, under the window's bar, the card as tall as the column, and what sticks to the page's top
   sticks to the box's (`--page-top`).
