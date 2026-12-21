@@ -43,13 +43,13 @@ type Installer struct {
 // New is the running app's installer. It fails where the app can't be
 // replaced: not run from a bundle, from the disk image or the read-only copy
 // macOS runs a just-downloaded app from (both read-only), or in a folder the
-// user can't write to. Call it before the environment changes.
-func New() (*Installer, error) {
+// user can't write to. env is the environment the app started with.
+func New(env []string) (*Installer, error) {
 	app, err := bundle()
 	if err != nil {
 		return nil, err
 	}
-	return forApp(app)
+	return forApp(app, env)
 }
 
 // bundle is the app this process runs from.
@@ -69,7 +69,7 @@ func bundle() (string, error) {
 	return app, nil
 }
 
-func forApp(app string) (*Installer, error) {
+func forApp(app string, env []string) (*Installer, error) {
 	// The folder to rename in it, the bundle because moving a folder
 	// elsewhere rewrites its "..".
 	for _, p := range []string{filepath.Dir(app), app} {
@@ -77,7 +77,7 @@ func forApp(app string) (*Installer, error) {
 			return nil, fmt.Errorf("%w: %s: %w", ErrUnsupported, p, err)
 		}
 	}
-	return &Installer{app: app, env: os.Environ()}, nil
+	return &Installer{app: app, env: env}, nil
 }
 
 // Install downloads the disk image, copies the app in it beside the running

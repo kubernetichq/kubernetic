@@ -56,7 +56,7 @@ func old() {
 			os.Exit(1)
 		}
 	}
-	i, err := New()
+	i, err := New(os.Environ())
 	fail(err)
 	d := domain.Download{URL: os.Getenv("TEST_URL"), SHA256: os.Getenv("TEST_SHA")}
 	staging, err := os.MkdirTemp(filepath.Dir(i.exe), stagingPrefix)
@@ -158,7 +158,7 @@ func TestInstallRefuses(t *testing.T) {
 			if err := os.WriteFile(exe, []byte("old"), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			i, err := forExe(exe)
+			i, err := forExe(exe, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -182,12 +182,12 @@ func TestNewSaysWhyNot(t *testing.T) {
 	by := ""
 	for folder, m := range managed {
 		by = m
-		_, err := forExe(filepath.FromSlash("/x" + strings.ToUpper(folder) + "/kubernetic"))
+		_, err := forExe(filepath.FromSlash("/x"+strings.ToUpper(folder)+"/kubernetic"), nil)
 		if e, ok := errors.AsType[*ManagedError](err); !ok || e.By != by || !errors.Is(err, ErrUnsupported) {
 			t.Errorf("%s: got %v", folder, err)
 		}
 	}
-	if _, err := forExe(filepath.Join(t.TempDir(), "gone", "kubernetic")); !errors.Is(err, ErrUnsupported) {
+	if _, err := forExe(filepath.Join(t.TempDir(), "gone", "kubernetic"), nil); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("got %v", err)
 	}
 }

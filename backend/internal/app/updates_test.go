@@ -238,7 +238,7 @@ func TestUpdatesInstall(t *testing.T) {
 	r.Downloads = map[string]domain.Download{"darwin-arm64": {URL: "https://example/Kubernetic-5.2.0.dmg", SHA256: "ab"}}
 	i := &fakeInstaller{err: errors.New("not ours"), progressed: make(chan struct{})}
 	quit := make(chan struct{})
-	u := NewUpdates(&fakeFeed{release: r}, nil, "v5.1.0", "darwin-arm64", true).WithInstaller(i, func() { close(quit) })
+	u := NewUpdates(&fakeFeed{release: r}, nil, "v5.1.0", "darwin-arm64", true).FindInstaller(func() (UpdateInstaller, string) { return i, "" }, func() { close(quit) })
 	if err := u.Install(t.Context(), quiet); err == nil {
 		t.Fatal("installed before anything was found")
 	}
@@ -285,25 +285,32 @@ func TestUpdatesNotInstallable(t *testing.T) {
 		r.Downloads = map[string]domain.Download{"darwin-arm64": {URL: "https://example/a.dmg", SHA256: sha}}
 		u := NewUpdates(&fakeFeed{release: r}, nil, "v5.1.0", "darwin-arm64", true)
 		if sha == "" {
-			u.WithInstaller(&fakeInstaller{}, func() {})
+			u.FindInstaller(func() (UpdateInstaller, string) { return &fakeInstaller{}, "" }, func() {})
 		}
 		u.SetEnabled(true)
 		go u.Run(t.Context(), time.Hour, quiet)
-		eventually(t, func() bool { up, _ := u.Available(); return up != nil })
+		eventually(t, func() bool { up, _ := u.Available(); return up != nil && !up.Undecided })
 		if up, _ := u.Available(); up.Installable || up.Download == nil || u.Install(t.Context(), quiet) == nil {
 			t.Errorf("%s: got %+v", name, up)
 		}
 	}
 }
 
-// Installed by a package manager, the app says so and leaves it alone.
+// Installed by a package manager, the app says so and leaves it alone. Until
+// it knows, it tells of the update and offers nothing.
 func TestUpdatesManaged(t *testing.T) {
 	r := release520
 	r.Downloads = map[string]domain.Download{"linux-amd64": {URL: "https://example/app", SHA256: "ab"}}
-	u := NewUpdates(&fakeFeed{release: r}, nil, "v5.1.0", "linux-amd64", true).WithManager("Homebrew")
+	answer := make(chan struct{})
+	u := NewUpdates(&fakeFeed{release: r}, nil, "v5.1.0", "linux-amd64", true).FindInstaller(func() (UpdateInstaller, string) { <-answer; return nil, "Homebrew" }, func() {})
 	if err := u.CheckNow(t.Context(), quiet); err != nil {
 		t.Fatal(err)
 	}
+	if up, _ := u.Available(); up == nil || !up.Undecided || up.ManagedBy != "" || up.Download != nil || up.Installable || u.Install(t.Context(), quiet) == nil {
+		t.Errorf("before it knows: got %+v", up)
+	}
+	close(answer)
+	eventually(t, func() bool { up, _ := u.Available(); return !up.Undecided })
 	if up, _ := u.Available(); up == nil || up.ManagedBy != "Homebrew" || up.Download != nil || up.Installable || u.Install(t.Context(), quiet) == nil {
 		t.Errorf("got %+v", up)
 	}

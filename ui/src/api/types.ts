@@ -286,6 +286,8 @@ export interface Update {
   download?: { url: string; minimumOs?: string }
   /** The package manager that installed the desktop app ("Homebrew", "your package manager"), to update it with: there is no `download` then. */
   managedBy?: string
+  /** The desktop app is still finding out how it is updated: it says none of these yet. */
+  undecided?: boolean
   /** The app can install it in its own place and reopen: the desktop app, where it may write. */
   installable?: boolean
   /** How far installing it has got, once asked for. */

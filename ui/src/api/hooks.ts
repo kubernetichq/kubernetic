@@ -85,8 +85,8 @@ export function useUpdates(enabled = true) {
     queryKey: queryKeys.updates(),
     queryFn: api.updates,
     staleTime: 60 * 60_000,
-    // While one installs, how far it has got.
-    refetchInterval: (q) => (installing(q.state.data?.latest) ? 500 : 60 * 60_000),
+    // While one installs, how far it has got; while the app finds out how it is updated, its answer.
+    refetchInterval: (q) => (installing(q.state.data?.latest) ? 500 : q.state.data?.latest?.undecided ? 1000 : 60 * 60_000),
     enabled,
   })
 }

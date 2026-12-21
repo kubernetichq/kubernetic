@@ -406,7 +406,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   new one as `after-update <pid> <folder>`, which waits for it to end: every
   later version must go on answering that. Where a package manager installed
   it (`ManagedError`, `managedBy`), the notice says to update it there, with no
-  download. Kubernetic 4.x's updater opens the app it installed by
+  download. That is found out in the background (`Updates.FindInstaller`;
+  `undecided` until then), never at startup: it asks the system's package
+  managers. Kubernetic 4.x's updater opens the app it installed by
   `Contents/Frameworks/Squirrel.framework/Resources/ShipIt`: `make desktop`
   links it to the app's binary, which answers to that name (`ShipIt`),
   first giving the app to the user when 4.x installed it as root (it asks

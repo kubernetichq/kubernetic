@@ -39,6 +39,7 @@ import (
 
 	httpadapter "github.com/kubernetichq/kubernetic/backend/internal/adapters/http"
 	"github.com/kubernetichq/kubernetic/backend/internal/adapters/selfupdate"
+	portal "github.com/kubernetichq/kubernetic/backend/internal/app"
 	"github.com/kubernetichq/kubernetic/backend/internal/config"
 )
 
@@ -124,18 +125,9 @@ func desktop(ctx context.Context, args []string) error {
 		slog.Info("starting", "version", version, "log", path)
 	}
 
-	// Before the login shell's environment is taken: the app is opened again
-	// with the one it started with. Where it can't replace itself, an update
-	// is offered as a download, or left to the package manager that installed it.
-	installer, err := selfupdate.New()
-	if err != nil {
-		slog.Info("the app doesn't install its own updates", "why", err)
-	}
-
-	var managedBy string
-	if m, ok := errors.AsType[*selfupdate.ManagedError](err); ok {
-		managedBy = m.By
-	}
+	// Before the login shell's is taken: an update opens the app again with
+	// the environment it started with.
+	env := os.Environ()
 
 	var app *application.App
 	// Where the page is served, once the server listens: only its own page asks the app for anything.
@@ -172,7 +164,7 @@ func desktop(ctx context.Context, args []string) error {
 	served := make(chan error, 1)
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		go func() {
-			err := start(ctx, app, &pageAddr, installer, managedBy)
+			err := start(ctx, app, &pageAddr, env)
 			served <- err
 			if err != nil && ctx.Err() == nil {
 				app.Dialog.Error().SetTitle("Kubernetic stopped").SetMessage(err.Error()).Show()
@@ -197,7 +189,7 @@ func desktop(ctx context.Context, args []string) error {
 
 // start serves the portal as `serve` does, run locally, and opens the window
 // on it; it returns when the server stops.
-func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[string], installer *selfupdate.Installer, managedBy string) error {
+func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[string], env []string) error {
 	// Before anything reads PATH or KUBECONFIG: credential plugins (gcloud,
 	// kubelogin, aws) are found through them.
 	importShellEnv(ctx, slog.Default())
@@ -239,11 +231,24 @@ func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[s
 		Linux: application.LinuxWindow{Icon: windowIcon},
 	})
 	stopRubberBanding(w)
-	opts := serveOptions{listener: ln, token: token, app: true, managedBy: managedBy}
-	if installer != nil {
-		opts.installer, opts.quit = installer, app.Quit
+	return runServer(ctx, cfg, serveOptions{
+		listener: ln, token: token, app: true,
+		findInstaller: func() (portal.UpdateInstaller, string) { return findInstaller(env) }, quit: app.Quit,
+	})
+}
+
+// findInstaller is how the app is updated where it is: by itself, by the
+// package manager that installed it, or, with neither, by a download.
+func findInstaller(env []string) (portal.UpdateInstaller, string) {
+	i, err := selfupdate.New(env)
+	if err == nil {
+		return i, ""
 	}
-	return runServer(ctx, cfg, opts)
+	slog.Info("the app doesn't install its own updates", "why", err)
+	if m, ok := errors.AsType[*selfupdate.ManagedError](err); ok {
+		return nil, m.By
+	}
+	return nil, ""
 }
 
 // fromPage is whether a message came from the main frame of the page the

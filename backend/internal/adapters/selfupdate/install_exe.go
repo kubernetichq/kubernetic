@@ -43,13 +43,14 @@ type Installer struct {
 
 // New is the running app's installer. It fails where the app can't be
 // replaced: installed by a package manager (a ManagedError), or in a folder
-// the user can't write to. Call it before the environment changes.
-func New() (*Installer, error) {
+// the user can't write to. env is the environment the app started with. It may
+// ask the system's package managers, which takes a moment: never at startup.
+func New(env []string) (*Installer, error) {
 	exe, err := executable()
 	if err != nil {
 		return nil, err
 	}
-	return forExe(exe)
+	return forExe(exe, env)
 }
 
 func executable() (string, error) {
@@ -60,7 +61,7 @@ func executable() (string, error) {
 	return filepath.EvalSymlinks(exe)
 }
 
-func forExe(exe string) (*Installer, error) {
+func forExe(exe string, env []string) (*Installer, error) {
 	if by := manager(exe); by != "" {
 		return nil, &ManagedError{By: by}
 	}
@@ -70,7 +71,7 @@ func forExe(exe string) (*Installer, error) {
 		return nil, fmt.Errorf("%w: %w", ErrUnsupported, err)
 	}
 	os.Remove(dir)
-	return &Installer{exe: exe, env: os.Environ()}, nil
+	return &Installer{exe: exe, env: env}, nil
 }
 
 // managerOf is the package manager whose folder path is in, by a part of the

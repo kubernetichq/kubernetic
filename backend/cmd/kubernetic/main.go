@@ -177,13 +177,11 @@ type serveOptions struct {
 	// app is the desktop app, which is offered its platform's download when
 	// a newer version is out.
 	app bool
-	// installer, in the desktop app where it can replace itself, installs
-	// that version; quit then closes the app, for the new one to open.
-	installer app.UpdateInstaller
-	quit      func()
-	// managedBy is the package manager that installed the desktop app, if one
-	// did: it updates it, not the app.
-	managedBy string
+	// findInstaller, in the desktop app, finds how it is updated where it is
+	// (app.Updates.FindInstaller); quit then closes it, for the new one to
+	// open.
+	findInstaller func() (i app.UpdateInstaller, managedBy string)
+	quit          func()
 }
 
 func runServer(ctx context.Context, cfg config.Config, opts serveOptions) error {
@@ -203,7 +201,7 @@ func runServer(ctx context.Context, cfg config.Config, opts serveOptions) error 
 		// A binary run from source (make dev): /api/licenses answers 404.
 		slog.Warn("no license notices to serve", "err", err)
 	}
-	idp := &server{ctx: ctx, metrics: metrics.NewRegistry(), token: opts.token, app: opts.app, installer: opts.installer, quit: opts.quit, managedBy: opts.managedBy}
+	idp := &server{ctx: ctx, metrics: metrics.NewRegistry(), token: opts.token, app: opts.app, findInstaller: opts.findInstaller, quit: opts.quit}
 	logArgs, err := idp.apply(cfg)
 	if err != nil {
 		ln.Close()
@@ -299,10 +297,9 @@ type server struct {
 	// made once and kept through reloads, which only turn it on or off.
 	app     bool
 	updates *app.Updates
-	// installer, quit and managedBy are serveOptions'.
-	installer app.UpdateInstaller
-	quit      func()
-	managedBy string
+	// findInstaller and quit are serveOptions'.
+	findInstaller func() (i app.UpdateInstaller, managedBy string)
+	quit          func()
 }
 
 // findWSL is findWSL's distro for k, asked again only when the config says
@@ -462,9 +459,9 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 				checks = f
 			}
 		}
-		s.updates = app.NewUpdates(releases.NewFeed(releases.URL, version, edition, platform), checks, version, platform, s.app).WithManager(s.managedBy)
-		if s.installer != nil {
-			s.updates.WithInstaller(s.installer, s.quit)
+		s.updates = app.NewUpdates(releases.NewFeed(releases.URL, version, edition, platform), checks, version, platform, s.app)
+		if s.findInstaller != nil {
+			s.updates.FindInstaller(s.findInstaller, s.quit)
 		}
 		go s.updates.Run(s.ctx, app.UpdateInterval, slog.Default())
 	}
@@ -472,7 +469,7 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 	if cfg.Auth.Mode == config.AuthKubeconfig {
 		opts.CheckUpdates = func(ctx context.Context) error { return s.updates.CheckNow(ctx, slog.Default()) }
 	}
-	if s.installer != nil {
+	if s.findInstaller != nil {
 		// Until the app ends, not the request, nor the config that made it.
 		opts.InstallUpdate = func() error { return s.updates.Install(s.ctx, slog.Default()) }
 	}
