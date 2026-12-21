@@ -15,7 +15,7 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   checks that it is signed by us, puts it in the app's place and restarts it.
   Where the app can't be replaced (opened from the disk image, or in a folder
   you can't write to), it offers the download, as on Windows and Linux.
-- **Check for updates when you want.** File > Check for Updates… on macOS, and
+- **Check for updates when you want.** Kubernetic > Check for Updates… on macOS, and
   a button in About on every desktop, look for a newer version at once,
   instead of waiting for the daily check.
 

@@ -380,7 +380,7 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   tags, `dev`) asks nothing. A failed check (offline, the Worker past its
   daily limit) keeps what the last one found and is logged, never shown.
   Run locally, the user can ask for a check (`POST /api/updates/check`: the
-  macOS app's File > Check for Updates…, which opens About, and About's
+  macOS app's Kubernetic > Check for Updates…, which opens About, and About's
   button): at once, even with `updates.check` off, and its failure is shown.
   `GET /api/updates` says what it found; the desktop app alone
   (`serveOptions.app`) gets its platform's download, a Release's own asset

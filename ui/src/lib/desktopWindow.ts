@@ -176,7 +176,7 @@ export function openInBrowser(href: string) {
 /** What the app's own "About Kubernetic" (macOS' app menu) dispatches on the page: `aboutEvent` in desktop.go. */
 const ABOUT = "kubernetic:about"
 
-/** What its File > Check for Updates… does: `checkUpdatesEvent` in desktop.go. */
+/** What its Kubernetic > Check for Updates… does: `checkUpdatesEvent` in desktop.go. */
 const CHECK_UPDATES = "kubernetic:check-updates"
 
 /**

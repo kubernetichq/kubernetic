@@ -112,7 +112,7 @@ About: the macOS app installs it when you click Update and restarts, the
 Windows and Linux apps offer the download, a browser the release notes. It asks
 `https://www.kubernetic.com/desktop/latest.json`, saying only its version,
 edition and platform, with no identifier. A check that fails shows nothing.
-To check at once, use File > Check for Updates… on macOS, or "Check for
+To check at once, use Kubernetic > Check for Updates… on macOS, or "Check for
 updates" in About.
 To turn the daily check off, set this in `application.yaml`:
 

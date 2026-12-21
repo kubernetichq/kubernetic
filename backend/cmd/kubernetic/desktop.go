@@ -369,6 +369,7 @@ func appMenu(app *application.App) *application.Menu {
 		// Wails' AppMenu role, with About our own.
 		m := menu.AddSubmenu("Kubernetic")
 		m.Add("About Kubernetic").OnClick(func(*application.Context) { askPage(app, aboutEvent) })
+		m.Add("Check for Updates…").OnClick(func(*application.Context) { askPage(app, checkUpdatesEvent) })
 		m.AddSeparator()
 		m.AddRole(application.ServicesMenu)
 		m.AddSeparator()
@@ -378,10 +379,7 @@ func appMenu(app *application.App) *application.Menu {
 		m.AddSeparator()
 		m.AddRole(application.Quit)
 	}
-	file := menu.AddSubmenu("File")
-	file.Add("Check for Updates…").OnClick(func(*application.Context) { askPage(app, checkUpdatesEvent) })
-	file.AddSeparator()
-	file.Add("Close Window").SetAccelerator("CmdOrCtrl+Shift+w").OnClick(func(*application.Context) {
+	menu.AddSubmenu("File").Add("Close Window").SetAccelerator("CmdOrCtrl+Shift+w").OnClick(func(*application.Context) {
 		if w := app.Window.Current(); w != nil {
 			w.Close()
 		}
