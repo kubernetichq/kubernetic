@@ -19,8 +19,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Changed
 
-- The top bar and the sidebar stay in place while you scroll, in the browser as
-  in the desktop app.
+- Scrollbars look and behave the same on every card, and no longer cover a
+  table's header row.
 - In the cluster and namespace lists, Space picks the row the arrows are on
   and keeps the list open: where several can be picked, it adds the row or
   takes it off, as a ⌘-click does.
