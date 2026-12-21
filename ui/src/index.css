@@ -336,9 +336,18 @@ html[data-page-box] [data-page-scroller]:focus {
     background: transparent;
     }
   /* A table's scroller (`data-table-scroller`): its bar starts under the header row that sticks at its top
-     (`--table-head`, the row's height), never beside it, so it covers no heading. */
+     (`--table-head`, the row's height), never beside it, so it covers no heading. The bar's room beside the
+     header is the header's own, its colour (`--table-head-bg`) and the line under it, so the row runs on to
+     the edge and the bar stands below it. */
   [data-table-scroller]::-webkit-scrollbar-track:vertical {
     margin-top: var(--table-head, 0px);
+    }
+  [data-table-scroller]::-webkit-scrollbar:vertical {
+    background: linear-gradient(
+      var(--table-head-bg, transparent) calc(var(--table-head, 0px) - 1px),
+      var(--border) 0 var(--table-head, 0px),
+      transparent 0
+    );
     }
   @supports not selector(::-webkit-scrollbar) {
     :not(html, body) {

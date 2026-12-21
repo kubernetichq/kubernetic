@@ -520,7 +520,8 @@ export function DataTable<T>({
         ref={scrollRef}
         data-table-scroller
         className={cn(
-          "overflow-auto",
+          // The header's colour, which its scrollbar's room beside it takes too (index.css).
+          "overflow-auto [--table-head-bg:color-mix(in_oklab,var(--muted)_40%,var(--surface))]",
           !edge
             ? "rounded-lg border bg-card"
             : edge.page
@@ -552,7 +553,7 @@ export function DataTable<T>({
               tinted. Collapsed borders don't stick, so the cells draw the line under it. */}
           <TableHeader
             ref={headRef}
-            className="sticky top-0 z-10 [&_th]:bg-[color-mix(in_oklab,var(--muted)_40%,var(--surface))] [&_th]:shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-b-0"
+            className="sticky top-0 z-10 [&_th]:bg-(--table-head-bg) [&_th]:shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-b-0"
           >
             <TableRow className="hover:bg-transparent">
               {columns.map((c) => (
