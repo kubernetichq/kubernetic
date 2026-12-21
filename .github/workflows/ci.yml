@@ -84,6 +84,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v7
+        env:
+          # The build record (an artifact per build) is for debugging a
+          # build that just ran: a day is enough.
+          DOCKER_BUILD_RECORD_RETENTION_DAYS: 1
         with:
           context: .
           platforms: linux/amd64,linux/arm64
