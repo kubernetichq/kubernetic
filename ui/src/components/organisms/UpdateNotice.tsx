@@ -204,7 +204,7 @@ export function UpdateStatus() {
           {update.install.error}
         </span>
       )}
-      {update.download?.minimumOs && <span className="text-muted-foreground">It needs {update.download.minimumOs} or later.</span>}
+      {!update.install && update.download?.minimumOs && <span className="text-muted-foreground">It needs {update.download.minimumOs} or later.</span>}
       <span className="ml-auto flex gap-1.5">
         {update.installable && !busy && (
           <Button size="sm" className="h-7 px-2.5 text-xs" onClick={start} disabled={isPending}>
