@@ -27,7 +27,7 @@ import { SHORTCUTS_KEY } from "./ShortcutsDialog"
 import { UpdateMenuItem } from "./UpdateNotice"
 import { rememberDark } from "@/lib/colorMode"
 import { DISCORD_URL } from "@/lib/community"
-import { macWindow, openInBrowser } from "@/lib/desktopWindow"
+import { openInBrowser } from "@/lib/desktopWindow"
 import { themeRoot } from "@/lib/frame"
 
 const initials = (name: string) => name.split(" ").map((p) => p[0]).join("").slice(0, 2)
@@ -47,8 +47,8 @@ function useTheme() {
 
 /**
  * The signed-in user, their effective policies, (in demo mode) a persona
- * switcher, the keyboard shortcuts (`onShortcuts`), the community's Discord
- * (in the macOS app, its Help menu has it instead), About Kubernetic, with
+ * switcher, the keyboard shortcuts (`onShortcuts`), the community's Discord,
+ * About Kubernetic, with
  * its open-source licenses (`onAbout`), and what's new in the version
  * running (`onWhatsNew`).
  */
@@ -125,11 +125,9 @@ export function UserMenu({ onShortcuts, onAbout, onWhatsNew }: { onShortcuts?: (
             <Keyboard /> Keyboard shortcuts <DropdownMenuShortcut>{SHORTCUTS_KEY}</DropdownMenuShortcut>
           </DropdownMenuItem>
         )}
-        {!macWindow() && (
-          <DropdownMenuItem onSelect={() => openInBrowser(DISCORD_URL)}>
-            <MessagesSquare /> Join the Discord
-          </DropdownMenuItem>
-        )}
+        <DropdownMenuItem onSelect={() => openInBrowser(DISCORD_URL)}>
+          <MessagesSquare /> Join the Discord
+        </DropdownMenuItem>
         {onWhatsNew && (
           <DropdownMenuItem onSelect={onWhatsNew}>
             <Sparkles /> <span className="shrink-0 whitespace-nowrap">What's new</span>
