@@ -518,6 +518,7 @@ export function DataTable<T>({
           the outer cells line up with the title and the toolbar. */}
       <div
         ref={scrollRef}
+        data-table-scroller
         className={cn(
           "overflow-auto",
           !edge
@@ -527,7 +528,14 @@ export function DataTable<T>({
               : cn(CARD_INNER_BOTTOM, lineAbove ? "border-t" : CARD_INNER_TOP),
         )}
         // A `fill` table keeps the screen's height with no rows too (loading, nothing matching, an error).
-        style={showRows ? { ...scrollerSize, scrollPaddingTop: headHeight } : fillHeight !== undefined ? scrollerSize : undefined}
+        // Its scrollbar starts under the header (`--table-head`, index.css).
+        style={
+          showRows
+            ? { ...scrollerSize, scrollPaddingTop: headHeight, ...({ "--table-head": `${headHeight}px` } as React.CSSProperties) }
+            : fillHeight !== undefined
+              ? scrollerSize
+              : undefined
+        }
       >
         <table
           data-slot="table"

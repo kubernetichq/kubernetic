@@ -335,6 +335,11 @@ html[data-page-box] [data-page-scroller]:focus {
   :not(html, body)::-webkit-scrollbar-corner {
     background: transparent;
     }
+  /* A table's scroller (`data-table-scroller`): its bar starts under the header row that sticks at its top
+     (`--table-head`, the row's height), never beside it, so it covers no heading. */
+  [data-table-scroller]::-webkit-scrollbar-track:vertical {
+    margin-top: var(--table-head, 0px);
+    }
   @supports not selector(::-webkit-scrollbar) {
     :not(html, body) {
       scrollbar-width: thin;
