@@ -120,8 +120,9 @@ html[data-window-bar] body {
 
 /*
   The desktop app's page scrolls in a box, the document never (lib/desktopWindow.ts' scrollInBox): the
-  screen's column (`data-page-scroller`, AppShell's), else the body. The layout is as tall as the screen,
-  under the window's bar, and what sticks to the page's top sticks to the column's (`--page-top`).
+  card's page under its top bar (`data-page-scroller`, AppShell's), else the body. The layout is as tall as
+  the screen, under the window's bar, the card as tall as the column, and what sticks to the page's top
+  sticks to the box's (`--page-top`).
 */
 html[data-page-box] {
     --page-top: 0px;
@@ -149,8 +150,12 @@ html[data-page-box] [data-slot="page-row"] {
     min-height: 0;
 }
 
-html[data-page-box] [data-slot="sidebar-inset"]:has(> [data-page-scroller]) {
+html[data-page-box] [data-slot="sidebar-inset"]:has([data-page-scroller]) {
     height: 100%;
+}
+
+html[data-page-box] [data-slot="page-card"] {
+    min-height: 0;
 }
 
 /* As tall as what the terminals leave the page: they are under it, and set no `--terminal-dock-height` here. */

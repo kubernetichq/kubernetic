@@ -221,14 +221,15 @@ export function openLinksInBrowser() {
  * `overscroll-behavior` says, and the app turns off the bounce of any box that
  * scrolls (`stopRubberBanding` in desktop.go). On Windows, where nothing
  * bounces, the document's scrollbar would run up beside the bar, over its
- * close button. The box is the screen's column,
- * the details panel beside it apart (index.css, under `data-page-box`), and
+ * close button. The box is the card's page under its top bar, so its scrollbar
+ * is the card's, the details panel beside it apart (index.css, under
+ * `data-page-box`), and
  * what scrolls the page goes through `lib/frame.ts`, which scrolls the box.
  *
  * The keys scroll what has the focus, and with nothing focused WebKit scrolls
- * the document, which doesn't. So the column takes the focus (focusable, so a
- * click on what takes none in it gives it the column), and a key typed with
- * nothing focused gives it the column first. Run once, before the app renders.
+ * the document, which doesn't. So the box takes the focus (focusable, so a
+ * click on what takes none in it gives it the box), and a key typed with
+ * nothing focused gives it the box first. Run once, before the app renders.
  */
 export function scrollInBox() {
   if (!drawsWindowBar()) return

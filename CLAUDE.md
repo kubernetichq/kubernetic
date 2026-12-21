@@ -294,7 +294,8 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   past its end, as in a browser, by WebKit's feature switch
   (`stopRubberBanding`, `rubberband_darwin.go`). The document itself
   bounces under the keyboard whatever any switch or `overscroll-behavior`
-  says, so there it never scrolls: the page scrolls in the card's box
+  says, so there it never scrolls: the page scrolls in the card's box,
+  under the top bar and inside the card's sides, its scrollbar the card's
   (`data-page-scroller` in `AppShell`, under `data-page-box`;
   `scrollInBox` in `lib/desktopWindow.ts`), the details panel beside it
   and the terminals under it apart, the layout as tall as the window. What

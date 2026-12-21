@@ -27,8 +27,9 @@ let frame: Frame | undefined
  * On the whole page, whether the page scrolls in a box, not the document: in
  * the desktop app (`scrollInBox` in lib/desktopWindow.ts), whose WebKit bounces
  * the document past its end under the keyboard and a box not at all. The box is
- * the screen's column (`data-page-scroller`, AppShell's), so the details panel
- * beside it stays, else the body. Looked up when asked: it is there before the
+ * the card's page under its top bar (`data-page-scroller`, AppShell's), so the
+ * bar and the details panel beside it stay and its scrollbar is the card's, else
+ * the body. Looked up when asked: it is there before the
  * screen's own effects run, which a ref on it is not.
  */
 let inBox = false
@@ -45,11 +46,11 @@ export function setPageInBox() {
   inBox = true
 }
 
-/** What scrolls as the page when it isn't the window: the box's root, or the screen's column, else the body. */
+/** What scrolls as the page when it isn't the window: the box's root, or the card's page, else the body. */
 const pageBox = (): HTMLElement | undefined =>
   frame?.root ?? (inBox ? (document.querySelector<HTMLElement>("[data-page-scroller]") ?? document.body) : undefined)
 
-/** Whether the page scrolls in a box of the app's own (the screen's column takes the focus, for the keys). */
+/** Whether the page scrolls in a box of the app's own (the card's page takes the focus, for the keys). */
 export const pageInBox = () => inBox && !frame
 
 /** Set by `embed.tsx` as the box is clicked into and out of. */
