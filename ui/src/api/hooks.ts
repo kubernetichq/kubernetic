@@ -94,6 +94,12 @@ export function useUpdates(enabled = true) {
 /** Whether an update is being installed: asked for, and neither failed nor done. */
 export const installing = (update: Update | undefined): boolean => !!update?.install && update.install.phase !== "failed"
 
+/** Checks for a newer version now, because the user asked: run locally only. What it finds is `useUpdates`' from then on. */
+export function useCheckForUpdates() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: api.checkUpdates, onSuccess: (found) => qc.setQueryData(queryKeys.updates(), found) })
+}
+
 /** Installs the newer version in the app's place and reopens it; `useUpdates` says how far it has got. */
 export function useInstallUpdate() {
   const qc = useQueryClient()

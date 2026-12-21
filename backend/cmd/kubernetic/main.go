@@ -465,6 +465,9 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 		go s.updates.Run(s.ctx, app.UpdateInterval, slog.Default())
 	}
 	opts.Updates = s.updates
+	if cfg.Auth.Mode == config.AuthKubeconfig {
+		opts.CheckUpdates = func(ctx context.Context) error { return s.updates.CheckNow(ctx, slog.Default()) }
+	}
 	if s.installer != nil {
 		// Until the app ends, not the request, nor the config that made it.
 		opts.InstallUpdate = func() error { return s.updates.Install(s.ctx, slog.Default()) }

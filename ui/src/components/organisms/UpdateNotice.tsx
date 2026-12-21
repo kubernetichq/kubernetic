@@ -1,7 +1,7 @@
 import { ArrowUpRight, BookOpen, CircleArrowUp, Download, LoaderCircle, RefreshCw, X } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { installing, useAccess, useInstallUpdate, useUpdates } from "@/api/hooks"
+import { installing, useAccess, useCheckForUpdates, useInstallUpdate, useUpdates } from "@/api/hooks"
 import { APP_VERSION, LOCAL_MODE } from "@/api/idp"
 import type { Update } from "@/api/types"
 import { Button } from "@/components/ui/button"
@@ -185,13 +185,32 @@ export function UpdateMenuItem() {
   )
 }
 
-/** About's line on updates: a newer version and where it leads, or that this is the latest. Nothing while checks are off. */
-export function UpdateStatus() {
+/**
+ * About's line on updates: a newer version and where it leads, or that this is
+ * the latest. Run locally it also checks when asked, by its button or at once
+ * (`checkNow`), and says when that fails; the Portal edition's says nothing
+ * while checks are off.
+ */
+export function UpdateStatus({ checkNow }: { checkNow?: boolean }) {
   const data = useUpdateCheck()
   const { start, isPending } = useStartInstall()
-  if (!data?.checked) return null
-  const update = data.latest
-  if (!update) return <p className="text-sm text-muted-foreground">This is the latest version.</p>
+  const { mutate: check, isPending: checking, error } = useCheckForUpdates()
+  useEffect(() => {
+    if (checkNow) check()
+  }, [checkNow, check])
+  const update = data?.latest
+  if (!update) {
+    if (!LOCAL_MODE) return data?.checked ? <p className="text-sm text-muted-foreground">This is the latest version.</p> : null
+    return (
+      <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
+        {checking ? <span>Checking for updates…</span> : error ? <span role="alert">{error.message}</span> : data?.checked && <span>This is the latest version.</span>}
+        <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" onClick={() => check()} disabled={checking}>
+          <RefreshCw className={checking ? "animate-spin" : undefined} />
+          Check for updates
+        </Button>
+      </div>
+    )
+  }
   const busy = installing(update)
   // The download stays a way out when installing it failed.
   const links = updateLinks(update).filter((l) => !(l.primary && update.installable && !update.install))

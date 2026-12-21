@@ -59,6 +59,9 @@ type Updates struct {
 
 	mu      sync.Mutex
 	enabled bool
+	// asked is whether the user has had a check made themselves: what it
+	// found is told whether or not daily checks are on.
+	asked bool
 	// install is the last install asked for, of installing's version.
 	install    *domain.UpdateInstall
 	installing string
@@ -156,7 +159,7 @@ func (u *Updates) SetEnabled(on bool) {
 func (u *Updates) Available() (update *domain.Update, checked bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if !u.enabled || u.latest == nil {
+	if !(u.enabled || u.asked) || u.latest == nil {
 		return nil, false
 	}
 	r := u.latest
@@ -228,13 +231,33 @@ func (u *Updates) Run(ctx context.Context, interval time.Duration, log *slog.Log
 	}
 }
 
+// CheckNow checks because the user asked, whenever the last check was and
+// even with daily checks off. Unlike those, it says when it fails.
+func (u *Updates) CheckNow(ctx context.Context, log *slog.Logger) error {
+	if _, ok := domain.ReleaseVersion(u.current); !ok {
+		return &domain.Error{Status: 409, Reason: "Conflict", Message: "this is a build from source (" + u.current + "): only a release has updates to look for"}
+	}
+	if err := u.ask(ctx, log); err != nil {
+		log.Info("couldn't check for a newer version", "err", err)
+		return &domain.Error{Status: 503, Reason: "ServiceUnavailable", Message: "couldn't check for a newer version: " + err.Error()}
+	}
+	u.mu.Lock()
+	u.asked = true
+	u.mu.Unlock()
+	return nil
+}
+
 func (u *Updates) check(ctx context.Context, log *slog.Logger) {
+	if err := u.ask(ctx, log); err != nil && ctx.Err() == nil {
+		log.Info("couldn't check for a newer version; trying again tomorrow", "err", err)
+	}
+}
+
+// ask asks the feed, and keeps what it answers.
+func (u *Updates) ask(ctx context.Context, log *slog.Logger) error {
 	r, err := u.feed.Latest(ctx)
 	if err != nil {
-		if ctx.Err() == nil {
-			log.Info("couldn't check for a newer version; trying again tomorrow", "err", err)
-		}
-		return
+		return err
 	}
 	u.mu.Lock()
 	u.latest = &r
@@ -247,4 +270,5 @@ func (u *Updates) check(ctx context.Context, log *slog.Logger) {
 	if domain.Newer(r.Version, u.current) {
 		log.Info("a newer version is out", "version", r.Version, "running", u.current)
 	}
+	return nil
 }

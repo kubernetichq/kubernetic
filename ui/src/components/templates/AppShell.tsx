@@ -71,8 +71,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [search, setSearch] = useState(false)
   const [shortcuts, setShortcuts] = useState(false)
   useKeyShortcut(SHORTCUTS_KEY, () => setShortcuts(true))
-  const [about, setAbout] = useState(false)
-  useEffect(() => onAboutRequest(() => setAbout(true)), [])
+  // "updates": opened to check for a newer version at once.
+  const [about, setAbout] = useState<boolean | "updates">(false)
+  useEffect(() => onAboutRequest(() => setAbout(true), () => setAbout("updates")), [])
   // Since the version this browser last ran, on the first start on a newer one; else the version running.
   const [whatsNew, setWhatsNew] = useState<{ open: boolean; since?: string }>({ open: false })
   useEffect(() => {
@@ -189,7 +190,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <CommandPalette open={search} onOpenChange={setSearch} />
       <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} />
       <AboutDialog
-        open={about}
+        open={!!about}
+        checkUpdates={about === "updates"}
         onOpenChange={setAbout}
         onWhatsNew={() => {
           setAbout(false)

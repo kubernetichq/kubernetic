@@ -368,7 +368,7 @@ func appMenu(app *application.App) *application.Menu {
 	if runtime.GOOS == "darwin" {
 		// Wails' AppMenu role, with About our own.
 		m := menu.AddSubmenu("Kubernetic")
-		m.Add("About Kubernetic").OnClick(func(*application.Context) { showAbout(app) })
+		m.Add("About Kubernetic").OnClick(func(*application.Context) { askPage(app, aboutEvent) })
 		m.AddSeparator()
 		m.AddRole(application.ServicesMenu)
 		m.AddSeparator()
@@ -378,7 +378,10 @@ func appMenu(app *application.App) *application.Menu {
 		m.AddSeparator()
 		m.AddRole(application.Quit)
 	}
-	menu.AddSubmenu("File").Add("Close Window").SetAccelerator("CmdOrCtrl+Shift+w").OnClick(func(*application.Context) {
+	file := menu.AddSubmenu("File")
+	file.Add("Check for Updates…").OnClick(func(*application.Context) { askPage(app, checkUpdatesEvent) })
+	file.AddSeparator()
+	file.Add("Close Window").SetAccelerator("CmdOrCtrl+Shift+w").OnClick(func(*application.Context) {
 		if w := app.Window.Current(); w != nil {
 			w.Close()
 		}
@@ -395,15 +398,19 @@ func appMenu(app *application.App) *application.Menu {
 // third-party notices the binary carries.
 const aboutEvent = "kubernetic:about"
 
-// showAbout brings the window up and opens the page's About dialog. Wails
+// checkUpdatesEvent opens the About dialog too, checking for a newer version
+// at once: it says what the check finds, and installs it.
+const checkUpdatesEvent = "kubernetic:check-updates"
+
+// askPage brings the window up and dispatches event on its page. Wails
 // runs the script only once the page has said it is ready, as its runtime
-// would: the page says so once it listens for aboutEvent (onAboutRequest).
-func showAbout(app *application.App) {
+// would: the page says so once it listens for both events (onAboutRequest).
+func askPage(app *application.App, event string) {
 	w, ok := app.Window.GetByName(mainWindow)
 	if !ok {
 		return
 	}
 	w.Show()
 	w.Focus()
-	w.ExecJS("window.dispatchEvent(new Event(" + strconv.Quote(aboutEvent) + "))")
+	w.ExecJS("window.dispatchEvent(new Event(" + strconv.Quote(event) + "))")
 }

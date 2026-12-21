@@ -2460,6 +2460,8 @@ export const fakeServer = {
 
   updates: () => respond<Updates>(() => config.updates ?? { checked: false }),
 
+  checkUpdates: () => respond<Updates>(() => (config.updates = { ...config.updates, checked: true })),
+
   // Nothing to replace here: it stays at its first step.
   installUpdate: () =>
     respond(() => {

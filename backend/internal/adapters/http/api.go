@@ -53,6 +53,9 @@ type Options struct {
 	// InstallUpdate, in a desktop app that can replace itself, starts
 	// installing what Updates found; nil anywhere else.
 	InstallUpdate func() error
+	// CheckUpdates, run locally, checks for a newer version now, because the
+	// user asked; nil in oidc mode, where users don't upgrade the portal.
+	CheckUpdates func(context.Context) error
 }
 
 // Updates tells of a newer version than the one running (app.Updates).
@@ -191,6 +194,21 @@ func register(api huma.API, svc *app.Service, opts Options) {
 			m = updatesModel(opts.Updates.Available())
 		}
 		return &body[UpdatesModel]{Body: m}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "check-updates", Method: http.MethodPost, Path: "/api/updates/check", Tags: tagIDP,
+		Summary: "Check for a newer version now",
+		Description: "Run locally only: asks www.kubernetic.com's latest.json now, whenever the last check was and even with `updates.check` off, and answers what `GET /api/updates` then does. " +
+			"Unlike the daily check it says when it fails: a 503, or a 409 for a build from source, which has no updates. A 405 in oidc mode.",
+	}, func(ctx context.Context, _ *struct{}) (*body[UpdatesModel], error) {
+		if opts.CheckUpdates == nil {
+			return nil, &APIError{Status: http.StatusMethodNotAllowed, Reason: "MethodNotAllowed", Message: "this portal checks for updates by itself, as its config says"}
+		}
+		if err := opts.CheckUpdates(ctx); err != nil {
+			return nil, toHTTP(err)
+		}
+		return &body[UpdatesModel]{Body: updatesModel(opts.Updates.Available())}, nil
 	})
 
 	huma.Register(api, huma.Operation{

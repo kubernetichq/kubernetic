@@ -176,20 +176,28 @@ export function openInBrowser(href: string) {
 /** What the app's own "About Kubernetic" (macOS' app menu) dispatches on the page: `aboutEvent` in desktop.go. */
 const ABOUT = "kubernetic:about"
 
+/** What its File > Check for Updates… does: `checkUpdatesEvent` in desktop.go. */
+const CHECK_UPDATES = "kubernetic:check-updates"
+
 /**
- * Calls `open` when the desktop app asks for the About dialog, from its menu.
+ * Calls `open` when the desktop app asks for the About dialog, from its menu,
+ * and `checkUpdates` when it asks for a check for updates, which About shows.
  * Returns what stops listening; does nothing outside the app.
  *
- * The app reaches the page by running a script in it (`showAbout` in
+ * The app reaches the page by running a script in it (`askPage` in
  * desktop.go), which Wails holds back until the page says it is ready, as
  * its own runtime would (`wails:runtime:ready`): so the page says so once it
  * listens, and a menu click from before then reaches it now.
  */
-export function onAboutRequest(open: () => void): () => void {
+export function onAboutRequest(open: () => void, checkUpdates: () => void): () => void {
   if (!inDesktopApp()) return () => {}
   window.addEventListener(ABOUT, open)
+  window.addEventListener(CHECK_UPDATES, checkUpdates)
   handler()?.postMessage("wails:runtime:ready")
-  return () => window.removeEventListener(ABOUT, open)
+  return () => {
+    window.removeEventListener(ABOUT, open)
+    window.removeEventListener(CHECK_UPDATES, checkUpdates)
+  }
 }
 
 /**

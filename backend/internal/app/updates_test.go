@@ -295,3 +295,23 @@ func TestUpdatesNotInstallable(t *testing.T) {
 		}
 	}
 }
+
+// Asked by the user, a check is made whatever the config says, and says why it failed.
+func TestUpdatesCheckNow(t *testing.T) {
+	feed := &fakeFeed{err: errors.New("offline")}
+	u := NewUpdates(feed, nil, "5.1.0", "darwin-arm64", true)
+	if err := u.CheckNow(t.Context(), quiet); err == nil {
+		t.Fatal("a failed check said nothing")
+	}
+	feed.set(release520, nil)
+	if err := u.CheckNow(t.Context(), quiet); err != nil {
+		t.Fatal(err)
+	}
+	if up, checked := u.Available(); !checked || up == nil || up.Version != "5.2.0" {
+		t.Fatalf("got %+v, %v", up, checked)
+	}
+	asked := feed.times()
+	if err := NewUpdates(feed, nil, "dev", "darwin-arm64", true).CheckNow(t.Context(), quiet); err == nil || feed.times() != asked {
+		t.Fatalf("a build from source checked: %v", err)
+	}
+}
