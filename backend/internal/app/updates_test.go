@@ -296,6 +296,19 @@ func TestUpdatesNotInstallable(t *testing.T) {
 	}
 }
 
+// Installed by a package manager, the app says so and leaves it alone.
+func TestUpdatesManaged(t *testing.T) {
+	r := release520
+	r.Downloads = map[string]domain.Download{"linux-amd64": {URL: "https://example/app", SHA256: "ab"}}
+	u := NewUpdates(&fakeFeed{release: r}, nil, "v5.1.0", "linux-amd64", true).WithManager("Homebrew")
+	if err := u.CheckNow(t.Context(), quiet); err != nil {
+		t.Fatal(err)
+	}
+	if up, _ := u.Available(); up == nil || up.ManagedBy != "Homebrew" || up.Download != nil || up.Installable || u.Install(t.Context(), quiet) == nil {
+		t.Errorf("got %+v", up)
+	}
+}
+
 // Asked by the user, a check is made whatever the config says, and says why it failed.
 func TestUpdatesCheckNow(t *testing.T) {
 	feed := &fakeFeed{err: errors.New("offline")}

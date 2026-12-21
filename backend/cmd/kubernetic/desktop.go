@@ -99,6 +99,12 @@ func extraCommand(ctx context.Context, cmd string, args []string) (bool, error) 
 	switch cmd {
 	case "desktop":
 		return true, desktop(ctx, args)
+	case selfupdate.RelaunchCommand:
+		// This version, just put in the old one's place and started by it.
+		if err := selfupdate.AfterUpdate(args); err != nil {
+			return true, err
+		}
+		return true, desktop(ctx, nil)
 	case shellEnvCommand:
 		return true, printEnv()
 	}
@@ -120,10 +126,15 @@ func desktop(ctx context.Context, args []string) error {
 
 	// Before the login shell's environment is taken: the app is opened again
 	// with the one it started with. Where it can't replace itself, an update
-	// is offered as a download.
+	// is offered as a download, or left to the package manager that installed it.
 	installer, err := selfupdate.New()
 	if err != nil {
-		slog.Info("updates are downloaded, not installed", "why", err)
+		slog.Info("the app doesn't install its own updates", "why", err)
+	}
+
+	var managedBy string
+	if m, ok := errors.AsType[*selfupdate.ManagedError](err); ok {
+		managedBy = m.By
 	}
 
 	var app *application.App
@@ -161,7 +172,7 @@ func desktop(ctx context.Context, args []string) error {
 	served := make(chan error, 1)
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		go func() {
-			err := start(ctx, app, &pageAddr, installer)
+			err := start(ctx, app, &pageAddr, installer, managedBy)
 			served <- err
 			if err != nil && ctx.Err() == nil {
 				app.Dialog.Error().SetTitle("Kubernetic stopped").SetMessage(err.Error()).Show()
@@ -186,7 +197,7 @@ func desktop(ctx context.Context, args []string) error {
 
 // start serves the portal as `serve` does, run locally, and opens the window
 // on it; it returns when the server stops.
-func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[string], installer *selfupdate.Installer) error {
+func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[string], installer *selfupdate.Installer, managedBy string) error {
 	// Before anything reads PATH or KUBECONFIG: credential plugins (gcloud,
 	// kubelogin, aws) are found through them.
 	importShellEnv(ctx, slog.Default())
@@ -228,7 +239,7 @@ func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[s
 		Linux: application.LinuxWindow{Icon: windowIcon},
 	})
 	stopRubberBanding(w)
-	opts := serveOptions{listener: ln, token: token, app: true}
+	opts := serveOptions{listener: ln, token: token, app: true, managedBy: managedBy}
 	if installer != nil {
 		opts.installer, opts.quit = installer, app.Quit
 	}

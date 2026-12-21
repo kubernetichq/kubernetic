@@ -284,7 +284,9 @@ export interface Update {
   url: string
   /** The desktop app for this platform: only in the desktop app. */
   download?: { url: string; minimumOs?: string }
-  /** The app can install it in its own place and reopen: macOS' desktop app, where it may write. */
+  /** The package manager that installed the desktop app ("Homebrew", "your package manager"), to update it with: there is no `download` then. */
+  managedBy?: string
+  /** The app can install it in its own place and reopen: the desktop app, where it may write. */
   installable?: boolean
   /** How far installing it has got, once asked for. */
   install?: UpdateInstall

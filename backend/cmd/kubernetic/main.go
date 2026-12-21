@@ -181,6 +181,9 @@ type serveOptions struct {
 	// that version; quit then closes the app, for the new one to open.
 	installer app.UpdateInstaller
 	quit      func()
+	// managedBy is the package manager that installed the desktop app, if one
+	// did: it updates it, not the app.
+	managedBy string
 }
 
 func runServer(ctx context.Context, cfg config.Config, opts serveOptions) error {
@@ -200,7 +203,7 @@ func runServer(ctx context.Context, cfg config.Config, opts serveOptions) error 
 		// A binary run from source (make dev): /api/licenses answers 404.
 		slog.Warn("no license notices to serve", "err", err)
 	}
-	idp := &server{ctx: ctx, metrics: metrics.NewRegistry(), token: opts.token, app: opts.app, installer: opts.installer, quit: opts.quit}
+	idp := &server{ctx: ctx, metrics: metrics.NewRegistry(), token: opts.token, app: opts.app, installer: opts.installer, quit: opts.quit, managedBy: opts.managedBy}
 	logArgs, err := idp.apply(cfg)
 	if err != nil {
 		ln.Close()
@@ -296,9 +299,10 @@ type server struct {
 	// made once and kept through reloads, which only turn it on or off.
 	app     bool
 	updates *app.Updates
-	// installer and quit are serveOptions'.
+	// installer, quit and managedBy are serveOptions'.
 	installer app.UpdateInstaller
 	quit      func()
+	managedBy string
 }
 
 // findWSL is findWSL's distro for k, asked again only when the config says
@@ -458,7 +462,7 @@ func (s *server) apply(cfg config.Config) (logArgs []any, err error) {
 				checks = f
 			}
 		}
-		s.updates = app.NewUpdates(releases.NewFeed(releases.URL, version, edition, platform), checks, version, platform, s.app)
+		s.updates = app.NewUpdates(releases.NewFeed(releases.URL, version, edition, platform), checks, version, platform, s.app).WithManager(s.managedBy)
 		if s.installer != nil {
 			s.updates.WithInstaller(s.installer, s.quit)
 		}

@@ -56,6 +56,9 @@ type Updates struct {
 	// update; quit then closes the app, for the new one to open.
 	installer UpdateInstaller
 	quit      func()
+	// managedBy is the package manager that installed the desktop app, which
+	// updates it then; "" when none did.
+	managedBy string
 
 	mu      sync.Mutex
 	enabled bool
@@ -91,6 +94,14 @@ type UpdateInstaller interface {
 // the app once the new one is in its place.
 func (u *Updates) WithInstaller(i UpdateInstaller, quit func()) *Updates {
 	u.installer, u.quit = i, quit
+	return u
+}
+
+// WithManager says the desktop app was installed by a package manager (as it
+// follows "installed by"): what a check finds is told, and offered neither to
+// install nor to download.
+func (u *Updates) WithManager(by string) *Updates {
+	u.managedBy = by
 	return u
 }
 
@@ -167,7 +178,9 @@ func (u *Updates) Available() (update *domain.Update, checked bool) {
 		return nil, true
 	}
 	update = &domain.Update{Version: r.Version, Notes: r.Notes, URL: r.URL}
-	if d, ok := r.Downloads[u.platform]; ok && u.app {
+	if u.managedBy != "" {
+		update.ManagedBy = u.managedBy
+	} else if d, ok := r.Downloads[u.platform]; ok && u.app {
 		update.Download = &d
 		update.Installable = u.installer != nil && d.SHA256 != ""
 	}

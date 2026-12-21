@@ -387,17 +387,26 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   only. The UI (`UpdateNotice`) shows it in the sidebar's foot (closed per
   browser and version), the user menu and About, in oidc mode to Studio
   users only (`useToldOfUpdates`: they upgrade it; nobody else is told): Download in the app, else the release notes and,
-  in oidc mode, the README's upgrade steps. On macOS the app
+  in oidc mode, the README's upgrade steps. The desktop app
   installs it itself (`adapters/selfupdate`, not Sparkle): `POST
-  /api/updates/install` downloads the `.dmg`, checks its SHA-256, copies the
+  /api/updates/install`, on macOS, downloads the `.dmg`, checks its SHA-256, copies the
   app beside the running one, and only once that copy is signed as ours
   (`requirement`, written in the code: bundle ID, team, Developer ID), is the
   version announced and runs on this macOS, swaps the two by one rename,
   quits and reopens; `GET /api/updates` says how far it has got. Never swap
   before the checks, nor take the requirement from the running app or the
   feed. Where the app can't be replaced (the disk image, a folder not
-  writable; `Installable` false), and on Windows and Linux, Download opens
-  the browser. Kubernetic 4.x's updater opens the app it installed by
+  writable; `Installable` false), Download opens
+  the browser. On Windows and Linux the app is one file
+  (`selfupdate/install_exe.go`), swapped the same way beside itself, keeping
+  its path and name (shortcuts, and WebView2's data, go by them): its
+  checksum, on Windows its Authenticode signature by our organization
+  (`publisher`, as WinVerifyTrust found it; Linux has none), then a run of
+  its `version`, which also proves it starts there. The old app starts the
+  new one as `after-update <pid> <folder>`, which waits for it to end: every
+  later version must go on answering that. Where a package manager installed
+  it (`ManagedError`, `managedBy`), the notice says to update it there, with no
+  download. Kubernetic 4.x's updater opens the app it installed by
   `Contents/Frameworks/Squirrel.framework/Resources/ShipIt`: `make desktop`
   links it to the app's binary, which answers to that name (`ShipIt`),
   first giving the app to the user when 4.x installed it as root (it asks

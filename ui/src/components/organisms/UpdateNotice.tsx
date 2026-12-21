@@ -44,6 +44,9 @@ function installText(update: Update): string | undefined {
   }
 }
 
+/** Where to update an app a package manager installed. */
+const managedText = (by: string) => `It was installed by ${by}: update it there.`
+
 /** Starts the install. What stops it later is said where it was asked for; that it couldn't start, in a toast. */
 function useStartInstall() {
   const { mutate, isPending } = useInstallUpdate()
@@ -82,7 +85,8 @@ export function useUpdate(): Update | undefined {
  * upgrade steps in the Portal edition (none run locally in a browser, where
  * the notes are the download page). Closed with its ×, per browser and
  * version: the next one shows again, and the user menu and About still say
- * it. Where the app can install it (`installable`: macOS'), the action is
+ * it. An app a package manager installed (`managedBy`) says to update it
+ * there. Where the app can install it (`installable`), the action is
  * "Update" instead of the download: the line then says how far it has got,
  * until the app restarts as the new version, or why it didn't. Closed or
  * not, that shows. Only for those told of updates (`useToldOfUpdates`).
@@ -121,6 +125,7 @@ export function UpdateNotice() {
               <span className="font-medium">Kubernetic {update.version} is out</span>
               {running && <span className="text-muted-foreground">You have {running}.</span>}
               {update.download?.minimumOs && <span className="text-muted-foreground">It needs {update.download.minimumOs} or later.</span>}
+              {update.managedBy && <span className="text-muted-foreground">{managedText(update.managedBy)}</span>}
               {failed && <span className="text-muted-foreground">Installing it failed: {update.install?.error}.</span>}
               {install && <span className="text-muted-foreground">Update installs it and restarts Kubernetic.</span>}
               <span className="text-muted-foreground">Click for the release notes.</span>
@@ -224,6 +229,7 @@ export function UpdateStatus({ checkNow }: { checkNow?: boolean }) {
         </span>
       )}
       {!update.install && update.download?.minimumOs && <span className="text-muted-foreground">It needs {update.download.minimumOs} or later.</span>}
+      {update.managedBy && <span className="text-muted-foreground">{managedText(update.managedBy)}</span>}
       <span className="ml-auto flex gap-1.5">
         {update.installable && !busy && (
           <Button size="sm" className="h-7 px-2.5 text-xs" onClick={start} disabled={isPending}>

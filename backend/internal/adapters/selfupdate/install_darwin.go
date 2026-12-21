@@ -1,7 +1,6 @@
 package selfupdate
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -225,17 +224,11 @@ func (i *Installer) Relaunch() error {
 // run runs one of macOS' own tools, by its full path (PATH is the user's),
 // its error what the tool said.
 func run(ctx context.Context, name string, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, name, args...)
-	var out, errOut bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errOut
-	if err := cmd.Run(); err != nil {
-		if said := strings.TrimSpace(errOut.String()); said != "" {
-			err = errors.New(said)
-		}
-		return out.Bytes(), fmt.Errorf("%s: %w", filepath.Base(name), err)
-	}
-	return out.Bytes(), nil
+	return output(exec.CommandContext(ctx, name, args...))
 }
+
+// AfterUpdate is for Windows and Linux: here a shell opens the new app.
+func AfterUpdate([]string) error { return ErrUnsupported }
 
 // open opens app as Finder would. A variable for tests, which open nothing.
 var open = func(app string) error {

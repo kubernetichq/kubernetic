@@ -34,8 +34,11 @@ type Update struct {
 	Notes   string
 	URL     string
 	// Download is this platform's desktop app: only for the desktop app, and
-	// only when the release has one for its platform.
+	// only when the release has one for its platform, and ManagedBy is "".
 	Download *Download
+	// ManagedBy is the package manager that installed the desktop app, to
+	// update it with, as it follows "installed by"; "" when none did.
+	ManagedBy string
 	// Installable is whether the app can install Download in its own place
 	// and reopen: only where the platform and where the app is allow it.
 	Installable bool
