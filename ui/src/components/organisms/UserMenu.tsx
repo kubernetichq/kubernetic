@@ -6,6 +6,7 @@ import { APP_VERSION } from "@/api/idp"
 import { useSession } from "@/app/session"
 import { useThemeState } from "@/app/theme"
 import { ThemeSwatch } from "@/components/atoms/ThemeSwatch"
+import { TruncatedText } from "@/components/atoms/TruncatedText"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
   DropdownMenu,
@@ -123,8 +124,9 @@ export function UserMenu({ onShortcuts, onAbout, onWhatsNew }: { onShortcuts?: (
         )}
         {onWhatsNew && (
           <DropdownMenuItem onSelect={onWhatsNew}>
-            <Sparkles /> What's new
-            {APP_VERSION && <span className="ml-auto font-mono text-xs text-muted-foreground">{APP_VERSION}</span>}
+            <Sparkles /> <span className="shrink-0 whitespace-nowrap">What's new</span>
+            {/* A build from source names its commit (`v5.1.0-52-g05b20d57-dirty`): cut short, all of it on hover. */}
+            {APP_VERSION && <TruncatedText text={APP_VERSION} className="ml-auto min-w-0 font-mono text-xs text-muted-foreground" />}
           </DropdownMenuItem>
         )}
         {onAbout && (
