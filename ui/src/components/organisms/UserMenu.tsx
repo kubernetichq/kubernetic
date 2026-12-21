@@ -129,14 +129,14 @@ export function UserMenu({ onShortcuts, onAbout, onWhatsNew }: { onShortcuts?: (
         </DropdownMenuItem>
         {onWhatsNew && (
           <DropdownMenuItem onSelect={onWhatsNew}>
-            <Sparkles /> <span className="shrink-0 whitespace-nowrap">What's new</span>
-            {/* A build from source names its commit (`v5.1.0-52-g05b20d57-dirty`): cut short, all of it on hover. */}
-            {APP_VERSION && <TruncatedText text={APP_VERSION} className="ml-auto min-w-0 font-mono text-xs text-muted-foreground" />}
+            <Sparkles /> What's new
           </DropdownMenuItem>
         )}
         {onAbout && (
           <DropdownMenuItem onSelect={onAbout}>
-            <Info /> About Kubernetic
+            <Info /> <span className="shrink-0 whitespace-nowrap">About Kubernetic</span>
+            {/* A build from source names its commit (`v5.1.0-52-g05b20d57-dirty`): cut short, all of it on hover. */}
+            {APP_VERSION && <TruncatedText text={APP_VERSION} className="ml-auto min-w-0 font-mono text-xs text-muted-foreground" />}
           </DropdownMenuItem>
         )}
         <UpdateMenuItem />
