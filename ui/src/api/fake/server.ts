@@ -2460,6 +2460,14 @@ export const fakeServer = {
 
   updates: () => respond<Updates>(() => config.updates ?? { checked: false }),
 
+  // Nothing to replace here: it stays at its first step.
+  installUpdate: () =>
+    respond(() => {
+      const latest = config.updates?.latest
+      if (!latest?.installable) throw new ApiError(405, "MethodNotAllowed", "this portal doesn't install its own updates")
+      config.updates = { checked: true, latest: { ...latest, install: { phase: "downloading", percent: 0 } } }
+    }),
+
   // As kubeconfig mode sees it: the hub, then a context per cluster of the fleet.
   clusterCandidates: () =>
     respond<ClusterCandidate[]>(() =>

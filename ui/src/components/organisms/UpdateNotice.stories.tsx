@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import type { Updates } from "@/api/types"
+import type { UpdateInstall, Updates } from "@/api/types"
 import { SidebarMenu, SidebarProvider } from "@/components/ui/sidebar"
 import { AboutDialog } from "./AboutDialog"
 import { UserMenu } from "./UserMenu"
@@ -19,6 +19,9 @@ const desktopApp: Updates = {
     download: { url: "https://github.com/kubernetichq/kubernetic/releases/download/v5.2.0/Kubernetic-5.2.0.dmg", minimumOs: "macOS 11.0" },
   },
 }
+
+const macApp = (install?: UpdateInstall): Updates => ({ checked: true, latest: { ...desktopApp.latest!, installable: true, install } })
+const failed: UpdateInstall = { phase: "failed", percent: 0, error: "the update isn't signed by Kubernetic's developer: codesign: test-requirement: code failed to satisfy specified code requirement(s)" }
 
 /**
  * The notice of a newer version, a line at the foot of the sidebar, once the
@@ -55,6 +58,14 @@ export const Portal: Story = { parameters: { fakeBackend: { updates: portal } } 
 
 export const DesktopApp: Story = { parameters: { fakeBackend: { updates: desktopApp } } }
 
+/** The macOS app installs it itself, then restarts. */
+export const MacApp: Story = { parameters: { fakeBackend: { updates: macApp() } } }
+
+export const MacAppDownloading: Story = { parameters: { fakeBackend: { updates: macApp({ phase: "downloading", percent: 42 }) } } }
+
+/** Refused (its signature, a disk that is full): the app is as it was, and it can be tried again. */
+export const MacAppFailed: Story = { parameters: { fakeBackend: { updates: macApp(failed) } } }
+
 /** The sidebar dragged to its narrowest: the text shortens, the icons stay. */
 export const DesktopAppNarrow: Story = { parameters: { sidebarWidth: "11rem", fakeBackend: { updates: desktopApp } } }
 
@@ -75,6 +86,12 @@ export const InAbout: Story = {
   render: () => <AboutDialog open onOpenChange={() => {}} />,
   parameters: { fakeBackend: { updates: desktopApp } },
 }
+
+export const InAboutMacApp: Story = { ...InAbout, parameters: { fakeBackend: { updates: macApp() } } }
+
+export const InAboutMacAppDownloading: Story = { ...InAbout, parameters: { fakeBackend: { updates: macApp({ phase: "downloading", percent: 42 }) } } }
+
+export const InAboutMacAppFailed: Story = { ...InAbout, parameters: { fakeBackend: { updates: macApp(failed) } } }
 
 export const InAboutUpToDate: Story = {
   render: () => <AboutDialog open onOpenChange={() => {}} />,

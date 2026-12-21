@@ -37,6 +37,12 @@ export interface Backend {
    */
   updates(): Promise<Updates>
   /**
+   * POST /api/updates/install — starts installing the newer version in the
+   * app's place, where `latest.installable`; `updates` says how far it has
+   * got. Then the app quits and the new one opens.
+   */
+  installUpdate(): Promise<void>
+  /**
    * GET /api/clusters/{cluster}/metrics/discovery — the Services that look like
    * a Prometheus or Thanos Querier, best first, each asked through the API
    * server's service proxy, as the user. Records nothing. 403 without list on
@@ -155,6 +161,7 @@ export const api: Backend = {
   clusterCandidates: () => current().clusterCandidates(),
   license: () => current().license(),
   updates: () => current().updates(),
+  installUpdate: () => current().installUpdate(),
   discoverMetrics: (cluster) => current().discoverMetrics(cluster),
   queryRange: (cluster, q) => current().queryRange(cluster, q),
   list: (q) => current().list(q),

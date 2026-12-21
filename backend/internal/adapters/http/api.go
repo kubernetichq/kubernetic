@@ -50,6 +50,9 @@ type Options struct {
 	// Updates is what the last check for a newer version found; nil: none
 	// is made.
 	Updates Updates
+	// InstallUpdate, in a desktop app that can replace itself, starts
+	// installing what Updates found; nil anywhere else.
+	InstallUpdate func() error
 }
 
 // Updates tells of a newer version than the one running (app.Updates).
@@ -188,6 +191,18 @@ func register(api huma.API, svc *app.Service, opts Options) {
 			m = updatesModel(opts.Updates.Available())
 		}
 		return &body[UpdatesModel]{Body: m}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "install-update", Method: http.MethodPost, Path: "/api/updates/install", Tags: tagIDP, DefaultStatus: http.StatusAccepted,
+		Summary: "Install the newer version and reopen",
+		Description: "The desktop app on macOS only, when `latest.installable`: downloads the new version, checks its signature is Kubernetic's, puts it in the running app's place and reopens it. " +
+			"Returns at once: `GET /api/updates` says how far it has got (`latest.install`). A 405 anywhere else, a 409 when there is nothing to install.",
+	}, func(context.Context, *struct{}) (*struct{}, error) {
+		if opts.InstallUpdate == nil {
+			return nil, &APIError{Status: http.StatusMethodNotAllowed, Reason: "MethodNotAllowed", Message: "this portal doesn't install its own updates"}
+		}
+		return nil, toHTTP(opts.InstallUpdate())
 	})
 
 	huma.Register(api, huma.Operation{

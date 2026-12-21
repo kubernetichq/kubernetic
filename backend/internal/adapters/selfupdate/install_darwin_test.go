@@ -1,0 +1,175 @@
+package selfupdate
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/kubernetichq/kubernetic/backend/internal/domain"
+)
+
+func command(t *testing.T, name string, args ...string) {
+	t.Helper()
+	if out, err := exec.Command(name, args...).CombinedOutput(); err != nil {
+		t.Fatalf("%s: %v: %s", name, err, out)
+	}
+}
+
+// fakeApp makes an app of ours by name and ID, signed by nobody (ad hoc).
+func fakeApp(t *testing.T, app, version string) {
+	t.Helper()
+	macOS := filepath.Join(app, "Contents", "MacOS")
+	if err := os.MkdirAll(macOS, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	command(t, "/bin/cp", "/usr/bin/true", filepath.Join(macOS, "kubernetic"))
+	info, err := os.ReadFile("../../../../desktop/darwin/Info.plist")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(app, "Contents", "Info.plist"), []byte(strings.ReplaceAll(string(info), "VERSION", version)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	command(t, "/usr/bin/codesign", "--force", "--sign", "-", app)
+}
+
+func installed(t *testing.T, app string) string {
+	t.Helper()
+	v, err := plist(t.Context(), app, "CFBundleShortVersionString")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func serve(t *testing.T, dmg string) domain.Download {
+	t.Helper()
+	data, err := os.ReadFile(dmg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(data)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, dmg) }))
+	t.Cleanup(srv.Close)
+	return domain.Download{URL: srv.URL + "/Kubernetic.dmg", SHA256: hex.EncodeToString(sum[:])}
+}
+
+// alone fails when anything but the app is left in its folder.
+func alone(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Errorf("left behind: %v", entries)
+	}
+}
+
+// A build with the right name, ID, version and checksum that our developer
+// didn't sign is refused, and the app stays as it was.
+func TestInstallRefusesAnotherSignature(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	app := filepath.Join(dir, "Kubernetic.app")
+	fakeApp(t, app, "5.1.0")
+	stage := t.TempDir()
+	fakeApp(t, filepath.Join(stage, "Kubernetic.app"), "5.2.0")
+	dmg := filepath.Join(t.TempDir(), "update.dmg")
+	command(t, "/usr/bin/hdiutil", "create", "-quiet", "-srcfolder", stage, "-format", "UDZO", dmg)
+
+	i, err := forApp(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = i.Install(t.Context(), "5.2.0", serve(t, dmg), func(int, bool) {})
+	if err == nil || !strings.Contains(err.Error(), "isn't signed by Kubernetic's developer") {
+		t.Fatalf("got %v", err)
+	}
+	if v := installed(t, app); v != "5.1.0" {
+		t.Errorf("%s is installed", v)
+	}
+	if i.Relaunch() == nil {
+		t.Error("relaunches with nothing installed")
+	}
+	alone(t, dir)
+}
+
+// With a released disk image ($KUBERNETIC_TEST_DMG, its version
+// $KUBERNETIC_TEST_DMG_VERSION), which only our certificate signs: it takes
+// the app's place, not as another version, nor once touched.
+func TestInstallARelease(t *testing.T) {
+	dmg, version := os.Getenv("KUBERNETIC_TEST_DMG"), os.Getenv("KUBERNETIC_TEST_DMG_VERSION")
+	if dmg == "" {
+		t.Skip("no KUBERNETIC_TEST_DMG")
+	}
+	t.Parallel()
+	dir := t.TempDir()
+	app := filepath.Join(dir, "Kubernetic.app")
+	fakeApp(t, app, "5.0.0")
+	i, err := forApp(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := serve(t, dmg)
+	if err := i.Install(t.Context(), "99.0.0", d, func(int, bool) {}); err == nil || !strings.Contains(err.Error(), "not 99.0.0") {
+		t.Fatalf("an older version passed for a newer one: %v", err)
+	}
+	alone(t, dir)
+	if err := i.Install(t.Context(), version, d, func(int, bool) {}); err != nil {
+		t.Fatal(err)
+	}
+	if v := installed(t, app); v != version {
+		t.Fatalf("%s is installed", v)
+	}
+	if err := verify(t.Context(), app, version); err != nil {
+		t.Fatal(err)
+	}
+	if v := installed(t, filepath.Join(i.staging, "Kubernetic.app")); v != "5.0.0" {
+		t.Errorf("kept %s, not the one replaced", v)
+	}
+	if err := os.WriteFile(filepath.Join(app, "Contents", "Resources", "added"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := verify(t.Context(), app, version); err == nil {
+		t.Error("a changed app passed")
+	}
+}
+
+func TestNotInstallableWhereReadOnly(t *testing.T) {
+	if _, err := New(); err == nil {
+		t.Error("a test binary is in no app bundle")
+	}
+	dir := t.TempDir()
+	app := filepath.Join(dir, "Kubernetic.app")
+	if err := os.Mkdir(app, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0o755)
+	if _, err := forApp(app); err == nil {
+		t.Error("the folder can't be written to")
+	}
+}
+
+// launchd runs 4.x's leftover job again: it must succeed, opening nothing.
+func TestShipIt(t *testing.T) {
+	opened := false
+	was := open
+	open = func(string) error { opened = true; return nil }
+	defer func() { open = was }()
+	if err := ShipIt([]string{"com.kubernetic.desktop.ShipIt", "/x/ShipItState.plist"}); err != nil || opened {
+		t.Errorf("err %v, opened %v", err, opened)
+	}
+	if !IsShipIt("/Applications/Kubernetic.app/Contents/Frameworks/Squirrel.framework/Resources/ShipIt") || IsShipIt("/Applications/Kubernetic.app/Contents/MacOS/kubernetic") {
+		t.Error("IsShipIt")
+	}
+}

@@ -11,6 +11,10 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **What's new.** After an upgrade, Kubernetic shows what changed since the
   version you last used, every version in between included, once. The user
   menu and About open it again, with every earlier version a click away.
+- **Updates install themselves on macOS.** "Update" downloads the new version,
+  checks that it is signed by us, puts it in the app's place and restarts it.
+  Where the app can't be replaced (opened from the disk image, or in a folder
+  you can't write to), it offers the download, as on Windows and Linux.
 
 ### Changed
 

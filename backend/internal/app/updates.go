@@ -52,9 +52,17 @@ type Updates struct {
 	platform string
 	app      bool
 
+	// installer, in a desktop app that can replace itself, installs an
+	// update; quit then closes the app, for the new one to open.
+	installer UpdateInstaller
+	quit      func()
+
 	mu      sync.Mutex
 	enabled bool
-	latest  *domain.Release
+	// install is the last install asked for, of installing's version.
+	install    *domain.UpdateInstall
+	installing string
+	latest     *domain.Release
 	// wake tells Run checks were just turned on: it checks, if one is due.
 	wake chan struct{}
 }
@@ -64,6 +72,69 @@ type Updates struct {
 // in memory only).
 func NewUpdates(feed ReleaseFeed, checks UpdateChecks, current, platform string, app bool) *Updates {
 	return &Updates{feed: feed, checks: checks, current: current, platform: platform, app: app, wake: make(chan struct{}, 1)}
+}
+
+// UpdateInstaller replaces the running app with a newer one.
+type UpdateInstaller interface {
+	// Install downloads version, says how far it has got (0 to 100, then
+	// that all is downloaded), checks it is ours, and puts it in the
+	// running app's place. When it fails the app is as it was.
+	Install(ctx context.Context, version string, d domain.Download, downloaded func(percent int, done bool)) error
+	// Relaunch has the app opened again once this process has ended.
+	Relaunch() error
+}
+
+// WithInstaller lets the desktop app install what a check finds: quit closes
+// the app once the new one is in its place.
+func (u *Updates) WithInstaller(i UpdateInstaller, quit func()) *Updates {
+	u.installer, u.quit = i, quit
+	return u
+}
+
+// Install installs the newer version in the app's place and reopens it, in
+// the background, until ctx (the app's) ends: Available says how far it has
+// got. Asked again while it runs, it goes on.
+func (u *Updates) Install(ctx context.Context, log *slog.Logger) error {
+	update, _ := u.Available()
+	if update == nil || !update.Installable {
+		return &domain.Error{Status: 409, Reason: "Conflict", Message: "there is no update this app can install"}
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.install != nil && u.install.Phase != domain.UpdateFailed {
+		return nil
+	}
+	u.installing, u.install = update.Version, &domain.UpdateInstall{Phase: domain.UpdateDownloading}
+	go u.runInstall(ctx, update.Version, *update.Download, log)
+	return nil
+}
+
+func (u *Updates) runInstall(ctx context.Context, version string, d domain.Download, log *slog.Logger) {
+	set := func(s domain.UpdateInstall) {
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		u.install = &s
+	}
+	log.Info("installing an update", "version", version, "running", u.current)
+	err := u.installer.Install(ctx, version, d, func(percent int, done bool) {
+		if done {
+			set(domain.UpdateInstall{Phase: domain.UpdateInstalling, Percent: 100})
+			return
+		}
+		set(domain.UpdateInstall{Phase: domain.UpdateDownloading, Percent: percent})
+	})
+	if err != nil {
+		log.Warn("the update was not installed", "version", version, "err", err)
+		set(domain.UpdateInstall{Phase: domain.UpdateFailed, Error: err.Error()})
+		return
+	}
+	set(domain.UpdateInstall{Phase: domain.UpdateRestarting, Percent: 100})
+	log.Info("update installed: restarting", "version", version)
+	// Installed already: without a relaunch, the user opens it themselves.
+	if err := u.installer.Relaunch(); err != nil {
+		log.Warn("the app won't reopen by itself", "err", err)
+	}
+	u.quit()
 }
 
 // SetEnabled turns checks on or off; turned on, one is made if due.
@@ -95,6 +166,12 @@ func (u *Updates) Available() (update *domain.Update, checked bool) {
 	update = &domain.Update{Version: r.Version, Notes: r.Notes, URL: r.URL}
 	if d, ok := r.Downloads[u.platform]; ok && u.app {
 		update.Download = &d
+		update.Installable = u.installer != nil && d.SHA256 != ""
+	}
+	// An install under way is told of whatever a later check found.
+	if u.install != nil && (u.installing == r.Version || u.install.Phase != domain.UpdateFailed) {
+		i := *u.install
+		update.Install = &i
 	}
 	return update, true
 }

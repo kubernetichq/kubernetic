@@ -284,6 +284,19 @@ export interface Update {
   url: string
   /** The desktop app for this platform: only in the desktop app. */
   download?: { url: string; minimumOs?: string }
+  /** The app can install it in its own place and reopen: macOS' desktop app, where it may write. */
+  installable?: boolean
+  /** How far installing it has got, once asked for. */
+  install?: UpdateInstall
+}
+
+export interface UpdateInstall {
+  /** After `restarting` the app quits and the new version opens. `failed` left the app as it was. */
+  phase: "downloading" | "installing" | "restarting" | "failed"
+  /** How much is downloaded, 0 to 100. */
+  percent: number
+  /** Why it failed. */
+  error?: string
 }
 
 export interface License {

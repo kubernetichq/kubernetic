@@ -276,6 +276,15 @@ type UpdateModel struct {
 	Notes    string         `json:"notes" doc:"Its section of the changelog, Markdown."`
 	URL      string         `json:"url" doc:"Its GitHub Release: the notes, and every download." format:"uri"`
 	Download *DownloadModel `json:"download,omitempty" doc:"The desktop app for this platform: only in the desktop app."`
+	// Never omitted: false says to open the download instead.
+	Installable bool                `json:"installable" doc:"Whether the app can install it in its own place and reopen (POST /api/updates/install)."`
+	Install     *UpdateInstallModel `json:"install,omitempty" doc:"How far installing it has got, once asked for."`
+}
+
+type UpdateInstallModel struct {
+	Phase   string `json:"phase" enum:"downloading,installing,restarting,failed" doc:"After restarting the app quits, and the new version opens. Failed left the app as it was."`
+	Percent int    `json:"percent" doc:"How much is downloaded, 0 to 100."`
+	Error   string `json:"error,omitempty" doc:"Why it failed."`
 }
 
 type DownloadModel struct {
@@ -286,7 +295,10 @@ type DownloadModel struct {
 func updatesModel(u *domain.Update, checked bool) UpdatesModel {
 	m := UpdatesModel{Checked: checked}
 	if u != nil {
-		m.Latest = &UpdateModel{Version: u.Version, Notes: u.Notes, URL: u.URL}
+		m.Latest = &UpdateModel{Version: u.Version, Notes: u.Notes, URL: u.URL, Installable: u.Installable}
+		if i := u.Install; i != nil {
+			m.Latest.Install = &UpdateInstallModel{Phase: string(i.Phase), Percent: i.Percent, Error: i.Error}
+		}
 		if u.Download != nil {
 			m.Latest.Download = &DownloadModel{URL: u.Download.URL, MinimumOS: u.Download.MinimumOS}
 		}

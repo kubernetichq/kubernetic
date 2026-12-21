@@ -6,7 +6,7 @@ import { splitNamespaces } from "@/lib/names"
 import { api, metadataOnly } from "./client"
 import { IDP_GROUP, LOCAL_MODE, type Verb } from "./idp"
 import { DEPENDENT_TYPES, isList, isSlimList, queryKeys } from "./queryKeys"
-import { WHOLE, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type ObjectRef, type PortForward, type PortForwardTarget, type ResourceType, type TableColumn } from "./types"
+import { WHOLE, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type ObjectRef, type PortForward, type PortForwardTarget, type ResourceType, type TableColumn, type Update } from "./types"
 import { capLogs, isWatched, unanswered, watchFailed, type WatchSpec } from "./watch"
 
 /**
@@ -81,7 +81,23 @@ export function useLicenses(enabled = true) {
  * it the same day. Not a resource, so polled, not watched.
  */
 export function useUpdates(enabled = true) {
-  return useQuery({ queryKey: queryKeys.updates(), queryFn: api.updates, staleTime: 60 * 60_000, refetchInterval: 60 * 60_000, enabled })
+  return useQuery({
+    queryKey: queryKeys.updates(),
+    queryFn: api.updates,
+    staleTime: 60 * 60_000,
+    // While one installs, how far it has got.
+    refetchInterval: (q) => (installing(q.state.data?.latest) ? 500 : 60 * 60_000),
+    enabled,
+  })
+}
+
+/** Whether an update is being installed: asked for, and neither failed nor done. */
+export const installing = (update: Update | undefined): boolean => !!update?.install && update.install.phase !== "failed"
+
+/** Installs the newer version in the app's place and reopens it; `useUpdates` says how far it has got. */
+export function useInstallUpdate() {
+  const qc = useQueryClient()
+  return useMutation({ mutationFn: api.installUpdate, onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.updates() }) })
 }
 
 export function useAccess() {
