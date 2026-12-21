@@ -1,4 +1,4 @@
-import { Check, ChevronsUpDown, Info, Keyboard, LogOut, Moon, Palette, Sparkles, Sun, UserRound } from "lucide-react"
+import { Check, ChevronsUpDown, Info, Keyboard, LogOut, MessagesSquare, Moon, Palette, Sparkles, Sun, UserRound } from "lucide-react"
 import { useEffect, useState } from "react"
 import { api, canSignOut } from "@/api/client"
 import { useWhoami } from "@/api/hooks"
@@ -26,6 +26,8 @@ import { SidebarMenuButton } from "@/components/ui/sidebar"
 import { SHORTCUTS_KEY } from "./ShortcutsDialog"
 import { UpdateMenuItem } from "./UpdateNotice"
 import { rememberDark } from "@/lib/colorMode"
+import { DISCORD_URL } from "@/lib/community"
+import { openInBrowser } from "@/lib/desktopWindow"
 import { themeRoot } from "@/lib/frame"
 
 const initials = (name: string) => name.split(" ").map((p) => p[0]).join("").slice(0, 2)
@@ -45,7 +47,8 @@ function useTheme() {
 
 /**
  * The signed-in user, their effective policies, (in demo mode) a persona
- * switcher, the keyboard shortcuts (`onShortcuts`), About Kubernetic, with
+ * switcher, the keyboard shortcuts (`onShortcuts`), the community's Discord,
+ * About Kubernetic, with
  * its open-source licenses (`onAbout`), and what's new in the version
  * running (`onWhatsNew`).
  */
@@ -74,7 +77,6 @@ export function UserMenu({ onShortcuts, onAbout, onWhatsNew }: { onShortcuts?: (
           <span className="text-sm font-medium">{user?.email}</span>
           <span className="text-xs text-muted-foreground">Groups: {user?.groups.join(", ")}</span>
           <span className="text-xs text-muted-foreground">Policies: {me?.access.policies.join(", ") || "none"}</span>
-          {APP_VERSION && <span className="text-xs text-muted-foreground">Kubernetic {APP_VERSION}</span>}
         </DropdownMenuLabel>
         {personas && switchUser && (
           <>
@@ -122,16 +124,19 @@ export function UserMenu({ onShortcuts, onAbout, onWhatsNew }: { onShortcuts?: (
             <Keyboard /> Keyboard shortcuts <DropdownMenuShortcut>{SHORTCUTS_KEY}</DropdownMenuShortcut>
           </DropdownMenuItem>
         )}
+        <DropdownMenuItem onSelect={() => openInBrowser(DISCORD_URL)}>
+          <MessagesSquare /> Discord community
+        </DropdownMenuItem>
         {onWhatsNew && (
           <DropdownMenuItem onSelect={onWhatsNew}>
-            <Sparkles /> <span className="shrink-0 whitespace-nowrap">What's new</span>
-            {/* A build from source names its commit (`v5.1.0-52-g05b20d57-dirty`): cut short, all of it on hover. */}
-            {APP_VERSION && <TruncatedText text={APP_VERSION} className="ml-auto min-w-0 font-mono text-xs text-muted-foreground" />}
+            <Sparkles /> What's new
           </DropdownMenuItem>
         )}
         {onAbout && (
           <DropdownMenuItem onSelect={onAbout}>
-            <Info /> About Kubernetic
+            <Info /> <span className="shrink-0 whitespace-nowrap">About Kubernetic</span>
+            {/* A build from source names its commit (`v5.1.0-52-g05b20d57-dirty`): cut short, all of it on hover. */}
+            {APP_VERSION && <TruncatedText text={APP_VERSION} className="ml-auto min-w-0 font-mono text-xs text-muted-foreground" />}
           </DropdownMenuItem>
         )}
         <UpdateMenuItem />

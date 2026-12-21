@@ -379,6 +379,7 @@ func saveFile(app *application.App, w application.Window, message string) bool {
 // page (as ⌘T opens one), and closing the window is ⇧⌘W, as in a browser.
 // And on macOS, "About Kubernetic" is the page's About dialog, with the
 // open-source licenses, not the native panel, which has no room for them.
+// There is no Help menu: Wails' only opens wails.io, in the app's own window.
 func appMenu(app *application.App) *application.Menu {
 	menu := app.Menu.New()
 	if runtime.GOOS == "darwin" {
@@ -403,7 +404,6 @@ func appMenu(app *application.App) *application.Menu {
 	menu.AddRole(application.EditMenu)
 	menu.AddRole(application.ViewMenu)
 	menu.AddRole(application.WindowMenu)
-	menu.AddRole(application.HelpMenu)
 	return menu
 }
 
