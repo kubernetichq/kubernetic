@@ -3,13 +3,16 @@ package selfupdate
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
@@ -185,5 +188,46 @@ func TestShipIt(t *testing.T) {
 	}
 	if !IsShipIt("/Applications/Kubernetic.app/Contents/Frameworks/Squirrel.framework/Resources/ShipIt") || IsShipIt("/Applications/Kubernetic.app/Contents/MacOS/kubernetic") {
 		t.Error("IsShipIt")
+	}
+}
+
+// Given from the user to the user, since only root can give to another: what
+// was given is told by its change time, which chown moves.
+func TestGive(t *testing.T) {
+	dir := t.TempDir()
+	app, outside := filepath.Join(dir, "Kubernetic.app"), filepath.Join(dir, "outside")
+	if err := os.MkdirAll(filepath.Join(app, "Contents", "MacOS"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	inside, shared := filepath.Join(app, "Contents", "MacOS", "kubernetic"), filepath.Join(app, "Contents", "shared")
+	for _, f := range []string{outside, inside} {
+		if err := os.WriteFile(f, nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(os.Link(outside, shared), os.Symlink(outside, filepath.Join(app, "Contents", "link"))); err != nil {
+		t.Fatal(err)
+	}
+	changed := func(p string) syscall.Timespec {
+		info, err := os.Lstat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.Sys().(*syscall.Stat_t).Ctimespec
+	}
+	wasInside, wasOutside := changed(inside), changed(outside)
+	time.Sleep(10 * time.Millisecond)
+	me := uint32(os.Getuid())
+	if err := give(app, me, me); err != nil {
+		t.Fatal(err)
+	}
+	if changed(inside) == wasInside {
+		t.Error("the app's binary wasn't given")
+	}
+	if changed(outside) != wasOutside {
+		t.Error("a file outside the app was changed, through a link")
+	}
+	if err := give(app, me+1, me); err == nil {
+		t.Error("took a folder that isn't the giver's")
 	}
 }

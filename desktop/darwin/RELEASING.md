@@ -94,7 +94,9 @@ cd backend && KUBERNETIC_TEST_DMG=/path/to/Kubernetic-5.1.0.dmg \
 
 Kubernetic 4.x's own updater installs this app too, then opens it by
 `Contents/Frameworks/Squirrel.framework/Resources/ShipIt`, which `make desktop`
-links to the app's binary: it answers to that name by opening the app.
+links to the app's binary: it answers to that name by opening the app. 4.x may
+ask for an administrator's password and install as root: the app is then given
+to the user first, so that it can update itself from there on.
 
 ## Publish it
 

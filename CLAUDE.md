@@ -399,7 +399,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   writable; `Installable` false), and on Windows and Linux, Download opens
   the browser. Kubernetic 4.x's updater opens the app it installed by
   `Contents/Frameworks/Squirrel.framework/Resources/ShipIt`: `make desktop`
-  links it to the app's binary, which answers to that name (`ShipIt`); keep
+  links it to the app's binary, which answers to that name (`ShipIt`),
+  first giving the app to the user when 4.x installed it as root (it asks
+  for an administrator's password), or it could never replace itself; keep
   the link while 4.x's feed may lead to v5.
 - **"What's new" is told after upgrading, never before** (`WhatsNewDialog`).
   The UI bundles `CHANGELOG.md` (`lib/changelog.ts`, `?raw`; "Unreleased"
