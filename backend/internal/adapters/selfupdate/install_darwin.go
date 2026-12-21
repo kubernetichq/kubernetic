@@ -1,7 +1,6 @@
 package selfupdate
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -44,13 +43,13 @@ type Installer struct {
 // New is the running app's installer. It fails where the app can't be
 // replaced: not run from a bundle, from the disk image or the read-only copy
 // macOS runs a just-downloaded app from (both read-only), or in a folder the
-// user can't write to. Call it before the environment changes.
-func New() (*Installer, error) {
+// user can't write to. env is the environment the app started with.
+func New(env []string) (*Installer, error) {
 	app, err := bundle()
 	if err != nil {
 		return nil, err
 	}
-	return forApp(app)
+	return forApp(app, env)
 }
 
 // bundle is the app this process runs from.
@@ -70,7 +69,7 @@ func bundle() (string, error) {
 	return app, nil
 }
 
-func forApp(app string) (*Installer, error) {
+func forApp(app string, env []string) (*Installer, error) {
 	// The folder to rename in it, the bundle because moving a folder
 	// elsewhere rewrites its "..".
 	for _, p := range []string{filepath.Dir(app), app} {
@@ -78,7 +77,7 @@ func forApp(app string) (*Installer, error) {
 			return nil, fmt.Errorf("%w: %s: %w", ErrUnsupported, p, err)
 		}
 	}
-	return &Installer{app: app, env: os.Environ()}, nil
+	return &Installer{app: app, env: env}, nil
 }
 
 // Install downloads the disk image, copies the app in it beside the running
@@ -225,17 +224,11 @@ func (i *Installer) Relaunch() error {
 // run runs one of macOS' own tools, by its full path (PATH is the user's),
 // its error what the tool said.
 func run(ctx context.Context, name string, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, name, args...)
-	var out, errOut bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errOut
-	if err := cmd.Run(); err != nil {
-		if said := strings.TrimSpace(errOut.String()); said != "" {
-			err = errors.New(said)
-		}
-		return out.Bytes(), fmt.Errorf("%s: %w", filepath.Base(name), err)
-	}
-	return out.Bytes(), nil
+	return output(exec.CommandContext(ctx, name, args...))
 }
+
+// AfterUpdate is for Windows and Linux: here a shell opens the new app.
+func AfterUpdate([]string) error { return ErrUnsupported }
 
 // open opens app as Finder would. A variable for tests, which open nothing.
 var open = func(app string) error {

@@ -11,29 +11,24 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **What's new.** After an upgrade, Kubernetic shows what changed since the
   version you last used, every version in between included, once. The user
   menu and About open it again, with every earlier version a click away.
-- **Updates install themselves on macOS.** "Update" downloads the new version,
-  checks that it is signed by us, puts it in the app's place and restarts it.
-  Where the app can't be replaced (opened from the disk image, or in a folder
-  you can't write to), it offers the download, as on Windows and Linux.
+- **The desktop app updates itself**, on macOS, Windows and Linux: click
+  "Update" and it restarts on the new version.
 - **Check for updates when you want.** Kubernetic > Check for Updates… on macOS, and
   a button in About on every desktop, look for a newer version at once,
   instead of waiting for the daily check.
 
 ### Changed
 
-- The page scrolls inside its card, under the top bar, in the browser as in
-  the desktop app: the top bar and the sidebar stay where they are, and the
-  scrollbar is the card's, not the window's. A table's scrollbar starts under
-  its header row instead of beside it.
+- Scrollbars look and behave the same on every card, and no longer cover a
+  table's header row.
 - In the cluster and namespace lists, Space picks the row the arrows are on
   and keeps the list open: where several can be picked, it adds the row or
   takes it off, as a ⌘-click does.
 
 ### Fixed
 
-- A list, an object or a log a cluster didn't answer on its first load is
-  asked for again every 5 seconds, instead of showing "Cluster unreachable"
-  until you left the screen.
+- When a cluster doesn't answer at first, Kubernetic keeps trying, instead of
+  showing "Cluster unreachable" until you leave the screen.
 - The cluster and namespace lists widen to fit long names, instead of
   wrapping them. The arrow keys always move, a search finds only the
   clusters and namespaces there are, and clearing it puts the rows back in

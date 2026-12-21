@@ -20,7 +20,8 @@ const desktopApp: Updates = {
   },
 }
 
-const macApp = (install?: UpdateInstall): Updates => ({ checked: true, latest: { ...desktopApp.latest!, installable: true, install } })
+const selfUpdatingApp = (install?: UpdateInstall): Updates => ({ checked: true, latest: { ...desktopApp.latest!, installable: true, install } })
+const managedApp: Updates = { checked: true, latest: { ...desktopApp.latest!, download: undefined, managedBy: "Homebrew" } }
 const failed: UpdateInstall = { phase: "failed", percent: 0, error: "the update isn't signed by Kubernetic's developer: codesign: test-requirement: code failed to satisfy specified code requirement(s)" }
 
 /**
@@ -58,13 +59,16 @@ export const Portal: Story = { parameters: { fakeBackend: { updates: portal } } 
 
 export const DesktopApp: Story = { parameters: { fakeBackend: { updates: desktopApp } } }
 
-/** The macOS app installs it itself, then restarts. */
-export const MacApp: Story = { parameters: { fakeBackend: { updates: macApp() } } }
+/** The app installs it itself, then restarts. */
+export const SelfUpdatingApp: Story = { parameters: { fakeBackend: { updates: selfUpdatingApp() } } }
 
-export const MacAppDownloading: Story = { parameters: { fakeBackend: { updates: macApp({ phase: "downloading", percent: 42 }) } } }
+export const SelfUpdatingAppDownloading: Story = { parameters: { fakeBackend: { updates: selfUpdatingApp({ phase: "downloading", percent: 42 }) } } }
 
 /** Refused (its signature, a disk that is full): the app is as it was, and it can be tried again. */
-export const MacAppFailed: Story = { parameters: { fakeBackend: { updates: macApp(failed) } } }
+export const SelfUpdatingAppFailed: Story = { parameters: { fakeBackend: { updates: selfUpdatingApp(failed) } } }
+
+/** Installed by a package manager: it says to update there, and offers no download. */
+export const PackageManagedApp: Story = { parameters: { fakeBackend: { updates: managedApp } } }
 
 /** The sidebar dragged to its narrowest: the text shortens, the icons stay. */
 export const DesktopAppNarrow: Story = { parameters: { sidebarWidth: "11rem", fakeBackend: { updates: desktopApp } } }
@@ -87,11 +91,13 @@ export const InAbout: Story = {
   parameters: { fakeBackend: { updates: desktopApp } },
 }
 
-export const InAboutMacApp: Story = { ...InAbout, parameters: { fakeBackend: { updates: macApp() } } }
+export const InAboutSelfUpdatingApp: Story = { ...InAbout, parameters: { fakeBackend: { updates: selfUpdatingApp() } } }
 
-export const InAboutMacAppDownloading: Story = { ...InAbout, parameters: { fakeBackend: { updates: macApp({ phase: "downloading", percent: 42 }) } } }
+export const InAboutSelfUpdatingAppDownloading: Story = { ...InAbout, parameters: { fakeBackend: { updates: selfUpdatingApp({ phase: "downloading", percent: 42 }) } } }
 
-export const InAboutMacAppFailed: Story = { ...InAbout, parameters: { fakeBackend: { updates: macApp(failed) } } }
+export const InAboutSelfUpdatingAppFailed: Story = { ...InAbout, parameters: { fakeBackend: { updates: selfUpdatingApp(failed) } } }
+
+export const InAboutPackageManagedApp: Story = { ...InAbout, parameters: { fakeBackend: { updates: managedApp } } }
 
 export const InAboutUpToDate: Story = {
   render: () => <AboutDialog open onOpenChange={() => {}} />,

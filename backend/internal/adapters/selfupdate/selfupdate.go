@@ -2,11 +2,14 @@
 // and reopens it. On macOS (install_darwin.go) it uses what every Mac has
 // (hdiutil, codesign, ditto) rather than Sparkle: one bundle with nothing
 // nested, a feed of our own (latest.json) and Apple's signature to check
-// leave a framework little to do. Elsewhere New says it can't, and the app
-// offers the download instead.
+// leave a framework little to do. On Windows and Linux (install_exe.go) the
+// app is one file, swapped for the new one. Where it can't be replaced New
+// says so, and the app offers the download instead, or says which package
+// manager to update it with (ManagedError).
 package selfupdate
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -15,6 +18,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -23,6 +27,25 @@ import (
 
 // ErrUnsupported is a platform, or a place, the app can't replace itself in.
 var ErrUnsupported = errors.New("the app can't update itself here")
+
+// ManagedError is an app a package manager installed: replaced behind its
+// back, what the manager has on record would be wrong, and its next upgrade
+// would undo ours.
+type ManagedError struct {
+	// By is the manager, as it follows "installed by": Homebrew, your
+	// package manager.
+	By string
+}
+
+func (e *ManagedError) Error() string { return "the app was installed by " + e.By }
+
+func (e *ManagedError) Unwrap() error { return ErrUnsupported }
+
+// RelaunchCommand is what the old app starts the new one with on Windows and
+// Linux, with its process ID and the folder it leaves behind (AfterUpdate).
+// Every later version must go on answering it, or an update to that version
+// won't reopen.
+const RelaunchCommand = "after-update"
 
 const (
 	// maxDownload is more than an app will ever be.
@@ -89,6 +112,19 @@ func (p *progress) Write(b []byte) (int, error) {
 		}
 	}
 	return len(b), nil
+}
+
+// output runs cmd, its error what it said.
+func output(cmd *exec.Cmd) ([]byte, error) {
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	if err := cmd.Run(); err != nil {
+		if said := strings.TrimSpace(errOut.String()); said != "" {
+			err = errors.New(said)
+		}
+		return out.Bytes(), fmt.Errorf("%s: %w", filepath.Base(cmd.Path), err)
+	}
+	return out.Bytes(), nil
 }
 
 // olderThan is whether version a ("15.6.1") is before b ("26.0").

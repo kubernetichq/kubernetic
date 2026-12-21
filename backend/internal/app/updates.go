@@ -54,11 +54,16 @@ type Updates struct {
 
 	// installer, in a desktop app that can replace itself, installs an
 	// update; quit then closes the app, for the new one to open.
-	installer UpdateInstaller
-	quit      func()
+	quit func()
 
-	mu      sync.Mutex
-	enabled bool
+	mu        sync.Mutex
+	installer UpdateInstaller
+	// managedBy is the package manager that installed the desktop app, which
+	// updates it then; "" when none did.
+	managedBy string
+	// undecided is while FindInstaller hasn't answered.
+	undecided bool
+	enabled   bool
 	// asked is whether the user has had a check made themselves: what it
 	// found is told whether or not daily checks are on.
 	asked bool
@@ -87,10 +92,20 @@ type UpdateInstaller interface {
 	Relaunch() error
 }
 
-// WithInstaller lets the desktop app install what a check finds: quit closes
-// the app once the new one is in its place.
-func (u *Updates) WithInstaller(i UpdateInstaller, quit func()) *Updates {
-	u.installer, u.quit = i, quit
+// FindInstaller asks find, in the background, how the desktop app is updated
+// where it is: by the installer it gives, by the package manager it names (as
+// it follows "installed by"), or, with neither, by a download. It may ask the
+// system's package managers, so nothing waits for it: until it answers, an
+// update is told as Undecided. quit closes the app once the new one is in its
+// place.
+func (u *Updates) FindInstaller(find func() (i UpdateInstaller, managedBy string), quit func()) *Updates {
+	u.undecided, u.quit = true, quit
+	go func() {
+		i, by := find()
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		u.installer, u.managedBy, u.undecided = i, by, false
+	}()
 	return u
 }
 
@@ -167,7 +182,11 @@ func (u *Updates) Available() (update *domain.Update, checked bool) {
 		return nil, true
 	}
 	update = &domain.Update{Version: r.Version, Notes: r.Notes, URL: r.URL}
-	if d, ok := r.Downloads[u.platform]; ok && u.app {
+	if u.undecided {
+		update.Undecided = true
+	} else if u.managedBy != "" {
+		update.ManagedBy = u.managedBy
+	} else if d, ok := r.Downloads[u.platform]; ok && u.app {
 		update.Download = &d
 		update.Installable = u.installer != nil && d.SHA256 != ""
 	}

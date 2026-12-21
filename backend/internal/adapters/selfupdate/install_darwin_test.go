@@ -101,7 +101,7 @@ func TestInstallRefusesAnotherSignature(t *testing.T) {
 	dmg := filepath.Join(t.TempDir(), "update.dmg")
 	command(t, "/usr/bin/hdiutil", "create", "-quiet", "-srcfolder", stage, "-format", "UDZO", dmg)
 
-	i, err := forApp(app)
+	i, err := forApp(app, os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestInstallARelease(t *testing.T) {
 	dir := t.TempDir()
 	app := filepath.Join(dir, "Kubernetic.app")
 	fakeApp(t, app, "5.0.0")
-	i, err := forApp(app)
+	i, err := forApp(app, os.Environ())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestInstallARelease(t *testing.T) {
 }
 
 func TestNotInstallableWhereReadOnly(t *testing.T) {
-	if _, err := New(); err == nil {
+	if _, err := New(nil); err == nil {
 		t.Error("a test binary is in no app bundle")
 	}
 	dir := t.TempDir()
@@ -173,7 +173,7 @@ func TestNotInstallableWhereReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Chmod(dir, 0o755)
-	if _, err := forApp(app); err == nil {
+	if _, err := forApp(app, os.Environ()); err == nil {
 		t.Error("the folder can't be written to")
 	}
 }

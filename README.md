@@ -108,8 +108,11 @@ built-in Pages, views and forms come with the image.
 
 Kubernetic checks for a newer version once a day (at start, unless it
 checked less than a day ago) and says so in the sidebar, the user menu and
-About: the macOS app installs it when you click Update and restarts, the
-Windows and Linux apps offer the download, a browser the release notes. It asks
+About. The desktop app installs it when you click Update, and restarts: the
+file keeps its place and its name, even one that says an older version. Where it
+can't be replaced (a folder you can't write to), the app offers the download, and
+where a package manager installed it, says to update it there. In a browser, it
+links to the release notes. It asks
 `https://www.kubernetic.com/desktop/latest.json`, saying only its version,
 edition and platform, with no identifier. A check that fails shows nothing.
 To check at once, use Kubernetic > Check for Updates… on macOS, or "Check for

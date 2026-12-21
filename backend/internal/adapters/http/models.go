@@ -272,10 +272,12 @@ type UpdatesModel struct {
 }
 
 type UpdateModel struct {
-	Version  string         `json:"version" example:"5.2.0"`
-	Notes    string         `json:"notes" doc:"Its section of the changelog, Markdown."`
-	URL      string         `json:"url" doc:"Its GitHub Release: the notes, and every download." format:"uri"`
-	Download *DownloadModel `json:"download,omitempty" doc:"The desktop app for this platform: only in the desktop app."`
+	Version   string         `json:"version" example:"5.2.0"`
+	Notes     string         `json:"notes" doc:"Its section of the changelog, Markdown."`
+	URL       string         `json:"url" doc:"Its GitHub Release: the notes, and every download." format:"uri"`
+	Download  *DownloadModel `json:"download,omitempty" doc:"The desktop app for this platform: only in the desktop app."`
+	ManagedBy string         `json:"managedBy,omitempty" doc:"The package manager that installed the desktop app, to update it with: no download is offered then." example:"Homebrew"`
+	Undecided bool           `json:"undecided,omitempty" doc:"The desktop app is still finding out how it is updated (installed, downloaded, or by a package manager): ask again in a moment."`
 	// Never omitted: false says to open the download instead.
 	Installable bool                `json:"installable" doc:"Whether the app can install it in its own place and reopen (POST /api/updates/install)."`
 	Install     *UpdateInstallModel `json:"install,omitempty" doc:"How far installing it has got, once asked for."`
@@ -295,7 +297,7 @@ type DownloadModel struct {
 func updatesModel(u *domain.Update, checked bool) UpdatesModel {
 	m := UpdatesModel{Checked: checked}
 	if u != nil {
-		m.Latest = &UpdateModel{Version: u.Version, Notes: u.Notes, URL: u.URL, Installable: u.Installable}
+		m.Latest = &UpdateModel{Version: u.Version, Notes: u.Notes, URL: u.URL, ManagedBy: u.ManagedBy, Undecided: u.Undecided, Installable: u.Installable}
 		if i := u.Install; i != nil {
 			m.Latest.Install = &UpdateInstallModel{Phase: string(i.Phase), Percent: i.Percent, Error: i.Error}
 		}
