@@ -3,6 +3,7 @@ package selfupdate
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,6 +29,11 @@ var owners = [][]string{
 	{"apk", "info", "--who-owns"},
 }
 
+// ownersTimeout is what the package managers get to answer, all together:
+// usually an instant, but dpkg reads the file list of every package, which
+// took CI's machine, with many and a cold disk, more than 5 seconds.
+const ownersTimeout = time.Minute
+
 // manager is who installed exe, "" when the user put it there.
 func manager(exe string) string {
 	if _, err := os.Stat("/.flatpak-info"); err == nil {
@@ -44,12 +50,15 @@ func manager(exe string) string {
 	if home, err := os.UserHomeDir(); err == nil && strings.HasPrefix(exe, filepath.Clean(home)+"/") {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), ownersTimeout)
 	defer cancel()
 	for _, o := range owners {
 		if exec.CommandContext(ctx, o[0], append(o[1:len(o):len(o)], exe)...).Run() == nil {
 			return "your package manager"
 		}
+	}
+	if ctx.Err() != nil {
+		slog.Warn("the package managers didn't say in time whether the app is theirs", "path", exe)
 	}
 	return ""
 }
