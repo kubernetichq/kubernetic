@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -229,5 +230,44 @@ func TestGive(t *testing.T) {
 	}
 	if err := give(app, me+1, me); err == nil {
 		t.Error("took a folder that isn't the giver's")
+	}
+}
+
+// The script Relaunch leaves behind, saying what it would open.
+func TestRelaunchScript(t *testing.T) {
+	script := strings.NewReplacer("/usr/bin/open", "/bin/echo", "-lt 300", "-lt 3").Replace(relaunch)
+	// Names a shell would act on, were they not quoted.
+	dir := filepath.Join(t.TempDir(), "a b; $(touch x) *")
+	staging, app := filepath.Join(dir, "staging"), filepath.Join(dir, "Kubernetic.app")
+	for _, p := range []string{staging, app} {
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := exec.Command("/bin/sleep", "60")
+	if err := old.Start(); err != nil {
+		t.Fatal(err)
+	}
+	run := func() (string, error) {
+		cmd := exec.Command("/bin/sh", "-c", script, "sh", strconv.Itoa(old.Process.Pid), staging, app)
+		cmd.Env = []string{"PATH=/nonexistent"}
+		out, err := cmd.Output()
+		return strings.TrimSpace(string(out)), err
+	}
+	out, err := run()
+	if err == nil || out != "" {
+		t.Errorf("opened %q while the app still runs", out)
+	}
+	if _, err := os.Stat(staging); err != nil {
+		t.Errorf("removed the files the app still runs from: %v", err)
+	}
+	old.Process.Kill()
+	old.Wait()
+	if out, err := run(); err != nil || out != app {
+		t.Errorf("opened %q, %v", out, err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 || entries[0].Name() != "Kubernetic.app" {
+		t.Errorf("left %v", entries)
 	}
 }

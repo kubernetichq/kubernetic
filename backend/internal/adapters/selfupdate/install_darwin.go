@@ -195,10 +195,16 @@ func plist(ctx context.Context, app, key string) (string, error) {
 
 // relaunch waits for the app ($1) to end, a minute at most, removes the one
 // it replaced ($2) and opens the new ($3). Only then: a second launch while
-// the first runs would only bring its window up.
+// the first runs would only bring its window up. One that hasn't ended by then
+// is left alone, with the files it runs from: the new one opens the next time
+// the user does, and the next install removes the old.
 const relaunch = `i=0
-while kill -0 "$1" 2>/dev/null && [ "$i" -lt 300 ]; do sleep 0.2; i=$((i+1)); done
-rm -rf "$2"
+while kill -0 "$1" 2>/dev/null; do
+  [ "$i" -lt 300 ] || exit 1
+  /bin/sleep 0.2
+  i=$((i+1))
+done
+/bin/rm -rf "$2"
 exec /usr/bin/open "$3"`
 
 // Relaunch leaves a shell behind, in a session of its own, that opens the app
