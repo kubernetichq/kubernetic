@@ -1,0 +1,17 @@
+Kubernetic {{ .Chart.AppVersion }} is at {{ .Values.config.auth.oidc.publicURL }}
+
+- The OAuth client must allow this redirect URI:
+    {{ trimSuffix "/" .Values.config.auth.oidc.publicURL }}/api/auth/callback
+{{- if not (or .Values.ingress.enabled .Values.httpRoute.enabled) }}
+- Nothing routes to it yet: send {{ include "kubernetic.host" . }} to the Service
+  {{ include "kubernetic.fullname" . }} in {{ .Release.Namespace }}, port {{ .Values.service.port }}, or enable ingress or httpRoute.
+{{- end }}
+{{- if .Values.install.enabled }}
+- {{ .Values.install.admin }} is a platform admin of the portal. Signed in, they
+  register this cluster, then the others.
+{{- else }}
+- Run this version's `kubernetic install` against this cluster now: it applies
+  the portal's resource types and starting access policies.
+{{- end }}
+- Everyone acts with their own credentials: this cluster must accept your
+  identity provider's tokens, and its RBAC decides what each user may do.

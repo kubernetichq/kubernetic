@@ -100,14 +100,25 @@ func run(ctx context.Context, args []string) error {
 	return fmt.Errorf("unknown command %q", cmd)
 }
 
-// connect loads the config and the clusters it points at: all a command needs.
-func connect(ctx context.Context) (config.Config, *kube.KubeconfigClusters, error) {
-	cfg, err := config.Load()
-	if err != nil {
-		return cfg, nil, err
+// installOn loads the config and reaches the hub `install` installs on: the
+// kubeconfig's context, or with inCluster the cluster this pod runs in, as its
+// ServiceAccount. on names it, for the user.
+func installOn(ctx context.Context, inCluster bool) (cfg config.Config, clusters app.Clusters, on string, err error) {
+	if cfg, err = config.Load(); err != nil {
+		return cfg, nil, "", err
 	}
-	clusters, err := kube.NewKubeconfigClusters(cfg.Hub.Name, cfg.Kubeconfig.Path, findWSL(ctx, cfg.Kubeconfig), cfg.Kubeconfig.Context, limits(cfg), kube.LoginCommands(cfg.Kubeconfig.Logins))
-	return cfg, clusters, err
+	if inCluster {
+		pod, err := rest.InClusterConfig()
+		if err != nil {
+			return cfg, nil, "", fmt.Errorf("--in-cluster installs from a pod of the hub cluster: %w", err)
+		}
+		return cfg, kube.NewServiceAccountClusters(cfg.Hub.Name, pod, limits(cfg), nil), "the cluster this pod runs in", nil
+	}
+	k, err := kube.NewKubeconfigClusters(cfg.Hub.Name, cfg.Kubeconfig.Path, findWSL(ctx, cfg.Kubeconfig), cfg.Kubeconfig.Context, limits(cfg), kube.LoginCommands(cfg.Kubeconfig.Logins))
+	if err != nil {
+		return cfg, nil, "", err
+	}
+	return cfg, k, fmt.Sprintf("kubeconfig context %q", k.HubContext()), nil
 }
 
 // findWSL is the WSL distro whose kubeconfig is read too, on Windows where
@@ -493,6 +504,7 @@ func install(ctx context.Context, args []string) error {
 	admin := fs.String("admin", "", "user to make a subject of the platform-admins AccessPolicy (default: you, as the hub knows you)")
 	replace := fs.Bool("replace", false, "also overwrite seed resources edited since install, and remove edited copies of built-ins an older install created, discarding the edits")
 	yes := fs.Bool("yes", false, "don't ask for confirmation")
+	inCluster := fs.Bool("in-cluster", false, "install on the cluster this pod runs in, as its ServiceAccount, as the Helm chart does: needs --admin")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), "Usage: kubernetic install [flags]\n\n"+
 			"Applies the portal's CRDs on the hub, so it can hold your own Pages, views, forms,\n"+
@@ -507,7 +519,11 @@ func install(ctx context.Context, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	cfg, clusters, err := connect(ctx)
+	if *inCluster && *admin == "" {
+		// Else the pod's ServiceAccount would be the only platform admin.
+		return errors.New("--in-cluster needs --admin: the user to make a platform admin, as the hub knows them")
+	}
+	cfg, clusters, on, err := installOn(ctx, *inCluster)
 	if err != nil {
 		return err
 	}
@@ -515,7 +531,7 @@ func install(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Installing on kubeconfig context %q, as hub %q.\n", clusters.HubContext(), cfg.Hub.Name)
+	fmt.Printf("Installing on %s, as hub %q.\n", on, cfg.Hub.Name)
 	if !*yes {
 		fmt.Print("Continue? [y/N] ")
 		var answer string

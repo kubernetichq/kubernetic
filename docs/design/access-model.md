@@ -75,6 +75,13 @@ through a restart. It reads no other Secret, and what that one holds opens
 only with a signed-in browser's cookie (see [Identity
 providers](identity-providers.md#sessions-kept-through-a-restart)).
 
+The Helm chart installs the portal's CRDs and starting AccessPolicies with a
+Job, as a ServiceAccount of its own rather than the portal's. It may write
+those CRDs, by name, and AccessPolicies (which grant nothing by themselves),
+and remove copies of built-ins; it is deleted with its rights once the Job
+succeeds, at each install and upgrade. `install.enabled: false` leaves it
+out, for an admin to run `kubernetic install` as themselves.
+
 ## Consequences
 
 - **`AccessPolicy` grants nothing at request time.** A controller renders its

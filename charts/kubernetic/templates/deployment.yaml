@@ -1,0 +1,103 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kubernetic.fullname" . }}
+  labels:
+    {{- include "kubernetic.labels" . | nindent 4 }}
+spec:
+  # Always one: sessions, and sign-ins under way, are in the pod's memory.
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "kubernetic.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: portal
+  template:
+    metadata:
+      # No checksum of the config: the portal rereads it in place, and
+      # restarts itself for what needs it.
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- include "kubernetic.labels" . | nindent 8 }}
+        app.kubernetes.io/component: portal
+    spec:
+      serviceAccountName: {{ include "kubernetic.fullname" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "kubernetic.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: kubernetic
+          image: {{ include "kubernetic.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [serve]
+          env:
+            - name: CONFIG_FILE
+              value: /etc/kubernetic/application.yaml
+            - name: OIDC_CLIENT_SECRET_FILE
+              value: /etc/kubernetic-oidc/client-secret
+            {{- if .Values.sessionKey.existingSecret }}
+            - name: OIDC_SESSION_KEY_FILE
+              value: /etc/kubernetic-session-key/session-key
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ include "kubernetic.port" .Values.config.server.address }}
+            {{- with .Values.config.metrics.address }}
+            - name: metrics
+              containerPort: {{ include "kubernetic.port" . }}
+            {{- end }}
+          # Public, and answers without asking any cluster.
+          readinessProbe:
+            httpGet: { path: /api/config, port: http }
+          livenessProbe:
+            httpGet: { path: /api/config, port: http }
+            initialDelaySeconds: 10
+          securityContext:
+            {{- include "kubernetic.securityContext" . | nindent 12 }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          # Whole directories, never a subPath, which Kubernetes doesn't update.
+          volumeMounts:
+            - { name: config, mountPath: /etc/kubernetic, readOnly: true }
+            - { name: oidc, mountPath: /etc/kubernetic-oidc, readOnly: true }
+            {{- if .Values.sessionKey.existingSecret }}
+            - { name: session-key, mountPath: /etc/kubernetic-session-key, readOnly: true }
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "kubernetic.fullname" . }}
+        - name: oidc
+          secret:
+            secretName: {{ .Values.clientSecret.existingSecret }}
+            items:
+              - { key: {{ .Values.clientSecret.key | quote }}, path: client-secret }
+        {{- if .Values.sessionKey.existingSecret }}
+        - name: session-key
+          secret:
+            secretName: {{ .Values.sessionKey.existingSecret }}
+            items:
+              - { key: {{ .Values.sessionKey.key | quote }}, path: session-key }
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

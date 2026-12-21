@@ -81,28 +81,72 @@ your kubeconfig, nothing to configure, listening on your own machine only.
 
 ### Portal edition
 
-Install the portal's resource types and starting access policies on the
-cluster that will be your hub, from a kubeconfig context that is an admin
-there:
+Install the Helm chart on the cluster that will be your hub, as an admin
+there. You need a Google OAuth client that allows the redirect URI
+`https://<your host>/api/auth/callback`, and a cluster that accepts your
+users' Google tokens, as GKE does
+([how sign-in works](docs/design/identity-providers.md)).
+
+Put the OAuth client's secret in a Secret:
 
 ```sh
-kubernetic install
+kubectl create namespace kubernetic
+kubectl create secret generic kubernetic-oidc --namespace kubernetic \
+  --from-literal=OIDC_CLIENT_SECRET=<client secret>
 ```
 
-Then run the image, `ghcr.io/kubernetichq/kubernetic`, in that cluster, with
-an `application.yaml` that sets `auth.mode: oidc` and your identity provider
-([how sign-in works](docs/design/identity-providers.md)). The first admin to
-sign in registers the hub's own cluster, and then the others.
+Write a `values.yaml`:
+
+```yaml
+config:                       # the portal's application.yaml
+  auth:
+    oidc:
+      clientID: 123-abc.apps.googleusercontent.com
+      publicURL: https://portal.example.com
+      allowedDomains: [example.com]
+clientSecret:
+  existingSecret: kubernetic-oidc
+install:
+  admin: you@example.com      # the first platform admin
+ingress:                      # or httpRoute, with its parentRefs
+  enabled: true
+  className: nginx
+  tlsSecret: portal-tls
+```
+
+And install it:
+
+```sh
+helm install kubernetic oci://ghcr.io/kubernetichq/charts/kubernetic \
+  --namespace kubernetic --values values.yaml
+```
+
+It brings the portal's resource types and starting access policies with it.
+The admin signs in and registers the hub's own cluster, and then the others.
+Every value is described in the chart's
+[`values.yaml`](charts/kubernetic/values.yaml).
 
 A step-by-step guide for the Portal edition is coming with the v5 docs. Until
 then, ask on [Discord][discord] and we'll help you set it up.
 
 #### Upgrading
 
-Set the image's tag to the new version, then run that version's
-`kubernetic install` against the hub: it upgrades the resource types and the
-starting access policies, leaving any you have edited as they are. The
-built-in Pages, views and forms come with the image.
+The chart has the portal's version, and upgrades everything:
+
+```sh
+helm upgrade kubernetic oci://ghcr.io/kubernetichq/charts/kubernetic \
+  --namespace kubernetic --values values.yaml
+```
+
+Access policies you have edited stay as they are. Uninstalling leaves the
+resource types, and so everything your team made in the portal.
+
+#### Without Helm
+
+Run `kubernetic install` from the CLI, on a kubeconfig context that is an
+admin of the hub, then the image, `ghcr.io/kubernetichq/kubernetic`, with an
+`application.yaml` that sets `auth.mode: oidc`. To upgrade, set the image's
+tag to the new version and run that version's `kubernetic install`.
 
 ### Updates
 

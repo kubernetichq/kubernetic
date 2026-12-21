@@ -1,0 +1,124 @@
+# The Portal edition of Kubernetic. Needed to install: config.auth.oidc's
+# clientID and publicURL, clientSecret.existingSecret and install.admin.
+
+# The portal's application.yaml, as is: every setting it reads can be set
+# here. A change applies in place within a minute or so, nobody signed out.
+# Never put a secret here.
+config:
+  server:
+    address: 0.0.0.0:8080
+  auth:
+    mode: oidc
+    oidc:
+      provider: google
+      # The OAuth client's ID. The client must allow the redirect URI
+      # <publicURL>/api/auth/callback.
+      clientID: ""
+      # Where browsers reach the portal: https, no path. The Ingress' and the
+      # HTTPRoute's host is this one's.
+      publicURL: ""
+      # The Google Workspace domains whose users may sign in. Empty: any
+      # Google account, which RBAC still has to grant something.
+      allowedDomains: []
+      sessionMaxAge: 12h
+  hub:
+    # What this cluster goes by in the portal.
+    name: hub
+  kubeAPI:
+    qps: 50
+    burst: 100
+  fanOut:
+    timeout: 10s
+  controllers:
+    clusterStatus:
+      interval: 30s
+  metrics:
+    # The portal's own metrics, on a port apart from the route users reach:
+    # 0.0.0.0:9090 turns them on, with a Service. Empty: none.
+    address: ""
+  actions:
+    # The kinds a View's actions may create, such as
+    # { group: batch, kind: Job } for a CronJob's "Run now".
+    create: []
+  updates:
+    # Whether to check once a day for a newer version, and tell Studio users.
+    check: false
+
+# The OAuth client's secret, in a Secret of the release's namespace that you
+# create: kubectl create secret generic kubernetic-oidc --from-literal=OIDC_CLIENT_SECRET=...
+clientSecret:
+  existingSecret: ""
+  key: OIDC_CLIENT_SECRET
+
+# Sessions are in memory, and a restart signs everyone out, unless
+# existingSecret names a Secret holding a key of 32 characters or more
+# (openssl rand -base64 32). Sessions are then kept, sealed with it, in a
+# Secret the chart creates.
+sessionKey:
+  existingSecret: ""
+  key: OIDC_SESSION_KEY
+
+# After each install and upgrade, a Job runs this version's `kubernetic
+# install`: it applies the portal's resource types (CRDs) and creates or
+# updates the starting AccessPolicies, keeping any you edited. Its
+# ServiceAccount and its rights go once it is done.
+install:
+  # false: run `kubernetic install` yourself, before the first sign-in and
+  # after each upgrade.
+  enabled: true
+  # The first platform admin, as this cluster knows them (their email, with
+  # Google). It opens the portal's own screens to them; what they may do in
+  # the cluster is Kubernetes RBAC's to grant.
+  admin: ""
+
+image:
+  repository: ghcr.io/kubernetichq/kubernetic
+  # Empty: the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  # For the portal's own controllers only, never a user's requests.
+  annotations: {}
+
+service:
+  type: ClusterIP
+  port: 80
+  annotations: {}
+
+# One of the two, or neither and a route of your own to the Service.
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # The Secret with the certificate of publicURL's host. Empty: no TLS
+  # section, for a controller with a certificate of its own.
+  tlsSecret: ""
+httpRoute:
+  enabled: false
+  annotations: {}
+  # The Gateways it attaches to: [{ name: gateway, namespace: gateway-system, sectionName: https }]
+  parentRefs: []
+
+serviceMonitor:
+  # A Prometheus Operator ServiceMonitor; needs config.metrics.address.
+  enabled: false
+  labels: {}
+  interval: 30s
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 512Mi
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

@@ -1,0 +1,40 @@
+{{- with include "kubernetic.sessionsSecret" . }}
+# Where sessions are kept through a restart: one sealed record each, which
+# only its browser's cookie, with the session key, opens. The portal writes
+# them; no data here, so an upgrade leaves them alone.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ . }}
+  labels:
+    {{- include "kubernetic.labels" $ | nindent 4 }}
+type: Opaque
+---
+# This Secret alone, by name: no list, no create.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "kubernetic.fullname" $ }}-sessions
+  labels:
+    {{- include "kubernetic.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [{{ . }}]
+    verbs: [get, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "kubernetic.fullname" $ }}-sessions
+  labels:
+    {{- include "kubernetic.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "kubernetic.fullname" $ }}-sessions
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kubernetic.fullname" $ }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
