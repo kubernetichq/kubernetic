@@ -77,7 +77,6 @@ export function UserMenu({ onShortcuts, onAbout, onWhatsNew }: { onShortcuts?: (
           <span className="text-sm font-medium">{user?.email}</span>
           <span className="text-xs text-muted-foreground">Groups: {user?.groups.join(", ")}</span>
           <span className="text-xs text-muted-foreground">Policies: {me?.access.policies.join(", ") || "none"}</span>
-          {APP_VERSION && <span className="text-xs text-muted-foreground">Kubernetic {APP_VERSION}</span>}
         </DropdownMenuLabel>
         {personas && switchUser && (
           <>
