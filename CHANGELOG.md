@@ -16,6 +16,7 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Check for updates when you want.** Kubernetic > Check for Updates… on macOS, and
   a button in About on every desktop, look for a newer version at once,
   instead of waiting for the daily check.
+- **Join the Discord** from the user menu, or from the Help menu on macOS.
 
 ### Changed
 

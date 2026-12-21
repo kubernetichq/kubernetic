@@ -379,6 +379,7 @@ func saveFile(app *application.App, w application.Window, message string) bool {
 // page (as ⌘T opens one), and closing the window is ⇧⌘W, as in a browser.
 // And on macOS, "About Kubernetic" is the page's About dialog, with the
 // open-source licenses, not the native panel, which has no room for them.
+// Help is ours too: Wails' only opens wails.io, in the app's own window.
 func appMenu(app *application.App) *application.Menu {
 	menu := app.Menu.New()
 	if runtime.GOOS == "darwin" {
@@ -403,9 +404,15 @@ func appMenu(app *application.App) *application.Menu {
 	menu.AddRole(application.EditMenu)
 	menu.AddRole(application.ViewMenu)
 	menu.AddRole(application.WindowMenu)
-	menu.AddRole(application.HelpMenu)
+	menu.AddSubmenu("Help").Add("Join the Discord").OnClick(func(*application.Context) {
+		openInBrowser(app, openMessage+discordURL)
+	})
 	return menu
 }
+
+// discordURL invites to the community's Discord. Where there is no native
+// menu the page's user menu links it (DISCORD_URL in ui/src/lib/community.ts).
+const discordURL = "https://discord.com/invite/rwMKFKtCv4"
 
 // aboutEvent, dispatched on the page's window, opens its About dialog
 // (ui/src/lib/desktopWindow.ts): Kubernetic's version and license, and the
