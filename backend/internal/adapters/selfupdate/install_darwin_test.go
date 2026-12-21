@@ -60,6 +60,18 @@ func serve(t *testing.T, dmg string) domain.Download {
 	return domain.Download{URL: srv.URL + "/Kubernetic.dmg", SHA256: hex.EncodeToString(sum[:])}
 }
 
+// unmounted fails when a disk image from dir is still attached.
+func unmounted(t *testing.T, dir string) {
+	t.Helper()
+	out, err := exec.Command("/usr/bin/hdiutil", "info").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), dir) {
+		t.Errorf("a disk image from %s is still attached", dir)
+	}
+}
+
 // alone fails when anything but the app is left in its folder.
 func alone(t *testing.T, dir string) {
 	t.Helper()
@@ -70,6 +82,7 @@ func alone(t *testing.T, dir string) {
 	if len(entries) != 1 {
 		t.Errorf("left behind: %v", entries)
 	}
+	unmounted(t, dir)
 }
 
 // A build with the right name, ID, version and checksum that our developer
@@ -128,6 +141,7 @@ func TestInstallARelease(t *testing.T) {
 	if v := installed(t, app); v != version {
 		t.Fatalf("%s is installed", v)
 	}
+	unmounted(t, dir)
 	if err := verify(t.Context(), app, version); err != nil {
 		t.Fatal(err)
 	}

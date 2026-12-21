@@ -132,8 +132,8 @@ func unpack(ctx context.Context, dmg, app string) error {
 	out, err := run(ctx, "/usr/bin/hdiutil", "attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", mount, dmg)
 	// Detached by its device: a path that is no mount point stands for the
 	// disk that holds it. And even when ctx has ended.
-	if dev, _, _ := strings.Cut(string(out), " "); strings.HasPrefix(dev, "/dev/") {
-		defer run(context.WithoutCancel(ctx), "/usr/bin/hdiutil", "detach", "-force", "-quiet", strings.TrimSpace(dev))
+	if dev := device(string(out)); dev != "" {
+		defer run(context.WithoutCancel(ctx), "/usr/bin/hdiutil", "detach", "-force", "-quiet", dev)
 	}
 	if err != nil {
 		return fmt.Errorf("opening the disk image: %w", err)
@@ -142,6 +142,17 @@ func unpack(ctx context.Context, dmg, app string) error {
 		return fmt.Errorf("copying the new app: %w", err)
 	}
 	return nil
+}
+
+// device is the disk `hdiutil attach` made, the first it names: after what it
+// says of the image's checksums, before the disk's partitions.
+func device(attached string) string {
+	for line := range strings.Lines(attached) {
+		if f := strings.Fields(line); len(f) > 0 && strings.HasPrefix(f[0], "/dev/") {
+			return f[0]
+		}
+	}
+	return ""
 }
 
 // verify refuses an app that isn't ours, isn't version (an older one, with
