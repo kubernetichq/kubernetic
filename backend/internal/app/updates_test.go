@@ -217,3 +217,101 @@ func TestUpdatesAskWhenDue(t *testing.T) {
 	go u.Run(t.Context(), interval, quiet)
 	eventually(t, func() bool { return feed.times() >= 1 })
 }
+
+type fakeInstaller struct {
+	err        error
+	progressed chan struct{}
+	relaunched bool
+}
+
+func (f *fakeInstaller) Install(_ context.Context, _ string, _ domain.Download, downloaded func(int, bool)) error {
+	downloaded(42, false)
+	f.progressed <- struct{}{}
+	<-f.progressed
+	return f.err
+}
+
+func (f *fakeInstaller) Relaunch() error { f.relaunched = true; return nil }
+
+func TestUpdatesInstall(t *testing.T) {
+	r := release520
+	r.Downloads = map[string]domain.Download{"darwin-arm64": {URL: "https://example/Kubernetic-5.2.0.dmg", SHA256: "ab"}}
+	i := &fakeInstaller{err: errors.New("not ours"), progressed: make(chan struct{})}
+	quit := make(chan struct{})
+	u := NewUpdates(&fakeFeed{release: r}, nil, "v5.1.0", "darwin-arm64", true).WithInstaller(i, func() { close(quit) })
+	if err := u.Install(t.Context(), quiet); err == nil {
+		t.Fatal("installed before anything was found")
+	}
+	u.SetEnabled(true)
+	go u.Run(t.Context(), time.Hour, quiet)
+	eventually(t, func() bool { up, _ := u.Available(); return up != nil && up.Installable && up.Install == nil })
+
+	phase := func() domain.UpdateInstall { up, _ := u.Available(); return *up.Install }
+	for range 2 { // asked twice, it runs once
+		if err := u.Install(t.Context(), quiet); err != nil {
+			t.Fatal(err)
+		}
+	}
+	<-i.progressed
+	if p := phase(); p.Phase != domain.UpdateDownloading || p.Percent != 42 {
+		t.Fatalf("got %+v", p)
+	}
+	i.progressed <- struct{}{}
+	eventually(t, func() bool { return phase().Phase == domain.UpdateFailed })
+	if p := phase(); p.Error != "not ours" || i.relaunched {
+		t.Fatalf("got %+v, relaunched %v", p, i.relaunched)
+	}
+
+	// Failed, it can be asked again.
+	i.err = nil
+	if err := u.Install(t.Context(), quiet); err != nil {
+		t.Fatal(err)
+	}
+	<-i.progressed
+	i.progressed <- struct{}{}
+	select {
+	case <-quit:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the app never quit")
+	}
+	if p := phase(); p.Phase != domain.UpdateRestarting || !i.relaunched {
+		t.Fatalf("got %+v, relaunched %v", p, i.relaunched)
+	}
+}
+
+func TestUpdatesNotInstallable(t *testing.T) {
+	for name, sha := range map[string]string{"no installer": "ab", "no checksum": ""} {
+		r := release520
+		r.Downloads = map[string]domain.Download{"darwin-arm64": {URL: "https://example/a.dmg", SHA256: sha}}
+		u := NewUpdates(&fakeFeed{release: r}, nil, "v5.1.0", "darwin-arm64", true)
+		if sha == "" {
+			u.WithInstaller(&fakeInstaller{}, func() {})
+		}
+		u.SetEnabled(true)
+		go u.Run(t.Context(), time.Hour, quiet)
+		eventually(t, func() bool { up, _ := u.Available(); return up != nil })
+		if up, _ := u.Available(); up.Installable || up.Download == nil || u.Install(t.Context(), quiet) == nil {
+			t.Errorf("%s: got %+v", name, up)
+		}
+	}
+}
+
+// Asked by the user, a check is made whatever the config says, and says why it failed.
+func TestUpdatesCheckNow(t *testing.T) {
+	feed := &fakeFeed{err: errors.New("offline")}
+	u := NewUpdates(feed, nil, "5.1.0", "darwin-arm64", true)
+	if err := u.CheckNow(t.Context(), quiet); err == nil {
+		t.Fatal("a failed check said nothing")
+	}
+	feed.set(release520, nil)
+	if err := u.CheckNow(t.Context(), quiet); err != nil {
+		t.Fatal(err)
+	}
+	if up, checked := u.Available(); !checked || up == nil || up.Version != "5.2.0" {
+		t.Fatalf("got %+v, %v", up, checked)
+	}
+	asked := feed.times()
+	if err := NewUpdates(feed, nil, "dev", "darwin-arm64", true).CheckNow(t.Context(), quiet); err == nil || feed.times() != asked {
+		t.Fatalf("a build from source checked: %v", err)
+	}
+}

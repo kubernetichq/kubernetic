@@ -38,6 +38,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 
 	httpadapter "github.com/kubernetichq/kubernetic/backend/internal/adapters/http"
+	"github.com/kubernetichq/kubernetic/backend/internal/adapters/selfupdate"
 	"github.com/kubernetichq/kubernetic/backend/internal/config"
 )
 
@@ -90,6 +91,11 @@ const (
 
 // extraCommand runs the desktop app, and what it asks of itself.
 func extraCommand(ctx context.Context, cmd string, args []string) (bool, error) {
+	// Kubernetic 4.x's updater, having put this app in its place, opens it by
+	// the updater it expects inside: this binary, by another name.
+	if selfupdate.IsShipIt(os.Args[0]) {
+		return true, selfupdate.ShipIt(os.Args[1:])
+	}
 	switch cmd {
 	case "desktop":
 		return true, desktop(ctx, args)
@@ -110,6 +116,14 @@ func desktop(ctx context.Context, args []string) error {
 		path, closeLog := logToFile(dir)
 		defer closeLog()
 		slog.Info("starting", "version", version, "log", path)
+	}
+
+	// Before the login shell's environment is taken: the app is opened again
+	// with the one it started with. Where it can't replace itself, an update
+	// is offered as a download.
+	installer, err := selfupdate.New()
+	if err != nil {
+		slog.Info("updates are downloaded, not installed", "why", err)
 	}
 
 	var app *application.App
@@ -147,7 +161,7 @@ func desktop(ctx context.Context, args []string) error {
 	served := make(chan error, 1)
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		go func() {
-			err := start(ctx, app, &pageAddr)
+			err := start(ctx, app, &pageAddr, installer)
 			served <- err
 			if err != nil && ctx.Err() == nil {
 				app.Dialog.Error().SetTitle("Kubernetic stopped").SetMessage(err.Error()).Show()
@@ -172,7 +186,7 @@ func desktop(ctx context.Context, args []string) error {
 
 // start serves the portal as `serve` does, run locally, and opens the window
 // on it; it returns when the server stops.
-func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[string]) error {
+func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[string], installer *selfupdate.Installer) error {
 	// Before anything reads PATH or KUBECONFIG: credential plugins (gcloud,
 	// kubelogin, aws) are found through them.
 	importShellEnv(ctx, slog.Default())
@@ -214,7 +228,11 @@ func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[s
 		Linux: application.LinuxWindow{Icon: windowIcon},
 	})
 	stopRubberBanding(w)
-	return runServer(ctx, cfg, serveOptions{listener: ln, token: token, app: true})
+	opts := serveOptions{listener: ln, token: token, app: true}
+	if installer != nil {
+		opts.installer, opts.quit = installer, app.Quit
+	}
+	return runServer(ctx, cfg, opts)
 }
 
 // fromPage is whether a message came from the main frame of the page the
@@ -350,7 +368,8 @@ func appMenu(app *application.App) *application.Menu {
 	if runtime.GOOS == "darwin" {
 		// Wails' AppMenu role, with About our own.
 		m := menu.AddSubmenu("Kubernetic")
-		m.Add("About Kubernetic").OnClick(func(*application.Context) { showAbout(app) })
+		m.Add("About Kubernetic").OnClick(func(*application.Context) { askPage(app, aboutEvent) })
+		m.Add("Check for Updates…").OnClick(func(*application.Context) { askPage(app, checkUpdatesEvent) })
 		m.AddSeparator()
 		m.AddRole(application.ServicesMenu)
 		m.AddSeparator()
@@ -377,15 +396,19 @@ func appMenu(app *application.App) *application.Menu {
 // third-party notices the binary carries.
 const aboutEvent = "kubernetic:about"
 
-// showAbout brings the window up and opens the page's About dialog. Wails
+// checkUpdatesEvent opens the About dialog too, checking for a newer version
+// at once: it says what the check finds, and installs it.
+const checkUpdatesEvent = "kubernetic:check-updates"
+
+// askPage brings the window up and dispatches event on its page. Wails
 // runs the script only once the page has said it is ready, as its runtime
-// would: the page says so once it listens for aboutEvent (onAboutRequest).
-func showAbout(app *application.App) {
+// would: the page says so once it listens for both events (onAboutRequest).
+func askPage(app *application.App, event string) {
 	w, ok := app.Window.GetByName(mainWindow)
 	if !ok {
 		return
 	}
 	w.Show()
 	w.Focus()
-	w.ExecJS("window.dispatchEvent(new Event(" + strconv.Quote(aboutEvent) + "))")
+	w.ExecJS("window.dispatchEvent(new Event(" + strconv.Quote(event) + "))")
 }

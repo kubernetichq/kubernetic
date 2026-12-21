@@ -21,6 +21,9 @@ type Release struct {
 // Download is one platform's desktop app.
 type Download struct {
 	URL string
+	// SHA256 is the file's, in hex; "" when unknown (a check kept by a
+	// version that didn't keep it), which is never installed.
+	SHA256 string
 	// MinimumOS is what it needs to run, as people say it: "macOS 11.0".
 	MinimumOS string
 }
@@ -33,6 +36,33 @@ type Update struct {
 	// Download is this platform's desktop app: only for the desktop app, and
 	// only when the release has one for its platform.
 	Download *Download
+	// Installable is whether the app can install Download in its own place
+	// and reopen: only where the platform and where the app is allow it.
+	Installable bool
+	// Install is how far installing it has got; nil when nobody asked.
+	Install *UpdateInstall
+}
+
+// UpdatePhase is where installing an update has got.
+type UpdatePhase string
+
+const (
+	UpdateDownloading UpdatePhase = "downloading"
+	// UpdateInstalling checks the download and puts it in the app's place.
+	UpdateInstalling UpdatePhase = "installing"
+	// UpdateRestarting is after it: the app quits, and the new one opens.
+	UpdateRestarting UpdatePhase = "restarting"
+	// UpdateFailed left the app as it was.
+	UpdateFailed UpdatePhase = "failed"
+)
+
+// UpdateInstall is an update being installed.
+type UpdateInstall struct {
+	Phase UpdatePhase
+	// Percent is how much is downloaded, 0 to 100.
+	Percent int
+	// Error says why it failed.
+	Error string
 }
 
 var releaseRE = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)$`)

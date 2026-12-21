@@ -379,13 +379,30 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   install ID or fingerprint to count them. Only a release checks: a build from source (`git describe` between
   tags, `dev`) asks nothing. A failed check (offline, the Worker past its
   daily limit) keeps what the last one found and is logged, never shown.
+  Run locally, the user can ask for a check (`POST /api/updates/check`: the
+  macOS app's Kubernetic > Check for Updates…, which opens About, and About's
+  button): at once, even with `updates.check` off, and its failure is shown.
   `GET /api/updates` says what it found; the desktop app alone
   (`serveOptions.app`) gets its platform's download, a Release's own asset
   only. The UI (`UpdateNotice`) shows it in the sidebar's foot (closed per
   browser and version), the user menu and About, in oidc mode to Studio
   users only (`useToldOfUpdates`: they upgrade it; nobody else is told): Download in the app, else the release notes and,
-  in oidc mode, the README's upgrade steps. Nothing installs in place yet:
-  Download opens the browser.
+  in oidc mode, the README's upgrade steps. On macOS the app
+  installs it itself (`adapters/selfupdate`, not Sparkle): `POST
+  /api/updates/install` downloads the `.dmg`, checks its SHA-256, copies the
+  app beside the running one, and only once that copy is signed as ours
+  (`requirement`, written in the code: bundle ID, team, Developer ID), is the
+  version announced and runs on this macOS, swaps the two by one rename,
+  quits and reopens; `GET /api/updates` says how far it has got. Never swap
+  before the checks, nor take the requirement from the running app or the
+  feed. Where the app can't be replaced (the disk image, a folder not
+  writable; `Installable` false), and on Windows and Linux, Download opens
+  the browser. Kubernetic 4.x's updater opens the app it installed by
+  `Contents/Frameworks/Squirrel.framework/Resources/ShipIt`: `make desktop`
+  links it to the app's binary, which answers to that name (`ShipIt`),
+  first giving the app to the user when 4.x installed it as root (it asks
+  for an administrator's password), or it could never replace itself; keep
+  the link while 4.x's feed may lead to v5.
 - **"What's new" is told after upgrading, never before** (`WhatsNewDialog`).
   The UI bundles `CHANGELOG.md` (`lib/changelog.ts`, `?raw`; "Unreleased"
   left out), so a version holds every version's notes up to its own and

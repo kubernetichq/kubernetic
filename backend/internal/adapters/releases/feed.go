@@ -85,7 +85,7 @@ func Release(l *latest.Latest) domain.Release {
 		if d.MinimumOS.Name != "" && d.MinimumOS.Version != "" {
 			min = d.MinimumOS.Name + " " + d.MinimumOS.Version
 		}
-		r.Downloads[p] = domain.Download{URL: d.URL, MinimumOS: min}
+		r.Downloads[p] = domain.Download{URL: d.URL, SHA256: d.SHA256, MinimumOS: min}
 	}
 	return Sanitize(r)
 }

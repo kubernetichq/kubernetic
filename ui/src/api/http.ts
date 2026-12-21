@@ -99,6 +99,8 @@ export const httpBackend: Backend = {
       throw err
     }),
   updates: () => request("GET", "/api/updates"),
+  checkUpdates: () => request("POST", "/api/updates/check"),
+  installUpdate: () => request("POST", "/api/updates/install"),
   discoverMetrics: (cluster) => request("GET", `/api/clusters/${seg(cluster)}/metrics/discovery`),
   queryRange: (cluster, q) =>
     request("GET", `/api/clusters/${seg(cluster)}/metrics/query_range${query({ source: q.source, query: q.query, start: String(q.start), end: String(q.end), step: String(q.step) })}`),

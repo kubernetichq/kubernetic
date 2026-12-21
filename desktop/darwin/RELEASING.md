@@ -78,6 +78,26 @@ spctl --assess --type open --context context:primary-signature -vv bin/dist/Kube
 #  accepted  source=Notarized Developer ID
 ```
 
+## How installed apps update
+
+The app installs an update itself (`backend/internal/adapters/selfupdate`): it
+downloads the `.dmg` `latest.json` names, checks its SHA-256, copies the app in
+it beside the running one, checks that the copy is signed with our Developer ID
+(this bundle ID and team), is the version announced and runs on this macOS,
+swaps the two and reopens. So **never change the bundle ID or the team**: every
+installed app would refuse the update. To try a released image against it:
+
+```sh
+cd backend && KUBERNETIC_TEST_DMG=/path/to/Kubernetic-5.1.0.dmg \
+  KUBERNETIC_TEST_DMG_VERSION=5.1.0 go test ./internal/adapters/selfupdate
+```
+
+Kubernetic 4.x's own updater installs this app too, then opens it by
+`Contents/Frameworks/Squirrel.framework/Resources/ShipIt`, which `make desktop`
+links to the app's binary: it answers to that name by opening the app. 4.x may
+ask for an administrator's password and install as root: the app is then given
+to the user first, so that it can update itself from there on.
+
 ## Publish it
 
 CI doesn't build the desktop apps: they are released from your Mac, which

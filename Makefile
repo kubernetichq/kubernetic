@@ -90,6 +90,11 @@ DESKTOP_ARCHS ?= $(shell go env GOARCH)
 # Its bundle's version: CFBundleShortVersionString takes numbers only.
 APP_VERSION := $(firstword $(subst -, ,$(patsubst v%,%,$(VERSION))))
 
+# Kubernetic 4.x's updater, once it has put this app in its place, opens it by
+# Contents/Frameworks/Squirrel.framework/Resources/ShipIt: a link to the app's
+# own binary, which answers to that name (internal/adapters/selfupdate). The
+# framework is itself a link to a folder in Resources: codesign refuses a
+# folder in Frameworks that is no real framework.
 .PHONY: desktop
 desktop: ui seed notices ## Build the desktop app (macOS: bin/Kubernetic.app), with CGO for the system's webview
 	cd backend && for arch in $(DESKTOP_ARCHS); do \
@@ -100,6 +105,9 @@ desktop: ui seed notices ## Build the desktop app (macOS: bin/Kubernetic.app), w
 		rm -rf "$(APP)" && mkdir -p "$(APP)/Contents/MacOS" && \
 		lipo -create $(foreach a,$(DESKTOP_ARCHS),bin/kubernetic-desktop-$(a)) -output "$(APP)/Contents/MacOS/kubernetic" && \
 		sed 's/VERSION/$(APP_VERSION)/g' desktop/darwin/Info.plist > "$(APP)/Contents/Info.plist" && \
+		mkdir -p "$(APP)/Contents/Frameworks" "$(APP)/Contents/Resources/Squirrel/Resources" && \
+		ln -s ../Resources/Squirrel "$(APP)/Contents/Frameworks/Squirrel.framework" && \
+		ln -s ../../../MacOS/kubernetic "$(APP)/Contents/Resources/Squirrel/Resources/ShipIt" && \
 		$(MAKE) --no-print-directory mac-icon RESOURCES="$(APP)/Contents/Resources" && \
 		$(MAKE) --no-print-directory license-files DIR="$(APP)/Contents/Resources" EE=ee/LICENSE && \
 		echo "Built $(APP) ($(DESKTOP_ARCHS))"; \

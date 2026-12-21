@@ -40,6 +40,7 @@ type checkJSON struct {
 
 type downloadJSON struct {
 	URL       string `json:"url"`
+	SHA256    string `json:"sha256,omitempty"`
 	MinimumOS string `json:"minimumOs,omitempty"`
 }
 
@@ -57,7 +58,7 @@ func (f CheckFile) Load() (app.UpdateCheck, error) {
 	}
 	r := domain.Release{Version: c.Version, Notes: c.Notes, URL: c.URL, Downloads: map[string]domain.Download{}}
 	for p, d := range c.Downloads {
-		r.Downloads[p] = domain.Download{URL: d.URL, MinimumOS: d.MinimumOS}
+		r.Downloads[p] = domain.Download{URL: d.URL, SHA256: d.SHA256, MinimumOS: d.MinimumOS}
 	}
 	// What the feed would have left out (a download elsewhere), the file
 	// can't bring in: someone else may write to it.
@@ -67,7 +68,7 @@ func (f CheckFile) Load() (app.UpdateCheck, error) {
 func (f CheckFile) Save(c app.UpdateCheck) error {
 	out := checkJSON{At: c.At.UTC(), Version: c.Release.Version, Notes: c.Release.Notes, URL: c.Release.URL, Downloads: map[string]downloadJSON{}}
 	for p, d := range c.Release.Downloads {
-		out.Downloads[p] = downloadJSON{URL: d.URL, MinimumOS: d.MinimumOS}
+		out.Downloads[p] = downloadJSON{URL: d.URL, SHA256: d.SHA256, MinimumOS: d.MinimumOS}
 	}
 	data, err := json.MarshalIndent(out, "", "  ")
 	if err != nil {

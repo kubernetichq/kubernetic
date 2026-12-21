@@ -53,7 +53,18 @@ const matches = (p: LicensedPackage, q: string) => p.name.toLowerCase().includes
  * desktop app's "About Kubernetic" (`onAboutRequest`). Beside its version,
  * "What's new" (`onWhatsNew`) opens that version's notes.
  */
-export function AboutDialog({ open, onOpenChange, onWhatsNew }: { open: boolean; onOpenChange: (open: boolean) => void; onWhatsNew?: () => void }) {
+export function AboutDialog({
+  open,
+  onOpenChange,
+  onWhatsNew,
+  checkUpdates,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onWhatsNew?: () => void
+  /** Checks for a newer version at once: the desktop app's "Check for Updates…" opened it. */
+  checkUpdates?: boolean
+}) {
   const { data, error, isPending } = useLicenses(open)
   const [query, setQuery] = useState("")
   const q = useDeferredValue(query.trim().toLowerCase())
@@ -84,7 +95,7 @@ export function AboutDialog({ open, onOpenChange, onWhatsNew }: { open: boolean;
             )}
           </DialogDescription>
         </DialogHeader>
-        <UpdateStatus />
+        <UpdateStatus checkNow={checkUpdates} />
         {error ? (
           <p role="alert" className="text-sm text-destructive">
             {error.message}

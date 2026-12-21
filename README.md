@@ -108,11 +108,13 @@ built-in Pages, views and forms come with the image.
 
 Kubernetic checks for a newer version once a day (at start, unless it
 checked less than a day ago) and says so in the sidebar, the user menu and
-About: the desktop app offers the
-download, a browser the release notes. It asks
+About: the macOS app installs it when you click Update and restarts, the
+Windows and Linux apps offer the download, a browser the release notes. It asks
 `https://www.kubernetic.com/desktop/latest.json`, saying only its version,
 edition and platform, with no identifier. A check that fails shows nothing.
-To turn it off, set this in `application.yaml`:
+To check at once, use Kubernetic > Check for Updates… on macOS, or "Check for
+updates" in About.
+To turn the daily check off, set this in `application.yaml`:
 
 ```yaml
 updates:
