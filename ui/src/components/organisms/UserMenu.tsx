@@ -126,7 +126,7 @@ export function UserMenu({ onShortcuts, onAbout, onWhatsNew }: { onShortcuts?: (
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onSelect={() => openInBrowser(DISCORD_URL)}>
-          <MessagesSquare /> Join the Discord
+          <MessagesSquare /> Discord community
         </DropdownMenuItem>
         {onWhatsNew && (
           <DropdownMenuItem onSelect={onWhatsNew}>
