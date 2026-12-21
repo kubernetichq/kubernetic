@@ -14,6 +14,10 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Changed
 
+- The page scrolls inside its card, under the top bar, in the browser as in
+  the desktop app: the top bar and the sidebar stay where they are, and the
+  scrollbar is the card's, not the window's. A table's scrollbar starts under
+  its header row instead of beside it.
 - In the cluster and namespace lists, Space picks the row the arrows are on
   and keeps the list open: where several can be picked, it adds the row or
   takes it off, as a ⌘-click does.

@@ -1,4 +1,4 @@
-import { embedded, pageScrollers, setPageInBox } from "@/lib/frame"
+import { embedded } from "@/lib/frame"
 
 /**
  * The desktop app's window (`cmd/kubernetic/desktop.go`): on macOS it
@@ -214,32 +214,3 @@ export function openLinksInBrowser() {
   )
 }
 
-
-/**
- * In the desktop app the page scrolls in a box, never the document: WebKit
- * bounces the document past its end under the keyboard, whatever
- * `overscroll-behavior` says, and the app turns off the bounce of any box that
- * scrolls (`stopRubberBanding` in desktop.go). On Windows, where nothing
- * bounces, the document's scrollbar would run up beside the bar, over its
- * close button. The box is the screen's column,
- * the details panel beside it apart (index.css, under `data-page-box`), and
- * what scrolls the page goes through `lib/frame.ts`, which scrolls the box.
- *
- * The keys scroll what has the focus, and with nothing focused WebKit scrolls
- * the document, which doesn't. So the column takes the focus (focusable, so a
- * click on what takes none in it gives it the column), and a key typed with
- * nothing focused gives it the column first. Run once, before the app renders.
- */
-export function scrollInBox() {
-  if (!drawsWindowBar()) return
-  document.documentElement.toggleAttribute("data-page-box", true)
-  setPageInBox()
-  document.body.tabIndex = -1
-  window.addEventListener(
-    "keydown",
-    () => {
-      if (!document.activeElement || document.activeElement === document.body) pageScrollers()[0].focus({ preventScroll: true })
-    },
-    true,
-  )
-}

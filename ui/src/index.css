@@ -119,9 +119,10 @@ html[data-window-bar] body {
 }
 
 /*
-  The desktop app's page scrolls in a box, the document never (lib/desktopWindow.ts' scrollInBox): the
-  screen's column (`data-page-scroller`, AppShell's), else the body. The layout is as tall as the screen,
-  under the window's bar, and what sticks to the page's top sticks to the column's (`--page-top`).
+  The page scrolls in a box, the document never (lib/frame.ts' scrollInBox), in the browser and the desktop app: the
+  card's page under its top bar (`data-page-scroller`, AppShell's), else the body. The layout is as tall as
+  the screen, under the window's bar, the card as tall as the column, and what sticks to the page's top
+  sticks to the box's (`--page-top`).
 */
 html[data-page-box] {
     --page-top: 0px;
@@ -149,8 +150,12 @@ html[data-page-box] [data-slot="page-row"] {
     min-height: 0;
 }
 
-html[data-page-box] [data-slot="sidebar-inset"]:has(> [data-page-scroller]) {
+html[data-page-box] [data-slot="sidebar-inset"]:has([data-page-scroller]) {
     height: 100%;
+}
+
+html[data-page-box] [data-slot="page-card"] {
+    min-height: 0;
 }
 
 /* As tall as what the terminals leave the page: they are under it, and set no `--terminal-dock-height` here. */
@@ -329,6 +334,20 @@ html[data-page-box] [data-page-scroller]:focus {
     }
   :not(html, body)::-webkit-scrollbar-corner {
     background: transparent;
+    }
+  /* A table's scroller (`data-table-scroller`): its bar starts under the header row that sticks at its top
+     (`--table-head`, the row's height), never beside it, so it covers no heading. The bar's room beside the
+     header is the header's own, its colour (`--table-head-bg`) and the line under it, so the row and its line
+     run on to the edge, and the bar starts a pixel under the line, apart from it. The line is laid over the
+     colour, as the header's cells lay it: `--border` is see-through in dark mode, so over anything else it is
+     another colour. */
+  [data-table-scroller]::-webkit-scrollbar-track:vertical {
+    margin-top: calc(var(--table-head, 0px) + 1px);
+    }
+  [data-table-scroller]::-webkit-scrollbar:vertical {
+    background:
+      linear-gradient(transparent calc(var(--table-head, 0px) - 1px), var(--border) 0 var(--table-head, 0px), transparent 0),
+      linear-gradient(var(--table-head-bg, transparent) var(--table-head, 0px), transparent 0);
     }
   @supports not selector(::-webkit-scrollbar) {
     :not(html, body) {

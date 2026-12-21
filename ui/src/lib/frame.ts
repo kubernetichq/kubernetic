@@ -24,12 +24,13 @@ type Frame = {
 
 let frame: Frame | undefined
 /**
- * On the whole page, whether the page scrolls in a box, not the document: in
- * the desktop app (`scrollInBox` in lib/desktopWindow.ts), whose WebKit bounces
- * the document past its end under the keyboard and a box not at all. The box is
- * the screen's column (`data-page-scroller`, AppShell's), so the details panel
- * beside it stays, else the body. Looked up when asked: it is there before the
- * screen's own effects run, which a ref on it is not.
+ * On the whole page, whether the page scrolls in a box, not the document
+ * (`scrollInBox`): wherever the app is the page, the browser and the desktop
+ * app alike. The box is the card's page under its top bar
+ * (`data-page-scroller`, AppShell's), so the bar and the details panel beside
+ * it stay and its scrollbar is the card's, else the body. Looked up when asked:
+ * it is there before the screen's own effects run, which a ref on it is not.
+ * Storybook renders the app without it, and the window scrolls there.
  */
 let inBox = false
 /** Whether the box was clicked (or tabbed into) since the last click outside it. */
@@ -40,16 +41,41 @@ export function setFrame(f: Frame | undefined) {
   active = false
 }
 
-/** The page scrolls in a box, not the document: set once, before the app renders. */
-export function setPageInBox() {
+/**
+ * The page scrolls in a box, never the document: the card's page under its top
+ * bar, so the scrollbar is the card's, not the window's, and the bar, the
+ * sidebar and the details panel beside it stay put (index.css, under
+ * `data-page-box`). In the desktop app it also keeps WebKit from bouncing the
+ * document past its end under the keyboard, whatever `overscroll-behavior`
+ * says (the app turns off the bounce of any box that scrolls:
+ * `stopRubberBanding` in desktop.go). What scrolls the page goes through here,
+ * which scrolls the box.
+ *
+ * The keys scroll what has the focus, and with nothing focused the browser
+ * scrolls the document, which doesn't. So the box takes the focus (focusable,
+ * so a click on what takes none in it gives it the box), and a key typed with
+ * nothing focused gives it the box first. Run once, before the app renders,
+ * where the app is the whole page (`main.tsx`).
+ */
+export function scrollInBox() {
+  if (frame) return
+  document.documentElement.toggleAttribute("data-page-box", true)
   inBox = true
+  document.body.tabIndex = -1
+  window.addEventListener(
+    "keydown",
+    () => {
+      if (!document.activeElement || document.activeElement === document.body) pageScrollers()[0].focus({ preventScroll: true })
+    },
+    true,
+  )
 }
 
-/** What scrolls as the page when it isn't the window: the box's root, or the screen's column, else the body. */
+/** What scrolls as the page when it isn't the window: the box's root, or the card's page, else the body. */
 const pageBox = (): HTMLElement | undefined =>
   frame?.root ?? (inBox ? (document.querySelector<HTMLElement>("[data-page-scroller]") ?? document.body) : undefined)
 
-/** Whether the page scrolls in a box of the app's own (the screen's column takes the focus, for the keys). */
+/** Whether the page scrolls in a box of the app's own (the card's page takes the focus, for the keys). */
 export const pageInBox = () => inBox && !frame
 
 /** Set by `embed.tsx` as the box is clicked into and out of. */

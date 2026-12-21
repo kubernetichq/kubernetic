@@ -84,6 +84,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Out or hidden, as the window bar's button, [ and the rail set it.
   const sidebarOpen = useSidebarOpen()
   useSidebarHere()
+  // The page scrolls in a box of its own (the desktop app), not the window: set before the app renders.
+  const inBox = pageInBox()
   const bar = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   // The sidebar hidden or shown, the window or the details panel resized: the row the
@@ -103,9 +105,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div data-slot="page-row" className="flex min-w-0 flex-1">
           {/*
             The card every screen renders in: the top bar and the page under it, rounded, with the
-            background around it. The page scrolls as the window does, so the card is as tall as the
-            page and what frames it stays on screen instead: the bar's top corners here, the bottom
-            ones below. A phone has no room for a frame and gets none.
+            background around it, as tall as the screen: the page scrolls in it, under the bar
+            (`scrollInBox`). Where the window scrolls instead (Storybook), the card is as tall as the
+            page and what frames it stays on screen: the bar's top corners here, the bottom ones
+            below. A phone has no room for a frame and gets none.
             Beside the details panel's column the page keeps this much, and the panel gives way.
           */}
           {/* With the sidebar hidden the card keeps the gap at its left it keeps at its right. */}
@@ -115,9 +118,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               !sidebarOpen && "md:pl-2",
             )}
           >
-            {/* The card. In the desktop app the page scrolls in here, not the document (`scrollInBox`): the
-                details panel beside it and the terminals under it apart. */}
-            <div data-page-scroller tabIndex={pageInBox() ? -1 : undefined} className="flex min-w-0 flex-1 flex-col">
+            {/* The card. */}
+            <div data-slot="page-card" className="flex min-w-0 flex-1 flex-col">
               <div ref={bar} className="sticky top-(--page-top) z-20 md:bg-background md:pt-(--card-gap-top,0.5rem)">
                 <div className="@container/topbar relative flex h-11 items-center gap-2 bg-sidebar px-3 md:rounded-t-xl md:border md:border-b-0">
                   <TopBarSidebarToggle />
@@ -135,11 +137,22 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-linear-to-r from-transparent via-border to-transparent" />
                 </div>
               </div>
-              {/* As tall as the screen leaves it at least (`roomBelow` reads what it has spare). */}
-              <div ref={content} data-page-content className="min-w-0 flex-1 bg-sidebar p-4 md:border-x md:p-6">{children}</div>
+              {/* The page scrolls in here, never the document (`scrollInBox`): under the bar and inside the card's
+                  sides, so its scrollbar is the card's own; the details panel beside it and the terminals under it
+                  apart. Where the window scrolls (Storybook) this only holds the page. */}
+              <div
+                data-page-scroller
+                tabIndex={inBox ? -1 : undefined}
+                className={cn("flex min-w-0 flex-1 flex-col", inBox && "bg-sidebar md:border-x")}
+              >
+                {/* As tall as the screen leaves it at least (`roomBelow` reads what it has spare). */}
+                <div ref={content} data-page-content className={cn("min-w-0 flex-1 bg-sidebar p-4 md:p-6", !inBox && "md:border-x")}>
+                  {children}
+                </div>
+              </div>
               {/* The card's bottom edge, at the bottom of the screen above the terminals (`--terminal-dock-height`,
-                  while the page scrolls as the window does): the background under it, and its two corners cut out of
-                  what scrolls past. */}
+                  where the window scrolls; under the page's box otherwise): the background
+                  under it, and its two corners cut out of what scrolls past. */}
               <div
                 aria-hidden
                 className="pointer-events-none sticky bottom-(--terminal-dock-height,0px) z-30 hidden h-2 bg-background [--r:calc(var(--radius)*1.4)] md:block"

@@ -518,8 +518,10 @@ export function DataTable<T>({
           the outer cells line up with the title and the toolbar. */}
       <div
         ref={scrollRef}
+        data-table-scroller
         className={cn(
-          "overflow-auto",
+          // The header's colour, which its scrollbar's room beside it takes too (index.css).
+          "overflow-auto [--table-head-bg:color-mix(in_oklab,var(--muted)_40%,var(--surface))]",
           !edge
             ? "rounded-lg border bg-card"
             : edge.page
@@ -527,7 +529,14 @@ export function DataTable<T>({
               : cn(CARD_INNER_BOTTOM, lineAbove ? "border-t" : CARD_INNER_TOP),
         )}
         // A `fill` table keeps the screen's height with no rows too (loading, nothing matching, an error).
-        style={showRows ? { ...scrollerSize, scrollPaddingTop: headHeight } : fillHeight !== undefined ? scrollerSize : undefined}
+        // Its scrollbar starts under the header (`--table-head`, index.css).
+        style={
+          showRows
+            ? { ...scrollerSize, scrollPaddingTop: headHeight, ...({ "--table-head": `${headHeight}px` } as React.CSSProperties) }
+            : fillHeight !== undefined
+              ? scrollerSize
+              : undefined
+        }
       >
         <table
           data-slot="table"
@@ -544,7 +553,7 @@ export function DataTable<T>({
               tinted. Collapsed borders don't stick, so the cells draw the line under it. */}
           <TableHeader
             ref={headRef}
-            className="sticky top-0 z-10 [&_th]:bg-[color-mix(in_oklab,var(--muted)_40%,var(--surface))] [&_th]:shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-b-0"
+            className="sticky top-0 z-10 [&_th]:bg-(--table-head-bg) [&_th]:shadow-[inset_0_-1px_0_var(--border)] [&_tr]:border-b-0"
           >
             <TableRow className="hover:bg-transparent">
               {columns.map((c) => (
