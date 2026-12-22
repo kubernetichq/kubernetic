@@ -40,18 +40,6 @@
         }
       }
     },
-    "install": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "enabled": {
-          "type": "boolean"
-        },
-        "admin": {
-          "type": "string"
-        }
-      }
-    },
     "image": {
       "type": "object",
       "additionalProperties": false,
@@ -171,6 +159,15 @@
     },
     "affinity": {
       "type": "object"
+    },
+    "rbac": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "create": {
+          "type": "boolean"
+        }
+      }
     }
   }
 }

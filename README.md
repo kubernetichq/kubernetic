@@ -81,13 +81,22 @@ your kubeconfig, nothing to configure, listening on your own machine only.
 
 ### Portal edition
 
-Install the Helm chart on the cluster that will be your hub, as an admin
-there. You need a Google OAuth client that allows the redirect URI
+You need a Google OAuth client that allows the redirect URI
 `https://<your host>/api/auth/callback`, and a cluster that accepts your
 users' Google tokens, as GKE does
-([how sign-in works](docs/design/identity-providers.md)).
+([how sign-in works](docs/design/identity-providers.md)). That cluster will
+be your hub.
 
-Put the OAuth client's secret in a Secret:
+**1. The resource types**, as a cluster admin. They are
+[one file](backend/manifests/crds/portal.kubernetic.com.yaml) of
+CustomResourceDefinitions, to review and apply yourself, at the version you
+install:
+
+```sh
+kubectl apply -f https://raw.githubusercontent.com/kubernetichq/kubernetic/<version>/backend/manifests/crds/portal.kubernetic.com.yaml
+```
+
+**2. The OAuth client's secret**, in a Secret:
 
 ```sh
 kubectl create namespace kubernetic
@@ -95,7 +104,7 @@ kubectl create secret generic kubernetic-oidc --namespace kubernetic \
   --from-literal=OIDC_CLIENT_SECRET=<client secret>
 ```
 
-Write a `values.yaml`:
+**3. The Helm chart**, with a `values.yaml`:
 
 ```yaml
 config:                       # the portal's application.yaml
@@ -106,47 +115,60 @@ config:                       # the portal's application.yaml
       allowedDomains: [example.com]
 clientSecret:
   existingSecret: kubernetic-oidc
-install:
-  admin: you@example.com      # the first platform admin
 ingress:                      # or httpRoute, with its parentRefs
   enabled: true
   className: nginx
   tlsSecret: portal-tls
 ```
 
-And install it:
-
 ```sh
 helm install kubernetic oci://ghcr.io/kubernetichq/charts/kubernetic \
   --namespace kubernetic --values values.yaml
 ```
 
-It brings the portal's resource types and starting access policies with it.
-The admin signs in and registers the hub's own cluster, and then the others.
-Every value is described in the chart's
-[`values.yaml`](charts/kubernetic/values.yaml).
+Then sign in as a cluster admin to register the hub's own cluster, and the
+others. Every value is described in the chart's
+[`values.yaml`](charts/kubernetic/values.yaml); `helm template` shows all it
+creates.
+
+Kubernetes RBAC alone decides what each user sees and does. Access policies,
+which choose the portal's screens each group sees, are optional: `kubernetic
+install`, from the CLI, creates a starting set, and applies the resource
+types too.
+
+#### As a namespace admin
+
+One thing in the chart is cluster-scoped: the ClusterRole, and its binding,
+that lets the portal's own ServiceAccount read the registered clusters and
+write their status. A cluster admin applies it once, with step 1, after
+reviewing it:
+
+```sh
+helm template kubernetic oci://ghcr.io/kubernetichq/charts/kubernetic \
+  --namespace kubernetic --values values.yaml \
+  --show-only templates/clusterrole.yaml > clusterrole.yaml
+kubectl apply -f clusterrole.yaml
+```
+
+With `rbac.create: false` in `values.yaml`, an admin of the namespace alone
+then installs and upgrades the chart.
 
 A step-by-step guide for the Portal edition is coming with the v5 docs. Until
 then, ask on [Discord][discord] and we'll help you set it up.
 
 #### Upgrading
 
-The chart has the portal's version, and upgrades everything:
+The chart has the portal's version. Apply the new version's resource types as
+in step 1, then upgrade the chart:
 
 ```sh
 helm upgrade kubernetic oci://ghcr.io/kubernetichq/charts/kubernetic \
   --namespace kubernetic --values values.yaml
 ```
 
-Access policies you have edited stay as they are. Uninstalling leaves the
-resource types, and so everything your team made in the portal.
-
-#### Without Helm
-
-Run `kubernetic install` from the CLI, on a kubeconfig context that is an
-admin of the hub, then the image, `ghcr.io/kubernetichq/kubernetic`, with an
-`application.yaml` that sets `auth.mode: oidc`. To upgrade, set the image's
-tag to the new version and run that version's `kubernetic install`.
+If you use the starting access policies, that version's `kubernetic install`
+updates them, leaving any you have edited as they are. Uninstalling the chart
+leaves the resource types, and so everything your team made in the portal.
 
 ### Updates
 

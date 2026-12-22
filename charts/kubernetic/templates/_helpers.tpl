@@ -2,7 +2,7 @@
 {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
-{{/* Short enough for the longest suffix (-sessions, -metrics, -install) to fit in 63. */}}
+{{/* Short enough for the longest suffix (-sessions, -metrics) to fit in 63. */}}
 {{- define "kubernetic.fullname" -}}
 {{- $name := include "kubernetic.name" . }}
 {{- if .Values.fullnameOverride }}

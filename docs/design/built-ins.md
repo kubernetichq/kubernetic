@@ -60,8 +60,6 @@ creates no built-ins, and doesn't register the hub: once the hub serves
 Clusters and holds none, the UI's onboarding (`/welcome`) has an admin create
 the hub's `Cluster` as themselves, with its monitoring chosen from what they
 ask the IDP to discover. Hubs installed before keep the `Cluster` they have.
-The Helm chart runs it after each install and upgrade (`--in-cluster`, with
-`install.admin` as the platform admin).
 
 ### Run locally
 

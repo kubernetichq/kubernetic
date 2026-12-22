@@ -11,8 +11,6 @@ clientSecret:
   existingSecret: kubernetic-oidc
 sessionKey:
   existingSecret: kubernetic-session-key
-install:
-  admin: admin@example.com
 ingress:
   enabled: true
   className: nginx

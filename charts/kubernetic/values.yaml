@@ -1,5 +1,6 @@
 # The Portal edition of Kubernetic. Needed to install: config.auth.oidc's
-# clientID and publicURL, clientSecret.existingSecret and install.admin.
+# clientID and publicURL, and clientSecret.existingSecret. The portal's CRDs
+# are not in the chart: a cluster admin applies them (see the README).
 
 # The portal's application.yaml, as is: every setting it reads can be set
 # here. A change applies in place within a minute or so, nobody signed out.
@@ -58,18 +59,12 @@ sessionKey:
   existingSecret: ""
   key: OIDC_SESSION_KEY
 
-# After each install and upgrade, a Job runs this version's `kubernetic
-# install`: it applies the portal's resource types (CRDs) and creates or
-# updates the starting AccessPolicies, keeping any you edited. Its
-# ServiceAccount and its rights go once it is done.
-install:
-  # false: run `kubernetic install` yourself, before the first sign-in and
-  # after each upgrade.
-  enabled: true
-  # The first platform admin, as this cluster knows them (their email, with
-  # Google). It opens the portal's own screens to them; what they may do in
-  # the cluster is Kubernetes RBAC's to grant.
-  admin: ""
+rbac:
+  # The ClusterRole and binding of the portal's own ServiceAccount: read the
+  # Clusters registered in the portal, write their status, nothing else.
+  # false: a cluster admin applies templates/clusterrole.yaml themselves, and
+  # a namespace admin can install the rest.
+  create: true
 
 image:
   repository: ghcr.io/kubernetichq/kubernetic

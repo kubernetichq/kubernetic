@@ -460,11 +460,11 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   CI pushes it to `oci://ghcr.io/kubernetichq/charts` on `v*` tags, after the
   image. Its `config` value is `application.yaml` as is: a new setting a
   shared deployment must say goes in its `values.yaml` too
-  (`backend/manifests/chart_test.go` parses it, and checks the install Job
-  may write every CRD). The CRDs and AccessPolicies are never chart
-  templates, which would undo an admin's edits: a hook Job runs the
-  version's own `kubernetic install --in-cluster`, as a ServiceAccount that
-  goes with it. Never give those rights to the portal's own.
+  (`backend/manifests/chart_test.go` parses it). It never installs the CRDs
+  or AccessPolicies, nor runs anything privileged in the cluster (a hook
+  Job): whoever installs reviews `backend/manifests/crds/` and applies it as
+  themselves. `rbac.create: false` leaves out its one cluster-scoped
+  template, so a namespace admin can install the rest: keep it so.
 - `kubernetic install` applies the CRDs (`backend/manifests/crds/`) and
   creates the seed AccessPolicies, making the installer a `platform-admins`
   subject. It doesn't register the hub: while the hub serves Clusters but
