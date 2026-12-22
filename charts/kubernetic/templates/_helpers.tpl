@@ -45,13 +45,27 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | 
 {{- (urlParse .Values.config.auth.oidc.publicURL).hostname }}
 {{- end }}
 
+{{/* The Secret with the OAuth client's secret: yours, or the chart's. */}}
+{{- define "kubernetic.clientSecretName" -}}
+{{- .Values.clientSecret.existingSecret | default (printf "%s-client-secret" (include "kubernetic.fullname" .)) }}
+{{- end }}
+
+{{/* The Secret with the session key: yours, or the chart's; empty without a key. */}}
+{{- define "kubernetic.sessionKeyName" -}}
+{{- if .Values.sessionKey.existingSecret }}
+{{- .Values.sessionKey.existingSecret }}
+{{- else if .Values.sessionKey.value }}
+{{- printf "%s-session-key" (include "kubernetic.fullname" .) }}
+{{- end }}
+{{- end }}
+
 {{/* The Secret sessions are kept in; empty when they are in memory. */}}
 {{- define "kubernetic.sessionsSecret" -}}
 {{- $named := dig "auth" "oidc" "sessionStore" "secret" "" .Values.config }}
-{{- if .Values.sessionKey.existingSecret }}
+{{- if include "kubernetic.sessionKeyName" . }}
 {{- $named | default (printf "%s-sessions" (include "kubernetic.fullname" .)) }}
 {{- else if $named }}
-{{- fail "config.auth.oidc.sessionStore needs a key to seal sessions with: set sessionKey.existingSecret" }}
+{{- fail "config.auth.oidc.sessionStore needs a key to seal sessions with: set sessionKey" }}
 {{- end }}
 {{- end }}
 

@@ -127,7 +127,9 @@ helm install kubernetic oci://ghcr.io/kubernetichq/charts/kubernetic \
 ```
 
 Then sign in as a cluster admin to register the hub's own cluster, and the
-others. Every value is described in the chart's
+others. To try it out, `--set clientSecret.value=<client secret>` stands in for
+step 2 and `existingSecret`. A restart of the portal signs everyone out unless
+you set the optional `sessionKey`. Every value is described in the chart's
 [`values.yaml`](charts/kubernetic/values.yaml); `helm template` shows all it
 creates.
 

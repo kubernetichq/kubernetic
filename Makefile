@@ -357,9 +357,10 @@ test: seed ## go vet, go test, UI typecheck
 	pnpm -C ui typecheck
 
 .PHONY: chart-test
-chart-test: ## Lint the Helm chart, and render it with every option on
-	helm lint --strict $(CHART) -f $(CHART)/ci/all-values.yaml
-	helm template kubernetic $(CHART) -n kubernetic -f $(CHART)/ci/all-values.yaml >/dev/null
+chart-test: ## Lint the Helm chart, and render it with each of its ci/ values
+	for v in $(CHART)/ci/*-values.yaml; do \
+		helm lint --strict $(CHART) -f $$v && helm template kubernetic $(CHART) -n kubernetic -f $$v >/dev/null || exit 1; \
+	done
 
 # The core never imports ee/: only cmd/kubernetic/ee.go links it, and a build
 # with -tags oss leaves it out. That build isn't published, but stays tested.

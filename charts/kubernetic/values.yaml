@@ -1,6 +1,6 @@
 # The Portal edition of Kubernetic. Needed to install: config.auth.oidc's
-# clientID and publicURL, and clientSecret.existingSecret. The portal's CRDs
-# are not in the chart: a cluster admin applies them (see the README).
+# clientID and publicURL, and clientSecret. The portal's CRDs are not in the
+# chart: a cluster admin applies them (see the README).
 
 # The portal's application.yaml, as is: every setting it reads can be set
 # here. A change applies in place within a minute or so, nobody signed out.
@@ -45,18 +45,24 @@ config:
     # Whether to check once a day for a newer version, and tell Studio users.
     check: false
 
-# The OAuth client's secret, in a Secret of the release's namespace that you
-# create: kubectl create secret generic kubernetic-oidc --from-literal=OIDC_CLIENT_SECRET=...
+# The OAuth client's secret. Required, one way or the other: existingSecret
+# names a Secret of the release's namespace that holds it under key, or the
+# chart creates one from value. A value is also kept in Helm's own record of
+# the release, and must be given again at each upgrade: pass it with --set,
+# never commit it.
 clientSecret:
   existingSecret: ""
+  value: ""
   key: OIDC_CLIENT_SECRET
 
-# Sessions are in memory, and a restart signs everyone out, unless
-# existingSecret names a Secret holding a key of 32 characters or more
-# (openssl rand -base64 32). Sessions are then kept, sealed with it, in a
-# Secret the chart creates.
+# Optional: keeps users signed in when the portal restarts. Without it
+# sessions are in memory, and a restart signs everyone out. Any random key of
+# 32 characters or more (openssl rand -base64 32), given as clientSecret is.
+# Sessions are kept sealed with it, in a Secret the chart creates; a new key
+# signs everyone out.
 sessionKey:
   existingSecret: ""
+  value: ""
   key: OIDC_SESSION_KEY
 
 rbac:

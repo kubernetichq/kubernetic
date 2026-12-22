@@ -4,6 +4,10 @@ portal checks the rest of its config as it starts. */ -}}
 {{- if ne $config.auth.mode "oidc" }}{{ fail "config.auth.mode must be oidc: any other mode is for running on your own machine" }}{{ end }}
 {{- $_ := required "config.auth.oidc.clientID is required: the OAuth client's ID" $config.auth.oidc.clientID }}
 {{- $_ := required "config.auth.oidc.publicURL is required: where browsers reach the portal, such as https://portal.example.com" $config.auth.oidc.publicURL }}
-{{- $_ := required "clientSecret.existingSecret is required: the Secret holding the OAuth client's secret" .Values.clientSecret.existingSecret }}
+{{- $_ := required "clientSecret is required: existingSecret, the Secret holding the OAuth client's secret, or value, the secret itself" (.Values.clientSecret.existingSecret | default .Values.clientSecret.value) }}
+{{- range $name := list "clientSecret" "sessionKey" }}
+{{- with index $.Values $name }}{{ if and .existingSecret .value }}{{ fail (printf "set %s.existingSecret or %s.value, not both" $name $name) }}{{ end }}{{ end }}
+{{- end }}
+{{- with .Values.sessionKey.value }}{{ if lt (len .) 32 }}{{ fail "sessionKey.value must be 32 characters or more, such as `openssl rand -base64 32` prints" }}{{ end }}{{ end }}
 {{- if and .Values.httpRoute.enabled (not .Values.httpRoute.parentRefs) }}{{ fail "httpRoute.parentRefs is required: the Gateway the route attaches to" }}{{ end }}
 {{- if and .Values.serviceMonitor.enabled (not $config.metrics.address) }}{{ fail "serviceMonitor needs config.metrics.address, such as 0.0.0.0:9090" }}{{ end }}

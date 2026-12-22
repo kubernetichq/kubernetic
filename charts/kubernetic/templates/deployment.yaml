@@ -43,7 +43,7 @@ spec:
               value: /etc/kubernetic/application.yaml
             - name: OIDC_CLIENT_SECRET_FILE
               value: /etc/kubernetic-oidc/client-secret
-            {{- if .Values.sessionKey.existingSecret }}
+            {{- if include "kubernetic.sessionKeyName" . }}
             - name: OIDC_SESSION_KEY_FILE
               value: /etc/kubernetic-session-key/session-key
             {{- end }}
@@ -70,7 +70,7 @@ spec:
           volumeMounts:
             - { name: config, mountPath: /etc/kubernetic, readOnly: true }
             - { name: oidc, mountPath: /etc/kubernetic-oidc, readOnly: true }
-            {{- if .Values.sessionKey.existingSecret }}
+            {{- if include "kubernetic.sessionKeyName" . }}
             - { name: session-key, mountPath: /etc/kubernetic-session-key, readOnly: true }
             {{- end }}
       volumes:
@@ -79,13 +79,13 @@ spec:
             name: {{ include "kubernetic.fullname" . }}
         - name: oidc
           secret:
-            secretName: {{ .Values.clientSecret.existingSecret }}
+            secretName: {{ include "kubernetic.clientSecretName" . }}
             items:
               - { key: {{ .Values.clientSecret.key | quote }}, path: client-secret }
-        {{- if .Values.sessionKey.existingSecret }}
+        {{- if include "kubernetic.sessionKeyName" . }}
         - name: session-key
           secret:
-            secretName: {{ .Values.sessionKey.existingSecret }}
+            secretName: {{ include "kubernetic.sessionKeyName" . }}
             items:
               - { key: {{ .Values.sessionKey.key | quote }}, path: session-key }
         {{- end }}
