@@ -2,7 +2,8 @@
 # on v* tags also publish the CLI binaries (with LICENSE, NOTICE, LICENSE-EE,
 # THIRD_PARTY_NOTICES and CHANGELOG.md beside them) as a GitHub Release, whose
 # notes are the tag's section of CHANGELOG.md, and the demo package
-# (@kubernetichq/kubernetic-demo) to GitHub Packages.
+# (@kubernetichq/kubernetic-demo) to GitHub Packages, and the Helm chart to
+# ghcr.io, once the image it runs is there.
 name: CI
 
 on:
@@ -43,6 +44,8 @@ jobs:
         run: make test
       - name: Builds and tests without ee/ (-tags oss)
         run: make test-oss
+      - name: Helm chart lints and renders
+        run: make chart-test
       - name: Storybook builds
         run: pnpm -C ui build-storybook
       - name: Binary builds with the UI and license notices embedded
@@ -96,6 +99,24 @@ jobs:
           push: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # Under charts/: the image has the name kubernetichq/kubernetic already.
+  chart:
+    needs: image
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: make chart VERSION="$GITHUB_REF_NAME"
+      - name: Push to ghcr.io
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          helm push "bin/dist/chart/kubernetic-${GITHUB_REF_NAME#v}.tgz" "oci://ghcr.io/$GITHUB_REPOSITORY_OWNER/charts"
 
   release:
     needs: test

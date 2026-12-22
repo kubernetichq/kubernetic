@@ -17,6 +17,9 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   a button in About on every desktop, look for a newer version at once,
   instead of waiting for the daily check.
 - **Discord community.** The user menu links to it, to ask, suggest or follow along.
+- **A Helm chart for the Portal edition.** `helm install` sets it up on your
+  cluster and `helm upgrade` moves it to a new version. The resource types are
+  one file, for a cluster admin to review and apply.
 
 ### Changed
 

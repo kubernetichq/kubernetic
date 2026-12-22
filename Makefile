@@ -307,6 +307,15 @@ embed: ui-deps ## Build the demo package (@kubernetichq/kubernetic-demo) into ui
 docker: ## Build the container image
 	docker build --build-arg VERSION=$(VERSION) -t $(IMAGE) .
 
+# The Portal edition's Helm chart, versioned with the app: chart 5.2.0 runs
+# image v5.2.0. CI pushes it to ghcr.io on v* tags.
+CHART     := charts/kubernetic
+CHART_TGZ := $(DIST)/chart/kubernetic-$(patsubst v%,%,$(VERSION)).tgz
+
+.PHONY: chart
+chart: ## Package the Helm chart for VERSION (vX.Y.Z) into bin/dist/chart
+	helm package $(CHART) --version "$(patsubst v%,%,$(VERSION))" --app-version "$(VERSION)" --destination $(dir $(CHART_TGZ))
+
 .PHONY: clean
 clean: ## Remove build outputs
 	rm -rf bin ui/dist ui/dist-demo ui/embed/dist
@@ -346,6 +355,12 @@ storybook: ui-deps ## Storybook on :6006
 test: seed ## go vet, go test, UI typecheck
 	cd backend && go vet ./... && go test ./...
 	pnpm -C ui typecheck
+
+.PHONY: chart-test
+chart-test: ## Lint the Helm chart, and render it with each of its ci/ values
+	for v in $(CHART)/ci/*-values.yaml; do \
+		helm lint --strict $(CHART) -f $$v && helm template kubernetic $(CHART) -n kubernetic -f $$v >/dev/null || exit 1; \
+	done
 
 # The core never imports ee/: only cmd/kubernetic/ee.go links it, and a build
 # with -tags oss leaves it out. That build isn't published, but stays tested.

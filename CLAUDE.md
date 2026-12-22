@@ -455,6 +455,16 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   `LICENSE-EE`), in the .app's Resources, the image's `/licenses`, and the
   demo package (`dist/THIRD_PARTY_NOTICES`). No license agreement at start:
   Apache-2.0 asks for no acceptance.
+- **The Portal edition installs by its Helm chart** (`charts/kubernetic`),
+  versioned with the app: `make chart` sets both versions from the tag, and
+  CI pushes it to `oci://ghcr.io/kubernetichq/charts` on `v*` tags, after the
+  image. Its `config` value is `application.yaml` as is: a new setting a
+  shared deployment must say goes in its `values.yaml` too
+  (`backend/manifests/chart_test.go` parses it). It never installs the CRDs
+  or AccessPolicies, nor runs anything privileged in the cluster (a hook
+  Job): whoever installs reviews `backend/manifests/crds/` and applies it as
+  themselves. `rbac.create: false` leaves out its one cluster-scoped
+  template, so a namespace admin can install the rest: keep it so.
 - `kubernetic install` applies the CRDs (`backend/manifests/crds/`) and
   creates the seed AccessPolicies, making the installer a `platform-admins`
   subject. It doesn't register the hub: while the hub serves Clusters but

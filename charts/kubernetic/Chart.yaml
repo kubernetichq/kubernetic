@@ -1,0 +1,16 @@
+apiVersion: v2
+name: kubernetic
+description: "Kubernetic, the Kubernetes-native developer portal: its Portal edition, run in a cluster and shared by your team."
+type: application
+# Set by `make chart` to the release's: the chart is versioned with the app
+# (chart 5.2.0 runs image v5.2.0).
+version: 0.0.0-dev
+appVersion: v0.0.0-dev
+home: https://www.kubernetic.com
+# The first is the repository its package on ghcr.io is linked to.
+sources:
+  - https://github.com/kubernetichq/kubernetic
+keywords: [kubernetes, developer-portal, dashboard]
+annotations:
+  # The image carries ee/, off without a license key.
+  artifacthub.io/license: Apache-2.0

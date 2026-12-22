@@ -1,0 +1,17 @@
+Kubernetic {{ .Chart.AppVersion }} is at {{ .Values.config.auth.oidc.publicURL }}
+
+- The OAuth client must allow this redirect URI:
+    {{ trimSuffix "/" .Values.config.auth.oidc.publicURL }}/api/auth/callback
+{{- if not (or .Values.ingress.enabled .Values.httpRoute.enabled) }}
+- Nothing routes to it yet: send {{ include "kubernetic.host" . }} to the Service
+  {{ include "kubernetic.fullname" . }} in {{ .Release.Namespace }}, port {{ .Values.service.port }}, or enable ingress or httpRoute.
+{{- end }}
+- The portal's resource types (CRDs) are not in this chart. A cluster admin
+  reviews and applies this version's, now and after each upgrade:
+    kubectl apply -f https://raw.githubusercontent.com/kubernetichq/kubernetic/{{ .Chart.AppVersion }}/backend/manifests/crds/portal.kubernetic.com.yaml
+{{- if not .Values.rbac.create }}
+- rbac.create is false: a cluster admin applies the chart's ClusterRole too
+  (helm template with rbac.create=true, --show-only templates/clusterrole.yaml).
+{{- end }}
+- Everyone acts with their own credentials: this cluster must accept your
+  identity provider's tokens, and its RBAC decides what each user may do.

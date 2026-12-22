@@ -1,0 +1,22 @@
+# Everything on, for `make chart-test`.
+config:
+  auth:
+    oidc:
+      clientID: 123-abc.apps.googleusercontent.com
+      publicURL: https://portal.example.com
+      allowedDomains: [example.com]
+  metrics:
+    address: 0.0.0.0:9090
+clientSecret:
+  existingSecret: kubernetic-oidc
+sessionKey:
+  existingSecret: kubernetic-session-key
+ingress:
+  enabled: true
+  className: nginx
+  tlsSecret: portal-tls
+httpRoute:
+  enabled: true
+  parentRefs: [{ name: gateway, namespace: gateway-system }]
+serviceMonitor:
+  enabled: true
