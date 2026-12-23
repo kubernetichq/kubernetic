@@ -1,14 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useClusters } from "@/api/idpHooks"
+import { isScope, type Scope } from "@/lib/scope"
 
-/**
- * The cluster and namespace every screen is looked at through, picked in the
- * top bar. `cluster` is a name or `*` (all); `namespace` is a name or empty (all).
- */
-export interface Scope {
-  cluster: string
-  namespace: string
-}
+export type { Scope }
 
 export const ALL_SCOPE: Scope = { cluster: "*", namespace: "" }
 
@@ -44,8 +38,8 @@ const STORAGE_KEY = "idp.scope"
 
 function stored(): Scope {
   try {
-    const v = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as Partial<Scope> | null
-    if (v && typeof v.cluster === "string" && v.cluster && typeof v.namespace === "string") return { cluster: v.cluster, namespace: v.namespace }
+    const v: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null")
+    if (isScope(v)) return { cluster: v.cluster, namespace: v.namespace }
   } catch {
     // Unreadable or unavailable storage: start with everything.
   }
@@ -62,7 +56,16 @@ function store(scope: Scope) {
 
 const ScopeContext = createContext<ScopeState>({ scope: ALL_SCOPE, setScope: () => {}, setScreen: () => {} })
 
-/** Holds the scope, remembered in this browser. A remembered cluster that is gone falls back to all. */
+/** A remembered cluster that is gone falls back to all. */
+function useGoneCluster(scope: Scope, setScope: (next: Scope) => void) {
+  const clusters = useClusters()
+  const gone = clusters.isSuccess && scope.cluster !== "*" && !clusters.clusters.some((c) => c.metadata.name === scope.cluster)
+  useEffect(() => {
+    if (gone) setScope({ ...scope, cluster: "*" })
+  }, [gone, scope, setScope])
+}
+
+/** Holds the scope, remembered in this browser. In the desktop app each tab has its own instead (`TabScope`). */
 export function ScopeProvider({ initial, children }: { initial?: Partial<Scope>; children: ReactNode }) {
   const [scope, setScopeState] = useState<Scope>(() => (initial ? { ...ALL_SCOPE, ...initial } : stored()))
   const [screen, setScreen] = useState<ScreenScope>()
@@ -70,14 +73,41 @@ export function ScopeProvider({ initial, children }: { initial?: Partial<Scope>;
     setScopeState(next)
     store(next)
   }, [])
-
-  const clusters = useClusters()
-  const gone = clusters.isSuccess && scope.cluster !== "*" && !clusters.clusters.some((c) => c.metadata.name === scope.cluster)
-  useEffect(() => {
-    if (gone) setScope({ ...scope, cluster: "*" })
-  }, [gone, scope, setScope])
-
+  useGoneCluster(scope, setScope)
   const value = useMemo(() => ({ scope, setScope, screen, setScreen }), [scope, setScope, screen])
+  return <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>
+}
+
+/**
+ * The scope of the desktop app's tab on screen, in place of the window's: a
+ * pick changes that tab alone. The last pick is still remembered, for a window
+ * with no tab to take one from. `onShown` hears what the pickers say on its
+ * screen, a URL's values too, leaving out one the screen doesn't use.
+ */
+export function TabScope({
+  scope,
+  onPick,
+  onShown,
+  children,
+}: {
+  scope: Scope
+  onPick: (next: Scope) => void
+  onShown: (shown: Partial<Scope>) => void
+  children: ReactNode
+}) {
+  const { screen, setScreen } = useContext(ScopeContext)
+  const setScope = useCallback(
+    (next: Scope) => {
+      onPick(next)
+      store(next)
+    },
+    [onPick],
+  )
+  useGoneCluster(scope, setScope)
+  const cluster = screen?.uses.cluster ? (screen.pinned?.cluster ?? scope.cluster) : undefined
+  const namespace = screen?.uses.namespace ? (screen.pinned?.namespace ?? scope.namespace) : undefined
+  useEffect(() => onShown({ cluster, namespace }), [onShown, cluster, namespace])
+  const value = useMemo(() => ({ scope, setScope, screen, setScreen }), [scope, setScope, screen, setScreen])
   return <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>
 }
 

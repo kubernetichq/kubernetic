@@ -22,6 +22,10 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   tab's menu moves it too, and merges all windows into one. The app
   starts with one window, holding the tabs of all those you had open. A tab
   in a new window shows what it showed at once, without loading it again.
+- **Each tab has its own cluster and namespace**, in the desktop app on macOS
+  and Windows: pick another in one tab and the others stay where they are. A
+  new tab starts where the one you opened it from is, and two tabs on the same
+  screen show the cluster or namespace that tells them apart.
 - **Your mouse's back and forward buttons** work in the desktop app, as they do
   in a browser.
 - **Search in logs.** A search box over every log marks what you type, counts the

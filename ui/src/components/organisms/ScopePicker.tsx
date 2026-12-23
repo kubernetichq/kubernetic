@@ -6,6 +6,7 @@ import { useScopeControls } from "@/app/scope"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
 import { PickerMenu, type PickerOption } from "@/components/molecules/PickerMenu"
 import { isNamespaceName, joinNamespaces, splitNamespaces } from "@/lib/names"
+import { namespaceLabel } from "@/lib/scope"
 import { useKeyShortcut } from "@/lib/useKeyShortcut"
 
 const CLUSTER_KEY = "c"
@@ -87,7 +88,7 @@ export function ScopePicker() {
         label="Namespace"
         icon={<FolderTree className="size-3.5" />}
         value={shown.namespace}
-        display={picked.length > 1 ? `${picked[0]} +${picked.length - 1}` : picked[0] || "All namespaces"}
+        display={namespaceLabel(shown.namespace, "All namespaces")}
         options={namespaceOptions}
         onChange={(namespace) => pick({ namespace })}
         selected={picked}
