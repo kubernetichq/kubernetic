@@ -340,9 +340,7 @@ function TabPill({ tabs, id, entry, index, numbered, torn }: { tabs: Tabs; id: s
         </ContextMenuItem>
         <MergeWindowsItem />
         <ContextMenuSeparator />
-        <ContextMenuItem disabled={!many} onSelect={() => tabs.close(id)}>
-          Close tab{active && <ContextMenuShortcut>{modKey("W")}</ContextMenuShortcut>}
-        </ContextMenuItem>
+        <CloseTabItem tabs={tabs} id={id} />
         <ContextMenuItem disabled={!many} onSelect={() => tabs.closeOthers(id)}>
           Close other tabs
         </ContextMenuItem>
@@ -358,6 +356,16 @@ function TabPill({ tabs, id, entry, index, numbered, torn }: { tabs: Tabs; id: s
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
+  )
+}
+
+/** Closes a tab, as ⌘W does the one in front: a window's only one while the app has others, asked as the menu opens. */
+function CloseTabItem({ tabs, id }: { tabs: Tabs; id: string }) {
+  const [others] = useState(hasOtherWindows)
+  return (
+    <ContextMenuItem disabled={tabs.tabs.length < 2 && !others} onSelect={() => tabs.close(id)}>
+      Close tab{id === tabs.active && <ContextMenuShortcut>{modKey("W")}</ContextMenuShortcut>}
+    </ContextMenuItem>
   )
 }
 
