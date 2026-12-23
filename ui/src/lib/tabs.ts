@@ -1,9 +1,10 @@
 import { openAppWindow, pageColor } from "./desktopWindow"
+import { isScope, type Scope } from "./scope"
 
 /**
  * The desktop app's tabs, remembered per browser and window (`idp.tabs`, a
- * window torn off adding its name): each one's screen, title and icon, and
- * which is in front. Their histories aren't, but for a tab moving to another
+ * window torn off adding its name): each one's screen, title, icon, cluster and
+ * namespace, and which is in front. Their histories aren't, but for a tab moving to another
  * window, which takes its own along: a tab reopens on its screen alone. The
  * app starts with one window, which has the tabs of all those open when it quit.
  */
@@ -20,7 +21,8 @@ const HISTORY = 50
 export type NavEntry = { key: string; path: string; title?: string; icon?: string; state?: unknown }
 export type TabHistory = { entries: (NavEntry | null)[]; index: number }
 
-export type SavedTab = { id: string; path: string; title?: string; icon?: string; history?: TabHistory }
+/** `scope` is missing from tabs saved before each had its own; `shows` is the cluster and namespace its screen says (`TabScope`'s `onShown`). */
+export type SavedTab = { id: string; path: string; title?: string; icon?: string; scope?: Scope; shows?: Partial<Scope>; history?: TabHistory }
 /** `from` is the window a new one's tab was torn off, which has what it showed. */
 export type SavedTabs = { tabs: SavedTab[]; active: string; from?: string }
 
@@ -98,12 +100,15 @@ export const isMainWindow = () => current === MAIN
 
 export const newTabId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
 
-/** A tab as another window takes it, history and all. */
-export function packTab(id: string, { entries, index }: TabHistory): SavedTab | undefined {
+/** The cluster and namespace a saved tab was on, if it says. */
+export const tabScope = (t: SavedTab): Scope | undefined => (isScope(t.scope) ? t.scope : undefined)
+
+/** A tab as another window takes it, history, cluster and namespace and all. */
+export function packTab({ id, scope, shows, stack: { entries, index } }: { id: string; scope: Scope; shows?: Partial<Scope>; stack: TabHistory }): SavedTab | undefined {
   const here = entries[index]
   if (!here) return undefined
   const from = Math.max(0, index - HISTORY)
-  return { id, path: here.path, title: here.title, icon: here.icon, history: { entries: entries.slice(from, index + HISTORY + 1), index: index - from } }
+  return { id, path: here.path, title: here.title, icon: here.icon, scope, shows, history: { entries: entries.slice(from, index + HISTORY + 1), index: index - from } }
 }
 
 /** The history a saved tab opens with: its own where it came with one, else its screen alone. */

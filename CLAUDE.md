@@ -552,7 +552,13 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   customization of the Studio or Profiles page is deleted and the original is
   back. Don't reintroduce immutable objects; ship new screens as built-ins.
 - Cluster and namespace are global: the top bar's scope (`ui/src/app/scope.tsx`,
-  keys C and N), remembered per browser. Pages read `{{scope.cluster}}` and
+  keys C and N), remembered per browser. In the desktop app each tab has its
+  own (`TabScope`, kept with the tab in `navHistory.tsx`): a pick changes the
+  tab on screen alone, a new tab starts on the scope of the one it was opened
+  from, and it goes along to another window and through a restart. It is read
+  off the tab the location belongs to (`tabOf`), so a screen never renders on
+  another tab's; the screen is each tab's own too (`TabOutlet`). Tabs of one
+  title show what their scopes differ in. Pages read `{{scope.cluster}}` and
   `{{scope.namespace ?? ''}}`; don't add cluster or namespace filter widgets.
   The namespace may be several, written `a|b` (`lib/names.ts`; ⌘-click or
   a row's box adds one in the picker), and a name nobody may list can be

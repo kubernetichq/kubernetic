@@ -5,7 +5,9 @@ import { closeWindow, drawsWindowBar, giveTabs, inDesktopApp, onTabsTold } from 
 import { embedded, onWindowKey } from "@/lib/frame"
 import { modHeld } from "@/lib/platform"
 import { paths } from "@/lib/routing"
-import { arrivedTabs, forgetWindow, hasOtherWindows, loadTabs, newTabId, openTabWindow, packTab, saveTabs, tabHistory, tabPlaceAt, type NavEntry, type SavedTab } from "@/lib/tabs"
+import type { Scope } from "@/lib/scope"
+import { arrivedTabs, forgetWindow, hasOtherWindows, loadTabs, newTabId, openTabWindow, packTab, saveTabs, tabHistory, tabPlaceAt, tabScope, type NavEntry, type SavedTab } from "@/lib/tabs"
+import { TabScope, useScope } from "./scope"
 
 export type { NavEntry }
 
@@ -21,16 +23,19 @@ type NavHistory = {
   go: (delta: number) => void
 }
 
+/** A tab as the bar draws it; `shows` is the cluster and namespace its screen says. */
+export type OpenTab = { id: string; entry: NavEntry; shows?: Partial<Scope> }
+
 /**
- * The desktop app's tabs (`WindowBar`): each a screen with a history of its
- * own, which back and forward walk. In a browser, whose tabs are its own,
- * there is one and this is null.
+ * The desktop app's tabs (`WindowBar`): each a screen with a cluster, a
+ * namespace and a history of its own, which back and forward walk. In a
+ * browser, whose tabs are its own, there is one and this is null.
  */
 export type Tabs = {
-  tabs: { id: string; entry: NavEntry }[]
+  tabs: OpenTab[]
   active: string
-  /** Opens `path` (else the home screen) in a new tab after the current one, and goes there. */
-  open: (path?: string) => void
+  /** Opens `path` (else the home screen) in a new tab after the current one, on the cluster and namespace of the tab `from` (else the current one), and goes there. */
+  open: (path?: string, from?: string) => void
   /** Closes a tab; a window's only one closes the window, while the app has others. */
   close: (id: string) => void
   /** Closes every tab but `id`, which comes to the front. */
@@ -50,6 +55,7 @@ type SetTitle = (key: string, title: string | undefined, icon: string | undefine
 
 const NavHistoryContext = createContext<NavHistory | null>(null)
 const TabsContext = createContext<Tabs | null>(null)
+const ShownTabContext = createContext<string | undefined>(undefined)
 // Separate so pages naming their entry don't re-render on every navigation.
 const SetTitleContext = createContext<SetTitle | null>(null)
 
@@ -93,6 +99,14 @@ export function useGoUp() {
 /** The desktop app's tabs, or null where the browser has them. */
 export const useTabs = () => useContext(TabsContext)
 
+/**
+ * The screen in the shell, each tab's its own: two tabs on one Page, on
+ * different namespaces, share no search, filters or open details panel.
+ */
+export function TabOutlet() {
+  return <Outlet key={useContext(ShownTabContext)} />
+}
+
 /** Names the current history entry (and the document) for the back/forward menus. */
 export function useNavTitle(title: string | undefined, icon: string | undefined) {
   const setTitle = useContext(SetTitleContext)
@@ -116,7 +130,8 @@ function browserIndex(): number | undefined {
 
 
 type Stack = { entries: (NavEntry | null)[]; index: number }
-type TabStack = { id: string; stack: Stack }
+/** In a browser, whose one tab has the window's scope (`ScopeProvider`), `scope` is only what it started at. */
+type TabStack = { id: string; stack: Stack; scope: Scope; shows?: Partial<Scope> }
 /** Closed tabs, the last closed last, each with where it stood among the tabs. */
 type Closed = { tab: TabStack; at: number }
 /**
@@ -183,17 +198,17 @@ function advance(s: Stack, entry: NavEntry, type: "PUSH" | "REPLACE" | "POP", ta
   return { entries, index }
 }
 
-function initialState(tabs: boolean, here: NavEntry): State {
+function initialState(tabs: boolean, here: NavEntry, scope: Scope): State {
   if (!tabs) {
     // After a reload the browser still holds the entries before this one.
     const start = browserIndex() ?? 0
-    return { tabs: [{ id: "main", stack: { entries: [...Array<null>(start).fill(null), here], index: start } }], active: "main" }
+    return { tabs: [{ id: "main", scope, stack: { entries: [...Array<null>(start).fill(null), here], index: start } }], active: "main" }
   }
   const saved = loadTabs()
-  const restored = (saved?.tabs ?? []).map<TabStack>((t) => ({ id: t.id, stack: tabHistory(t) }))
+  const restored = (saved?.tabs ?? []).map<TabStack>((t) => ({ id: t.id, scope: tabScope(t) ?? scope, shows: t.shows, stack: tabHistory(t) }))
   // The window opens on the tab in front (`restoreTabLocation`), keeping its name until the screen names itself.
   const front = restored.find((t) => t.id === saved?.active)
-  if (!front) return { tabs: [...restored, { id: newTabId(), stack: { entries: [here], index: 0 } }], active: "" }
+  if (!front) return { tabs: [...restored, { id: newTabId(), scope, stack: { entries: [here], index: 0 } }], active: "" }
   const { entries, index } = front.stack
   const was = entries[index]
   front.stack = { entries: entries.with(index, { ...here, ...(was?.path === here.path && { title: was.title, icon: was.icon }) }), index }
@@ -210,10 +225,26 @@ function nameEntry(s: State, key: string, title: string | undefined, icon: strin
     const entries = [...t.stack.entries]
     entries[i] = { ...e, title, icon }
     const tabs = [...s.tabs]
-    tabs[ti] = { id: t.id, stack: { ...t.stack, entries } }
+    tabs[ti] = { ...t, stack: { ...t.stack, entries } }
     return { ...s, tabs }
   }
   return undefined
+}
+
+/** `s` with a tab changed, or `s` itself where it is as it was. */
+function patchTab(s: State, id: string, patch: Partial<TabStack>): State {
+  return s.tabs.some((t) => t.id === id) ? { ...s, tabs: s.tabs.map((t) => (t.id === id ? { ...t, ...patch } : t)) } : s
+}
+
+/**
+ * The tab a location belongs to: the one a navigation of the tabs' own leads
+ * to, before `active` says so (that follows in an effect), else the active one.
+ * So a tab's screen never renders, nor lists, on another's cluster and namespace.
+ */
+function tabOf(s: State, locationState: unknown): TabStack {
+  const { nav } = splitState(locationState)
+  const led = nav && s.tabs.find((t) => t.id === nav.tab && t.stack.entries[nav.index] !== undefined)
+  return led ?? s.tabs.find((t) => t.id === s.active) ?? s.tabs[0]
 }
 
 const isEditable = (el: EventTarget | null) =>
@@ -246,8 +277,9 @@ export function NavHistoryRoot() {
     document.documentElement.toggleAttribute("data-window-bar", true)
     return () => void document.documentElement.toggleAttribute("data-window-bar", false)
   }, [withTabs])
+  const { scope: lastScope } = useScope()
   const [state, setState] = useState<State>(() => {
-    const s = initialState(withTabs, { key: location.key, path, state: splitState(location.state).rest })
+    const s = initialState(withTabs, { key: location.key, path, state: splitState(location.state).rest }, lastScope)
     return s.active ? s : { ...s, active: s.tabs.at(-1)!.id }
   })
 
@@ -266,14 +298,14 @@ export function NavHistoryRoot() {
         entries[nav.index] = { ...entry, title: was?.title, icon: was?.icon }
         // A tab coming back leaves the closed ones.
         const closed = s.closed?.filter((c) => c.tab.id !== target.id)
-        const tabs = s.tabs.map((t) => (t === target ? { id: t.id, stack: { entries, index: nav.index } } : t))
+        const tabs = s.tabs.map((t) => (t === target ? { ...t, stack: { entries, index: nav.index } } : t))
         return closeTabs({ tabs, active: target.id, closed }, nav.close, nav.moved)
       }
       const i = s.tabs.findIndex((t) => t.id === s.active)
       const stack = advance(s.tabs[i].stack, entry, type, withTabs)
       if (stack === s.tabs[i].stack) return s
       const tabs = [...s.tabs]
-      tabs[i] = { id: s.active, stack }
+      tabs[i] = { ...tabs[i], stack }
       return { ...s, tabs }
     }
     setState((s) => {
@@ -288,11 +320,24 @@ export function NavHistoryRoot() {
     saveTabs({
       tabs: state.tabs.flatMap((t) => {
         const e = t.stack.entries[t.stack.index]
-        return e ? [{ id: t.id, path: e.path, title: e.title, icon: e.icon }] : []
+        return e ? [{ id: t.id, path: e.path, title: e.title, icon: e.icon, scope: t.scope, shows: t.shows }] : []
       }),
       active: state.active,
     })
   }, [state, withTabs])
+
+  // The tab on screen, and the cluster and namespace picked in it.
+  const shown = tabOf(state, location.state)
+  const onPick = useCallback((scope: Scope) => setState((s) => patchTab(s, shown.id, { scope })), [shown.id])
+  // Kept with the tab, for the bar to tell two of one title apart.
+  const onShown = useCallback(
+    (shows: Partial<Scope>) =>
+      setState((s) => {
+        const was = s.tabs.find((t) => t.id === shown.id)?.shows
+        return was && was.cluster === shows.cluster && was.namespace === shows.namespace ? s : patchTab(s, shown.id, { shows })
+      }),
+    [shown.id],
+  )
 
   const setTitle = useCallback<SetTitle>(
     (key, title, icon) =>
@@ -345,13 +390,13 @@ export function NavHistoryRoot() {
       const gone = state.tabs.filter((t) => ids.includes(t.id))
       if (!gone.length) return
       const stays = state.tabs.filter((t) => !ids.includes(t.id))
-      leaving.current = { ids, then: () => then(gone.flatMap((t) => packTab(t.id, t.stack) ?? []), !stays.length) }
+      leaving.current = { ids, then: () => then(gone.flatMap((t) => packTab(t) ?? []), !stays.length) }
       if (!ids.includes(state.active)) return setState((s) => closeTabs(s, ids, true))
       // The nearest tab that stays comes to the front, one after it first; with none, the home screen, while the window closes.
       const i = state.tabs.findIndex((t) => t.id === state.active)
       const next = state.tabs.slice(i).find((t) => stays.includes(t)) ?? state.tabs.slice(0, i).findLast((t) => stays.includes(t))
       if (next) return visit(next, next.stack.index, ids, true)
-      const home: TabStack = { id: newTabId(), stack: { entries: [{ key: "", path: paths.page("home") }], index: 0 } }
+      const home: TabStack = { id: newTabId(), scope: state.tabs[i].scope, stack: { entries: [{ key: "", path: paths.page("home") }], index: 0 } }
       setState((s) => ({ ...s, tabs: [...s.tabs, home] }))
       visit(home, 0, ids, true)
     },
@@ -391,12 +436,13 @@ export function NavHistoryRoot() {
     return {
       tabs: state.tabs.flatMap((t) => {
         const entry = t.stack.entries[t.stack.index]
-        return entry ? [{ id: t.id, entry }] : []
+        return entry ? [{ id: t.id, entry, shows: t.shows }] : []
       }),
       active: state.pending ?? state.active,
       // The home screen itself, not `/`, which would show nothing before it leads there.
-      open: (to = paths.page("home")) => {
-        const tab: TabStack = { id: newTabId(), stack: { entries: [{ key: "", path: to }], index: 0 } }
+      open: (to = paths.page("home"), from = state.active) => {
+        const scope = (state.tabs.find((t) => t.id === from) ?? state.tabs[0]).scope
+        const tab: TabStack = { id: newTabId(), scope, stack: { entries: [{ key: "", path: to }], index: 0 } }
         setState((s) => {
           const tabs = [...s.tabs]
           tabs.splice(tabs.findIndex((t) => t.id === s.active) + 1, 0, tab)
@@ -461,7 +507,7 @@ export function NavHistoryRoot() {
       return tabs?.tearOff(tab, y === undefined ? undefined : { x, y })
     }
     if (e.type !== "join") return
-    const came = arrivedTabs(e.tabs).map<TabStack>((t) => ({ id: t.id, stack: tabHistory(t) }))
+    const came = arrivedTabs(e.tabs).map<TabStack>((t) => ({ id: t.id, scope: tabScope(t) ?? shown.scope, shows: t.shows, stack: tabHistory(t) }))
     if (!came.length) return
     const at = e.x === undefined ? undefined : tabPlaceAt(e.x).index
     setState((s) => ({ ...s, tabs: s.tabs.toSpliced(at ?? s.tabs.length, 0, ...came) }))
@@ -561,7 +607,15 @@ export function NavHistoryRoot() {
       <NavHistoryContext.Provider value={value}>
         <TabsContext.Provider value={tabs}>
           {withTabs && <WindowBar />}
-          <Outlet />
+          <ShownTabContext.Provider value={shown.id}>
+            {withTabs ? (
+              <TabScope scope={shown.scope} onPick={onPick} onShown={onShown}>
+                <Outlet />
+              </TabScope>
+            ) : (
+              <Outlet />
+            )}
+          </ShownTabContext.Provider>
         </TabsContext.Provider>
       </NavHistoryContext.Provider>
     </SetTitleContext.Provider>
