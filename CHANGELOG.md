@@ -51,6 +51,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   their order.
 - Clusters whose kubeconfig signs in with `auth-provider: oidc` can be reached,
   as with kubectl: an expired token is refreshed, and saved to the kubeconfig.
+- A cluster that connects but never answers no longer keeps lists over all
+  clusters from loading: they show the others, and say which didn't answer.
 
 ## [5.1.0] - 2026-12-15
 

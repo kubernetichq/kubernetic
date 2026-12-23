@@ -50,16 +50,18 @@ func (c *Cluster) Probe(ctx context.Context) (domain.ClusterProbe, error) {
 	} else if !apierrors.IsForbidden(err) {
 		return domain.ClusterProbe{}, c.toDomain(err)
 	}
-	p.ResourceTypes = c.resourceTypes()
+	p.ResourceTypes = c.resourceTypes(ctx)
 	return p, nil
 }
 
 // resourceTypes lists what the cluster serves outside Kubernetes' core
 // groups, freshly, so a CRD installed since shows. Nil when discovery fails;
 // an aggregated API that is down leaves out its own group only.
-func (c *Cluster) resourceTypes() []string {
-	c.discovery.Invalidate()
-	lists, err := c.discovery.ServerPreferredResources()
+func (c *Cluster) resourceTypes(ctx context.Context) []string {
+	lists, err := within(ctx, &c.discovering, func() ([]*metav1.APIResourceList, error) {
+		c.discovery.Invalidate()
+		return c.discovery.ServerPreferredResources()
+	})
 	if err != nil && !discovery.IsGroupDiscoveryFailedError(err) {
 		return nil
 	}
@@ -89,7 +91,7 @@ func nodeReady(n corev1.Node) bool {
 }
 
 func (c *Cluster) PatchStatus(ctx context.Context, ref domain.ObjectRef, status map[string]any) error {
-	r, err := c.forRef(ref)
+	r, err := c.forRef(ctx, ref)
 	if err != nil {
 		return err
 	}

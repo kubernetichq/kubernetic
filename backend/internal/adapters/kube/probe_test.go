@@ -33,7 +33,7 @@ func TestResourceTypesLeavesOutCoreGroups(t *testing.T) {
 	c := &Cluster{name: "test", typed: typed, discovery: memory.NewMemCacheClient(typed.Discovery())}
 
 	want := []string{"applications.argoproj.io", "appprojects.argoproj.io", "ingresses.networking.k8s.io"}
-	if got := c.resourceTypes(); !slices.Equal(got, want) {
+	if got := c.resourceTypes(t.Context()); !slices.Equal(got, want) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }

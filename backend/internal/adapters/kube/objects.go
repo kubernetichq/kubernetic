@@ -61,9 +61,11 @@ func (c *Cluster) CanI(ctx context.Context, verb string, ref domain.ObjectRef, s
 // with printer columns from their CRDs when the caller may read those. It asks
 // the cluster every time: the UI caches the answer, per user.
 func (c *Cluster) Discovery(ctx context.Context) ([]domain.ResourceType, error) {
-	c.discovery.Invalidate()
-	c.mapper.Reset()
-	lists, err := c.discovery.ServerPreferredResources()
+	lists, err := within(ctx, &c.discovering, func() ([]*metav1.APIResourceList, error) {
+		c.discovery.Invalidate()
+		c.mapper.Reset()
+		return c.discovery.ServerPreferredResources()
+	})
 	// An aggregated API that is down fails its own group only.
 	if err != nil && !discovery.IsGroupDiscoveryFailedError(err) {
 		return nil, c.toDomain(err)
@@ -127,20 +129,28 @@ func (c *Cluster) crdColumns(ctx context.Context) map[string][]domain.PrinterCol
 	return out
 }
 
-// mapping resolves a type, refreshing discovery once in case it was just installed.
-func (c *Cluster) mapping(gvr schema.GroupVersionResource) (*meta.RESTMapping, error) {
-	resolve := func() (*meta.RESTMapping, error) {
+// resolve runs find, which asks the mapper, refreshing discovery once in case
+// the type was just installed.
+func (c *Cluster) resolve(ctx context.Context, find func() (*meta.RESTMapping, error)) (*meta.RESTMapping, error) {
+	return within(ctx, &c.resolving, func() (*meta.RESTMapping, error) {
+		m, err := find()
+		if err != nil && meta.IsNoMatchError(err) {
+			c.mapper.Reset()
+			m, err = find()
+		}
+		return m, err
+	})
+}
+
+// mapping resolves a type.
+func (c *Cluster) mapping(ctx context.Context, gvr schema.GroupVersionResource) (*meta.RESTMapping, error) {
+	m, err := c.resolve(ctx, func() (*meta.RESTMapping, error) {
 		gvk, err := c.mapper.KindFor(gvr)
 		if err != nil {
 			return nil, err
 		}
 		return c.mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
-	}
-	m, err := resolve()
-	if err != nil && meta.IsNoMatchError(err) {
-		c.mapper.Reset()
-		m, err = resolve()
-	}
+	})
 	if err != nil {
 		if meta.IsNoMatchError(err) {
 			what := gvr.Resource
@@ -154,17 +164,13 @@ func (c *Cluster) mapping(gvr schema.GroupVersionResource) (*meta.RESTMapping, e
 	return m, nil
 }
 
-func (c *Cluster) mappingForKind(apiVersion, kind string) (*meta.RESTMapping, error) {
+func (c *Cluster) mappingForKind(ctx context.Context, apiVersion, kind string) (*meta.RESTMapping, error) {
 	gv, err := schema.ParseGroupVersion(apiVersion)
 	if err != nil || kind == "" {
 		return nil, domain.Invalid("object is invalid: apiVersion and kind are required")
 	}
 	gk := schema.GroupKind{Group: gv.Group, Kind: kind}
-	m, err := c.mapper.RESTMapping(gk, gv.Version)
-	if err != nil && meta.IsNoMatchError(err) {
-		c.mapper.Reset()
-		m, err = c.mapper.RESTMapping(gk, gv.Version)
-	}
+	m, err := c.resolve(ctx, func() (*meta.RESTMapping, error) { return c.mapper.RESTMapping(gk, gv.Version) })
 	if err != nil {
 		if meta.IsNoMatchError(err) {
 			// A 404, as for a type the cluster doesn't serve when named by resource.
@@ -187,8 +193,8 @@ func resourceOf(d dynamic.Interface, m *meta.RESTMapping, namespace string) dyna
 	return r
 }
 
-func (c *Cluster) forRef(ref domain.ObjectRef) (dynamic.ResourceInterface, error) {
-	m, err := c.mapping(gvrOf(ref.TypeRef))
+func (c *Cluster) forRef(ctx context.Context, ref domain.ObjectRef) (dynamic.ResourceInterface, error) {
+	m, err := c.mapping(ctx, gvrOf(ref.TypeRef))
 	if err != nil {
 		return nil, err
 	}
@@ -196,8 +202,8 @@ func (c *Cluster) forRef(ref domain.ObjectRef) (dynamic.ResourceInterface, error
 }
 
 // forObject resolves where obj goes, defaulting a namespaced object's namespace to "default".
-func (c *Cluster) forObject(obj domain.Object) (dynamic.ResourceInterface, *unstructured.Unstructured, error) {
-	m, err := c.mappingForKind(obj.APIVersion(), obj.Kind())
+func (c *Cluster) forObject(ctx context.Context, obj domain.Object) (dynamic.ResourceInterface, *unstructured.Unstructured, error) {
+	m, err := c.mappingForKind(ctx, obj.APIVersion(), obj.Kind())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -217,7 +223,7 @@ func (c *Cluster) forObject(obj domain.Object) (dynamic.ResourceInterface, *unst
 }
 
 func (c *Cluster) List(ctx context.Context, q domain.ListQuery) (domain.ObjectList, error) {
-	m, err := c.mapping(gvrOf(q.TypeRef))
+	m, err := c.mapping(ctx, gvrOf(q.TypeRef))
 	if err != nil {
 		return domain.ObjectList{}, err
 	}
@@ -244,7 +250,7 @@ func (c *Cluster) List(ctx context.Context, q domain.ListQuery) (domain.ObjectLi
 }
 
 func (c *Cluster) Watch(ctx context.Context, q domain.ListQuery, name, resourceVersion string, fn func(domain.WatchEvent)) error {
-	m, err := c.mapping(gvrOf(q.TypeRef))
+	m, err := c.mapping(ctx, gvrOf(q.TypeRef))
 	if err != nil {
 		return err
 	}
@@ -341,7 +347,7 @@ func (c *Cluster) Get(ctx context.Context, ref domain.ObjectRef) (domain.Object,
 	if ref.MetadataOnly {
 		return c.getMetadata(ctx, ref)
 	}
-	r, err := c.forRef(ref)
+	r, err := c.forRef(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -351,7 +357,7 @@ func (c *Cluster) Get(ctx context.Context, ref domain.ObjectRef) (domain.Object,
 // getMetadata gets the object's row of its type's table: its metadata and
 // its cells, as a metadata-only list has it.
 func (c *Cluster) getMetadata(ctx context.Context, ref domain.ObjectRef) (domain.Object, error) {
-	m, err := c.mapping(gvrOf(ref.TypeRef))
+	m, err := c.mapping(ctx, gvrOf(ref.TypeRef))
 	if err != nil {
 		return nil, err
 	}
@@ -376,7 +382,7 @@ func named(u *unstructured.Unstructured) error {
 // Create leaves a name to the API server when obj has none: its generateName
 // plus a suffix, the prefix being its kind ("xcluster-") when it has neither.
 func (c *Cluster) Create(ctx context.Context, obj domain.Object) (domain.Object, error) {
-	r, u, err := c.forObject(obj)
+	r, u, err := c.forObject(ctx, obj)
 	if err != nil {
 		return nil, err
 	}
@@ -387,7 +393,7 @@ func (c *Cluster) Create(ctx context.Context, obj domain.Object) (domain.Object,
 }
 
 func (c *Cluster) Update(ctx context.Context, obj domain.Object) (domain.Object, error) {
-	r, u, err := c.forObject(obj)
+	r, u, err := c.forObject(ctx, obj)
 	if err != nil {
 		return nil, err
 	}
@@ -398,7 +404,7 @@ func (c *Cluster) Update(ctx context.Context, obj domain.Object) (domain.Object,
 }
 
 func (c *Cluster) Apply(ctx context.Context, obj domain.Object) (domain.Object, error) {
-	r, u, err := c.forObject(obj)
+	r, u, err := c.forObject(ctx, obj)
 	if err != nil {
 		return nil, err
 	}
@@ -409,7 +415,7 @@ func (c *Cluster) Apply(ctx context.Context, obj domain.Object) (domain.Object, 
 }
 
 func (c *Cluster) Patch(ctx context.Context, ref domain.ObjectRef, patch map[string]any) (domain.Object, error) {
-	r, err := c.forRef(ref)
+	r, err := c.forRef(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -421,7 +427,7 @@ func (c *Cluster) Patch(ctx context.Context, ref domain.ObjectRef, patch map[str
 }
 
 func (c *Cluster) Delete(ctx context.Context, ref domain.ObjectRef) error {
-	r, err := c.forRef(ref)
+	r, err := c.forRef(ctx, ref)
 	if err != nil {
 		return err
 	}
@@ -449,8 +455,11 @@ func (c *Cluster) WaitEstablished(ctx context.Context, name string) error {
 		}
 		return err
 	}
-	c.mapper.Reset()
-	return nil
+	_, err = within(ctx, &c.resolving, func() (struct{}, error) {
+		c.mapper.Reset()
+		return struct{}{}, nil
+	})
+	return c.toDomain(err)
 }
 
 func (c *Cluster) result(u *unstructured.Unstructured, err error) (domain.Object, error) {
