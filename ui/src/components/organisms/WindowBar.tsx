@@ -198,8 +198,9 @@ export function WindowBar() {
       )}
       {...dragProps}
     >
-      {/* The sidebar's button, always here (left of back and forward) on a screen that has one. */}
-      {sidebar && <SidebarToggle size="icon-xs" open={sidebarOpen} onToggle={toggleSidebarOpen} className="mr-1" />}
+      {/* The sidebar's button, always here (left of back and forward) on a screen that has one. In a window as
+          narrow as a phone the sidebar is a sheet, which the top bar's button opens. */}
+      {sidebar && <SidebarToggle size="icon-xs" open={sidebarOpen} onToggle={toggleSidebarOpen} className="mr-1 max-md:hidden" />}
       <HistoryButton label="Back" shortcut={modKey("[")} enabled={history.canGoBack} onClick={history.back} entries={history.backEntries} go={history.go}>
         <ArrowLeft />
       </HistoryButton>

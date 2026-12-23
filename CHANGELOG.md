@@ -28,6 +28,7 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Changed
 
+- The desktop app's window can be made much smaller, so two fit side by side.
 - Scrollbars look and behave the same on every card, and no longer cover a
   table's header row.
 - In the cluster and namespace lists, Space picks the row the arrows are on

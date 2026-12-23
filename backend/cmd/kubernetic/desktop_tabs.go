@@ -36,6 +36,10 @@ const (
 
 	windowWidth  = 1440
 	windowHeight = 900
+	// A third of a laptop's screen across, and under half of it down: windows go side by side and stacked. The page
+	// lays itself out as on a phone when narrow.
+	minWindowWidth  = 480
+	minWindowHeight = 360
 	// tabInset is about how far into a window its first tab is: a window opened for a tab has it under the pointer.
 	tabInset = 200
 	// cascade is how far from the window it came from one opens that wasn't dropped anywhere.
@@ -106,8 +110,8 @@ func (d *desktopWindows) open(name string, bounds *application.Rect) {
 		URL:              link,
 		Width:            windowWidth,
 		Height:           windowHeight,
-		MinWidth:         800,
-		MinHeight:        560,
+		MinWidth:         minWindowWidth,
+		MinHeight:        minWindowHeight,
 		BackgroundColour: application.NewRGB(10, 10, 10),
 		// On Windows: no title bar, but the shadow and Windows 11's rounded corners. The page draws the top.
 		Frameless: frameless,
