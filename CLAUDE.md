@@ -847,7 +847,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   hint says which (never a key cap on every box). Esc there leaves the box,
   its query kept, focusing nothing (never a row, which would look
   selected), and goes no further (the details panel stays: its `onEscapeKeyDown`). Back and forward are
-  ⌘[ / ⌘] and ⌘← / ⌘→ (`app/navHistory.tsx`), outside fields.
+  ⌘[ / ⌘] and ⌘← / ⌘→ (`app/navHistory.tsx`), outside fields, and the
+  mouse's own buttons, which only the desktop app binds (a browser goes back
+  by itself).
   ? lists every key (`ShortcutsDialog`, also the user menu's "Keyboard
   shortcuts"): a key bound anywhere goes in its `shortcutGroups` too.
 - A screen's title and actions are the top bar's, not the page's: `PageHeader`

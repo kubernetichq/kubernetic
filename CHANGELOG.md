@@ -22,6 +22,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   tab's menu moves it too, and merges all windows into one. The app
   starts with one window, holding the tabs of all those you had open. A tab
   in a new window shows what it showed at once, without loading it again.
+- **Your mouse's back and forward buttons** work in the desktop app, as they do
+  in a browser.
 - **Discord community.** The user menu links to it, to ask, suggest or follow along.
 - **A Helm chart for the Portal edition.** `helm install` sets it up on your
   cluster and `helm upgrade` moves it to a new version. The resource types are
