@@ -5,7 +5,7 @@ const PATHS = ["/", "/api/cart", "/api/products?page=2", "/api/checkout", "/heal
 const LEVELS = ["info", "info", "info", "info", "debug", "warn"]
 
 /** Plausible log lines for a pod's container, derived from its image. */
-export function fakeLogs(pod: K8sObject, container: string, tail = 200): string[] {
+export function fakeLogs(pod: K8sObject, container: string, tail = 1000): string[] {
   const r = rng(`${pod.metadata.uid}/${container}`)
   const c = pod.spec.containers.find((x: { name: string }) => x.name === container) ?? pod.spec.containers[0]
   const image: string = c?.image ?? ""

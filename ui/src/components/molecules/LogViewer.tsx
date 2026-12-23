@@ -1,12 +1,16 @@
-import { ArrowDown, Maximize2, Minimize2 } from "lucide-react"
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { ArrowDown, ChevronDown, ChevronUp, ListFilter, Maximize2, Minimize2 } from "lucide-react"
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { DOCK_HEIGHT_VAR } from "@/lib/layout"
+import { logSearch, nearestLine, splitMatches } from "@/lib/logSearch"
+import { useKeyShortcuts } from "@/lib/useKeyShortcut"
 import { cn } from "@/lib/utils"
 import { pageContent, pageTop, screenHeight, themeRoot } from "@/lib/frame"
+import { SearchInput } from "./SearchInput"
+import { SEARCH_KEY, TABLE_ROOT, useSearchKey } from "./tableFocus"
 
 /** A line of output, or one tagged with where it came from (a pod, when several are merged). */
 export type LogLine = string | { text: string; source: string }
@@ -59,27 +63,82 @@ function useViewportFill(el: HTMLElement | null, enabled: boolean): number | und
   return enabled ? height : undefined
 }
 
-const Row = memo(function Row({ text, source, sourceTone }: { text: string; source?: string; sourceTone?: string }) {
+const textOf = (l: LogLine) => (typeof l === "string" ? l : l.text)
+
+const Row = memo(function Row({ index, text, source, sourceTone, search, current }: { index: number; text: string; source?: string; sourceTone?: string; search?: RegExp; current?: boolean }) {
   return (
-    <div className={cn("whitespace-pre-wrap break-all", tone(text))}>
+    <div data-line={index} className={cn("whitespace-pre-wrap break-all", tone(text), current && "bg-zinc-800")}>
       {source && <span className={cn("mr-2 select-none", sourceTone)}>{source}</span>}
-      {text || " "}
+      {search
+        ? splitMatches(text, search).map((part, i) =>
+            i % 2 ? (
+              <mark key={i} className={cn("rounded-xs", current ? "bg-amber-400 text-zinc-950" : "bg-amber-400/35 text-inherit")}>
+                {part}
+              </mark>
+            ) : (
+              part
+            ),
+          )
+        : text || " "}
     </div>
   )
 })
 
+/** What a log is searched for, and where in it the search is. */
+interface Search {
+  regexp?: RegExp
+  /** Lines (their indexes) that match, in order. */
+  matches: number[]
+  /** The matching line stepped to, by its index. */
+  current?: number
+  /** Changes when `current` is to be brought into view. */
+  step: number
+  /** Show the matching lines alone. */
+  only: boolean
+}
+
 /**
  * The scrolling output. It follows: it opens at the newest line and keeps to
  * it as lines arrive, until the user scrolls up to read; scrolling back to
- * the end, or "Jump to latest", follows again.
+ * the end, or "Jump to latest", follows again. Stepping to a match out of view
+ * pauses it too.
  */
-function Output({ lines, loading, emptyText, follow, onFollow }: { lines: LogLine[] | undefined; loading?: boolean; emptyText: string; follow: boolean; onFollow: (follow: boolean) => void }) {
+function Output({
+  lines,
+  loading,
+  emptyText,
+  follow,
+  onFollow,
+  search,
+}: {
+  lines: LogLine[] | undefined
+  loading?: boolean
+  emptyText: string
+  follow: boolean
+  onFollow: (follow: boolean) => void
+  search: Search
+}) {
   const ref = useRef<HTMLDivElement>(null)
   const tones = sourceTones(lines ?? [])
+  const { regexp, current, step } = search
+  const only = search.only && !!regexp
+  const shown = only ? search.matches : lines?.map((_, i) => i)
   useLayoutEffect(() => {
     const el = ref.current
     if (follow && el) el.scrollTop = el.scrollHeight
-  }, [lines, follow, loading])
+  }, [lines, follow, loading, only, regexp])
+  // Mounted anew (full screen), a paused log goes back to the match; a followed one stays at its end.
+  const stepped = useRef(follow ? step : -1)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || stepped.current === step) return
+    stepped.current = step
+    const row = current === undefined ? null : el.querySelector<HTMLElement>(`[data-line="${current}"]`)
+    if (!row || (row.offsetTop >= el.scrollTop && row.offsetTop + row.offsetHeight <= el.scrollTop + el.clientHeight)) return
+    onFollow(false)
+    // Its own scroller only: scrollIntoView would move the page too.
+    el.scrollTop = row.offsetTop - (el.clientHeight - row.offsetHeight) / 2
+  }, [step, current, onFollow])
   return (
     <div className="relative min-h-0 flex-1">
       <div
@@ -101,10 +160,14 @@ function Output({ lines, loading, emptyText, follow, onFollow }: { lines: LogLin
           </div>
         ) : !lines?.length ? (
           <p className="text-zinc-500">{emptyText}</p>
+        ) : !shown?.length ? (
+          <p className="text-zinc-500">No line matches.</p>
         ) : (
-          lines.map((l, i) =>
-            typeof l === "string" ? <Row key={i} text={l} /> : <Row key={i} text={l.text} source={l.source} sourceTone={tones.get(l.source)} />,
-          )
+          shown.map((i) => {
+            const l = lines[i]
+            const source = typeof l === "string" ? undefined : l.source
+            return <Row key={i} index={i} text={textOf(l)} source={source} sourceTone={source && tones.get(source)} search={regexp} current={i === current} />
+          })
         )}
       </div>
       {!follow && !!lines?.length && (
@@ -116,11 +179,29 @@ function Output({ lines, loading, emptyText, follow, onFollow }: { lines: LogLin
   )
 }
 
+const matchingLines = (texts: string[], search: RegExp | undefined) => (search ? texts.flatMap((t, i) => (t.search(search) < 0 ? [] : [i])) : [])
+
+function SearchButton({ label, shortcut, pressed, disabled, onClick, children }: { label: string; shortcut?: string; pressed?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon-sm" aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick} className="aria-pressed:bg-muted aria-pressed:text-foreground">
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent shortcut={shortcut}>{label}</TooltipContent>
+    </Tooltip>
+  )
+}
+
 /**
  * Terminal-style log output, always dark like a terminal, under its
  * `toolbar`. `fill` sizes it to the rest of the viewport; full screen gives it
  * the whole window (Esc leaves). A new `source` (another pod or container)
  * follows from its newest line again.
+ *
+ * Its search marks what it finds in the lines held, starting at the newest
+ * that matches: ⇧Enter goes up to older ones, Enter down, around at either end.
  */
 export function LogViewer({
   lines,
@@ -149,9 +230,93 @@ export function LogViewer({
   useEffect(() => setFollow(true), [source])
   const height = useViewportFill(pane, !!fill)
 
+  const [query, setQuery] = useState("")
+  const [only, setOnly] = useState(false)
+  const [step, setStep] = useState(0)
+  // The line stepped to, by its text as well: indexes shift as old lines are dropped.
+  const [at, setAt] = useState<{ index: number; text: string }>()
+  useEffect(() => setAt(undefined), [source])
+  const texts = useMemo(() => (lines ?? []).map(textOf), [lines])
+  const regexp = useMemo(() => logSearch(query), [query])
+  const matches = useMemo(() => matchingLines(texts, regexp), [texts, regexp])
+  const current = regexp && at && nearestLine(texts, at.index, at.text)
+  const position = current === undefined ? -1 : matches.indexOf(current)
+  const goTo = (index: number | undefined) => {
+    setAt(index === undefined ? undefined : { index, text: texts[index] })
+    setStep((s) => s + 1)
+  }
+  const onQuery = (q: string) => {
+    setQuery(q)
+    goTo(matchingLines(texts, logSearch(q)).at(-1))
+  }
+  /** Up (-1) to an older match or down (1) to a newer one, around at either end. */
+  const move = (by: 1 | -1) => {
+    if (!matches.length) return
+    goTo(position < 0 ? matches.at(-1) : matches[(position + by + matches.length) % matches.length])
+  }
+  const onSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return
+    if (e.key === "Enter") {
+      e.preventDefault()
+      move(e.shiftKey ? -1 : 1)
+    } else if (e.key === "Escape") {
+      // Leaves the box, its query kept, and goes no further.
+      e.preventDefault()
+      e.stopPropagation()
+      e.currentTarget.blur()
+    }
+  }
+
+  // "/" goes to the box as to a table's; in full screen, a dialog, to that one's alone.
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  rootRef.current = pane
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const searchTarget = useSearchKey(!fullscreen, rootRef)
+  const focusSearch = () => {
+    const box = dialogRef.current?.querySelector<HTMLInputElement>('[data-slot="search-input"] input')
+    box?.focus()
+    box?.select()
+  }
+  useKeyShortcuts([{ key: SEARCH_KEY, run: focusSearch, enabled: fullscreen }], dialogRef)
+
   const header = (
     <div className="flex flex-wrap items-end gap-3">
       {toolbar}
+      <div className="flex items-center gap-1">
+        <SearchInput
+          value={query}
+          onChange={onQuery}
+          onKeyDown={onSearchKeyDown}
+          placeholder="Search the log…"
+          shortcut={fullscreen || searchTarget ? SEARCH_KEY : undefined}
+          className="w-56"
+        />
+        {regexp && (
+          <>
+            <span className="px-1 font-mono text-xs text-muted-foreground tabular-nums" aria-live="polite" title="Lines that match">
+              {position < 0 ? matches.length : `${position + 1}/${matches.length}`}
+            </span>
+            <SearchButton label="Previous match" shortcut="⇧ Enter" disabled={!matches.length} onClick={() => move(-1)}>
+              <ChevronUp />
+            </SearchButton>
+            <SearchButton label="Next match" shortcut="Enter" disabled={!matches.length} onClick={() => move(1)}>
+              <ChevronDown />
+            </SearchButton>
+            <SearchButton
+              label="Only matching lines"
+              pressed={only}
+              onClick={() => {
+                setOnly(!only)
+                // Back among all the lines, the match is in view with those around it: few enough
+                // matches fit the pane, which then counts as being at the end, following.
+                if (only || !follow) setStep((s) => s + 1)
+              }}
+            >
+              <ListFilter />
+            </SearchButton>
+          </>
+        )}
+      </div>
       <div className="ml-auto flex items-center gap-2 pb-0.5">
         <span className="text-xs text-muted-foreground">{follow ? "Following — live" : "Paused — scrolled up"}</span>
         <Tooltip>
@@ -165,11 +330,15 @@ export function LogViewer({
       </div>
     </div>
   )
-  const output = <Output lines={lines} loading={loading} emptyText={emptyText} follow={follow} onFollow={setFollow} />
+  const output = <Output lines={lines} loading={loading} emptyText={emptyText} follow={follow} onFollow={setFollow} search={{ regexp, matches, current, step, only }} />
 
   return (
     <>
-      <div ref={setPane} className={cn("flex flex-col gap-3", !fill && "h-[480px]", className)} style={height ? { height } : undefined}>
+      <div
+        ref={setPane}
+        {...{ [TABLE_ROOT]: "" }}
+        className={cn("flex flex-col gap-3", !fill && "h-[480px]", className)} style={height ? { height } : undefined}
+      >
         {!fullscreen && (
           <>
             {header}
@@ -181,6 +350,14 @@ export function LogViewer({
           stands for the page, so it is the page's shade (`bg-sidebar`), not a dialog's, as the log is inline. */}
       <Dialog open={fullscreen} onOpenChange={setFullscreen}>
         <DialogContent
+          ref={dialogRef}
+          // The log takes the focus, not its search box: Esc leaves full screen at once.
+          onOpenAutoFocus={(e) => {
+            e.preventDefault()
+            dialogRef.current?.focus()
+          }}
+          // In the search box, Esc leaves only that.
+          onEscapeKeyDown={(e) => e.target instanceof HTMLInputElement && e.preventDefault()}
           showCloseButton={false}
           className="top-(--window-bar) left-0 flex h-(--screen-dvh) w-(--screen-vw) max-w-none translate-x-0 translate-y-0 flex-col gap-3 rounded-none bg-sidebar p-4 ring-0 sm:max-w-none"
         >

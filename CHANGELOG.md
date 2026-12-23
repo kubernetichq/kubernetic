@@ -24,6 +24,9 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   in a new window shows what it showed at once, without loading it again.
 - **Your mouse's back and forward buttons** work in the desktop app, as they do
   in a browser.
+- **Search in logs.** A search box over every log marks what you type, counts the
+  lines that have it and steps through them (Enter and ⇧Enter), or shows only
+  those lines. / goes to it.
 - **Discord community.** The user menu links to it, to ask, suggest or follow along.
 - **A Helm chart for the Portal edition.** `helm install` sets it up on your
   cluster and `helm upgrade` moves it to a new version. The resource types are
@@ -31,6 +34,7 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Changed
 
+- Logs open with a container's last 1,000 lines, instead of 200.
 - The desktop app's window can be made much smaller, so two fit side by side.
 - Kubernetic starts in your theme's colors, instead of turning to them once it
   has loaded.

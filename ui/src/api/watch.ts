@@ -37,7 +37,8 @@ const RETRY_MS = { unavailable: 10_000, forbidden: 5 * 60_000 }
  * What a container's cached log may hold: the newest lines up to both
  * bounds, dropping the oldest. With the backend cutting any line at 64KiB,
  * one log is at most about 1MiB in memory (JS strings are UTF-16), however
- * chatty the container.
+ * chatty the container. The backend's first answer is as many lines
+ * (`LogTail` in backend/internal/app/service.go).
  */
 export const MAX_LOG_LINES = 1_000
 export const MAX_LOG_CHARS = 512 * 1024

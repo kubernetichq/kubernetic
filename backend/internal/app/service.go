@@ -327,8 +327,9 @@ func (s *Service) tagged(resource string, obj domain.Object, err error) (domain.
 	return s.tagCustomized(resource, obj), nil
 }
 
-// LogTail is how many lines of a container's log the API returns.
-const LogTail = 200
+// LogTail is how many lines of a container's log the API returns: as many as
+// the UI keeps of one (MAX_LOG_LINES in ui/src/api/watch.ts).
+const LogTail = 1000
 
 func (s *Service) Logs(ctx context.Context, ref domain.ObjectRef, container string) ([]string, error) {
 	c, err := s.clusters.Client(ctx, ref.Cluster)
@@ -339,7 +340,7 @@ func (s *Service) Logs(ctx context.Context, ref domain.ObjectRef, container stri
 }
 
 // LogFollowTail is how far back a followed log goes at most, however old `since` is.
-const LogFollowTail = 5 * LogTail
+const LogFollowTail = LogTail
 
 // FollowLogs streams a container's lines as it writes them, from since, as
 // the caller. It returns nil when the container stops writing (it exited or
