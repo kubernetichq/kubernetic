@@ -26,6 +26,9 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   and Windows: pick another in one tab and the others stay where they are. A
   new tab starts where the one you opened it from is, and two tabs on the same
   screen show the cluster or namespace that tells them apart.
+- **Recent clusters and namespaces.** Where the cluster or namespace list is
+  long, the ones you picked last come first, so switching between the few you
+  use takes no searching.
 - **Your mouse's back and forward buttons** work in the desktop app, as they do
   in a browser.
 - **Search in logs.** A search box over every log marks what you type, counts the
@@ -50,6 +53,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Fixed
 
+- The cluster and namespace lists open with an empty search from the keyboard
+  too, instead of on what you typed the last time.
 - When a cluster doesn't answer at first, Kubernetic keeps trying, instead of
   showing "Cluster unreachable" until you leave the screen.
 - Lists stay live in the desktop app: they stopped updating by themselves for a

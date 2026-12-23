@@ -558,7 +558,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   from, and it goes along to another window and through a restart. It is read
   off the tab the location belongs to (`tabOf`), so a screen never renders on
   another tab's; the screen is each tab's own too (`TabOutlet`). Tabs of one
-  title show what their scopes differ in. Pages read `{{scope.cluster}}` and
+  title show what their scopes differ in. Where a picker's list is long, those
+  picked last come first in it (`lib/recentPicks.ts`, per browser, shared by
+  tabs and windows), without what is picked now. Pages read `{{scope.cluster}}` and
   `{{scope.namespace ?? ''}}`; don't add cluster or namespace filter widgets.
   The namespace may be several, written `a|b` (`lib/names.ts`; ⌘-click or
   a row's box adds one in the picker), and a name nobody may list can be
