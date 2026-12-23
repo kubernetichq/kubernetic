@@ -42,6 +42,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 ### Changed
 
 - Logs open with a container's last 1,000 lines, instead of 200.
+- A stack trace inside a JSON log line reads line by line, instead of as one long
+  line full of `\n`.
 - The desktop app's window can be made much smaller, so two fit side by side.
 - Kubernetic starts in your theme's colors, instead of turning to them once it
   has loaded.
