@@ -129,11 +129,11 @@ export const LogsFollowing: Story = {
   ),
 }
 
-/** Searched: matches are marked from the newest up, stepped through with Enter and ⇧Enter, or shown alone. */
+/** Searched: matches are marked from the newest up, stepped through with Enter (down) and ⇧Enter (up), or shown alone. */
 export const LogsSearched: Story = {
   ...LogsFollowing,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.type(canvas.getByLabelText("Search the log…"), "slow request{Enter}{Enter}")
+    await userEvent.type(canvas.getByLabelText("Search the log…"), "slow request{Shift>}{Enter}{Enter}{/Shift}")
     await canvas.findByText("5/7")
   },
 }

@@ -201,7 +201,7 @@ function SearchButton({ label, shortcut, pressed, disabled, onClick, children }:
  * follows from its newest line again.
  *
  * Its search marks what it finds in the lines held, starting at the newest
- * that matches: Enter goes up to older ones, ⇧Enter down.
+ * that matches: ⇧Enter goes up to older ones, Enter down, around at either end.
  */
 export function LogViewer({
   lines,
@@ -258,7 +258,7 @@ export function LogViewer({
     if (e.nativeEvent.isComposing) return
     if (e.key === "Enter") {
       e.preventDefault()
-      move(e.shiftKey ? 1 : -1)
+      move(e.shiftKey ? -1 : 1)
     } else if (e.key === "Escape") {
       // Leaves the box, its query kept, and goes no further.
       e.preventDefault()
@@ -296,10 +296,10 @@ export function LogViewer({
             <span className="px-1 font-mono text-xs text-muted-foreground tabular-nums" aria-live="polite" title="Lines that match">
               {position < 0 ? matches.length : `${position + 1}/${matches.length}`}
             </span>
-            <SearchButton label="Previous match" shortcut="Enter" disabled={!matches.length} onClick={() => move(-1)}>
+            <SearchButton label="Previous match" shortcut="⇧ Enter" disabled={!matches.length} onClick={() => move(-1)}>
               <ChevronUp />
             </SearchButton>
-            <SearchButton label="Next match" shortcut="⇧ Enter" disabled={!matches.length} onClick={() => move(1)}>
+            <SearchButton label="Next match" shortcut="Enter" disabled={!matches.length} onClick={() => move(1)}>
               <ChevronDown />
             </SearchButton>
             <SearchButton
