@@ -309,7 +309,8 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   Remembered per browser and window (`lib/tabs.ts`), the window opening on the
   one in front. A tab dragged off the bar gets a window of its own, or joins
   the one whose bar it is dropped on, its history along; the tab's menu does
-  both ("Merge all windows"). A page sees only its own window, so the app
+  both ("Merge all windows"). The app's only tab goes nowhere: dragged, it
+  moves the window (`isLoneTab`). A page sees only its own window, so the app
   (`desktop_tabs.go`) finds what is under the pointer, opens and closes
   windows and passes the tabs (`kubernetic:tabs:` messages, numbered: Wails
   hands them over concurrently). A tab leaves its window before it is handed

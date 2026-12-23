@@ -123,6 +123,13 @@ const inWindow = (p: Point) => p.x >= 0 && p.y >= 0 && p.x < window.innerWidth &
 const alongTheBar: Modifier = (args) =>
   tornOff(pointer(args.activatorEvent, args.transform)) ? args.transform : restrictToParentElement({ ...args, transform: restrictToHorizontalAxis(args) })
 
+/**
+ * Whether a window's tab is the app's only one, with nowhere to go: dragged, it
+ * moves the window, as the bar around it does. Asked at each press: no window
+ * hears of the others coming and going.
+ */
+const isLoneTab = (tabs: Tabs) => tabs.tabs.length === 1 && !hasOtherWindows()
+
 /** Where a tab dragged from another window would go in this one, while it is over its top. */
 function useIncoming(): number | undefined {
   const [edge, setEdge] = useState<number>()
@@ -171,10 +178,11 @@ export function WindowBar() {
     window.addEventListener("mouseup", disarm, true)
     return () => window.removeEventListener("mouseup", disarm, true)
   }, [])
+  const onLoneTab = (e: ReactMouseEvent) => !!tabs && isLoneTab(tabs) && !!(e.target as HTMLElement).closest("[data-window-tab]")
   const onBar = (e: ReactMouseEvent) => e.target === e.currentTarget || (e.target as HTMLElement).dataset.windowDrag !== undefined
   const dragProps = {
     onMouseDown: (e: ReactMouseEvent) => {
-      armed.current = e.button === 0 && e.detail === 1 && onBar(e)
+      armed.current = e.button === 0 && e.detail === 1 && (onBar(e) || onLoneTab(e))
     },
     onMouseMove: () => {
       if (!armed.current) return
@@ -259,7 +267,7 @@ export function WindowBar() {
 /**
  * A tab of the window bar: picked on press, dragged among the others (which
  * make room) to move it, and off the bar (`torn`) to another window's or to a
- * window of its own.
+ * window of its own. The app's only tab isn't dragged (`isLoneTab`).
  */
 function TabPill({ tabs, id, entry, index, numbered, torn }: { tabs: Tabs; id: string; entry: NavEntry; index: number; numbered: boolean; torn: boolean }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
@@ -273,6 +281,7 @@ function TabPill({ tabs, id, entry, index, numbered, torn }: { tabs: Tabs; id: s
           ref={setNodeRef}
           {...attributes}
           {...listeners}
+          onPointerDown={(e) => !isLoneTab(tabs) && listeners?.onPointerDown?.(e)}
           role="tab"
           data-window-tab
           aria-selected={active}
