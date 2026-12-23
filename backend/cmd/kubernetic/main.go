@@ -192,6 +192,8 @@ func runServer(ctx context.Context, cfg config.Config, opts serveOptions) error 
 			return err
 		}
 	}
+	// As it was read: what a later read is compared with, to tell a change.
+	loaded := cfg
 	// What the config's file says doesn't move a listener given to us.
 	pinned := opts.listener != nil
 	if pinned {
@@ -222,7 +224,7 @@ func runServer(ctx context.Context, cfg config.Config, opts serveOptions) error 
 	// what the listeners or the sessions are made of needs a new process.
 	restart := make(chan string, 1)
 	running := cfg
-	go config.Watch(ctx, cfg, config.WatchInterval, slog.Default(), func(next config.Config) error {
+	go config.Watch(ctx, loaded, config.WatchInterval, slog.Default(), func(next config.Config) error {
 		if pinned {
 			next.Server.Address = running.Server.Address
 		}

@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
+import { createContext, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react"
 import type { Theme } from "@/api/idp"
 import { useThemes } from "@/api/idpHooks"
 import type { ClusterObject } from "@/api/types"
+import { rememberTheme } from "@/lib/colorMode"
 import { themeCss, validateTheme } from "@/lib/theme"
 
 const STORAGE_KEY = "idp.theme"
@@ -43,7 +44,7 @@ export function useThemeState() {
  * `name` pins a Theme (stories); otherwise the pick is remembered per browser.
  */
 export function ThemeProvider({ name, children }: { name?: string; children: ReactNode }) {
-  const { themes: all } = useThemes()
+  const { themes: all, isSuccess } = useThemes()
   const [picked, setPicked] = useState<string | null>(() => name ?? stored())
 
   const themes = useMemo(() => {
@@ -57,14 +58,18 @@ export function ThemeProvider({ name, children }: { name?: string; children: Rea
 
   const active = themes.find((t) => t.metadata.name === picked) ?? themes.find((t) => t.spec.default)
 
-  useEffect(() => {
-    if (!active) return
+  // Before the paint, so what the page started with (`applyRememberedTheme`) gives way without a flash.
+  useLayoutEffect(() => {
+    if (!isSuccess) return
+    const css = active && themeCss(active.spec)
+    if (!name) rememberTheme(css)
+    if (!css) return
     const el = document.createElement("style")
     el.dataset.idpTheme = active.metadata.name
-    el.textContent = themeCss(active.spec)
+    el.textContent = css
     document.head.appendChild(el)
     return () => el.remove()
-  }, [active])
+  }, [active, isSuccess, name])
 
   const state = useMemo<ThemeState>(
     () => ({

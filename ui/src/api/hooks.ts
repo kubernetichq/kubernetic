@@ -5,9 +5,10 @@ import { isCustomized, parseApiVersion } from "@/lib/k8s"
 import { splitNamespaces } from "@/lib/names"
 import { api, metadataOnly } from "./client"
 import { IDP_GROUP, LOCAL_MODE, type Verb } from "./idp"
-import { DEPENDENT_TYPES, isList, isSlimList, queryKeys } from "./queryKeys"
+import { DEPENDENT_TYPES, DISCOVERY_STALE_MS, isList, isSlimList, promStaleMs, queryKeys, UNWATCHABLE_GROUPS } from "./queryKeys"
 import { WHOLE, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type ObjectRef, type PortForward, type PortForwardTarget, type ResourceType, type TableColumn, type Update } from "./types"
 import { capLogs, isWatched, unanswered, watchFailed, type WatchSpec } from "./watch"
+import { orFromOtherWindow } from "./windowCache"
 
 /**
  * How often what can't be watched is fetched again: a list whose watch failed
@@ -31,13 +32,7 @@ function watched<T>(spec: WatchSpec | null) {
   }
 }
 
-/**
- * metrics-server's lists (`metrics.k8s.io`, `kubectl top`) can't be watched:
- * the API server answers 405. They poll while on screen, never asking.
- */
-const UNWATCHABLE_GROUPS = new Set(["metrics.k8s.io"])
-
-/** A list's freshness: watched, or polled where it can't be. */
+/** A list's freshness: watched, or polled while on screen where it can't be, never asking. */
 function listFreshness(q: ListQuery | null) {
   if (q && UNWATCHABLE_GROUPS.has(q.group)) return { staleTime: 0, refetchInterval: POLL_INTERVAL }
   return watched<ListResult>(q ? { list: q } : null)
@@ -116,13 +111,10 @@ export function useCan(verb: Verb, target: AccessTarget | undefined): boolean {
   return !!target && can(access, verb, target)
 }
 
-/** A cluster's types change only when a CRD comes or goes. */
-export const DISCOVERY_STALE_MS = 5 * 60_000
-
 /** A cluster's types, asked again while it doesn't answer. */
 export const discoveryOptions = (cluster: string) => ({
   queryKey: queryKeys.discovery(cluster),
-  queryFn: () => api.discovery(cluster),
+  queryFn: orFromOtherWindow(() => api.discovery(cluster)),
   staleTime: DISCOVERY_STALE_MS,
   meta: { keepError: true },
   refetchInterval: (q: Query<ResourceType[], Error, ResourceType[], QueryKey>) => (unanswered(q) ? POLL_INTERVAL : false),
@@ -147,14 +139,14 @@ export function usePromRange(cluster: string | undefined, query: string | null, 
 export function promRangeOptions(cluster: string | undefined, query: string | null, seconds: number, step: number, source?: string) {
   return {
     queryKey: queryKeys.promRange(cluster ?? "", query ?? "", seconds, step, source),
-    queryFn: () => {
+    queryFn: orFromOtherWindow(() => {
       // Step-aligned, so a refetch shifts the points by whole steps.
       const end = Math.floor(Date.now() / 1000 / step) * step
       return api.queryRange(cluster!, { source: source || undefined, query: query!, start: end - seconds, end, step })
-    },
+    }),
     enabled: !!cluster && !!query,
-    staleTime: Math.max(step, 30) * 1000,
-    refetchInterval: Math.max(step, 30) * 1000,
+    staleTime: promStaleMs(step),
+    refetchInterval: promStaleMs(step),
     placeholderData: keepPreviousData,
     retry: false,
   }
@@ -252,7 +244,7 @@ function useResolvedLists(qs: ListQuery[]): { lists: ListQuery[]; held: boolean 
 
 const listOptions = (q: ListQuery, held = false) => ({
   queryKey: queryKeys.list(q),
-  queryFn: () => api.list(q),
+  queryFn: orFromOtherWindow(() => api.list(q)),
   enabled: !(held && q.metadataOnly),
   ...listFreshness(q),
   ...unkept(q),
@@ -313,7 +305,7 @@ export function useResourceList(asked: ListQuery | null) {
   const q = several ? null : (qs[0] ?? null)
   const one = useQuery({
     queryKey: q ? queryKeys.list(q) : ["k8s", "disabled"],
-    queryFn: () => api.list(q!),
+    queryFn: orFromOtherWindow(() => api.list(q!)),
     enabled: !!q && !(held && q.metadataOnly),
     ...listFreshness(q),
     ...unkept(q),
@@ -352,7 +344,7 @@ export function useResource(ref: ObjectRef | null) {
   const cached = ref && !ref[WHOLE] ? fromCachedLists(qc, ref) : undefined
   return useQuery({
     queryKey: ref ? queryKeys.object(ref) : ["k8s", "disabled"],
-    queryFn: () => api.get(ref!),
+    queryFn: orFromOtherWindow(() => api.get(ref!)),
     enabled: !!ref,
     initialData: cached?.data,
     initialDataUpdatedAt: cached?.updatedAt,

@@ -147,8 +147,8 @@ func TestWatchSocketClosesWhenReplaced(t *testing.T) {
 
 	replaced()
 	_, _, err = conn.Read(ctx)
-	if websocket.CloseStatus(err) != websocket.StatusServiceRestart {
-		t.Fatalf("want the connection closed with 1012 (service restart), got %v", err)
+	if websocket.CloseStatus(err) != closeReloaded {
+		t.Fatalf("want the connection closed with %d, got %v", closeReloaded, err)
 	}
 	select {
 	case <-c.stopped:

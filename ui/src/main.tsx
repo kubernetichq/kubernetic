@@ -2,12 +2,14 @@ import { StrictMode, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import "./index.css"
 import { setBackend } from "./api/client"
-import { startsDark } from "./lib/colorMode"
-import { openLinksInBrowser, resizeFromEdges } from "./lib/desktopWindow"
+import { takeOver } from "./api/windowHandover"
+import { applyRememberedTheme, startsDark } from "./lib/colorMode"
+import { openLinksInBrowser, resizeFromEdges, startUnseen } from "./lib/desktopWindow"
 import { scrollInBox } from "./lib/frame"
 
 // Dark by default, as in Storybook, until the user picks light.
 document.documentElement.classList.toggle("dark", startsDark())
+applyRememberedTheme()
 openLinksInBrowser()
 scrollInBox()
 resizeFromEdges()
@@ -23,9 +25,10 @@ async function boot(): Promise<ReactNode> {
     setBackend(fakeServer)
     return <App history="browser" />
   }
-  const [{ httpBackend }, { StandaloneApp }] = await Promise.all([import("./api/http"), import("./app/StandaloneApp")])
+  const [handed, { httpBackend }, { StandaloneApp }] = await Promise.all([takeOver(), import("./api/http"), import("./app/StandaloneApp")])
   setBackend(httpBackend)
-  return <StandaloneApp />
+  if (handed) startUnseen()
+  return <StandaloneApp handed={handed} />
 }
 
 boot().then((app) => createRoot(document.getElementById("root")!).render(<StrictMode>{app}</StrictMode>))

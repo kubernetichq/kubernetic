@@ -92,7 +92,7 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   `$OIDC_CLIENT_SECRET_FILE` names) every 10s and applies a change in place
   (`server.apply`): everything is rebuilt and the handler swapped, sessions
   kept (`Sessions.Reconfigure`, which ends those `allowedDomains` no longer
-  admits). The old handler's watch connections close then (1012, its
+  admits). The old handler's watch connections close then (4012, as WebKit hides 1012; its
   `Options.Lifetime` ends with its controllers), and the UI lists again and
   watches on the new one at once: a watch left on the old one hears nothing
   the new controllers find. An invalid config is logged and the running one kept. Only
@@ -306,8 +306,20 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   (dnd-kit, the others making room), a link ⌘-clicked or
   middle-clicked opens one; its menus name each key
   (`ContextMenuShortcut`). A screen names its tab through `useNavTitle`.
-  Remembered per browser (`lib/tabs.ts`), the window opening on the one in
-  front. A browser has its own tabs: none
+  Remembered per browser and window (`lib/tabs.ts`), the window opening on the
+  one in front. A tab dragged off the bar gets a window of its own, or joins
+  the one whose bar it is dropped on, its history along; the tab's menu does
+  both ("Merge all windows"). The app's only tab goes nowhere: dragged, it
+  moves the window (`isLoneTab`). A page sees only its own window, so the app
+  (`desktop_tabs.go`) finds what is under the pointer, opens and closes
+  windows and passes the tabs (`kubernetic:tabs:` messages, numbered: Wails
+  hands them over concurrently). A tab leaves its window before it is handed
+  over, so unsaved changes ask first. Windows closed while others stay are
+  forgotten; the app always starts with one (`main`), which takes in the tabs
+  of all those open at quitting (`gatherWindows`): never open several at start.
+  It alone tells what is told once a start (`isMainWindow`).
+  What the menu asks goes to the window in front (`desktopWindows.front`).
+  A browser has its own tabs: none
   there. Started from Finder, it takes PATH and what else
   it lacks from the login shell (`shellenv.go`), for credential plugins; a
   second launch focuses the first. The CLI builds stay `CGO_ENABLED=0`.
@@ -1045,6 +1057,17 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   keeps no responses: users see different things, and RBAC answers every
   request. The only state a cluster client keeps (client-go's discovery and
   REST mapping) belongs to one caller's `ClusterAPI` and never serves another.
+  A window's tabs share its cache and its one `/api/watch` socket. The desktop
+  app's windows have a cache each, and a query's first load copies another
+  window's answer (`api/windowCache.ts`, `orFromOtherWindow`, over a
+  BroadcastChannel) and watches on from its version; fetching again always
+  asks the cluster. Never share what may hold a Secret's values
+  (`isShareable`). A tab torn off is handed all of it at once, before its
+  window's first render (`api/windowHandover.ts`: config, user, lists,
+  histories), and on macOS that window is transparent until its page says it
+  is painted (`sayPainted`, `setUnseen`; 700ms at most), never hidden: WebKit
+  paints nothing in a hidden one. So it shows whole, in one paint: what a
+  first screen needs goes in the handover, never fetched before it renders.
   Every `/api/` answer is `Cache-Control: no-store` (`noStore`). Never
   persist the query cache to storage.
 - Text is not selectable, as in an app (`body` in `index.css`, the pointer an

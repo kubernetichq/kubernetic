@@ -435,3 +435,11 @@ html[data-page-box] [data-page-scroller]:focus {
     font-size: 16px;
   }
 }
+
+/* A window torn off, before it is seen (`startUnseen` in lib/desktopWindow.ts): it shows as it will be, not on its way there. */
+:root[data-unseen] *,
+:root[data-unseen] *::before,
+:root[data-unseen] *::after {
+    transition: none !important;
+    animation: none !important;
+}

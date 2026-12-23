@@ -3,6 +3,7 @@ import { api } from "@/api/client"
 import { useClusters } from "@/api/idpHooks"
 import { queryKeys } from "@/api/queryKeys"
 import type { PromMatrix } from "@/api/types"
+import { orFromOtherWindow } from "@/api/windowCache"
 import type { UsageTrend } from "@/components/molecules/UsageSummary"
 import { hasMetrics } from "@/lib/metricsSource"
 import { podNamed, podUsageQueries, workloadPods } from "@/lib/promql"
@@ -64,11 +65,11 @@ export function useUsageHistory(groups: PodGroup[]): UsageHistory {
   const results = useQueries({
     queries: asks.map((a) => ({
       queryKey: queryKeys.promRange(a.cluster, a.query, HISTORY_WINDOW_SEC, HISTORY_STEP_SEC),
-      queryFn: () => {
+      queryFn: orFromOtherWindow(() => {
         // Minute-aligned, so every card's trend lines up and a refetch shifts it by one.
         const e = Math.floor(Date.now() / 1000 / HISTORY_STEP_SEC) * HISTORY_STEP_SEC
         return api.queryRange(a.cluster, { query: a.query, start: e - HISTORY_WINDOW_SEC, end: e, step: HISTORY_STEP_SEC })
-      },
+      }),
       // A new point a minute; the history before it doesn't change.
       staleTime: HISTORY_STEP_SEC * 1000,
       refetchInterval: HISTORY_STEP_SEC * 1000,

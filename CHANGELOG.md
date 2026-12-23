@@ -16,6 +16,12 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Check for updates when you want.** Kubernetic > Check for Updates… on macOS, and
   a button in About on every desktop, look for a newer version at once,
   instead of waiting for the daily check.
+- **Tabs in several windows**, in the desktop app on macOS and Windows: drag a
+  tab off the window to give it one of its own, on another screen if you like,
+  and drop it among another window's tabs to bring them together again. The
+  tab's menu moves it too, and merges all windows into one. The app
+  starts with one window, holding the tabs of all those you had open. A tab
+  in a new window shows what it showed at once, without loading it again.
 - **Discord community.** The user menu links to it, to ask, suggest or follow along.
 - **A Helm chart for the Portal edition.** `helm install` sets it up on your
   cluster and `helm upgrade` moves it to a new version. The resource types are
@@ -23,6 +29,9 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Changed
 
+- The desktop app's window can be made much smaller, so two fit side by side.
+- Kubernetic starts in your theme's colors, instead of turning to them once it
+  has loaded.
 - Scrollbars look and behave the same on every card, and no longer cover a
   table's header row.
 - In the cluster and namespace lists, Space picks the row the arrows are on
@@ -33,6 +42,9 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 - When a cluster doesn't answer at first, Kubernetic keeps trying, instead of
   showing "Cluster unreachable" until you leave the screen.
+- Lists stay live in the desktop app: they stopped updating by themselves for a
+  while about ten seconds after it started, and, there and in Safari, whenever
+  the configuration was reloaded.
 - The cluster and namespace lists widen to fit long names, instead of
   wrapping them. The arrow keys always move, a search finds only the
   clusters and namespaces there are, and clearing it puts the rows back in

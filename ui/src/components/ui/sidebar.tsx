@@ -222,6 +222,9 @@ function Sidebar({
           style={
             {
               "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
+              // Under the desktop app's window bar, whose traffic lights would cover it.
+              top: "var(--window-bar)",
+              height: "auto",
             } as React.CSSProperties
           }
           side={side}
