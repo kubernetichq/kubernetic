@@ -1,4 +1,4 @@
-import { openAppWindow } from "./desktopWindow"
+import { openAppWindow, pageColor } from "./desktopWindow"
 
 /**
  * The desktop app's tabs, remembered per browser and window (`idp.tabs`, a
@@ -21,7 +21,8 @@ export type NavEntry = { key: string; path: string; title?: string; icon?: strin
 export type TabHistory = { entries: (NavEntry | null)[]; index: number }
 
 export type SavedTab = { id: string; path: string; title?: string; icon?: string; history?: TabHistory }
-export type SavedTabs = { tabs: SavedTab[]; active: string }
+/** `from` is the window a new one's tab was torn off, which has what it showed. */
+export type SavedTabs = { tabs: SavedTab[]; active: string; from?: string }
 
 let current = MAIN
 
@@ -42,7 +43,7 @@ function load(name: string): SavedTabs | undefined {
     const v = JSON.parse(localStorage.getItem(storageKey(name)) ?? "null") as SavedTabs | null
     if (!v || !Array.isArray(v.tabs) || typeof v.active !== "string") return undefined
     const tabs = v.tabs.filter(isTab)
-    return tabs.length ? { tabs, active: v.active } : undefined
+    return tabs.length ? { tabs, active: v.active, from: typeof v.from === "string" ? v.from : undefined } : undefined
   } catch {
     return undefined
   }
@@ -83,6 +84,15 @@ function otherWindows(): string[] {
 export const otherWindowCount = () => otherWindows().length
 export const hasOtherWindows = () => otherWindowCount() > 0
 
+/** This window's name, as the app knows it. */
+export const windowName = () => current
+
+/** The window this new one's tab was torn off, asked before the page has learnt which window it is; none for any other start, a reload too. */
+export function tornOffFrom(): string | undefined {
+  const asked = new URLSearchParams(window.location.search).get("window")
+  return asked ? load(asked)?.from : undefined
+}
+
 /** Whether this is the app's first window (or a browser's): what is told once per start is told there. */
 export const isMainWindow = () => current === MAIN
 
@@ -107,8 +117,8 @@ export const arrivedTabs = (tabs: unknown): SavedTab[] => (Array.isArray(tabs) ?
 /** Opens a window of the app with a tab, its top where it was dropped (`at`), else beside this one. */
 export function openTabWindow(tab: SavedTab, at?: { x: number; y: number }) {
   const name = newTabId()
-  save(name, { tabs: [tab], active: tab.id })
-  openAppWindow(name, at)
+  save(name, { tabs: [tab], active: tab.id, from: current })
+  openAppWindow(name, pageColor(), at)
 }
 
 /** Where a tab dropped at `x` of the window's top goes: its place among the tabs, and the edge it goes in at. */

@@ -159,8 +159,35 @@ export const endTabDrag = () => askTabs({ type: "end", seq: seq() })
 /** The tab is let go of outside the window's top: the app says where it goes (`dropped`). A window's `only` tab takes the window along. */
 export const dropTab = (tab: string, only: boolean, at: TabDrag) => askTabs({ type: "drop", seq: seq(), tab, only, ...at })
 
-/** Opens a window of the app, which reads its tabs under `name` (`lib/tabs.ts`): with `at` on the screen under the first, else beside this window. */
-export const openAppWindow = (name: string, at?: { x: number; y: number }) => askTabs({ type: "open", window: name, bar: windowBarHeight(), ...at })
+/** The page's background as red, green and blue, whatever color space the Theme names it in; undefined where it can't be told. */
+export function pageColor(): number[] | undefined {
+  const ctx = document.createElement("canvas").getContext("2d")
+  if (!ctx) return undefined
+  ctx.fillStyle = getComputedStyle(document.body).backgroundColor
+  ctx.fillRect(0, 0, 1, 1)
+  return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3)
+}
+
+/** Opens a window of the app, `color` until its page paints, which reads its tabs under `name` (`lib/tabs.ts`): with `at` on the screen under the first, else beside this window. */
+export const openAppWindow = (name: string, color: number[] | undefined, at?: { x: number; y: number }) => askTabs({ type: "open", window: name, bar: windowBarHeight(), color, ...at })
+
+/** Frames until what a first render measures (a chart's width) is drawn too. */
+const PAINTED_FRAMES = 3
+
+/** The page starts with what another window handed it: until it is painted nothing fades or slides in (`data-unseen`, index.css). */
+export const startUnseen = () => void (document.documentElement.dataset.unseen = "")
+
+/** Tells the app the page has something to show, once it is painted: a window torn off is not seen until then (`setUnseen` in desktop_tabs.go). */
+export function sayPainted() {
+  if (!drawsWindowBar()) return
+  let left = PAINTED_FRAMES
+  const frame = () => {
+    if (left--) return requestAnimationFrame(frame)
+    delete document.documentElement.dataset.unseen
+    handler()?.postMessage(WINDOW + "painted")
+  }
+  frame()
+}
 
 /** Gives tabs to the window `to`, at `x` of its top, else after its own; `close` when they were all this one had. */
 export const giveTabs = (to: string, tabs: unknown[], close: boolean, x?: number) => askTabs({ type: "join", to, tabs, close, x })

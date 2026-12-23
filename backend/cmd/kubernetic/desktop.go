@@ -275,6 +275,8 @@ func windowCommand(w application.Window, message string) bool {
 		w.ToggleMaximise()
 	case "close":
 		w.Close()
+	case "painted":
+		setUnseen(w, false)
 	default:
 		slog.Warn("unknown window command", "command", cmd)
 	}

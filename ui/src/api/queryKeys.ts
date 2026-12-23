@@ -44,21 +44,32 @@ export const isSlimList = (q: { queryKey: readonly unknown[] }) => isList(q) && 
 /** A cluster's types change only when a CRD comes or goes. */
 export const DISCOVERY_STALE_MS = 5 * 60_000
 
+/** How long an answer of Prometheus' over time is good for: a new point comes every step. */
+export const promStaleMs = (stepSec: number) => Math.max(stepSec, 30) * 1000
+
 /** metrics-server's lists (`metrics.k8s.io`, `kubectl top`) can't be watched: the API server answers 405. */
 export const UNWATCHABLE_GROUPS = new Set(["metrics.k8s.io"])
 
 /**
  * Whether the app's windows may copy a query's data from each other
  * (`./windowCache`): lists and objects, which a watch then keeps current, and
- * a cluster's types.
+ * a cluster's types and Prometheus' answers, while they are recent.
  * Never an object asked for whole (its key ends with that) nor a form's edit,
  * the two that may hold a Secret's values.
  */
 export function isShareable(key: readonly unknown[]): boolean {
-  if (key[0] === "discovery") return true
+  if (sharedWhileFreshMs(key) !== undefined) return true
   if (key[0] !== "k8s" || key[1] === "form-edit" || UNWATCHABLE_GROUPS.has(String(key[1]))) return false
   return key[3] === "list" || (key[3] === "object" && key.length === OBJECT_KEY_LENGTH)
 }
+
+/** For what is shared but not watched, how recent it has to be: as recent as a window would keep its own. */
+export function sharedWhileFreshMs(key: readonly unknown[]): number | undefined {
+  if (key[0] === "discovery") return DISCOVERY_STALE_MS
+  if (key[0] === "prometheus") return promStaleMs(Number(key[5]))
+  return undefined
+}
+
 const OBJECT_KEY_LENGTH = queryKeys.object({ cluster: "", group: "", version: "", resource: "", name: "" }).length
 
 /** Types whose state a controller changes when an object of `resource` changes. */

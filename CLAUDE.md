@@ -1061,7 +1061,12 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   window's answer (`api/windowCache.ts`, `orFromOtherWindow`, over a
   BroadcastChannel) and watches on from its version; fetching again always
   asks the cluster. Never share what may hold a Secret's values
-  (`isShareable`).
+  (`isShareable`). A tab torn off is handed all of it at once, before its
+  window's first render (`api/windowHandover.ts`: config, user, lists,
+  histories), and on macOS that window is transparent until its page says it
+  is painted (`sayPainted`, `setUnseen`; 700ms at most), never hidden: WebKit
+  paints nothing in a hidden one. So it shows whole, in one paint: what a
+  first screen needs goes in the handover, never fetched before it renders.
   Every `/api/` answer is `Cache-Control: no-store` (`noStore`). Never
   persist the query cache to storage.
 - Text is not selectable, as in an app (`body` in `index.css`, the pointer an

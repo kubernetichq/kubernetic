@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -45,6 +46,8 @@ const (
 	tabInset = 200
 	// cascade is how far from the window it came from one opens that wasn't dropped anywhere.
 	cascade = 28
+	// unseenFor is how long a window opened for a tab may take to have something to show, before it is shown as it is.
+	unseenFor = 700 * time.Millisecond
 )
 
 // tabMessage is what a page asks. X and Y are where the pointer is in its
@@ -65,6 +68,8 @@ type tabMessage struct {
 	Tabs   json.RawMessage `json:"tabs"`
 	// Close is that the window gave all its tabs, and goes.
 	Close bool `json:"close"`
+	// Color is the asking page's background, red, green and blue: a new window's until its page paints.
+	Color *[3]uint8 `json:"color"`
 }
 
 // tabEvent is what a page is told.
@@ -94,9 +99,10 @@ type desktopWindows struct {
 	over string
 }
 
-// open opens a window of the app on the portal; bounds nil centers it. A
-// window of that name comes to the front instead.
-func (d *desktopWindows) open(name string, bounds *application.Rect) {
+// open opens a window of the app on the portal; bounds nil centers it, and a
+// color is its background until its page paints. A window of that name comes
+// to the front instead.
+func (d *desktopWindows) open(name string, bounds *application.Rect, color *[3]uint8) {
 	if w, ok := d.app.Window.GetByName(name); ok {
 		w.Focus()
 		return
@@ -123,6 +129,9 @@ func (d *desktopWindows) open(name string, bounds *application.Rect) {
 		},
 		Linux: application.LinuxWindow{Icon: windowIcon},
 	}
+	if color != nil {
+		opts.BackgroundColour = application.NewRGB(color[0], color[1], color[2])
+	}
 	if bounds != nil {
 		opts.InitialPosition = application.WindowXY
 		opts.X, opts.Y, opts.Width, opts.Height = bounds.X, bounds.Y, bounds.Width, bounds.Height
@@ -134,6 +143,11 @@ func (d *desktopWindows) open(name string, bounds *application.Rect) {
 	}
 	w := d.app.Window.NewWithOptions(opts)
 	stopRubberBanding(w)
+	if bounds != nil {
+		// Opened for a tab: seen once its page has painted it (`painted`), not while it loads.
+		setUnseen(w, true)
+		time.AfterFunc(unseenFor, func() { setUnseen(w, false) })
+	}
 	d.recent = append([]string{name}, d.recent...)
 	w.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) { d.focused(name) })
 	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) { d.closed(name) })
@@ -144,7 +158,7 @@ func (d *desktopWindows) openMain(addr, token string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.addr, d.token = addr, token
-	d.open(mainWindow, nil)
+	d.open(mainWindow, nil, nil)
 }
 
 // front is the window focused last, if any is open.
@@ -356,7 +370,7 @@ func (d *desktopWindows) openFor(w application.Window, m tabMessage) {
 		at = application.Point{X: int(*m.X), Y: int(*m.Y)}
 	}
 	b := d.placed(at, from, m.Bar)
-	d.open(m.Window, &b)
+	d.open(m.Window, &b, m.Color)
 }
 
 // placed is where a window of size's goes for its first tab to be at a point.

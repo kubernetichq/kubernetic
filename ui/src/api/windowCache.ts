@@ -4,21 +4,31 @@
 // cache is kept current by its own watch, which starts from the version the
 // copy was at (`./watch`), or lists again where the cluster has forgotten it.
 //
+// A tab torn off takes all of it at once, before its window's first paint
+// (`./windowHandover`); a window asks a query at a time for anything else.
+//
 // Copies go from memory to memory, over a BroadcastChannel, and only between
 // windows of the app: one user's, on their own machine, whose server lets in
 // no other browser. A browser's tabs never ask.
 
-import { hashKey, type QueryClient, type QueryFunctionContext, type QueryKey } from "@tanstack/react-query"
+import { hashKey, type Query, type QueryClient, type QueryFunctionContext, type QueryKey } from "@tanstack/react-query"
 import { drawsWindowBar } from "@/lib/desktopWindow"
-import { newTabId, otherWindowCount } from "@/lib/tabs"
-import { DISCOVERY_STALE_MS, isShareable } from "./queryKeys"
+import { newTabId, otherWindowCount, windowName } from "@/lib/tabs"
+import type { BackendConfig } from "./http"
+import { isList, isShareable, queryKeys, sharedWhileFreshMs, UNWATCHABLE_GROUPS } from "./queryKeys"
 import { watchFailed } from "./watch"
+import { onTakeOver, type HandedOver } from "./windowHandover"
+import type { Backend } from "./client"
 import type { ListResult } from "./types"
 
 /** How long a window waits for another to say it has something, before it asks the cluster: one busy rendering may not answer. */
 const ANSWER_MS = 50
 /** How long it waits for the copy itself, once one said so. */
 const COPY_MS = 1_000
+/** How many objects a window torn off is handed at once: more would hold up both. It asks for the rest a list at a time. */
+const HANDOVER_OBJECTS = 10_000
+/** How old a list that is only polled may be to be handed over: shown until its next poll, which is at once. */
+const POLLED_MS = 30_000
 
 type Message =
   /** Does anyone have this query's data? `key` is its hash. */
@@ -56,11 +66,40 @@ const say = (m: Message) => open().postMessage(m)
  */
 function dataFor(key: string): unknown {
   const q = shared?.getQueryCache().get(key)
-  if (!q || !isShareable(q.queryKey) || q.state.status !== "success" || q.state.isInvalidated || watchFailed(q)) return undefined
+  return q && isShareable(q.queryKey) ? answerOf(q) : undefined
+}
+
+function answerOf(q: Query): unknown {
+  if (q.state.status !== "success" || q.state.isInvalidated || watchFailed(q)) return undefined
   // Not watched, so only as good as it is recent.
-  if (q.queryKey[0] === "discovery" && q.isStaleByTime(DISCOVERY_STALE_MS)) return undefined
+  const fresh = sharedWhileFreshMs(q.queryKey)
+  if (fresh !== undefined && q.isStaleByTime(fresh)) return undefined
   if ((q.state.data as Partial<ListResult> | undefined)?.errors?.length) return undefined
   return q.state.data
+}
+
+let config: BackendConfig | undefined
+/** Keeps the backend's configuration, for a window torn off this one. */
+export const keepConfig = (c: BackendConfig) => void (config = c)
+
+/** Whether a query is metrics-server's (`kubectl top`), which is polled at once by whoever shows it: good to start from. */
+const isRecentPoll = (q: Query) => q.queryKey[0] === "k8s" && UNWATCHABLE_GROUPS.has(String(q.queryKey[1])) && isList(q) && !q.isStaleByTime(POLLED_MS)
+
+/** What a window torn off this one starts with. */
+function handover(): HandedOver | undefined {
+  const who = shared?.getQueryCache().get<Awaited<ReturnType<Backend["whoami"]>>>(hashKey(queryKeys.whoami()))
+  if (!shared || !config || !who?.state.data) return undefined
+  const queries: HandedOver["queries"] = [{ key: who.queryKey, data: who.state.data, at: who.state.dataUpdatedAt }]
+  let room = HANDOVER_OBJECTS
+  for (const q of shared.getQueryCache().getAll()) {
+    if (!isShareable(q.queryKey) && !isRecentPoll(q)) continue
+    const data = answerOf(q)
+    const size = (data as Partial<ListResult> | undefined)?.items?.length ?? 1
+    if (data === undefined || size > room) continue
+    room -= size
+    queries.push({ key: q.queryKey, data, at: q.state.dataUpdatedAt })
+  }
+  return { config, user: who.state.data.user, queries }
 }
 
 /** Answers the app's other windows from the cache of `qc`; returns what stops it. */
@@ -68,7 +107,9 @@ export function shareCache(qc: QueryClient): () => void {
   if (!drawsWindowBar()) return () => {}
   shared = qc
   open()
+  const stop = onTakeOver(windowName(), handover)
   return () => {
+    stop()
     if (shared === qc) shared = undefined
   }
 }

@@ -5,7 +5,7 @@ import { isCustomized, parseApiVersion } from "@/lib/k8s"
 import { splitNamespaces } from "@/lib/names"
 import { api, metadataOnly } from "./client"
 import { IDP_GROUP, LOCAL_MODE, type Verb } from "./idp"
-import { DEPENDENT_TYPES, DISCOVERY_STALE_MS, isList, isSlimList, queryKeys, UNWATCHABLE_GROUPS } from "./queryKeys"
+import { DEPENDENT_TYPES, DISCOVERY_STALE_MS, isList, isSlimList, promStaleMs, queryKeys, UNWATCHABLE_GROUPS } from "./queryKeys"
 import { WHOLE, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type ObjectRef, type PortForward, type PortForwardTarget, type ResourceType, type TableColumn, type Update } from "./types"
 import { capLogs, isWatched, unanswered, watchFailed, type WatchSpec } from "./watch"
 import { orFromOtherWindow } from "./windowCache"
@@ -139,14 +139,14 @@ export function usePromRange(cluster: string | undefined, query: string | null, 
 export function promRangeOptions(cluster: string | undefined, query: string | null, seconds: number, step: number, source?: string) {
   return {
     queryKey: queryKeys.promRange(cluster ?? "", query ?? "", seconds, step, source),
-    queryFn: () => {
+    queryFn: orFromOtherWindow(() => {
       // Step-aligned, so a refetch shifts the points by whole steps.
       const end = Math.floor(Date.now() / 1000 / step) * step
       return api.queryRange(cluster!, { source: source || undefined, query: query!, start: end - seconds, end, step })
-    },
+    }),
     enabled: !!cluster && !!query,
-    staleTime: Math.max(step, 30) * 1000,
-    refetchInterval: Math.max(step, 30) * 1000,
+    staleTime: promStaleMs(step),
+    refetchInterval: promStaleMs(step),
     placeholderData: keepPreviousData,
     retry: false,
   }

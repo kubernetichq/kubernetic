@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react"
 import type { User } from "@/api/types"
 import { connectWatches } from "@/api/watch"
 import { shareCache } from "@/api/windowCache"
+import type { HandedOver } from "@/api/windowHandover"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ProfileProvider } from "./profile"
@@ -13,12 +14,14 @@ import { SignInProvider } from "./signIn"
 import { TerminalsProvider } from "./terminals"
 import { ThemeProvider } from "./theme"
 
-export function makeQueryClient() {
-  return new QueryClient({
+export function makeQueryClient(handed: HandedOver["queries"] = []) {
+  const client = new QueryClient({
     defaultOptions: {
       queries: { retry: 1, staleTime: 2_000, refetchOnWindowFocus: false },
     },
   })
+  for (const q of handed) client.setQueryData(q.key, q.data, { updatedAt: q.at })
+  return client
 }
 
 /**
@@ -34,6 +37,7 @@ export function AppProviders({
   profile,
   scope,
   timeRange,
+  handed,
   children,
 }: {
   user: User
@@ -42,9 +46,11 @@ export function AppProviders({
   scope?: Partial<Scope>
   /** A `TIME_RANGES` key to start the time range at, instead of where this browser left it. */
   timeRange?: string
+  /** What the cache starts with: the answers of the window this one was torn off. */
+  handed?: HandedOver["queries"]
   children: ReactNode
 }) {
-  const [client] = useState(makeQueryClient)
+  const [client] = useState(() => makeQueryClient(handed))
   // Lists and objects on screen are watched; their watches end with the cache.
   useEffect(() => connectWatches(client), [client])
   // The desktop app's other windows copy what this one has, rather than list it again.
