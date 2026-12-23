@@ -17,6 +17,12 @@ import (
 // maxStreams bounds the watches and log streams one connection may hold open at once.
 const maxStreams = 256
 
+// closeReloaded closes a watch connection whose config was replaced: the UI
+// (ui/src/api/watchSocket.ts) lists again and watches at once. A code of our
+// own (4000 and up are applications'), since WebKit, the macOS app's, hands
+// the page 1005 (no status) for 1012, the standard's service restart.
+const closeReloaded websocket.StatusCode = 4012
+
 // watchPing keeps an idle connection open through proxies that drop quiet ones.
 const watchPing = 30 * time.Second
 
@@ -109,7 +115,7 @@ func (h *watchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// Replaced by a reloaded config: the UI watches again on the new one.
 		defer context.AfterFunc(h.lifetime, func() {
 			slog.Info("watch connection closed: the config was reloaded")
-			conn.Close(websocket.StatusServiceRestart, "the portal's config was reloaded")
+			conn.Close(closeReloaded, "the portal's config was reloaded")
 			cancel()
 		})()
 	}

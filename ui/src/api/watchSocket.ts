@@ -10,6 +10,9 @@ import { ApiError, type ClusterObject, type LogStreamHandlers, type ObjectRef, t
 /** How long the socket stays open with no streams, so navigating between pages reuses it. */
 const IDLE_CLOSE_MS = 10_000
 
+/** What the backend closes the socket with once its config was reloaded: `closeReloaded` in watch.go, which says why it isn't 1012. */
+const RELOADED = 4012
+
 type ServerMessage =
   | { type: "event"; id: string; event: WatchEvent["type"]; cluster: string; resourceVersion?: string; object?: ClusterObject }
   | { type: "lines"; id: string; lines: string[] }
@@ -56,11 +59,11 @@ function connect(): WebSocket {
     // Every stream on it is over; their owners fall back and start again.
     const lost = [...streams.values()]
     streams.clear()
-    // 1012 (service restart): the portal's config was reloaded, and the
+    // RELOADED: the portal's config was reloaded, and the
     // backend that answers now is another. List again and watch there at
     // once, as after a 410, rather than polling before trying again.
     const err =
-      ev.code === 1012
+      ev.code === RELOADED
         ? new ApiError(410, "Expired", "the portal's config was reloaded")
         : new ApiError(503, "ServiceUnavailable", "the connection to the portal's backend closed")
     lost.forEach((s) => s.onError(err))

@@ -92,7 +92,7 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   `$OIDC_CLIENT_SECRET_FILE` names) every 10s and applies a change in place
   (`server.apply`): everything is rebuilt and the handler swapped, sessions
   kept (`Sessions.Reconfigure`, which ends those `allowedDomains` no longer
-  admits). The old handler's watch connections close then (1012, its
+  admits). The old handler's watch connections close then (4012, as WebKit hides 1012; its
   `Options.Lifetime` ends with its controllers), and the UI lists again and
   watches on the new one at once: a watch left on the old one hears nothing
   the new controllers find. An invalid config is logged and the running one kept. Only

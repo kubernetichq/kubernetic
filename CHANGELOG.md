@@ -40,6 +40,9 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 - When a cluster doesn't answer at first, Kubernetic keeps trying, instead of
   showing "Cluster unreachable" until you leave the screen.
+- Lists stay live in the desktop app: they stopped updating by themselves for a
+  while about ten seconds after it started, and, there and in Safari, whenever
+  the configuration was reloaded.
 - The cluster and namespace lists widen to fit long names, instead of
   wrapping them. The arrow keys always move, a search finds only the
   clusters and namespaces there are, and clearing it puts the rows back in

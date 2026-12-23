@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/url"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -125,6 +126,11 @@ func (d *desktopWindows) open(name string, bounds *application.Rect) {
 	if bounds != nil {
 		opts.InitialPosition = application.WindowXY
 		opts.X, opts.Y, opts.Width, opts.Height = bounds.X, bounds.Y, bounds.Width, bounds.Height
+	}
+	if runtime.GOOS == "darwin" {
+		// Wails makes the window there a point smaller than asked, so one opened as big as another would shrink.
+		opts.Width++
+		opts.Height++
 	}
 	w := d.app.Window.NewWithOptions(opts)
 	stopRubberBanding(w)
