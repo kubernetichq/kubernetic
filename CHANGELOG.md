@@ -49,6 +49,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   wrapping them. The arrow keys always move, a search finds only the
   clusters and namespaces there are, and clearing it puts the rows back in
   their order.
+- Clusters whose kubeconfig signs in with `auth-provider: oidc` can be reached,
+  as with kubectl: an expired token is refreshed, and saved to the kubeconfig.
 
 ## [5.1.0] - 2026-12-15
 
