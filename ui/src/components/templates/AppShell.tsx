@@ -17,6 +17,7 @@ import { pageWidthChanging, slideMs } from "@/lib/widthSteps"
 import { keepTopSteady } from "@/lib/scrollHold"
 import { setSidebarOpen, useSidebarHere, useSidebarOpen } from "@/lib/sidebarOpen"
 import { useKeyShortcut } from "@/lib/useKeyShortcut"
+import { isMainWindow } from "@/lib/tabs"
 import { whatsNewOnStart } from "@/lib/whatsNew"
 import { APP_VERSION } from "@/api/idp"
 import { cn } from "@/lib/utils"
@@ -77,7 +78,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Since the version this browser last ran, on the first start on a newer one; else the version running.
   const [whatsNew, setWhatsNew] = useState<{ open: boolean; since?: string }>({ open: false })
   useEffect(() => {
-    const since = whatsNewOnStart(APP_VERSION)
+    // The app's other windows, opened with it, leave it to the first.
+    const since = isMainWindow() ? whatsNewOnStart(APP_VERSION) : undefined
     if (since) setWhatsNew({ open: true, since })
   }, [])
   // Kept while it closes, so its notes don't change as it fades.

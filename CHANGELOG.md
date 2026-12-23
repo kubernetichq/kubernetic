@@ -16,6 +16,11 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Check for updates when you want.** Kubernetic > Check for Updates… on macOS, and
   a button in About on every desktop, look for a newer version at once,
   instead of waiting for the daily check.
+- **Tabs in several windows**, in the desktop app on macOS and Windows: drag a
+  tab off the window to give it one of its own, on another screen if you like,
+  and drop it among another window's tabs to bring them together again. The
+  tab's menu moves it too, and merges all windows into one. The windows you
+  had open come back when the app starts.
 - **Discord community.** The user menu links to it, to ask, suggest or follow along.
 - **A Helm chart for the Portal edition.** `helm install` sets it up on your
   cluster and `helm upgrade` moves it to a new version. The resource types are

@@ -1,4 +1,4 @@
-import { closestCenter, DndContext, PointerSensor, useSensor, useSensors } from "@dnd-kit/core"
+import { closestCenter, DndContext, PointerSensor, useSensor, useSensors, type Modifier } from "@dnd-kit/core"
 import { restrictToHorizontalAxis, restrictToParentElement } from "@dnd-kit/modifiers"
 import { horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
@@ -9,11 +9,26 @@ import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { closeWindow, dragWindow, framelessWindow, minimiseWindow, titleBarDoubleClick, toggleMaximiseWindow, windowMaximised } from "@/lib/desktopWindow"
+import {
+  closeWindow,
+  dragTab,
+  dragWindow,
+  dropTab,
+  endTabDrag,
+  framelessWindow,
+  mergeWindows,
+  minimiseWindow,
+  onTabsTold,
+  titleBarDoubleClick,
+  toggleMaximiseWindow,
+  windowBarHeight,
+  windowMaximised,
+} from "@/lib/desktopWindow"
 import { onWindowKey } from "@/lib/frame"
 import { toggleSidebarOpen, useSidebarOpen, useSidebarPresent } from "@/lib/sidebarOpen"
 import { SidebarToggle } from "@/components/molecules/SidebarToggle"
 import { ctrlKey, MOD_KEY, modHeld, modKey } from "@/lib/platform"
+import { hasOtherWindows, tabPlaceAt } from "@/lib/tabs"
 import { cn } from "@/lib/utils"
 
 /** What a tab or a history entry says before its screen names itself. */
@@ -86,6 +101,43 @@ function useCommandHeld() {
 }
 
 /**
+ * How far out of the window's top a tab is dragged before it comes off it: less
+ * is still a move among the others. Down the page, and past the window's edges,
+ * less there: another window's top may show only just outside.
+ */
+const TEAR_OFF = 24
+const TEAR_OFF_OUTSIDE = 8
+
+type Point = { x: number; y: number }
+
+/** Where the pointer of a drag is in the window, from where it was pressed and how far it went. */
+const pointer = (press: Event | null, by: Point): Point | undefined => (press instanceof MouseEvent ? { x: press.clientX + by.x, y: press.clientY + by.y } : undefined)
+
+/** Whether a tab dragged to a point is off the window's top, to go to another window or one of its own. */
+const tornOff = (p: Point | undefined): p is Point =>
+  !!p && (p.y > windowBarHeight() + TEAR_OFF || p.y < -TEAR_OFF_OUTSIDE || p.x < -TEAR_OFF_OUTSIDE || p.x > window.innerWidth + TEAR_OFF_OUTSIDE)
+
+const inWindow = (p: Point) => p.x >= 0 && p.y >= 0 && p.x < window.innerWidth && p.y < window.innerHeight
+
+/** A dragged tab stays among the others until it is torn off, and then follows the pointer. */
+const alongTheBar: Modifier = (args) =>
+  tornOff(pointer(args.activatorEvent, args.transform)) ? args.transform : restrictToParentElement({ ...args, transform: restrictToHorizontalAxis(args) })
+
+/** Where a tab dragged from another window would go in this one, while it is over its top. */
+function useIncoming(): number | undefined {
+  const [edge, setEdge] = useState<number>()
+  useEffect(
+    () =>
+      onTabsTold((e) => {
+        if (e.type === "over") setEdge(e.x === undefined ? undefined : tabPlaceAt(e.x).edge)
+        if (e.type === "join") setEdge(undefined)
+      }),
+    [],
+  )
+  return edge
+}
+
+/**
  * The top of the desktop app's window, drawn by the app (`drawsWindowBar`):
  * room for the traffic lights (macOS) or the window's buttons (Windows, whose
  * window has no frame), back and forward, the tabs and a new one. What is left
@@ -99,6 +151,14 @@ export function WindowBar() {
   const sidebarOpen = useSidebarOpen()
   const fullscreen = useFullscreen()
   const frameless = framelessWindow()
+  const incoming = useIncoming()
+  // The tab dragged off this window's top, and whether the app was told to look for a window under it.
+  const [torn, setTorn] = useState<string>()
+  const outside = useRef(false)
+  const stopLooking = () => {
+    if (outside.current) endTabDrag()
+    outside.current = false
+  }
   // A tab is dragged once the pointer has moved a little: a press alone picks it.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
   // Held, ⌘ shows each tab's digit in place of its icon: ⌘1–⌘8, and ⌘9 for the last.
@@ -129,6 +189,7 @@ export function WindowBar() {
     <div
       role="toolbar"
       aria-label="Window"
+      data-window-top
       // Over the page, which starts under it (`--window-bar`, index.css), and under dialogs. What fills the window
       // (the full-screen panel, terminals, logs) starts under it too: the traffic lights are over this bar alone.
       className={cn(
@@ -149,12 +210,33 @@ export function WindowBar() {
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
-          modifiers={[restrictToHorizontalAxis, restrictToParentElement]}
-          onDragEnd={({ active, over }) => over && tabs.move(String(active.id), ids.indexOf(String(over.id)))}
+          modifiers={[alongTheBar]}
+          autoScroll={false}
+          onDragMove={({ active, activatorEvent, delta }) => {
+            const p = pointer(activatorEvent, delta)
+            const off = tornOff(p)
+            setTorn(off ? String(active.id) : undefined)
+            // Within its own window, which is in front, no other is under it.
+            if (!off || inWindow(p)) return stopLooking()
+            outside.current = true
+            dragTab({ ...p, bar: windowBarHeight() })
+          }}
+          onDragCancel={() => {
+            setTorn(undefined)
+            stopLooking()
+          }}
+          onDragEnd={({ active, over, activatorEvent, delta }) => {
+            const id = String(active.id)
+            const p = pointer(activatorEvent, delta)
+            setTorn(undefined)
+            outside.current = false
+            if (tornOff(p)) dropTab(id, ids.length === 1, { ...p, bar: windowBarHeight() })
+            else if (over) tabs.move(id, ids.indexOf(String(over.id)))
+          }}
         >
           <SortableContext items={ids} strategy={horizontalListSortingStrategy}>
             {tabs.tabs.map(({ id, entry }, i) => (
-              <TabPill key={id} tabs={tabs} id={id} entry={entry} index={i} numbered={numbered} />
+              <TabPill key={id} tabs={tabs} id={id} entry={entry} index={i} numbered={numbered} torn={torn === id} />
             ))}
           </SortableContext>
         </DndContext>
@@ -167,13 +249,18 @@ export function WindowBar() {
           <TooltipContent shortcut={modKey("T")}>New tab</TooltipContent>
         </Tooltip>
       </div>
+      {incoming !== undefined && <div aria-hidden className="pointer-events-none absolute inset-y-1.5 w-0.5 -translate-x-1/2 rounded-full bg-primary" style={{ left: incoming }} />}
       {frameless && <WindowControls />}
     </div>
   )
 }
 
-/** A tab of the window bar: picked on press, dragged among the others (which make room) to move it. */
-function TabPill({ tabs, id, entry, index, numbered }: { tabs: Tabs; id: string; entry: NavEntry; index: number; numbered: boolean }) {
+/**
+ * A tab of the window bar: picked on press, dragged among the others (which
+ * make room) to move it, and off the bar (`torn`) to another window's or to a
+ * window of its own.
+ */
+function TabPill({ tabs, id, entry, index, numbered, torn }: { tabs: Tabs; id: string; entry: NavEntry; index: number; numbered: boolean; torn: boolean }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
   const active = id === tabs.active
   const many = tabs.tabs.length > 1
@@ -186,6 +273,7 @@ function TabPill({ tabs, id, entry, index, numbered }: { tabs: Tabs; id: string;
           {...attributes}
           {...listeners}
           role="tab"
+          data-window-tab
           aria-selected={active}
           tabIndex={active ? 0 : -1}
           title={entryTitle(entry)}
@@ -206,6 +294,7 @@ function TabPill({ tabs, id, entry, index, numbered }: { tabs: Tabs; id: string;
           style={{ transform: CSS.Translate.toString(transform), transition }}
           className={cn(
             isDragging && "z-10",
+            torn && "opacity-90 shadow-lg",
             "group/tab relative flex h-7 max-w-52 min-w-12 flex-[0_1_13rem] cursor-default items-center gap-1.5 rounded-md border px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
             active ? "border-border bg-sidebar text-foreground" : "border-transparent text-muted-foreground hover:bg-sidebar/60 hover:text-foreground",
           )}
@@ -245,6 +334,10 @@ function TabPill({ tabs, id, entry, index, numbered }: { tabs: Tabs; id: string;
             {tabKey(index, tabs.tabs.length) && <ContextMenuShortcut>{modKey(tabKey(index, tabs.tabs.length)!)}</ContextMenuShortcut>}
           </ContextMenuItem>
         )}
+        <ContextMenuItem disabled={!many} onSelect={() => tabs.tearOff(id)}>
+          Move tab to new window
+        </ContextMenuItem>
+        <MergeWindowsItem />
         <ContextMenuSeparator />
         <ContextMenuItem disabled={!many} onSelect={() => tabs.close(id)}>
           Close tab{active && <ContextMenuShortcut>{modKey("W")}</ContextMenuShortcut>}
@@ -264,6 +357,16 @@ function TabPill({ tabs, id, entry, index, numbered }: { tabs: Tabs; id: string;
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
+  )
+}
+
+/** Brings the other windows' tabs into this one. Asked as the menu opens: no window hears of the others coming and going. */
+function MergeWindowsItem() {
+  const [others] = useState(hasOtherWindows)
+  return (
+    <ContextMenuItem disabled={!others} onSelect={mergeWindows}>
+      Merge all windows
+    </ContextMenuItem>
   )
 }
 

@@ -67,7 +67,8 @@ const (
 	desktopAddress = "127.0.0.1:18080"
 	// desktopID is the app's bundle ID, Kubernetic.app 4.x's (it replaces
 	// it): a second launch focuses the first's window.
-	desktopID  = "com.kubernetic.desktop"
+	desktopID = "com.kubernetic.desktop"
+	// mainWindow is the first window's name; the others are for tabs torn off (desktop_tabs.go).
 	mainWindow = "main"
 	// desktopUserAgent ends the window's user agent: the UI draws the
 	// window's top where it finds it (ui/src/lib/desktopWindow.ts).
@@ -132,15 +133,17 @@ func desktop(ctx context.Context, args []string) error {
 	var app *application.App
 	// Where the page is served, once the server listens: only its own page asks the app for anything.
 	var pageAddr atomic.Pointer[string]
+	windows := &desktopWindows{}
 	app = application.New(application.Options{
 		Name:        "Kubernetic",
 		Description: "Your Kubernetes clusters, with your own kubeconfig.",
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},
 		// GTK's application ID, and Wayland's app_id: what a .desktop file
 		// named after it matches.
-		Linux: application.LinuxOptions{ApplicationID: desktopID},
+		Linux:      application.LinuxOptions{ApplicationID: desktopID},
+		OnShutdown: func() { windows.quitting.Store(true) },
 		RawMessageHandler: func(w application.Window, message string, from *application.OriginInfo) {
-			if fromPage(from, pageAddr.Load()) && !windowCommand(w, message) && !saveFile(app, w, message) {
+			if fromPage(from, pageAddr.Load()) && !windowCommand(w, message) && !windows.message(w, message) && !saveFile(app, w, message) {
 				openInBrowser(app, message)
 			}
 		},
@@ -148,7 +151,7 @@ func desktop(ctx context.Context, args []string) error {
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: desktopID,
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
-				if w, ok := app.Window.GetByName(mainWindow); ok {
+				if w, ok := windows.front(); ok {
 					w.Restore()
 					w.Show()
 					w.Focus()
@@ -157,14 +160,15 @@ func desktop(ctx context.Context, args []string) error {
 		},
 	})
 
-	app.Menu.Set(appMenu(app))
+	windows.app = app
+	app.Menu.Set(appMenu(app, windows))
 
 	// Errors before the window opens are shown in a dialog: started from
 	// Finder, nobody reads stderr.
 	served := make(chan error, 1)
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		go func() {
-			err := start(ctx, app, &pageAddr, env)
+			err := start(ctx, app, windows, &pageAddr, env)
 			served <- err
 			if err != nil && ctx.Err() == nil {
 				app.Dialog.Error().SetTitle("Kubernetic stopped").SetMessage(err.Error()).Show()
@@ -189,7 +193,7 @@ func desktop(ctx context.Context, args []string) error {
 
 // start serves the portal as `serve` does, run locally, and opens the window
 // on it; it returns when the server stops.
-func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[string], env []string) error {
+func start(ctx context.Context, app *application.App, windows *desktopWindows, pageAddr *atomic.Pointer[string], env []string) error {
 	// Before anything reads PATH or KUBECONFIG: credential plugins (gcloud,
 	// kubelogin, aws) are found through them.
 	importShellEnv(ctx, slog.Default())
@@ -212,25 +216,7 @@ func start(ctx context.Context, app *application.App, pageAddr *atomic.Pointer[s
 	token := httpadapter.NewLocalToken()
 	addr := ln.Addr().String()
 	pageAddr.Store(&addr)
-	w := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:             mainWindow,
-		Title:            "Kubernetic",
-		URL:              httpadapter.LocalLink(ln.Addr().String(), token),
-		Width:            1440,
-		Height:           900,
-		MinWidth:         800,
-		MinHeight:        560,
-		BackgroundColour: application.NewRGB(10, 10, 10),
-		// On Windows: no title bar, but the shadow and Windows 11's rounded corners. The page draws the top.
-		Frameless: frameless,
-		// The traffic lights stay, over the page's own top (`WindowBar`), which moves the window.
-		Mac: application.MacWindow{
-			TitleBar:           application.MacTitleBarHidden,
-			WebviewPreferences: application.MacWebviewPreferences{ApplicationNameForUserAgent: desktopUserAgent},
-		},
-		Linux: application.LinuxWindow{Icon: windowIcon},
-	})
-	stopRubberBanding(w)
+	windows.openMain(addr, token)
 	return runServer(ctx, cfg, serveOptions{
 		listener: ln, token: token, app: true,
 		findInstaller: func() (portal.UpdateInstaller, string) { return findInstaller(env) }, quit: app.Quit,
@@ -380,13 +366,13 @@ func saveFile(app *application.App, w application.Window, message string) bool {
 // And on macOS, "About Kubernetic" is the page's About dialog, with the
 // open-source licenses, not the native panel, which has no room for them.
 // There is no Help menu: Wails' only opens wails.io, in the app's own window.
-func appMenu(app *application.App) *application.Menu {
+func appMenu(app *application.App, windows *desktopWindows) *application.Menu {
 	menu := app.Menu.New()
 	if runtime.GOOS == "darwin" {
 		// Wails' AppMenu role, with About our own.
 		m := menu.AddSubmenu("Kubernetic")
-		m.Add("About Kubernetic").OnClick(func(*application.Context) { askPage(app, aboutEvent) })
-		m.Add("Check for Updates…").OnClick(func(*application.Context) { askPage(app, checkUpdatesEvent) })
+		m.Add("About Kubernetic").OnClick(func(*application.Context) { askPage(windows, aboutEvent) })
+		m.Add("Check for Updates…").OnClick(func(*application.Context) { askPage(windows, checkUpdatesEvent) })
 		m.AddSeparator()
 		m.AddRole(application.ServicesMenu)
 		m.AddSeparator()
@@ -404,6 +390,11 @@ func appMenu(app *application.App) *application.Menu {
 	menu.AddRole(application.EditMenu)
 	menu.AddRole(application.ViewMenu)
 	menu.AddRole(application.WindowMenu)
+	if m := menu.FindByRole(application.WindowMenu); m != nil && m.GetSubmenu() != nil {
+		m.GetSubmenu().AddSeparator()
+		// Off the main thread, which the windows are asked on.
+		m.GetSubmenu().Add("Merge All Windows").OnClick(func(*application.Context) { go windows.gather() })
+	}
 	return menu
 }
 
@@ -416,11 +407,11 @@ const aboutEvent = "kubernetic:about"
 // at once: it says what the check finds, and installs it.
 const checkUpdatesEvent = "kubernetic:check-updates"
 
-// askPage brings the window up and dispatches event on its page. Wails
+// askPage brings the window in front up and dispatches event on its page. Wails
 // runs the script only once the page has said it is ready, as its runtime
 // would: the page says so once it listens for both events (onAboutRequest).
-func askPage(app *application.App, event string) {
-	w, ok := app.Window.GetByName(mainWindow)
+func askPage(windows *desktopWindows, event string) {
+	w, ok := windows.front()
 	if !ok {
 		return
 	}

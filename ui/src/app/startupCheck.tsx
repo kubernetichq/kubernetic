@@ -2,8 +2,9 @@ import { useEffect, useState, type ReactNode } from "react"
 import { DEFAULT_CLUSTER, LOCAL_MODE } from "@/api/idp"
 import { useClusters } from "@/api/idpHooks"
 import { StartupCheck } from "@/components/organisms/StartupCheck"
+import { isMainWindow } from "@/lib/tabs"
 
-// Asked once per window or browser tab: a reload goes straight to its screen.
+// Asked once per browser tab, and by the desktop app's first window alone: a reload goes straight to its screen.
 const KEY = "kubernetic:startup-checked"
 
 // How long the first screen waits for the status controller's first probes:
@@ -37,7 +38,7 @@ function markChecked() {
  * user, so there is nothing to ask.
  */
 export function StartupGate({ children }: { children: ReactNode }) {
-  const [passed, setPassed] = useState(() => !LOCAL_MODE || checked())
+  const [passed, setPassed] = useState(() => !LOCAL_MODE || checked() || !isMainWindow())
   if (passed) return <>{children}</>
   return (
     <Check

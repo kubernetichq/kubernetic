@@ -60,7 +60,7 @@ export const minimiseWindow = () => handler()?.postMessage(WINDOW + "minimise")
 /** Maximises the window, or restores it when it is. */
 export const toggleMaximiseWindow = () => handler()?.postMessage(WINDOW + "maximise")
 
-/** Closes the window, and with it the app. */
+/** Closes the window, and with the last one the app. */
 export const closeWindow = () => handler()?.postMessage(WINDOW + "close")
 
 /**
@@ -135,6 +135,67 @@ export function resizeFromEdges() {
   )
 }
 
+/** What asks the app about tabs moving between its windows: `tabsMessage` in desktop_tabs.go. */
+const TABS_ASK = "kubernetic:tabs:"
+
+/** What the app dispatches on the page about them: `tabsEvent` there. */
+const TABS_TOLD = "kubernetic:tabs"
+
+const askTabs = (message: object) => handler()?.postMessage(TABS_ASK + JSON.stringify(message))
+
+/** A tab dragged out of the window's top: where the pointer is, and how tall the top is. */
+type TabDrag = { x: number; y: number; bar: number }
+
+let lastSeq = 0
+/** Orders a drag's messages, which the app may get out of order: later ones are higher, after a reload too. */
+const seq = () => (lastSeq = Math.max(lastSeq + 1, Date.now()))
+
+/** Follows a tab dragged out of the window: the window whose top it is over shows where it would go. */
+export const dragTab = (at: TabDrag) => askTabs({ type: "drag", seq: seq(), ...at })
+
+/** The dragged tab is back in the window's top, or let go of: no window shows it any more. */
+export const endTabDrag = () => askTabs({ type: "end", seq: seq() })
+
+/** The tab is let go of outside the window's top: the app says where it goes (`dropped`). A window's `only` tab takes the window along. */
+export const dropTab = (tab: string, only: boolean, at: TabDrag) => askTabs({ type: "drop", seq: seq(), tab, only, ...at })
+
+/** Opens a window of the app, which reads its tabs under `name` (`lib/tabs.ts`): with `at` on the screen under the first, else beside this window. */
+export const openAppWindow = (name: string, at?: { x: number; y: number }) => askTabs({ type: "open", window: name, bar: windowBarHeight(), ...at })
+
+/** Gives tabs to the window `to`, at `x` of its top, else after its own; `close` when they were all this one had. */
+export const giveTabs = (to: string, tabs: unknown[], close: boolean, x?: number) => askTabs({ type: "join", to, tabs, close, x })
+
+/** Brings every other window's tabs into this one. */
+export const mergeWindows = () => askTabs({ type: "gather" })
+
+/** `--window-bar`, in pixels. */
+export const windowBarHeight = () => document.querySelector("[data-window-top]")?.getBoundingClientRect().height ?? 40
+
+/** What the app tells a window about tabs. */
+export type TabsTold =
+  /** A tab of another window is over this one's top, at `x`; none any more without it. */
+  | { type: "over"; x?: number }
+  /** What becomes of the tab let go of: `to` another window, at `x` of its top, else a window of its own at a point of the screen. */
+  | { type: "dropped"; tab: string; to?: string; x: number; y?: number }
+  /** Tabs another window gave, to go at `x`, else after this one's. */
+  | { type: "join"; tabs: unknown; x?: number }
+  /** Another window takes all of this one's. */
+  | { type: "leave"; to: string }
+  /** Another window was closed. */
+  | { type: "closed"; window: string }
+
+/**
+ * Calls `told` with what the app tells this window about tabs; returns what
+ * stops it. It says the page is ready (see `onAboutRequest`), as a window may
+ * open on a screen without About (the Studio's).
+ */
+export function onTabsTold(told: (e: TabsTold) => void): () => void {
+  const on = (e: Event) => told((e as CustomEvent<TabsTold>).detail)
+  window.addEventListener(TABS_TOLD, on)
+  sayReady()
+  return () => window.removeEventListener(TABS_TOLD, on)
+}
+
 /** What asks the app to save a file: `saveMessage` in desktop.go. */
 const SAVE = "kubernetic:save:"
 
@@ -179,6 +240,19 @@ const ABOUT = "kubernetic:about"
 /** What its Kubernetic > Check for Updates… does: `checkUpdatesEvent` in desktop.go. */
 const CHECK_UPDATES = "kubernetic:check-updates"
 
+let aboutListens = false
+/** The app's request for About that came while no screen had it, for the next that does. */
+let aboutAsked: string | undefined
+
+let ready = false
+/** Lets the app run scripts in the page, which Wails holds back until then. */
+function sayReady() {
+  if (ready) return
+  ready = true
+  for (const event of [ABOUT, CHECK_UPDATES]) window.addEventListener(event, () => !aboutListens && (aboutAsked = event))
+  handler()?.postMessage("wails:runtime:ready")
+}
+
 /**
  * Calls `open` when the desktop app asks for the About dialog, from its menu,
  * and `checkUpdates` when it asks for a check for updates, which About shows.
@@ -187,14 +261,19 @@ const CHECK_UPDATES = "kubernetic:check-updates"
  * The app reaches the page by running a script in it (`askPage` in
  * desktop.go), which Wails holds back until the page says it is ready, as
  * its own runtime would (`wails:runtime:ready`): so the page says so once it
- * listens, and a menu click from before then reaches it now.
+ * listens, and a menu click from before then reaches it now, as does one from
+ * while the screen had no About.
  */
 export function onAboutRequest(open: () => void, checkUpdates: () => void): () => void {
   if (!inDesktopApp()) return () => {}
   window.addEventListener(ABOUT, open)
   window.addEventListener(CHECK_UPDATES, checkUpdates)
-  handler()?.postMessage("wails:runtime:ready")
+  aboutListens = true
+  sayReady()
+  if (aboutAsked) (aboutAsked === ABOUT ? open : checkUpdates)()
+  aboutAsked = undefined
   return () => {
+    aboutListens = false
     window.removeEventListener(ABOUT, open)
     window.removeEventListener(CHECK_UPDATES, checkUpdates)
   }

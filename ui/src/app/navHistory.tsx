@@ -1,14 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Outlet, resolvePath, useLocation, useNavigate, useNavigationType } from "react-router"
 import { WindowBar } from "@/components/organisms/WindowBar"
-import { drawsWindowBar } from "@/lib/desktopWindow"
+import { closeWindow, drawsWindowBar, giveTabs, onTabsTold } from "@/lib/desktopWindow"
 import { embedded, onWindowKey } from "@/lib/frame"
 import { modHeld } from "@/lib/platform"
 import { paths } from "@/lib/routing"
-import { loadTabs, newTabId, saveTabs } from "@/lib/tabs"
+import { arrivedTabs, forgetWindow, hasOtherWindows, loadTabs, newTabId, openTabWindow, packTab, saveTabs, tabHistory, tabPlaceAt, type NavEntry, type SavedTab } from "@/lib/tabs"
 
-/** A session history entry this page load has seen, and the navigation state it was reached with. */
-export type NavEntry = { key: string; path: string; title?: string; icon?: string; state?: unknown }
+export type { NavEntry }
 
 type NavHistory = {
   canGoBack: boolean
@@ -32,6 +31,7 @@ export type Tabs = {
   active: string
   /** Opens `path` (else the home screen) in a new tab after the current one, and goes there. */
   open: (path?: string) => void
+  /** Closes a tab; a window's only one closes the window, while the app has others. */
   close: (id: string) => void
   /** Closes every tab but `id`, which comes to the front. */
   closeOthers: (id: string) => void
@@ -42,6 +42,8 @@ export type Tabs = {
   select: (id: string) => void
   /** Moves a tab to `index` among them. */
   move: (id: string, index: number) => void
+  /** Moves a tab, its history with it, to a window of its own: dropped at a point of the screen, else beside this one. */
+  tearOff: (id: string, at?: { x: number; y: number }) => void
 }
 
 type SetTitle = (key: string, title: string | undefined, icon: string | undefined) => void
@@ -130,22 +132,24 @@ const REOPENABLE = 25
 /** How long a tab taken to the front waits for the router before the one that stayed is shown in front again. */
 const PENDING_MS = 1000
 
-/** `s` without the tabs of `ids`, which go on the stack of closed ones. */
-function closeTabs(s: State, ids: string[] | undefined): State {
+/** `s` without the tabs of `ids`, which go on the stack of closed ones, unless they `moved` to another window. */
+function closeTabs(s: State, ids: string[] | undefined, moved?: boolean): State {
   if (!ids?.length) return s
   const gone = s.tabs.flatMap((tab, at) => (ids.includes(tab.id) ? [{ tab, at }] : []))
   if (!gone.length) return s
+  if (moved) return { ...s, tabs: s.tabs.filter((t) => !ids.includes(t.id)) }
   return { ...s, tabs: s.tabs.filter((t) => !ids.includes(t.id)), closed: [...(s.closed ?? []), ...gone].slice(-REOPENABLE) }
 }
 
 /**
  * Where a navigation of the tabs' own leads (a tab picked, back or forward in
- * one): the tab, the entry of its history, and a tab it closes. It rides in
+ * one): the tab, the entry of its history, and the tabs it closes (`moved`,
+ * to another window: never reopened here). It rides in
  * the location's state, so it applies only once the router is there (a
  * screen with unsaved changes may keep it from going).
  */
 const TAB_NAV = "kpTab"
-type TabNav = { tab: string; index: number; close?: string[] }
+type TabNav = { tab: string; index: number; close?: string[]; moved?: boolean }
 
 function splitState(state: unknown): { nav?: TabNav; rest?: unknown } {
   if (!state || typeof state !== "object" || !(TAB_NAV in state)) return { rest: state ?? undefined }
@@ -182,15 +186,13 @@ function initialState(tabs: boolean, here: NavEntry): State {
     return { tabs: [{ id: "main", stack: { entries: [...Array<null>(start).fill(null), here], index: start } }], active: "main" }
   }
   const saved = loadTabs()
-  const restored = (saved?.tabs ?? []).map<TabStack>((t) => ({
-    id: t.id,
-    stack: { entries: [{ key: `saved:${t.id}`, path: t.path, title: t.title, icon: t.icon }], index: 0 },
-  }))
+  const restored = (saved?.tabs ?? []).map<TabStack>((t) => ({ id: t.id, stack: tabHistory(t) }))
   // The window opens on the tab in front (`restoreTabLocation`), keeping its name until the screen names itself.
   const front = restored.find((t) => t.id === saved?.active)
   if (!front) return { tabs: [...restored, { id: newTabId(), stack: { entries: [here], index: 0 } }], active: "" }
-  const was = front.stack.entries[0]
-  front.stack = { entries: [{ ...here, ...(was?.path === here.path && { title: was.title, icon: was.icon }) }], index: 0 }
+  const { entries, index } = front.stack
+  const was = entries[index]
+  front.stack = { entries: entries.with(index, { ...here, ...(was?.path === here.path && { title: was.title, icon: was.icon }) }), index }
   return { tabs: restored, active: front.id }
 }
 
@@ -260,7 +262,7 @@ export function NavHistoryRoot() {
         // A tab coming back leaves the closed ones.
         const closed = s.closed?.filter((c) => c.tab.id !== target.id)
         const tabs = s.tabs.map((t) => (t === target ? { id: t.id, stack: { entries, index: nav.index } } : t))
-        return closeTabs({ tabs, active: target.id, closed }, nav.close)
+        return closeTabs({ tabs, active: target.id, closed }, nav.close, nav.moved)
       }
       const i = s.tabs.findIndex((t) => t.id === s.active)
       const stack = advance(s.tabs[i].stack, entry, type, withTabs)
@@ -315,13 +317,40 @@ export function NavHistoryRoot() {
 
   // Into a tab's history, at `index`: where back, forward and a tab picked go in the desktop app.
   const visit = useCallback(
-    (tab: TabStack, index: number, close?: string[]) => {
+    (tab: TabStack, index: number, close?: string[], moved?: boolean) => {
       const entry = tab.stack.entries[index]
       if (!entry) return
       const extra = entry.state && typeof entry.state === "object" ? entry.state : {}
-      toTab(tab.id, entry.path, { tab: tab.id, index, close }, extra)
+      toTab(tab.id, entry.path, { tab: tab.id, index, close, moved }, extra)
     },
     [toTab],
+  )
+
+  // Tabs on their way to another window. They are handed over once they are gone from here: a screen with unsaved
+  // changes asks first, and may keep its tab. Then nothing is handed over, until they are asked to leave again.
+  const leaving = useRef<{ ids: string[]; then: () => void } | null>(null)
+  useEffect(() => {
+    const l = leaving.current
+    if (!l || state.tabs.some((t) => l.ids.includes(t.id))) return
+    leaving.current = null
+    l.then()
+  }, [state.tabs])
+  const leave = useCallback(
+    (ids: string[], then: (tabs: SavedTab[], all: boolean) => void) => {
+      const gone = state.tabs.filter((t) => ids.includes(t.id))
+      if (!gone.length) return
+      const stays = state.tabs.filter((t) => !ids.includes(t.id))
+      leaving.current = { ids, then: () => then(gone.flatMap((t) => packTab(t.id, t.stack) ?? []), !stays.length) }
+      if (!ids.includes(state.active)) return setState((s) => closeTabs(s, ids, true))
+      // The nearest tab that stays comes to the front, one after it first; with none, the home screen, while the window closes.
+      const i = state.tabs.findIndex((t) => t.id === state.active)
+      const next = state.tabs.slice(i).find((t) => stays.includes(t)) ?? state.tabs.slice(0, i).findLast((t) => stays.includes(t))
+      if (next) return visit(next, next.stack.index, ids, true)
+      const home: TabStack = { id: newTabId(), stack: { entries: [{ key: "", path: paths.page("home") }], index: 0 } }
+      setState((s) => ({ ...s, tabs: [...s.tabs, home] }))
+      visit(home, 0, ids, true)
+    },
+    [state.tabs, state.active, visit],
   )
 
   const active = state.tabs.find((t) => t.id === state.active) ?? state.tabs[0]
@@ -371,7 +400,8 @@ export function NavHistoryRoot() {
         toTab(tab.id, to, { tab: tab.id, index: 0 })
       },
       close: (id) => {
-        if (state.tabs.length < 2) return
+        leaving.current = null
+        if (state.tabs.length < 2) return hasOtherWindows() ? closeWindow() : undefined
         if (id !== state.active) return setState((s) => closeTabs(s, [id]))
         // The tab after it comes to the front, else the one before; it goes once that is on screen.
         const i = state.tabs.findIndex((t) => t.id === id)
@@ -381,6 +411,7 @@ export function NavHistoryRoot() {
       closeOthers: (id) => {
         const keep = state.tabs.find((t) => t.id === id)
         if (!keep) return
+        leaving.current = null
         const others = state.tabs.flatMap((t) => (t.id === id ? [] : [t.id]))
         if (id === state.active) setState((s) => closeTabs(s, others))
         else visit(keep, keep.stack.index, others)
@@ -408,8 +439,31 @@ export function NavHistoryRoot() {
           tabs.splice(index, 0, t)
           return { ...s, tabs }
         }),
+      tearOff: (id, at) => {
+        if (state.tabs.length > 1) leave([id], ([tab]) => tab && openTabWindow(tab, at))
+      },
     }
-  }, [withTabs, state, visit, toTab])
+  }, [withTabs, state, visit, toTab, leave])
+
+  // What the app says of tabs moving between its windows (desktop_tabs.go).
+  const told = useRef<Parameters<typeof onTabsTold>[0]>(() => {})
+  told.current = (e) => {
+    if (e.type === "closed") return forgetWindow(e.window)
+    if (e.type === "leave") return leave(state.tabs.map((t) => t.id), (tabs, all) => giveTabs(e.to, tabs, all))
+    if (e.type === "dropped") {
+      const { tab, to, x, y } = e
+      if (to) return leave([tab], (tabs, all) => giveTabs(to, tabs, all, x))
+      return tabs?.tearOff(tab, y === undefined ? undefined : { x, y })
+    }
+    if (e.type !== "join") return
+    const came = arrivedTabs(e.tabs).map<TabStack>((t) => ({ id: t.id, stack: tabHistory(t) }))
+    if (!came.length) return
+    const at = e.x === undefined ? undefined : tabPlaceAt(e.x).index
+    setState((s) => ({ ...s, tabs: s.tabs.toSpliced(at ?? s.tabs.length, 0, ...came) }))
+    // One dropped here comes to the front; windows merged into this one leave it on its screen.
+    if (at !== undefined) visit(came[0], came[0].stack.index)
+  }
+  useEffect(() => (withTabs ? onTabsTold((e) => told.current(e)) : undefined), [withTabs])
 
   const latest = useRef({ nav: value, tabs })
   latest.current = { nav: value, tabs }

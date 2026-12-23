@@ -306,8 +306,18 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   (dnd-kit, the others making room), a link ⌘-clicked or
   middle-clicked opens one; its menus name each key
   (`ContextMenuShortcut`). A screen names its tab through `useNavTitle`.
-  Remembered per browser (`lib/tabs.ts`), the window opening on the one in
-  front. A browser has its own tabs: none
+  Remembered per browser and window (`lib/tabs.ts`), the window opening on the
+  one in front. A tab dragged off the bar gets a window of its own, or joins
+  the one whose bar it is dropped on, its history along; the tab's menu does
+  both ("Merge all windows"). A page sees only its own window, so the app
+  (`desktop_tabs.go`) finds what is under the pointer, opens and closes
+  windows and passes the tabs (`kubernetic:tabs:` messages, numbered: Wails
+  hands them over concurrently). A tab leaves its window before it is handed
+  over, so unsaved changes ask first. Windows closed while others stay are
+  forgotten, those open at quitting open again, asked for by the first
+  (`main`), which alone tells what is told once a start (`isMainWindow`).
+  What the menu asks goes to the window in front (`desktopWindows.front`).
+  A browser has its own tabs: none
   there. Started from Finder, it takes PATH and what else
   it lacks from the login shell (`shellenv.go`), for credential plugins; a
   second launch focuses the first. The CLI builds stay `CGO_ENABLED=0`.
