@@ -2,7 +2,7 @@ import { Fragment, useRef } from "react"
 import { Kbd } from "@/components/atoms/Kbd"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { drawsWindowBar } from "@/lib/desktopWindow"
-import { ctrlKey, modKey } from "@/lib/platform"
+import { APPLE, ctrlKey, modKey } from "@/lib/platform"
 
 /** The key that opens the list of shortcuts. */
 export const SHORTCUTS_KEY = "?"
@@ -24,7 +24,7 @@ const either = (...keys: string[]) => keys.map((k) => [k])
 /**
  * Every key the app binds, by where it works. Keep it in step with the
  * bindings: `useKeyShortcuts`' callers, `DataTable`'s row keys,
- * `navHistory`'s and `tableFocus`'s.
+ * `navHistory`'s, `tableFocus`'s and `Terminal`'s.
  */
 export function shortcutGroups(tabs = drawsWindowBar()): Group[] {
   const groups: Group[] = [
@@ -65,6 +65,13 @@ export function shortcutGroups(tabs = drawsWindowBar()): Group[] {
         { keys: one("Enter"), label: "Next match, further down" },
         { keys: one("⇧", "Enter"), label: "Previous match, further up" },
         { keys: one("Esc"), label: "Leave the search box" },
+      ],
+    },
+    {
+      title: "Terminal",
+      shortcuts: [
+        { keys: APPLE ? one(modKey("C")) : either(modKey("⇧C"), modKey("C")), label: "Copy the selected text" },
+        { keys: one(modKey(APPLE ? "V" : "⇧V")), label: "Paste" },
       ],
     },
     {
