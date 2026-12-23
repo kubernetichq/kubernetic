@@ -81,7 +81,7 @@ type desktopWindows struct {
 	app *application.App
 	// addr and token are where the pages are served, set before the first window opens.
 	addr, token string
-	// quitting keeps the windows closing with the app from being forgotten: they open again with it.
+	// quitting keeps the windows closing with the app from being forgotten: the next start has their tabs.
 	quitting atomic.Bool
 
 	// mu is never taken on the main thread, which what it guards waits for.
@@ -133,7 +133,7 @@ func (d *desktopWindows) open(name string, bounds *application.Rect) {
 	w.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) { d.closed(name) })
 }
 
-// openMain opens the app's first window, whose page asks for the others it had.
+// openMain opens the app's first window, whose page takes in the tabs of the others it had.
 func (d *desktopWindows) openMain(addr, token string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

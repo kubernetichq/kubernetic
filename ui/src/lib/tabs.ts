@@ -5,7 +5,7 @@ import { openAppWindow } from "./desktopWindow"
  * window torn off adding its name): each one's screen, title and icon, and
  * which is in front. Their histories aren't, but for a tab moving to another
  * window, which takes its own along: a tab reopens on its screen alone. The
- * windows open when the app quits open again with it.
+ * app starts with one window, which has the tabs of all those open when it quit.
  */
 
 const STORAGE_KEY = "idp.tabs"
@@ -120,8 +120,8 @@ export function tabPlaceAt(x: number): { index: number; edge: number } {
 
 /**
  * Learns which window this is: its link names it (`?window=`, `windowParam`
- * in desktop_tabs.go) unless it is the first, which on the app's start opens
- * the others there were. A reload is the same window.
+ * in desktop_tabs.go) unless it is the first, which on the app's start takes
+ * in the tabs of the others there were. A reload is the same window.
  */
 function claimWindow() {
   let kept: string | null = null
@@ -130,24 +130,22 @@ function claimWindow() {
     kept = sessionStorage.getItem(WINDOW_KEY)
     sessionStorage.setItem(WINDOW_KEY, asked ?? kept ?? MAIN)
   } catch {
-    // Not kept: a reload takes this for the first window.
+    // Not kept: a reload can't be told from a start, which would take the tabs of windows still open.
+    kept = MAIN
   }
   current = asked ?? kept ?? MAIN
   if (asked) window.history.replaceState(null, "", window.location.pathname)
   if (asked || kept) return
-  let others = otherWindows()
-  // The first window was closed before the others were: one of them takes its place.
-  if (!loadTabs() && others.length) {
-    const [first, ...rest] = others
-    const tabs = load(first)
-    forgetWindow(first)
-    if (tabs) saveTabs(tabs)
-    others = rest
-  }
-  for (const name of others) {
-    if (load(name)) openAppWindow(name)
-    else forgetWindow(name)
-  }
+  gatherWindows()
+}
+
+/** Takes in the tabs of every window there was when the app quit, after this one's, whose front tab stays in front. */
+function gatherWindows() {
+  const others = otherWindows()
+  if (!others.length) return
+  const all = [MAIN, ...others].flatMap((name) => load(name) ?? [])
+  if (all.length) saveTabs({ tabs: all.flatMap((w) => w.tabs), active: all[0].active })
+  others.forEach(forgetWindow)
 }
 
 /**

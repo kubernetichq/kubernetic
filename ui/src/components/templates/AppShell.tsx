@@ -78,7 +78,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Since the version this browser last ran, on the first start on a newer one; else the version running.
   const [whatsNew, setWhatsNew] = useState<{ open: boolean; since?: string }>({ open: false })
   useEffect(() => {
-    // The app's other windows, opened with it, leave it to the first.
+    // The app's other windows, for tabs torn off, leave it to the first.
     const since = isMainWindow() ? whatsNewOnStart(APP_VERSION) : undefined
     if (since) setWhatsNew({ open: true, since })
   }, [])

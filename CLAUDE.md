@@ -314,8 +314,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   windows and passes the tabs (`kubernetic:tabs:` messages, numbered: Wails
   hands them over concurrently). A tab leaves its window before it is handed
   over, so unsaved changes ask first. Windows closed while others stay are
-  forgotten, those open at quitting open again, asked for by the first
-  (`main`), which alone tells what is told once a start (`isMainWindow`).
+  forgotten; the app always starts with one (`main`), which takes in the tabs
+  of all those open at quitting (`gatherWindows`): never open several at start.
+  It alone tells what is told once a start (`isMainWindow`).
   What the menu asks goes to the window in front (`desktopWindows.front`).
   A browser has its own tabs: none
   there. Started from Finder, it takes PATH and what else

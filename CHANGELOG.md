@@ -19,8 +19,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Tabs in several windows**, in the desktop app on macOS and Windows: drag a
   tab off the window to give it one of its own, on another screen if you like,
   and drop it among another window's tabs to bring them together again. The
-  tab's menu moves it too, and merges all windows into one. The windows you
-  had open come back when the app starts.
+  tab's menu moves it too, and merges all windows into one. The app
+  starts with one window, holding the tabs of all those you had open.
 - **Discord community.** The user menu links to it, to ask, suggest or follow along.
 - **A Helm chart for the Portal edition.** `helm install` sets it up on your
   cluster and `helm upgrade` moves it to a new version. The resource types are
