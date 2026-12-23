@@ -1056,6 +1056,12 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   keeps no responses: users see different things, and RBAC answers every
   request. The only state a cluster client keeps (client-go's discovery and
   REST mapping) belongs to one caller's `ClusterAPI` and never serves another.
+  A window's tabs share its cache and its one `/api/watch` socket. The desktop
+  app's windows have a cache each, and a query's first load copies another
+  window's answer (`api/windowCache.ts`, `orFromOtherWindow`, over a
+  BroadcastChannel) and watches on from its version; fetching again always
+  asks the cluster. Never share what may hold a Secret's values
+  (`isShareable`).
   Every `/api/` answer is `Cache-Control: no-store` (`noStore`). Never
   persist the query cache to storage.
 - Text is not selectable, as in an app (`body` in `index.css`, the pointer an

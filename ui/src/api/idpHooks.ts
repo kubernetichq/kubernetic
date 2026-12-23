@@ -10,9 +10,9 @@ import { servedTypes, unmetRequirements, type ServedTypes } from "@/lib/requires
 import { paths } from "@/lib/routing"
 import { renderDeep } from "@/lib/template"
 import { api } from "./client"
-import { DISCOVERY_STALE_MS, discoveryOptions, useAccess, useResource, useResourceList, useWhoami } from "./hooks"
+import { discoveryOptions, useAccess, useResource, useResourceList, useWhoami } from "./hooks"
 import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, typesCluster, type Cluster, type Page, type Profile, type Form, type View, type Theme } from "./idp"
-import { queryKeys } from "./queryKeys"
+import { DISCOVERY_STALE_MS, queryKeys } from "./queryKeys"
 import { wholeRef, type ClusterObject, type K8sObject, type ObjectRef, type ResourceType } from "./types"
 
 const idp = (resource: string) => ({ cluster: HUB_CLUSTER, group: IDP_GROUP, version: IDP_VERSION, resource })

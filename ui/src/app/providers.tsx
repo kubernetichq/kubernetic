@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import type { User } from "@/api/types"
 import { connectWatches } from "@/api/watch"
+import { shareCache } from "@/api/windowCache"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { ProfileProvider } from "./profile"
@@ -46,6 +47,8 @@ export function AppProviders({
   const [client] = useState(makeQueryClient)
   // Lists and objects on screen are watched; their watches end with the cache.
   useEffect(() => connectWatches(client), [client])
+  // The desktop app's other windows copy what this one has, rather than list it again.
+  useEffect(() => shareCache(client), [client])
   // Signed in to a cluster again: fetch what its expired login failed.
   const refetch = useCallback(() => client.invalidateQueries(), [client])
   return (

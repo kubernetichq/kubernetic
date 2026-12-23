@@ -80,7 +80,8 @@ function otherWindows(): string[] {
   }
 }
 
-export const hasOtherWindows = () => otherWindows().length > 0
+export const otherWindowCount = () => otherWindows().length
+export const hasOtherWindows = () => otherWindowCount() > 0
 
 /** Whether this is the app's first window (or a browser's): what is told once per start is told there. */
 export const isMainWindow = () => current === MAIN

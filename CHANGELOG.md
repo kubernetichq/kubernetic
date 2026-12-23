@@ -20,7 +20,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   tab off the window to give it one of its own, on another screen if you like,
   and drop it among another window's tabs to bring them together again. The
   tab's menu moves it too, and merges all windows into one. The app
-  starts with one window, holding the tabs of all those you had open.
+  starts with one window, holding the tabs of all those you had open. A tab
+  in a new window shows what it showed at once, without loading it again.
 - **Discord community.** The user menu links to it, to ask, suggest or follow along.
 - **A Helm chart for the Portal edition.** `helm install` sets it up on your
   cluster and `helm upgrade` moves it to a new version. The resource types are

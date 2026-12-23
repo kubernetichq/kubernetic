@@ -41,6 +41,26 @@ export const isList = (q: { queryKey: readonly unknown[] }) => q.queryKey[3] ===
  */
 export const isSlimList = (q: { queryKey: readonly unknown[] }) => isList(q) && q.queryKey[7] === "metadata"
 
+/** A cluster's types change only when a CRD comes or goes. */
+export const DISCOVERY_STALE_MS = 5 * 60_000
+
+/** metrics-server's lists (`metrics.k8s.io`, `kubectl top`) can't be watched: the API server answers 405. */
+export const UNWATCHABLE_GROUPS = new Set(["metrics.k8s.io"])
+
+/**
+ * Whether the app's windows may copy a query's data from each other
+ * (`./windowCache`): lists and objects, which a watch then keeps current, and
+ * a cluster's types.
+ * Never an object asked for whole (its key ends with that) nor a form's edit,
+ * the two that may hold a Secret's values.
+ */
+export function isShareable(key: readonly unknown[]): boolean {
+  if (key[0] === "discovery") return true
+  if (key[0] !== "k8s" || key[1] === "form-edit" || UNWATCHABLE_GROUPS.has(String(key[1]))) return false
+  return key[3] === "list" || (key[3] === "object" && key.length === OBJECT_KEY_LENGTH)
+}
+const OBJECT_KEY_LENGTH = queryKeys.object({ cluster: "", group: "", version: "", resource: "", name: "" }).length
+
 /** Types whose state a controller changes when an object of `resource` changes. */
 export const DEPENDENT_TYPES: Record<string, [string, string][]> = {
   deployments: [["apps", "replicasets"], ["", "pods"], ["", "events"]],
