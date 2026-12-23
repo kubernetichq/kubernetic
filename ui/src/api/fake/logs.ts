@@ -57,6 +57,12 @@ export function logLine(pod: K8sObject, container: string, image: string, r: Rng
     )
   } else if (image.includes("postgres")) {
     return `${at} UTC [${r.int(100, 9999)}] LOG:  ${r.pick(["checkpoint starting: time", "checkpoint complete: wrote 412 buffers (2.5%)", "automatic vacuum of table \"payments.public.ledger_entries\"", "connection received: host=10.4.2.17 port=51544", "connection authorized: user=payments database=payments"])}`
+  } else if (image.includes("elasticsearch")) {
+    // ECS JSON, an exception's stack trace in one field.
+    const trace = String.raw`,"error.type":"org.elasticsearch.transport.ConnectTransportException","error.stack_trace":"org.elasticsearch.transport.ConnectTransportException: connect_exception\n\tat org.elasticsearch.transport.TcpTransport.initiateConnection(TcpTransport.java:362)\n\tat org.elasticsearch.transport.TcpTransport.openConnection(TcpTransport.java:325)\nCaused by: java.net.ConnectException: Connection refused\n\t... 2 more\n"`
+    return r.next() < 0.05
+      ? `{"@timestamp":"${at}","log.level":"ERROR","message":"failed to connect to remote node"${trace}}`
+      : `{"@timestamp":"${at}","log.level":"INFO","message":"${r.pick(["updating number_of_replicas to [1]", "creating index, cause [auto]", "completed snapshot lifecycle task"])}"}`
   } else if (image.includes("redis")) {
     return `1:M ${at} * ${r.pick(["Background saving started by pid 412", "DB saved on disk", "100 changes in 300 seconds. Saving...", "Background saving terminated with success"])}`
   } else if (image.includes("envoyproxy/envoy")) {
