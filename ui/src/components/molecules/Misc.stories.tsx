@@ -129,6 +129,15 @@ export const LogsFollowing: Story = {
   ),
 }
 
+/** Searched: matches are marked from the newest up, stepped through with Enter and ⇧Enter, or shown alone. */
+export const LogsSearched: Story = {
+  ...LogsFollowing,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.type(canvas.getByLabelText("Search the log…"), "slow request{Enter}{Enter}")
+    await canvas.findByText("5/7")
+  },
+}
+
 export const Yaml: Story = {
   render: () => {
     const [v, setV] = useState("apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: payments-api\n  namespace: payments\nspec:\n  replicas: 3\n")

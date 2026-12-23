@@ -59,6 +59,15 @@ export function shortcutGroups(tabs = drawsWindowBar()): Group[] {
       ],
     },
     {
+      title: "Logs",
+      shortcuts: [
+        { keys: one("/"), label: "Search the log" },
+        { keys: one("Enter"), label: "Previous match, further up" },
+        { keys: one("⇧", "Enter"), label: "Next match, further down" },
+        { keys: one("Esc"), label: "Leave the search box" },
+      ],
+    },
+    {
       title: "Objects",
       shortcuts: [
         { keys: one("↑", "↓"), label: "Previous or next item of the list" },
