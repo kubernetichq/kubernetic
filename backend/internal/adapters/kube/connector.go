@@ -211,6 +211,9 @@ func (k *KubeconfigClusters) Client(_ context.Context, cluster string) (app.Clus
 	if err != nil {
 		return nil, domain.Unavailable("cluster %s is unreachable: kubeconfig context %q: %v", cluster, ctxName, err)
 	}
+	if err := useAuthProvider(cfg, kctx.AuthInfo); err != nil {
+		return nil, domain.Unavailable("cluster %s is unreachable: %v", cluster, err)
+	}
 	c, err := NewCluster(cluster, cfg, k.limits)
 	if err != nil {
 		return nil, domain.Unavailable("cluster %s is unreachable: %v", cluster, err)
