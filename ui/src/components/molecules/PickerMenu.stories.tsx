@@ -87,6 +87,22 @@ export const Several: Story = {
   },
 }
 
+/** Those picked lately come first, under "All namespaces"; typing searches the whole list as one. With few to pick from, none are listed apart. */
+export const Recent: Story = {
+  args: {
+    label: "Namespace",
+    open: true,
+    value: "",
+    display: "All namespaces",
+    recent: ["payments", "storefront"],
+    options: [
+      { value: "", label: "All namespaces", single: true, all: true },
+      ...["argocd", "cert-manager", "default", "kube-system", "monitoring", "payments", "platform", "search", "storefront"].map((n) => ({ value: n, label: n })),
+    ],
+  },
+  parameters: { layout: "padded" },
+}
+
 // Up to Kubernetes' 63 characters, and `foo` among many names that contain it.
 const LONG_NAMESPACES = [
   "observability-opentelemetry-collector-gateway-production-eu-001",

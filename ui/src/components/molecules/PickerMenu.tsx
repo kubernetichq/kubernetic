@@ -1,7 +1,7 @@
 import { Check, ChevronDown } from "lucide-react"
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { MOD, modKey } from "@/lib/platform"
@@ -17,6 +17,9 @@ export interface PickerOption {
   /** Stands for every option ("All namespaces"): listed only while nothing is typed, so a search finds only real ones. */
   all?: boolean
 }
+
+/** With fewer to pick from than this, all are in view: none are listed apart as recent. */
+const ENOUGH_FOR_RECENT = 8
 
 /** A row's box, ticked while it is one of those picked. */
 function CheckBox({ checked }: { checked: boolean }) {
@@ -64,6 +67,9 @@ function RowLabel({ children }: { children: ReactNode }) {
  * The list is as wide as its longest row, up to 40rem and the room the window
  * has; a row longer than that is cut short, its tooltip showing all of it.
  *
+ * `recent` ones come first, under their own heading, in place of their row
+ * further down; what is typed searches all of them as one list.
+ *
  * With `onToggle`, several can be picked: a click (or Enter) picks one alone
  * and closes the list; its box, a ⌘-click, ⌘Enter or Space adds it to those
  * picked (`selected`) or takes it off, and the list stays open. Where only one
@@ -76,6 +82,7 @@ export function PickerMenu({
   value,
   display,
   options,
+  recent,
   onChange,
   selected,
   onToggle,
@@ -97,6 +104,8 @@ export function PickerMenu({
   /** What the button shows for `value`. */
   display: ReactNode
   options: PickerOption[]
+  /** Values picked lately, newest first, listed first where there are many options; ones with no option are left out. Keep them as they are while the list is open. */
+  recent?: string[]
   onChange: (value: string) => void
   /** Those picked, where several can be. */
   selected?: string[]
@@ -138,6 +147,10 @@ export function PickerMenu({
     const w = content.current?.getBoundingClientRect().width ?? 0
     if (w > width) setWidth(w)
   })
+  // However it opens (a click or its key), what was typed the last time is gone; not as it closes, when it would show.
+  useLayoutEffect(() => {
+    if (open) setSearch("")
+  }, [open])
   const typed = search.trim()
   const extra = custom && typed && !options.some((o) => o.value === typed) ? custom(typed) : null
   const select = (o: PickerOption) => {
@@ -174,6 +187,8 @@ export function PickerMenu({
   const itemValue = (o: PickerOption) => [o.value, ...(o.keywords ?? [])].join(" ").trim() || (typeof o.label === "string" ? o.label : "") || "\u200b"
   const rows = new Map<string, PickerOption>(options.map((o) => [itemValue(o), o]))
   if (extra) rows.set(`custom:${extra.value}`, extra)
+  const short = options.filter((o) => !o.all).length < ENOUGH_FOR_RECENT
+  const recentOptions = typed || short ? [] : (recent ?? []).flatMap((v) => options.find((o) => o.value === v && !o.all) ?? [])
   const isPicked = (o: PickerOption) => (selected?.length ? selected.includes(o.value) : o.value === value)
   const row = (o: PickerOption, itemValue: string, forceMount?: boolean) => (
     <CommandItem
@@ -193,7 +208,6 @@ export function PickerMenu({
     <Popover
       open={open}
       onOpenChange={(o) => {
-        if (o) setSearch("")
         typing.current = false
         onOpenChange(o && !readOnly)
       }}
@@ -257,7 +271,18 @@ export function PickerMenu({
             {!extra && <CommandEmpty>{loading ? "Loading…" : "No match."}</CommandEmpty>}
             {/* cmdk sorts the rows by how well they match what is typed, and leaves them so once it is wiped out:
                 they are mounted afresh then, back in their own order ("All namespaces" first). */}
-            <CommandGroup key={search ? "matching" : "all"}>{(typed ? options.filter((o) => !o.all) : options).map((o) => row(o, itemValue(o)))}</CommandGroup>
+            {recentOptions.length > 0 && (
+              <>
+                <CommandGroup key="everything">{options.filter((o) => o.all).map((o) => row(o, itemValue(o)))}</CommandGroup>
+                <CommandGroup key="recent" heading="Recent">
+                  {recentOptions.map((o) => row(o, itemValue(o)))}
+                </CommandGroup>
+                <CommandSeparator />
+              </>
+            )}
+            <CommandGroup key={search ? "matching" : "all"}>
+              {options.filter((o) => (recentOptions.length ? !o.all && !recentOptions.includes(o) : !typed || !o.all)).map((o) => row(o, itemValue(o)))}
+            </CommandGroup>
             {extra && (
               // Shown whatever the filter makes of it: it is what was typed.
               <CommandGroup forceMount>{row(extra, `custom:${extra.value}`, true)}</CommandGroup>
