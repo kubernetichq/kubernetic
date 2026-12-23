@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Outlet, resolvePath, useLocation, useNavigate, useNavigationType } from "react-router"
 import { WindowBar } from "@/components/organisms/WindowBar"
-import { closeWindow, drawsWindowBar, giveTabs, onTabsTold } from "@/lib/desktopWindow"
+import { closeWindow, drawsWindowBar, giveTabs, inDesktopApp, onTabsTold } from "@/lib/desktopWindow"
 import { embedded, onWindowKey } from "@/lib/frame"
 import { modHeld } from "@/lib/platform"
 import { paths } from "@/lib/routing"
@@ -126,6 +126,10 @@ type Closed = { tab: TabStack; at: number }
  */
 type State = { tabs: TabStack[]; active: string; closed?: Closed[]; pending?: string }
 
+/** `MouseEvent.button` of a mouse's side buttons. */
+const MOUSE_BACK = 3
+const MOUSE_FORWARD = 4
+
 /** How many closed tabs come back, as a browser keeps them: this window's, never remembered. */
 const REOPENABLE = 25
 
@@ -225,7 +229,8 @@ function ownLink(target: EventTarget | null): string | undefined {
 
 /**
  * Root route: tracks the session history so back/forward can show where they
- * lead, and binds ⌘[ / ⌘] (and ⌘← / ⌘→) on every screen. Works under both the memory router
+ * lead, and binds ⌘[ / ⌘] (and ⌘← / ⌘→) on every screen, and in the desktop
+ * app the mouse's back and forward buttons. Works under both the memory router
  * (Storybook) and the browser router. In the desktop app it also draws the
  * window's top (`WindowBar`) and keeps its tabs, each with a history of its own.
  */
@@ -481,6 +486,27 @@ export function NavHistoryRoot() {
       if (!back && nav.canGoForward) nav.forward()
     }
     return onWindowKey(onKey)
+  }, [])
+
+  // The mouse's own back and forward buttons, in a field too, as in a browser. Only the desktop app's: a browser
+  // goes back and forward by itself, and would do it twice.
+  useEffect(() => {
+    if (!inDesktopApp()) return
+    const onButton = (e: MouseEvent) => {
+      if (e.button !== MOUSE_BACK && e.button !== MOUSE_FORWARD) return
+      // The whole press: WebView2 would walk the window's history, which isn't the tab's.
+      e.preventDefault()
+      if (e.type !== "mouseup") return
+      const nav = latest.current.nav
+      if (e.button === MOUSE_BACK && nav.canGoBack) nav.back()
+      if (e.button === MOUSE_FORWARD && nav.canGoForward) nav.forward()
+    }
+    const events = ["mousedown", "mouseup", "auxclick"] as const
+    // Capture: whatever is under the pointer.
+    for (const type of events) window.addEventListener(type, onButton, true)
+    return () => {
+      for (const type of events) window.removeEventListener(type, onButton, true)
+    }
   }, [])
 
   // The tabs' keys, as a browser's: ⌘T, ⌘W, ⇧⌘T, ⌘1–⌘8 and ⌘9 for the last, ⌃Tab and ⇧⌘[ / ⇧⌘] to the next and previous
