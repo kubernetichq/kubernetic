@@ -241,6 +241,9 @@ type Cluster struct {
 	typed     kubernetes.Interface
 	discovery discovery.CachedDiscoveryInterface
 	mapper    *restmapper.DeferredDiscoveryRESTMapper
+	// discovering and resolving are whose turn it is to use discovery and
+	// mapper, which take no context (see within).
+	discovering, resolving turn
 	// oauth is set for a cluster reached with a token, which OpenShift's
 	// OAuth server may renew (see webLogin).
 	oauth *openShiftOAuth
@@ -293,7 +296,14 @@ func NewCluster(name string, cfg *rest.Config, limits Limits) (*Cluster, error) 
 	if err != nil {
 		return nil, err
 	}
-	disc := memory.NewMemCacheClient(typed.Discovery())
+	// Its own client: the typed one's discovery has no timeout.
+	dcfg := rest.CopyConfig(cfg)
+	dcfg.Timeout = discoveryTimeout
+	asks, err := discovery.NewDiscoveryClientForConfig(dcfg)
+	if err != nil {
+		return nil, err
+	}
+	disc := memory.NewMemCacheClient(asks)
 	return &Cluster{
 		retired:   make(chan struct{}),
 		name:      name,
