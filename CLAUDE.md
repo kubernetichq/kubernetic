@@ -1091,8 +1091,10 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   never by selecting rows. Opt a new place in with `select-text`; never turn
   selection back on for a whole screen.
 - **A Secret's values are read in two places only: its YAML tab, and an
-  edit** (the Edit YAML dialog, which opens on them decoded, all in one text:
-  `lib/secretText.ts`; or the Form that created it, several objects and all). Everything else has Secrets by their metadata and their row's
+  edit** (the Edit YAML dialog, or the Form that created it, several objects
+  and all). The tab and the dialog open on them decoded, all in one text
+  (`lib/secretText.ts`, `useObjectDraft`), the manifest a click away.
+  Everything else has Secrets by their metadata and their row's
   cells alone (`metadataOnly` in `api/client.ts`, the backend's
   `metadataOnly`, a Table with `includeObject=Metadata`): lists, watches,
   the object's other tabs, every table, stat, chart and template. So the

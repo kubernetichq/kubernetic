@@ -1,10 +1,20 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { expect, userEvent, waitFor, within } from "storybook/test"
 import { ResourceDetail } from "./ResourceDetail"
 import { TerminalDock } from "./TerminalDock"
 
 const meta = { title: "Organisms/ResourceDetail", component: ResourceDetail } satisfies Meta<typeof ResourceDetail>
 export default meta
 type Story = StoryObj<typeof meta>
+
+/** A Secret's YAML tab: its values, decoded, all in one text; "Manifest" is the whole object. */
+export const SecretYaml: Story = {
+  args: { objRef: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "secrets", namespace: "payments", name: "payments-db-app" } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("tab", { name: "YAML" }))
+    await waitFor(() => expect(canvasElement.querySelector(".cm-content")?.textContent).toContain('port: "5432"'))
+  },
+}
 
 /** Shells opened in (or moved to) the panel show under the story, as under every screen. */
 const withTerminalDock: NonNullable<Story["decorators"]> = [

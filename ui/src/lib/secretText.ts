@@ -7,7 +7,7 @@ import type { K8sObject } from "@/api/types"
  * a file) is a `|` block, and one that isn't text (a keystore) is `!!binary`
  * and stays base64, so that nothing is lost by opening and saving it.
  *
- * Only for an edit, one of the two places a Secret's values are read.
+ * Only for the two places a Secret's values are read: its YAML tab and an edit.
  */
 
 const BINARY = "tag:yaml.org,2002:binary"
