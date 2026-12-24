@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { expect, userEvent, waitFor, within } from "storybook/test"
 import { useResource } from "@/api/hooks"
 import { useView } from "@/api/idpHooks"
 import type { ObjectRef } from "@/api/types"
@@ -34,6 +35,21 @@ export const ArgoNoDeleteForSam: Story = { args: { objRef: argoApp, variant: "me
 export const PodEditYaml: Story = { args: { objRef: pod, variant: "menu" } }
 /** On-call may delete pods but not replace them: Edit (as YAML, an update) is disabled, with the reason. */
 export const PodDeleteOnlyForOnCall: Story = { args: { objRef: pod, variant: "menu" }, parameters: { persona: "jordan" } }
+const secret: ObjectRef = { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "secrets", namespace: "payments", name: "payments-db-app" }
+/** A Secret's Edit opens on its values, decoded, all in one text; "Manifest" is the whole object, in base64. */
+export const SecretEditValues: Story = {
+  args: { objRef: secret },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole("button", { name: /^Edit/ }))
+    const text = () => canvasElement.ownerDocument.querySelector("[role=dialog] .cm-content")?.textContent ?? ""
+    await waitFor(() => expect(text()).toContain('port: "5432"'))
+    await userEvent.click(await body.findByRole("radio", { name: "Manifest" }))
+    await waitFor(() => expect(text()).toContain(`port: ${btoa("5432")}`))
+    await userEvent.click(await body.findByRole("radio", { name: "Values" }))
+    await waitFor(() => expect(text()).toContain('port: "5432"'))
+  },
+}
 export const ArgoSync: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "storefront-prod-us" } } }
 /** In production, Sam can read but not act: actions are disabled with the reason. */
 export const DisabledByPolicy: Story = { args: { objRef: { ...deploy, cluster: "prod-eu-west-1", namespace: "payments", name: "payments-api" } }, parameters: { persona: "sam" } }

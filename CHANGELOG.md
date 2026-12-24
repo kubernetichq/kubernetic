@@ -34,6 +34,9 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Search in logs.** A search box over every log marks what you type, counts the
   lines that have it and steps through them (Enter and ⇧Enter), or shows only
   those lines. / goes to it.
+- **A Secret's values as text.** Edit on a Secret, and its YAML tab, show every
+  key and its value decoded, in one box you can paste into, and encode them when
+  you save. "Manifest" switches to the whole object, as before.
 - **Discord community.** The user menu links to it, to ask, suggest or follow along.
 - **A Helm chart for the Portal edition.** `helm install` sets it up on your
   cluster and `helm upgrade` moves it to a new version. The resource types are
