@@ -11,6 +11,9 @@ import { YamlEditor } from "@/components/molecules/YamlEditor"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { isSecret } from "@/lib/path"
+import { secretText, withSecretText } from "@/lib/secretText"
 
 /** The object as a user would `kubectl get -o yaml` it: no client-side fields. */
 export function objectYaml(obj: ClusterObject): string {
@@ -20,18 +23,56 @@ export function objectYaml(obj: ClusterObject): string {
   return stringify(rest, { lineWidth: 0 })
 }
 
+/** What the editor's text is: the whole object, or a Secret's values alone, decoded. */
+type EditorMode = "manifest" | "values"
+
+/** A draft: its text, and the object the text leaves the rest of (`values`). */
+interface Draft {
+  mode: EditorMode
+  text: string
+  base: K8sObject
+}
+
+function draftOf(mode: EditorMode, base: K8sObject): Draft {
+  return { mode, base, text: mode === "values" ? secretText(base) : objectYaml(base as ClusterObject) }
+}
+
+/** A Secret opens on its values, unless they can't be read. */
+function openingDraft(obj: ClusterObject): Draft {
+  if (isSecret(obj)) {
+    try {
+      return draftOf("values", obj)
+    } catch {
+      // Its manifest shows it as it is.
+    }
+  }
+  return draftOf("manifest", obj)
+}
+
 function Editor({ obj, onClose }: { obj: ClusterObject; onClose: () => void }) {
   // A snapshot: the object keeps changing underneath, and its resourceVersion
   // makes the save fail with a conflict rather than overwrite those changes.
-  const [draft, setDraft] = useState(() => objectYaml(obj))
+  const [draft, setDraft] = useState(() => openingDraft(obj))
+  const [modeError, setModeError] = useState<string>()
   const update = useUpdateResource()
   let parsed: K8sObject | undefined
   let parseError: string | undefined
   try {
-    parsed = parse(draft)
+    parsed = draft.mode === "values" ? withSecretText(draft.base, draft.text) : parse(draft.text)
   } catch (e) {
     parseError = (e as Error).message
   }
+  // Shows the same draft the other way, what was typed included.
+  const show = (mode: EditorMode) => {
+    if (!parsed) return
+    try {
+      setDraft(draftOf(mode, parsed))
+      setModeError(undefined)
+    } catch (e) {
+      setModeError((e as Error).message)
+    }
+  }
+  const error = parseError ?? modeError ?? (update.isError ? (update.error as Error).message : undefined)
   const save = () =>
     parsed &&
     update.mutate(
@@ -45,11 +86,39 @@ function Editor({ obj, onClose }: { obj: ClusterObject; onClose: () => void }) {
     )
   return (
     <div className="flex h-full flex-col gap-3">
-      {/* Fills the dialog, however large it is. */}
-      <YamlEditor value={draft} onChange={setDraft} height="100%" className="min-h-0 flex-1" />
-      {(parseError || update.isError) && (
+      {isSecret(obj) && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            aria-label="Edit as"
+            value={draft.mode}
+            disabled={!parsed}
+            onValueChange={(m) => m && m !== draft.mode && show(m as EditorMode)}
+          >
+            <ToggleGroupItem value="values">Values</ToggleGroupItem>
+            <ToggleGroupItem value="manifest">Manifest</ToggleGroupItem>
+          </ToggleGroup>
+          <span className="text-xs text-muted-foreground">
+            {draft.mode === "values" ? "Every key and its value, decoded. Saving encodes them; a key you take out is removed." : "The whole object, its values in base64."}
+          </span>
+        </div>
+      )}
+      {/* Fills the dialog, however large it is. One each way: an undo never brings back the other's text. */}
+      <YamlEditor
+        key={draft.mode}
+        value={draft.text}
+        onChange={(text) => {
+          setDraft((d) => ({ ...d, text }))
+          setModeError(undefined)
+        }}
+        height="100%"
+        className="min-h-0 flex-1"
+      />
+      {error && (
         <Alert variant="destructive">
-          <AlertDescription className="max-h-24 overflow-y-auto font-mono text-xs break-words">{parseError ?? (update.error as Error).message}</AlertDescription>
+          <AlertDescription className="max-h-24 overflow-y-auto font-mono text-xs break-words">{error}</AlertDescription>
         </Alert>
       )}
       <div className="flex justify-end gap-2">
@@ -78,7 +147,8 @@ function WholeEditor({ objRef, onClose }: { objRef: ObjectRef; onClose: () => vo
 
 /**
  * Edits any object as YAML, in the same large dialog as a form: the way to
- * edit objects no Form created.
+ * edit objects no Form created. A Secret opens on its values alone, decoded,
+ * all in one text (`lib/secretText.ts`), with its manifest a click away.
  */
 export function EditYamlDialog({ obj, objRef, open, onOpenChange }: { obj: ClusterObject; objRef: ObjectRef; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
