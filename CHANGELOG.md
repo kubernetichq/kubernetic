@@ -37,6 +37,9 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **A Secret's values as text.** Edit on a Secret, and its YAML tab, show every
   key and its value decoded, in one box you can paste into, and encode them when
   you save. "Manifest" switches to the whole object, as before.
+- **Windows on Arm.** The desktop app and the CLI come as native ARM64 builds
+  too. If you run the other Windows app there, download the ARM64 one once: an
+  update keeps the kind you have.
 - **Discord community.** The user menu links to it, to ask, suggest or follow along.
 - **A Helm chart for the Portal edition.** `helm install` sets it up on your
   cluster and `helm upgrade` moves it to a new version. The resource types are

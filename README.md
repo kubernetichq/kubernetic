@@ -58,9 +58,9 @@ Download the app for your system from the
 
 - **macOS:** `Kubernetic-<version>.dmg`, signed and notarized. It replaces
   Kubernetic 4.x in place.
-- **Windows:** `Kubernetic-<version>-windows-amd64.exe`, signed. It needs
-  WebView2, which current Windows has. It reads your WSL distro's kubeconfig
-  too.
+- **Windows:** `Kubernetic-<version>-windows-amd64.exe`, or `-arm64.exe` for
+  Windows on Arm, signed. It needs WebView2, which current Windows has. It
+  reads your WSL distro's kubeconfig too.
 - **Linux:** `Kubernetic-<version>-linux-amd64` or `-arm64`. It needs GTK 4
   and WebKitGTK 6.0 (Ubuntu 26.04 or newer).
 
