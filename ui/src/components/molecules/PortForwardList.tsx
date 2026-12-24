@@ -34,7 +34,7 @@ export function PortForwardList({ forwards, onReconnect, onStop }: { forwards: P
                   <span className="font-mono text-sm text-muted-foreground">starting…</span>
                 )}
                 {f.localPort > 0 && <CopyButton text={forwardAddress(f)} />}
-                {f.phase !== "Active" && <span className="text-xs text-muted-foreground">{f.phase}</span>}
+                {f.phase !== "Active" && <span className="min-w-0 truncate text-xs text-muted-foreground" title={f.phase}>{f.phase}</span>}
               </div>
               <div className="truncate text-xs text-muted-foreground" title={`${f.target.cluster} / ${f.target.namespace}${f.pod ? `, pod ${f.pod}:${f.podPort}` : ""}`}>
                 → {f.target.object}:{f.target.port} <span className="opacity-70">in {f.target.cluster} / {f.target.namespace}</span>
