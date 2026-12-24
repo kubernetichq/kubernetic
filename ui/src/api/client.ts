@@ -102,6 +102,11 @@ export interface Backend {
    * `create` on `pods/portforward`, 409 when `localPort` is in use.
    */
   startPortForward(target: PortForwardTarget, localPort?: number): Promise<PortForward>
+  /**
+   * POST /api/portforwards/{id}/reconnect — has one that is reconnecting or
+   * failed try again now, on its port. Resolves before it has.
+   */
+  reconnectPortForward(id: string): Promise<PortForward>
   /** DELETE /api/portforwards/{id} — ends it and frees its port. */
   stopPortForward(id: string): Promise<void>
   /**
@@ -182,6 +187,7 @@ export const api: Backend = {
   licenses: () => current().licenses(),
   portForwards: () => current().portForwards(),
   startPortForward: (target, localPort) => current().startPortForward(target, localPort),
+  reconnectPortForward: (id) => current().reconnectPortForward(id),
   stopPortForward: (id) => current().stopPortForward(id),
   watch: (target, handlers) => current().watch(target, handlers),
   followLogs: (ref, container, sinceTime, handlers) => current().followLogs(ref, container, sinceTime, handlers),

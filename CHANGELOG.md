@@ -41,6 +41,9 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Changed
 
+- Port forwards come back by themselves after your computer sleeps or changes
+  network, after you sign in to the cluster again, and when a StatefulSet's pod
+  is recreated. "Reconnect" on one that is down tries at once.
 - Logs open with a container's last 1,000 lines, instead of 200.
 - A stack trace inside a JSON log line reads line by line, instead of as one long
   line full of `\n`.

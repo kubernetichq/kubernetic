@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kubernetichq/kubernetic/backend/internal/domain"
@@ -20,7 +21,8 @@ import (
 // `kubectl port-forward` does by default.
 const PortForwardAddress = "127.0.0.1"
 
-// portForwardStartTimeout bounds how long starting a forward waits for its port.
+// portForwardStartTimeout bounds how long starting a forward waits for its
+// port, and each try at finding its pod again.
 const portForwardStartTimeout = 30 * time.Second
 
 // PortForwards are the ports forwarded to pods, run locally: they listen on
@@ -34,19 +36,26 @@ type PortForwards struct {
 	log *slog.Logger
 	// retry is the first wait before reconnecting; it doubles up to maxRetry.
 	retry, maxRetry time.Duration
+	// gone is how long a pod named may be missing before its forward fails: a
+	// StatefulSet's comes back under its name.
+	gone time.Duration
 
-	mu       sync.Mutex
+	mu sync.Mutex
+	// clusters are how clusters are reached now: a reload replaces them.
+	clusters Clusters
 	forwards map[string]*forward
 }
 
 type forward struct {
 	state  domain.PortForward
 	cancel context.CancelFunc
+	// again is told to reconnect now, rather than after the wait.
+	again chan struct{}
 }
 
 // NewPortForwards keeps forwards until ctx ends.
 func NewPortForwards(ctx context.Context, log *slog.Logger) *PortForwards {
-	return &PortForwards{ctx: ctx, log: log, retry: time.Second, maxRetry: 30 * time.Second, forwards: map[string]*forward{}}
+	return &PortForwards{ctx: ctx, log: log, retry: time.Second, maxRetry: 30 * time.Second, gone: time.Minute, forwards: map[string]*forward{}}
 }
 
 // List is every forward, oldest first.
@@ -74,6 +83,41 @@ func (p *PortForwards) Stop(id string) error {
 	return nil
 }
 
+// Reconnect has a forward that lost its pod, or failed, try again now. One
+// that is active, or starting, is left alone.
+func (p *PortForwards) Reconnect(id string) (domain.PortForward, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	f, ok := p.forwards[id]
+	if !ok {
+		return domain.PortForward{}, domain.NotFound("no port forward %s", id)
+	}
+	if f.state.Phase == domain.PortForwardReconnecting || f.state.Phase == domain.PortForwardFailed {
+		f.state.Phase = domain.PortForwardReconnecting
+		select {
+		case f.again <- struct{}{}:
+		default:
+		}
+	}
+	return f.state, nil
+}
+
+// use has forwards reach clusters through c from now on.
+func (p *PortForwards) use(c Clusters) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.clusters = c
+}
+
+// client is what reaches cluster now: after a sign-in or a kubeconfig
+// change, never the credentials a forward started with.
+func (p *PortForwards) client(ctx context.Context, cluster string) (ClusterAPI, error) {
+	p.mu.Lock()
+	clusters := p.clusters
+	p.mu.Unlock()
+	return clusters.Client(ctx, cluster)
+}
+
 func (p *PortForwards) update(id string, fn func(*domain.PortForward)) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -96,6 +140,14 @@ func (s *Service) StopPortForward(id string) error {
 		return notLocal()
 	}
 	return s.forwards.Stop(id)
+}
+
+// ReconnectPortForward has a forward that lost its pod, or failed, try again now.
+func (s *Service) ReconnectPortForward(id string) (domain.PortForward, error) {
+	if s.forwards == nil {
+		return domain.PortForward{}, notLocal()
+	}
+	return s.forwards.Reconnect(id)
 }
 
 func notLocal() error {
@@ -166,7 +218,7 @@ func (s *Service) StartPortForward(ctx context.Context, t domain.PortForwardTarg
 func (p *PortForwards) start(ctx context.Context, c ClusterAPI, t domain.PortForwardTarget, to podPort, local int) (domain.PortForward, error) {
 	id := newForwardID()
 	fctx, cancel := context.WithCancel(p.ctx)
-	f := &forward{cancel: cancel, state: domain.PortForward{
+	f := &forward{cancel: cancel, again: make(chan struct{}, 1), state: domain.PortForward{
 		ID: id, Target: t, Address: PortForwardAddress, Pod: to.pod, PodPort: to.port,
 		Phase: domain.PortForwardStarting, Started: time.Now(),
 	}}
@@ -175,7 +227,7 @@ func (p *PortForwards) start(ctx context.Context, c ClusterAPI, t domain.PortFor
 	p.mu.Unlock()
 
 	started := make(chan error, 1)
-	go p.run(fctx, c, id, to, local, started)
+	go p.run(fctx, c, f, id, t, to, local, started)
 	timeout := time.NewTimer(portForwardStartTimeout)
 	defer timeout.Stop()
 	var err error
@@ -200,20 +252,27 @@ func (p *PortForwards) start(ctx context.Context, c ClusterAPI, t domain.PortFor
 // terminating and another is ready, so a rollout fails no connection; else
 // it finds another once a connection finds its pod gone. started hears
 // once: nil when it first listens, else why it couldn't.
-func (p *PortForwards) run(ctx context.Context, c ClusterAPI, id string, to podPort, local int, started chan<- error) {
-	t := p.target(id)
+func (p *PortForwards) run(ctx context.Context, c ClusterAPI, f *forward, id string, t domain.PortForwardTarget, to podPort, local int, started chan<- error) {
 	first := true
+	// tries counts the reconnects since it last held.
+	tries := 0
 	for {
 		pod := podObject(t.Cluster, t.Namespace, to.pod)
 		session, end := context.WithCancel(ctx)
 		moved := make(chan podPort, 1)
 		if t.Pod == "" {
-			go p.follow(session, c, t, to.pod, moved, end)
+			go p.follow(session, t, to.pod, moved, end)
 		}
+		var since time.Time
 		ready := func(port int) {
-			local = port
-			p.update(id, func(f *domain.PortForward) {
-				f.Phase, f.Message, f.LocalPort, f.Pod, f.PodPort = domain.PortForwardActive, "", port, to.pod, to.port
+			local, since = port, time.Now()
+			p.update(id, func(s *domain.PortForward) {
+				s.Phase, s.Message, s.LastError, s.LocalPort, s.Pod, s.PodPort = domain.PortForwardActive, "", "", port, to.pod, to.port
+				// Asked for while it was connecting: it has.
+				select {
+				case <-f.again:
+				default:
+				}
 			})
 			if first {
 				first = false
@@ -221,7 +280,7 @@ func (p *PortForwards) run(ctx context.Context, c ClusterAPI, id string, to podP
 			}
 		}
 		connErr := func(err error) {
-			p.update(id, func(f *domain.PortForward) { f.LastError = err.Error() })
+			p.update(id, func(s *domain.PortForward) { s.LastError = err.Error() })
 		}
 		err := c.PortForward(session, pod, PortForwardAddress, local, to.port, ready, connErr)
 		end()
@@ -235,98 +294,153 @@ func (p *PortForwards) run(ctx context.Context, c ClusterAPI, id string, to podP
 			started <- err
 			return
 		}
-		select {
-		case next := <-moved:
-			p.log.Info("port forward moved", "forward", t.Object, "port", local, "from", to.pod, "to", next.pod)
-			to = next
-			continue
-		default:
-		}
 		why := "lost connection to pod " + to.pod
 		if err != nil {
 			why = err.Error()
 		}
+		select {
+		case next := <-moved:
+			if now, err := p.client(ctx, t.Cluster); err == nil {
+				p.log.Info("port forward moved", "forward", t.Object, "port", local, "from", to.pod, "to", next.pod)
+				c, to = now, next
+				continue
+			}
+		default:
+		}
+		if !since.IsZero() && time.Since(since) > p.retry {
+			tries = 0
+		}
 		p.log.Info("port forward reconnecting", "forward", t.Object, "port", local, "reason", why)
-		next, ok := p.reconnect(ctx, c, id, t, why)
-		if !ok {
+		var ok bool
+		if c, to, ok = p.reconnect(ctx, f, id, t, why, &tries); !ok {
 			return
 		}
-		to = next
 	}
 }
 
-// reconnect finds a pod for t again, waiting longer after each try that
-// finds none. It fails when ctx ends, or the pod t names is gone for good.
-func (p *PortForwards) reconnect(ctx context.Context, c ClusterAPI, id string, t domain.PortForwardTarget, why string) (podPort, bool) {
-	wait := p.retry
+// reconnect finds a pod for t again, waiting longer before each try after
+// the first, or until told to try now. A pod t names that stays gone fails
+// the forward, which then waits to be told. It returns false when ctx ends.
+func (p *PortForwards) reconnect(ctx context.Context, f *forward, id string, t domain.PortForwardTarget, why string, tries *int) (ClusterAPI, podPort, bool) {
+	// missing is since when the pod t names is gone.
+	var missing time.Time
 	for {
-		p.update(id, func(f *domain.PortForward) {
-			f.Phase, f.Message, f.Pod = domain.PortForwardReconnecting, why, ""
+		p.update(id, func(s *domain.PortForward) {
+			s.Phase, s.Message, s.Pod = domain.PortForwardReconnecting, why, ""
 		})
-		next, err := resolvePortForward(ctx, c, t, false)
-		if err == nil {
-			return next, true
+		if *tries > 0 {
+			wait := p.retry
+			for i := 1; i < *tries && wait < p.maxRetry; i++ {
+				wait *= 2
+			}
+			select {
+			case <-ctx.Done():
+				return nil, podPort{}, false
+			case <-f.again:
+				*tries = 0
+			case <-time.After(min(wait, p.maxRetry)):
+			}
 		}
-		// A pod named is gone for good once it is; a Service or a workload gets new ones.
-		if t.Pod != "" && domain.StatusOf(err) == 404 {
-			p.update(id, func(f *domain.PortForward) { f.Phase, f.Message = domain.PortForwardFailed, err.Error() })
-			return podPort{}, false
+		*tries++
+		c, next, gone, err := p.find(ctx, t)
+		if err == nil {
+			return c, next, true
+		}
+		if ctx.Err() != nil {
+			return nil, podPort{}, false
 		}
 		why = err.Error()
+		if !gone {
+			missing = time.Time{}
+			continue
+		}
+		if missing.IsZero() {
+			missing = time.Now()
+		}
+		if time.Since(missing) < p.gone {
+			continue
+		}
+		p.update(id, func(s *domain.PortForward) { s.Phase, s.Message = domain.PortForwardFailed, why })
 		select {
 		case <-ctx.Done():
-			return podPort{}, false
-		case <-time.After(wait):
+			return nil, podPort{}, false
+		case <-f.again:
+			*tries, missing = 0, time.Time{}
 		}
-		wait = min(wait*2, p.maxRetry)
 	}
+}
+
+// find is a pod for t and what reaches its cluster now. gone says that the
+// pod t names isn't there: a Service or a workload gets new ones.
+func (p *PortForwards) find(ctx context.Context, t domain.PortForwardTarget) (c ClusterAPI, to podPort, gone bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, portForwardStartTimeout)
+	defer cancel()
+	if c, err = p.client(ctx, t.Cluster); err != nil {
+		return nil, podPort{}, false, err
+	}
+	to, err = resolvePortForward(ctx, c, t, false)
+	return c, to, t.Pod != "" && domain.StatusOf(err) == 404, err
 }
 
 // follow waits for the pod a session forwards to (from) to start going, then
 // for another ready one of t's, which it sends to moved before ending the
 // session. Until then, the pod going still takes connections.
-func (p *PortForwards) follow(ctx context.Context, c ClusterAPI, t domain.PortForwardTarget, from string, moved chan<- podPort, end func()) {
-	going, gone := context.WithCancel(ctx)
-	defer gone()
-	go watchLeaving(going, c, podObject(t.Cluster, t.Namespace, from), p.maxRetry, gone)
-	<-going.Done()
+func (p *PortForwards) follow(ctx context.Context, t domain.PortForwardTarget, from string, moved chan<- podPort, end func()) {
+	p.awaitLeaving(ctx, podObject(t.Cluster, t.Namespace, from))
 	for ctx.Err() == nil {
-		if next, err := resolvePortForward(ctx, c, t, true); err == nil && next.pod != from {
-			moved <- next
-			end()
-			return
+		if c, err := p.client(ctx, t.Cluster); err == nil {
+			if next, err := resolvePortForward(ctx, c, t, true); err == nil && next.pod != from {
+				moved <- next
+				end()
+				return
+			}
 		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(p.retry):
-		}
+		pause(ctx, p.retry)
 	}
 }
 
-// watchLeaving calls leave once the pod starts terminating or is gone,
-// watching it, or asking again every `every` where it can't watch.
-func watchLeaving(ctx context.Context, c ClusterAPI, pod domain.ObjectRef, every time.Duration, leave func()) {
+// awaitLeaving returns once the pod starts terminating or is gone, or ctx
+// ends: watching it, or asking again every maxRetry where it can't watch.
+func (p *PortForwards) awaitLeaving(ctx context.Context, pod domain.ObjectRef) {
 	q := domain.ListQuery{TypeRef: pod.TypeRef, Namespace: pod.Namespace}
 	for ctx.Err() == nil {
-		obj, err := c.Get(ctx, pod)
-		if domain.StatusOf(err) == 404 || (err == nil && leaving(obj)) {
-			leave()
-			return
-		}
+		// Asked each time: a sign-in ends the watches on the login before it.
+		c, err := p.client(ctx, pod.Cluster)
+		var obj domain.Object
 		if err == nil {
-			rv, _ := obj.Lookup("metadata", "resourceVersion").(string)
-			err = c.Watch(ctx, q, pod.Name, rv, func(e domain.WatchEvent) {
-				if e.Type == "DELETED" || (e.Object != nil && leaving(e.Object)) {
-					leave()
-				}
-			})
-		}
-		if err != nil {
-			select {
-			case <-ctx.Done():
-			case <-time.After(every):
+			obj, err = c.Get(ctx, pod)
+			if domain.StatusOf(err) == 404 || (err == nil && leaving(obj)) {
+				return
 			}
 		}
+		wait := p.maxRetry
+		if err == nil {
+			rv, _ := obj.Lookup("metadata", "resourceVersion").(string)
+			watch, stop := context.WithCancel(ctx)
+			var left atomic.Bool
+			err = c.Watch(watch, q, pod.Name, rv, func(e domain.WatchEvent) {
+				if e.Type == domain.Deleted || (e.Object != nil && leaving(e.Object)) {
+					left.Store(true)
+					stop()
+				}
+			})
+			stop()
+			if left.Load() {
+				return
+			}
+			if err == nil {
+				wait = p.retry
+			}
+		}
+		pause(ctx, wait)
+	}
+}
+
+// pause waits for d, or until ctx ends.
+func pause(ctx context.Context, d time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(d):
 	}
 }
 
@@ -334,12 +448,6 @@ func watchLeaving(ctx context.Context, c ClusterAPI, pod domain.ObjectRef, every
 func leaving(pod domain.Object) bool {
 	phase, _ := pod.Lookup("status", "phase").(string)
 	return pod.Lookup("metadata", "deletionTimestamp") != nil || phase != "Running"
-}
-
-func (p *PortForwards) target(id string) domain.PortForwardTarget {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.forwards[id].state.Target
 }
 
 func newForwardID() string {

@@ -148,8 +148,11 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   selector, read from the object's shape (`lib/portForward.ts`), listening on
   127.0.0.1 only, as you, after checking `create` on `pods/portforward`. A
   Service's or a workload's moves to a ready pod once its own starts going,
-  keeping its port. Forwards outlive a reload, and the top bar lists them
-  while any runs. oidc mode answers 405: cluster mode is designed, not
+  keeping its port. One that hears nothing for 30s reconnects, by the
+  cluster's client by then (never the one it started with), and "Reconnect"
+  has one that is down try at once. Forwards outlive a reload but end with
+  the portal, never restored at start, and the top bar lists them while any
+  runs. oidc mode answers 405: cluster mode is designed, not
   built (`docs/design/port-forwarding.md`): HTTP through an origin per
   forward, never the portal's own.
 - Registering a cluster (`/welcome`, `/clusters/new`) runs as the user and

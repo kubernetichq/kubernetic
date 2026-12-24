@@ -5,13 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"strings"
 	"sync"
 
 	"github.com/go-logr/logr"
 	"k8s.io/client-go/tools/portforward"
-	"k8s.io/client-go/transport/spdy"
 	"k8s.io/klog/v2"
 	"k8s.io/streaming/pkg/httpstream"
 
@@ -23,22 +21,16 @@ import (
 func (c *Cluster) PortForward(ctx context.Context, pod domain.ObjectRef, address string, local, remote int, ready func(int), connErr func(error)) error {
 	url := c.typed.CoreV1().RESTClient().Post().
 		Resource("pods").Namespace(pod.Namespace).Name(pod.Name).SubResource("portforward").URL()
-	transport, upgrader, err := spdy.RoundTripperFor(c.config)
-	if err != nil {
-		return c.toDomain(err)
-	}
-	dialer := spdy.NewDialer(upgrader, &http.Client{Transport: transport}, http.MethodPost, url)
-	ws, err := portforward.NewSPDYOverWebsocketDialer(url, c.config)
-	if err != nil {
-		return c.toDomain(err)
-	}
-	dialer = portforward.NewFallbackDialer(ws, dialer, func(err error) bool {
-		return httpstream.IsUpgradeFailure(err) || httpstream.IsHTTPSProxyError(err)
-	})
+	fctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	dialer := portforward.NewFallbackDialer(
+		&webSocketDialer{ctx: fctx, url: url, config: c.config, silence: portForwardSilence},
+		&spdyDialer{ctx: fctx, url: url, config: c.config, silence: portForwardSilence},
+		func(err error) bool { return httpstream.IsUpgradeFailure(err) || httpstream.IsHTTPSProxyError(err) },
+	)
 
 	// The forwarder reports a connection that fails to its logger.
-	fctx, cancel := context.WithCancel(klog.NewContext(ctx, logr.New(errorSink{fn: connErr})))
-	defer cancel()
+	fctx = klog.NewContext(fctx, logr.New(errorSink{fn: connErr}))
 	readyc := make(chan struct{})
 	pf, err := portforward.NewOnAddressesWithContext(fctx, dialer, []string{address}, []string{fmt.Sprintf("%d:%d", local, remote)}, readyc, io.Discard, io.Discard)
 	if err != nil {

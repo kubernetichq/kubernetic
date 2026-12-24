@@ -11,7 +11,8 @@ const (
 	// PortForwardReconnecting: the connection to the pod was lost; the port
 	// stays the forward's while it finds a pod again.
 	PortForwardReconnecting = "Reconnecting"
-	// PortForwardFailed: it stopped for good (its pod is gone), and says why.
+	// PortForwardFailed: the pod it names is gone, and stayed so. It says why,
+	// and tries again only when told to.
 	PortForwardFailed = "Failed"
 )
 
