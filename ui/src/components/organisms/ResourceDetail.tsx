@@ -185,8 +185,8 @@ function LiveYaml({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: Cluster
     update.mutate(
       { cluster: objRef.cluster, object: draft.parsed },
       {
-        onSuccess: () => {
-          draft.reset()
+        onSuccess: (result) => {
+          draft.saved(result)
           toast.success(`Saved ${obj.kind} ${obj.metadata.name}`)
         },
       },

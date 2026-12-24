@@ -37,14 +37,17 @@ export function useObjectDraft(obj: ClusterObject) {
   const [mode, setMode] = useState<DraftMode>(isSecret(obj) ? "values" : "manifest")
   const [edited, setEdited] = useState<Draft>()
   const [modeError, setModeError] = useState<string>()
+  // What a save returned, until `obj`, still the version before it, is updated.
+  const [saved, setSaved] = useState<{ result: ClusterObject; over: ClusterObject }>()
+  const current = saved?.over === obj ? saved.result : obj
   const live = useMemo(() => {
     try {
-      return draftOf(mode, obj)
+      return draftOf(mode, current)
     } catch {
       // Values that can't be read: the manifest shows them as they are.
-      return draftOf("manifest", obj)
+      return draftOf("manifest", current)
     }
-  }, [mode, obj])
+  }, [mode, current])
   const draft = edited ?? live
 
   let parsed: K8sObject | undefined
@@ -70,13 +73,23 @@ export function useObjectDraft(obj: ClusterObject) {
     show: (next: DraftMode) => {
       if (!parsed) return
       try {
-        const shown = draftOf(next, edited ? parsed : obj)
+        const shown = draftOf(next, edited ? parsed : current)
         if (edited) setEdited(shown)
         setMode(next)
         setModeError(undefined)
       } catch (e) {
         setModeError((e as Error).message)
       }
+    },
+    /**
+     * Follows the object again after a save, from what it returned: never back
+     * to the version before it. Call it from the render that saved, so an
+     * update that came first is shown instead.
+     */
+    saved: (result: ClusterObject) => {
+      setSaved({ result, over: obj })
+      setEdited(undefined)
+      setModeError(undefined)
     },
     /** Drops the edits, following the object again. */
     reset: () => {
