@@ -50,7 +50,8 @@ function textScalar(text: string): Scalar {
 
 /** The Secret's values, decoded. Throws where `data` isn't what a Secret holds. */
 export function secretText(secret: K8sObject): string {
-  const doc = new Document({})
+  // Quotes what YAML 1.1 (kubectl's) reads as something else, too: `yes`, `1_000`, a date. So a value copied into a manifest stays text.
+  const doc = new Document({}, { compat: "yaml-1.1" })
   const add = (key: string, value: Scalar) => doc.set(doc.createNode(key), value)
   // `stringData` is written over `data`, as the API server does.
   const plain = (secret.stringData ?? {}) as Record<string, unknown>
