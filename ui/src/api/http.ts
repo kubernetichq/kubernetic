@@ -116,6 +116,7 @@ export const httpBackend: Backend = {
   licenses: () => request("GET", "/api/licenses"),
   portForwards: () => request("GET", "/api/portforwards"),
   startPortForward: (target, localPort) => request("POST", "/api/portforwards", { ...target, localPort }),
+  reconnectPortForward: (id) => request("POST", `/api/portforwards/${seg(id)}/reconnect`),
   stopPortForward: (id) => request("DELETE", `/api/portforwards/${seg(id)}`),
   watch: watchOverSocket,
   followLogs: followLogsOverSocket,

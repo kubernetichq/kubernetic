@@ -69,6 +69,9 @@ export function forwardOf(forwards: PortForward[] | undefined, target: Omit<Port
   )
 }
 
+/** Whether a forward has lost its pod, so that nothing answers on its port. */
+export const isDown = (f: PortForward) => f.phase === "Reconnecting" || f.phase === "Failed"
+
 /** Where a forward is opened in the browser: https for a port that says so. */
 export function forwardUrl(f: PortForward): string {
   const secure = /https|tls/i.test(f.target.port) || [443, 8443].includes(f.podPort)

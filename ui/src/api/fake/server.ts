@@ -2844,6 +2844,18 @@ export const fakeServer = {
       return f
     }),
 
+  reconnectPortForward: (id: string) =>
+    respond<PortForward>(() => {
+      notLocal()
+      const f = portForwards.get(id)
+      if (!f) throw new ApiError(404, "NotFound", `no port forward ${id}`)
+      if (f.phase !== "Reconnecting" && f.phase !== "Failed") return f
+      const { pod, port } = resolveForward(f.target)
+      const next: PortForward = { ...f, pod, podPort: port, phase: "Active", message: undefined, lastError: undefined }
+      portForwards.set(id, next)
+      return next
+    }),
+
   stopPortForward: (id: string) =>
     respond(() => {
       notLocal()

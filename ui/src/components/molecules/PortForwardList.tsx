@@ -1,19 +1,20 @@
-import { ExternalLink, X } from "lucide-react"
+import { ExternalLink, RotateCw, X } from "lucide-react"
 import type { Intent } from "@/api/idp"
 import type { PortForward } from "@/api/types"
 import { CopyButton } from "@/components/atoms/CopyButton"
 import { StatusDot } from "@/components/atoms/StatusBadge"
 import { Button } from "@/components/ui/button"
-import { forwardAddress, forwardUrl } from "@/lib/portForward"
+import { forwardAddress, forwardUrl, isDown } from "@/lib/portForward"
 
 const PHASE: Record<PortForward["phase"], Intent> = { Starting: "info", Active: "good", Reconnecting: "warning", Failed: "critical" }
 
 /**
  * The user's port forwards: each local address, opened in a new tab or
  * copied, what it goes to, and why it is reconnecting or failed (else the
- * last connection that failed); each stopped with its ×.
+ * last connection that failed); one that is down reconnected at once, and
+ * each stopped with its ×.
  */
-export function PortForwardList({ forwards, onStop }: { forwards: PortForward[]; onStop: (f: PortForward) => void }) {
+export function PortForwardList({ forwards, onReconnect, onStop }: { forwards: PortForward[]; onReconnect: (f: PortForward) => void; onStop: (f: PortForward) => void }) {
   if (!forwards.length) return <p className="px-3 py-4 text-center text-sm text-muted-foreground">No ports forwarded.</p>
   return (
     <ul className="divide-y">
@@ -44,6 +45,11 @@ export function PortForwardList({ forwards, onStop }: { forwards: PortForward[];
                 </div>
               )}
             </div>
+            {isDown(f) && (
+              <Button variant="ghost" size="icon" className="size-6 shrink-0" aria-label={`Reconnect ${forwardAddress(f)}`} title="Reconnect now" onClick={() => onReconnect(f)}>
+                <RotateCw className="size-3.5" />
+              </Button>
+            )}
             <Button variant="ghost" size="icon" className="size-6 shrink-0" aria-label={`Stop forwarding ${forwardAddress(f)}`} title="Stop" onClick={() => onStop(f)}>
               <X className="size-3.5" />
             </Button>

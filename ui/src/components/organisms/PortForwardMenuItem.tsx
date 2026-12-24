@@ -1,8 +1,8 @@
 import { Cable } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
-import { useCan, usePortForwards, useStartPortForward } from "@/api/hooks"
-import type { PortForwardTarget } from "@/api/types"
+import { useCan, usePortForwards, useReconnectPortForward, useStartPortForward } from "@/api/hooks"
+import type { PortForward, PortForwardTarget } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import {
@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { inDesktopApp, openInBrowser } from "@/lib/desktopWindow"
 import { themeRoot } from "@/lib/frame"
-import { forwardAddress, forwardOf, forwardUrl, type Forwardable } from "@/lib/portForward"
+import { forwardAddress, forwardOf, forwardUrl, isDown, type Forwardable } from "@/lib/portForward"
 
 type Target = Omit<PortForwardTarget, "port">
 
@@ -85,7 +85,8 @@ function useForwardPort() {
 /**
  * "Port forward" in an object's actions menu, run locally: `kubectl
  * port-forward` to one of the ports it declares (a port already forwarded
- * opens instead, its local address beside it), or any other ("Other port…",
+ * opens instead, or reconnects while it is down, its local address beside
+ * it), or any other ("Other port…",
  * `onOther`). Disabled without `create` on `pods/portforward`.
  */
 export function PortForwardMenuItem({ forwardable, onOther }: { forwardable: Forwardable; onOther: () => void }) {
@@ -93,6 +94,15 @@ export function PortForwardMenuItem({ forwardable, onOther }: { forwardable: For
   const { data: forwards } = usePortForwards()
   const allowed = useCan("create", { cluster: target.cluster, group: "", resource: "pods/portforward", namespace: target.namespace, namespaced: true })
   const { forward } = useForwardPort()
+  const reconnect = useReconnectPortForward()
+  // `mutateAsync`, as in useForwardPort: the menu closes before it answers.
+  const again = (f: PortForward) => {
+    toast.promise(reconnect.mutateAsync(f.id), {
+      loading: `Reconnecting ${forwardAddress(f)}…`,
+      success: `Reconnecting ${forwardAddress(f)}`,
+      error: (err: Error) => ({ message: `Reconnecting ${forwardAddress(f)} failed`, description: err.message }),
+    })
+  }
   if (!allowed) {
     const reason = `Your access policies don't allow port forwarding in ${target.namespace}.`
     return (
@@ -115,11 +125,12 @@ export function PortForwardMenuItem({ forwardable, onOther }: { forwardable: For
             <DropdownMenuLabel className="text-xs text-muted-foreground">Ports</DropdownMenuLabel>
             {ports.map((p) => {
               const running = forwardOf(forwards, target, p.port)
+              const down = running && isDown(running)
               return (
                 <DropdownMenuItem
                   key={`${p.container ?? ""}/${p.port}`}
-                  onSelect={() => (running ? openInBrowser(forwardUrl(running)) : forward({ ...target, port: p.port }))}
-                  title={running ? `Open ${forwardUrl(running)}` : `Forward a port on this machine to ${p.number}`}
+                  onSelect={() => (down ? again(running) : running ? openInBrowser(forwardUrl(running)) : forward({ ...target, port: p.port }))}
+                  title={down ? `Reconnect ${forwardAddress(running)}` : running ? `Open ${forwardUrl(running)}` : `Forward a port on this machine to ${p.number}`}
                 >
                   <span className="font-mono text-xs">{p.number}</span>
                   {p.name && <span className="text-xs text-muted-foreground">{p.name}</span>}

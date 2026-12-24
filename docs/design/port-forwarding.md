@@ -29,8 +29,16 @@ exactly what kubectl does.
   pod still takes connections, so a rollout drops none. Against k3d,
   `kubectl rollout restart` passed 120 of 120 requests sent during it. If
   the connection is lost anyway, it reconnects with backoff
-  (`Reconnecting`). A forward to a named pod fails (`Failed`) once that pod
-  is gone.
+  (`Reconnecting`), each try reaching the cluster as the portal does by then
+  (a renewed login, an edited kubeconfig). A forward to a named pod waits a
+  minute for one of that name to be back, as a StatefulSet's is, then fails
+  (`Failed`).
+- **A connection that goes silent is lost.** After a sleep or a change of
+  network nothing closes it, and client-go pings without minding whether
+  anything answers. So a forward that hears nothing for 30s, not even an
+  answer to its pings, reconnects (`adapters/kube/portforwarddial.go`).
+- `POST /api/portforwards/{id}/reconnect` has one that is reconnecting or
+  failed try again at once, on its port: the "Reconnect" button.
 - Forwards are in memory (`app.PortForwards`). They outlive a config reload,
   and the portal exiting ends them. The UI lists them in the top bar while
   any runs (`PortForwardsMenu`), polled every 2s: they are the portal's own

@@ -498,6 +498,15 @@ export function useStartPortForward() {
   })
 }
 
+export function useReconnectPortForward() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.reconnectPortForward(id),
+    onSuccess: (f) => qc.setQueryData<PortForward[]>(queryKeys.portForwards(), (fs) => fs?.map((o) => (o.id === f.id ? f : o))),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.portForwards() }),
+  })
+}
+
 export function useStopPortForward() {
   const qc = useQueryClient()
   return useMutation({

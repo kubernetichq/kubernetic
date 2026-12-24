@@ -28,6 +28,9 @@ func NewService(clusters Clusters, fanOutTimeout time.Duration, builtIns *BuiltI
 
 // WithPortForwards has the Service forward ports on this machine, run locally.
 func (s *Service) WithPortForwards(f *PortForwards) *Service {
+	if f != nil {
+		f.use(s.clusters)
+	}
 	s.forwards = f
 	return s
 }
