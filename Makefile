@@ -26,7 +26,7 @@ DIST      := bin/dist
 # The desktop app replaces Kubernetic.app (4.x) in place: its name and bundle
 # ID (desktop/darwin/Info.plist) are that app's.
 APP       := bin/Kubernetic.app
-PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
+PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 
 ##@ General
 
@@ -131,8 +131,8 @@ desktop-release: desktop-version ## Build the universal macOS app, sign, notariz
 	desktop/darwin/release.sh "$(APP)" "$(DMG)"
 
 # Every desktop app a release carries, in bin/dist, named after its version:
-# the macOS .dmg, the Windows .exe, the Linux binaries, and their checksums.
-RELEASE_WINDOWS_ARCHS := amd64
+# the macOS .dmg, the Windows .exes, the Linux binaries, and their checksums.
+RELEASE_WINDOWS_ARCHS := amd64 arm64
 RELEASE_LINUX_ARCHS   := amd64 arm64
 REL                   := $(patsubst v%,%,$(VERSION))
 DESKTOP_APPS   := $(DMG) \
@@ -146,7 +146,7 @@ DESKTOP_LATEST := $(DIST)/latest.json
 # The apps for a release are built on a Mac: it holds the certificate the
 # macOS app is signed with, and Docker builds the Linux ones (amd64 emulated).
 .PHONY: desktop-dist
-desktop-dist: desktop-version ## Build every desktop app for VERSION into bin/dist: macOS (signed, notarized), Windows (signed), Linux amd64 and arm64, and latest.json
+desktop-dist: desktop-version ## Build every desktop app for VERSION into bin/dist: macOS (signed, notarized), Windows (signed) and Linux, each amd64 and arm64, and latest.json
 	$(MAKE) desktop-release
 	$(MAKE) desktop-windows-release
 	$(MAKE) desktop-linux DESKTOP_LINUX_ARCHS="$(RELEASE_LINUX_ARCHS)"

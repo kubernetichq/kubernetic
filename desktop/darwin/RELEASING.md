@@ -110,7 +110,7 @@ make release VERSION=v5.1.0   # or says it
 
 It tags HEAD and pushes the tag, which has CI make the GitHub Release with the
 CLI binaries. Meanwhile it builds every desktop app into `bin/dist`
-(`make desktop-dist`: this `.dmg`, the Windows `.exe`, signed as
+(`make desktop-dist`: this `.dmg`, the Windows `.exe`s, signed as
 [`../windows/RELEASING.md`](../windows/RELEASING.md) says, the Linux amd64
 and arm64 binaries in Docker, their checksums, and `latest.json`), waits for
 CI's release job, and attaches them (`make desktop-publish`). It needs Docker
