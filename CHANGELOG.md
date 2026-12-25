@@ -6,6 +6,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ## [Unreleased]
 
+## [5.1.1] - 2026-12-25
+
 ### Added
 
 - **What's new.** After an upgrade, Kubernetic shows what changed since the
@@ -136,5 +138,6 @@ came before it, unannounced; this entry covers them too.
   is the same binary as the CLI and the server, in your system's webview.
   One version covers the apps, the CLI and the image.
 
-[Unreleased]: https://github.com/kubernetichq/kubernetic/compare/v5.1.0...HEAD
+[Unreleased]: https://github.com/kubernetichq/kubernetic/compare/v5.1.1...HEAD
+[5.1.1]: https://github.com/kubernetichq/kubernetic/compare/v5.1.0...v5.1.1
 [5.1.0]: https://github.com/kubernetichq/kubernetic/releases/tag/v5.1.0
