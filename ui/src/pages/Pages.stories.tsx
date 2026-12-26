@@ -80,6 +80,8 @@ const DETAIL = "/r/:cluster/:group/:version/:resource/:namespace/:name"
 export const MetricsDeployment: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/prod-eu-west-1/apps/v1/deployments/storefront/storefront-web?tab=view:metrics" } }
 /** A pod's, by container, against the pod's requests and limits. */
 export const MetricsPod: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/prod-eu-west-1/core/v1/pods/storefront/storefront-web-cbhp24b998-88dhj?tab=view:metrics" } }
+/** A Velero schedule's: how long since its last good backup, how they ended, took and weighed, what they held, and the snapshots they took. */
+export const MetricsVeleroSchedule: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/prod-us-east-1/velero.io/v1/schedules/velero/nightly?tab=view:metrics" } }
 /** A Velero schedule's own types beneath it (its view's `topology.children`): its newest five backups, the older stacked behind the fifth, each with the volumes it copied and what was restored from it. */
 export const TopologyVeleroSchedule: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/prod-eu-west-1/velero.io/v1/schedules/velero/payments?tab=topology" } }
 /** A Postgres cluster's: what names it, and of its backups those a schedule took beneath that. */

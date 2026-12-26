@@ -80,7 +80,7 @@ function Trend({ trend, label, cluster: queryCluster, count, unit }: { trend: St
     points = []
     for (let t = start; t <= end; t += step) points.push([t, 0])
   }
-  return <StatTrend label={label} points={points} start={start} end={end} step={step} style={trend.style} unit={unit} />
+  return <StatTrend label={trend.title ?? label} points={points} start={start} end={end} step={step} style={trend.style} unit={unit} />
 }
 
 /**

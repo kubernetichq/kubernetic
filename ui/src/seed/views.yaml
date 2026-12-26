@@ -5554,12 +5554,14 @@ spec:
           cluster: "{{object.$cluster}}"
           unit: number
           series:
-            - query: 'sum(increase(velero_backup_success_total{schedule="{{object.metadata.name}}"}[1d]))'
+            - query: 'round(sum(increase(velero_backup_success_total{schedule="{{object.metadata.name}}"}[1d])))'
               legend: Completed
-            - query: 'sum(increase(velero_backup_partial_failure_total{schedule="{{object.metadata.name}}"}[1d]))'
+            - query: 'round(sum(increase(velero_backup_partial_failure_total{schedule="{{object.metadata.name}}"}[1d])))'
               legend: Partially failed
-            - query: 'sum(increase(velero_backup_failure_total{schedule="{{object.metadata.name}}"}[1d]))'
+            - query: 'round(sum(increase(velero_backup_failure_total{schedule="{{object.metadata.name}}"}[1d])))'
               legend: Failed
+            - query: 'round(sum(increase(velero_backup_validation_failure_total{schedule="{{object.metadata.name}}"}[1d])))'
+              legend: Refused
         - id: duration
           type: timeseries
           title: Duration
@@ -5580,6 +5582,34 @@ spec:
           series:
             - query: 'max(velero_backup_tarball_size_bytes{schedule="{{object.metadata.name}}"})'
               legend: Objects
+        - id: items
+          type: timeseries
+          title: Items in the last backup
+          description: "The objects in it. A sudden drop is a backup that misses some, even one that completed."
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            # Zero is a server that restarted, and has taken none since.
+            - query: 'max(velero_backup_items_total{schedule="{{object.metadata.name}}"} > 0)'
+              legend: Items
+        - id: snapshots
+          type: timeseries
+          title: Volume snapshots a day
+          description: Those the backups of the day before each point took. Volumes copied by their files aren't among them.
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            # Of CSI snapshots each backup has a series of its own, which starts at how many it took: the day's are those that weren't there the day before.
+            - query: >-
+                round(sum(increase(velero_volume_snapshot_success_total{schedule="{{object.metadata.name}}"}[1d])))
+                + (sum(max_over_time(velero_csi_snapshot_success_total{schedule="{{object.metadata.name}}"}[1d]) unless velero_csi_snapshot_success_total{schedule="{{object.metadata.name}}"} offset 1d) or vector(0))
+              legend: Taken
+            - query: >-
+                round(sum(increase(velero_volume_snapshot_failure_total{schedule="{{object.metadata.name}}"}[1d])))
+                + (sum(max_over_time(velero_csi_snapshot_failure_total{schedule="{{object.metadata.name}}"}[1d]) unless velero_csi_snapshot_failure_total{schedule="{{object.metadata.name}}"} offset 1d) or vector(0))
+              legend: Failed
     - id: controller-logs
       label: Controller logs
       placement: afterOverview
@@ -5771,6 +5801,21 @@ spec:
       colSpan: 12
       hideWhenEmpty: true
       query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: velero.io, version: v1, resource: backuprepositories, labelSelector: "velero.io/storage-location={{object.metadata.name}}" }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: available
+          type: timeseries
+          title: Availability
+          description: Whether Velero could reach it, which it checks every minute. Backups sent to it meanwhile are refused.
+          colSpan: 12
+          cluster: "{{object.$cluster}}"
+          unit: ratio
+          series:
+            - query: 'max(velero_backup_location_status_gauge{backup_location_name="{{object.metadata.name}}"})'
+              legend: Available
   actions:
     - name: make-read-only
       label: Make read-only

@@ -3138,6 +3138,9 @@ spec:
       meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
       query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backups }
       where: [{ path: $status, op: eq, value: Completed }]
+      trend:
+        title: Backups completed a day
+        query: 'round(sum(increase(velero_backup_success_total[1d])))'
     - id: failed
       type: stat
       title: Backups failed
@@ -3148,6 +3151,16 @@ spec:
       selectable: true
       query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backups }
       where: [{ path: $status, op: in, value: [Failed, PartiallyFailed, FailedValidation, WaitingForPluginOperationsPartiallyFailed, FinalizingPartiallyFailed] }]
+      # A counter Velero hasn't counted on yet isn't there: velero_backup_total, which always is, stands for its zero.
+      # Rounded, as increase() estimates fractions of a series it has just begun to scrape.
+      trend:
+        title: Backups failed a day
+        query: >-
+          round(
+            sum(increase(velero_backup_failure_total[1d]) or 0 * velero_backup_total)
+            + sum(increase(velero_backup_partial_failure_total[1d]) or 0 * velero_backup_total)
+            + sum(increase(velero_backup_validation_failure_total[1d]) or 0 * velero_backup_total)
+          )
     - id: uncovered
       type: stat
       title: Namespaces no schedule covers
@@ -3189,6 +3202,14 @@ spec:
       selectable: true
       query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: restores }
       where: [{ path: $status, op: in, value: [Failed, PartiallyFailed, FailedValidation, WaitingForPluginOperationsPartiallyFailed, FinalizingPartiallyFailed] }]
+      trend:
+        title: Restores failed a day
+        query: >-
+          round(
+            sum(increase(velero_restore_failed_total[1d]) or 0 * velero_restore_total)
+            + sum(increase(velero_restore_partial_failure_total[1d]) or 0 * velero_restore_total)
+            + sum(increase(velero_restore_validation_failed_total[1d]) or 0 * velero_restore_total)
+          )
     - id: available
       type: stat
       title: Storage available
@@ -3202,6 +3223,19 @@ spec:
       where: [{ path: $status, op: eq, value: Available }]
       trend:
         query: 'sum(max by (namespace, backup_location_name) (velero_backup_location_status_gauge))'
+    # Velero goes on reporting a deleted schedule's last good backup, but not its attempts.
+    - id: since-good
+      type: timeseries
+      title: Time since the last good backup
+      description: Of each schedule. It falls each time a backup completes, so a line that only climbs is a schedule that stopped working.
+      colSpan: 12
+      height: 140
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      unit: seconds
+      series:
+        - query: 'time() - (max by (schedule) (velero_backup_last_successful_timestamp{schedule!=""}) and max by (schedule) (velero_backup_attempt_total))'
+          legend: "{{metric.schedule}} · {{metric.$cluster}}"
     - id: backups
       type: table
       title: Backups

@@ -2014,46 +2014,77 @@ function cnpgInstances(cluster: string, q: RangeQuery) {
 }
 
 /**
- * What Velero's server exports of a schedule's backups (`schedule="…"`), as a
- * Schedule's Metrics tab asks it: how long since the last that completed, how
- * many ended how in the day before (`increase(…[1d])`), how long those took on
- * average, and how big the last one's objects are, compressed. Read off the
- * Backups there are, so nothing before the oldest. And of its locations, how
- * many it reaches (`velero_backup_location_status_gauge`).
+ * What Velero's server exports, read off the Backups, Restores and locations
+ * there are, so nothing before the oldest:
+ *
+ * - Of its locations, how many it reaches, or whether it reaches one
+ *   (`velero_backup_location_status_gauge{backup_location_name="…"}`).
+ * - Of backups, a schedule's (`schedule="…"`) or all: how long since the last
+ *   that completed (one series a schedule, `max by (schedule)`), how many
+ *   ended how in the day before (`increase(…[1d])`), how long those took on
+ *   average, the snapshots they took, and how many objects the last one has
+ *   and their size, compressed.
+ * - Of restores, how many ended how in the day before.
  */
 function fakeVelero(cluster: string, q: RangeQuery): PromMatrix {
-  if (q.query.includes("velero_backup_location_status_gauge")) {
-    const locations = veleroObjectsOf(cluster, "BackupStorageLocation").filter((l) => l.status?.phase === "Available").map((l) => Date.parse(l.metadata.creationTimestamp!) / 1000)
-    return countSeries(q, (t) => locations.filter((from) => t >= from).length)
-  }
-  const inSchedule = labelMatcher(q.query, "schedule") ?? (() => true)
+  const asks = (metric: string) => q.query.includes(metric)
   const seconds = (v: unknown) => Date.parse(String(v)) / 1000
-  const backups = veleroObjectsOf(cluster, "Backup")
-    .filter((b) => b.status?.completionTimestamp && inSchedule(b.metadata.labels?.["velero.io/schedule-name"] ?? ""))
-    .map((b) => ({ phase: String(b.status!.phase), from: seconds(b.status!.startTimestamp), at: seconds(b.status!.completionTimestamp), bytes: Number(b.status!.progress?.totalItems ?? 0) * 2300 }))
-    .sort((a, b) => a.at - b.at)
-  const day = (t: number) => backups.filter((b) => b.at <= t && b.at > t - 86_400)
-  const ended = (phase: string) => (t: number) => day(t).filter((b) => b.phase === phase).length
-  const last = (t: number) => backups.filter((b) => b.at <= t && b.phase === "Completed").pop()
-  const value: ((t: number) => number | undefined) | undefined = q.query.includes("velero_backup_last_successful_timestamp")
-    ? (t) => (last(t) ? t - last(t)!.at : undefined)
-    : q.query.includes("velero_backup_duration_seconds")
-      ? (t) => (day(t).length ? day(t).reduce((sum, b) => sum + b.at - b.from, 0) / day(t).length : undefined)
-      : q.query.includes("velero_backup_tarball_size_bytes")
-        ? (t) => last(t)?.bytes
-        : q.query.includes("velero_backup_success_total")
-          ? ended("Completed")
-          : q.query.includes("velero_backup_partial_failure_total")
-            ? ended("PartiallyFailed")
-            : q.query.includes("velero_backup_failure_total")
-              ? ended("Failed")
-              : undefined
-  const values: [number, string][] = []
-  for (let t = q.start; t <= q.end; t += q.step) {
-    const v = backups.length && t >= backups[0].at ? value?.(t) : undefined
-    if (v !== undefined) values.push([t, String(v)])
+  if (asks("velero_backup_location_status_gauge")) {
+    const named = labelMatcher(q.query, "backup_location_name")
+    const locations = veleroObjectsOf(cluster, "BackupStorageLocation").filter((l) => !named || named(l.metadata.name))
+    if (!locations.length) return { resultType: "matrix", result: [] }
+    const reached = locations.filter((l) => l.status?.phase === "Available").map((l) => seconds(l.metadata.creationTimestamp))
+    return countSeries(q, (t) => reached.filter((from) => t >= from).length)
   }
-  return { resultType: "matrix", result: values.length ? [{ metric: {}, values }] : [] }
+  const restores = asks("velero_restore_")
+  const inSchedule = (!restores && labelMatcher(q.query, "schedule")) || (() => true)
+  const runs = veleroObjectsOf(cluster, restores ? "Restore" : "Backup")
+    .map((b) => ({
+      schedule: b.metadata.labels?.["velero.io/schedule-name"] ?? "",
+      phase: String(b.status?.phase),
+      // One refused never ran.
+      from: seconds(b.status?.startTimestamp ?? b.metadata.creationTimestamp),
+      at: seconds(b.status?.completionTimestamp ?? b.metadata.creationTimestamp),
+      items: Number(b.status?.progress?.totalItems ?? 0),
+      snapshots: { taken: Number(b.status?.csiVolumeSnapshotsCompleted ?? 0), tried: Number(b.status?.csiVolumeSnapshotsAttempted ?? 0) },
+    }))
+    .filter((b) => ["Completed", "PartiallyFailed", "Failed", "FailedValidation"].includes(b.phase) && inSchedule(b.schedule))
+    .sort((a, b) => a.at - b.at)
+  const day = (t: number) => runs.filter((b) => b.at <= t && b.at > t - 86_400)
+  const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0)
+  const lastGood = (t: number, of = runs) => of.filter((b) => b.at <= t && b.phase === "Completed").pop()
+  // How each counter's ended, a query summing those it names.
+  const ends = Object.entries({ success_total: "Completed", partial_failure_total: "PartiallyFailed", _failure_total: "Failed", restore_failed_total: "Failed", validation_failure_total: "FailedValidation", validation_failed_total: "FailedValidation" })
+    .filter(([m]) => asks(m === "_failure_total" ? "velero_backup_failure_total" : m))
+    .map(([, phase]) => phase)
+  const value: ((t: number) => number | undefined) | undefined = asks("velero_backup_duration_seconds")
+    ? (t) => (day(t).length ? sum(day(t).map((b) => b.at - b.from)) / day(t).length : undefined)
+    : asks("velero_backup_tarball_size_bytes")
+      ? (t) => (lastGood(t) ? lastGood(t)!.items * 2300 : undefined)
+      : asks("velero_backup_items_total")
+        ? (t) => lastGood(t)?.items
+        : asks("velero_csi_snapshot_success_total")
+          ? (t) => sum(day(t).map((b) => b.snapshots.taken))
+          : asks("velero_csi_snapshot_failure_total")
+            ? (t) => sum(day(t).map((b) => b.snapshots.tried - b.snapshots.taken))
+            : ends.length
+              ? (t) => day(t).filter((b) => ends.includes(b.phase)).length
+              : undefined
+  const series = (metric: Record<string, string>, first: number | undefined, at: (t: number) => number | undefined) => {
+    const values: [number, string][] = []
+    for (let t = q.start; t <= q.end; t += q.step) {
+      const v = first !== undefined && t >= first ? at(t) : undefined
+      if (v !== undefined) values.push([t, String(v)])
+    }
+    return values.length ? [{ metric, values }] : []
+  }
+  if (asks("velero_backup_last_successful_timestamp")) {
+    const since = (of: typeof runs) => (t: number) => (lastGood(t, of) ? t - lastGood(t, of)!.at : undefined)
+    if (!asks("by (schedule)")) return { resultType: "matrix", result: series({}, runs[0]?.at, since(runs)) }
+    const schedules = veleroObjectsOf(cluster, "Schedule").map((s) => s.metadata.name)
+    return { resultType: "matrix", result: schedules.flatMap((schedule) => series({ schedule }, runs[0]?.at, since(runs.filter((b) => b.schedule === schedule)))) }
+  }
+  return { resultType: "matrix", result: value ? series({}, runs[0]?.at, value) : [] }
 }
 
 /**
@@ -2779,7 +2810,7 @@ export const fakeServer = {
       if (state) return state
       if (q.query.includes("kubernetic_cluster_phase")) return fakeClusterPhase(cluster, q)
       if (q.query.includes("kubernetic_github_pull_requests_")) return fakeGitHubPullRequests(cluster, q)
-      if (q.query.includes("velero_backup_")) return fakeVelero(cluster, q)
+      if (/velero_(backup|restore|csi_snapshot)_/.test(q.query)) return fakeVelero(cluster, q)
       if (q.query.includes("cnpg_collector_postgres_version")) return fakePostgresVersions(cluster, q)
       if (q.query.includes("cnpg_collector_up")) return fakePostgresUp(cluster, q)
       if (/cnpg_(backends_total|pg_stat_database_xact_|pg_replication_lag|pg_database_size_bytes)|ccp_(connection_stats_|stat_database_|replication_lag_|database_size_bytes|postmaster_uptime_seconds|postgresql_version_current|backrest_last_full_backup_time_since_completion_seconds|locks_count|wal_activity_|archive_command_status_|stat_bgwriter_|stat_user_tables_|transaction_wraparound_)/.test(q.query)) return fakePostgresStats(cluster, q)

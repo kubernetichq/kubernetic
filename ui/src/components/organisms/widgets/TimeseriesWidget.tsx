@@ -17,6 +17,12 @@ import { useBound, useBoundQuery, useTemplateContext } from "./pageState"
 export const errorText = (e: unknown) =>
   (e as { status?: number } | null)?.status === 403 ? "You may not query this cluster's Prometheus (get on services/proxy)." : ((e as Error | null)?.message ?? "Prometheus didn't answer.")
 
+/** The clusters `cluster` matches (a name, or a pattern: `*`, the scope's every cluster) whose Prometheus can be asked. */
+export function useMonitored(cluster: string, source?: string): { targets: string[]; isPending: boolean } {
+  const { clusters, isPending } = useClusters()
+  return { targets: clusters.filter((c) => hasMetrics(c, source) && glob(cluster, c.metadata.name)).map((c) => c.metadata.name), isPending }
+}
+
 /**
  * PromQL over the top bar's time range, on a cluster's Prometheus, as the
  * user: each query's series on one axis, with the references they are judged
@@ -41,9 +47,8 @@ export function TimeseriesWidget({ widget }: { widget: TimeseriesWidgetSpec }) {
   const waitingForPods = !!widget.pods && podList.isPending && !podsQuery.missing.length
   const noPods = !!widget.pods && !waitingForPods && !pods
 
-  const { clusters, isPending: clustersPending } = useClusters()
+  const { targets, isPending: clustersPending } = useMonitored(cluster, widget.source)
   const fanOut = cluster.includes("*")
-  const targets = clusters.filter((c) => hasMetrics(c, widget.source) && glob(cluster, c.metadata.name)).map((c) => c.metadata.name)
   const monitored = targets.length > 0
 
   // Wide enough to hold a few scrapes at any step.
@@ -59,10 +64,10 @@ export function TimeseriesWidget({ widget }: { widget: TimeseriesWidgetSpec }) {
   const series: TimeseriesSeries[] = queries.flatMap((_, i) => {
     // Series of the same label, one a cluster, summed at each step.
     const byLabel = new Map<string, Map<number, number>>()
-    for (const r of results.slice(i * targets.length, (i + 1) * targets.length)) {
+    for (const [j, r] of results.slice(i * targets.length, (i + 1) * targets.length).entries()) {
       for (const m of r.data?.result ?? []) {
         const labels = Object.entries(m.metric).map(([k, v]) => `${k}=${v}`).join(", ")
-        const legend = widget.series[i].legend ? String(renderString(widget.series[i].legend!, { ...ctx, metric: m.metric }) ?? "") : ""
+        const legend = widget.series[i].legend ? String(renderString(widget.series[i].legend!, { ...ctx, metric: { ...m.metric, $cluster: targets[j] } }) ?? "") : ""
         const label = legend || labels || String(title || "value")
         const sums = byLabel.get(label) ?? new Map<number, number>()
         byLabel.set(label, sums)
@@ -78,6 +83,7 @@ export function TimeseriesWidget({ widget }: { widget: TimeseriesWidgetSpec }) {
     return value === undefined ? [] : [{ label: r.label, value }]
   })
 
+  const named = widget.series.some((s) => s.legend?.includes("{{"))
   const end = Math.floor(Date.now() / 1000 / step) * step
   // Across clusters, only when none answered: the rest still say something.
   const failed = fanOut ? (results.length && results.every((r) => r.isError) ? results[0] : undefined) : results.find((r) => r.isError)
@@ -109,7 +115,8 @@ export function TimeseriesWidget({ widget }: { widget: TimeseriesWidgetSpec }) {
       step={step}
       height={widget.height}
       // Known before any series arrive: several queries, a legend by label (a line per pod), or references.
-      legend={widget.series.length > 1 || widget.series.some((s) => s.legend?.includes("{{")) || references.length > 0}
+      legend={widget.series.length > 1 || named || references.length > 0}
+      named={named}
       loading={!note && (clustersPending || waitingForPods || results.some((r) => r.isPending && r.fetchStatus !== "idle"))}
       refreshing={results.some((r) => r.isPlaceholderData)}
       error={failed ? errorText(failed.error) : undefined}

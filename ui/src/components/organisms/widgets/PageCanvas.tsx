@@ -4,7 +4,7 @@ import { CSS } from "@dnd-kit/utilities"
 import { ArrowDown, ArrowUp, Copy, GripVertical, Trash2 } from "lucide-react"
 import { useMemo, type CSSProperties, type ReactNode } from "react"
 import { useResourceList } from "@/api/hooks"
-import type { DetailWidget, Query, Widget } from "@/api/idp"
+import type { DetailWidget, Query, TimeseriesWidget, Widget } from "@/api/idp"
 import { useServedTypes, useWidgetList } from "@/api/idpHooks"
 import { Button } from "@/components/ui/button"
 import { getPath } from "@/lib/path"
@@ -15,6 +15,7 @@ import { useWidthSteps } from "@/lib/widthSteps"
 import { DetailsPanelProvider } from "../detailsPanel"
 import { itemRows } from "./DetailWidget"
 import { PageStateProvider, useBound, useBoundQuery, type WidgetState } from "./pageState"
+import { useMonitored } from "./TimeseriesWidget"
 import { WidgetRenderer } from "./WidgetRenderer"
 
 export interface CanvasEditing {
@@ -142,6 +143,11 @@ function UnlessNothingListed({ query, children }: { query: Query; children: Reac
   return list.data?.items.some((o) => matchesWhere(o, value.where)) ? children : null
 }
 
+/** A `hideWhenUnmonitored` chart's place on the page: nothing while no cluster it asks has a Prometheus, nor until the Clusters say. */
+function UnlessUnmonitored({ widget, children }: { widget: TimeseriesWidget; children: ReactNode }) {
+  return useMonitored(String(useBound(widget.cluster).value ?? ""), widget.source).targets.length ? children : null
+}
+
 /**
  * Lays out a Page's widgets on a 12-column grid and wires their shared state.
  * With `editing`, widgets become selectable and sortable (the Studio canvas);
@@ -204,6 +210,7 @@ export function PageCanvas({
               )
               if (query) return <UnlessForbidden key={w.id} query={query}>{cell}</UnlessForbidden>
               if (w.type === "table" && w.hideWhenEmpty) return <UnlessNothingListed key={w.id} query={w.query}>{cell}</UnlessNothingListed>
+              if (w.type === "timeseries" && w.hideWhenUnmonitored) return <UnlessUnmonitored key={w.id} widget={w}>{cell}</UnlessUnmonitored>
               return w.type === "detail" && w.hideWhenEmpty && w.rows ? <UnlessNoRows key={w.id} widget={w}>{cell}</UnlessNoRows> : cell
             })}
           </div>
