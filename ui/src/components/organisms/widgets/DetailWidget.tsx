@@ -34,7 +34,7 @@ export function DetailWidget({ widget }: { widget: DetailWidgetSpec }) {
 }
 
 /** A row per item of a list, or per key of a map (its `key` and `value`). */
-function itemRows(items: unknown): K8sObject[] {
+export function itemRows(items: unknown): K8sObject[] {
   if (Array.isArray(items)) return items
   if (!items || typeof items !== "object") return []
   return Object.entries(items)

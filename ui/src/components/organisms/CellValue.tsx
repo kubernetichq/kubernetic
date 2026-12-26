@@ -78,9 +78,17 @@ function RefAnchor({ column, at, target, text }: { column: Column; at: ClusterOb
   )
 }
 
+/** What is at a column's `ref`: of several paths (`a ?? b`), the first that holds something. */
+function refAt(obj: K8sObject, ref: string | undefined): unknown {
+  for (const path of ref?.split("??").map((p) => p.trim()) ?? []) {
+    const at = path.includes("[*]") ? pathValues(obj, path) : getPath(obj, path)
+    if (at != null) return at
+  }
+}
+
 /** What a column's `ref` names: one reference, or a list of them, each linked by its name. */
 function RefLink({ column, obj, at, text }: { column: Column; obj: K8sObject; at: ClusterObject; text: string }) {
-  const refs = column.ref?.includes("[*]") ? pathValues(obj, column.ref) : getPath(obj, column.ref)
+  const refs = refAt(obj, column.ref)
   if (!Array.isArray(refs)) {
     return (
       <TruncatedText text={text}>

@@ -44,6 +44,9 @@ export const ArgoApplicationUnreachable: Story = { args: { objRef: { cluster: "m
 export const FluxKustomization: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "kustomize.toolkit.fluxcd.io", version: "v1", resource: "kustomizations", namespace: "flux-system", name: "flux-system" } } }
 /** A failed build: Flux keeps the last applied inventory, so the tree still shows it. */
 export const FluxKustomizationBuildFailed: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "kustomize.toolkit.fluxcd.io", version: "v1", resource: "kustomizations", namespace: "flux-system", name: "infrastructure" } } }
+/** An upgrade out of retries: its History shows the release still deployed beneath the failed one, and "Reset failures and retry" is offered. */
+export const FluxHelmReleaseFailed: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "helm.toolkit.fluxcd.io", version: "v2", resource: "helmreleases", namespace: "flux-system", name: "metrics-server" } } }
+export const FluxAlert: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "notification.toolkit.fluxcd.io", version: "v1", resource: "alerts", namespace: "flux-system", name: "platform" } } }
 /** A CloudNativePG cluster: its View adds Instances, Roles, Backups and Databases tabs. */
 export const PostgresCluster: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "postgresql.cnpg.io", version: "v1", resource: "clusters", namespace: "payments", name: "payments-db" } } }
 /** WAL archiving is failing: backups can't reach the bucket. */

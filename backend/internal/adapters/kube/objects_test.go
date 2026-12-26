@@ -220,6 +220,43 @@ func TestMappingNoMatch(t *testing.T) {
 	}
 }
 
+// A Page names one version of a type for a fleet whose clusters don't all serve it.
+func TestMappingAtTheVersionServed(t *testing.T) {
+	resources := func(version string) *metav1.APIResourceList {
+		return &metav1.APIResourceList{GroupVersion: "notification.toolkit.fluxcd.io/" + version, APIResources: []metav1.APIResource{
+			{Name: "alerts", Kind: "Alert", Namespaced: true, Verbs: []string{"get", "list", "watch"}},
+		}}
+	}
+	for _, tc := range []struct {
+		name   string
+		served []*metav1.APIResourceList
+		asked  schema.GroupVersionResource
+		want   string // The version answered; empty for none.
+	}{
+		{"only an older one", []*metav1.APIResourceList{resources("v1beta3")}, schema.GroupVersionResource{Group: "notification.toolkit.fluxcd.io", Version: "v1", Resource: "alerts"}, "v1beta3"},
+		{"the one asked, beside others", []*metav1.APIResourceList{resources("v1"), resources("v1beta3")}, schema.GroupVersionResource{Group: "notification.toolkit.fluxcd.io", Version: "v1beta3", Resource: "alerts"}, "v1beta3"},
+		{"another resource of the group", []*metav1.APIResourceList{resources("v1")}, schema.GroupVersionResource{Group: "notification.toolkit.fluxcd.io", Version: "v1", Resource: "receivers"}, ""},
+		{"a group that only starts alike", []*metav1.APIResourceList{resources("v1")}, schema.GroupVersionResource{Group: "notification", Version: "v1", Resource: "alerts"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _, _ := objectsTestCluster(t, tc.served)
+			m, err := c.mapping(context.Background(), tc.asked)
+			if tc.want == "" {
+				if e := domain.AsError(err); err == nil || e.Status != 404 {
+					t.Fatalf("want a 404, got %+v, %v", m, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if m.Resource.Version != tc.want {
+				t.Fatalf("got version %q, want %q", m.Resource.Version, tc.want)
+			}
+		})
+	}
+}
+
 func TestMappingForKindInvalid(t *testing.T) {
 	c, _, _ := objectsTestCluster(t, deploymentsResources())
 	_, err := c.Create(context.Background(), domain.Object{"apiVersion": "apps/v1"}) // no kind

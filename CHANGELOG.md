@@ -6,6 +6,36 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ## [Unreleased]
 
+### Added
+
+- **Flux: reconcile with source.** On a Kustomization, a Helm release or a Helm
+  chart, has Flux fetch what it reads first, then apply what it finds, as
+  `flux reconcile --with-source` does. The confirmation shows every object it
+  touches.
+- **Flux: force an upgrade, or reset a Helm release's failures**, for one that
+  ran out of retries.
+- **Flux: suspend and resume everything Flux can**: sources, Helm charts, image
+  repositories, policies and update automations, artifact generators, alerts,
+  providers and receivers, as well as Kustomizations and Helm releases.
+- **Flux: history.** A Kustomization shows the revisions it applied and how each
+  went, a Helm release the releases it made.
+- **Flux: controller logs.** Whatever a Flux controller reconciles has a tab
+  with the lines it wrote about it, followed live.
+- **Flux: from an object to its source.** The source, the dependencies, the
+  values and variables a Kustomization or Helm release reads are links, and a
+  Helm release's Topology shows all it installed.
+- **Flux itself**, on the Flux page: its controllers and their versions, and
+  what they last did and what went wrong.
+- **Forms for Flux**: Git, OCI and Helm repositories, Kustomizations, Helm
+  releases, alerts and notification providers.
+- **A Logs widget** for your own Pages and Views: the logs of the pods a query
+  lists, or only their lines about one thing.
+
+### Fixed
+
+- Flux alerts and notification providers show on clusters whose Flux serves an
+  older version of them, instead of "Not installed".
+
 ## [5.1.1] - 2026-12-25
 
 ### Added

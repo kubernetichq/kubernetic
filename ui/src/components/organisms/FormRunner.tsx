@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { can } from "@/lib/access"
 import { planEdit, planYamlEdit } from "@/lib/formEdit"
-import { FORM_ANNOTATION, isEnabled, placementFields, prunable } from "@/lib/formValues"
+import { dropSwitchedOff, FORM_ANNOTATION, isEnabled, placementFields, prunable } from "@/lib/formValues"
 import { formSteps } from "@/lib/formSteps"
 import { parseApiVersion, typeOfObject } from "@/lib/k8s"
 import { singleNamespace } from "@/lib/names"
@@ -27,9 +27,9 @@ import { randomUUID } from "@/lib/uuid"
 
 type Values = Record<string, unknown>
 
-/** Renders each of a form's manifest templates, `$when` included. */
+/** Renders each of a form's manifest templates, its own `$when` included. */
 function renderTemplates(form: Form, ctx: Record<string, unknown>): K8sObject[] {
-  return form.spec.resources.map((tpl) => renderDeep(tpl, ctx))
+  return form.spec.resources.map((tpl) => dropSwitchedOff(renderDeep(tpl, ctx)))
 }
 
 /** A manifest edited by hand: its documents, or why it doesn't parse. */

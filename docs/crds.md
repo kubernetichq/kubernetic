@@ -43,7 +43,7 @@ it).
 | 11 | Operator Lifecycle Manager | `operators.coreos.com` | Subscription, ClusterServiceVersion, InstallPlan, CatalogSource, OperatorGroup | Every OpenShift and OKD; operatorhub.io | Next |
 | 12 | OpenShift platform | `config.openshift.io`, `route.openshift.io`¹, `machine.openshift.io`, `machineconfiguration.openshift.io` | ClusterVersion, ClusterOperator, Route, MachineSet, Machine, MachineConfigPool | Every OpenShift | Next |
 | 13 | KEDA | `keda.sh` | ScaledObject, ScaledJob, TriggerAuthentication, ClusterTriggerAuthentication | AKS add-on; OpenShift Custom Metrics Autoscaler | Not yet |
-| 14 | Flux | `*.toolkit.fluxcd.io` | Kustomization, HelmRelease, GitRepository, OCIRepository, HelmRepository, ImagePolicy | Helm, `flux bootstrap`; AKS GitOps extension | Covered (`flux`) |
+| 14 | Flux | `*.toolkit.fluxcd.io` | Kustomization, HelmRelease, GitRepository, OCIRepository, HelmRepository, HelmChart, Bucket, ImageRepository, ImagePolicy, ImageUpdateAutomation, Alert, Provider, Receiver; `source.extensions.fluxcd.io` ArtifactGenerator | Helm, `flux bootstrap`; AKS GitOps extension | **Covered** (`flux` Page) |
 | 15 | Velero / OADP | `velero.io` | Backup, Restore, Schedule, BackupStorageLocation, VolumeSnapshotLocation | OpenShift API for Data Protection; Helm | Not yet |
 | 16 | Kyverno | `kyverno.io`, `wgpolicyk8s.io` | ClusterPolicy, Policy, PolicyException, PolicyReport | Helm | Covered (`kyverno`) |
 | 17 | Karpenter | `karpenter.sh`, `karpenter.k8s.aws` | NodePool, NodeClaim, EC2NodeClass | EKS Auto Mode; Helm | Not yet |

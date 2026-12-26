@@ -110,15 +110,18 @@ const certManager: NamespaceSeed = {
   ],
 }
 
+/** What `flux bootstrap` labels all it installs, which `flux check` finds it by. */
+export const PART_OF_FLUX = { "app.kubernetes.io/part-of": "flux", "app.kubernetes.io/version": "v2.10.2" }
+
 /** Flux bootstraps every cluster's platform layer from the fleet repo; Argo CD delivers the apps. */
 const fluxSystem: NamespaceSeed = {
   name: "flux-system",
   team: "platform",
   workloads: [
-    { name: "source-controller", kind: "Deployment", image: "ghcr.io/fluxcd/source-controller:v1.6.2", replicas: 1, port: 9090, component: "source-controller" },
-    { name: "kustomize-controller", kind: "Deployment", image: "ghcr.io/fluxcd/kustomize-controller:v1.6.1", replicas: 1, component: "kustomize-controller" },
-    { name: "helm-controller", kind: "Deployment", image: "ghcr.io/fluxcd/helm-controller:v1.3.0", replicas: 1, component: "helm-controller" },
-    { name: "notification-controller", kind: "Deployment", image: "ghcr.io/fluxcd/notification-controller:v1.6.0", replicas: 1, port: 9292, component: "notification-controller" },
+    { name: "source-controller", kind: "Deployment", image: "ghcr.io/fluxcd/source-controller:v1.10.3", replicas: 1, port: 9090, component: "source-controller", labels: PART_OF_FLUX },
+    { name: "kustomize-controller", kind: "Deployment", image: "ghcr.io/fluxcd/kustomize-controller:v1.10.3", replicas: 1, component: "kustomize-controller", labels: PART_OF_FLUX },
+    { name: "helm-controller", kind: "Deployment", image: "ghcr.io/fluxcd/helm-controller:v1.7.3", replicas: 1, component: "helm-controller", labels: PART_OF_FLUX },
+    { name: "notification-controller", kind: "Deployment", image: "ghcr.io/fluxcd/notification-controller:v1.10.2", replicas: 1, port: 9292, component: "notification-controller", labels: PART_OF_FLUX },
   ],
 }
 

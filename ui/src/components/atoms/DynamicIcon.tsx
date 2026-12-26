@@ -5,7 +5,7 @@ import {
   Settings, Shield, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, TriangleAlert, Waypoints, Bell, Package, Send, Webhook, Workflow,
   Archive, UserRound, FileKey, ClipboardList, ShieldEllipsis, Vault, KeySquare, CloudUpload, ScrollText, FileCheck, ShieldOff, Blocks, SquareFunction, Cylinder,
   Flame, Siren, Radar, BellRing, Route, Gauge, ChartLine, SquareTerminal, MemoryStick, Star,
-  Camera, Hexagon, Sailboat, ListOrdered, BrickWall, Split, IdCard, Plug, type LucideIcon,
+  Camera, Hexagon, Sailboat, ListOrdered, BrickWall, Split, IdCard, Plug, Zap, CloudDownload, GitCommitHorizontal, type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -26,6 +26,7 @@ export const ICONS: Record<string, LucideIcon> = {
   "square-function": SquareFunction, cylinder: Cylinder, flame: Flame, siren: Siren, radar: Radar,
   "bell-ring": BellRing, route: Route, gauge: Gauge, "chart-line": ChartLine, "square-terminal": SquareTerminal, "memory-stick": MemoryStick, star: Star,
   camera: Camera, hexagon: Hexagon, sailboat: Sailboat, "list-ordered": ListOrdered, "brick-wall": BrickWall, split: Split, "id-card": IdCard, plug: Plug,
+  zap: Zap, "cloud-download": CloudDownload, "git-commit-horizontal": GitCommitHorizontal,
   // Cluster providers
   gke: Cloud, eks: Cloud, aks: Cloud, kind: Container, k3s: Cpu,
 }

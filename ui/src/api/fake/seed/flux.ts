@@ -6,9 +6,10 @@
 
 import { parseApiVersion } from "@/lib/k8s"
 import type { K8sObject } from "../../types"
-import { meta, type BuildCtx } from "../objects"
+import { fluxControllerOf } from "../fluxLogs"
+import { makeEvent, makePod, makeReplicaSet, makeWorkload, meta, workloadStatus, type BuildCtx, type WorkloadSeed } from "../objects"
 import { ago, DAY, HOUR, MIN, rng } from "../rand"
-import { shortName, type ClusterSeed } from "./fleet"
+import { PART_OF_FLUX, shortName, type ClusterSeed } from "./fleet"
 
 const NS = "flux-system"
 const REPO = "ssh://git@github.com/acme/fleet"
@@ -159,7 +160,11 @@ function newerSources(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[], age: num
       values: { crds: { enabled: true } },
     }, {
       lastAttemptedRevision: tag,
-      history: [{ chartName: "cert-manager", chartVersion: tag, appVersion: tag, status: "deployed", version: 2, firstDeployed: ago(age), lastDeployed: deployed }],
+      // No inventory: Flux writes one from the first upgrade of a helm-controller that keeps it.
+      history: [
+        { chartName: "cert-manager", chartVersion: tag, appVersion: tag, status: "deployed", action: "upgrade", version: 2, firstDeployed: ago(age), lastDeployed: deployed },
+        { chartName: "cert-manager", chartVersion: "v1.17.4", appVersion: "v1.17.4", status: "superseded", action: "install", version: 1, firstDeployed: ago(age), lastDeployed: ago(age) },
+      ],
       conditions: [
         ready(true, "UpgradeSucceeded", `Helm upgrade succeeded for release cert-manager/cert-manager.v2 with chart cert-manager@${tag}`, deployed),
         { type: "Released", status: "True", reason: "UpgradeSucceeded", message: `Helm upgrade succeeded for release cert-manager/cert-manager.v2 with chart cert-manager@${tag}`, lastTransitionTime: deployed },
@@ -195,6 +200,54 @@ function newerSources(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[], age: num
   })
   return out
 }
+
+/**
+ * The optional controllers, whose objects the two above are: image automation's
+ * everywhere, source-watcher on the hub. On their own random stream, as those are.
+ */
+function optionalControllers(c: ClusterSeed, ctx: BuildCtx, age: number): K8sObject[] {
+  const g: BuildCtx = { ...ctx, r: rng(`flux-controllers:${c.name}`) }
+  const seeds: WorkloadSeed[] = [
+    ["image-reflector-controller", "v1.3.1"],
+    ["image-automation-controller", "v1.3.1"],
+    ...(c.spec.environment === "management" ? [["source-watcher", "v2.3.2"]] : []),
+  ].map(([name, version]) => ({ name, kind: "Deployment", image: `ghcr.io/fluxcd/${name}:${version}`, replicas: 1, component: name, cpu: "100m", memory: "64Mi", labels: PART_OF_FLUX }))
+  return seeds.flatMap((w) => {
+    const deployment = makeWorkload(g, NS, w, "platform", age)
+    const rs = makeReplicaSet(g, deployment, g.r.hash(10), 1, age)
+    const pod = makePod(g, rs, rs.spec.template, `${rs.metadata.name}-${g.r.hash(5)}`, "Running", g.r.int(1, 9) * DAY)
+    workloadStatus(rs, [pod])
+    workloadStatus(deployment, [pod])
+    return [deployment, rs, pod]
+  })
+}
+
+/** What each controller last said of what it reconciled in the last hour, which is as long as events are kept. */
+function fluxEvents(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K8sObject[] {
+  const g: BuildCtx = { ...ctx, r: rng(`flux-events:${c.name}`) }
+  const out: K8sObject[] = []
+  for (const o of objs) {
+    const source = fluxControllerOf(o)
+    const at = o.status?.conditions?.find((x: { type: string }) => x.type === "Ready")
+    if (!source || !at) continue
+    const age = Date.now() - Date.parse(at.lastTransitionTime)
+    if (at.status !== "True") {
+      out.push(makeEvent(g, o, "Warning", at.reason, at.message, { count: g.r.int(4, 30), ageMs: g.r.int(1, 9) * MIN, firstAgeMs: Math.min(age, HOUR), source }))
+    } else if (o.kind === "Kustomization") {
+      out.push(makeEvent(g, o, "Normal", at.reason, `Reconciliation finished in ${g.r.int(120, 990)}.${g.r.int(100_000, 999_999)}ms, next run in ${o.spec.interval}`, { count: 6, ageMs: age, firstAgeMs: HOUR, source }))
+    } else if (age < HOUR && o.kind === "GitRepository") {
+      out.push(makeEvent(g, o, "Normal", "NewArtifact", `stored artifact for commit 'Merge pull request #${g.r.int(400, 900)}'`, { ageMs: age, source }))
+    }
+  }
+  return out
+}
+
+/** Inventory entries of what a chart installed, as helm-controller lists them. */
+const METRICS_SERVER_INVENTORY = [
+  { id: "kube-system_metrics-server_apps_Deployment", v: "v1" },
+  { id: "_system:metrics-server_rbac.authorization.k8s.io_ClusterRole", v: "v1" },
+  { id: "_system:metrics-server_rbac.authorization.k8s.io_ClusterRoleBinding", v: "v1" },
+]
 
 const ready = (ok: boolean, reason: string, message: string, at: string) => ({ type: "Ready", status: ok ? "True" : "False", reason, message, lastTransitionTime: at, observedGeneration: 1 })
 
@@ -256,7 +309,15 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
     },
     {
       lastAttemptedRevision: "3.13.0",
-      history: [{ chartName: "metrics-server", chartVersion: "3.13.0", appVersion: "0.8.0", status: helmFailed ? "failed" : "deployed", version: helmFailed ? 4 : 3, firstDeployed: ago(age), lastDeployed: ago(helmFailed ? 40 * MIN : 3 * DAY) }],
+      helmChart: `${NS}/${NS}-metrics-server`,
+      inventory: { entries: METRICS_SERVER_INVENTORY },
+      ...(helmFailed ? { failures: 4, upgradeFailures: 4 } : {}),
+      history: [
+        { chartName: "metrics-server", chartVersion: "3.13.0", appVersion: "0.8.0", status: helmFailed ? "failed" : "deployed", action: "upgrade", version: helmFailed ? 4 : 3, firstDeployed: ago(age), lastDeployed: ago(helmFailed ? 40 * MIN : 3 * DAY) },
+        // A failed upgrade leaves the release before it deployed.
+        ...(helmFailed ? [{ chartName: "metrics-server", chartVersion: "3.12.2", appVersion: "0.7.2", status: "deployed", action: "upgrade", version: 3, firstDeployed: ago(age), lastDeployed: ago(age * 0.3) }] : []),
+        { chartName: "metrics-server", chartVersion: helmFailed ? "3.12.1" : "3.12.2", appVersion: "0.7.2", status: "superseded", action: "upgrade", version: 2, firstDeployed: ago(age), lastDeployed: ago(age * 0.6) },
+      ],
       conditions: helmFailed
         ? [
             ready(false, "UpgradeFailed", "Helm upgrade failed for release kube-system/metrics-server with chart metrics-server@3.13.0: context deadline exceeded", ago(40 * MIN)),
@@ -300,6 +361,18 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
   const kustomization = (name: string, spec: Record<string, unknown>, applied: K8sObject[], failure?: { reason: string; message: string; attempted: string }) => {
     const applyAt = ago(r.int(2, 50) * MIN)
     for (const o of applied) labelOrigin(o, "kustomize.toolkit.fluxcd.io", name)
+    // Its own stream, as all that came later. The last of a revision's runs is the last it handled.
+    const h = rng(`flux-history:${c.name}:${name}`)
+    const run = (rev: string, result: string, first: string, last: string) => ({
+      digest: `sha256:${h.hash(64)}`,
+      firstReconciled: first,
+      lastReconciled: last,
+      lastReconciledDuration: `${h.int(120, 990)}.${h.int(100_000, 999_999)}ms`,
+      lastReconciledStatus: result,
+      totalReconciliations: Math.max(1, Math.round((Date.parse(last) - Date.parse(first)) / (10 * MIN))),
+      metadata: { revision: rev },
+    })
+    const older = `main@sha1:${Array.from({ length: 40 }, () => "0123456789abcdef"[h.int(0, 15)]).join("")}`
     return obj("kustomize.toolkit.fluxcd.io/v1", "Kustomization", name, { interval: "10m0s", prune: true, timeout: "5m0s", ...spec }, {
       // Flux keeps the last applied inventory when a later build fails.
       inventory: { entries: applied.map(entry) },
@@ -307,6 +380,11 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
       lastAttemptedRevision: failure?.attempted ?? revision,
       lastHandledReconcileAt: applyAt,
       observedGeneration: 1,
+      history: [
+        ...(failure ? [run(failure.attempted, failure.reason, ago(2 * HOUR), applyAt)] : []),
+        run(revision, "ReconciliationSucceeded", ago(26 * HOUR), failure ? ago(2 * HOUR) : applyAt),
+        run(older, "ReconciliationSucceeded", ago(4 * DAY), ago(26 * HOUR)),
+      ],
       conditions: failure
         ? [ready(false, failure.reason, failure.message, ago(2 * HOUR)), { type: "Healthy", status: "True", reason: "Succeeded", message: "Health check passed", lastTransitionTime: ago(2 * DAY) }]
         : [ready(true, "ReconciliationSucceeded", `Applied revision: ${revision}`, applyAt), { type: "Healthy", status: "True", reason: "Succeeded", message: "Health check passed", lastTransitionTime: applyAt }],
@@ -365,18 +443,20 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
   }
   out.push(...imageAutomation(c, ctx, objs, age))
   out.push(...newerSources(c, ctx, objs, age))
+  out.push(...optionalControllers(c, ctx, age))
   // The root Kustomization applies Flux itself and everything above.
   const fluxNs = namespace(NS)!
   const root = kustomization(
     "flux-system",
     { interval: "10m0s", path: `./clusters/${short}`, sourceRef: git, ...(c.spec.environment === "development" ? { suspend: true } : {}) },
-    [fluxNs, ...appliedIn(objs, NS), ...out.filter((o) => o.kind !== "HelmChart")],
+    [fluxNs, ...appliedIn(objs, NS), ...out.filter((o) => o.kind !== "HelmChart" && !NOT_APPLIED.has(o.kind))],
   )
   // Its own entry: the root Kustomization applies itself.
   root.status.inventory.entries.push(entry(root))
-  // What the metrics-server chart installs cluster-wide, as Helm labels it for the release: in no
-  // inventory, found by its labels. After the root's inventory, which doesn't apply it.
+  // What the metrics-server chart installs cluster-wide, as Helm labels it for the release. After
+  // the root's inventory, which doesn't apply it.
   out.push(...helmClusterRbac(c, ctx, objs, age))
+  out.push(...fluxEvents(c, ctx, out))
   return out
 }
 

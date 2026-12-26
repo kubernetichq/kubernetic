@@ -87,6 +87,7 @@ const FORBIDDEN_CREATE: { group: string; kind?: string }[] = [
   { group: "", kind: "ServiceAccount" },
 ]
 
+/** Nor may an action annotate one of these beside its own object (`before`). */
 export const forbiddenCreate = (k: GroupKind) => FORBIDDEN_CREATE.some((f) => f.group === k.group && (!f.kind || f.kind === k.kind))
 export const creatable = (k: GroupKind) => !forbiddenCreate(k) && CREATE_KINDS.some((c) => c.group === k.group && c.kind === k.kind)
 
@@ -153,7 +154,8 @@ export interface Column {
    * Plain text while the cluster serves no such kind. A list of them (a list
    * field, or a `[*]` path: a Traefik route's `middlewares`) links each by
    * its name, comma separated. In a `detail` widget's `rows`, they're in the
-   * cluster and namespace of the object the rows are of.
+   * cluster and namespace of the object the rows are of. Of several paths,
+   * the first that holds one, as in a template: `spec.chartRef ?? spec.chart.spec.sourceRef`.
    */
   ref?: string
   /**
@@ -252,6 +254,7 @@ export type WidgetType =
   | "tree"
   | "capacity"
   | "timeseries"
+  | "logs"
 
 interface WidgetBase {
   id: string
@@ -548,6 +551,31 @@ export interface DetailWidget extends WidgetBase {
   rows?: string
   /** With `rows`: a search box over them. */
   search?: boolean
+  /** With `rows`: left out of the page while the object lists none (a history its controller's version doesn't keep). */
+  hideWhenEmpty?: boolean
+  emptyText?: string
+}
+
+/**
+ * What pods write, followed as they do: the logs of those `query` lists,
+ * merged by time, such as those of the controller that reconciles an object.
+ * With `lines`, only what they say about it: `flux logs --kind --name`.
+ */
+export interface LogsWidget extends WidgetBase {
+  type: "logs"
+  /** The pods, templated: `labelSelector: app=kustomize-controller`. */
+  query: Query
+  /** The container read of each. Default: its first. */
+  container?: string
+  /**
+   * Only the lines matching these conditions, read of the JSON object each
+   * line is: `{ path: controllerKind, op: eq, value: Kustomization }`. A line
+   * that is no JSON matches none. They are looked for in the lines the
+   * viewer holds, the last thousand of each pod.
+   */
+  lines?: Where[]
+  /** Stretches down to the bottom of the screen: for a log nothing follows, as on a detail tab. */
+  fill?: boolean
   emptyText?: string
 }
 
@@ -634,6 +662,7 @@ export type Widget =
   | TreeWidget
   | CapacityWidget
   | TimeseriesWidget
+  | LogsWidget
 
 export interface PageSpec {
   title: string
@@ -719,6 +748,20 @@ export interface FieldSpec {
   path?: string
 }
 
+/** Annotations an action writes on an object its own refers to: see `ActionSpec.before`. */
+export interface ActionAnnotate {
+  /**
+   * Which object, templated against the action's own, in its cluster:
+   * `{ group, kind, namespace, name }`. Without a `namespace`, the action's
+   * object's own.
+   */
+  ref: { group?: string; kind: string; namespace?: string; name: string }
+  /** Templated as `patch` is; null removes one. */
+  annotations: Record<string, string | null>
+  /** Only when the action's object matches (one that names it). */
+  when?: Where[]
+}
+
 export interface ActionSpec {
   name: string
   label: string
@@ -737,6 +780,14 @@ export interface ActionSpec {
   inputs?: FieldSpec[]
   /** A JSON merge patch template applied to the object. */
   patch?: Record<string, unknown>
+  /**
+   * With `patch`: other objects to annotate first, in this order, each only
+   * once the one before took it: what a controller is asked by annotation to
+   * do with what the object reads (Flux's "Reconcile with source" asks for
+   * its GitRepository, then for it). Annotations are all an action writes on
+   * an object that isn't its own, and it needs `patch` on each.
+   */
+  before?: ActionAnnotate[]
   /**
    * A manifest template of an object to create beside it instead (templated
    * against the object, as `patch` is): in its cluster, and in its namespace
@@ -870,7 +921,12 @@ export interface TopologySpec {
    * the active one, a layered card a `+` unfolds, so it takes no room.
    */
   history?: Where[]
-  /** Path to the resources it lists as managed: Flux's `status.inventory.entries`, Argo CD's `status.resources`. */
+  /**
+   * Path to the resources it lists as managed: Flux's
+   * `status.inventory.entries`, Argo CD's `status.resources`. Where it lists
+   * none (a HelmRelease of a Flux that kept no inventory yet), what `labels`
+   * finds stands in.
+   */
   resources?: string
   /** How `resources` names each object: see `TreeWidget.entries`. */
   entries?: "reference" | "flux"
@@ -948,6 +1004,8 @@ export interface FormSpec {
    * is named by the server, that prefix and a suffix (with neither, the
    * prefix is its kind): for what nobody should have to name. An ID the
    * manifests repeat elsewhere is a field with `generate: uuid` instead.
+   * `$when` on a manifest creates it only when that renders to something, and
+   * on an object inside one keeps that part (`secretRef: { $when: "{{values.secret ?? ''}}", name: … }`).
    * Primary objects this form created (and only those)
    * offer "Edit" through it: fields are read back from them and the objects
    * created with them, fields that place the object (cluster, namespace, name)

@@ -1,11 +1,12 @@
 import type { K8sObject } from "../types"
+import { fluxController, fluxLogLine } from "./fluxLogs"
 import { rng, type Rng } from "./rand"
 
 const PATHS = ["/", "/api/cart", "/api/products?page=2", "/api/checkout", "/healthz", "/static/app.3f9a1c.js", "/api/payments/intents", "/api/search?q=shoes"]
 const LEVELS = ["info", "info", "info", "info", "debug", "warn"]
 
-/** Plausible log lines for a pod's container, derived from its image. */
-export function fakeLogs(pod: K8sObject, container: string, tail = 1000): string[] {
+/** Plausible log lines for a pod's container, derived from its image. `flux` is what Flux's controllers there reconcile. */
+export function fakeLogs(pod: K8sObject, container: string, flux: K8sObject[] = [], tail = 1000): string[] {
   const r = rng(`${pod.metadata.uid}/${container}`)
   const c = pod.spec.containers.find((x: { name: string }) => x.name === container) ?? pod.spec.containers[0]
   const image: string = c?.image ?? ""
@@ -35,12 +36,14 @@ export function fakeLogs(pod: K8sObject, container: string, tail = 1000): string
       `exit status 2`,
     ]
   }
-  for (let i = 0; i < n; i++) lines.push(logLine(pod, container, image, r, ts(i)))
+  for (let i = 0; i < n; i++) lines.push(logLine(pod, container, image, r, ts(i), flux))
   return lines
 }
 
 /** One line such as the container's image writes, at `at`. */
-export function logLine(pod: K8sObject, container: string, image: string, r: Rng, at: string): string {
+export function logLine(pod: K8sObject, container: string, image: string, r: Rng, at: string, flux: K8sObject[] = []): string {
+  const controller = fluxController(image)
+  if (controller) return fluxLogLine(controller, flux, r, at)
   if (image.includes("cloudnative-pg/postgresql")) {
     // CloudNativePG's instance manager wraps Postgres' own log records in JSON.
     const db = pod.metadata.labels?.["cnpg.io/cluster"] ?? "app"

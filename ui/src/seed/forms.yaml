@@ -703,3 +703,282 @@ spec:
           - port: "{{values.port}}"
             path: "{{values.path}}"
             interval: "{{values.interval}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: flux-git-repository
+spec:
+  title: Git repository
+  description: A Git repository Flux fetches, for Kustomizations and Helm releases to deploy from.
+  icon: git-branch
+  category: Flux
+  target: { group: source.toolkit.fluxcd.io, resource: gitrepositories }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "Beside what reads it: often flux-system.", section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: fleet, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: url, label: URL, type: text, required: true, placeholder: "https://github.com/acme/fleet", pattern: "^(http|https|ssh)://.+$", patternMessage: "Starts with https://, http:// or ssh://.", section: Source }
+    - { name: branch, label: Branch, type: text, default: main, path: spec.ref.branch, section: Source }
+    - { name: tag, label: Tag, type: text, placeholder: v1.4.0, help: Takes the place of the branch., path: spec.ref.tag, section: Source }
+    - { name: semver, label: Newest tag within, type: text, placeholder: ">=1.0.0 <2.0.0", help: "A range of versions, which takes the place of both.", path: spec.ref.semver, section: Source }
+    - { name: secret, label: Credentials, type: text, placeholder: the name of a Secret, help: "In the same namespace: username and password, or identity and known_hosts for SSH. Empty for a public repository.", path: spec.secretRef.name, section: Source }
+    - { name: interval, label: Fetch every, type: text, required: true, default: 5m, pattern: "^([0-9]+([.][0-9]+)?(ms|s|m|h))+$", patternMessage: "A duration: 30s, 10m, 1h.", path: spec.interval, section: Source }
+  resources:
+    - apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        interval: "{{values.interval}}"
+        url: "{{values.url}}"
+        ref: { branch: "{{values.branch}}", tag: "{{values.tag}}", semver: "{{values.semver}}" }
+        secretRef: { $when: "{{values.secret ?? ''}}", name: "{{values.secret}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: flux-oci-repository
+spec:
+  title: OCI repository
+  description: "An artifact in a container registry that Flux pulls: manifests a pipeline pushed there, or a Helm chart."
+  icon: container
+  category: Flux
+  target: { group: source.toolkit.fluxcd.io, resource: ocirepositories }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "Beside what reads it: often flux-system.", section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: podinfo, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: url, label: URL, type: text, required: true, placeholder: "oci://ghcr.io/acme/manifests/app", pattern: "^oci://.+$", patternMessage: "Starts with oci://.", section: Source }
+    - { name: tag, label: Tag, type: text, default: latest, path: spec.ref.tag, section: Source }
+    - { name: semver, label: Newest tag within, type: text, placeholder: ">=1.0.0 <2.0.0", help: "A range of versions, which takes the place of the tag.", path: spec.ref.semver, section: Source }
+    - { name: provider, label: Signs in as, type: select, options: [generic, aws, azure, gcp], default: generic, help: "generic: with the credentials below. A cloud: with the cluster's own identity there.", path: spec.provider, section: Source }
+    - { name: secret, label: Credentials, type: text, placeholder: the name of a Secret, help: "An image pull Secret in the same namespace. Empty for a public registry.", path: spec.secretRef.name, section: Source }
+    - { name: interval, label: Check every, type: text, required: true, default: 10m, pattern: "^([0-9]+([.][0-9]+)?(ms|s|m|h))+$", patternMessage: "A duration: 30s, 10m, 1h.", path: spec.interval, section: Source }
+  resources:
+    - apiVersion: source.toolkit.fluxcd.io/v1
+      kind: OCIRepository
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        interval: "{{values.interval}}"
+        url: "{{values.url}}"
+        provider: "{{values.provider}}"
+        ref: { tag: "{{values.tag}}", semver: "{{values.semver}}" }
+        secretRef: { $when: "{{values.secret ?? ''}}", name: "{{values.secret}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: flux-helm-repository
+spec:
+  title: Helm repository
+  description: A repository of Helm charts Flux installs Helm releases from.
+  icon: package
+  category: Flux
+  target: { group: source.toolkit.fluxcd.io, resource: helmrepositories }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "Beside what reads it: often flux-system.", section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: ingress-nginx, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: url, label: URL, type: text, required: true, placeholder: "https://kubernetes.github.io/ingress-nginx", pattern: "^(http|https|oci)://.+$", patternMessage: "Starts with https://, http:// or oci://.", section: Source }
+    - { name: type, label: Type, type: select, options: [default, oci], default: default, help: "oci: charts in a container registry, at an oci:// URL.", path: spec.type, section: Source }
+    - { name: secret, label: Credentials, type: text, placeholder: the name of a Secret, help: "In the same namespace: username and password. Empty for a public repository.", path: spec.secretRef.name, section: Source }
+    - { name: interval, label: Check every, type: text, required: true, default: 1h, pattern: "^([0-9]+([.][0-9]+)?(ms|s|m|h))+$", patternMessage: "A duration: 30s, 10m, 1h.", path: spec.interval, section: Source }
+  resources:
+    - apiVersion: source.toolkit.fluxcd.io/v1
+      kind: HelmRepository
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        interval: "{{values.interval}}"
+        url: "{{values.url}}"
+        type: "{{values.type}}"
+        secretRef: { $when: "{{values.secret ?? ''}}", name: "{{values.secret}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: flux-kustomization
+spec:
+  title: Kustomization
+  description: Has Flux apply the manifests in a folder of a source, and keep the cluster as they say.
+  icon: workflow
+  category: Flux
+  target: { group: kustomize.toolkit.fluxcd.io, resource: kustomizations }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "Often flux-system, with its source.", section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: apps, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: sourceKind, label: Source, type: select, options: [GitRepository, OCIRepository, Bucket], default: GitRepository, path: spec.sourceRef.kind, section: What to apply }
+    - { name: sourceName, label: Source name, type: text, required: true, default: flux-system, path: spec.sourceRef.name, section: What to apply }
+    - { name: sourceNamespace, label: Source namespace, type: text, placeholder: its own, help: Where the source is in another namespace., path: spec.sourceRef.namespace, section: What to apply }
+    - { name: path, label: Folder, type: text, default: ./, placeholder: ./apps/production, path: spec.path, section: What to apply }
+    - { name: targetNamespace, label: Target namespace, type: text, help: "Puts everything it applies there, whatever its manifests say.", path: spec.targetNamespace, section: What to apply }
+    - name: dependsOn
+      label: Depends on
+      type: list
+      itemLabel: Kustomization
+      itemTitle: name
+      default: []
+      help: Kustomizations that must be ready before it applies.
+      section: How
+      fields:
+        - { name: name, label: Name, type: text, required: true, placeholder: infrastructure }
+        - { name: namespace, label: Namespace, type: text, placeholder: its own }
+    - { name: prune, label: Delete what leaves the source, type: boolean, default: true, path: spec.prune, section: How }
+    - { name: wait, label: Wait until all it applied is healthy, type: boolean, default: false, path: spec.wait, section: How }
+    - { name: interval, label: Apply every, type: text, required: true, default: 10m, pattern: "^([0-9]+([.][0-9]+)?(ms|s|m|h))+$", patternMessage: "A duration: 30s, 10m, 1h.", path: spec.interval, help: "Also undoes changes made by hand since.", section: How }
+    - { name: serviceAccount, label: Applies as, type: text, placeholder: a ServiceAccount, help: "Its permissions bound what this may change. Empty for Flux's own.", path: spec.serviceAccountName, section: How }
+  resources:
+    - apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        interval: "{{values.interval}}"
+        path: "{{values.path}}"
+        prune: "{{values.prune}}"
+        wait: "{{values.wait}}"
+        sourceRef: { kind: "{{values.sourceKind}}", name: "{{values.sourceName}}", namespace: "{{values.sourceNamespace}}" }
+        targetNamespace: "{{values.targetNamespace}}"
+        serviceAccountName: "{{values.serviceAccount}}"
+        dependsOn: "{{values.dependsOn}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: flux-helm-release
+spec:
+  title: Helm release
+  description: Has Flux install a Helm chart and upgrade it as new versions come out.
+  icon: package
+  category: Flux
+  target: { group: helm.toolkit.fluxcd.io, resource: helmreleases }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "Where the release is recorded and, by default, installed.", section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: ingress-nginx, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: chart, label: Chart, type: text, placeholder: ingress-nginx, help: "Its name in the Helm repository, or its folder in a Git repository or bucket. Empty for a chart in an OCI repository.", path: spec.chart.spec.chart, section: Chart }
+    - { name: version, label: Version, type: text, placeholder: "4.x", help: "One version, or a range to follow. Empty for the newest.", path: spec.chart.spec.version, section: Chart }
+    - { name: sourceKind, label: From, type: select, options: [HelmRepository, GitRepository, Bucket], default: HelmRepository, path: spec.chart.spec.sourceRef.kind, section: Chart }
+    - { name: sourceName, label: Source name, type: text, placeholder: ingress-nginx, path: spec.chart.spec.sourceRef.name, section: Chart }
+    - { name: sourceNamespace, label: Source namespace, type: text, placeholder: its own, help: Where the source is in another namespace., path: spec.chart.spec.sourceRef.namespace, section: Chart }
+    - { name: ociRepository, label: OCI repository, type: text, placeholder: the name of an OCIRepository, help: "One whose artifact is the chart, in place of the four above.", path: spec.chartRef.name, section: Chart }
+    - { name: targetNamespace, label: Install in, type: text, placeholder: its own namespace, path: spec.targetNamespace, section: Release }
+    - { name: releaseName, label: Release name, type: text, placeholder: its own name, path: spec.releaseName, section: Release }
+    - { name: createNamespace, label: Create that namespace, type: boolean, default: false, path: spec.install.createNamespace, section: Release }
+    - { name: crds, label: CRDs on upgrade, type: select, options: [Skip, Create, CreateReplace], default: Skip, help: "What happens to the chart's CRDs. CreateReplace keeps them at the chart's version.", path: spec.upgrade.crds, section: Release }
+    - name: valuesFrom
+      label: Values from
+      type: list
+      itemLabel: object
+      itemTitle: name
+      default: []
+      help: Objects in its namespace holding the chart's values under values.yaml. Later ones win.
+      section: Release
+      fields:
+        - { name: kind, label: Kind, type: select, options: [ConfigMap, Secret], default: ConfigMap, required: true }
+        - { name: name, label: Name, type: text, required: true }
+    - { name: interval, label: Check every, type: text, required: true, default: 30m, pattern: "^([0-9]+([.][0-9]+)?(ms|s|m|h))+$", patternMessage: "A duration: 30s, 10m, 1h.", path: spec.interval, help: "Also upgrades to a chart version its source found since.", section: Release }
+  resources:
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        interval: "{{values.interval}}"
+        chart:
+          $when: "{{values.chart ?? ''}}"
+          spec:
+            chart: "{{values.chart}}"
+            version: "{{values.version}}"
+            sourceRef: { kind: "{{values.sourceKind}}", name: "{{values.sourceName}}", namespace: "{{values.sourceNamespace}}" }
+        chartRef: { $when: "{{values.ociRepository ?? ''}}", kind: OCIRepository, name: "{{values.ociRepository}}" }
+        releaseName: "{{values.releaseName}}"
+        targetNamespace: "{{values.targetNamespace}}"
+        install: { createNamespace: "{{values.createNamespace}}" }
+        upgrade: { crds: "{{values.crds}}" }
+        valuesFrom: "{{values.valuesFrom}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: flux-notification-provider
+spec:
+  title: Notification provider
+  description: "Somewhere Flux sends notifications: a chat channel, a webhook, or a Git host for commit statuses."
+  icon: send
+  category: Flux
+  target: { group: notification.toolkit.fluxcd.io, resource: providers }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "With the alerts that use it.", section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: slack, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: type, label: Type, type: select, options: [slack, msteams, discord, googlechat, telegram, matrix, webex, rocket, lark, zulip, pagerduty, opsgenie, alertmanager, grafana, datadog, sentry, otel, github, gitlab, gitea, bitbucket, bitbucketserver, azuredevops, githubdispatch, githubpullrequestcomment, gitlabmergerequestcomment, giteapullrequestcomment, googlepubsub, azureeventhub, nats, generic, generic-hmac], default: slack, required: true, path: spec.type, section: Where }
+    - { name: channel, label: Channel, type: text, placeholder: platform-alerts, path: spec.channel, section: Where }
+    - { name: address, label: Address, type: text, placeholder: "https://slack.com/api/chat.postMessage", help: "A webhook that holds a token belongs in the Secret, under address.", path: spec.address, section: Where }
+    - { name: secret, label: Credentials, type: text, placeholder: the name of a Secret, help: "In the same namespace: a token, or the address itself.", path: spec.secretRef.name, section: Where }
+  resources:
+    - apiVersion: notification.toolkit.fluxcd.io/v1
+      kind: Provider
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        type: "{{values.type}}"
+        channel: "{{values.channel}}"
+        address: "{{values.address}}"
+        secretRef: { $when: "{{values.secret ?? ''}}", name: "{{values.secret}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: flux-alert
+spec:
+  title: Alert
+  description: Sends what happens to the Flux objects you pick to a notification provider.
+  icon: bell
+  category: Flux
+  target: { group: notification.toolkit.fluxcd.io, resource: alerts }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "With its provider.", section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: platform, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: provider, label: Provider, type: text, required: true, placeholder: slack, path: spec.providerRef.name, section: What to send }
+    - { name: severity, label: Send, type: select, options: [info, error], default: info, help: "info: everything. error: failures alone.", path: spec.eventSeverity, section: What to send }
+    - name: sources
+      label: Events of
+      type: list
+      itemLabel: source
+      itemTitle: kind
+      required: true
+      default: [{ kind: Kustomization, name: "*" }, { kind: HelmRelease, name: "*" }]
+      section: What to send
+      path: spec.eventSources
+      fields:
+        - { name: kind, label: Kind, type: select, options: [Kustomization, HelmRelease, GitRepository, OCIRepository, HelmRepository, HelmChart, Bucket, ImageRepository, ImagePolicy, ImageUpdateAutomation, ArtifactGenerator], default: Kustomization, required: true }
+        - { name: name, label: Name, type: text, required: true, default: "*", help: "* for every one." }
+        - { name: namespace, label: Namespace, type: text, placeholder: its own }
+  resources:
+    - apiVersion: notification.toolkit.fluxcd.io/v1
+      kind: Alert
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        providerRef: { name: "{{values.provider}}" }
+        eventSeverity: "{{values.severity}}"
+        eventSources: "{{values.sources}}"

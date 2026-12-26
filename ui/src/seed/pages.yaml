@@ -1809,7 +1809,7 @@ spec:
     - id: ks-ready
       type: stat
       title: Kustomizations ready
-      colSpan: 4
+      colSpan: 3
       icon: workflow
       showTotal: true
       meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
@@ -1818,7 +1818,7 @@ spec:
     - id: hr-ready
       type: stat
       title: Helm releases ready
-      colSpan: 4
+      colSpan: 3
       icon: package
       showTotal: true
       meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
@@ -1827,11 +1827,20 @@ spec:
     - id: suspended
       type: stat
       selectable: true
-      title: Suspended
-      colSpan: 4
+      title: Kustomizations suspended
+      colSpan: 3
       icon: pause
       intentWhenNonZero: warning
       query: { cluster: "{{scope.cluster}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
+      where: [{ path: spec.suspend, op: eq, value: "true" }]
+    - id: hr-suspended
+      type: stat
+      selectable: true
+      title: Helm releases suspended
+      colSpan: 3
+      icon: pause
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: helm.toolkit.fluxcd.io, version: v2, resource: helmreleases }
       where: [{ path: spec.suspend, op: eq, value: "true" }]
     - id: ks-status
       type: chart
@@ -1857,14 +1866,14 @@ spec:
       rowClick: select
       search: true
       pageSize: 8
-      actions: [reconcile, suspend, resume]
+      actions: [reconcile, reconcile-with-source, suspend, resume]
       filterBy: [suspended, ks-status]
       query: { cluster: "{{scope.cluster}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
-        - { header: Source, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}" }
+        - { header: Source, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}", format: link, ref: spec.sourceRef, refType: { group: source.toolkit.fluxcd.io, kind: GitRepository } }
         - { header: Path, path: spec.path, format: mono }
         - { header: Revision, path: status.lastAppliedRevision, format: mono }
         - { header: Reconciled, path: "status.conditions[type=Ready].lastTransitionTime", format: age }
@@ -1881,7 +1890,7 @@ spec:
         - { header: Applied, path: status.lastAppliedRevision, format: mono }
         - { header: Attempted, path: status.lastAttemptedRevision, format: mono }
         - { header: Interval, path: spec.interval, format: mono }
-        - { header: Depends on, path: "spec.dependsOn[0].name" }
+        - { header: Depends on, path: "spec.dependsOn[*].name", format: link, ref: spec.dependsOn, refType: { group: kustomize.toolkit.fluxcd.io, kind: Kustomization } }
         - { header: Target namespace, path: spec.targetNamespace }
     - id: ks-tree
       type: tree
@@ -1900,14 +1909,16 @@ spec:
       title: Helm releases
       colSpan: 12
       rowClick: details
+      search: true
       pageSize: 6
-      actions: [reconcile, suspend, resume]
+      actions: [reconcile, reconcile-with-source, force, reset, suspend, resume]
+      filterBy: [hr-suspended]
       query: { cluster: "{{scope.cluster}}", group: helm.toolkit.fluxcd.io, version: v2, resource: helmreleases }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
-        - { header: Source, template: "{{spec.chartRef.kind ?? spec.chart.spec.sourceRef.kind}}/{{spec.chartRef.name ?? spec.chart.spec.sourceRef.name}}" }
+        - { header: Source, template: "{{spec.chartRef.kind ?? spec.chart.spec.sourceRef.kind}}/{{spec.chartRef.name ?? spec.chart.spec.sourceRef.name}}", format: link, ref: "spec.chartRef ?? spec.chart.spec.sourceRef", refType: { group: source.toolkit.fluxcd.io, kind: HelmRepository } }
         - { header: Chart, template: "{{status.history[0].chartName ?? spec.chart.spec.chart}}@{{status.history[0].chartVersion ?? spec.chart.spec.version}}", format: mono }
         - { header: Release, template: "{{spec.targetNamespace ?? metadata.namespace}}/{{spec.releaseName ?? metadata.name}}", format: mono }
         - { header: Message, path: "status.conditions[type=Ready].message" }
@@ -1918,7 +1929,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 5
-      actions: [reconcile]
+      actions: [reconcile, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: gitrepositories }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -1932,7 +1943,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 5
-      actions: [reconcile]
+      actions: [reconcile, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: ocirepositories }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -1947,8 +1958,8 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 5
-      actions: [reconcile]
       description: The chart repositories the Helm charts beside them pull from.
+      actions: [reconcile, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: helmrepositories }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -1962,6 +1973,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 5
+      actions: [reconcile, reconcile-with-source, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: helmcharts }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -1974,7 +1986,7 @@ spec:
       colSpan: 4
       rowClick: details
       pageSize: 5
-      actions: [reconcile]
+      actions: [reconcile, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: buckets }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -1988,14 +2000,14 @@ spec:
       colSpan: 4
       rowClick: details
       pageSize: 5
-      actions: [reconcile]
       requires: [{ group: source.extensions.fluxcd.io, resource: artifactgenerators }]
+      actions: [reconcile, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: source.extensions.fluxcd.io, version: v1beta1, resource: artifactgenerators }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
-        - { header: Sources, template: "{{spec.sources[0].kind}}/{{spec.sources[0].name}}" }
+        - { header: Sources, path: "spec.sources[*].name", format: link, ref: spec.sources, refType: { group: source.toolkit.fluxcd.io, kind: GitRepository } }
     - id: externalartifacts
       type: table
       title: External artifacts
@@ -2024,6 +2036,7 @@ spec:
       search: true
       pageSize: 8
       requires: [{ group: image.toolkit.fluxcd.io, resource: imagepolicies }]
+      actions: [reconcile, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: image.toolkit.fluxcd.io, version: v1, resource: imagepolicies, namespace: "{{scope.namespace ?? ''}}" }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -2039,8 +2052,8 @@ spec:
       colSpan: 7
       rowClick: details
       pageSize: 6
-      actions: [reconcile]
       requires: [{ group: image.toolkit.fluxcd.io, resource: imagerepositories }]
+      actions: [reconcile, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: image.toolkit.fluxcd.io, version: v1, resource: imagerepositories, namespace: "{{scope.namespace ?? ''}}" }
     - id: imageupdateautomations
       type: table
@@ -2049,6 +2062,7 @@ spec:
       rowClick: details
       pageSize: 6
       requires: [{ group: image.toolkit.fluxcd.io, resource: imageupdateautomations }]
+      actions: [reconcile, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: image.toolkit.fluxcd.io, version: v1, resource: imageupdateautomations, namespace: "{{scope.namespace ?? ''}}" }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -2062,36 +2076,75 @@ spec:
       colSpan: 4
       rowClick: details
       pageSize: 5
+      actions: [suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: notification.toolkit.fluxcd.io, version: v1, resource: alerts }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Provider, path: spec.providerRef.name }
+        - { header: Provider, path: spec.providerRef.name, format: link, ref: spec.providerRef, refType: { group: notification.toolkit.fluxcd.io, kind: Provider } }
         - { header: Severity, path: spec.eventSeverity }
+        - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
     - id: providers
       type: table
       title: Providers
       colSpan: 4
       rowClick: details
       pageSize: 5
+      actions: [suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: notification.toolkit.fluxcd.io, version: v1, resource: providers }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Type, path: spec.type }
         - { header: Channel, path: spec.channel, format: mono }
+        - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
     - id: receivers
       type: table
       title: Receivers
       colSpan: 4
       rowClick: details
       pageSize: 5
+      actions: [reconcile, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: notification.toolkit.fluxcd.io, version: v1, resource: receivers }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Type, path: spec.type }
         - { header: Status, path: $status, format: status }
+    # Flux itself: what `flux version`, `flux events` and `flux logs` say.
+    - id: controllers-heading
+      type: markdown
+      colSpan: 12
+      content: "### Flux itself\nThe controllers behind everything above. Open one for its logs; an object's own page has the lines about it alone."
+    - id: controllers
+      type: table
+      title: Controllers
+      colSpan: 12
+      rowClick: details
+      pageSize: 8
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", namespace: flux-system, group: apps, version: v1, resource: deployments, labelSelector: app.kubernetes.io/part-of=flux }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Flux, description: "The release of Flux it came with, where Flux was bootstrapped.", path: 'metadata.labels["app.kubernetes.io/version"]', format: mono }
+        - { header: Image, description: "Its tag is the controller's own version.", path: $cells.Images, format: mono }
+    - id: events
+      type: table
+      title: Events
+      description: What the controllers last did, and what went wrong.
+      colSpan: 12
+      search: true
+      pageSize: 10
+      hideWhenForbidden: true
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: events
+        where: [{ path: source.component, op: in, value: [kustomize-controller, helm-controller, source-controller, source-watcher, notification-controller, image-reflector-controller, image-automation-controller] }]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page

@@ -164,6 +164,22 @@ export function isEnabled(rendered: K8sObject): boolean {
 }
 
 /**
+ * Leaves out the parts of a rendered manifest that are switched off: an object
+ * inside it with a `$when` of its own (a `secretRef` with no name to give),
+ * as `$when` beside `kind` leaves out the whole of one. The top's own stays.
+ */
+export function dropSwitchedOff<T>(value: T, top = true): T {
+  if (Array.isArray(value)) return value.map((v) => dropSwitchedOff(v, false)) as T
+  if (!value || typeof value !== "object") return value
+  return Object.fromEntries(
+    Object.entries(value).flatMap(([k, v]) => {
+      if (k === "$when") return top ? [[k, v]] : []
+      return v && typeof v === "object" && !Array.isArray(v) && !isEnabled(v as K8sObject) ? [] : [[k, dropSwitchedOff(v, false)]]
+    }),
+  ) as T
+}
+
+/**
  * Companions to delete when saving an edit: objects this form created whose
  * `$when` is now off (e.g. "Expose with a Service" turned off). An object
  * that exists under the same name but wasn't created by the form is left alone.

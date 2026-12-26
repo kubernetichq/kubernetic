@@ -195,6 +195,12 @@ function ActionEditor({ action, onChange }: { action: ActionSpec; onChange: (a: 
       <SwitchField label="Destructive" checked={action.destructive} onChange={(destructive) => set({ destructive })} />
       <AreaField label="Confirmation" value={action.confirm} onChange={(confirm) => set({ confirm: confirm || undefined })} rows={2} />
       <YamlField label="Patch" value={action.patch} onChange={(patch) => set({ patch: patch as ActionSpec["patch"] })} hint="A JSON merge patch of the object, templated against it ({{object…}}, {{inputs…}}, {{now}})." />
+      <YamlField
+        label="Before"
+        value={action.before}
+        onChange={(before) => set({ before: before as ActionSpec["before"] })}
+        hint="Other objects to annotate first, in order, each { ref: { group, kind, namespace, name }, annotations, when }: templated as the patch is."
+      />
       <YamlField label="Create" value={action.create} onChange={(create) => set({ create: create as ActionSpec["create"] })} hint="Or an object to create beside it, in its namespace: of a kind config's actions.create allows." />
       <YamlField label="Inputs" value={action.inputs} onChange={(inputs) => set({ inputs: inputs as ActionSpec["inputs"] })} hint="Fields asked before it runs, read as {{inputs.<name>}}: a list of a form's fields." />
       <WhereEditor label="Offered when" where={action.when} onChange={(when) => set({ when: when.length ? when : undefined })} />

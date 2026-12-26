@@ -102,7 +102,9 @@ that is kubectl with fewer safeguards, and the agent has kubectl already.
   support it, the plan carries a link that opens it in the portal for the
   user to confirm there. An agent never confirms its own plan.
 - Every limit of actions holds: `actions.create`'s kinds, the object's own
-  namespace, never RBAC objects, Secrets or ServiceAccounts.
+  namespace, never RBAC objects, Secrets or ServiceAccounts, and only
+  annotations on the other objects an action's `before` names. A plan lists
+  each of those too.
 
 ## GitOps pull requests
 
