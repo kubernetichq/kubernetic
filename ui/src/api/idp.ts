@@ -915,6 +915,32 @@ export interface ViewSpec {
  * that name them on what they apply. Nothing selects by owner, so a type
  * that runs pods says which here, or its pods are not listed.
  */
+/** A type whose objects are beneath another's in its topology: see `TopologySpec.children`. */
+export interface TopologyChild {
+  group: string
+  resource: string
+  /**
+   * Path, in one of them, to the name of the object it is beneath, where its
+   * controller sets no `ownerReferences`: a Velero Backup's
+   * `metadata.labels["velero.io/schedule-name"]`, a Restore's
+   * `spec.backupName`; any of a list's. It is then its parent on its own
+   * topology too, unless it has an owner.
+   */
+  by?: string
+  /**
+   * Path to when one began, where each replaces the one before (a schedule's
+   * backups): the newest few show, the older stacked behind them. One
+   * without it goes by its creation.
+   */
+  newest?: string
+  /**
+   * It keeps them without managing them (a storage location its backups):
+   * by `by`, beneath it on its own topology alone, on dashed edges that stay
+   * still, each by itself.
+   */
+  holds?: boolean
+}
+
 export interface TopologySpec {
   /**
    * The selector of the pods it runs, templated against it as `{{object}}`,
@@ -999,6 +1025,13 @@ export interface TopologySpec {
    * That namespace is listed for them.
    */
   namespace?: string
+  /**
+   * The types of its own beneath it, which no topology lists by itself
+   * (custom resources: a Certificate's CertificateRequests, a Velero
+   * Schedule's Backups): in its namespace, by their `ownerReferences` or `by`
+   * a field of theirs that names it. Theirs are beneath them in turn.
+   */
+  children?: TopologyChild[]
   /**
    * The namespace it holds, templated as `pods` is: a Namespace's
    * `{{object.metadata.name}}`. Everything there that nothing in it manages

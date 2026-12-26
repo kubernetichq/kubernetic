@@ -819,6 +819,9 @@ metadata:
 spec:
   target: { group: cert-manager.io, resource: certificates }
   icon: shield-check
+  topology:
+    children:
+      - { group: cert-manager.io, resource: certificaterequests, newest: metadata.creationTimestamp }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -875,6 +878,9 @@ metadata:
 spec:
   target: { group: cert-manager.io, resource: certificaterequests }
   icon: file-key
+  topology:
+    children:
+      - { group: acme.cert-manager.io, resource: orders }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -1015,6 +1021,9 @@ metadata:
 spec:
   target: { group: acme.cert-manager.io, resource: orders }
   icon: clipboard-list
+  topology:
+    children:
+      - { group: acme.cert-manager.io, resource: challenges }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -2189,6 +2198,14 @@ spec:
   target: { group: postgresql.cnpg.io, resource: clusters }
   icon: database
   topology:
+    # What belongs to it names it; of its backups, those a schedule took are beneath that.
+    children:
+      - { group: postgresql.cnpg.io, resource: scheduledbackups, by: spec.cluster.name }
+      - { group: postgresql.cnpg.io, resource: backups, by: spec.cluster.name, newest: status.startedAt }
+      - { group: postgresql.cnpg.io, resource: poolers, by: spec.cluster.name }
+      - { group: postgresql.cnpg.io, resource: databases, by: spec.cluster.name }
+      - { group: postgresql.cnpg.io, resource: publications, by: spec.cluster.name }
+      - { group: postgresql.cnpg.io, resource: subscriptions, by: spec.cluster.name }
     pods: "cnpg.io/cluster={{object.metadata.name}}"
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -2488,6 +2505,10 @@ metadata:
 spec:
   target: { group: postgresql.cnpg.io, resource: scheduledbackups }
   icon: clock
+  topology:
+    # By their label: their owner is what its backupOwnerReference says, none by default.
+    children:
+      - { group: postgresql.cnpg.io, resource: backups, by: 'metadata.labels["cnpg.io/scheduled-backup"]', newest: status.startedAt }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -2619,6 +2640,8 @@ spec:
   target: { group: postgres-operator.crunchydata.com, resource: postgresclusters }
   icon: database
   topology:
+    children:
+      - { group: postgres-operator.crunchydata.com, resource: pgupgrades, by: spec.postgresClusterName }
     pods: "postgres-operator.crunchydata.com/cluster={{object.metadata.name}}"
   # PGO's CRD prints no columns of its own.
   columns:
@@ -3191,6 +3214,9 @@ metadata:
 spec:
   target: { group: external-secrets.io, resource: clusterexternalsecrets }
   icon: key-square
+  topology:
+    children:
+      - { group: external-secrets.io, resource: externalsecrets }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -5334,6 +5360,13 @@ metadata:
 spec:
   target: { group: velero.io, resource: backups }
   icon: archive
+  topology:
+    # The volumes it copied, what was restored from it (deleted with it), and what is asked to delete it.
+    children:
+      - { group: velero.io, resource: podvolumebackups, by: 'metadata.labels["velero.io/backup-name"]' }
+      - { group: velero.io, resource: datauploads, by: 'metadata.labels["velero.io/backup-name"]' }
+      - { group: velero.io, resource: restores, by: spec.backupName, newest: status.startTimestamp }
+      - { group: velero.io, resource: deletebackuprequests, by: 'metadata.labels["velero.io/backup-name"]' }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -5462,6 +5495,10 @@ metadata:
 spec:
   target: { group: velero.io, resource: schedules }
   icon: clock
+  topology:
+    # Its backups say so by a label: they only have it as owner where it sets useOwnerReferencesInBackup.
+    children:
+      - { group: velero.io, resource: backups, by: 'metadata.labels["velero.io/schedule-name"]', newest: status.startTimestamp }
   extraColumns:
     - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
     # Velero leaves a paused one Enabled.
@@ -5604,6 +5641,10 @@ metadata:
 spec:
   target: { group: velero.io, resource: restores }
   icon: rotate-ccw
+  topology:
+    children:
+      - { group: velero.io, resource: podvolumerestores, by: 'metadata.labels["velero.io/restore-name"]' }
+      - { group: velero.io, resource: datadownloads, by: 'metadata.labels["velero.io/restore-name"]' }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -5694,6 +5735,10 @@ metadata:
 spec:
   target: { group: velero.io, resource: backupstoragelocations }
   icon: cylinder
+  topology:
+    children:
+      - { group: velero.io, resource: backuprepositories, by: 'metadata.labels["velero.io/storage-location"]' }
+      - { group: velero.io, resource: backups, by: 'metadata.labels["velero.io/storage-location"]', newest: status.startTimestamp, holds: true }
   extraColumns:
     - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
     - { header: Provider, path: spec.provider }
@@ -5747,6 +5792,9 @@ metadata:
 spec:
   target: { group: velero.io, resource: volumesnapshotlocations }
   icon: camera
+  topology:
+    children:
+      - { group: velero.io, resource: backups, by: spec.volumeSnapshotLocations, newest: status.startTimestamp, holds: true }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -5785,6 +5833,11 @@ metadata:
 spec:
   target: { group: velero.io, resource: podvolumebackups }
   icon: cloud-upload
+  topology:
+    # The pod that copies it, while it does.
+    pods: "velero.io/pod-volume-backup={{object.metadata.name}}"
+    badges:
+      - { label: Volume, path: 'metadata.annotations["velero.io/pvc-name"]' }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -5827,6 +5880,11 @@ metadata:
 spec:
   target: { group: velero.io, resource: podvolumerestores }
   icon: cloud-download
+  topology:
+    # The pod that copies it, while it does.
+    pods: "velero.io/pod-volume-restore={{object.metadata.name}}"
+    badges:
+      - { label: Volume, path: spec.volume }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -5869,6 +5927,11 @@ metadata:
 spec:
   target: { group: velero.io, resource: datauploads }
   icon: cloud-upload
+  topology:
+    # The pod that copies it, while it does.
+    pods: "velero.io/data-upload={{object.metadata.name}}"
+    badges:
+      - { label: Volume, path: spec.sourcePVC }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -5912,6 +5975,11 @@ metadata:
 spec:
   target: { group: velero.io, resource: datadownloads }
   icon: cloud-download
+  topology:
+    # The pod that copies it, while it does.
+    pods: "velero.io/data-download={{object.metadata.name}}"
+    badges:
+      - { label: Volume, path: spec.targetVolume.pvc }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -5953,6 +6021,10 @@ metadata:
 spec:
   target: { group: velero.io, resource: backuprepositories }
   icon: package
+  topology:
+    # The Jobs that maintain it, of which Velero keeps the last three.
+    children:
+      - { group: batch, resource: jobs, by: 'metadata.labels["velero.io/repo-name"]', newest: metadata.creationTimestamp }
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }

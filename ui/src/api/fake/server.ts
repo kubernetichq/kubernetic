@@ -1428,7 +1428,8 @@ function runVelero(cluster: string, obj: K8sObject) {
     const locations = veleroObjectsOf(cluster, "BackupStorageLocation", ns)
     const wanted = obj.spec?.storageLocation ?? locations.find((l) => l.spec.default)?.metadata.name ?? "default"
     const location = locations.find((l) => l.metadata.name === wanted)
-    obj.spec = backupSpec(obj.spec, wanted)
+    const snapshots = veleroObjectsOf(cluster, "VolumeSnapshotLocation", ns).map((l) => l.metadata.name)
+    obj.spec = { ...backupSpec(obj.spec, wanted), ...(snapshots.length ? { volumeSnapshotLocations: obj.spec?.volumeSnapshotLocations ?? snapshots } : {}) }
     obj.metadata.labels = { ...obj.metadata.labels, "velero.io/storage-location": wanted }
     if (location?.status?.phase !== "Available") return refuse(unavailable(wanted, !!location))
   } else {

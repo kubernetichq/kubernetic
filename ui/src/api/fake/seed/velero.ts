@@ -11,7 +11,7 @@ import { cronError } from "@/lib/cron"
 import { parseApiVersion } from "@/lib/k8s"
 import { parseQuantity } from "@/lib/quantity"
 import type { K8sObject } from "../../types"
-import { meta, type BuildCtx } from "../objects"
+import { makePod, meta, type BuildCtx } from "../objects"
 import { ago, DAY, HOUR, MIN, rng, type Rng } from "../rand"
 import type { ClusterSeed } from "./fleet"
 
@@ -155,7 +155,8 @@ export function veleroObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]):
   if (aws) add("VolumeSnapshotLocation", "default", age, { provider: "aws", config: { region: "us-east-1" } }, undefined)
 
   const backup = (name: string, ageMs: number, spec: Record<string, unknown>, status: Record<string, unknown>, schedule?: string) => {
-    const full = backupSpec(spec, "default")
+    // The server writes down the snapshot locations it used.
+    const full: Record<string, unknown> = { ...backupSpec(spec, "default"), ...(aws ? { volumeSnapshotLocations: ["default"] } : {}) }
     return add("Backup", name, ageMs, full, status, { ...(schedule ? { "velero.io/schedule-name": schedule } : {}), "velero.io/storage-location": String(full.storageLocation) })
   }
 
@@ -173,6 +174,31 @@ export function veleroObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]):
     })
   }
 
+  /** The hourly Jobs that maintain a repository, of which the server keeps three, the last done at `done`; the label alone says whose they are. */
+  const maintenance = (repository: string, done: number) => {
+    const labels = { "velero.io/repo-name": repository }
+    for (const h of [0, 1, 2]) {
+      const [from, to] = [done - h * HOUR - 9000, done - h * HOUR]
+      const name = `${repository}-maintain-job-${from}`
+      const mine = { "batch.kubernetes.io/job-name": name, "job-name": name }
+      const podSpec = { restartPolicy: "Never", serviceAccountName: "velero-server", containers: [{ name: "velero-repo-maintenance-container", image: "velero/velero:v1.18.2", args: ["repo-maintenance"] }] }
+      const job: K8sObject = {
+        apiVersion: "batch/v1",
+        kind: "Job",
+        metadata: meta(t, name, VELERO_NS, Date.now() - from, { labels }),
+        spec: { backoffLimit: 0, completions: 1, parallelism: 1, template: { metadata: { labels: { ...labels, ...mine } }, spec: podSpec } },
+        status: { startTime: iso(from), completionTime: iso(to), succeeded: 1, conditions: [{ type: "Complete", status: "True", lastTransitionTime: iso(to) }] },
+      }
+      job.spec.selector = { matchLabels: { "batch.kubernetes.io/controller-uid": job.metadata.uid! } }
+      Object.assign(job.spec.template.metadata.labels, job.spec.selector.matchLabels)
+      const pod = makePod(t, job, job.spec.template, `${name}-${t.r.hash(5)}`, "Running", Date.now() - from)
+      pod.status.phase = "Succeeded"
+      pod.status.conditions = pod.status.conditions.map((x: { type: string }) => (x.type === "Ready" || x.type === "ContainersReady" ? { ...x, status: "False", reason: "PodCompleted" } : x))
+      pod.status.containerStatuses = pod.status.containerStatuses.map((x: object) => ({ ...x, ready: false, started: false, restartCount: 0, state: { terminated: { exitCode: 0, reason: "Completed", startedAt: iso(from), finishedAt: iso(to) } } }))
+      out.push(job, pod)
+    }
+  }
+
   /** The copies of a backup's or a restore's volumes, one after another. */
   const copies = (parent: K8sObject, moved: boolean, only?: (v: MountedVolume) => boolean) => {
     let at = Date.parse(parent.status!.startTimestamp) + 4000
@@ -182,6 +208,7 @@ export function veleroObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]):
       out.push({ ...o, metadata: meta(t, o.metadata.name!, VELERO_NS, Date.now() - at, { labels: o.metadata.labels, annotations: o.metadata.annotations, ownerReferences: o.metadata.ownerReferences }) } as K8sObject)
       if (parent.kind === "Backup" && !out.some((r) => r.kind === "BackupRepository" && r.spec?.volumeNamespace === v.namespace)) {
         const done = Date.now() - t.r.int(5, 55) * MIN
+        maintenance(repositoryName(v.namespace, "default"), done)
         add("BackupRepository", repositoryName(v.namespace, "default"), age - HOUR, repositorySpec(v.namespace, "default"), {
           phase: "Ready",
           lastMaintenanceTime: iso(done),

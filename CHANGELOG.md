@@ -46,6 +46,13 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   and "Download log" gets the whole log from the storage. A schedule's Metrics
   tab charts how long ago its last good backup was, how they ended, how long
   they took and how big they are.
+- **Topology follows custom resources down.** A Velero schedule shows its
+  backups, a backup the volumes it copied and its restores, a storage location
+  what it keeps; a certificate its requests, orders and challenges; a Postgres
+  cluster its scheduled backups, backups, poolers and databases; a
+  ClusterExternalSecret its ExternalSecrets. Each shows its parent too, and a
+  long history its newest five, the older a click away. For your own types, a
+  View's `topology` takes `children`.
 - **A Logs widget** for your own Pages and Views: the logs of the pods a query
   lists, or only their lines about one thing, read as JSON or logfmt.
 - **Views say how a list is sorted** at first (`sort`), and a form's select can

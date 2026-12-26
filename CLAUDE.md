@@ -613,7 +613,16 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   sender, still where motion is reduced),
   `resources`/`entries` (what it lists as managed: Flux's inventory) and
   `labels` (what names it on what it applies, its parent where no
-  `ownerReference` is: Flux's Kustomizations and HelmReleases). Only its
+  `ownerReference` is: Flux's Kustomizations and HelmReleases) and
+  `children` (the custom resources of its own beneath it, which nothing lists
+  otherwise: by their owner, a Certificate's CertificateRequests, or `by` the
+  field of theirs that names it, a Velero Schedule's Backups, which is then
+  their parent too; the nearest wins, a Postgres backup's schedule before its
+  cluster. `newest` shows the newest five of what replaces what came before,
+  the older stacked behind; `holds` is what it keeps without managing, a
+  storage location's backups). A type whose controller makes other custom
+  resources names them there, or its topology says it manages nothing; check
+  in the controller's source what links them. Only its
   own namespace, where it applies what it labels and where what it lists is
   are listed (`DEFAULT_OWNED_TYPES`, matched by `ownerReferences` in the
   browser); elsewhere what it lists shows as listed. What applies by `labels` and lists nothing (a HelmRelease its
