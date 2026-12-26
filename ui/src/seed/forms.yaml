@@ -780,7 +780,7 @@ spec:
     - { name: name, label: Name, type: text, required: true, placeholder: offsite, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
     - { name: provider, label: Provider, type: text, required: true, placeholder: aws, help: "The plugin Velero has for it: aws (any S3-compatible store too), gcp, azure.", section: Storage }
     - { name: bucket, label: Bucket, type: text, required: true, placeholder: acme-backups, help: "It has to exist: Velero doesn't create it.", path: spec.objectStorage.bucket, section: Storage }
-    - { name: prefix, label: Folder, type: text, placeholder: prod-eu, help: "In the bucket. One for each cluster, unless they share their backups.", path: spec.objectStorage.prefix, section: Storage }
+    - { name: prefix, label: Folder, type: text, placeholder: prod-eu, help: "In the bucket. Give each location one of its own: Velero refuses a bucket whose top level it uses and that has other folders.", path: spec.objectStorage.prefix, section: Storage }
     - { name: config, label: Settings, type: keyvalue, help: "What the plugin takes. For aws: region; for another S3 store also s3Url, s3ForcePathStyle (true), and publicUrl, where your browser reaches it.", path: spec.config, section: Storage }
     - { name: accessMode, label: Access, type: select, options: [ReadWrite, ReadOnly], default: ReadWrite, help: "ReadOnly restores from it alone: nothing is backed up to it, nor deleted.", path: spec.accessMode, section: Access }
     - { name: default, label: Default, type: boolean, help: "Keeps the backups that name no location.", path: spec.default, section: Access }
