@@ -28,6 +28,7 @@ import { matchesWhere } from "@/lib/where"
 import { EditYamlDialog } from "./EditYamlDialog"
 import { PortForwardDialog, PortForwardMenuItem } from "./PortForwardMenuItem"
 import { FormDialog } from "./FormDialog"
+import { offerToOpen } from "./offerToOpen"
 
 export interface ActionTarget extends TypeRef {
   namespaced: boolean
@@ -215,7 +216,11 @@ export function ResourceActions({
       return void create.mutate(
         { cluster: ref.cluster, objects: [plan.manifest] },
         {
-          onSuccess: ([made]) => toast.success(`${action.label}: ${obj.metadata.name}`, { description: `Created ${made.kind.toLowerCase()} ${made.metadata.name} in ${ref.cluster}` }),
+          onSuccess: ([made]) => {
+            const type = action.open && typeOfObject(types, made)
+            if (type) return void offerToOpen(action, `${action.label}: ${obj.metadata.name}`, { cluster: ref.cluster, group: type.group, version: type.version, resource: type.resource, namespace: made.metadata.namespace, name: made.metadata.name })
+            toast.success(`${action.label}: ${obj.metadata.name}`, { description: `Created ${made.kind.toLowerCase()} ${made.metadata.name} in ${ref.cluster}` })
+          },
           onError: (err) => toast.error(`${action.label} failed`, { description: describeError(err) }),
         },
       )

@@ -1,10 +1,10 @@
 import { useQueries } from "@tanstack/react-query"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { promRangeOptions, useResourceList } from "@/api/hooks"
-import { useClusters, useFleetDiscovery, useView } from "@/api/idpHooks"
+import { promRangeOptions } from "@/api/hooks"
+import { useClusters, useFleetDiscovery, useView, useWidgetList, type WidgetQuery } from "@/api/idpHooks"
 import { HUB_CLUSTER, LOCAL_MODE } from "@/api/idp"
 import type { Column, Where } from "@/api/idp"
-import type { ClusterObject, ListQuery } from "@/api/types"
+import type { ClusterObject } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { useCardEdge } from "@/components/molecules/cardEdge"
 import { ColumnFilterChips, ColumnFilterMenu, PageFilterChips, type PageFilter } from "@/components/molecules/ColumnFilters"
@@ -26,6 +26,7 @@ import { hasMetrics } from "@/lib/metricsSource"
 import { isPartial } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
 import { quantityOf } from "@/lib/quantity"
+import { typeName } from "@/lib/requires"
 import { slimColumn, slimPath, slimQuery, slimWhere } from "@/lib/slim"
 import { renderString } from "@/lib/template"
 import { fileName } from "@/lib/download"
@@ -100,7 +101,7 @@ export function ResourceTable({
   onResetPageFilters,
   needsObjects,
 }: {
-  query: ListQuery
+  query: WidgetQuery
   where?: Where[]
   /** The conditions of `pageFilters`: they narrow the rows as `where` does, but are the viewer's, so the count says how many they leave of how many. */
   filterWhere?: Where[]
@@ -159,7 +160,7 @@ export function ResourceTable({
     return known.every((c) => slimColumn(c, query))
   }, [needsObjects, wholeType, typeId, where, filterWhere, groupBy, columns, view, type, query])
   const listQuery = useMemo(() => slimQuery(query, slim), [query, slim])
-  const list = useResourceList(listQuery)
+  const list = useWidgetList(listQuery)
   const partial = !!listQuery.metadataOnly
 
   const ownCols = useMemo(() => {
@@ -489,12 +490,12 @@ export function ResourceTable({
         error={
           !list.isError ? undefined : (list.error as { status?: number }).status === 404 ? (
             // A list only 404s when the cluster doesn't serve the type, which a fan-out skips too: not a failure.
-            <EmptyState icon="package" title="Not installed" description={`${query.cluster} doesn't serve ${query.group ? `${query.resource}.${query.group}` : query.resource}.`} />
+            <EmptyState icon="package" title="Not installed" description={`${query.cluster} doesn't serve ${typeName(query.uncoveredBy ?? query)}.`} />
           ) : (
             <ErrorState error={list.error} />
           )
         }
-        empty={<EmptyState icon="search" title={filtering ? "Nothing matches the active filters" : (emptyText ?? "Nothing here")} description={query.namespace ? `No ${query.resource} in ${splitNamespaces(query.namespace).join(", ")}.` : `No ${query.resource} match.`} />}
+        empty={<EmptyState icon="search" title={filtering ? "Nothing matches the active filters" : (emptyText ?? "Nothing here")} description={emptyText && !filtering ? undefined : query.namespace ? `No ${query.resource} in ${splitNamespaces(query.namespace).join(", ")}.` : `No ${query.resource} match.`} />}
         pageSize={pageSize}
         fill={fill}
         group={grouping}

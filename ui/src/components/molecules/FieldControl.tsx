@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { useResourceList } from "@/api/hooks"
 import type { ClusterEnvironment, FieldSpec } from "@/api/idp"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
+import { CronHint } from "@/components/atoms/CronText"
 import { DynamicIcon, ICON_NAMES } from "@/components/atoms/DynamicIcon"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -12,6 +13,7 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { isNamespaceName } from "@/lib/names"
 import { getPath } from "@/lib/path"
+import { cronError } from "@/lib/cron"
 import { renderStrict } from "@/lib/template"
 import { cn } from "@/lib/utils"
 import { matchesWhere } from "@/lib/where"
@@ -342,6 +344,7 @@ export function FieldControl({
         </p>
       ) : field.help ? (
         <p id={`${id}-help`} className="text-xs text-muted-foreground">
+          {field.format === "cron" && typeof value === "string" && value && <><CronHint expression={value} />{" "}</>}
           {field.help}
         </p>
       ) : null}
@@ -363,6 +366,7 @@ export function validateField(field: FieldSpec, value: unknown): string | undefi
   if (field.pattern && typeof value === "string" && !new RegExp(field.pattern).test(value)) {
     return field.patternMessage ?? `Must match ${field.pattern}.`
   }
+  if (field.format === "cron" && typeof value === "string") return cronError(value)
   if (field.type === "keyvalue" && Object.keys(value as object).some((k) => !k)) return "Keys can't be empty."
   if (field.type === "list") {
     const items = Array.isArray(value) ? (value as Item[]) : []

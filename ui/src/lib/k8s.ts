@@ -342,6 +342,16 @@ export function formatAge(timestamp: string | undefined, now = Date.now()): stri
   return d < 365 ? `${d}d` : `${Math.floor(d / 365)}y`
 }
 
+/** How long `ms` is, as kubectl prints a Job's duration: "48s", "3m20s", "1h5m". */
+export function formatDuration(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000))
+  const parts = (big: number, unit: string, small: number, sub: string) => `${big}${unit}${small ? `${small}${sub}` : ""}`
+  if (s < 120) return `${s}s`
+  if (s < 3600) return parts(Math.floor(s / 60), "m", s < 600 ? s % 60 : 0, "s")
+  if (s < 86_400) return parts(Math.floor(s / 3600), "h", Math.floor((s % 3600) / 60), "m")
+  return parts(Math.floor(s / 86_400), "d", Math.floor((s % 86_400) / 3600), "h")
+}
+
 export function matchesLabelSelector(labels: Record<string, string> | undefined, selector: string | undefined): boolean {
   if (!selector) return true
   return selector

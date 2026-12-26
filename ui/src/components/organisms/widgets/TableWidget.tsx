@@ -82,7 +82,7 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
           onClearPageFilter={filters.clear}
           pageFiltersChanged={filters.changed}
           onResetPageFilters={filters.reset}
-          emptyText={filters.active.length ? "Nothing matches the active filters" : undefined}
+          emptyText={filters.active.length ? "Nothing matches the active filters" : widget.emptyText}
         />
       )
   // Full screen, the table is the screen, as a type's list is: no card around it. Its title and count are the

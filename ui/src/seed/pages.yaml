@@ -3131,7 +3131,7 @@ spec:
     - id: completed
       type: stat
       title: Backups completed
-      colSpan: 3
+      colSpan: 4
       icon: archive
       showTotal: true
       selectable: true
@@ -3142,33 +3142,66 @@ spec:
       type: stat
       title: Backups failed
       description: In whole or in part. Each counts its errors; Velero's log says what they were.
-      colSpan: 3
+      colSpan: 4
       icon: triangle-alert
       intentWhenNonZero: critical
       selectable: true
       query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backups }
       where: [{ path: $status, op: in, value: [Failed, PartiallyFailed, FailedValidation, WaitingForPluginOperationsPartiallyFailed, FinalizingPartiallyFailed] }]
+    - id: uncovered
+      type: stat
+      title: Namespaces no schedule covers
+      description: No running schedule includes them. Kubernetes' own (kube-*), OpenShift's and Velero's aren't counted.
+      colSpan: 4
+      icon: folder
+      intentWhenNonZero: warning
+      hideWhenForbidden: true
+      query:
+        cluster: "{{scope.cluster}}"
+        group: ""
+        version: v1
+        resource: namespaces
+        uncoveredBy:
+          group: velero.io
+          version: v1
+          resource: schedules
+          where: [{ path: $status, op: notin, value: [Paused, FailedValidation] }]
+          includes: spec.template.includedNamespaces
+          excludes: spec.template.excludedNamespaces
+          ignore: [kube-*, openshift, openshift-*, velero]
     - id: idle
       type: stat
       title: Schedules not running
       description: Paused, or not valid. They take no backups.
-      colSpan: 3
+      colSpan: 4
       icon: pause
       intentWhenNonZero: warning
       selectable: true
       query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: schedules }
       where: [{ path: $status, op: in, value: [Paused, FailedValidation] }]
+    - id: restores-failed
+      type: stat
+      title: Restores failed
+      description: In whole or in part. Each counts its errors, and its log says what they were.
+      colSpan: 4
+      icon: rotate-ccw
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: restores }
+      where: [{ path: $status, op: in, value: [Failed, PartiallyFailed, FailedValidation, WaitingForPluginOperationsPartiallyFailed, FinalizingPartiallyFailed] }]
     - id: available
       type: stat
       title: Storage available
       description: Locations Velero can reach. Backups to any other fail.
-      colSpan: 3
+      colSpan: 4
       icon: cylinder
       showTotal: true
       selectable: true
       meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: critical }]
       query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backupstoragelocations }
       where: [{ path: $status, op: eq, value: Available }]
+      trend:
+        query: 'sum(max by (namespace, backup_location_name) (velero_backup_location_status_gauge))'
     - id: backups
       type: table
       title: Backups
@@ -3177,7 +3210,7 @@ spec:
       search: true
       create: true
       pageSize: 10
-      actions: [restore, delete-data]
+      actions: [restore, log, results, delete-data]
       filterBy: [completed, failed]
       query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backups }
     - id: schedules
@@ -3188,7 +3221,7 @@ spec:
       search: true
       create: true
       pageSize: 6
-      actions: [backup, pause, resume, edit, delete]
+      actions: [backup, restore-latest, pause, resume, edit, delete]
       filterBy: [idle]
       query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: schedules }
     - id: restores
@@ -3199,7 +3232,8 @@ spec:
       search: true
       create: true
       pageSize: 6
-      actions: [delete]
+      actions: [log, results, delete]
+      filterBy: [restores-failed]
       query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: restores }
     - id: locations
       type: table
@@ -3207,9 +3241,45 @@ spec:
       description: The buckets backups are kept in, which Velero checks every minute.
       colSpan: 12
       rowClick: details
+      create: true
       pageSize: 4
+      actions: [make-read-only, make-writable, edit, delete]
       filterBy: [available]
       query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backupstoragelocations }
+    - id: velero-heading
+      type: markdown
+      colSpan: 12
+      content: "### Velero itself\nThe server that takes backups, and the agents on each node that copy volumes. Open one for its logs."
+    # By the names and labels its chart, its CLI and OADP all give them.
+    - id: server
+      type: table
+      title: Server
+      colSpan: 6
+      rowClick: details
+      pageSize: 4
+      search: false
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: apps, version: v1, resource: deployments, labelSelector: component=velero }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Image, description: "Its tag is Velero's version.", path: $cells.Images, format: mono }
+    - id: node-agents
+      type: table
+      title: Node agents
+      colSpan: 6
+      rowClick: details
+      pageSize: 4
+      search: false
+      emptyText: No node agents, so no volume's files or snapshot data can be copied.
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: apps, version: v1, resource: daemonsets, where: [{ path: metadata.name, op: eq, value: node-agent }] }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Image, description: "Its tag is Velero's version.", path: $cells.Images, format: mono }
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page

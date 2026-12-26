@@ -5,11 +5,12 @@ import { ArrowDown, ArrowUp, Copy, GripVertical, Trash2 } from "lucide-react"
 import { useMemo, type CSSProperties, type ReactNode } from "react"
 import { useResourceList } from "@/api/hooks"
 import type { DetailWidget, Query, Widget } from "@/api/idp"
-import { useServedTypes } from "@/api/idpHooks"
+import { useServedTypes, useWidgetList } from "@/api/idpHooks"
 import { Button } from "@/components/ui/button"
 import { getPath } from "@/lib/path"
 import { unmetRequirements } from "@/lib/requires"
 import { cn } from "@/lib/utils"
+import { matchesWhere } from "@/lib/where"
 import { useWidthSteps } from "@/lib/widthSteps"
 import { DetailsPanelProvider } from "../detailsPanel"
 import { itemRows } from "./DetailWidget"
@@ -128,9 +129,17 @@ function UnlessForbidden({ query, children }: { query: Query; children: ReactNod
 const hiddenWhenForbidden = (w: Widget): Query | undefined => (w.hideWhenForbidden && "query" in w ? w.query : undefined)
 
 /** A `hideWhenEmpty` detail widget's place on the page: nothing while its object lists no `rows`. */
-function UnlessEmpty({ widget, children }: { widget: DetailWidget; children: ReactNode }) {
+function UnlessNoRows({ widget, children }: { widget: DetailWidget; children: ReactNode }) {
   const { value } = useBound(widget.source)
   return itemRows(getPath(value, widget.rows)).length ? children : null
+}
+
+/** A `hideWhenEmpty` table's place on the page: nothing while its query lists nothing, or its type isn't served. The list is the table's own. */
+function UnlessNothingListed({ query, children }: { query: Query; children: ReactNode }) {
+  const { value, missing } = useBoundQuery(query)
+  const list = useWidgetList(missing.length ? null : value)
+  if (list.isError) return (list.error as { status?: number }).status === 404 ? null : children
+  return list.data?.items.some((o) => matchesWhere(o, value.where)) ? children : null
 }
 
 /**
@@ -194,7 +203,8 @@ export function PageCanvas({
                 </div>
               )
               if (query) return <UnlessForbidden key={w.id} query={query}>{cell}</UnlessForbidden>
-              return w.type === "detail" && w.hideWhenEmpty && w.rows ? <UnlessEmpty key={w.id} widget={w}>{cell}</UnlessEmpty> : cell
+              if (w.type === "table" && w.hideWhenEmpty) return <UnlessNothingListed key={w.id} query={w.query}>{cell}</UnlessNothingListed>
+              return w.type === "detail" && w.hideWhenEmpty && w.rows ? <UnlessNoRows key={w.id} widget={w}>{cell}</UnlessNoRows> : cell
             })}
           </div>
         )}

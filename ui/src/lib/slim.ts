@@ -84,6 +84,6 @@ export function slimWhere(where: Where[] | undefined, type: TypeKey): boolean {
  * `q`, metadata-only when `slim`. The portal's own types aren't: they're few,
  * and what is read of them (a built-in's `$builtIn`) is beside the metadata.
  */
-export function slimQuery(q: ListQuery, slim: boolean): ListQuery {
+export function slimQuery<Q extends ListQuery>(q: Q, slim: boolean): Q {
   return slim && q.group !== IDP_GROUP ? { ...q, metadataOnly: true } : q
 }

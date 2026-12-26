@@ -53,7 +53,7 @@ export const EditArgoCDApplication: Story = {
   render: () => <EditForm objRef={{ cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "payments-staging" }} />,
 }
 
-/** Its namespaces are read back from the manifest's list of names; no storage location is said, so none is picked. */
+/** Its namespaces are read back from the manifest's list of names; no storage location is said, so none is picked. What its cron expression says, and its next run, are under the field (`format: cron`). */
 export const EditVeleroSchedule: Story = {
   render: () => <EditForm objRef={{ cluster: "prod-eu-west-1", group: "velero.io", version: "v1", resource: "schedules", namespace: "velero", name: "payments" }} />,
 }

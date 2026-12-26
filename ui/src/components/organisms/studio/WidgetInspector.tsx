@@ -329,6 +329,8 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
               mono
               hint="At first; viewers pick another column, or none, from the table's menu. e.g. $status, metadata.namespace"
             />
+            <TextField label="Empty text" value={widget.emptyText} onChange={(v) => set({ emptyText: v || undefined })} />
+            <SwitchField label="Hide the card while it lists nothing" checked={widget.hideWhenEmpty} onChange={(v) => set({ hideWhenEmpty: v || undefined })} />
             <SwitchField label="“New” button (the type's form, else YAML)" checked={widget.create} onChange={(create) => set({ create: create || undefined })} />
             <Field label="Row actions">
               <ActionsPicker widget={widget} onChange={onChange} />

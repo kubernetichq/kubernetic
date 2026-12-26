@@ -316,7 +316,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   out.push(...retainedVolumes(c, ctx))
   // Each on its own random stream, after what they read: volumes, workloads, pods, nodes.
   out.push(...snapshotObjects(c, ctx, out))
-  out.push(...veleroObjects(c, ctx))
+  out.push(...veleroObjects(c, ctx, out))
   out.push(...vpaObjects(c, ctx, out))
   out.push(...calicoObjects(c, ctx, out))
   out.push(...ciliumObjects(c, ctx, out))

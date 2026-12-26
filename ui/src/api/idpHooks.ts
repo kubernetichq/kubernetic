@@ -6,14 +6,15 @@ import { createContext, useContext, useEffect, useMemo } from "react"
 import { can, canSeePage, glob } from "@/lib/access"
 import { formOf, isPrimaryOf, valuesFromObjects } from "@/lib/formValues"
 import { parseApiVersion, typeOfObject } from "@/lib/k8s"
+import { uncovered } from "@/lib/coverage"
 import { servedTypes, unmetRequirements, type ServedTypes } from "@/lib/requires"
 import { paths } from "@/lib/routing"
 import { renderDeep } from "@/lib/template"
 import { api } from "./client"
 import { discoveryOptions, useAccess, useResource, useResourceList, useWhoami } from "./hooks"
-import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, typesCluster, type Cluster, type Page, type Profile, type Form, type View, type Theme } from "./idp"
+import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, typesCluster, type Cluster, type Coverage, type Page, type Profile, type Form, type View, type Theme } from "./idp"
 import { DISCOVERY_STALE_MS, queryKeys } from "./queryKeys"
-import { wholeRef, type ClusterObject, type K8sObject, type ObjectRef, type ResourceType } from "./types"
+import { wholeRef, type ClusterObject, type K8sObject, type ListQuery, type ObjectRef, type ResourceType } from "./types"
 
 const idp = (resource: string) => ({ cluster: HUB_CLUSTER, group: IDP_GROUP, version: IDP_VERSION, resource })
 
@@ -31,6 +32,29 @@ export const IDP_TYPES = {
 export function useClusters() {
   const q = useResourceList(IDP_TYPES.clusters)
   return { ...q, clusters: (q.data?.items ?? []) as ClusterObject<Cluster>[] }
+}
+
+/** A widget's list, which may ask only for what nothing covers (`Query.uncoveredBy`). */
+export type WidgetQuery = ListQuery & { uncoveredBy?: Coverage }
+
+/**
+ * `useResourceList` for a widget's query: with `uncoveredBy`, what no object
+ * of the other list covers. That list is asked of the same clusters, and
+ * what one of them failed to answer is left out and among the errors: it
+ * can't be told uncovered.
+ */
+export function useWidgetList(asked: WidgetQuery | null) {
+  const { uncoveredBy, ...query } = asked ?? ({} as WidgetQuery)
+  const list = useResourceList(asked ? query : null)
+  const covering = useResourceList(asked && uncoveredBy ? { cluster: query.cluster, group: uncoveredBy.group, version: uncoveredBy.version, resource: uncoveredBy.resource, namespace: uncoveredBy.namespace } : null)
+  const by = JSON.stringify(uncoveredBy)
+  const data = useMemo(() => {
+    if (!by || !list.data || !covering.data) return undefined
+    return uncovered(list.data, covering.data, JSON.parse(by) as Coverage)
+  }, [by, list.data, covering.data])
+  if (!uncoveredBy) return list
+  // The other list is as much of the answer: until it is here there is none, and its failure is this one's.
+  return { ...(covering.isError && !list.isError ? covering : list), isPending: list.isPending || covering.isPending, isSuccess: list.isSuccess && covering.isSuccess, data } as typeof list
 }
 
 /**

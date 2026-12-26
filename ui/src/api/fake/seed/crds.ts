@@ -280,6 +280,19 @@ export const TRAEFIK_CRDS = (
   ] as const
 ).map(([kind, plural]) => crd("traefik.io", "v1alpha1", kind, plural, "Namespaced", { categories: ["traefik"] }))
 
+/** What Velero prints of each volume its node agents copy, whichever way. */
+const VELERO_COPY = {
+  columns: [
+    { name: "Status", type: "string", jsonPath: ".status.phase" },
+    { name: "Started", type: "date", jsonPath: ".status.startTimestamp" },
+    { name: "Bytes Done", type: "integer", jsonPath: ".status.progress.bytesDone" },
+    { name: "Total Bytes", type: "integer", jsonPath: ".status.progress.totalBytes" },
+    { name: "Storage Location", type: "string", jsonPath: ".spec.backupStorageLocation" },
+    age,
+    { name: "Node", type: "string", jsonPath: ".status.node" },
+  ],
+}
+
 /** Velero's: it prints only a name and an age for what it keeps in object storage. */
 export const VELERO_CRDS = [
   crd("velero.io", "v1", "Backup", "backups", "Namespaced"),
@@ -308,6 +321,14 @@ export const VELERO_CRDS = [
       { name: "BackupName", type: "string", jsonPath: ".spec.backupName" },
       { name: "Status", type: "string", jsonPath: ".status.phase" },
     ],
+  }),
+  crd("velero.io", "v1", "DownloadRequest", "downloadrequests", "Namespaced"),
+  crd("velero.io", "v1", "PodVolumeBackup", "podvolumebackups", "Namespaced", VELERO_COPY),
+  crd("velero.io", "v1", "PodVolumeRestore", "podvolumerestores", "Namespaced", VELERO_COPY),
+  crd("velero.io", "v2alpha1", "DataUpload", "datauploads", "Namespaced", VELERO_COPY),
+  crd("velero.io", "v2alpha1", "DataDownload", "datadownloads", "Namespaced", VELERO_COPY),
+  crd("velero.io", "v1", "BackupRepository", "backuprepositories", "Namespaced", {
+    columns: [age, { name: "Repository Type", type: "string", jsonPath: ".spec.repositoryType" }],
   }),
 ]
 

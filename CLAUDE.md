@@ -708,6 +708,10 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   first and resets to the defaults. What they changed is remembered per
   browser (`lib/columnPrefs.ts`), by type for tables that follow the view.
   Add a field few need as an optional column rather than leaving it out.
+  Times have formats of their own (`lib/cron.ts`, `CellValue`): `duration`
+  (`{{start}}/{{end}}`), `cron` (in words on hover) and `nextRun` (none while
+  the object is paused or not valid); a form's cron field says
+  `format: cron`, never a pattern of its own.
   A view's `sort` is the column its tables are sorted by at first (backups,
   the newest first), until the viewer sorts by another.
   The menu's "Add a column" lists the keys of the rows' labels and
@@ -1011,6 +1015,14 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   Never read past `metadata` and `$cells` of a list made metadata-only:
   teach its decision the path instead, or ask for that row whole when it is
   looked at, as a row's menu and a usage cell's tooltip do.
+- What nothing covers is a query's `uncoveredBy` (`lib/coverage.ts`,
+  `useWidgetList`: a stat's, a chart's or a table's, not a select's options):
+  the namespaces no running Velero schedule includes, by the names or globs
+  another type lists, each cluster by itself; one that doesn't serve that type
+  is left out, never counted as uncovered.
+- A table that means something only with rows in it says `hideWhenEmpty`; one
+  whose emptiness is news says what it means (`emptyText`: a backup that
+  copied no volume's files).
 - A `logs` widget (`LogsWidget`) shows the logs of the pods its query lists, or
   by `lines` (a `where` on each line's fields, JSON or logfmt,
   `lib/logFields.ts`) only those about one object: each Flux type's "Controller
@@ -1185,7 +1197,11 @@ only enforcer; the IDP never decides on its own whether a user may do something.
   source, then the object): annotations are all it can write on what isn't
   its own object, never on those same forbidden kinds, and the confirmation
   shows each one's patch. That limit is the shape of the field, so it needs
-  no config; never widen it to a patch. Don't let an
+  no config; never widen it to a patch. An action's `open` names where, on
+  what its `create` made, a controller answers with a link (a Velero
+  DownloadRequest's `status.downloadURL`): it is offered, with its host, for
+  the user to open (http(s) only, `offerToOpen`), never opened by the action.
+  Don't let an
   action run without its confirmation, nor take its limits from the hub.
 - No shared informer cache filtered per user: list/watch calls run as each user.
   Size the multi-cluster fan-out for that.

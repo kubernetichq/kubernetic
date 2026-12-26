@@ -49,6 +49,9 @@ const FORMATS: { value: ColumnFormat; label: string }[] = [
   { value: "namespace", label: "Namespace" },
   { value: "bytes", label: "Bytes (16Gi → 16 GiB)" },
   { value: "cpu", label: "CPU (cores)" },
+  { value: "duration", label: "Duration (from/to)" },
+  { value: "cron", label: "Cron expression" },
+  { value: "nextRun", label: "Next run of a cron expression" },
 ]
 
 /**
@@ -202,6 +205,9 @@ function ActionEditor({ action, onChange }: { action: ActionSpec; onChange: (a: 
         hint="Other objects to annotate first, in order, each { ref: { group, kind, namespace, name }, annotations, when }: templated as the patch is."
       />
       <YamlField label="Create" value={action.create} onChange={(create) => set({ create: create as ActionSpec["create"] })} hint="Or an object to create beside it, in its namespace: of a kind config's actions.create allows." />
+      {(action.create || action.open) && (
+        <TextField label="Open link at" value={action.open} onChange={(open) => set({ open: open || undefined })} mono placeholder="e.g. status.downloadURL" hint="Where a controller answers with a link, on what Create made: offered to open once it is there." />
+      )}
       <YamlField label="Inputs" value={action.inputs} onChange={(inputs) => set({ inputs: inputs as ActionSpec["inputs"] })} hint="Fields asked before it runs, read as {{inputs.<name>}}: a list of a form's fields." />
       <WhereEditor label="Offered when" where={action.when} onChange={(when) => set({ when: when.length ? when : undefined })} />
     </div>

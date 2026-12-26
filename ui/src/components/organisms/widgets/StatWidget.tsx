@@ -1,4 +1,4 @@
-import { useResourceList } from "@/api/hooks"
+import { useWidgetList } from "@/api/idpHooks"
 import type { StatWidget as StatWidgetSpec, StatTrend as StatTrendSpec } from "@/api/idp"
 import { StatCard } from "@/components/molecules/StatCard"
 import { StatTrend } from "@/components/molecules/StatTrend"
@@ -28,7 +28,7 @@ function CountStat({ widget }: { widget: StatWidgetSpec }) {
   const { widgets, setWidget } = usePageState()
   // Metadata-only when what it counts by and sums reads no more.
   const slim = slimWhere(query.where, query) && slimWhere(where, query) && (!widget.sum || slimPath(widget.sum, query))
-  const list = useResourceList(missing.length ? null : slimQuery(query, slim))
+  const list = useWidgetList(missing.length ? null : slimQuery(query, slim))
   const base = (list.data?.items ?? []).filter((o) => matchesWhere(o, query.where))
   const measure = (objs: readonly unknown[]) => (widget.sum ? sumQuantities(objs, widget.sum) : objs.length)
   const count = measure(base.filter((o) => matchesWhere(o, where)))

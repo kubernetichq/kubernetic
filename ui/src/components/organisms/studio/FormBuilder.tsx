@@ -115,6 +115,7 @@ function FieldInspector({ field, fields, steps, onChange, onRemove }: { field: F
         {t === "text" && (
           <>
             <SwitchField label="Generate a UUID" checked={field.generate === "uuid"} onChange={(on) => set({ generate: on ? "uuid" : undefined })} />
+            <SwitchField label="A cron expression" checked={field.format === "cron"} onChange={(on) => set({ format: on ? "cron" : undefined })} />
             <TextField label="Pattern" value={field.pattern} onChange={(pattern) => set({ pattern })} mono placeholder="^[a-z0-9-]+$" />
             {field.pattern && <TextField label="Pattern message" value={field.patternMessage} onChange={(patternMessage) => set({ patternMessage })} />}
           </>

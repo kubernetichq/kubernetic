@@ -2,9 +2,14 @@
 // frequent ones of payments, kept in each cluster's folder of the platform's
 // bucket. On prod-us last night's nightly missed two volumes; on staging one
 // location's bucket is gone, so the backup sent there never ran, and the
-// search team's schedule is paused.
+// search team's schedule is paused, which leaves their namespace uncovered.
+// Staging's nightly copies volumes' files, production's payments one moves
+// its volume snapshots' data to the bucket.
 
+import { glob } from "@/lib/access"
+import { cronError } from "@/lib/cron"
 import { parseApiVersion } from "@/lib/k8s"
+import { parseQuantity } from "@/lib/quantity"
 import type { K8sObject } from "../../types"
 import { meta, type BuildCtx } from "../objects"
 import { ago, DAY, HOUR, MIN, rng, type Rng } from "../rand"
@@ -50,10 +55,83 @@ export function invalidSchedule(expression: unknown): string | undefined {
   if (!cron) return "Schedule must be a non-empty valid Cron expression"
   if (cron.startsWith("@")) return undefined
   const fields = cron.split(/\s+/)
-  return fields.length === 5 ? undefined : `invalid schedule: expected exactly 5 fields, found ${fields.length}: [${fields.join(" ")}]`
+  if (fields.length !== 5) return `invalid schedule: expected exactly 5 fields, found ${fields.length}: [${fields.join(" ")}]`
+  const error = cronError(cron)
+  return error && `invalid schedule: ${error}`
 }
 
-export function veleroObjects(c: ClusterSeed, ctx: BuildCtx): K8sObject[] {
+/** Whether a backup or a restore of this spec takes what is in `ns`. */
+export function takesNamespace(spec: K8sObject["spec"], ns: string): boolean {
+  const included: string[] = spec?.includedNamespaces ?? ["*"]
+  return (!included.length || included.some((p) => glob(p, ns))) && !(spec?.excludedNamespaces as string[] | undefined)?.some((p) => glob(p, ns))
+}
+
+/** A volume a pod mounts from a claim, as a node agent reads it. */
+export interface MountedVolume {
+  namespace: string
+  pod: string
+  node: string
+  volume: string
+  pvc: string
+  bytes: number
+  storageClass?: string
+}
+
+/** The bound claims in the namespaces a backup takes, each with the running pod that mounts it, as its workload's names say (the fake's pods list no volumes). */
+export function mountedVolumes(objs: K8sObject[], spec: K8sObject["spec"]): MountedVolume[] {
+  const pods = objs.filter((o) => o.kind === "Pod" && o.status?.phase === "Running" && takesNamespace(spec, o.metadata.namespace ?? ""))
+  return objs.flatMap((claim) => {
+    if (claim.kind !== "PersistentVolumeClaim" || claim.status?.phase !== "Bound") return []
+    const { namespace = "", name: pvc } = claim.metadata
+    // A StatefulSet's `data-<pod>`, CloudNativePG's `<pod>`, PGO's `<pod's StatefulSet>-pgdata`.
+    const pod = pods.find((p) => p.metadata.namespace === namespace && (pvc === p.metadata.name || pvc.endsWith(`-${p.metadata.name}`) || pvc === p.metadata.name.replace(/-0$/, "-pgdata")))
+    if (!pod) return []
+    // About a third full, the same each time it is asked.
+    const size = parseQuantity(claim.spec?.resources?.requests?.storage) ?? 2 ** 30
+    return [{ namespace, pod: pod.metadata.name, node: String(pod.spec?.nodeName), volume: pvc.endsWith("pgdata") ? "postgres-data" : "data", pvc, bytes: Math.round(size * (0.2 + 0.25 * rng(`${namespace}/${pvc}`).next())), storageClass: claim.spec?.storageClassName }]
+  })
+}
+
+/** The object by which a volume's data is copied for `parent`, a Backup or a Restore: its files, or with `moved` its snapshot's data. */
+export function volumeCopy(parent: K8sObject, v: MountedVolume, moved: boolean, suffix: string, status: Record<string, unknown>): Omit<K8sObject, "metadata"> & { metadata: Partial<K8sObject["metadata"]> } {
+  const backup = parent.kind === "Backup"
+  const kind = moved ? (backup ? "DataUpload" : "DataDownload") : backup ? "PodVolumeBackup" : "PodVolumeRestore"
+  const pod = { kind: "Pod", namespace: v.namespace, name: v.pod }
+  const location = parent.spec?.storageLocation ?? "default"
+  return {
+    apiVersion: `${VELERO_GROUP}/${moved ? "v2alpha1" : "v1"}`,
+    kind,
+    metadata: {
+      name: `${parent.metadata.name}-${suffix}`,
+      namespace: parent.metadata.namespace,
+      labels: { [backup ? "velero.io/backup-name" : "velero.io/restore-name"]: parent.metadata.name },
+      ...(kind === "PodVolumeBackup" ? { annotations: { "velero.io/pvc-name": v.pvc } } : {}),
+      ownerReferences: [{ apiVersion: API, kind: parent.kind, name: parent.metadata.name, uid: parent.metadata.uid ?? "", controller: true }],
+    },
+    spec: {
+      backupStorageLocation: location,
+      ...(kind === "PodVolumeBackup" ? { node: v.node, pod, volume: v.volume, uploaderType: "kopia" } : {}),
+      ...(kind === "PodVolumeRestore" ? { pod, volume: v.volume, sourceNamespace: v.namespace, uploaderType: "kopia" } : {}),
+      ...(kind === "DataUpload" ? { snapshotType: "CSI", sourceNamespace: v.namespace, sourcePVC: v.pvc, operationTimeout: "10m0s", csiSnapshot: { volumeSnapshot: `velero-${v.pvc}`, snapshotClass: "velero", storageClass: v.storageClass } } : {}),
+      ...(kind === "DataDownload" ? { sourceNamespace: v.namespace, operationTimeout: "10m0s", targetVolume: { namespace: v.namespace, pvc: v.pvc, pv: "" } } : {}),
+    },
+    status: { node: v.node, ...status },
+  }
+}
+
+/** What a finished copy of `bytes` says. */
+export const copied = (startedMs: number, tookMs: number, bytes: number) => ({
+  phase: "Completed",
+  startTimestamp: iso(startedMs),
+  completionTimestamp: iso(startedMs + tookMs),
+  progress: { bytesDone: bytes, totalBytes: bytes },
+})
+
+/** Where a location keeps the data of a namespace's volumes: one repository for each. */
+export const repositoryName = (ns: string, location: string) => `${ns}-${location}-kopia`
+export const repositorySpec = (ns: string, location: string) => ({ backupStorageLocation: location, maintenanceFrequency: "1h0m0s", repositoryType: "kopia", volumeNamespace: ns })
+
+export function veleroObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K8sObject[] {
   if (!c.namespaces.some((n) => n.name === VELERO_NS)) return []
   // Its own random stream, so adding it doesn't change what the other seeds generate.
   const t: BuildCtx = { ...ctx, r: rng(`velero:${c.name}`) }
@@ -95,13 +173,36 @@ export function veleroObjects(c: ClusterSeed, ctx: BuildCtx): K8sObject[] {
     })
   }
 
+  /** The copies of a backup's or a restore's volumes, one after another. */
+  const copies = (parent: K8sObject, moved: boolean, only?: (v: MountedVolume) => boolean) => {
+    let at = Date.parse(parent.status!.startTimestamp) + 4000
+    for (const v of mountedVolumes(objs, parent.spec).filter(only ?? (() => true))) {
+      const took = 2000 + Math.round(v.bytes / 2 ** 28) * 1000
+      const o = volumeCopy(parent, v, moved, t.r.hash(5), copied(at, took, v.bytes))
+      out.push({ ...o, metadata: meta(t, o.metadata.name!, VELERO_NS, Date.now() - at, { labels: o.metadata.labels, annotations: o.metadata.annotations, ownerReferences: o.metadata.ownerReferences }) } as K8sObject)
+      if (parent.kind === "Backup" && !out.some((r) => r.kind === "BackupRepository" && r.spec?.volumeNamespace === v.namespace)) {
+        const done = Date.now() - t.r.int(5, 55) * MIN
+        add("BackupRepository", repositoryName(v.namespace, "default"), age - HOUR, repositorySpec(v.namespace, "default"), {
+          phase: "Ready",
+          lastMaintenanceTime: iso(done),
+          recentMaintenance: [2, 1, 0].map((h) => ({ result: "Succeeded", startTimestamp: iso(done - h * HOUR - 9000), completeTimestamp: iso(done - h * HOUR) })),
+        }, { "velero.io/repository-type": "kopia", "velero.io/storage-location": "default", "velero.io/volume-namespace": v.namespace })
+      }
+      at += took
+    }
+  }
+
   const prod = c.spec.environment === "production"
-  schedule("nightly", "0 1 * * *", DAY, HOUR, 0, prod ? 14 : 5, { excludedNamespaces: ["kube-system", VELERO_NS], ttl: prod ? "720h" : "168h" }, {
-    items: prod ? 1_480 : 910, snapshots: prod ? 9 : 4, failedLast: aws,
+  // Staging's leaves search to the search team's own schedule, and monitoring to nobody.
+  const nightly = schedule("nightly", "0 1 * * *", DAY, HOUR, 0, prod ? 14 : 5, prod
+    ? { excludedNamespaces: ["kube-system", VELERO_NS], ttl: "720h" }
+    : { excludedNamespaces: ["kube-system", VELERO_NS, "search", "monitoring"], defaultVolumesToFsBackup: true, ttl: "168h" }, {
+    items: prod ? 1_480 : 910, snapshots: prod ? 9 : 0, failedLast: aws,
   })
 
   if (prod) {
-    const taken = schedule("payments", "0 */6 * * *", 6 * HOUR, 0, 0, 12, { includedNamespaces: ["payments"], ttl: "72h" }, { items: 142, snapshots: 3 })
+    const taken = schedule("payments", "0 */6 * * *", 6 * HOUR, 0, 0, 12, { includedNamespaces: ["payments"], snapshotMoveData: true, ttl: "72h" }, { items: 142, snapshots: 3 })
+    for (const b of taken.slice(0, 4)) copies(b, true)
     if (!aws) {
       const from = taken[3]
       // Out of a backup taken the day before, beside what runs now.
@@ -115,6 +216,7 @@ export function veleroObjects(c: ClusterSeed, ctx: BuildCtx): K8sObject[] {
     return out
   }
 
+  for (const b of nightly.slice(0, 3)) copies(b, false)
   // Sundays at 03:00 (the epoch was a Thursday), paused before the last one.
   schedule("search-weekly", "0 3 * * 0", 7 * DAY, 3 * DAY + 3 * HOUR, 1, 2, { includedNamespaces: ["search"], ttl: "720h" }, { items: 96, snapshots: 1, paused: true })
   add(
@@ -126,11 +228,12 @@ export function veleroObjects(c: ClusterSeed, ctx: BuildCtx): K8sObject[] {
   backup("storefront-archive", 2 * DAY + 4 * HOUR, { includedNamespaces: ["storefront"], storageLocation: "archive", ttl: "8760h0m0s" }, {
     phase: "FailedValidation", version: 1, formatVersion: "1.1.0", expiration: iso(Date.now() + 363 * DAY), validationErrors: unavailable("archive"),
   })
-  add(
+  const rollback = add(
     "Restore", "storefront-rollback", 2 * DAY + HOUR,
-    { backupName: upgrade.metadata.name, existingResourcePolicy: "update", hooks: {}, itemOperationTimeout: "4h0m0s" },
+    { backupName: upgrade.metadata.name, includedNamespaces: ["storefront"], existingResourcePolicy: "update", hooks: {}, itemOperationTimeout: "4h0m0s" },
     finished("Restore", Date.now() - 2 * DAY - HOUR, 37_000, 118, { errors: 1, warnings: 4 }),
   )
+  copies(rollback, false)
   return out
 }
 

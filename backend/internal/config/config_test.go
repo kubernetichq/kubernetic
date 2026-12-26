@@ -72,7 +72,8 @@ func TestParseDefaults(t *testing.T) {
 }
 
 // Run locally, actions may create Jobs, CNPG Backups and what Velero is asked by: a CronJob's Run now, a
-// ScheduledBackup's Back up now, a Velero Schedule's, and a Velero Backup's Restore and Delete with its data.
+// ScheduledBackup's Back up now, a Velero Schedule's, and a Velero Backup's Restore, Delete with its data and
+// Download log.
 func TestParseDefaultCreatableKinds(t *testing.T) {
 	c, err := Parse(nil)
 	if err != nil {
@@ -84,6 +85,7 @@ func TestParseDefaultCreatableKinds(t *testing.T) {
 		{Group: "velero.io", Kind: "Backup"},
 		{Group: "velero.io", Kind: "Restore"},
 		{Group: "velero.io", Kind: "DeleteBackupRequest"},
+		{Group: "velero.io", Kind: "DownloadRequest"},
 	}
 	if !reflect.DeepEqual(c.Actions.Create, want) {
 		t.Fatalf("got %+v, want %+v", c.Actions.Create, want)

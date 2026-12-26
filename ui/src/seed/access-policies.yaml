@@ -159,10 +159,10 @@ spec:
       apiGroups: [postgresql.cnpg.io]
       resources: [backups]
       verbs: [create]
-    # Velero: a backup before a fix, a restore after one, and schedules paused meanwhile. Never deleting backups.
+    # Velero: a backup before a fix, a restore after one, their logs, and schedules paused meanwhile. Never deleting backups.
     - clusters: ["*"]
       apiGroups: [velero.io]
-      resources: [backups, restores]
+      resources: [backups, restores, downloadrequests]
       verbs: [create]
     - clusters: ["*"]
       apiGroups: [velero.io]

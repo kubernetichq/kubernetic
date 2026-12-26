@@ -36,7 +36,7 @@ export function filterValues(value: unknown): string[] | undefined {
  * now, so a filter can always be taken off.
  */
 export function columnFilterOptions(column: Column, values: unknown[], opts: { selected?: string[] } = {}): FilterOption[] | undefined {
-  if (usageField(column.path) || column.format === "age" || column.format === "labels") return undefined
+  if (usageField(column.path) || ["age", "nextRun", "duration", "labels"].includes(column.format ?? "")) return undefined
 
   const counts = new Map<string, number>()
   for (const value of values) {

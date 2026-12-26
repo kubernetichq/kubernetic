@@ -24,9 +24,9 @@ export const PageViewNodes: Story = { render: () => <PageViewPage />, parameters
 export const PageViewFlux: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/flux" } }
 /** CloudNativePG across the fleet: select a Postgres cluster to see its instances and roles. */
 export const PageViewPostgres: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/cnpg" } }
-/** cert-manager across the fleet: select a certificate to see its requests; issuers, orders and challenges below. */
+/** Velero across the fleet: its backups, schedules, restores and storage, and the server and node agents behind them. */
 export const PageViewVelero: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/velero" } }
-
+/** cert-manager across the fleet: select a certificate to see its requests; issuers, orders and challenges below. */
 export const PageViewCertificates: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/certificates" } }
 /** External Secrets across the fleet: select an ExternalSecret to see its keys and why it fails; stores, ClusterExternalSecrets and PushSecrets below. */
 export const PageViewExternalSecrets: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/external-secrets" } }
@@ -44,6 +44,8 @@ export const PageViewCrossplaneAsPayments: Story = { render: () => <PageViewPage
 export const PageViewWithoutArgoCD: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/home", fakeBackend: { uninstalled: ["argoproj.io"] } } }
 /** Storage's claims table full screen, between the Page and a claim drilled into from it. */
 export const PageTable: Story = { render: () => <PageTablePage />, parameters: { routePath: "/p/:page/:widget", route: "/p/storage/claims" } }
+/** A query of what nothing covers (`uncoveredBy`): the namespaces no running Velero schedule includes. Search's own schedule is paused; monitoring has none. */
+export const PageTableUncovered: Story = { render: () => <PageTablePage />, parameters: { routePath: "/p/:page/:widget", route: "/p/velero/uncovered" } }
 /** Overview's "Pods by status" opened from its Running bar: the pods it counts, filtered to Running (a chip, taken off as any filter). */
 export const PageTableFromChartBar: Story = { render: () => <PageTablePage />, parameters: { routePath: "/p/:page/:widget", route: "/p/home/pods-by-status?group=Running" } }
 /** Workloads' "Deployments available" opened: its trend, a slim card, over the deployments it counts, the table filling the rest. */

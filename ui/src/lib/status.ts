@@ -44,7 +44,7 @@ const WARNING = new Set([
   "shutdown", "pgupgradenotallowed", "pgclusternotshutdown", "pgupgradeprogressing",
   // Velero, while it backs up or restores, and one that left some of it out
   "queued", "readytostart", "inprogress", "waitingforpluginoperations", "waitingforpluginoperationspartiallyfailed",
-  "finalizingpartiallyfailed", "partiallyfailed",
+  "finalizingpartiallyfailed", "partiallyfailed", "prepared", "canceling",
 ])
 const CRITICAL = new Set([
   "failed", "crashloopbackoff", "error", "degraded", "notready", "false", "unreachable", "imagepullbackoff",

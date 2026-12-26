@@ -65,6 +65,7 @@ export let CREATE_KINDS: GroupKind[] = [
   { group: "velero.io", kind: "Backup" },
   { group: "velero.io", kind: "Restore" },
   { group: "velero.io", kind: "DeleteBackupRequest" },
+  { group: "velero.io", kind: "DownloadRequest" },
 ]
 
 /** The portal's version, from `/api/config`: what the user menu shows. Empty in the fake. */
@@ -127,6 +128,12 @@ export type ColumnFormat =
   | "bytes"
   /** A CPU quantity in cores (`7860m` → `7.86 cores`); hovering shows the exact value to copy. */
   | "cpu"
+  /** How long it took: a `template` of its two times, `{{status.startTimestamp ?? ''}}/{{status.completionTimestamp ?? ''}}`. Nothing until both are there. */
+  | "duration"
+  /** A cron expression; hovering says it in words. */
+  | "cron"
+  /** When a cron expression next runs, in UTC: nothing for an object that is suspended, paused or not valid. */
+  | "nextRun"
 
 export interface Column {
   header: string
@@ -231,6 +238,29 @@ export interface Query {
   /** `app=web,tier!=cache`, or a single placeholder bound to a label map such as `spec.selector.matchLabels`. */
   labelSelector?: string
   where?: Where[]
+  /** Only the objects no other object covers: the namespaces no backup schedule includes. */
+  uncoveredBy?: Coverage
+}
+
+/**
+ * What covers the objects of a list, by their names: each object of this
+ * type names those it covers in its own cluster, or globs of them. In a
+ * widget's query, not a select's options. A cluster that doesn't serve the
+ * type is left out: nothing there says what is covered.
+ */
+export interface Coverage {
+  group: string
+  version: string
+  resource: string
+  namespace?: string
+  /** Which of them count: a schedule that isn't paused. */
+  where?: Where[]
+  /** Path of the names each covers; one that says none, or `*`, covers every one. */
+  includes: string
+  /** Path of the names it leaves out of those. */
+  excludes?: string
+  /** Names, or globs of them, that need no covering: `kube-*`. */
+  ignore?: string[]
 }
 
 // ---------------------------------------------------------------- Page
@@ -449,6 +479,10 @@ export interface TableWidget extends WidgetBase {
   /** Rows tall: more scroll inside the table. */
   pageSize?: number
   search?: boolean
+  /** What it says while its query lists nothing, where that means something: "Nothing here" by default. */
+  emptyText?: string
+  /** Leaves the whole card out while its query lists nothing, and where no cluster serves its type. */
+  hideWhenEmpty?: boolean
   /**
    * Rows grouped at first by this path's value, e.g. `$status`, under a
    * header per value that folds them away: by the shown column of that
@@ -730,6 +764,8 @@ export interface FieldSpec {
   help?: string
   pattern?: string
   patternMessage?: string
+  /** For `text`: `cron`, a cron expression, said in words under the field as it is typed, with its next run, and refused while it isn't valid. */
+  format?: "cron"
   min?: number
   max?: number
   options?: string[]
@@ -804,6 +840,12 @@ export interface ActionSpec {
    * `create` on the new object's type, not `patch` on this one.
    */
   create?: Record<string, unknown>
+  /**
+   * With `create`: the path, on the object created, of an http(s) URL that a
+   * controller answers it with (Velero's DownloadRequest: `status.downloadURL`).
+   * Once it is there, the user is offered to open it.
+   */
+  open?: string
   /** Only offered when the object matches. */
   when?: Where[]
 }

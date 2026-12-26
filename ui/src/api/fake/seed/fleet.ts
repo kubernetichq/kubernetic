@@ -144,7 +144,7 @@ const velero: NamespaceSeed = {
   name: "velero",
   team: "platform",
   workloads: [
-    { name: "velero", kind: "Deployment", image: "velero/velero:v1.18.2", replicas: 1, port: 8085, component: "server", cpu: "500m", memory: "128Mi" },
+    { name: "velero", kind: "Deployment", image: "velero/velero:v1.18.2", replicas: 1, port: 8085, component: "server", labels: { component: "velero" }, cpu: "500m", memory: "128Mi" },
     { name: "node-agent", kind: "DaemonSet", image: "velero/velero:v1.18.2", port: 8085, component: "node-agent", cpu: "50m", memory: "64Mi" },
   ],
 }
