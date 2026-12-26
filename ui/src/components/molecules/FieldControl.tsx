@@ -12,7 +12,9 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { isNamespaceName } from "@/lib/names"
 import { getPath } from "@/lib/path"
+import { renderStrict } from "@/lib/template"
 import { cn } from "@/lib/utils"
+import { matchesWhere } from "@/lib/where"
 import { SelectField } from "./SelectField"
 import { SortableItem, SortableList } from "./SortableList"
 
@@ -23,6 +25,8 @@ export interface FieldOptions {
   /** The namespaces may not be listed: one is typed instead. */
   namespacesForbidden?: boolean
   loading?: boolean
+  /** What the form holds, read by `optionsFrom`'s query as `{{values.cluster}}`. */
+  values?: Record<string, unknown>
 }
 
 type Item = Record<string, unknown>
@@ -39,15 +43,20 @@ function usePickSole(choices: string[] | undefined, value: unknown, onChange: (v
   }, [sole, empty, disabled, onChange])
 }
 
-/** A select whose options are the objects a query lists. */
-function QuerySelect({ id, describedBy, field, value, onChange, disabled }: { id: string; describedBy?: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean }) {
+/** A select whose options are the objects a query lists, once the fields the query reads are filled in. */
+function QuerySelect({ id, describedBy, field, value, onChange, disabled, values }: { id: string; describedBy?: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean; values?: Record<string, unknown> }) {
   const from = field.optionsFrom!
-  const list = useResourceList(from.query)
+  const { value: query, missing } = renderStrict(from.query, { values })
+  const waiting = missing.length > 0
+  const list = useResourceList(waiting ? null : query)
   const options = (list.data?.items ?? [])
+    .filter((o) => matchesWhere(o, query.where))
     .map((o) => ({ value: String(getPath(o, from.value) ?? ""), label: String(getPath(o, from.label ?? from.value) ?? "") }))
-    .filter((o) => o.value)
+    // Several objects may give one value (the namespaces of what is listed): it is one option.
+    .filter((o, i, all) => o.value && all.findIndex((x) => x.value === o.value) === i)
     .sort((a, b) => a.label.localeCompare(b.label))
-  usePickSole(list.data ? options.map((o) => o.value) : undefined, value, onChange, disabled)
+  // One that may be left empty stays so: empty says something of its own (the default storage location).
+  usePickSole(list.data && field.required ? options.map((o) => o.value) : undefined, value, onChange, disabled)
   // A value the list no longer has (deleted, or not visible to this user) stays selectable, so it isn't silently lost.
   if (typeof value === "string" && value && !options.some((o) => o.value === value)) options.unshift({ value, label: value })
   return (
@@ -56,7 +65,7 @@ function QuerySelect({ id, describedBy, field, value, onChange, disabled }: { id
       describedBy={describedBy}
       value={value as string | undefined}
       disabled={disabled || list.isPending}
-      placeholder={list.isPending ? "Loading…" : "Select…"}
+      placeholder={waiting ? "Fill in the fields before it" : list.isPending ? "Loading…" : "Select…"}
       options={options.map((o) => ({ value: o.value, keywords: [o.label], label: o.label === o.value ? o.value : <span className="flex items-baseline gap-2">{o.label}<span className="font-mono text-[11px] text-muted-foreground">{o.value}</span></span> }))}
       onChange={onChange}
     />
@@ -242,7 +251,7 @@ export function FieldControl({
       break
     case "select":
       control = field.optionsFrom ? (
-        <QuerySelect id={id} describedBy={describedBy} field={field} value={value} onChange={onChange} disabled={disabled} />
+        <QuerySelect id={id} describedBy={describedBy} field={field} value={value} onChange={onChange} disabled={disabled} values={options?.values} />
       ) : (
         <SelectField id={id} describedBy={describedBy} value={value as string | undefined} disabled={disabled} options={(field.options ?? []).map((o) => ({ value: o, label: o }))} onChange={onChange} />
       )

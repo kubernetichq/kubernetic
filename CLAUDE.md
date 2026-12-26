@@ -708,6 +708,8 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   first and resets to the defaults. What they changed is remembered per
   browser (`lib/columnPrefs.ts`), by type for tables that follow the view.
   Add a field few need as an optional column rather than leaving it out.
+  A view's `sort` is the column its tables are sorted by at first (backups,
+  the newest first), until the viewer sorts by another.
   The menu's "Add a column" lists the keys of the rows' labels and
   annotations: ticking one adds a column of its values (`kubectl get -L`),
   before Age, remembered with the rest as `$labels/<key>`
@@ -1009,11 +1011,12 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   Never read past `metadata` and `$cells` of a list made metadata-only:
   teach its decision the path instead, or ask for that row whole when it is
   looked at, as a row's menu and a usage cell's tooltip do.
-- A `logs` widget (`LogsWidget`) shows the logs of the pods its query lists,
-  or by `lines` (a `where` on each line's JSON, `lib/logFields.ts`) only those
-  about one object: each Flux type's "Controller logs" tab, as `flux logs
-  --kind --name`. Give an operator's types the same tab in their Views, never
-  code. The lines are looked for in what the viewer holds, a pod's last 1,000.
+- A `logs` widget (`LogsWidget`) shows the logs of the pods its query lists, or
+  by `lines` (a `where` on each line's fields, JSON or logfmt,
+  `lib/logFields.ts`) only those about one object: each Flux type's "Controller
+  logs" tab, as `flux logs --kind --name`. Give an operator's types the same tab
+  in their Views, never code. The lines are looked for in what the viewer holds,
+  a pod's last 1,000.
 - What a Page or View asks for in a version the cluster doesn't serve comes in
   the one it prefers (`mapping` in `adapters/kube/objects.go`): name the
   current version in the seed (Flux's `notification.toolkit.fluxcd.io/v1`),

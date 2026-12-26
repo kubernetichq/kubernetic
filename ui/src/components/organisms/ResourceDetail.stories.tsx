@@ -55,6 +55,10 @@ export const PostgresClusterArchivingFailing: Story = { args: { objRef: { cluste
 export const PostgresClusterReplicaPending: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "postgresql.cnpg.io", version: "v1", resource: "clusters", namespace: "payments", name: "payments-db" } } }
 /** A Database whose owner role doesn't exist. */
 export const PostgresDatabaseNotApplied: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "postgresql.cnpg.io", version: "v1", resource: "databases", namespace: "storefront", name: "storefront-db-catalog" } } }
+/** A backup Velero refused to run, and why: its storage location can't be reached. */
+export const VeleroBackupRefused: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "velero.io", version: "v1", resource: "backups", namespace: "velero", name: "storefront-archive" } } }
+/** Paused, which Velero itself still calls Enabled; its backups beneath. */
+export const VeleroSchedulePaused: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "velero.io", version: "v1", resource: "schedules", namespace: "velero", name: "search-weekly" } } }
 /** Renewal keeps failing (Let's Encrypt can't look up CAA); the current certificate still serves. The Requests tab has both. */
 export const Certificate: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "cert-manager.io", version: "v1", resource: "certificates", namespace: "storefront", name: "storefront-web-tls" } } }
 /** The failed request; its Order tab shows the invalid ACME order. */

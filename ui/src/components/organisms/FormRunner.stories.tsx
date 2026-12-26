@@ -27,7 +27,7 @@ const meta = {
   args: { name: "web-service" },
   // Forms default their cluster to the top bar's.
   parameters: { scope: { cluster: "staging-eu-west-1" } },
-  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "payments-preview", "page", "flux-kustomization", "flux-helm-release"] } },
+  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "velero-schedule", "velero-restore"] } },
 } satisfies Meta<typeof FormByName>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -37,6 +37,8 @@ export const Namespace: Story = { args: { name: "namespace" } }
 export const ArgoCDApplication: Story = { args: { name: "argocd-application" } }
 /** Parts of its manifest come only with the fields that fill them: `chart` or `chartRef`, by a nested `$when`. */
 export const FluxHelmRelease: Story = { args: { name: "flux-helm-release" } }
+/** Selects that list what the fields before them say: the cluster's Velero, then its backups. Namespaces are a list of plain names in the manifest. */
+export const VeleroRestore: Story = { args: { name: "velero-restore" } }
 export const NewPage: Story = { args: { name: "page" } }
 /** A form in steps: Next checks the step's fields before the next opens; the last creates. */
 export const Steps: Story = { args: { name: "postgres-cluster" } }
@@ -49,6 +51,11 @@ export const DeniedForDeveloper: Story = { args: { initialValues: { cluster: "pr
 /** payments-staging was created by the Argo CD form. Name is locked (it places the object); saving applies the manifest, keeping fields the form doesn't manage. */
 export const EditArgoCDApplication: Story = {
   render: () => <EditForm objRef={{ cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "payments-staging" }} />,
+}
+
+/** Its namespaces are read back from the manifest's list of names; no storage location is said, so none is picked. */
+export const EditVeleroSchedule: Story = {
+  render: () => <EditForm objRef={{ cluster: "prod-eu-west-1", group: "velero.io", version: "v1", resource: "schedules", namespace: "velero", name: "payments" }} />,
 }
 
 const TEAM_FORM: Form = {

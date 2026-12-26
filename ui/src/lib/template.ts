@@ -1,4 +1,5 @@
 import { getPath } from "./path"
+import { pathValues } from "./quantity"
 
 const WHOLE = /^\s*\{\{\s*([^}]+?)\s*\}\}\s*$/
 const ANY = /\{\{\s*([^}]+?)\s*\}\}/g
@@ -11,6 +12,13 @@ function literal(s: string): { ok: true; value: unknown } | { ok: false } {
   return { ok: false }
 }
 
+/** The value at `path`; a `[*]` in it reads a list, as a column's does (`values.namespaces[*].name`), and over nothing is nothing. */
+function read(ctx: unknown, path: string): unknown {
+  if (!path.includes("[*]")) return getPath(ctx, path)
+  const values = pathValues(ctx, path).filter((v) => v !== undefined && v !== null && v !== "")
+  return values.length ? values : undefined
+}
+
 /** Evaluates `path` or `path ?? fallback ?? 'literal'`. */
 function evaluate(expr: string, ctx: unknown, missing: string[]): unknown {
   const alternatives = expr.split("??")
@@ -18,7 +26,7 @@ function evaluate(expr: string, ctx: unknown, missing: string[]): unknown {
     // An explicit literal always wins, even when empty: `{{ x ?? '' }}` means "optional".
     const lit = literal(alt)
     if (lit.ok) return lit.value
-    const v = getPath(ctx, alt.trim())
+    const v = read(ctx, alt.trim())
     if (v !== undefined && v !== null && v !== "") return v
   }
   missing.push(expr.trim())

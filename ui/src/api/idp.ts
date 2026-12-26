@@ -62,6 +62,9 @@ export interface GroupKind {
 export let CREATE_KINDS: GroupKind[] = [
   { group: "batch", kind: "Job" },
   { group: "postgresql.cnpg.io", kind: "Backup" },
+  { group: "velero.io", kind: "Backup" },
+  { group: "velero.io", kind: "Restore" },
+  { group: "velero.io", kind: "DeleteBackupRequest" },
 ]
 
 /** The portal's version, from `/api/config`: what the user menu shows. Empty in the fake. */
@@ -568,9 +571,10 @@ export interface LogsWidget extends WidgetBase {
   /** The container read of each. Default: its first. */
   container?: string
   /**
-   * Only the lines matching these conditions, read of the JSON object each
-   * line is: `{ path: controllerKind, op: eq, value: Kustomization }`. A line
-   * that is no JSON matches none. They are looked for in the lines the
+   * Only the lines matching these conditions, read of the fields each line
+   * has, as a JSON object or in logfmt (`backup=velero/nightly`):
+   * `{ path: controllerKind, op: eq, value: Kustomization }`. A line that is
+   * neither matches none. They are looked for in the lines the
    * viewer holds, the last thousand of each pod.
    */
   lines?: Where[]
@@ -681,7 +685,10 @@ export type Page = Typed<PageSpec>
 
 // ---------------------------------------------------------------- View
 
-/** Select options listed from the cluster: one per object `query` returns. */
+/**
+ * Select options listed from the cluster: one per object `query` returns. In
+ * a form it may read the other fields (`{{values.cluster}}`), waiting for them.
+ */
 export interface OptionsFrom {
   query: Query
   /** Path to each option's value, e.g. `metadata.name`. */
@@ -695,7 +702,8 @@ export interface FieldSpec {
   label: string
   /**
    * `list`: a repeatable group of `fields`, reorderable, whose value is a list
-   * of objects keyed by those fields' names; lists nest. `icon`: an icon name.
+   * of objects keyed by those fields' names; lists nest. A manifest's list of
+   * plain values takes one field of each: `"{{values.namespaces[*].name}}"`. `icon`: an icon name.
    */
   type: "text" | "number" | "select" | "boolean" | "textarea" | "keyvalue" | "cluster" | "namespace" | "icon" | "list"
   required?: boolean
@@ -838,6 +846,12 @@ export interface ViewSpec {
    * its `used` meter).
    */
   extraColumns?: Column[]
+  /**
+   * What the type's tables are sorted by at first: a column, by its header
+   * (backups by `Started`, `descending`: the newest first). Default: as
+   * listed, by namespace and name. The viewer sorts by another from its header.
+   */
+  sort?: { column: string; descending?: boolean }
   /** Fields shown on the Overview tab of the detail page. */
   summary?: Column[]
   /**

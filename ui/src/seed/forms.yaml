@@ -516,6 +516,174 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
+  name: velero-backup
+spec:
+  title: Backup
+  description: Has Velero back up namespaces now, e.g. before a risky change.
+  icon: archive
+  category: Backups
+  target: { group: velero.io, resource: backups }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - name: namespace
+      label: Velero's namespace
+      type: select
+      required: true
+      help: Where Velero runs. It reads what it is asked there alone.
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", group: velero.io, version: v1, resource: backupstoragelocations }
+        value: metadata.namespace
+      section: Placement
+    - { name: name, label: Name, type: text, required: true, placeholder: payments-before-upgrade, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - name: namespaces
+      label: Namespaces
+      type: list
+      itemLabel: namespace
+      default: [{ name: "*" }]
+      help: "* is every namespace, with the cluster's own objects."
+      section: What to back up
+      fields:
+        - { name: name, label: Namespace, type: text, required: true, placeholder: payments, pattern: "^[a-z0-9*]([-a-z0-9*]{0,61}[a-z0-9*])?$", patternMessage: "A namespace, or * for all." }
+    - { name: volumeFiles, label: Copy every volume's files, type: boolean, default: false, help: "Needs Velero's node agent. Without it, volumes are kept by snapshots, where their storage takes them.", path: spec.defaultVolumesToFsBackup, section: What to back up }
+    - name: storageLocation
+      label: Storage location
+      type: select
+      help: "Empty for the default one."
+      path: spec.storageLocation
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: velero.io, version: v1, resource: backupstoragelocations }
+        value: metadata.name
+      section: How it is kept
+    - { name: ttl, label: Keep it for, type: text, required: true, default: 720h, pattern: "^([0-9]+([.][0-9]+)?(ms|s|m|h))+$", patternMessage: "A duration: 24h, 720h.", help: "Then Velero deletes it, with its data. 720h is 30 days.", path: spec.ttl, section: How it is kept }
+  resources:
+    - apiVersion: velero.io/v1
+      kind: Backup
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        includedNamespaces: "{{values.namespaces[*].name}}"
+        defaultVolumesToFsBackup: "{{values.volumeFiles}}"
+        storageLocation: "{{values.storageLocation}}"
+        ttl: "{{values.ttl}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: velero-schedule
+spec:
+  title: Backup schedule
+  description: Has Velero back up namespaces on a schedule. Its backups outlive it, until they expire.
+  icon: clock
+  category: Backups
+  target: { group: velero.io, resource: schedules }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - name: namespace
+      label: Velero's namespace
+      type: select
+      required: true
+      help: Where Velero runs. It reads what it is asked there alone.
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", group: velero.io, version: v1, resource: backupstoragelocations }
+        value: metadata.namespace
+      section: Placement
+    - { name: name, label: Name, type: text, required: true, placeholder: nightly, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: schedule, label: When, type: text, required: true, default: "0 1 * * *", pattern: "^(@[a-z]+( [0-9a-z.]+)?|[^ ]+( [^ ]+){4})$", patternMessage: "Five fields (0 1 * * *), @daily, or @every 6h.", help: "Five fields: minute, hour, day, month, weekday. 0 1 * * * is every night at 01:00, in Velero's time zone, usually UTC.", path: spec.schedule, section: Placement }
+    - name: namespaces
+      label: Namespaces
+      type: list
+      itemLabel: namespace
+      default: [{ name: "*" }]
+      help: "* is every namespace, with the cluster's own objects."
+      section: What to back up
+      fields:
+        - { name: name, label: Namespace, type: text, required: true, placeholder: payments, pattern: "^[a-z0-9*]([-a-z0-9*]{0,61}[a-z0-9*])?$", patternMessage: "A namespace, or * for all." }
+    - { name: volumeFiles, label: Copy every volume's files, type: boolean, default: false, help: "Needs Velero's node agent. Without it, volumes are kept by snapshots, where their storage takes them.", path: spec.template.defaultVolumesToFsBackup, section: What to back up }
+    - name: storageLocation
+      label: Storage location
+      type: select
+      help: "Empty for the default one."
+      path: spec.template.storageLocation
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: velero.io, version: v1, resource: backupstoragelocations }
+        value: metadata.name
+      section: How it is kept
+    - { name: ttl, label: Keep it for, type: text, required: true, default: 720h, pattern: "^([0-9]+([.][0-9]+)?(ms|s|m|h))+$", patternMessage: "A duration: 24h, 720h.", help: "Then Velero deletes it, with its data. 720h is 30 days.", path: spec.template.ttl, section: How it is kept }
+  resources:
+    - apiVersion: velero.io/v1
+      kind: Schedule
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        schedule: "{{values.schedule}}"
+        template:
+          includedNamespaces: "{{values.namespaces[*].name}}"
+          defaultVolumesToFsBackup: "{{values.volumeFiles}}"
+          storageLocation: "{{values.storageLocation}}"
+          ttl: "{{values.ttl}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: velero-restore
+spec:
+  title: Restore
+  description: Brings back what a Velero backup holds, all of it or some namespaces, where it was or under another name.
+  icon: rotate-ccw
+  category: Backups
+  target: { group: velero.io, resource: restores }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - name: namespace
+      label: Velero's namespace
+      type: select
+      required: true
+      help: Where Velero runs. It reads what it is asked there alone.
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", group: velero.io, version: v1, resource: backupstoragelocations }
+        value: metadata.namespace
+      section: Placement
+    - name: backup
+      label: Backup
+      type: select
+      required: true
+      path: spec.backupName
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: velero.io, version: v1, resource: backups, where: [{ path: status.phase, op: in, value: [Completed, PartiallyFailed] }] }
+        value: metadata.name
+      section: Placement
+    - { name: name, label: Name, type: text, required: true, placeholder: payments-rollback, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - name: namespaces
+      label: Namespaces
+      type: list
+      itemLabel: namespace
+      default: [{ name: "*" }]
+      help: "Of those the backup holds: * is all of them."
+      section: What to restore
+      fields:
+        - { name: name, label: Namespace, type: text, required: true, placeholder: payments, pattern: "^[a-z0-9*]([-a-z0-9*]{0,61}[a-z0-9*])?$", patternMessage: "A namespace, or * for all." }
+    - { name: mapping, label: Under another name, type: keyvalue, help: "The namespace it was in, and the one to restore it into: payments, payments-copy.", path: spec.namespaceMapping, section: What to restore }
+    - { name: existing, label: What exists already, type: select, options: [none, update], default: none, help: "none leaves it as it is; update patches it to what the backup holds.", path: spec.existingResourcePolicy, section: What to restore }
+  resources:
+    - apiVersion: velero.io/v1
+      kind: Restore
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        backupName: "{{values.backup}}"
+        includedNamespaces: "{{values.namespaces[*].name}}"
+        namespaceMapping: "{{values.mapping}}"
+        existingResourcePolicy: "{{values.existing}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
   name: external-secret
 spec:
   title: External secret

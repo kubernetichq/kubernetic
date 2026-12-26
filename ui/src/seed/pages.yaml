@@ -3118,6 +3118,102 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
 metadata:
+  name: velero
+spec:
+  title: Velero
+  description: Backups of each cluster's objects and volumes, the schedules that take them, where they are kept, and what was restored from them.
+  icon: archive
+  requires:
+    - { group: velero.io, resource: backups }
+  # Velero keeps all it has in its own namespace, whatever it backs up: the
+  # queries leave the scope's namespace out.
+  widgets:
+    - id: completed
+      type: stat
+      title: Backups completed
+      colSpan: 3
+      icon: archive
+      showTotal: true
+      selectable: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backups }
+      where: [{ path: $status, op: eq, value: Completed }]
+    - id: failed
+      type: stat
+      title: Backups failed
+      description: In whole or in part. Each counts its errors; Velero's log says what they were.
+      colSpan: 3
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backups }
+      where: [{ path: $status, op: in, value: [Failed, PartiallyFailed, FailedValidation, WaitingForPluginOperationsPartiallyFailed, FinalizingPartiallyFailed] }]
+    - id: idle
+      type: stat
+      title: Schedules not running
+      description: Paused, or not valid. They take no backups.
+      colSpan: 3
+      icon: pause
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: schedules }
+      where: [{ path: $status, op: in, value: [Paused, FailedValidation] }]
+    - id: available
+      type: stat
+      title: Storage available
+      description: Locations Velero can reach. Backups to any other fail.
+      colSpan: 3
+      icon: cylinder
+      showTotal: true
+      selectable: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backupstoragelocations }
+      where: [{ path: $status, op: eq, value: Available }]
+    - id: backups
+      type: table
+      title: Backups
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 10
+      actions: [restore, delete-data]
+      filterBy: [completed, failed]
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backups }
+    - id: schedules
+      type: table
+      title: Schedules
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 6
+      actions: [backup, pause, resume, edit, delete]
+      filterBy: [idle]
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: schedules }
+    - id: restores
+      type: table
+      title: Restores
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 6
+      actions: [delete]
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: restores }
+    - id: locations
+      type: table
+      title: Storage locations
+      description: The buckets backups are kept in, which Velero checks every minute.
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      filterBy: [available]
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backupstoragelocations }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
   name: autoscaling
 spec:
   title: Autoscaling

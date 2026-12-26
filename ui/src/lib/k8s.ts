@@ -254,6 +254,11 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
       if (condition(obj, "RecommendationProvided")?.status !== "True") return "Pending"
       return condition(obj, "LowConfidence")?.status === "True" ? "LowConfidence" : "Provided"
     }
+    case "Schedule":
+      // Velero's stays Enabled while paused.
+      if (parseApiVersion(obj.apiVersion).group !== "velero.io") break
+      if (obj.spec?.paused && obj.status?.phase !== "FailedValidation") return "Paused"
+      break
     case "ArtifactGenerator":
       // Flux suspends it by an annotation, read whatever its case: it has no `spec.suspend`.
       if (parseApiVersion(obj.apiVersion).group !== "source.extensions.fluxcd.io") break

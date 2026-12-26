@@ -9,7 +9,7 @@ import { EmptyState } from "@/components/atoms/EmptyState"
 import { useCardEdge } from "@/components/molecules/cardEdge"
 import { ColumnFilterChips, ColumnFilterMenu, PageFilterChips, type PageFilter } from "@/components/molecules/ColumnFilters"
 import { ColumnPicker } from "@/components/molecules/ColumnPicker"
-import { DataTable, type DataColumn, type RowGrouping, type SelectReason } from "@/components/molecules/DataTable"
+import { DataTable, type DataColumn, type RowGrouping, type SelectReason, type Sort } from "@/components/molecules/DataTable"
 import { GroupByMenu } from "@/components/molecules/GroupByMenu"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
 import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorState"
@@ -344,6 +344,9 @@ export function ResourceTable({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [cols, allCols, query, usage, metrics, usedOf, objectHref])
 
+  const sortId = view?.spec.sort && dataColumns.find((c) => c.header === view.spec.sort!.column)?.id
+  const defaultSort: Sort | undefined = sortId === undefined ? undefined : { id: sortId, dir: view!.spec.sort!.descending ? -1 : 1 }
+
   const namespaced = type?.namespaced ?? true
 
   // What the "…" exports (`TableMenu`): the rows listed, in their order, under the columns shown,
@@ -500,6 +503,7 @@ export function ResourceTable({
         onSelect={details ? select : selectable ? onSelect : undefined}
         onRowsChange={rowsChanged}
         onListedChange={onListed}
+        defaultSort={defaultSort}
         keyboardNav
         detailsOpen={details ? showPanel && !!opened : detailsOpen}
         onCloseDetails={details ? closePanel : onCloseDetails}

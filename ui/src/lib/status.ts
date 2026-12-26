@@ -17,6 +17,8 @@ const GOOD = new Set([
   "accepted", "synchronized",
   // Vertical Pod Autoscaler
   "provided",
+  // Velero's schedules
+  "enabled",
 ])
 // Ran and finished: blue, so a pod that is done never reads as one still running.
 const INFO = new Set(["succeeded", "completed", "complete"])
@@ -40,6 +42,9 @@ const WARNING = new Set([
   "lowconfidence", "nopodsmatched", "disabled", "waiting-for-identity", "regenerating", "restoring",
   // Crunchy Data's PGO: a cluster shut down on purpose; a major upgrade waiting on its annotation or the cluster to stop
   "shutdown", "pgupgradenotallowed", "pgclusternotshutdown", "pgupgradeprogressing",
+  // Velero, while it backs up or restores, and one that left some of it out
+  "queued", "readytostart", "inprogress", "waitingforpluginoperations", "waitingforpluginoperationspartiallyfailed",
+  "finalizingpartiallyfailed", "partiallyfailed",
 ])
 const CRITICAL = new Set([
   "failed", "crashloopbackoff", "error", "degraded", "notready", "false", "unreachable", "imagepullbackoff",
@@ -63,6 +68,8 @@ const CRITICAL = new Set([
   "nopodready", "invalidconfiguration", "rejected", "applyfailed",
   // VPA; Cilium endpoints and load balancer pools
   "configunsupported", "not-ready", "disconnected", "conflict",
+  // Velero: a backup, restore or schedule it won't run as it is
+  "failedvalidation",
 ])
 
 /** Maps a status word to an intent. Unknown words are neutral. */

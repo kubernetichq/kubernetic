@@ -7,7 +7,8 @@
 // back from the live objects it renders, by following the manifest templates
 // in reverse. `name: "{{values.name}}"` means the `name` field lives at
 // `metadata.name`; `"payments-pr-{{values.pr}}"` means it is what follows
-// that prefix; `$when: "{{values.expose}}"` means `expose` is whether that
+// that prefix; `"{{values.namespaces[*].name}}"` means each value there is
+// the `name` of one of the `namespaces`; `$when: "{{values.expose}}"` means `expose` is whether that
 // object exists.
 
 import type { FieldSpec, Form } from "@/api/idp"
@@ -28,6 +29,8 @@ export function formOf(obj: K8sObject | undefined): string | undefined {
 const SYSTEM_KEY = /^([\w-]+\.)*(kubernetes\.io|kubernetic\.com)\//
 
 const ONLY_VALUE =/^\{\{\s*values\.([\w-]+)\s*\}\}$/
+/** One field of each of a list's items, for a manifest's list of plain values: `{{values.namespaces[*].name}}`. */
+const EACH_VALUE = /^\{\{\s*values\.([\w-]+)\[\*\]\.([\w-]+)\s*\}\}$/
 const VALUE_REF = /\{\{\s*values\.([\w-]+)\s*\}\}/g
 const ANY_REF = /\{\{[^}]*\}\}/g
 
@@ -36,6 +39,8 @@ interface Binding {
   /** Literal text around the placeholder, for `prefix-{{values.x}}-suffix`. */
   prefix: string
   suffix: string
+  /** Each value at `path` is this field of one of the list's items. */
+  each?: string
 }
 
 function join(path: string, key: string | number): string {
@@ -49,6 +54,8 @@ function collect(tpl: unknown, path: string, out: Map<string, Binding[]>) {
   if (typeof tpl === "string") {
     const refs = tpl.match(ANY_REF) ?? []
     const ref = refs.length === 1 ? refs[0] : undefined
+    const each = EACH_VALUE.exec(tpl.trim())
+    if (each) return void out.set(each[1], [...(out.get(each[1]) ?? []), { path, prefix: "", suffix: "", each: each[2] }])
     const m = ref && ONLY_VALUE.exec(ref)
     if (!ref || !m) return
     const at = tpl.indexOf(ref)
@@ -105,6 +112,7 @@ function coerce(field: FieldSpec, v: unknown): unknown {
 function extract(obj: K8sObject, b: Binding): unknown {
   // A form edit reads back what it wrote, a Secret's values too: one of the two places they're read.
   const v = getPath(obj, b.path, { secretData: true })
+  if (b.each) return Array.isArray(v) ? v.map((x) => ({ [b.each!]: x })) : undefined
   if (!b.prefix && !b.suffix) return v
   if (typeof v !== "string" || !v.startsWith(b.prefix) || !v.endsWith(b.suffix) || v.length < b.prefix.length + b.suffix.length) return undefined
   return v.slice(b.prefix.length, v.length - b.suffix.length)

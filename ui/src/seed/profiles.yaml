@@ -39,6 +39,7 @@ spec:
         - page: autoscaling
         - page: storage
         - page: snapshots
+        - page: velero
         - page: gateway
         - page: traefik
         - page: istio

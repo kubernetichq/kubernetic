@@ -23,11 +23,12 @@ import { certManagerObjects } from "./certmanager"
 import { cnpgObjects, isCnpg } from "./cnpg"
 import { pgoObjects } from "./crunchy"
 import { crossplaneObjects, isManaged } from "./crossplane"
-import { ARGO_CRDS, CALICO_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KYVERNO_CRDS, MONITORING_CRDS, PGO_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, TRAEFIK_CRDS, VPA_CRDS } from "./crds"
+import { ARGO_CRDS, CALICO_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KYVERNO_CRDS, MONITORING_CRDS, PGO_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, TRAEFIK_CRDS, VELERO_CRDS, VPA_CRDS } from "./crds"
 import { CALICO_NS, calicoObjects } from "./calico"
 import { ciliumObjects, hasCilium } from "./cilium"
 import { ISTIO_NS, istioObjects } from "./istio"
 import { hasSnapshots, snapshotObjects } from "./snapshots"
+import { VELERO_NS, veleroObjects } from "./velero"
 import { hasVpa, vpaObjects } from "./vpa"
 import { esoObjects } from "./eso"
 import { appliedIn, fluxObjects } from "./flux"
@@ -117,6 +118,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (nsNames.has(GATEWAY_NS)) out.push(...structuredClone(GATEWAY_CRDS))
   if (nsNames.has(TRAEFIK_NS)) out.push(...structuredClone(TRAEFIK_CRDS))
   if (hasSnapshots(c)) out.push(...structuredClone(SNAPSHOT_CRDS))
+  if (nsNames.has(VELERO_NS)) out.push(...structuredClone(VELERO_CRDS))
   if (hasVpa(c)) out.push(...structuredClone(VPA_CRDS))
   if (nsNames.has(CALICO_NS)) out.push(...structuredClone(CALICO_CRDS))
   if (hasCilium(c)) out.push(...structuredClone(CILIUM_CRDS))
@@ -314,6 +316,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   out.push(...retainedVolumes(c, ctx))
   // Each on its own random stream, after what they read: volumes, workloads, pods, nodes.
   out.push(...snapshotObjects(c, ctx, out))
+  out.push(...veleroObjects(c, ctx))
   out.push(...vpaObjects(c, ctx, out))
   out.push(...calicoObjects(c, ctx, out))
   out.push(...ciliumObjects(c, ctx, out))
@@ -617,7 +620,7 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
   for (const c of FLEET) {
     const short = shortName(c.name)
     for (const ns of c.namespaces) {
-      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", "crossplane-system"].includes(ns.name)) continue
+      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", "crossplane-system", VELERO_NS].includes(ns.name)) continue
       if (ns.name === "kubernetic-system") add("kubernetic", c.name, ns.name, "platform/kubernetic")
       // Each team's composite resources, from its folder in the deploy repo.
       else if (ns.name.startsWith("infra-")) add(ns.name, c.name, ns.name, `infra/${ns.name.slice("infra-".length)}`)

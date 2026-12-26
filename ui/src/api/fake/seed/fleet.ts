@@ -139,6 +139,16 @@ const pgoSystem: NamespaceSeed = {
   workloads: [{ name: "pgo", kind: "Deployment", image: "registry.developers.crunchydata.com/crunchydata/postgres-operator:ubi9-5.8.2-0", replicas: 1, port: 8443, component: "pgo", cpu: "100m", memory: "128Mi" }],
 }
 
+/** Velero: backs up the cluster's objects and volumes to object storage (see `velero.ts`). */
+const velero: NamespaceSeed = {
+  name: "velero",
+  team: "platform",
+  workloads: [
+    { name: "velero", kind: "Deployment", image: "velero/velero:v1.18.2", replicas: 1, port: 8085, component: "server", cpu: "500m", memory: "128Mi" },
+    { name: "node-agent", kind: "DaemonSet", image: "velero/velero:v1.18.2", port: 8085, component: "node-agent", cpu: "50m", memory: "64Mi" },
+  ],
+}
+
 /** External Secrets Operator: syncs Secrets from the cloud's secret manager and Vault (see `eso.ts`). */
 const externalSecrets: NamespaceSeed = {
   name: "external-secrets",
@@ -350,7 +360,7 @@ export const FLEET: ClusterSeed[] = [
       { name: "default-pool", count: 4, instanceType: "n2-standard-8", cpu: 8, memoryGi: 32 },
       { name: "highmem-pool", count: 2, instanceType: "n2-highmem-8", cpu: 8, memoryGi: 64 },
     ],
-    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, pgoSystem, storefront(3, { host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, envoyGateway, certManager, externalSecrets, kyverno(3), istioSystem],
+    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, pgoSystem, storefront(3, { host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, envoyGateway, certManager, externalSecrets, kyverno(3), istioSystem, velero],
   },
   {
     name: "prod-us-east-1",
@@ -369,6 +379,7 @@ export const FLEET: ClusterSeed[] = [
       externalSecrets,
       kyverno(3),
       ...calico,
+      velero,
     ],
   },
   {
@@ -388,6 +399,7 @@ export const FLEET: ClusterSeed[] = [
       certManager,
       externalSecrets,
       kyverno(1),
+      velero,
     ],
   },
   {

@@ -280,6 +280,37 @@ export const TRAEFIK_CRDS = (
   ] as const
 ).map(([kind, plural]) => crd("traefik.io", "v1alpha1", kind, plural, "Namespaced", { categories: ["traefik"] }))
 
+/** Velero's: it prints only a name and an age for what it keeps in object storage. */
+export const VELERO_CRDS = [
+  crd("velero.io", "v1", "Backup", "backups", "Namespaced"),
+  crd("velero.io", "v1", "Restore", "restores", "Namespaced"),
+  crd("velero.io", "v1", "Schedule", "schedules", "Namespaced", {
+    columns: [
+      { name: "Status", type: "string", jsonPath: ".status.phase" },
+      { name: "Schedule", type: "string", jsonPath: ".spec.schedule" },
+      { name: "LastBackup", type: "date", jsonPath: ".status.lastBackup" },
+      age,
+      { name: "Paused", type: "boolean", jsonPath: ".spec.paused" },
+    ],
+  }),
+  crd("velero.io", "v1", "BackupStorageLocation", "backupstoragelocations", "Namespaced", {
+    shortNames: ["bsl"],
+    columns: [
+      { name: "Phase", type: "string", jsonPath: ".status.phase" },
+      { name: "Last Validated", type: "date", jsonPath: ".status.lastValidationTime" },
+      age,
+      { name: "Default", type: "boolean", jsonPath: ".spec.default" },
+    ],
+  }),
+  crd("velero.io", "v1", "VolumeSnapshotLocation", "volumesnapshotlocations", "Namespaced", { shortNames: ["vsl"] }),
+  crd("velero.io", "v1", "DeleteBackupRequest", "deletebackuprequests", "Namespaced", {
+    columns: [
+      { name: "BackupName", type: "string", jsonPath: ".spec.backupName" },
+      { name: "Status", type: "string", jsonPath: ".status.phase" },
+    ],
+  }),
+]
+
 /** The CSI external-snapshotter's types, which GKE, AKS and EKS's add-on install, whatever the CSI driver. */
 export const SNAPSHOT_CRDS = [
   crd("snapshot.storage.k8s.io", "v1", "VolumeSnapshot", "volumesnapshots", "Namespaced", {

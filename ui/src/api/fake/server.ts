@@ -37,6 +37,7 @@ import { ago, rng, uid, type Rng } from "./rand"
 import { tableCells, tableColumns } from "./printers"
 import { BUILTIN_TYPES, METRICS_GROUP } from "./registry"
 import { clusterServices, clusterStatus, instanceTemplate, instanceVolumes, isCnpg } from "./seed/cnpg"
+import { backupSpec, finished, invalidSchedule, isVelero, unavailable } from "./seed/velero"
 import { instanceSuffix, isPgo, pgoBackupJob, pgoInstance, pgoLabel, pgoPgbouncer, pgoServices, pgUpgradeConditions, postgresClusterStatus } from "./seed/crunchy"
 import {
   asyncDone,
@@ -1359,7 +1360,104 @@ function notifyMonitoring(cluster: string, obj: K8sObject) {
   if (isGrafanaOperator(obj)) resyncGrafana(cluster)
 }
 
+/** What controllers write about in their logs (see `fakeLogs`). */
+const isLogged = (o: K8sObject) => isFlux(o) || isVelero(o)
+
+const veleroObjectsOf = (cluster: string, kind: string, ns?: string) => all(cluster, kind, ns).filter(isVelero)
+
+/** How long until Velero lists again a backup whose object alone was deleted, from the storage it is still in. */
+const VELERO_SYNC_MS = 30_000
+
+/** Runs a Backup or a Restore as Velero's server does: refused at once, or done a few seconds later. */
+function runVelero(cluster: string, obj: K8sObject) {
+  const ns = obj.metadata.namespace
+  const refuse = (validationErrors: string[]) => {
+    obj.status = { phase: "FailedValidation", validationErrors }
+    bump(obj)
+  }
+  if (obj.kind === "Backup") {
+    const locations = veleroObjectsOf(cluster, "BackupStorageLocation", ns)
+    const wanted = obj.spec?.storageLocation ?? locations.find((l) => l.spec.default)?.metadata.name ?? "default"
+    const location = locations.find((l) => l.metadata.name === wanted)
+    obj.spec = backupSpec(obj.spec, wanted)
+    obj.metadata.labels = { ...obj.metadata.labels, "velero.io/storage-location": wanted }
+    if (location?.status?.phase !== "Available") return refuse(unavailable(wanted, !!location))
+  } else {
+    obj.spec = { itemOperationTimeout: "4h0m0s", hooks: {}, ...obj.spec }
+    if (!veleroObjectsOf(cluster, "Backup", ns).some((b) => b.metadata.name === obj.spec.backupName)) {
+      return refuse([`Error retrieving backup: can't find backup ${ns}/${obj.spec.backupName}: Backup.velero.io "${obj.spec.backupName}" not found`])
+    }
+  }
+  const included: string[] = obj.spec.includedNamespaces ?? ["*"]
+  const excluded: string[] = obj.spec.excludedNamespaces ?? []
+  const items = all(cluster).filter((o) => (included.includes("*") ? !excluded.includes(o.metadata.namespace ?? "") : included.includes(o.metadata.namespace ?? ""))).length
+  const started = Date.now()
+  const done = obj.kind === "Backup" ? "itemsBackedUp" : "itemsRestored"
+  obj.status = { phase: "InProgress", startTimestamp: new Date(started).toISOString(), progress: { totalItems: items, [done]: 0 } }
+  bump(obj)
+  schedule(2000, () => {
+    const live = liveOf(cluster, obj)
+    if (!live) return
+    live.status = { ...live.status, progress: { totalItems: items, [done]: Math.floor(items / 2) } }
+    bump(live)
+  })
+  schedule(5000, () => {
+    const live = liveOf(cluster, obj)
+    if (!live) return
+    // What a restore finds there already is left as it is, which it warns of.
+    live.status = finished(live.kind, started, Date.now() - started, items, { ttl: live.spec.ttl, warnings: live.kind === "Restore" && !live.spec.namespaceMapping ? 1 : 0 })
+    bump(live)
+  })
+}
+
+/** Deletes a backup with its data and the record of its restores, and then the request; one that can't be stays, saying why. */
+function deleteVeleroBackup(cluster: string, request: K8sObject) {
+  const ns = request.metadata.namespace
+  const name = request.spec?.backupName
+  const backup = veleroObjectsOf(cluster, "Backup", ns).find((b) => b.metadata.name === name)
+  const location = veleroObjectsOf(cluster, "BackupStorageLocation", ns).find((l) => l.metadata.name === backup?.spec.storageLocation)
+  const error = !backup ? "backup not found" : !location ? `backup storage location ${backup.spec.storageLocation} not found` : location.status?.phase !== "Available" ? `cannot delete backup because backup storage location ${location.metadata.name} is currently in ${location.status?.phase} state` : undefined
+  if (error) {
+    request.status = { phase: "Processed", errors: [error] }
+    return bump(request)
+  }
+  request.status = { phase: "InProgress" }
+  backup!.status = { ...backup!.status, phase: "Deleting" }
+  bump(request)
+  bump(backup!)
+  schedule(3000, () => {
+    for (const r of veleroObjectsOf(cluster, "Restore", ns)) if (r.spec.backupName === name) drop(cluster, r)
+    if (liveOf(cluster, backup!)) drop(cluster, backup!)
+    if (liveOf(cluster, request)) drop(cluster, request)
+  })
+}
+
+function reconcileVelero(obj: K8sObject) {
+  if (obj.kind === "Schedule") {
+    const invalid = invalidSchedule(obj.spec?.schedule)
+    const { lastBackup } = obj.status ?? {}
+    obj.status = { ...(lastBackup ? { lastBackup } : {}), ...(invalid ? { phase: "FailedValidation", validationErrors: [invalid] } : { phase: "Enabled" }) }
+    bump(obj)
+  } else if (obj.kind === "BackupStorageLocation" && !obj.status) {
+    obj.status = { phase: "Available", lastValidationTime: new Date().toISOString(), lastSyncedTime: new Date().toISOString() }
+    bump(obj)
+  }
+}
+
+/** The server picks up what is made a moment later: until then it has no status. */
+function onCreateVelero(cluster: string, obj: K8sObject) {
+  delete obj.status
+  schedule(1000, () => {
+    const live = liveOf(cluster, obj)
+    if (!live) return
+    if (live.kind === "Backup" || live.kind === "Restore") return runVelero(cluster, live)
+    if (live.kind === "DeleteBackupRequest") return deleteVeleroBackup(cluster, live)
+    reconcileVelero(live)
+  })
+}
+
 function reconcile(cluster: string, obj: K8sObject) {
+  if (isVelero(obj)) return reconcileVelero(obj)
   if (isEso(obj)) return reconcileEso(cluster, obj)
   if (reconcileCrossplane(cluster, obj)) return
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) return reconcileKyverno(cluster, obj)
@@ -1385,6 +1483,7 @@ function reconcile(cluster: string, obj: K8sObject) {
 function onCreate(cluster: string, obj: K8sObject) {
   if (isCnpg(obj)) return onCreateCnpg(cluster, obj)
   if (isPgo(obj)) return onCreatePgo(cluster, obj)
+  if (isVelero(obj)) return onCreateVelero(cluster, obj)
   if (cluster === HUB_CLUSTER && isIdpCluster(obj)) {
     return schedule(1500, () => {
       obj.status = probeStatus(obj.metadata.name)
@@ -1434,6 +1533,10 @@ function cascadeDelete(cluster: string, obj: K8sObject) {
   // Reports go with their resources (they're owned); a policy or exception that goes changes everyone's.
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) rescanKyverno(cluster)
   notifyMonitoring(cluster, obj)
+  // A backup is what is in the storage: its object alone deleted, Velero makes it again.
+  if (isVelero(obj) && obj.kind === "Backup" && obj.status?.completionTimestamp) {
+    schedule(VELERO_SYNC_MS, () => put(cluster, { ...obj, metadata: { ...obj.metadata, uid: uid(getDb().r), creationTimestamp: new Date().toISOString() } }))
+  }
   const dependents = all(cluster).filter((o) => o.metadata.ownerReferences?.some((r) => r.uid === obj.metadata.uid))
   for (const d of dependents) cascadeDelete(cluster, d)
   if (obj.kind === "Namespace") for (const o of all(cluster, undefined, obj.metadata.name)) drop(cluster, o)
@@ -2450,7 +2553,7 @@ function followFake(ref: ObjectRef, container: string, sinceTime: string, h: Log
       return h.onEnd()
     }
     const image = pod.spec.containers.find((c: { name: string }) => c.name === container)?.image ?? ""
-    h.onLines([logLine(pod, container, image, r, new Date().toISOString(), all(ref.cluster).filter(isFlux))])
+    h.onLines([logLine(pod, container, image, r, new Date().toISOString(), all(ref.cluster).filter(isLogged))])
     timer = setTimeout(next, r.int(700, 3_000))
   }
   timer = setTimeout(next, config.latency)
@@ -2821,7 +2924,7 @@ export const fakeServer = {
     respond(() => {
       const { t, obj } = findObject(ref)
       authorize(access(), "get", ref.cluster, t, ref.namespace)
-      return fakeLogs(obj, container, all(ref.cluster).filter(isFlux))
+      return fakeLogs(obj, container, all(ref.cluster).filter(isLogged))
     }),
 
   followLogs: (ref: ObjectRef, container: string, sinceTime: string, h: LogStreamHandlers): (() => void) => followFake(ref, container, sinceTime, h),
