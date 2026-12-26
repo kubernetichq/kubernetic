@@ -1,15 +1,15 @@
 import { useQueries } from "@tanstack/react-query"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { promRangeOptions, useResourceList } from "@/api/hooks"
-import { useClusters, useFleetDiscovery, useView } from "@/api/idpHooks"
+import { promRangeOptions } from "@/api/hooks"
+import { useClusters, useFleetDiscovery, useView, useWidgetList, type WidgetQuery } from "@/api/idpHooks"
 import { HUB_CLUSTER, LOCAL_MODE } from "@/api/idp"
 import type { Column, Where } from "@/api/idp"
-import type { ClusterObject, ListQuery } from "@/api/types"
+import type { ClusterObject } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { useCardEdge } from "@/components/molecules/cardEdge"
 import { ColumnFilterChips, ColumnFilterMenu, PageFilterChips, type PageFilter } from "@/components/molecules/ColumnFilters"
 import { ColumnPicker } from "@/components/molecules/ColumnPicker"
-import { DataTable, type DataColumn, type RowGrouping, type SelectReason } from "@/components/molecules/DataTable"
+import { DataTable, type DataColumn, type RowGrouping, type SelectReason, type Sort } from "@/components/molecules/DataTable"
 import { GroupByMenu } from "@/components/molecules/GroupByMenu"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
 import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorState"
@@ -26,6 +26,7 @@ import { hasMetrics } from "@/lib/metricsSource"
 import { isPartial } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
 import { quantityOf } from "@/lib/quantity"
+import { typeName } from "@/lib/requires"
 import { slimColumn, slimPath, slimQuery, slimWhere } from "@/lib/slim"
 import { renderString } from "@/lib/template"
 import { fileName } from "@/lib/download"
@@ -100,7 +101,7 @@ export function ResourceTable({
   onResetPageFilters,
   needsObjects,
 }: {
-  query: ListQuery
+  query: WidgetQuery
   where?: Where[]
   /** The conditions of `pageFilters`: they narrow the rows as `where` does, but are the viewer's, so the count says how many they leave of how many. */
   filterWhere?: Where[]
@@ -159,7 +160,7 @@ export function ResourceTable({
     return known.every((c) => slimColumn(c, query))
   }, [needsObjects, wholeType, typeId, where, filterWhere, groupBy, columns, view, type, query])
   const listQuery = useMemo(() => slimQuery(query, slim), [query, slim])
-  const list = useResourceList(listQuery)
+  const list = useWidgetList(listQuery)
   const partial = !!listQuery.metadataOnly
 
   const ownCols = useMemo(() => {
@@ -344,6 +345,9 @@ export function ResourceTable({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [cols, allCols, query, usage, metrics, usedOf, objectHref])
 
+  const sortId = view?.spec.sort && dataColumns.find((c) => c.header === view.spec.sort!.column)?.id
+  const defaultSort: Sort | undefined = sortId === undefined ? undefined : { id: sortId, dir: view!.spec.sort!.descending ? -1 : 1 }
+
   const namespaced = type?.namespaced ?? true
 
   // What the "…" exports (`TableMenu`): the rows listed, in their order, under the columns shown,
@@ -486,12 +490,12 @@ export function ResourceTable({
         error={
           !list.isError ? undefined : (list.error as { status?: number }).status === 404 ? (
             // A list only 404s when the cluster doesn't serve the type, which a fan-out skips too: not a failure.
-            <EmptyState icon="package" title="Not installed" description={`${query.cluster} doesn't serve ${query.group ? `${query.resource}.${query.group}` : query.resource}.`} />
+            <EmptyState icon="package" title="Not installed" description={`${query.cluster} doesn't serve ${typeName(query.uncoveredBy ?? query)}.`} />
           ) : (
             <ErrorState error={list.error} />
           )
         }
-        empty={<EmptyState icon="search" title={filtering ? "Nothing matches the active filters" : (emptyText ?? "Nothing here")} description={query.namespace ? `No ${query.resource} in ${splitNamespaces(query.namespace).join(", ")}.` : `No ${query.resource} match.`} />}
+        empty={<EmptyState icon="search" title={filtering ? "Nothing matches the active filters" : (emptyText ?? "Nothing here")} description={emptyText && !filtering ? undefined : query.namespace ? `No ${query.resource} in ${splitNamespaces(query.namespace).join(", ")}.` : `No ${query.resource} match.`} />}
         pageSize={pageSize}
         fill={fill}
         group={grouping}
@@ -500,6 +504,7 @@ export function ResourceTable({
         onSelect={details ? select : selectable ? onSelect : undefined}
         onRowsChange={rowsChanged}
         onListedChange={onListed}
+        defaultSort={defaultSort}
         keyboardNav
         detailsOpen={details ? showPanel && !!opened : detailsOpen}
         onCloseDetails={details ? closePanel : onCloseDetails}

@@ -25,6 +25,7 @@ import {
   makePvc,
   makeReplicaSet,
   makeWorkload,
+  meta,
   ownerRef,
   podStateForReplica,
   setPodState,
@@ -37,6 +38,7 @@ import { ago, rng, uid, type Rng } from "./rand"
 import { tableCells, tableColumns } from "./printers"
 import { BUILTIN_TYPES, METRICS_GROUP } from "./registry"
 import { clusterServices, clusterStatus, instanceTemplate, instanceVolumes, isCnpg } from "./seed/cnpg"
+import { backupSpec, finished, invalidSchedule, isVelero, mountedVolumes, repositoryName, repositorySpec, takesNamespace, unavailable, volumeCopy, type MountedVolume } from "./seed/velero"
 import { instanceSuffix, isPgo, pgoBackupJob, pgoInstance, pgoLabel, pgoPgbouncer, pgoServices, pgUpgradeConditions, postgresClusterStatus } from "./seed/crunchy"
 import {
   asyncDone,
@@ -1359,7 +1361,199 @@ function notifyMonitoring(cluster: string, obj: K8sObject) {
   if (isGrafanaOperator(obj)) resyncGrafana(cluster)
 }
 
+/** What controllers write about in their logs (see `fakeLogs`). */
+const isLogged = (o: K8sObject) => isFlux(o) || isVelero(o)
+
+const veleroObjectsOf = (cluster: string, kind: string, ns?: string) => all(cluster, kind, ns).filter(isVelero)
+
+/** How long until Velero lists again a backup whose object alone was deleted, from the storage it is still in. */
+const VELERO_SYNC_MS = 30_000
+
+const COPYING = ["New", "Accepted", "Prepared", "InProgress"]
+
+/** Whether an object is what a node agent copies one volume by. */
+const isVolumeCopy = (o: K8sObject) => ["PodVolumeBackup", "PodVolumeRestore", "DataUpload", "DataDownload"].includes(o.kind)
+
+/** What the node agents copy for a backup or a restore, by its label on each. */
+const volumeCopiesOf = (cluster: string, parent: K8sObject) =>
+  all(cluster, undefined, parent.metadata.namespace).filter((o) => isVelero(o) && isVolumeCopy(o) && o.metadata.labels?.[`velero.io/${parent.kind.toLowerCase()}-name`] === parent.metadata.name)
+
+/** Has the node agents copy volumes for a backup or a restore, by one object each, done after `ms` unless cancelled. */
+function copyVolumes(cluster: string, parent: K8sObject, volumes: MountedVolume[], moved: boolean, ms: number) {
+  const ctx = ctxFor(cluster)
+  const steps = 4
+  for (const v of volumes) {
+    const made = volumeCopy(parent, v, moved, ctx.r.hash(5), { phase: "InProgress", startTimestamp: new Date().toISOString(), progress: { bytesDone: 0, totalBytes: v.bytes } })
+    const copy = { ...made, metadata: meta(ctx, made.metadata.name!, made.metadata.namespace, 0, { labels: made.metadata.labels, annotations: made.metadata.annotations, ownerReferences: made.metadata.ownerReferences }) } as K8sObject
+    put(cluster, copy)
+    for (let i = 1; i <= steps; i++) {
+      schedule((ms * i) / steps, () => {
+        const live = liveOf(cluster, copy)
+        if (live?.status?.phase !== "InProgress") return
+        live.status = { ...live.status, progress: { bytesDone: Math.round((v.bytes * i) / steps), totalBytes: v.bytes }, ...(i === steps ? { phase: "Completed", completionTimestamp: new Date().toISOString() } : {}) }
+        bump(live)
+      })
+    }
+    const location = String(parent.spec.storageLocation ?? "default")
+    if (parent.kind === "Backup" && !veleroObjectsOf(cluster, "BackupRepository", parent.metadata.namespace).some((r) => r.spec.volumeNamespace === v.namespace && r.spec.backupStorageLocation === location)) {
+      put(cluster, {
+        apiVersion: "velero.io/v1", kind: "BackupRepository",
+        metadata: meta(ctx, repositoryName(v.namespace, location), parent.metadata.namespace, 0, { labels: { "velero.io/repository-type": "kopia", "velero.io/storage-location": location, "velero.io/volume-namespace": v.namespace } }),
+        spec: repositorySpec(v.namespace, location),
+        status: { phase: "Ready", lastMaintenanceTime: new Date().toISOString() },
+      })
+    }
+  }
+}
+
+/** What a restore copies back: the volumes its backup holds of the namespaces it brings back under another name. Those still where they were are left as they are. */
+function restoredVolumes(restore: K8sObject, copies: K8sObject[]): MountedVolume[] {
+  const mapping: Record<string, string> = restore.spec.namespaceMapping ?? {}
+  return copies.flatMap((c) => {
+    const from = String(c.spec.pod?.namespace ?? c.spec.sourceNamespace)
+    if (c.status?.phase !== "Completed" || !mapping[from] || !takesNamespace(restore.spec, from)) return []
+    const pvc = c.spec.sourcePVC ?? c.metadata.annotations?.["velero.io/pvc-name"]
+    return [{ namespace: mapping[from], pod: String(c.spec.pod?.name), node: String(c.status.node), volume: String(c.spec.volume), pvc, bytes: c.status.progress.totalBytes }]
+  })
+}
+
+/** Runs a Backup or a Restore as Velero's server does: refused at once, or done a few seconds later. */
+function runVelero(cluster: string, obj: K8sObject) {
+  const ns = obj.metadata.namespace
+  const refuse = (validationErrors: string[]) => {
+    obj.status = { phase: "FailedValidation", validationErrors }
+    bump(obj)
+  }
+  if (obj.kind === "Backup") {
+    const locations = veleroObjectsOf(cluster, "BackupStorageLocation", ns)
+    const wanted = obj.spec?.storageLocation ?? locations.find((l) => l.spec.default)?.metadata.name ?? "default"
+    const location = locations.find((l) => l.metadata.name === wanted)
+    const snapshots = veleroObjectsOf(cluster, "VolumeSnapshotLocation", ns).map((l) => l.metadata.name)
+    obj.spec = { ...backupSpec(obj.spec, wanted), ...(snapshots.length ? { volumeSnapshotLocations: obj.spec?.volumeSnapshotLocations ?? snapshots } : {}) }
+    obj.metadata.labels = { ...obj.metadata.labels, "velero.io/storage-location": wanted }
+    if (location?.status?.phase !== "Available") return refuse(unavailable(wanted, !!location))
+  } else {
+    obj.spec = { itemOperationTimeout: "4h0m0s", hooks: {}, ...obj.spec }
+    if (obj.spec.scheduleName && !obj.spec.backupName) {
+      const last = veleroObjectsOf(cluster, "Backup", ns)
+        .filter((b) => b.metadata.labels?.["velero.io/schedule-name"] === obj.spec.scheduleName && b.status?.phase === "Completed")
+        .sort((a, b) => String(b.status!.startTimestamp).localeCompare(String(a.status!.startTimestamp)))[0]
+      if (!last) return refuse(["No completed backups found for schedule"])
+      obj.spec.backupName = last.metadata.name
+    }
+    if (!veleroObjectsOf(cluster, "Backup", ns).some((b) => b.metadata.name === obj.spec.backupName)) {
+      return refuse([`Error retrieving backup: can't find backup ${ns}/${obj.spec.backupName}: Backup.velero.io "${obj.spec.backupName}" not found`])
+    }
+  }
+  const items = all(cluster).filter((o) => takesNamespace(obj.spec, o.metadata.namespace ?? "")).length
+  const backup = obj.kind === "Restore" ? veleroObjectsOf(cluster, "Backup", ns).find((b) => b.metadata.name === obj.spec.backupName) : undefined
+  const held = backup ? volumeCopiesOf(cluster, backup) : []
+  const moved = backup ? held.some((c) => c.kind === "DataUpload") : !!obj.spec.snapshotMoveData
+  const volumes = backup ? restoredVolumes(obj, held) : moved || obj.spec.defaultVolumesToFsBackup ? mountedVolumes(all(cluster), obj.spec) : []
+  // Volumes take the longest: long enough to see one copied, and to cancel it.
+  const takes = volumes.length ? 14_000 : 5000
+  if (volumes.length) copyVolumes(cluster, obj, volumes, moved, takes - 2000)
+  const started = Date.now()
+  const done = obj.kind === "Backup" ? "itemsBackedUp" : "itemsRestored"
+  obj.status = { phase: "InProgress", startTimestamp: new Date(started).toISOString(), progress: { totalItems: items, [done]: 0 } }
+  bump(obj)
+  schedule(2000, () => {
+    const live = liveOf(cluster, obj)
+    if (!live) return
+    live.status = { ...live.status, progress: { totalItems: items, [done]: Math.floor(items / 2) } }
+    bump(live)
+  })
+  schedule(takes, () => {
+    const live = liveOf(cluster, obj)
+    if (!live) return
+    const errors = volumeCopiesOf(cluster, live).filter((c) => c.status?.phase !== "Completed").length
+    // What a restore finds there already is left as it is, which it warns of.
+    live.status = finished(live.kind, started, Date.now() - started, items, { ttl: live.spec.ttl, errors, warnings: live.kind === "Restore" && !live.spec.namespaceMapping ? 1 : 0 })
+    bump(live)
+  })
+}
+
+/** Deletes a backup with its data and the record of its restores, and then the request; one that can't be stays, saying why. */
+function deleteVeleroBackup(cluster: string, request: K8sObject) {
+  const ns = request.metadata.namespace
+  const name = request.spec?.backupName
+  const backup = veleroObjectsOf(cluster, "Backup", ns).find((b) => b.metadata.name === name)
+  const location = veleroObjectsOf(cluster, "BackupStorageLocation", ns).find((l) => l.metadata.name === backup?.spec.storageLocation)
+  const error = !backup ? "backup not found" : !location ? `backup storage location ${backup.spec.storageLocation} not found` : location.status?.phase !== "Available" ? `cannot delete backup because backup storage location ${location.metadata.name} is currently in ${location.status?.phase} state` : undefined
+  if (error) {
+    request.status = { phase: "Processed", errors: [error] }
+    return bump(request)
+  }
+  request.status = { phase: "InProgress" }
+  backup!.status = { ...backup!.status, phase: "Deleting" }
+  bump(request)
+  bump(backup!)
+  schedule(3000, () => {
+    for (const r of veleroObjectsOf(cluster, "Restore", ns)) if (r.spec.backupName === name) drop(cluster, r)
+    for (const c of volumeCopiesOf(cluster, backup!)) drop(cluster, c)
+    if (liveOf(cluster, backup!)) drop(cluster, backup!)
+    if (liveOf(cluster, request)) drop(cluster, request)
+  })
+}
+
+/** How long a link into the storage is good for; the request for it goes with it. */
+const VELERO_LINK_MS = 10 * 60_000
+
+/** Answers a request for a file of a backup's or a restore's with a link to it; one of what isn't there, or whose storage can't be reached, gets none. */
+function answerDownload(cluster: string, request: K8sObject) {
+  const ns = request.metadata.namespace
+  const { kind = "", name } = request.spec?.target ?? {}
+  const restore = kind.startsWith("Restore") ? veleroObjectsOf(cluster, "Restore", ns).find((r) => r.metadata.name === name) : undefined
+  const backup = veleroObjectsOf(cluster, "Backup", ns).find((b) => b.metadata.name === (restore ? restore.spec.backupName : name))
+  const location = veleroObjectsOf(cluster, "BackupStorageLocation", ns).find((l) => l.metadata.name === backup?.spec.storageLocation)
+  const { bucket, prefix } = location?.spec.objectStorage ?? {}
+  const file = `${restore ? `restores/${name}/restore-${name}` : `backups/${name}/${name}`}-${kind.endsWith("Log") ? "logs" : "results"}.gz`
+  request.status = {
+    expiration: new Date(Date.now() + VELERO_LINK_MS).toISOString(),
+    ...(location?.status?.phase === "Available" ? { phase: "Processed", downloadURL: `https://storage.example.com/${[bucket, prefix, file].filter(Boolean).join("/")}?X-Expires=600` } : {}),
+  }
+  bump(request)
+  schedule(VELERO_LINK_MS, () => liveOf(cluster, request) && drop(cluster, request))
+}
+
+function reconcileVelero(cluster: string, obj: K8sObject) {
+  if (isVolumeCopy(obj)) {
+    if (!obj.spec?.cancel || !COPYING.includes(obj.status?.phase)) return
+    obj.status = { ...obj.status, phase: "Canceling" }
+    bump(obj)
+    return schedule(1500, () => {
+      const live = liveOf(cluster, obj)
+      if (!live) return
+      live.status = { ...live.status, phase: "Canceled", completionTimestamp: new Date().toISOString() }
+      bump(live)
+    })
+  }
+  if (obj.kind === "Schedule") {
+    const invalid = invalidSchedule(obj.spec?.schedule)
+    const { lastBackup } = obj.status ?? {}
+    obj.status = { ...(lastBackup ? { lastBackup } : {}), ...(invalid ? { phase: "FailedValidation", validationErrors: [invalid] } : { phase: "Enabled" }) }
+    bump(obj)
+  } else if (obj.kind === "BackupStorageLocation" && !obj.status) {
+    obj.status = { phase: "Available", lastValidationTime: new Date().toISOString(), lastSyncedTime: new Date().toISOString() }
+    bump(obj)
+  }
+}
+
+/** The server picks up what is made a moment later: until then it has no status. */
+function onCreateVelero(cluster: string, obj: K8sObject) {
+  delete obj.status
+  schedule(1000, () => {
+    const live = liveOf(cluster, obj)
+    if (!live) return
+    if (live.kind === "Backup" || live.kind === "Restore") return runVelero(cluster, live)
+    if (live.kind === "DeleteBackupRequest") return deleteVeleroBackup(cluster, live)
+    if (live.kind === "DownloadRequest") return answerDownload(cluster, live)
+    reconcileVelero(cluster, live)
+  })
+}
+
 function reconcile(cluster: string, obj: K8sObject) {
+  if (isVelero(obj)) return reconcileVelero(cluster, obj)
   if (isEso(obj)) return reconcileEso(cluster, obj)
   if (reconcileCrossplane(cluster, obj)) return
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) return reconcileKyverno(cluster, obj)
@@ -1385,6 +1579,7 @@ function reconcile(cluster: string, obj: K8sObject) {
 function onCreate(cluster: string, obj: K8sObject) {
   if (isCnpg(obj)) return onCreateCnpg(cluster, obj)
   if (isPgo(obj)) return onCreatePgo(cluster, obj)
+  if (isVelero(obj)) return onCreateVelero(cluster, obj)
   if (cluster === HUB_CLUSTER && isIdpCluster(obj)) {
     return schedule(1500, () => {
       obj.status = probeStatus(obj.metadata.name)
@@ -1434,6 +1629,10 @@ function cascadeDelete(cluster: string, obj: K8sObject) {
   // Reports go with their resources (they're owned); a policy or exception that goes changes everyone's.
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) rescanKyverno(cluster)
   notifyMonitoring(cluster, obj)
+  // A backup is what is in the storage: its object alone deleted, Velero makes it again.
+  if (isVelero(obj) && obj.kind === "Backup" && obj.status?.completionTimestamp) {
+    schedule(VELERO_SYNC_MS, () => put(cluster, { ...obj, metadata: { ...obj.metadata, uid: uid(getDb().r), creationTimestamp: new Date().toISOString() } }))
+  }
   const dependents = all(cluster).filter((o) => o.metadata.ownerReferences?.some((r) => r.uid === obj.metadata.uid))
   for (const d of dependents) cascadeDelete(cluster, d)
   if (obj.kind === "Namespace") for (const o of all(cluster, undefined, obj.metadata.name)) drop(cluster, o)
@@ -1812,6 +2011,49 @@ function cnpgInstances(cluster: string, q: RangeQuery) {
       from: Date.parse(pod.metadata.creationTimestamp ?? "") / 1000 || -Infinity,
       until,
     }))
+}
+
+/**
+ * What Velero's server exports of a schedule's backups (`schedule="…"`), as a
+ * Schedule's Metrics tab asks it: how long since the last that completed, how
+ * many ended how in the day before (`increase(…[1d])`), how long those took on
+ * average, and how big the last one's objects are, compressed. Read off the
+ * Backups there are, so nothing before the oldest. And of its locations, how
+ * many it reaches (`velero_backup_location_status_gauge`).
+ */
+function fakeVelero(cluster: string, q: RangeQuery): PromMatrix {
+  if (q.query.includes("velero_backup_location_status_gauge")) {
+    const locations = veleroObjectsOf(cluster, "BackupStorageLocation").filter((l) => l.status?.phase === "Available").map((l) => Date.parse(l.metadata.creationTimestamp!) / 1000)
+    return countSeries(q, (t) => locations.filter((from) => t >= from).length)
+  }
+  const inSchedule = labelMatcher(q.query, "schedule") ?? (() => true)
+  const seconds = (v: unknown) => Date.parse(String(v)) / 1000
+  const backups = veleroObjectsOf(cluster, "Backup")
+    .filter((b) => b.status?.completionTimestamp && inSchedule(b.metadata.labels?.["velero.io/schedule-name"] ?? ""))
+    .map((b) => ({ phase: String(b.status!.phase), from: seconds(b.status!.startTimestamp), at: seconds(b.status!.completionTimestamp), bytes: Number(b.status!.progress?.totalItems ?? 0) * 2300 }))
+    .sort((a, b) => a.at - b.at)
+  const day = (t: number) => backups.filter((b) => b.at <= t && b.at > t - 86_400)
+  const ended = (phase: string) => (t: number) => day(t).filter((b) => b.phase === phase).length
+  const last = (t: number) => backups.filter((b) => b.at <= t && b.phase === "Completed").pop()
+  const value: ((t: number) => number | undefined) | undefined = q.query.includes("velero_backup_last_successful_timestamp")
+    ? (t) => (last(t) ? t - last(t)!.at : undefined)
+    : q.query.includes("velero_backup_duration_seconds")
+      ? (t) => (day(t).length ? day(t).reduce((sum, b) => sum + b.at - b.from, 0) / day(t).length : undefined)
+      : q.query.includes("velero_backup_tarball_size_bytes")
+        ? (t) => last(t)?.bytes
+        : q.query.includes("velero_backup_success_total")
+          ? ended("Completed")
+          : q.query.includes("velero_backup_partial_failure_total")
+            ? ended("PartiallyFailed")
+            : q.query.includes("velero_backup_failure_total")
+              ? ended("Failed")
+              : undefined
+  const values: [number, string][] = []
+  for (let t = q.start; t <= q.end; t += q.step) {
+    const v = backups.length && t >= backups[0].at ? value?.(t) : undefined
+    if (v !== undefined) values.push([t, String(v)])
+  }
+  return { resultType: "matrix", result: values.length ? [{ metric: {}, values }] : [] }
 }
 
 /**
@@ -2450,7 +2692,7 @@ function followFake(ref: ObjectRef, container: string, sinceTime: string, h: Log
       return h.onEnd()
     }
     const image = pod.spec.containers.find((c: { name: string }) => c.name === container)?.image ?? ""
-    h.onLines([logLine(pod, container, image, r, new Date().toISOString(), all(ref.cluster).filter(isFlux))])
+    h.onLines([logLine(pod, container, image, r, new Date().toISOString(), all(ref.cluster).filter(isLogged))])
     timer = setTimeout(next, r.int(700, 3_000))
   }
   timer = setTimeout(next, config.latency)
@@ -2505,7 +2747,7 @@ export const fakeServer = {
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
 
-  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, CloudNativePG's Clusters by major version and up, and a Cluster's connections, transactions, replication lag and database sizes; Crunchy PGO's (pgMonitor's `ccp_*`) the same, its instances' uptime, versions and last full backup, and what pgMonitor's PG Details charts; cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
+  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, CloudNativePG's Clusters by major version and up, and a Cluster's connections, transactions, replication lag and database sizes; Crunchy PGO's (pgMonitor's `ccp_*`) the same, its instances' uptime, versions and last full backup, and what pgMonitor's PG Details charts; cert-manager's and ESO's Ready conditions; Velero's backups of a schedule and the locations it reaches; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
   queryRange: (cluster: string, q: RangeQuery) =>
     respond<PromMatrix>(() => {
       const a = access()
@@ -2537,6 +2779,7 @@ export const fakeServer = {
       if (state) return state
       if (q.query.includes("kubernetic_cluster_phase")) return fakeClusterPhase(cluster, q)
       if (q.query.includes("kubernetic_github_pull_requests_")) return fakeGitHubPullRequests(cluster, q)
+      if (q.query.includes("velero_backup_")) return fakeVelero(cluster, q)
       if (q.query.includes("cnpg_collector_postgres_version")) return fakePostgresVersions(cluster, q)
       if (q.query.includes("cnpg_collector_up")) return fakePostgresUp(cluster, q)
       if (/cnpg_(backends_total|pg_stat_database_xact_|pg_replication_lag|pg_database_size_bytes)|ccp_(connection_stats_|stat_database_|replication_lag_|database_size_bytes|postmaster_uptime_seconds|postgresql_version_current|backrest_last_full_backup_time_since_completion_seconds|locks_count|wal_activity_|archive_command_status_|stat_bgwriter_|stat_user_tables_|transaction_wraparound_)/.test(q.query)) return fakePostgresStats(cluster, q)
@@ -2821,7 +3064,7 @@ export const fakeServer = {
     respond(() => {
       const { t, obj } = findObject(ref)
       authorize(access(), "get", ref.cluster, t, ref.namespace)
-      return fakeLogs(obj, container, all(ref.cluster).filter(isFlux))
+      return fakeLogs(obj, container, all(ref.cluster).filter(isLogged))
     }),
 
   followLogs: (ref: ObjectRef, container: string, sinceTime: string, h: LogStreamHandlers): (() => void) => followFake(ref, container, sinceTime, h),

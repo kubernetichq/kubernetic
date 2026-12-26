@@ -28,8 +28,39 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   what they last did and what went wrong.
 - **Forms for Flux**: Git, OCI and Helm repositories, Kustomizations, Helm
   releases, alerts and notification providers.
+- **Velero.** A page with every cluster's backups, the newest first, the
+  schedules that take them and when each runs next, the storage they are kept
+  in, what was restored, and Velero's own server and node agents. It counts
+  what failed, which storage can't be reached, and which namespaces no running
+  schedule covers.
+- **Velero: back up, restore, delete.** Back up now from a schedule, pause and
+  resume it, restore a backup or a schedule's last one, or delete one with its
+  data. Forms make a backup, a schedule, or a restore, of some namespaces,
+  kinds or labels only, or under another name, and the storage and snapshot
+  locations they use, which can be made read-only.
+- **Velero: volumes.** A backup lists the volumes whose files or snapshot data
+  it copies, as they are copied, and a restore those it brings back; one can be
+  stopped. A storage location shows the repositories they are kept in.
+- **Velero: logs and metrics.** A backup or a restore only counts its errors: its
+  Controller logs tab shows what they were while the server's log holds them,
+  and "Download log" gets the whole log from the storage. A schedule's Metrics
+  tab charts how long ago its last good backup was, how they ended, how long
+  they took and how big they are.
+- **Topology follows custom resources down.** A Velero schedule shows its
+  backups, a backup the volumes it copied and its restores, a storage location
+  what it keeps; a certificate its requests, orders and challenges; a Postgres
+  cluster its scheduled backups, backups, poolers and databases; a
+  ClusterExternalSecret its ExternalSecrets. Each shows its parent too, and a
+  long history its newest five, the older a click away. For your own types, a
+  View's `topology` takes `children`.
 - **A Logs widget** for your own Pages and Views: the logs of the pods a query
-  lists, or only their lines about one thing.
+  lists, or only their lines about one thing, read as JSON or logfmt.
+- **Views say how a list is sorted** at first (`sort`), and a form's select can
+  list objects by what its other fields say (`{{values.cluster}}`).
+- **For your own Pages, Views and Forms:** columns for a duration, a cron
+  expression and its next run, a form field that says what a cron expression
+  means, lists of what nothing covers (`uncoveredBy`), tables that hide while
+  empty, and actions that offer the link a controller answers with (`open`).
 
 ### Changed
 

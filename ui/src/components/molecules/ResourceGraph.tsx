@@ -35,7 +35,8 @@ export interface GraphNode {
   edgeLabel?: string
   /**
    * Replaced by a sibling of the same kind (a ReplicaSet a rollout scaled
-   * down): stacked behind the active one, a layered card, until unfolded.
+   * down, a schedule's older backups): stacked behind the last that isn't, a
+   * layered card, until unfolded.
    */
   history?: boolean
 }
@@ -65,7 +66,7 @@ interface Stack {
 
 /**
  * Folds each node's history children behind a sibling of the same kind: the
- * first that isn't history, else the first. A group holding a node in `keep`
+ * last that isn't history, else the first. A group holding a node in `keep`
  * (the current one, or the path to it) stays unfolded, so it is never hidden.
  */
 function stackHistory(root: GraphNode, unfolded: Set<string>, keep: Set<string>) {
@@ -74,12 +75,12 @@ function stackHistory(root: GraphNode, unfolded: Set<string>, keep: Set<string>)
     if (seen.has(n.id) || !n.children?.length) return n
     const next = new Set(seen).add(n.id)
     const hidden = new Set<string>()
-    // Unfolded, a stack's front stays first and the rest follow it, so its button is where it was.
+    // Unfolded, the rest follow a stack's front, so its button is where it was.
     const following = new Map<string, GraphNode[]>()
     for (const kind of new Set(n.children.map((c) => c.kind))) {
       const group = n.children.filter((c) => c.kind === kind)
       if (!group.some((c) => c.history) || group.some((c) => keep.has(c.id))) continue
-      const front = group.find((c) => !c.history) ?? group[0]
+      const front = group.findLast((c) => !c.history) ?? group[0]
       const behind = group.filter((c) => c !== front && c.history)
       if (!behind.length) continue
       const folded = !unfolded.has(front.id)

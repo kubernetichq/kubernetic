@@ -5,19 +5,40 @@ import { useDiscovery } from "@/api/hooks"
 import type { ClusterObject, K8sObject, TypeRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
+import { CronText } from "@/components/atoms/CronText"
 import { LabelChips } from "@/components/atoms/LabelChips"
 import { Quantity } from "@/components/atoms/Quantity"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
 import { TruncatedText } from "@/components/atoms/TruncatedText"
-import { parseApiVersion } from "@/lib/k8s"
+import { nextRun } from "@/lib/cron"
+import { displayStatus, formatDuration, parseApiVersion } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
 import { pathValues, quantityOf } from "@/lib/quantity"
 import { paths } from "@/lib/routing"
 import { renderLink, renderString } from "@/lib/template"
 import { useClusterEnvironments } from "./useClusterEnvironments"
 
-/** A column's value. A path with `[*]` reads a list: `spec.containers[*].image`. */
+/** What runs on a schedule but won't: its next run is none. */
+const NOT_RUNNING = new Set(["Paused", "Suspended", "FailedValidation"])
+
+/**
+ * A column's value. A path with `[*]` reads a list: `spec.containers[*].image`. A `duration` is in
+ * seconds, and a `nextRun` the time of it.
+ */
 export function columnValue(column: Column, obj: unknown): unknown {
+  const v = rawValue(column, obj)
+  if (column.format === "duration") {
+    const [from, to] = String(v ?? "").split("/").map((t) => Date.parse(t))
+    return Number.isNaN(from) || to === undefined || Number.isNaN(to) ? undefined : Math.max(0, (to - from) / 1000)
+  }
+  if (column.format === "nextRun") {
+    const at = v && !NOT_RUNNING.has(displayStatus(obj as K8sObject) ?? "") ? nextRun(String(v)) : undefined
+    return at === undefined ? undefined : new Date(at).toISOString()
+  }
+  return v
+}
+
+function rawValue(column: Column, obj: unknown): unknown {
   if (column.template !== undefined) return renderString(column.template, obj)
   return column.path?.includes("[*]") ? pathValues(obj, column.path) : getPath(obj, column.path)
 }
@@ -150,6 +171,11 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
   switch (column.format) {
     case "status":
       return <StatusBadge value={empty ? undefined : String(value)} intents={column.intents} />
+    case "duration":
+      return empty ? <span className="text-muted-foreground">—</span> : <span className="tabular-nums whitespace-nowrap">{formatDuration(Number(value) * 1000)}</span>
+    case "cron":
+      return empty ? <span className="text-muted-foreground">—</span> : <CronText expression={String(value)} />
+    case "nextRun":
     case "age":
       return <Age timestamp={empty ? undefined : String(value)} />
     case "labels":

@@ -120,7 +120,7 @@ kind: AccessPolicy
 metadata:
   name: sre-oncall
 spec:
-  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, Flux reconcile and suspend, Postgres scale, restart, roles and backups, scaling and pausing Prometheus and Alertmanager, pausing Crossplane).
+  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, Flux reconcile and suspend, Postgres scale, restart, roles and backups, Velero backups, restores and pausing schedules, scaling and pausing Prometheus and Alertmanager, pausing Crossplane).
   subjects:
     - kind: Group
       name: sre-oncall
@@ -159,6 +159,15 @@ spec:
       apiGroups: [postgresql.cnpg.io]
       resources: [backups]
       verbs: [create]
+    # Velero: a backup before a fix, a restore after one, their logs, and schedules paused meanwhile. Never deleting backups.
+    - clusters: ["*"]
+      apiGroups: [velero.io]
+      resources: [backups, restores, downloadrequests]
+      verbs: [create]
+    - clusters: ["*"]
+      apiGroups: [velero.io]
+      resources: [schedules]
+      verbs: [patch]
     # Crunchy PGO: scale, restart, back up or shut down a cluster.
     - clusters: ["*"]
       apiGroups: [postgres-operator.crunchydata.com]
@@ -176,7 +185,7 @@ spec:
       resources: ["*"]
       verbs: [patch]
   ui:
-    pages: [home, workloads, events, monitoring, nodes, autoscaling, storage, snapshots, gateway, traefik, istio, calico, cilium, certificates, argocd, flux, cnpg, crunchy-postgres, kyverno, crossplane, payments, access]
+    pages: [home, workloads, events, monitoring, nodes, autoscaling, storage, snapshots, velero, gateway, traefik, istio, calico, cilium, certificates, argocd, flux, cnpg, crunchy-postgres, kyverno, crossplane, payments, access]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy

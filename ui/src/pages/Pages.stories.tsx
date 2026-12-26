@@ -24,6 +24,8 @@ export const PageViewNodes: Story = { render: () => <PageViewPage />, parameters
 export const PageViewFlux: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/flux" } }
 /** CloudNativePG across the fleet: select a Postgres cluster to see its instances and roles. */
 export const PageViewPostgres: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/cnpg" } }
+/** Velero across the fleet: its backups, schedules, restores and storage, and the server and node agents behind them. */
+export const PageViewVelero: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/velero" } }
 /** cert-manager across the fleet: select a certificate to see its requests; issuers, orders and challenges below. */
 export const PageViewCertificates: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/certificates" } }
 /** External Secrets across the fleet: select an ExternalSecret to see its keys and why it fails; stores, ClusterExternalSecrets and PushSecrets below. */
@@ -42,6 +44,8 @@ export const PageViewCrossplaneAsPayments: Story = { render: () => <PageViewPage
 export const PageViewWithoutArgoCD: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/home", fakeBackend: { uninstalled: ["argoproj.io"] } } }
 /** Storage's claims table full screen, between the Page and a claim drilled into from it. */
 export const PageTable: Story = { render: () => <PageTablePage />, parameters: { routePath: "/p/:page/:widget", route: "/p/storage/claims" } }
+/** A query of what nothing covers (`uncoveredBy`): the namespaces no running Velero schedule includes. Search's own schedule is paused; monitoring has none. */
+export const PageTableUncovered: Story = { render: () => <PageTablePage />, parameters: { routePath: "/p/:page/:widget", route: "/p/velero/uncovered" } }
 /** Overview's "Pods by status" opened from its Running bar: the pods it counts, filtered to Running (a chip, taken off as any filter). */
 export const PageTableFromChartBar: Story = { render: () => <PageTablePage />, parameters: { routePath: "/p/:page/:widget", route: "/p/home/pods-by-status?group=Running" } }
 /** Workloads' "Deployments available" opened: its trend, a slim card, over the deployments it counts, the table filling the rest. */
@@ -76,6 +80,12 @@ const DETAIL = "/r/:cluster/:group/:version/:resource/:namespace/:name"
 export const MetricsDeployment: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/prod-eu-west-1/apps/v1/deployments/storefront/storefront-web?tab=view:metrics" } }
 /** A pod's, by container, against the pod's requests and limits. */
 export const MetricsPod: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/prod-eu-west-1/core/v1/pods/storefront/storefront-web-cbhp24b998-88dhj?tab=view:metrics" } }
+/** A Velero schedule's own types beneath it (its view's `topology.children`): its newest five backups, the older stacked behind the fifth, each with the volumes it copied and what was restored from it. */
+export const TopologyVeleroSchedule: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/prod-eu-west-1/velero.io/v1/schedules/velero/payments?tab=topology" } }
+/** A Postgres cluster's: what names it, and of its backups those a schedule took beneath that. */
+export const TopologyPostgres: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/staging-eu-west-1/postgresql.cnpg.io/v1/clusters/payments/payments-db?tab=topology" } }
+/** A certificate being renewed: each request, its ACME order, and the challenge that is stuck. */
+export const TopologyCertificate: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/staging-eu-west-1/cert-manager.io/v1/certificates/storefront/storefront-web-tls?tab=topology" } }
 /** A DaemonSet's: a pod a node. */
 export const MetricsDaemonSet: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/prod-eu-west-1/apps/v1/daemonsets/kube-system/kube-proxy?tab=view:metrics" } }
 /** A Service's: the pods behind its selector. */

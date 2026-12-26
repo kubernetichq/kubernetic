@@ -78,8 +78,12 @@ metrics:
 # A list replaces this one whole; unset in a shared deployment: none.
 actions:
   create:
-    - { group: batch, kind: Job }                    # a CronJob's Run now
-    - { group: postgresql.cnpg.io, kind: Backup }    # a ScheduledBackup's Back up now
+    - { group: batch, kind: Job }                       # a CronJob's Run now
+    - { group: postgresql.cnpg.io, kind: Backup }       # a ScheduledBackup's Back up now
+    - { group: velero.io, kind: Backup }                # a Velero Schedule's Back up now
+    - { group: velero.io, kind: Restore }               # a Velero Backup's Restore
+    - { group: velero.io, kind: DeleteBackupRequest }   # its Delete with its data
+    - { group: velero.io, kind: DownloadRequest }       # its Download log
 # Whether the portal checks for a newer version of itself, at start and once a
 # day: it asks https://www.kubernetic.com/desktop/latest.json, saying only its
 # version, edition and platform (no identifier), and the UI says when one is

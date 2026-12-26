@@ -23,6 +23,11 @@ export interface DataColumn<T> {
   className?: string
 }
 
+export interface Sort {
+  id: string
+  dir: 1 | -1
+}
+
 /** Why a row became the selected one: the user asked for it, or moved onto it. */
 export type SelectReason = "activate" | "browse"
 
@@ -51,6 +56,8 @@ export interface DataTableProps<T> {
   detailsOpen?: boolean
   /** Closes that panel and leaves the row selected. Its presence means the table has a panel. */
   onCloseDetails?: () => void
+  /** What it is sorted by until the viewer sorts it: a column's `id`, 1 ascending, -1 descending. Default: `rows` as they come. */
+  defaultSort?: Sort
   /** Walks its rows with the keyboard. Defaults to tables whose rows do something. */
   keyboardNav?: boolean
   toolbar?: ReactNode
@@ -135,6 +142,7 @@ export function DataTable<T>({
   rowActions,
   detailsOpen,
   onCloseDetails,
+  defaultSort,
   keyboardNav,
   toolbar,
   filters,
@@ -143,7 +151,9 @@ export function DataTable<T>({
   className,
 }: DataTableProps<T>) {
   const [query, setQuery] = useState("")
-  const [sort, setSort] = useState<{ id: string; dir: 1 | -1 } | undefined>()
+  const [picked, setPicked] = useState<Sort>()
+  const sort = picked ?? defaultSort
+  const { id: sortId, dir: sortDir } = sort ?? {}
   // Index into `visible` of the row the roving tabindex sits on.
   const [active, setActive] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -155,7 +165,7 @@ export function DataTable<T>({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     let out = q && searchText ? rows.filter((r) => searchText(r).toLowerCase().includes(q)) : rows
-    const col = sort && columns.find((c) => c.id === sort.id)
+    const col = sortId === undefined ? undefined : columns.find((c) => c.id === sortId)
     if (col?.sortValue) {
       out = [...out].sort((a, b) => {
         const x = col.sortValue!(a)
@@ -163,11 +173,11 @@ export function DataTable<T>({
         if (x === y) return 0
         if (x === undefined) return 1
         if (y === undefined) return -1
-        return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * sort!.dir
+        return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * sortDir!
       })
     }
     return out
-  }, [rows, query, searchText, sort, columns])
+  }, [rows, query, searchText, sortId, sortDir, columns])
 
   // Grouped, the groups folded away, by the grouping they were folded in.
   const [folded, setFolded] = useState<{ id?: string; keys: ReadonlySet<string> }>({ keys: NO_KEYS })
@@ -466,7 +476,8 @@ export function DataTable<T>({
   }))
 
   const toggleSort = (id: string) =>
-    setSort((s) => (s?.id !== id ? { id, dir: 1 } : s.dir === 1 ? { id, dir: -1 } : undefined))
+    // Ascending, descending, then as at first: by the column it is at first sorted by, that is ascending again.
+    setPicked(sort?.id !== id ? { id, dir: 1 } : sort.dir === 1 ? { id, dir: -1 } : id === defaultSort?.id ? { id, dir: 1 } : undefined)
 
   return (
     <div

@@ -2,7 +2,7 @@ import type { Where } from "@/api/idp"
 import { matchesWhere } from "./where"
 
 /** The JSON object a log line is, after the timestamp before it, if it is one. */
-export function logFields(line: string): Record<string, unknown> | undefined {
+function jsonFields(line: string): Record<string, unknown> | undefined {
   const start = line.indexOf("{")
   if (start < 0) return undefined
   try {
@@ -13,7 +13,20 @@ export function logFields(line: string): Record<string, unknown> | undefined {
   }
 }
 
-/** The lines whose JSON matches the conditions; every line, with none. A line that is no JSON matches none. */
+const LOGFMT = /(?:^|\s)([\w.-]+)=(?:"((?:[^"\\]|\\.)*)"|(\S*))/g
+
+/** The pairs of a logfmt line (`level=info msg="Backup completed" backup=velero/nightly`), if it has a level or a message. */
+function logfmtFields(line: string): Record<string, string> | undefined {
+  const fields = Object.fromEntries([...line.matchAll(LOGFMT)].map((m) => [m[1], m[2]?.replace(/\\(.)/g, "$1") ?? m[3]]))
+  return "level" in fields || "msg" in fields ? fields : undefined
+}
+
+/** What a structured log line says by name, JSON or logfmt. */
+export function logFields(line: string): Record<string, unknown> | undefined {
+  return jsonFields(line) ?? logfmtFields(line)
+}
+
+/** The lines whose fields match the conditions; every line, with none. A line with no fields matches none. */
 export function matchingLogLines(lines: string[], where: Where[] | undefined): string[] {
   if (!where?.length) return lines
   return lines.filter((l) => {

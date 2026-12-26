@@ -44,7 +44,7 @@ it).
 | 12 | OpenShift platform | `config.openshift.io`, `route.openshift.io`¹, `machine.openshift.io`, `machineconfiguration.openshift.io` | ClusterVersion, ClusterOperator, Route, MachineSet, Machine, MachineConfigPool | Every OpenShift | Next |
 | 13 | KEDA | `keda.sh` | ScaledObject, ScaledJob, TriggerAuthentication, ClusterTriggerAuthentication | AKS add-on; OpenShift Custom Metrics Autoscaler | Not yet |
 | 14 | Flux | `*.toolkit.fluxcd.io` | Kustomization, HelmRelease, GitRepository, OCIRepository, HelmRepository, HelmChart, Bucket, ImageRepository, ImagePolicy, ImageUpdateAutomation, Alert, Provider, Receiver; `source.extensions.fluxcd.io` ArtifactGenerator | Helm, `flux bootstrap`; AKS GitOps extension | **Covered** (`flux` Page) |
-| 15 | Velero / OADP | `velero.io` | Backup, Restore, Schedule, BackupStorageLocation, VolumeSnapshotLocation | OpenShift API for Data Protection; Helm | Not yet |
+| 15 | Velero / OADP | `velero.io` | Backup, Restore, Schedule, BackupStorageLocation, VolumeSnapshotLocation, PodVolumeBackup, PodVolumeRestore, DataUpload, DataDownload, BackupRepository | OpenShift API for Data Protection; Helm | Covered (`velero`) |
 | 16 | Kyverno | `kyverno.io`, `wgpolicyk8s.io` | ClusterPolicy, Policy, PolicyException, PolicyReport | Helm | Covered (`kyverno`) |
 | 17 | Karpenter | `karpenter.sh`, `karpenter.k8s.aws` | NodePool, NodeClaim, EC2NodeClass | EKS Auto Mode; Helm | Not yet |
 | 18 | Traefik | `traefik.io` | IngressRoute, Middleware, TraefikService, TLSOption | k3s, Rancher Desktop | Covered (`traefik`) |

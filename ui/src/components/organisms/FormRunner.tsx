@@ -319,6 +319,7 @@ export function FormRunner({
                       namespaces: namespaces.data?.items.map((n) => n.metadata.name) ?? (namespacesForbidden ? [] : undefined),
                       namespacesForbidden,
                       loading: f.type === "cluster" ? clustersLoading : f.type === "namespace" ? namespaces.isFetching : false,
+                      values,
                     }}
                   />
                 </div>

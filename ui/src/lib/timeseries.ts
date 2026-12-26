@@ -20,14 +20,15 @@ export function formatShare(v: number): string {
   return `${(Math.floor(v * 100 * scale + 1e-6) / scale).toFixed(decimals)}%`
 }
 
-/** A duration in seconds, in the unit that reads best: 350 ms, 2.4 s, 3.5 min, 1.2 h. */
+/** A duration in seconds, in the unit that reads best: 350 ms, 2.4 s, 3.5 min, 1.2 h, 2.5 d. */
 function formatSeconds(v: number): string {
   const n = (x: number) => Number(x.toPrecision(x < 10 ? 2 : 3)).toLocaleString()
   const a = Math.abs(v)
   if (a > 0 && a < 1) return `${n(v * 1000)} ms`
   if (a < 60) return `${n(v)} s`
   if (a < 3600) return `${n(v / 60)} min`
-  return `${n(v / 3600)} h`
+  if (a < 2 * 86_400) return `${n(v / 3600)} h`
+  return `${n(v / 86_400)} d`
 }
 
 export function formatValue(v: number, unit: SeriesUnit): string {
@@ -59,8 +60,8 @@ function niceStep(raw: number): number {
 
 /**
  * Round ticks from zero past `max`, about `count` of them: bytes step in a
- * binary unit (256 MiB, not 268 MB), so their labels come out whole; ratios
- * never pass 100% unless the data does.
+ * binary unit (256 MiB, not 268 MB), and durations in minutes, hours or days,
+ * so their labels come out whole; ratios never pass 100% unless the data does.
  */
 export function yTicks(max: number, unit: SeriesUnit, count = 4): number[] {
   if (!(max > 0)) max = unit === "ratio" ? 1 : 1
@@ -68,6 +69,9 @@ export function yTicks(max: number, unit: SeriesUnit, count = 4): number[] {
   if (unit === "bytes" || unit === "bytesPerSecond") {
     const k = Math.max(0, Math.floor(Math.log(max) / Math.log(1024)))
     const u = 1024 ** k
+    step = niceStep(max / u / count) * u
+  } else if (unit === "seconds") {
+    const u = [86_400, 3600, 60].find((s) => max >= 2 * s) ?? 1
     step = niceStep(max / u / count) * u
   } else {
     step = niceStep(max / count)

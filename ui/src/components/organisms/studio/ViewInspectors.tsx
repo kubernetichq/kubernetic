@@ -49,6 +49,9 @@ const FORMATS: { value: ColumnFormat; label: string }[] = [
   { value: "namespace", label: "Namespace" },
   { value: "bytes", label: "Bytes (16Gi → 16 GiB)" },
   { value: "cpu", label: "CPU (cores)" },
+  { value: "duration", label: "Duration (from/to)" },
+  { value: "cron", label: "Cron expression" },
+  { value: "nextRun", label: "Next run of a cron expression" },
 ]
 
 /**
@@ -202,6 +205,9 @@ function ActionEditor({ action, onChange }: { action: ActionSpec; onChange: (a: 
         hint="Other objects to annotate first, in order, each { ref: { group, kind, namespace, name }, annotations, when }: templated as the patch is."
       />
       <YamlField label="Create" value={action.create} onChange={(create) => set({ create: create as ActionSpec["create"] })} hint="Or an object to create beside it, in its namespace: of a kind config's actions.create allows." />
+      {(action.create || action.open) && (
+        <TextField label="Open link at" value={action.open} onChange={(open) => set({ open: open || undefined })} mono placeholder="e.g. status.downloadURL" hint="Where a controller answers with a link, on what Create made: offered to open once it is there." />
+      )}
       <YamlField label="Inputs" value={action.inputs} onChange={(inputs) => set({ inputs: inputs as ActionSpec["inputs"] })} hint="Fields asked before it runs, read as {{inputs.<name>}}: a list of a form's fields." />
       <WhereEditor label="Offered when" where={action.when} onChange={(when) => set({ when: when.length ? when : undefined })} />
     </div>
@@ -257,6 +263,7 @@ export function TopologyInspector({ topology = {}, onChange }: { topology: Topol
           <TextField label="…and its namespace" value={topology.labels?.namespace} onChange={(namespace) => topology.labels && set({ labels: compact({ ...topology.labels, namespace: text(namespace) }) })} mono />
         </div>
         <TextField label="Where it applies them" value={topology.namespace} onChange={(namespace) => set({ namespace: text(namespace) })} mono placeholder="e.g. {{object.spec.targetNamespace ?? object.metadata.namespace}}" />
+        <YamlField label="Its own types beneath it" value={topology.children} onChange={(children) => set({ children: children as TopologySpec["children"] })} rows={4} hint="Custom resources, each {group, resource}: by their owner, or by, the path in them to its name; newest, the path to when one began, stacks the older; holds, kept but not managed." />
         <TextField label="Namespace it holds" value={topology.contains} onChange={(contains) => set({ contains: text(contains) })} mono placeholder="e.g. {{object.metadata.name}}" hint="As a Namespace: everything there that nothing there manages is beneath it." />
         <WhereEditor label="Pods it hosts, of every pod in its cluster" where={topology.hosts} onChange={(hosts) => set({ hosts: hosts.length ? hosts : undefined })} />
         <TextField label="Cluster it stands for" value={topology.nodesIn} onChange={(nodesIn) => set({ nodesIn: text(nodesIn) })} mono placeholder="e.g. {{object.metadata.name}}" hint="As a portal Cluster: that cluster's Nodes are beneath it." />

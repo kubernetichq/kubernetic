@@ -62,6 +62,10 @@ export interface GroupKind {
 export let CREATE_KINDS: GroupKind[] = [
   { group: "batch", kind: "Job" },
   { group: "postgresql.cnpg.io", kind: "Backup" },
+  { group: "velero.io", kind: "Backup" },
+  { group: "velero.io", kind: "Restore" },
+  { group: "velero.io", kind: "DeleteBackupRequest" },
+  { group: "velero.io", kind: "DownloadRequest" },
 ]
 
 /** The portal's version, from `/api/config`: what the user menu shows. Empty in the fake. */
@@ -124,6 +128,12 @@ export type ColumnFormat =
   | "bytes"
   /** A CPU quantity in cores (`7860m` → `7.86 cores`); hovering shows the exact value to copy. */
   | "cpu"
+  /** How long it took: a `template` of its two times, `{{status.startTimestamp ?? ''}}/{{status.completionTimestamp ?? ''}}`. Nothing until both are there. */
+  | "duration"
+  /** A cron expression; hovering says it in words. */
+  | "cron"
+  /** When a cron expression next runs, in UTC: nothing for an object that is suspended, paused or not valid. */
+  | "nextRun"
 
 export interface Column {
   header: string
@@ -228,6 +238,29 @@ export interface Query {
   /** `app=web,tier!=cache`, or a single placeholder bound to a label map such as `spec.selector.matchLabels`. */
   labelSelector?: string
   where?: Where[]
+  /** Only the objects no other object covers: the namespaces no backup schedule includes. */
+  uncoveredBy?: Coverage
+}
+
+/**
+ * What covers the objects of a list, by their names: each object of this
+ * type names those it covers in its own cluster, or globs of them. In a
+ * widget's query, not a select's options. A cluster that doesn't serve the
+ * type is left out: nothing there says what is covered.
+ */
+export interface Coverage {
+  group: string
+  version: string
+  resource: string
+  namespace?: string
+  /** Which of them count: a schedule that isn't paused. */
+  where?: Where[]
+  /** Path of the names each covers; one that says none, or `*`, covers every one. */
+  includes: string
+  /** Path of the names it leaves out of those. */
+  excludes?: string
+  /** Names, or globs of them, that need no covering: `kube-*`. */
+  ignore?: string[]
 }
 
 // ---------------------------------------------------------------- Page
@@ -446,6 +479,10 @@ export interface TableWidget extends WidgetBase {
   /** Rows tall: more scroll inside the table. */
   pageSize?: number
   search?: boolean
+  /** What it says while its query lists nothing, where that means something: "Nothing here" by default. */
+  emptyText?: string
+  /** Leaves the whole card out while its query lists nothing, and where no cluster serves its type. */
+  hideWhenEmpty?: boolean
   /**
    * Rows grouped at first by this path's value, e.g. `$status`, under a
    * header per value that folds them away: by the shown column of that
@@ -568,9 +605,10 @@ export interface LogsWidget extends WidgetBase {
   /** The container read of each. Default: its first. */
   container?: string
   /**
-   * Only the lines matching these conditions, read of the JSON object each
-   * line is: `{ path: controllerKind, op: eq, value: Kustomization }`. A line
-   * that is no JSON matches none. They are looked for in the lines the
+   * Only the lines matching these conditions, read of the fields each line
+   * has, as a JSON object or in logfmt (`backup=velero/nightly`):
+   * `{ path: controllerKind, op: eq, value: Kustomization }`. A line that is
+   * neither matches none. They are looked for in the lines the
    * viewer holds, the last thousand of each pod.
    */
   lines?: Where[]
@@ -681,7 +719,10 @@ export type Page = Typed<PageSpec>
 
 // ---------------------------------------------------------------- View
 
-/** Select options listed from the cluster: one per object `query` returns. */
+/**
+ * Select options listed from the cluster: one per object `query` returns. In
+ * a form it may read the other fields (`{{values.cluster}}`), waiting for them.
+ */
 export interface OptionsFrom {
   query: Query
   /** Path to each option's value, e.g. `metadata.name`. */
@@ -695,7 +736,8 @@ export interface FieldSpec {
   label: string
   /**
    * `list`: a repeatable group of `fields`, reorderable, whose value is a list
-   * of objects keyed by those fields' names; lists nest. `icon`: an icon name.
+   * of objects keyed by those fields' names; lists nest. A manifest's list of
+   * plain values takes one field of each: `"{{values.namespaces[*].name}}"`. `icon`: an icon name.
    */
   type: "text" | "number" | "select" | "boolean" | "textarea" | "keyvalue" | "cluster" | "namespace" | "icon" | "list"
   required?: boolean
@@ -722,6 +764,8 @@ export interface FieldSpec {
   help?: string
   pattern?: string
   patternMessage?: string
+  /** For `text`: `cron`, a cron expression, said in words under the field as it is typed, with its next run, and refused while it isn't valid. */
+  format?: "cron"
   min?: number
   max?: number
   options?: string[]
@@ -796,6 +840,12 @@ export interface ActionSpec {
    * `create` on the new object's type, not `patch` on this one.
    */
   create?: Record<string, unknown>
+  /**
+   * With `create`: the path, on the object created, of an http(s) URL that a
+   * controller answers it with (Velero's DownloadRequest: `status.downloadURL`).
+   * Once it is there, the user is offered to open it.
+   */
+  open?: string
   /** Only offered when the object matches. */
   when?: Where[]
 }
@@ -838,6 +888,12 @@ export interface ViewSpec {
    * its `used` meter).
    */
   extraColumns?: Column[]
+  /**
+   * What the type's tables are sorted by at first: a column, by its header
+   * (backups by `Started`, `descending`: the newest first). Default: as
+   * listed, by namespace and name. The viewer sorts by another from its header.
+   */
+  sort?: { column: string; descending?: boolean }
   /** Fields shown on the Overview tab of the detail page. */
   summary?: Column[]
   /**
@@ -859,6 +915,32 @@ export interface ViewSpec {
  * that name them on what they apply. Nothing selects by owner, so a type
  * that runs pods says which here, or its pods are not listed.
  */
+/** A type whose objects are beneath another's in its topology: see `TopologySpec.children`. */
+export interface TopologyChild {
+  group: string
+  resource: string
+  /**
+   * Path, in one of them, to the name of the object it is beneath, where its
+   * controller sets no `ownerReferences`: a Velero Backup's
+   * `metadata.labels["velero.io/schedule-name"]`, a Restore's
+   * `spec.backupName`; any of a list's. It is then its parent on its own
+   * topology too, unless it has an owner.
+   */
+  by?: string
+  /**
+   * Path to when one began, where each replaces the one before (a schedule's
+   * backups): the newest few show, the older stacked behind them. One
+   * without it goes by its creation.
+   */
+  newest?: string
+  /**
+   * It keeps them without managing them (a storage location its backups):
+   * by `by`, beneath it on its own topology alone, on dashed edges that stay
+   * still, each by itself.
+   */
+  holds?: boolean
+}
+
 export interface TopologySpec {
   /**
    * The selector of the pods it runs, templated against it as `{{object}}`,
@@ -943,6 +1025,13 @@ export interface TopologySpec {
    * That namespace is listed for them.
    */
   namespace?: string
+  /**
+   * The types of its own beneath it, which no topology lists by itself
+   * (custom resources: a Certificate's CertificateRequests, a Velero
+   * Schedule's Backups): in its namespace, by their `ownerReferences` or `by`
+   * a field of theirs that names it. Theirs are beneath them in turn.
+   */
+  children?: TopologyChild[]
   /**
    * The namespace it holds, templated as `pods` is: a Namespace's
    * `{{object.metadata.name}}`. Everything there that nothing in it manages

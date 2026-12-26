@@ -613,7 +613,16 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   sender, still where motion is reduced),
   `resources`/`entries` (what it lists as managed: Flux's inventory) and
   `labels` (what names it on what it applies, its parent where no
-  `ownerReference` is: Flux's Kustomizations and HelmReleases). Only its
+  `ownerReference` is: Flux's Kustomizations and HelmReleases) and
+  `children` (the custom resources of its own beneath it, which nothing lists
+  otherwise: by their owner, a Certificate's CertificateRequests, or `by` the
+  field of theirs that names it, a Velero Schedule's Backups, which is then
+  their parent too; the nearest wins, a Postgres backup's schedule before its
+  cluster. `newest` shows the newest five of what replaces what came before,
+  the older stacked behind; `holds` is what it keeps without managing, a
+  storage location's backups). A type whose controller makes other custom
+  resources names them there, or its topology says it manages nothing; check
+  in the controller's source what links them. Only its
   own namespace, where it applies what it labels and where what it lists is
   are listed (`DEFAULT_OWNED_TYPES`, matched by `ownerReferences` in the
   browser); elsewhere what it lists shows as listed. What applies by `labels` and lists nothing (a HelmRelease its
@@ -708,6 +717,12 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   first and resets to the defaults. What they changed is remembered per
   browser (`lib/columnPrefs.ts`), by type for tables that follow the view.
   Add a field few need as an optional column rather than leaving it out.
+  Times have formats of their own (`lib/cron.ts`, `CellValue`): `duration`
+  (`{{start}}/{{end}}`), `cron` (in words on hover) and `nextRun` (none while
+  the object is paused or not valid); a form's cron field says
+  `format: cron`, never a pattern of its own.
+  A view's `sort` is the column its tables are sorted by at first (backups,
+  the newest first), until the viewer sorts by another.
   The menu's "Add a column" lists the keys of the rows' labels and
   annotations: ticking one adds a column of its values (`kubectl get -L`),
   before Age, remembered with the rest as `$labels/<key>`
@@ -1009,11 +1024,20 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   Never read past `metadata` and `$cells` of a list made metadata-only:
   teach its decision the path instead, or ask for that row whole when it is
   looked at, as a row's menu and a usage cell's tooltip do.
-- A `logs` widget (`LogsWidget`) shows the logs of the pods its query lists,
-  or by `lines` (a `where` on each line's JSON, `lib/logFields.ts`) only those
-  about one object: each Flux type's "Controller logs" tab, as `flux logs
-  --kind --name`. Give an operator's types the same tab in their Views, never
-  code. The lines are looked for in what the viewer holds, a pod's last 1,000.
+- What nothing covers is a query's `uncoveredBy` (`lib/coverage.ts`,
+  `useWidgetList`: a stat's, a chart's or a table's, not a select's options):
+  the namespaces no running Velero schedule includes, by the names or globs
+  another type lists, each cluster by itself; one that doesn't serve that type
+  is left out, never counted as uncovered.
+- A table that means something only with rows in it says `hideWhenEmpty`; one
+  whose emptiness is news says what it means (`emptyText`: a backup that
+  copied no volume's files).
+- A `logs` widget (`LogsWidget`) shows the logs of the pods its query lists, or
+  by `lines` (a `where` on each line's fields, JSON or logfmt,
+  `lib/logFields.ts`) only those about one object: each Flux type's "Controller
+  logs" tab, as `flux logs --kind --name`. Give an operator's types the same tab
+  in their Views, never code. The lines are looked for in what the viewer holds,
+  a pod's last 1,000.
 - What a Page or View asks for in a version the cluster doesn't serve comes in
   the one it prefers (`mapping` in `adapters/kube/objects.go`): name the
   current version in the seed (Flux's `notification.toolkit.fluxcd.io/v1`),
@@ -1182,7 +1206,11 @@ only enforcer; the IDP never decides on its own whether a user may do something.
   source, then the object): annotations are all it can write on what isn't
   its own object, never on those same forbidden kinds, and the confirmation
   shows each one's patch. That limit is the shape of the field, so it needs
-  no config; never widen it to a patch. Don't let an
+  no config; never widen it to a patch. An action's `open` names where, on
+  what its `create` made, a controller answers with a link (a Velero
+  DownloadRequest's `status.downloadURL`): it is offered, with its host, for
+  the user to open (http(s) only, `offerToOpen`), never opened by the action.
+  Don't let an
   action run without its confirmation, nor take its limits from the hub.
 - No shared informer cache filtered per user: list/watch calls run as each user.
   Size the multi-cluster fan-out for that.
