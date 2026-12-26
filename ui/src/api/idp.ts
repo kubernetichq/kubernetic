@@ -358,6 +358,8 @@ export interface StatWidget extends WidgetBase {
  * cluster is `*`; clusters without monitoring are left out.
  */
 export interface StatTrend {
+  /** What it draws, where that isn't what the stat counts: `Backups completed a day`. Default: the stat's own title, over time. */
+  title?: string
   /** PromQL, templated like a `timeseries` query (`range.rate`, `range.step`), values escaped for PromQL strings. */
   query: string
   /** Whose Prometheus answers, templated. Default: the stat's query's cluster (`*` for every cluster with monitoring). */
@@ -413,7 +415,12 @@ export interface TimeseriesQuery {
    * interpolated is escaped for a PromQL string literal.
    */
   query: string
-  /** The legend of each series it returns, templated with its labels as `metric`: `{{metric.container}}`. Default: the labels, joined. */
+  /**
+   * The legend of each series it returns, templated with its labels as
+   * `metric` (and `metric.$cluster`, the cluster that answered):
+   * `{{metric.container}}`. Default: the labels, joined. Asking several
+   * clusters, series of the same legend are summed.
+   */
   legend?: string
 }
 
@@ -448,6 +455,8 @@ export interface TimeseriesWidget extends WidgetBase {
   pods?: Query
   /** Of the plot, in pixels. Default 180. */
   height?: number
+  /** Left out of the page while no cluster it asks has monitoring, rather than say so: for a page that says enough without it. */
+  hideWhenUnmonitored?: boolean
 }
 
 export interface TableWidget extends WidgetBase {

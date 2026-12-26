@@ -39,7 +39,7 @@ function StatTrendCard({ widget, ...size }: { widget: StatWidget } & Size) {
     .filter(([, points]) => points.length)
     .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
     .map(([key, points]) => ({ key, label: key || label, points }))
-  return <Card title={label} unit={(trend.legend && trend.seriesUnit) || widget.unit} series={series} t={t} legend={!!trend.legend} {...size} />
+  return <Card title={trend.title ?? `${label} over time`} unit={(trend.legend && trend.seriesUnit) || widget.unit} series={series} t={t} legend={!!trend.legend} {...size} />
 }
 
 function ChartTrendCard({ widget, ...size }: { widget: ChartWidget } & Size) {
@@ -50,7 +50,7 @@ function ChartTrendCard({ widget, ...size }: { widget: ChartWidget } & Size) {
   const series = [...t.series]
     .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
     .map(([label, points]) => ({ key: label, label, points, color: colorOf(label) }))
-  return <Card title={widget.title ?? widget.id} series={series} t={t} legend={!!trend.legend} {...size} />
+  return <Card title={`${widget.title ?? widget.id} over time`} series={series} t={t} legend={!!trend.legend} {...size} />
 }
 
 function Card({
@@ -68,7 +68,7 @@ function Card({
   if (slim && !t.loading && (!t.monitored || t.failed || !series.some((s) => s.points.length))) return null
   return (
     <TimeseriesCard
-      title={`${title} over time`}
+      title={title}
       unit={unit}
       series={series}
       start={t.start}
@@ -80,6 +80,7 @@ function Card({
       height={height}
       // Its legend's row held from the start, so the card doesn't grow (and the table under it shrink) as the series arrive.
       legend={legend}
+      named={legend}
       queries={t.queries}
       bare={!slim}
     />

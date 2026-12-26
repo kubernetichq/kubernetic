@@ -57,6 +57,7 @@ export function TimeseriesCard({
   note,
   height = 180,
   legend: expectsLegend,
+  named,
   bare,
   queries,
 }: {
@@ -82,6 +83,8 @@ export function TimeseriesCard({
    * keeps its height when the series arrive.
    */
   legend?: boolean
+  /** The series are named by their labels (a schedule, a pod): one alone is named too, as nothing else says which it is. */
+  named?: boolean
   /** No card around it: a screen that is the chart alone is the card. */
   bare?: boolean
   /** The PromQL behind it, as sent: said on the title's hover (`MetricsTitle`). */
@@ -105,7 +108,7 @@ export function TimeseriesCard({
     })
   const shown = series.slice(0, MAX_SERIES)
   const empty = !shown.some((s) => s.points.length)
-  const hasLegend = !loading && !error && !note && !empty && (shown.length > 1 || refs.length > 0)
+  const hasLegend = !loading && !error && !note && !empty && (named || shown.length > 1 || refs.length > 0)
   const showsTable = table && !loading && !error && !note && !empty
   const more = series.length > MAX_SERIES && <p className="text-xs text-muted-foreground">{series.length - MAX_SERIES} more not shown.</p>
   return (
@@ -144,7 +147,7 @@ export function TimeseriesCard({
         <Plot series={shown} references={refs} unit={unit} start={start} end={end} step={step} height={height} refreshing={refreshing} picked={picked} />
       )}
       {showsTable ? null : hasLegend ? (
-        <Legend series={shown} references={refs} unit={unit} picked={picked} onToggle={toggle} onClear={() => setPicked(new Set())} />
+        <Legend series={shown} named={named} references={refs} unit={unit} picked={picked} onToggle={toggle} onClear={() => setPicked(new Set())} />
       ) : (
         expectsLegend && <div aria-hidden className="h-5" />
       )}
@@ -206,7 +209,9 @@ function Plot({
   const dataMax = Math.max(0, ...series.flatMap((s) => s.points.map(([, v]) => v)))
   // A reference far above the data would flatten it: those are listed in the legend instead.
   const onScale = references.filter((r) => r.value <= Math.max(dataMax * 3, 1e-9))
-  const ticks = yTicks(Math.max(dataMax, ...onScale.map((r) => r.value)) * 1.05, unit)
+  const top = Math.max(dataMax, ...onScale.map((r) => r.value))
+  // A little room over the highest, but none past a ratio's 100%.
+  const ticks = yTicks(unit === "ratio" && top <= 1 ? Math.min(top * 1.05, 1) : top * 1.05, unit)
   const yMax = ticks[ticks.length - 1] || 1
   const plotW = Math.max(width - PAD.left - PAD.right, 1)
   const x = (t: number) => PAD.left + ((t - start) / Math.max(end - start, 1)) * plotW
@@ -358,6 +363,7 @@ function Plot({
  */
 function Legend({
   series,
+  named,
   references,
   unit,
   picked,
@@ -365,6 +371,7 @@ function Legend({
   onClear,
 }: {
   series: TimeseriesSeries[]
+  named?: boolean
   references: TimeseriesReference[]
   unit: SeriesUnit
   picked: ReadonlySet<string>
@@ -396,7 +403,7 @@ function Legend({
       className="-m-[3px] flex items-center gap-x-1 overflow-x-auto p-[3px] text-xs whitespace-nowrap text-muted-foreground [scrollbar-width:none] *:shrink-0"
       style={{ maskImage: fade }}
     >
-      {series.length > 1 &&
+      {(named || series.length > 1) &&
         series.map((s, i) => {
           const on = picked.has(s.key)
           const faded = picked.size > 0 && !on

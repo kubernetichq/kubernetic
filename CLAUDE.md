@@ -1080,7 +1080,8 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   `TimeseriesCard` over the top bar's time range (`app/timeRange.tsx`, key
   M), always there, inert while none is on screen. Its title says, on
   hover, the PromQL as sent, highlighted and wrapped, to copy
-  (`MetricsTitle`, `lib/promqlHighlight.ts`): nothing more. Metrics tabs are View
+  (`MetricsTitle`, `lib/promqlHighlight.ts`): nothing more. One on a Page that
+  says enough without it is `hideWhenUnmonitored`. Metrics tabs are View
   `tabs` with `placement: afterOverview`, not code: add a type's there.
   Built-ins read only what a standard install exports (an operator's own
   exporter, kube-state-metrics' defaults), never a custom config's metric,
@@ -1089,7 +1090,13 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   (`widgets/trend.ts`): a stat's summed into one (its `legend`, when set,
   splits only its full chart: each database's uptime under "Postgres
   uptime"), a chart's a layer per group its `legend` names, in that
-  group's color. A legend's `metric.$cluster` is the cluster that answered.
+  group's color. A legend's `metric.$cluster` is the cluster that answered
+  (a `timeseries` widget's too: across clusters, series of one legend are
+  summed). A trend that draws something other than the card's count (how many
+  a day, where the card counts those there are) says so in its `title`. A
+  counter is asked as it is exported: one that isn't there until first
+  counted needs a zero beside it (`or 0 * <one always there>`), one with a
+  series per object is never `increase()`d, and a count is `round`ed.
   A stat with `value: share` shows the share of the time range its trend's
   series held (each 0–1 a step: uptime), every series' every step alike,
   to its nines (`formatShare`: 99.95%, never 100% short of it), their mean

@@ -267,6 +267,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
           />
           {widget.trend && (
             <>
+              <TextField label="Title" value={widget.trend.title} placeholder={`${widget.title ?? widget.id} over time`} onChange={(title) => set({ trend: { ...widget.trend!, title: title || undefined } })} hint="What it draws, where that isn't what the stat counts: Backups completed a day." />
               <TextField label="Cluster" value={widget.trend.cluster} mono placeholder={widget.query.cluster} onChange={(cluster) => set({ trend: { ...widget.trend!, cluster: cluster || undefined } })} hint="Whose Prometheus answers. Default: the query's cluster; * sums every cluster with monitoring." />
               <MetricsSourceField value={widget.trend.source} onChange={(source) => set({ trend: { ...widget.trend!, source } })} />
               <SelectField
@@ -385,6 +386,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
       {widget.type === "timeseries" && (
         <Section title="Time series">
           <TextField label="Cluster" value={widget.cluster} onChange={(cluster) => set({ cluster })} mono hint="Whose Prometheus answers, e.g. {{object.$cluster}} on a detail tab." />
+          <SwitchField label="Hide the card while no cluster it asks has monitoring" checked={widget.hideWhenUnmonitored} onChange={(v) => set({ hideWhenUnmonitored: v || undefined })} />
           <MetricsSourceField value={widget.source} onChange={(source) => set({ source })} />
           <SelectField
             label="Unit"

@@ -1,14 +1,12 @@
 import { useQueries, useQueryClient } from "@tanstack/react-query"
 import { promRangeOptions } from "@/api/hooks"
 import type { PromMatrix } from "@/api/types"
-import { useClusters } from "@/api/idpHooks"
 import { useTimeRange } from "@/app/timeRange"
-import { glob } from "@/lib/access"
-import { hasMetrics } from "@/lib/metricsSource"
 import { promString } from "@/lib/promql"
 import { renderString } from "@/lib/template"
 import { stepFor } from "@/lib/timeseries"
 import { useBound, useTemplateContext } from "./pageState"
+import { useMonitored } from "./TimeseriesWidget"
 
 /** How many steps a card's trend holds: a few dozen. */
 const CARD_POINTS = 40
@@ -27,9 +25,8 @@ export function useTrend({ query, cluster: clusterTemplate, source, legend, poin
   const step = stepFor(range.seconds, points)
   const base = useTemplateContext()
   const cluster = String(useBound(clusterTemplate).value ?? "")
-  const { clusters, isPending: clustersPending } = useClusters()
+  const { targets, isPending: clustersPending } = useMonitored(cluster, source)
   const queryClient = useQueryClient()
-  const targets = clusters.filter((c) => hasMetrics(c, source) && glob(cluster, c.metadata.name)).map((c) => c.metadata.name)
   const missing: string[] = []
   const at = (s: number) => ({ ...base, range: { rate: `${Math.max(60, 2 * s)}s`, step: `${s}s`, seconds: range.seconds } })
   const ctx = at(step)

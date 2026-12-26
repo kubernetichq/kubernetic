@@ -44,8 +44,12 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Velero: logs and metrics.** A backup or a restore only counts its errors: its
   Controller logs tab shows what they were while the server's log holds them,
   and "Download log" gets the whole log from the storage. A schedule's Metrics
-  tab charts how long ago its last good backup was, how they ended, how long
-  they took and how big they are.
+  tab charts how long ago its last good backup was, how they ended (refused
+  ones too), how long they took, how big they are, how many objects they hold
+  and the volume snapshots they took; a storage location's, when it could be
+  reached. On the page, backups and restores a day are drawn behind their
+  counts, and a chart shows the time since each schedule's last good backup, so
+  one that quietly stopped stands out.
 - **Topology follows custom resources down.** A Velero schedule shows its
   backups, a backup the volumes it copied and its restores, a storage location
   what it keeps; a certificate its requests, orders and challenges; a Postgres
@@ -60,7 +64,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **For your own Pages, Views and Forms:** columns for a duration, a cron
   expression and its next run, a form field that says what a cron expression
   means, lists of what nothing covers (`uncoveredBy`), tables that hide while
-  empty, and actions that offer the link a controller answers with (`open`).
+  empty, charts that hide where nothing is monitored, a title for a card's
+  history, and actions that offer the link a controller answers with (`open`).
 
 ### Changed
 
