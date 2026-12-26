@@ -402,7 +402,7 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   only. The UI (`UpdateNotice`) shows it in the sidebar's foot (closed per
   browser and version), the user menu and About, in oidc mode to Studio
   users only (`useToldOfUpdates`: they upgrade it; nobody else is told): Download in the app, else the release notes and,
-  in oidc mode, the README's upgrade steps. The desktop app
+  in oidc mode, the docs' upgrade steps. The desktop app
   installs it itself (`adapters/selfupdate`, not Sparkle): `POST
   /api/updates/install`, on macOS, downloads the `.dmg`, checks its SHA-256, copies the
   app beside the running one, and only once that copy is signed as ours

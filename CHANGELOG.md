@@ -31,6 +31,11 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **A Logs widget** for your own Pages and Views: the logs of the pods a query
   lists, or only their lines about one thing.
 
+### Changed
+
+- "How to upgrade", shown in the Portal edition when a newer version is out,
+  opens the upgrade steps in the [docs](https://docs.kubernetic.com/portal/upgrading).
+
 ### Fixed
 
 - Flux alerts and notification providers show on clusters whose Flux serves an
