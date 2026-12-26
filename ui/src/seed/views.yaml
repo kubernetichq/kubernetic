@@ -5353,7 +5353,7 @@ spec:
     - { header: Warnings, template: "{{status.warnings ?? 0}}" }
     - { header: Items, description: "Objects backed up, of those found.", template: "{{status.progress.itemsBackedUp ?? 0}}/{{status.progress.totalItems ?? 0}}" }
     - { header: Volume snapshots, template: "{{status.volumeSnapshotsCompleted ?? status.csiVolumeSnapshotsCompleted ?? 0}}/{{status.volumeSnapshotsAttempted ?? status.csiVolumeSnapshotsAttempted ?? 0}}" }
-    - { header: File-system backup, description: "Whether it copies the files of every volume, rather than of those pods ask for by annotation.", template: "{{spec.defaultVolumesToFsBackup ?? false}}" }
+    - { header: File-system backup, description: "Whether it copies the files of every volume. If not, one that pods don't ask for by annotation and whose storage takes no snapshots is left out, and comes back empty.", path: spec.defaultVolumesToFsBackup }
     - { header: Includes, path: spec.includedNamespaces }
     - { header: Excludes, path: spec.excludedNamespaces }
     - { header: Schedule, path: 'metadata.labels["velero.io/schedule-name"]', format: link, link: "/r/{{$cluster}}/velero.io/v1/schedules/{{metadata.namespace}}/{{$value}}" }
@@ -5433,7 +5433,7 @@ spec:
     - { header: Excludes, path: spec.template.excludedNamespaces }
     - { header: Location, path: spec.template.storageLocation, format: link, link: "/r/{{$cluster}}/velero.io/v1/backupstoragelocations/{{metadata.namespace}}/{{$value}}" }
     - { header: Kept for, template: "{{spec.template.ttl ?? '720h'}}" }
-    - { header: File-system backup, description: "Whether it copies the files of every volume, rather than of those pods ask for by annotation.", template: "{{spec.template.defaultVolumesToFsBackup ?? false}}" }
+    - { header: File-system backup, description: "Whether its backups copy the files of every volume. Where it doesn't say, Velero's own default decides.", path: spec.template.defaultVolumesToFsBackup }
   overview:
     - id: backups
       type: table

@@ -545,7 +545,7 @@ spec:
       section: What to back up
       fields:
         - { name: name, label: Namespace, type: text, required: true, placeholder: payments, pattern: "^[a-z0-9*]([-a-z0-9*]{0,61}[a-z0-9*])?$", patternMessage: "A namespace, or * for all." }
-    - { name: volumeFiles, label: Copy every volume's files, type: boolean, default: false, help: "Needs Velero's node agent. Without it, volumes are kept by snapshots, where their storage takes them.", path: spec.defaultVolumesToFsBackup, section: What to back up }
+    - { name: volumeFiles, label: Copy every volume's files, type: boolean, help: "Needs Velero's node agent. Off, a volume whose storage takes no snapshots is left out and comes back empty, unless Velero is set to copy files by default.", path: spec.defaultVolumesToFsBackup, section: What to back up }
     - name: storageLocation
       label: Storage location
       type: select
@@ -601,7 +601,7 @@ spec:
       section: What to back up
       fields:
         - { name: name, label: Namespace, type: text, required: true, placeholder: payments, pattern: "^[a-z0-9*]([-a-z0-9*]{0,61}[a-z0-9*])?$", patternMessage: "A namespace, or * for all." }
-    - { name: volumeFiles, label: Copy every volume's files, type: boolean, default: false, help: "Needs Velero's node agent. Without it, volumes are kept by snapshots, where their storage takes them.", path: spec.template.defaultVolumesToFsBackup, section: What to back up }
+    - { name: volumeFiles, label: Copy every volume's files, type: boolean, help: "Needs Velero's node agent. Off, a volume whose storage takes no snapshots is left out and comes back empty, unless Velero is set to copy files by default.", path: spec.template.defaultVolumesToFsBackup, section: What to back up }
     - name: storageLocation
       label: Storage location
       type: select
