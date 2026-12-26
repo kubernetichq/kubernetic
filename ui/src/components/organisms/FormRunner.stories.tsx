@@ -27,7 +27,7 @@ const meta = {
   args: { name: "web-service" },
   // Forms default their cluster to the top bar's.
   parameters: { scope: { cluster: "staging-eu-west-1" } },
-  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "payments-preview", "page"] } },
+  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "payments-preview", "page", "flux-kustomization", "flux-helm-release"] } },
 } satisfies Meta<typeof FormByName>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -35,6 +35,8 @@ type Story = StoryObj<typeof meta>
 export const WebService: Story = {}
 export const Namespace: Story = { args: { name: "namespace" } }
 export const ArgoCDApplication: Story = { args: { name: "argocd-application" } }
+/** Parts of its manifest come only with the fields that fill them: `chart` or `chartRef`, by a nested `$when`. */
+export const FluxHelmRelease: Story = { args: { name: "flux-helm-release" } }
 export const NewPage: Story = { args: { name: "page" } }
 /** A form in steps: Next checks the step's fields before the next opens; the last creates. */
 export const Steps: Story = { args: { name: "postgres-cluster" } }

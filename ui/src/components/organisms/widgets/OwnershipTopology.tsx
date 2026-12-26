@@ -302,7 +302,8 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
     const where = own?.labels ? rendered(own.namespace, current) : undefined
     if (where) namespaces.add(where)
     const entryLists: ListQuery[] = []
-    for (const e of own?.resources ? parseEntries(getPath(current, own.resources), own.entries) : []) {
+    const entries = own?.resources ? parseEntries(getPath(current, own.resources), own.entries) : []
+    for (const e of entries) {
       const t = topo.types?.find((x) => x.group === (e.group ?? "") && x.kind === e.kind)
       if (!t || hidden.has(e.kind)) continue
       const namespace = t.namespaced ? e.namespace || current.metadata.namespace : undefined
@@ -311,10 +312,10 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
     }
     // Only what the cluster serves: a type it doesn't would fail the graph's lists for nothing.
     const served = (widget.children ?? DEFAULT_OWNED_TYPES).filter((t) => !isPods(t) && topo.types?.some((x) => x.group === t.group && x.resource === t.resource))
-    // What applies by labels and lists nothing (a HelmRelease) has the rest of what it applied listed by
-    // those labels: cluster-scoped objects (its ClusterRoles, CRDs) are in no namespace listed above.
+    // What applies by labels and lists nothing (a HelmRelease of a Flux that kept no inventory yet) has the
+    // rest of what it applied listed by those labels: cluster-scoped objects (its ClusterRoles, CRDs) are in no namespace listed above.
     const labeledLists: ListQuery[] = []
-    if (own?.labels && !own.resources) {
+    if (own?.labels && !entries.length) {
       const labelSelector = [`${own.labels.name}=${current.metadata.name}`, ...(own.labels.namespace && current.metadata.namespace ? [`${own.labels.namespace}=${current.metadata.namespace}`] : [])].join(",")
       const at = where ?? current.metadata.namespace
       for (const want of DEFAULT_LABELED_TYPES) {

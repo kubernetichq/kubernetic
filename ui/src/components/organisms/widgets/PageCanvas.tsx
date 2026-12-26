@@ -4,14 +4,16 @@ import { CSS } from "@dnd-kit/utilities"
 import { ArrowDown, ArrowUp, Copy, GripVertical, Trash2 } from "lucide-react"
 import { useMemo, type CSSProperties, type ReactNode } from "react"
 import { useResourceList } from "@/api/hooks"
-import type { Query, Widget } from "@/api/idp"
+import type { DetailWidget, Query, Widget } from "@/api/idp"
 import { useServedTypes } from "@/api/idpHooks"
 import { Button } from "@/components/ui/button"
+import { getPath } from "@/lib/path"
 import { unmetRequirements } from "@/lib/requires"
 import { cn } from "@/lib/utils"
 import { useWidthSteps } from "@/lib/widthSteps"
 import { DetailsPanelProvider } from "../detailsPanel"
-import { PageStateProvider, useBoundQuery, type WidgetState } from "./pageState"
+import { itemRows } from "./DetailWidget"
+import { PageStateProvider, useBound, useBoundQuery, type WidgetState } from "./pageState"
 import { WidgetRenderer } from "./WidgetRenderer"
 
 export interface CanvasEditing {
@@ -125,6 +127,12 @@ function UnlessForbidden({ query, children }: { query: Query; children: ReactNod
 /** The query whose refusal hides the widget, if it asked to be hidden then. */
 const hiddenWhenForbidden = (w: Widget): Query | undefined => (w.hideWhenForbidden && "query" in w ? w.query : undefined)
 
+/** A `hideWhenEmpty` detail widget's place on the page: nothing while its object lists no `rows`. */
+function UnlessEmpty({ widget, children }: { widget: DetailWidget; children: ReactNode }) {
+  const { value } = useBound(widget.source)
+  return itemRows(getPath(value, widget.rows)).length ? children : null
+}
+
 /**
  * Lays out a Page's widgets on a 12-column grid and wires their shared state.
  * With `editing`, widgets become selectable and sortable (the Studio canvas);
@@ -185,7 +193,8 @@ export function PageCanvas({
                   <WidgetRenderer widget={w} />
                 </div>
               )
-              return query ? <UnlessForbidden key={w.id} query={query}>{cell}</UnlessForbidden> : cell
+              if (query) return <UnlessForbidden key={w.id} query={query}>{cell}</UnlessForbidden>
+              return w.type === "detail" && w.hideWhenEmpty && w.rows ? <UnlessEmpty key={w.id} widget={w}>{cell}</UnlessEmpty> : cell
             })}
           </div>
         )}

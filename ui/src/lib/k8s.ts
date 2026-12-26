@@ -254,6 +254,11 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
       if (condition(obj, "RecommendationProvided")?.status !== "True") return "Pending"
       return condition(obj, "LowConfidence")?.status === "True" ? "LowConfidence" : "Provided"
     }
+    case "ArtifactGenerator":
+      // Flux suspends it by an annotation, read whatever its case: it has no `spec.suspend`.
+      if (parseApiVersion(obj.apiVersion).group !== "source.extensions.fluxcd.io") break
+      if (obj.metadata?.annotations?.["source.extensions.fluxcd.io/reconcile"]?.toLowerCase() === "disabled") return "Suspended"
+      break
     case "TigeraStatus":
       // The Tigera operator's components: Degraded says more than Available.
       if (condition(obj, "Degraded")?.status === "True") return "Degraded"

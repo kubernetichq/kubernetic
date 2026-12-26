@@ -29,7 +29,7 @@ export function LogsPanel({ objRef, pod }: { objRef: ObjectRef; pod: K8sObject }
 }
 
 /** Merged, each pod's logs are read as that user: a bound on the fan-out. */
-const MAX_PODS = 10
+export const MAX_PODS = 10
 const ALL = "*"
 const TIMESTAMP = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/
 

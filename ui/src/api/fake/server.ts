@@ -9,12 +9,13 @@ import { HUB_CLUSTER, IDP_GROUP, LOCAL_MODE, type AccessPolicy } from "../idp"
 import { FAKE_LICENSES } from "./licenses"
 import { ApiError, WHOLE, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type License, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PortForward, type PortForwardTarget, type PromMatrix, type RangeQuery, type ResourceType, type TableColumn, type Updates, type User, type WatchHandlers, type WatchTarget } from "../types"
 import { can, effectiveAccess, glob, unconfiguredAccess, type EffectiveAccess } from "@/lib/access"
-import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
+import { displayStatus, matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { defaultSource, metricsSources, SOURCE_NAME } from "@/lib/metricsSource"
 import { parseQuantity } from "@/lib/quantity"
 import { validateProfile } from "@/lib/profile"
 import { validateTheme } from "@/lib/theme"
 import { fakeExec } from "./exec"
+import { fluxControllerOf, isFlux } from "./fluxLogs"
 import { fakeLogs, logLine } from "./logs"
 import {
   isPodReady,
@@ -491,11 +492,15 @@ function reconcileApplication(obj: K8sObject) {
 
 /**
  * Flux handles a `reconcile.fluxcd.io/requestedAt` annotation it hasn't seen by
- * reconciling now, unless the object is suspended; a failing object stays failed.
+ * reconciling now, unless the object is suspended. A failing object stays
+ * failed, but a HelmRelease out of retries: `forceAt` or `resetAt` of the same
+ * value has it upgraded again, and this time it works.
  */
 function reconcileFlux(cluster: string, obj: K8sObject) {
-  const requested = obj.metadata.annotations?.["reconcile.fluxcd.io/requestedAt"]
-  if (!requested || requested === obj.status?.lastHandledReconcileAt || obj.spec?.suspend) return
+  const asked = (name: string) => obj.metadata.annotations?.[`reconcile.fluxcd.io/${name}`]
+  const requested = asked("requestedAt")
+  if (!requested || requested === obj.status?.lastHandledReconcileAt || displayStatus(obj) === "Suspended") return
+  const upgrade = obj.kind === "HelmRelease" && (asked("forceAt") === requested || (asked("resetAt") === requested && !!obj.status?.failures))
   schedule(1500, () => {
     const live = all(cluster, obj.kind, obj.metadata.namespace).find((o) => o.metadata.uid === obj.metadata.uid)
     if (!live) return
@@ -504,8 +509,30 @@ function reconcileFlux(cluster: string, obj: K8sObject) {
     live.status = { ...live.status, lastHandledReconcileAt: requested, conditions }
     if (live.status.artifact) live.status.artifact = { ...live.status.artifact, lastUpdateTime: now }
     if (live.status.lastScanResult) live.status.lastScanResult = { ...live.status.lastScanResult, scanTime: now }
+    if (live.kind === "Kustomization" && live.status.history?.length) {
+      const [last, ...before] = live.status.history
+      live.status.history = [{ ...last, lastReconciled: now, totalReconciliations: last.totalReconciliations + 1 }, ...before]
+    }
+    if (upgrade) upgradeRelease(live, now)
     bump(live)
+    const ready = live.status.conditions.find((c: { type: string }) => c.type === "Ready")
+    if (ready) put(cluster, makeEvent(ctxFor(cluster), live, ready.status === "True" ? "Normal" : "Warning", ready.reason, ready.message, { ageMs: 0, source: fluxControllerOf(live) }))
   })
+}
+
+/** What helm-controller records of an upgrade that worked: a new release, those before it superseded. */
+function upgradeRelease(hr: K8sObject, now: string) {
+  const [last, ...before] = hr.status.history ?? []
+  if (!last) return
+  const release = { ...last, version: last.version + 1, action: "upgrade", status: "deployed", lastDeployed: now }
+  const message = `Helm upgrade succeeded for release ${hr.spec.targetNamespace ?? hr.metadata.namespace}/${hr.spec.releaseName ?? hr.metadata.name}.v${release.version} with chart ${release.chartName}@${release.chartVersion}`
+  const supersede = (h: { status: string }) => (h.status === "deployed" ? { ...h, status: "superseded" } : h)
+  const { failures: _failures, upgradeFailures: _upgradeFailures, installFailures: _installFailures, ...status } = hr.status
+  hr.status = {
+    ...status,
+    history: [release, supersede(last), ...before.map(supersede)].slice(0, 5),
+    conditions: ["Ready", "Released"].map((type) => ({ type, status: "True", reason: "UpgradeSucceeded", message, lastTransitionTime: now, observedGeneration: hr.metadata.generation })),
+  }
 }
 
 // ------------------------------------------------------------------ CloudNativePG
@@ -1352,7 +1379,7 @@ function reconcile(cluster: string, obj: K8sObject) {
     case "Application":
       return reconcileApplication(obj)
   }
-  if (parseApiVersion(obj.apiVersion).group.endsWith(".toolkit.fluxcd.io")) reconcileFlux(cluster, obj)
+  if (isFlux(obj)) reconcileFlux(cluster, obj)
 }
 
 function onCreate(cluster: string, obj: K8sObject) {
@@ -2423,7 +2450,7 @@ function followFake(ref: ObjectRef, container: string, sinceTime: string, h: Log
       return h.onEnd()
     }
     const image = pod.spec.containers.find((c: { name: string }) => c.name === container)?.image ?? ""
-    h.onLines([logLine(pod, container, image, r, new Date().toISOString())])
+    h.onLines([logLine(pod, container, image, r, new Date().toISOString(), all(ref.cluster).filter(isFlux))])
     timer = setTimeout(next, r.int(700, 3_000))
   }
   timer = setTimeout(next, config.latency)
@@ -2794,7 +2821,7 @@ export const fakeServer = {
     respond(() => {
       const { t, obj } = findObject(ref)
       authorize(access(), "get", ref.cluster, t, ref.namespace)
-      return fakeLogs(obj, container)
+      return fakeLogs(obj, container, all(ref.cluster).filter(isFlux))
     }),
 
   followLogs: (ref: ObjectRef, container: string, sinceTime: string, h: LogStreamHandlers): (() => void) => followFake(ref, container, sinceTime, h),

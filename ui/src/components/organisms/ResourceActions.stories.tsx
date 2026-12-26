@@ -51,5 +51,19 @@ export const SecretEditValues: Story = {
   },
 }
 export const ArgoSync: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "storefront-prod-us" } } }
+const helmRelease: ObjectRef = { cluster: "prod-us-east-1", group: "helm.toolkit.fluxcd.io", version: "v2", resource: "helmreleases", namespace: "flux-system", name: "metrics-server" }
+/** An action's `before`: "Reconcile with source" annotates what the release reads first, and its confirmation shows each object's patch. */
+export const FluxReconcileWithSource: Story = {
+  args: { objRef: helmRelease },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole("button", { name: /^More actions/ }))
+    await userEvent.click(await body.findByRole("menuitem", { name: /^Reconcile with source/ }))
+    await userEvent.click(await body.findByText(/patches of 3 objects/))
+    const text = () => canvasElement.ownerDocument.querySelector("[role=alertdialog] .cm-content, [role=dialog] .cm-content")?.textContent ?? ""
+    await waitFor(() => expect(text()).toContain("# HelmRepository flux-system/metrics-server"))
+    await expect(text()).toContain("# HelmChart flux-system/flux-system-metrics-server")
+  },
+}
 /** In production, Sam can read but not act: actions are disabled with the reason. */
 export const DisabledByPolicy: Story = { args: { objRef: { ...deploy, cluster: "prod-eu-west-1", namespace: "payments", name: "payments-api" } }, parameters: { persona: "sam" } }

@@ -11,7 +11,7 @@ export function crd(
   return {
     apiVersion: "apiextensions.k8s.io/v1",
     kind: "CustomResourceDefinition",
-    metadata: { name: `${plural}.${group}`, labels: { "app.kubernetes.io/part-of": group } },
+    metadata: { name: `${plural}.${group}`, labels: { "app.kubernetes.io/part-of": opts.categories?.includes("fluxcd") ? "flux" : group } },
     spec: {
       group,
       scope,
@@ -32,6 +32,7 @@ export function crd(
         { type: "Established", status: "True", reason: "InitialNamesAccepted" },
       ],
       acceptedNames: { kind, plural },
+      storedVersions: [version],
     },
   }
 }

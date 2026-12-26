@@ -21,7 +21,7 @@ import { can } from "@/lib/access"
 import { portalContainer } from "@/lib/frame"
 import { planAction, type ActionPlan } from "@/lib/actionPlan"
 import { useKeyShortcuts, type KeyShortcut } from "@/lib/useKeyShortcut"
-import { builtInReason, customizedReason, isBuiltIn, isCustomized, parseApiVersion, refOf, typeOfObject } from "@/lib/k8s"
+import { builtInReason, customizedReason, displayStatus, isBuiltIn, isCustomized, parseApiVersion, refOf, typeOfObject } from "@/lib/k8s"
 import { forwardableOf } from "@/lib/portForward"
 import { renderDeep, renderString } from "@/lib/template"
 import { matchesWhere } from "@/lib/where"
@@ -105,17 +105,20 @@ function ActionTitle({ label, obj, cluster }: { label: string; obj: ClusterObjec
 }
 
 /**
- * What an action will do, before it runs: the patch or the object it sends,
+ * What an action will do, before it runs: the patches or the object it sends,
  * exactly, behind "Show changes", and why it may not run, if it may not.
  */
 function ActionChanges({ plan }: { plan: ActionPlan }) {
-  const text = stringify(plan.op === "create" ? plan.manifest : plan.body, { lineWidth: 0 })
+  const first = plan.op === "patch" ? plan.before : []
+  const own = stringify(plan.op === "create" ? plan.manifest : plan.body, { lineWidth: 0 })
+  // Several objects, in the order they're patched, each named above its patch.
+  const text = first.length ? [...first.map((p) => `# ${p.label}\n${stringify(p.body, { lineWidth: 0 })}`), `# Then this object\n${own}`].join("---\n") : own
   return (
     <div className="flex min-w-0 flex-col gap-2 text-sm">
       {plan.refusal && <p className="text-xs wrap-anywhere text-destructive">{plan.refusal}</p>}
       <Collapsible>
         <CollapsibleTrigger className="group flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
-          <ChevronDown className="size-3.5 transition-transform group-data-[state=closed]:-rotate-90" /> Show changes ({plan.op === "create" ? "object to create" : "patch"})
+          <ChevronDown className="size-3.5 transition-transform group-data-[state=closed]:-rotate-90" /> Show changes ({plan.op === "create" ? "object to create" : first.length ? `patches of ${first.length + 1} objects` : "patch"})
         </CollapsibleTrigger>
         <CollapsibleContent className="pt-2">
           <YamlEditor value={text} height="220px" />
@@ -199,16 +202,17 @@ export function ResourceActions({
   // An action's `when` reads the object whole: until it is here, every action the row may offer, disabled.
   const visible = (actions ?? []).filter((a) => (!only || only.includes(a.name)) && (loading || matchesWhere(obj, a.when)))
   const ctx = (extra: Record<string, unknown> = {}) => ({ ...obj, user, now: new Date().toISOString(), ...extra })
-  // What an action creates, discovery says the type of: whether it is namespaced, and what RBAC calls it.
-  const types = useDiscovery(visible.some((a) => a.create) ? ref.cluster : undefined).data
+  // What an action creates, or annotates first, discovery says the type of: whether it is namespaced, and what RBAC calls it.
+  const types = useDiscovery(visible.some((a) => a.create || a.before?.length) ? ref.cluster : undefined).data
   const planOf = (action: ActionSpec, values: Record<string, unknown> = {}, now?: string) => planAction(action, obj, ref.cluster, ctx({ inputs: values, ...(now ? { now } : {}) }), types)
-  const busy = patch.isPending || create.isPending
+  const [running, setRunning] = useState(false)
+  const busy = patch.isPending || create.isPending || running
 
-  const run = (action: ActionSpec, values: Record<string, unknown>, now: string) => {
+  const run = async (action: ActionSpec, values: Record<string, unknown>, now: string) => {
     const plan = planOf(action, values, now)
     if (plan.refusal) return void toast.error(`${action.label} refused`, { description: plan.refusal })
     if (plan.op === "create") {
-      return create.mutate(
+      return void create.mutate(
         { cluster: ref.cluster, objects: [plan.manifest] },
         {
           onSuccess: ([made]) => toast.success(`${action.label}: ${obj.metadata.name}`, { description: `Created ${made.kind.toLowerCase()} ${made.metadata.name} in ${ref.cluster}` }),
@@ -216,13 +220,25 @@ export function ResourceActions({
         },
       )
     }
-    patch.mutate(
-      { ref, patch: plan.body },
-      {
-        onSuccess: () => toast.success(`${action.label}: ${obj.metadata.name}`, { description: `Applied in ${ref.cluster}` }),
-        onError: (err) => toast.error(`${action.label} failed`, { description: describeError(err) }),
-      },
-    )
+    // One after the other, the object itself last: one that fails leaves the rest as they were.
+    const suspended: string[] = []
+    setRunning(true)
+    try {
+      for (const p of plan.before) {
+        const after = await patch.mutateAsync({ ref: p.ref, patch: p.body }).catch((err) => {
+          throw new Error(`${p.label}: ${describeError(err)}`)
+        })
+        if (displayStatus(after) === "Suspended") suspended.push(p.label)
+      }
+      await patch.mutateAsync({ ref, patch: plan.body })
+      toast.success(`${action.label}: ${obj.metadata.name}`, {
+        description: suspended.length ? `Applied in ${ref.cluster}, but ${suspended.join(" and ")} ${suspended.length > 1 ? "are" : "is"} suspended and won't act on it.` : `Applied in ${ref.cluster}`,
+      })
+    } catch (err) {
+      toast.error(`${action.label} failed`, { description: describeError(err) })
+    } finally {
+      setRunning(false)
+    }
   }
 
   // Every action asks first, saying what it will change: whoever edits views writes
@@ -253,12 +269,16 @@ export function ResourceActions({
   const customized = isCustomized(obj)
   const canWrite = (verb: Verb) => allowed(builtIn ? "create" : verb)
   const canPatch = canWrite("patch")
-  // One that creates needs `create` on what it creates, and the portal's config to allow it there.
-  const refusalOf = (a: ActionSpec) => (a.create ? planOf(a).refusal : undefined)
+  // One that creates needs `create` on what it creates, and the portal's config to allow it there; one
+  // that annotates others first, `patch` on each of them too.
+  const refusalOf = (a: ActionSpec) => (a.create || a.before?.length ? planOf(a).refusal : undefined)
   const canRun = (a: ActionSpec) => {
-    if (!a.create) return canPatch
+    if (!a.create && !a.before?.length) return canPatch
     const plan = planOf(a)
-    const t = plan.op === "create" && !plan.refusal ? typeOfObject(types, plan.manifest) : undefined
+    if (plan.op === "patch") {
+      return canPatch && !plan.refusal && plan.before.every((p) => can(access, "patch", { cluster: p.ref.cluster, group: p.ref.group, resource: p.ref.resource, namespace: p.ref.namespace, namespaced: p.namespaced }))
+    }
+    const t = !plan.refusal ? typeOfObject(types, plan.manifest) : undefined
     return !!t && can(access, "create", { cluster: ref.cluster, group: t.group, resource: t.resource, namespace: ref.namespace, namespaced: t.namespaced })
   }
   // Planned from the object whole: nothing said of them until it is here.
@@ -317,7 +337,7 @@ export function ResourceActions({
                 e.preventDefault()
                 setTouched(true)
                 if (pending.action.inputs!.some((f) => validateField(f, inputs[f.name]))) return
-                run(pending.action, inputs, pending.now)
+                void run(pending.action, inputs, pending.now)
                 setPending(undefined)
               }}
             >
@@ -346,7 +366,7 @@ export function ResourceActions({
         confirmLabel={pending?.kind === "action" ? pending.action.label : "Confirm"}
         destructive={pending?.kind === "action" && pending.action.destructive}
         onConfirm={() => {
-          if (pending?.kind === "action") run(pending.action, {}, pending.now)
+          if (pending?.kind === "action") void run(pending.action, {}, pending.now)
           setPending(undefined)
         }}
       >

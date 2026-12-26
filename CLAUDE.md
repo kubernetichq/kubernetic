@@ -616,7 +616,8 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   `ownerReference` is: Flux's Kustomizations and HelmReleases). Only its
   own namespace, where it applies what it labels and where what it lists is
   are listed (`DEFAULT_OWNED_TYPES`, matched by `ownerReferences` in the
-  browser); elsewhere what it lists shows as listed. What applies by `labels` and lists nothing (a HelmRelease) also has
+  browser); elsewhere what it lists shows as listed. What applies by `labels` and lists nothing (a HelmRelease its
+  helm-controller wrote no inventory for) also has
   `DEFAULT_LABELED_TYPES` listed by those labels (RBAC, CRDs, webhooks,
   Secrets: cluster-scoped ones cluster-wide), so both directions find the same
   objects. So a type that runs pods or applies objects says so in its view,
@@ -693,6 +694,8 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   Editing, every step saves. The YAML beside it is the whole form's
   throughout. Split a long form into steps rather than adding a wizard
   screen; the seed's `postgres-cluster` is the example.
+  A part of a manifest that only some fields fill (a `secretRef`) has a
+  `$when` of its own, as a manifest has: `$when: "{{values.secret ?? ''}}"`.
 - A `table` widget names a type, not its columns: leaving out `columns` takes
   the type's own as its list screen shows them (its View's `columns`
   or `extraColumns`, `used` capacity and `$usage` included), so it follows that view. Set `columns` only when the
@@ -1006,6 +1009,15 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   Never read past `metadata` and `$cells` of a list made metadata-only:
   teach its decision the path instead, or ask for that row whole when it is
   looked at, as a row's menu and a usage cell's tooltip do.
+- A `logs` widget (`LogsWidget`) shows the logs of the pods its query lists,
+  or by `lines` (a `where` on each line's JSON, `lib/logFields.ts`) only those
+  about one object: each Flux type's "Controller logs" tab, as `flux logs
+  --kind --name`. Give an operator's types the same tab in their Views, never
+  code. The lines are looked for in what the viewer holds, a pod's last 1,000.
+- What a Page or View asks for in a version the cluster doesn't serve comes in
+  the one it prefers (`mapping` in `adapters/kube/objects.go`): name the
+  current version in the seed (Flux's `notification.toolkit.fluxcd.io/v1`),
+  and older installs show too. Only fields both versions have may be read.
 - Current CPU and memory (`kubectl top`) come from metrics-server
   (`metrics.k8s.io`), never Prometheus: RBAC scopes it per namespace, and it
   can't be watched, so its lists poll. Tables show it with `$usage.cpu` and
@@ -1164,7 +1176,13 @@ only enforcer; the IDP never decides on its own whether a user may do something.
   action's `create` makes only the kinds config's `actions.create` lists
   (config, never a CR; Job and CNPG Backup run locally, none when unset in
   oidc mode), only in its object's own namespace, and never RBAC objects,
-  Secrets or ServiceAccounts, which config load refuses too. Don't let an
+  Secrets or ServiceAccounts, which config load refuses too. With a `patch`,
+  its `before` annotates other objects of the same cluster first, in order,
+  stopping at the first that fails (Flux's "Reconcile with source": the
+  source, then the object): annotations are all it can write on what isn't
+  its own object, never on those same forbidden kinds, and the confirmation
+  shows each one's patch. That limit is the shape of the field, so it needs
+  no config; never widen it to a patch. Don't let an
   action run without its confirmation, nor take its limits from the hub.
 - No shared informer cache filtered per user: list/watch calls run as each user.
   Size the multi-cluster fan-out for that.

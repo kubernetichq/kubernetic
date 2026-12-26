@@ -189,7 +189,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
   const { forms } = useForms()
   const set = (patch: Partial<Widget>) => onChange({ ...widget, ...patch } as Widget)
   const tables = page.widgets.filter((w) => w.type === "table" && w.rowClick === "select" && w.id !== widget.id).map((w) => w.id)
-  const hasQuery = widget.type === "stat" || widget.type === "table" || widget.type === "chart" || widget.type === "cards"
+  const hasQuery = widget.type === "stat" || widget.type === "table" || widget.type === "chart" || widget.type === "cards" || widget.type === "logs"
   // The ID commits only when set and unused: typing through another widget's id must never make two widgets share it.
   const [idText, setIdText] = useState(widget.id)
   const idTaken = (id: string) => page.widgets.some((w) => w.id === id && w !== widget)
@@ -409,6 +409,18 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
         </Section>
       )}
 
+      {widget.type === "logs" && (
+        <Section title="Log">
+          <TextField label="Container" value={widget.container} onChange={(v) => set({ container: v || undefined })} mono placeholder="the first" />
+          <WhereEditor label="Only lines where" where={widget.lines} onChange={(lines) => set({ lines: lines.length ? lines : undefined })} />
+          <p className="text-[11px] text-muted-foreground">
+            Read of the JSON object each line is, e.g. <code className="font-mono">level</code> equals <code className="font-mono">error</code>. A line that is no JSON matches none.
+          </p>
+          <SwitchField label="As tall as the screen leaves it" checked={widget.fill} onChange={(fill) => set({ fill: fill || undefined })} />
+          <TextField label="Empty text" value={widget.emptyText} onChange={(v) => set({ emptyText: v || undefined })} />
+        </Section>
+      )}
+
       {widget.type === "markdown" && (
         <Section title="Text">
           <AreaField label="Markdown" value={widget.content} onChange={(content) => set({ content })} rows={10} />
@@ -433,6 +445,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
             <TextField label="Empty text" value={widget.emptyText} onChange={(emptyText) => set({ emptyText })} />
             <TextField label="Rows" value={widget.rows} onChange={(v) => set({ rows: v || undefined })} mono hint="A list in the object, e.g. spec.managed.roles: one row per item, the fields as columns; a map, e.g. metadata.labels: one per key, its key and value" />
             {widget.rows && <SwitchField label="Search box" checked={widget.search} onChange={(search) => set({ search: search || undefined })} />}
+            {widget.rows && <SwitchField label="Hide the card while the list is empty" checked={widget.hideWhenEmpty} onChange={(v) => set({ hideWhenEmpty: v || undefined })} />}
           </Section>
           <Section title="Fields">
             <ColumnsEditor columns={widget.fields} onChange={(fields) => set({ fields })} />
