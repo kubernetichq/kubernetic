@@ -81,6 +81,10 @@ your kubeconfig, nothing to configure, listening on your own machine only.
 
 ### Portal edition
 
+The docs have a [step-by-step guide](https://docs.kubernetic.com/portal), from
+an empty cluster to your team signed in. This is the short version; if you get
+stuck, ask on [Discord][discord].
+
 You need a Google OAuth client that allows the redirect URI
 `https://<your host>/api/auth/callback`, and a cluster that accepts your
 users' Google tokens, as GKE does
@@ -154,9 +158,6 @@ kubectl apply -f clusterrole.yaml
 
 With `rbac.create: false` in `values.yaml`, an admin of the namespace alone
 then installs and upgrades the chart.
-
-A step-by-step guide for the Portal edition is coming with the v5 docs. Until
-then, ask on [Discord][discord] and we'll help you set it up.
 
 #### Upgrading
 

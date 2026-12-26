@@ -5,8 +5,8 @@
  */
 const STORAGE_KEY = "idp.update.dismissed"
 
-/** How a Portal edition installation is upgraded: the README's steps, until the docs have them. */
-export const UPGRADE_URL = "https://github.com/kubernetichq/kubernetic#upgrading"
+/** How a Portal edition installation is upgraded: the docs' steps. */
+export const UPGRADE_URL = "https://docs.kubernetic.com/portal/upgrading"
 
 export function dismissedUpdate(): string | null {
   try {
