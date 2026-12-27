@@ -12,6 +12,7 @@ import { pathValues, quantityOf } from "@/lib/quantity"
 import { paths } from "@/lib/routing"
 import { renderString } from "@/lib/template"
 import { stepFor } from "@/lib/timeseries"
+import { matchesWhere } from "@/lib/where"
 import { useBound, useBoundQuery, useTemplateContext } from "./pageState"
 
 export const errorText = (e: unknown) =>
@@ -28,7 +29,8 @@ export function useMonitored(cluster: string, source?: string): { targets: strin
  * user: each query's series on one axis, with the references they are judged
  * by. The queries are templates, escaped for PromQL, that also read
  * `range.rate`, `range.step` and `pods` (the `pods` query's pods, as a name
- * pattern covering their workloads' past pods). A cluster without monitoring
+ * pattern covering their workloads' past pods). One with a `when` is asked
+ * only where the context matches it. A cluster without monitoring
  * set up says where to set it up. A pattern (`*`, the scope's every cluster)
  * asks each monitored cluster it matches and sums the series of the same
  * legend: counts add up across the fleet; one cluster failing leaves the rest.
@@ -54,7 +56,8 @@ export function TimeseriesWidget({ widget }: { widget: TimeseriesWidgetSpec }) {
   // Wide enough to hold a few scrapes at any step.
   const ctx = { ...base, pods, range: { rate: `${Math.max(60, 2 * step)}s`, step: `${step}s`, seconds: range.seconds } }
   const missing: string[] = []
-  const queries = widget.series.map((s) => String(renderString(s.query, ctx, missing, promString)))
+  const asked = widget.series.filter((s) => matchesWhere(ctx, s.when))
+  const queries = asked.map((s) => String(renderString(s.query, ctx, missing, promString)))
   const ready = monitored && !missing.length && !noPods && !waitingForPods
   // A query per series and cluster, series first: result `i * targets.length + j`.
   const results = useQueries({
@@ -67,7 +70,7 @@ export function TimeseriesWidget({ widget }: { widget: TimeseriesWidgetSpec }) {
     for (const [j, r] of results.slice(i * targets.length, (i + 1) * targets.length).entries()) {
       for (const m of r.data?.result ?? []) {
         const labels = Object.entries(m.metric).map(([k, v]) => `${k}=${v}`).join(", ")
-        const legend = widget.series[i].legend ? String(renderString(widget.series[i].legend!, { ...ctx, metric: { ...m.metric, $cluster: targets[j] } }) ?? "") : ""
+        const legend = asked[i].legend ? String(renderString(asked[i].legend!, { ...ctx, metric: { ...m.metric, $cluster: targets[j] } }) ?? "") : ""
         const label = legend || labels || String(title || "value")
         const sums = byLabel.get(label) ?? new Map<number, number>()
         byLabel.set(label, sums)
@@ -83,7 +86,7 @@ export function TimeseriesWidget({ widget }: { widget: TimeseriesWidgetSpec }) {
     return value === undefined ? [] : [{ label: r.label, value }]
   })
 
-  const named = widget.series.some((s) => s.legend?.includes("{{"))
+  const named = asked.some((s) => s.legend?.includes("{{"))
   const end = Math.floor(Date.now() / 1000 / step) * step
   // Across clusters, only when none answered: the rest still say something.
   const failed = fanOut ? (results.length && results.every((r) => r.isError) ? results[0] : undefined) : results.find((r) => r.isError)
@@ -115,7 +118,7 @@ export function TimeseriesWidget({ widget }: { widget: TimeseriesWidgetSpec }) {
       step={step}
       height={widget.height}
       // Known before any series arrive: several queries, a legend by label (a line per pod), or references.
-      legend={widget.series.length > 1 || named || references.length > 0}
+      legend={asked.length > 1 || named || references.length > 0}
       named={named}
       loading={!note && (clustersPending || waitingForPods || results.some((r) => r.isPending && r.fetchStatus !== "idle"))}
       refreshing={results.some((r) => r.isPlaceholderData)}

@@ -1299,3 +1299,449 @@ spec:
         providerRef: { name: "{{values.provider}}" }
         eventSeverity: "{{values.severity}}"
         eventSources: "{{values.sources}}"
+---
+# KEDA. A trigger's settings are its type's own (some eighty types), so they
+# are asked as keys and values; credentials only by the name of what holds them.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: keda-scaled-object
+spec:
+  title: Scaled object
+  description: "Scales a workload by what there is to work through (a queue, a request rate, a schedule), down to zero. KEDA writes the HorizontalPodAutoscaler that carries it out: don't give the workload one of its own."
+  icon: scaling
+  category: KEDA
+  target: { group: keda.sh, resource: scaledobjects }
+  cluster: "{{values.cluster}}"
+  steps:
+    - { name: target, title: Target, description: "Where it is, and the workload it scales." }
+    - { name: triggers, title: Triggers, description: "What it scales on. With several, the one that asks for the most replicas decides." }
+    - { name: scaling, title: Scaling, description: "How far it scales, and how soon it lets go." }
+    - { name: failure, title: When it fails, description: "What runs while its triggers can't be read. Without a fallback, whatever ran by then." }
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, step: target }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, step: target }
+    - { name: name, label: Name, type: text, required: true, placeholder: payments-worker, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", help: "Usually the name of the workload.", autofocus: true, step: target }
+    - { name: kind, label: Scales a, type: select, options: [Deployment, StatefulSet], default: Deployment, required: true, path: spec.scaleTargetRef.kind, step: target }
+    - { name: target, label: Workload, type: text, required: true, placeholder: payments-worker, help: "In the same namespace. Only one ScaledObject may scale it.", path: spec.scaleTargetRef.name, step: target }
+    - name: triggers
+      label: Triggers
+      type: list
+      itemLabel: trigger
+      itemTitle: type
+      required: true
+      default: []
+      help: "Each type's settings are listed at keda.sh/docs/latest/scalers."
+      step: triggers
+      path: spec.triggers
+      fields:
+        - { name: type, label: Type, type: select, required: true, default: prometheus, options: [kafka, apache-kafka, rabbitmq, aws-sqs-queue, gcp-pubsub, azure-servicebus, azure-queue, azure-eventhub, nats-jetstream, activemq, artemis-queue, ibmmq, pulsar, redis, redis-cluster, redis-sentinel, redis-streams, redis-cluster-streams, redis-sentinel-streams, beanstalkd, nsq, liiklus, solace-event-queue, solace-direct-messaging, prometheus, metrics-api, loki, graphite, influxdb, datadog, dynatrace, new-relic, elasticsearch, elastic-forecast, opensearch, splunk, splunk-observability, sumologic, solarwinds, predictkube, cron, cpu, memory, kubernetes-workload, kubernetes-resource, postgresql, mysql, mssql, mongodb, cassandra, clickhouse, couchdb, arangodb, etcd, solr, temporal, external-push, external, aws-cloudwatch, aws-dynamodb, aws-dynamodb-streams, aws-kinesis-stream, azure-app-insights, azure-blob, azure-cosmosdb, azure-data-explorer, azure-log-analytics, azure-monitor, azure-pipelines, gcp-cloudtasks, gcp-spanner, gcp-stackdriver, gcp-storage, huawei-cloudeye, openstack-metric, openstack-swift, github-runner, forgejo-runner, selenium-grid] }
+        - { name: name, label: Name, type: text, placeholder: orders, help: "To tell it from the others." }
+        - { name: metadata, label: Settings, type: keyvalue, required: true, help: "The type's own, its target per replica among them. prometheus: serverAddress, query, threshold. kafka: bootstrapServers, consumerGroup, topic, lagThreshold. rabbitmq: queueName, mode, value. aws-sqs-queue: queueURL, queueLength, awsRegion. cron: timezone, start, end, desiredReplicas. cpu and memory: value." }
+        - { name: metricType, label: Target is, type: select, options: [AverageValue, Value, Utilization], help: "AverageValue: per replica, the default. Value: for all of them. Utilization: a share of requests, for cpu and memory." }
+        - { name: authentication, label: Authentication, type: text, path: authenticationRef.name, placeholder: a trigger authentication, help: "Where its credentials come from. Never put them in the settings." }
+        - { name: authenticationKind, label: Authentication kind, type: select, path: authenticationRef.kind, options: [TriggerAuthentication, ClusterTriggerAuthentication], help: "TriggerAuthentication when left out." }
+    - { name: min, label: At least, type: number, default: 0, min: 0, max: 1000, required: true, help: "Replicas while no trigger is active. 0 stops it altogether, which needs a trigger other than cpu and memory to wake it.", path: spec.minReplicaCount, step: scaling }
+    - { name: max, label: At most, type: number, default: 10, min: 1, max: 10000, required: true, path: spec.maxReplicaCount, step: scaling }
+    - { name: polling, label: Read triggers every, type: number, default: 30, min: 1, max: 3600, help: "Seconds. While it runs none: once it runs, its HPA asks as often as the cluster's HPAs do.", path: spec.pollingInterval, step: scaling }
+    - { name: cooldown, label: Wait before zero, type: number, default: 300, min: 0, max: 86400, help: "Seconds since the last trigger was active.", path: spec.cooldownPeriod, step: scaling }
+    - { name: restore, label: Restore its first replicas when this is deleted, type: boolean, default: false, path: spec.advanced.restoreToOriginalReplicaCount, step: scaling }
+    - { name: fallbackReplicas, label: Fall back to, type: number, min: 0, max: 1000, placeholder: "3", help: "Replicas. Empty for no fallback. It doesn't cover cpu and memory.", path: spec.fallback.replicas, step: failure }
+    - { name: fallbackAfter, label: After failed reads, type: number, default: 3, min: 1, max: 1000, help: "In a row.", path: spec.fallback.failureThreshold, step: failure }
+    - { name: fallbackBehavior, label: Which count, type: select, options: [static, currentReplicas, currentReplicasIfHigher, currentReplicasIfLower], default: static, help: "static: the count above. currentReplicas: what runs by then, or that only where it is higher, or lower.", path: spec.fallback.behavior, step: failure }
+  resources:
+    - apiVersion: keda.sh/v1alpha1
+      kind: ScaledObject
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        scaleTargetRef: { apiVersion: apps/v1, kind: "{{values.kind}}", name: "{{values.target}}" }
+        minReplicaCount: "{{values.min}}"
+        maxReplicaCount: "{{values.max}}"
+        pollingInterval: "{{values.polling}}"
+        cooldownPeriod: "{{values.cooldown}}"
+        advanced: { $when: "{{values.restore}}", restoreToOriginalReplicaCount: "{{values.restore}}" }
+        fallback:
+          $when: "{{values.fallbackReplicas ?? ''}}"
+          replicas: "{{values.fallbackReplicas}}"
+          failureThreshold: "{{values.fallbackAfter}}"
+          behavior: "{{values.fallbackBehavior}}"
+        triggers: "{{values.triggers}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: keda-scaled-job
+spec:
+  title: Scaled job
+  description: "Starts Jobs for the work that waits, rather than scaling something that runs. For work that takes long and must finish: scaling down never stops a Job."
+  icon: play
+  category: KEDA
+  target: { group: keda.sh, resource: scaledjobs }
+  cluster: "{{values.cluster}}"
+  steps:
+    - { name: placement, title: Placement, description: "Where it is, and what it is called there." }
+    - { name: job, title: Job, description: "What each Job runs. It takes work until it is done, then exits." }
+    - { name: triggers, title: Triggers, description: "The work that waits." }
+    - { name: scaling, title: Scaling, description: "How many Jobs run at a time, and how many finished ones are kept." }
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, step: placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, step: placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: invoice-render, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, step: placement }
+    - { name: image, label: Image, type: text, required: true, placeholder: "ghcr.io/acme/invoice-render:1.0.0", path: "spec.jobTargetRef.template.spec.containers[0].image", step: job }
+    - { name: serviceAccount, label: Runs as, type: text, placeholder: a ServiceAccount, help: "Empty for the namespace's default.", path: spec.jobTargetRef.template.spec.serviceAccountName, step: job }
+    - { name: cpu, label: CPU request, type: select, options: [100m, 250m, 500m, "1", "2", "4"], default: 250m, step: job }
+    - { name: memory, label: Memory, type: select, options: [128Mi, 256Mi, 512Mi, 1Gi, 2Gi, 4Gi, 8Gi], default: 512Mi, help: Used as both request and limit., step: job }
+    - { name: retries, label: Retries, type: number, default: 2, min: 0, max: 20, help: "Before a Job counts as failed.", path: spec.jobTargetRef.backoffLimit, step: job }
+    - { name: deadline, label: Give up after, type: number, min: 1, max: 604800, placeholder: "1800", help: "Seconds. Empty to let one run as long as it takes.", path: spec.jobTargetRef.activeDeadlineSeconds, step: job }
+    - name: triggers
+      label: Triggers
+      type: list
+      itemLabel: trigger
+      itemTitle: type
+      required: true
+      default: []
+      help: "Each type's settings are listed at keda.sh/docs/latest/scalers."
+      step: triggers
+      path: spec.triggers
+      fields:
+        - { name: type, label: Type, type: select, required: true, default: prometheus, options: [kafka, apache-kafka, rabbitmq, aws-sqs-queue, gcp-pubsub, azure-servicebus, azure-queue, azure-eventhub, nats-jetstream, activemq, artemis-queue, ibmmq, pulsar, redis, redis-cluster, redis-sentinel, redis-streams, redis-cluster-streams, redis-sentinel-streams, beanstalkd, nsq, liiklus, solace-event-queue, solace-direct-messaging, prometheus, metrics-api, loki, graphite, influxdb, datadog, dynatrace, new-relic, elasticsearch, elastic-forecast, opensearch, splunk, splunk-observability, sumologic, solarwinds, predictkube, cron, cpu, memory, kubernetes-workload, kubernetes-resource, postgresql, mysql, mssql, mongodb, cassandra, clickhouse, couchdb, arangodb, etcd, solr, temporal, external-push, external, aws-cloudwatch, aws-dynamodb, aws-dynamodb-streams, aws-kinesis-stream, azure-app-insights, azure-blob, azure-cosmosdb, azure-data-explorer, azure-log-analytics, azure-monitor, azure-pipelines, gcp-cloudtasks, gcp-spanner, gcp-stackdriver, gcp-storage, huawei-cloudeye, openstack-metric, openstack-swift, github-runner, forgejo-runner, selenium-grid] }
+        - { name: name, label: Name, type: text, placeholder: orders, help: "To tell it from the others." }
+        - { name: metadata, label: Settings, type: keyvalue, required: true, help: "The type's own, its target per replica among them. prometheus: serverAddress, query, threshold. kafka: bootstrapServers, consumerGroup, topic, lagThreshold. rabbitmq: queueName, mode, value. aws-sqs-queue: queueURL, queueLength, awsRegion. cron: timezone, start, end, desiredReplicas. cpu and memory: value." }
+        - { name: metricType, label: Target is, type: select, options: [AverageValue, Value, Utilization], help: "AverageValue: per replica, the default. Value: for all of them. Utilization: a share of requests, for cpu and memory." }
+        - { name: authentication, label: Authentication, type: text, path: authenticationRef.name, placeholder: a trigger authentication, help: "Where its credentials come from. Never put them in the settings." }
+        - { name: authenticationKind, label: Authentication kind, type: select, path: authenticationRef.kind, options: [TriggerAuthentication, ClusterTriggerAuthentication], help: "TriggerAuthentication when left out." }
+    - { name: max, label: At most, type: number, default: 10, min: 1, max: 10000, required: true, help: "Jobs at a time.", path: spec.maxReplicaCount, step: scaling }
+    - { name: polling, label: Read triggers every, type: number, default: 30, min: 1, max: 3600, help: "Seconds.", path: spec.pollingInterval, step: scaling }
+    - { name: strategy, label: Strategy, type: select, options: [default, accurate, eager], default: default, help: "How running Jobs count against what waits. accurate: when a Job takes its message off the queue as it starts. eager: fills every slot while anything waits.", path: spec.scalingStrategy.strategy, step: scaling }
+    - { name: rollout, label: On a change, type: select, options: [gradual, immediate], default: gradual, help: "gradual lets running Jobs finish. immediate ends them.", path: spec.rollout.strategy, step: scaling }
+    - { name: keepSuccessful, label: Successful Jobs kept, type: number, default: 5, min: 0, max: 100, path: spec.successfulJobsHistoryLimit, step: scaling }
+    - { name: keepFailed, label: Failed Jobs kept, type: number, default: 5, min: 0, max: 100, path: spec.failedJobsHistoryLimit, step: scaling }
+  resources:
+    - apiVersion: keda.sh/v1alpha1
+      kind: ScaledJob
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        jobTargetRef:
+          backoffLimit: "{{values.retries}}"
+          activeDeadlineSeconds: "{{values.deadline}}"
+          template:
+            spec:
+              restartPolicy: Never
+              serviceAccountName: "{{values.serviceAccount}}"
+              containers:
+                - name: "{{values.name}}"
+                  image: "{{values.image}}"
+                  resources:
+                    requests: { cpu: "{{values.cpu}}", memory: "{{values.memory}}" }
+                    limits: { memory: "{{values.memory}}" }
+        pollingInterval: "{{values.polling}}"
+        maxReplicaCount: "{{values.max}}"
+        successfulJobsHistoryLimit: "{{values.keepSuccessful}}"
+        failedJobsHistoryLimit: "{{values.keepFailed}}"
+        scalingStrategy: { strategy: "{{values.strategy}}" }
+        rollout: { strategy: "{{values.rollout}}" }
+        triggers: "{{values.triggers}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: keda-trigger-authentication
+spec:
+  title: Trigger authentication
+  description: "How a namespace's triggers sign in to what they read: with a Secret's keys, a cloud identity or Vault."
+  icon: key-square
+  category: KEDA
+  target: { group: keda.sh, resource: triggerauthentications }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: payments-rabbitmq, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - name: secrets
+      label: From Secrets
+      type: list
+      itemLabel: parameter
+      itemTitle: parameter
+      default: []
+      help: "Fills a trigger's parameters from Secrets in its namespace. Create the Secret first: its values are never asked here."
+      section: Secrets
+      path: spec.secretTargetRef
+      fields:
+        - { name: parameter, label: Parameter, type: text, required: true, placeholder: host, help: "As the trigger's type names it: host, connection, password." }
+        - { name: name, label: Secret, type: text, required: true, placeholder: rabbitmq-consumer }
+        - { name: key, label: Key, type: text, required: true, placeholder: host }
+    - { name: identity, label: Provider, type: select, options: [gcp, aws, aws-eks, azure-workload], help: "Signs in as a workload does, with no Secret.", path: spec.podIdentity.provider, section: Cloud identity }
+    - { name: identityId, label: Client ID, type: text, help: "For gcp and azure-workload: whom to act as, when not the operator itself.", path: spec.podIdentity.identityId, section: Cloud identity }
+    - { name: roleArn, label: Role ARN, type: text, placeholder: "arn:aws:iam::123456789012:role/keda", help: "For aws: the role to assume, when not the operator's own.", path: spec.podIdentity.roleArn, section: Cloud identity }
+    - { name: vault, label: Address, type: text, placeholder: "https://vault.example.com", path: spec.hashiCorpVault.address, section: HashiCorp Vault }
+    - { name: vaultMount, label: Kubernetes auth mount, type: text, default: kubernetes, path: spec.hashiCorpVault.mount, section: HashiCorp Vault }
+    - { name: vaultRole, label: Role, type: text, placeholder: keda, path: spec.hashiCorpVault.role, section: HashiCorp Vault }
+    - { name: vaultServiceAccount, label: Signs in as, type: text, placeholder: a ServiceAccount, path: spec.hashiCorpVault.credential.serviceAccountName, section: HashiCorp Vault }
+    - name: vaultSecrets
+      label: From Vault
+      type: list
+      itemLabel: parameter
+      itemTitle: parameter
+      default: []
+      section: HashiCorp Vault
+      path: spec.hashiCorpVault.secrets
+      fields:
+        - { name: parameter, label: Parameter, type: text, required: true, placeholder: password }
+        - { name: path, label: Path, type: text, required: true, placeholder: secret/data/payments/rabbitmq }
+        - { name: key, label: Key, type: text, required: true, placeholder: password }
+  resources:
+    - apiVersion: keda.sh/v1alpha1
+      kind: TriggerAuthentication
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        secretTargetRef: "{{values.secrets}}"
+        podIdentity:
+          $when: "{{values.identity ?? ''}}"
+          provider: "{{values.identity}}"
+          identityId: "{{values.identityId}}"
+          roleArn: "{{values.roleArn}}"
+        hashiCorpVault:
+          $when: "{{values.vault ?? ''}}"
+          address: "{{values.vault}}"
+          authentication: kubernetes
+          mount: "{{values.vaultMount}}"
+          role: "{{values.vaultRole}}"
+          credential: { serviceAccountName: "{{values.vaultServiceAccount}}" }
+          secrets: "{{values.vaultSecrets}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: keda-cluster-trigger-authentication
+spec:
+  title: Cluster trigger authentication
+  description: "How any namespace's triggers sign in to what they read: with a Secret's keys, a cloud identity or Vault."
+  icon: key-square
+  category: KEDA
+  target: { group: keda.sh, resource: clustertriggerauthentications }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: gcp-workload-identity, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - name: secrets
+      label: From Secrets
+      type: list
+      itemLabel: parameter
+      itemTitle: parameter
+      default: []
+      help: "Fills a trigger's parameters from Secrets in KEDA's own namespace. Create the Secret first: its values are never asked here."
+      section: Secrets
+      path: spec.secretTargetRef
+      fields:
+        - { name: parameter, label: Parameter, type: text, required: true, placeholder: host, help: "As the trigger's type names it: host, connection, password." }
+        - { name: name, label: Secret, type: text, required: true, placeholder: rabbitmq-consumer }
+        - { name: key, label: Key, type: text, required: true, placeholder: host }
+    - { name: identity, label: Provider, type: select, options: [gcp, aws, aws-eks, azure-workload], help: "Signs in as a workload does, with no Secret.", path: spec.podIdentity.provider, section: Cloud identity }
+    - { name: identityId, label: Client ID, type: text, help: "For gcp and azure-workload: whom to act as, when not the operator itself.", path: spec.podIdentity.identityId, section: Cloud identity }
+    - { name: roleArn, label: Role ARN, type: text, placeholder: "arn:aws:iam::123456789012:role/keda", help: "For aws: the role to assume, when not the operator's own.", path: spec.podIdentity.roleArn, section: Cloud identity }
+    - { name: vault, label: Address, type: text, placeholder: "https://vault.example.com", path: spec.hashiCorpVault.address, section: HashiCorp Vault }
+    - { name: vaultMount, label: Kubernetes auth mount, type: text, default: kubernetes, path: spec.hashiCorpVault.mount, section: HashiCorp Vault }
+    - { name: vaultRole, label: Role, type: text, placeholder: keda, path: spec.hashiCorpVault.role, section: HashiCorp Vault }
+    - { name: vaultServiceAccount, label: Signs in as, type: text, placeholder: a ServiceAccount, path: spec.hashiCorpVault.credential.serviceAccountName, section: HashiCorp Vault }
+    - name: vaultSecrets
+      label: From Vault
+      type: list
+      itemLabel: parameter
+      itemTitle: parameter
+      default: []
+      section: HashiCorp Vault
+      path: spec.hashiCorpVault.secrets
+      fields:
+        - { name: parameter, label: Parameter, type: text, required: true, placeholder: password }
+        - { name: path, label: Path, type: text, required: true, placeholder: secret/data/payments/rabbitmq }
+        - { name: key, label: Key, type: text, required: true, placeholder: password }
+  resources:
+    - apiVersion: keda.sh/v1alpha1
+      kind: ClusterTriggerAuthentication
+      metadata:
+        name: "{{values.name}}"
+      spec:
+        secretTargetRef: "{{values.secrets}}"
+        podIdentity:
+          $when: "{{values.identity ?? ''}}"
+          provider: "{{values.identity}}"
+          identityId: "{{values.identityId}}"
+          roleArn: "{{values.roleArn}}"
+        hashiCorpVault:
+          $when: "{{values.vault ?? ''}}"
+          address: "{{values.vault}}"
+          authentication: kubernetes
+          mount: "{{values.vaultMount}}"
+          role: "{{values.vaultRole}}"
+          credential: { serviceAccountName: "{{values.vaultServiceAccount}}" }
+          secrets: "{{values.vaultSecrets}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: keda-http-scaled-object
+spec:
+  title: HTTP scaled object
+  description: "Scales a workload by the HTTP requests it gets, down to zero: KEDA's HTTP add-on holds a request until a first replica is up. Point the host at the add-on's interceptor."
+  icon: globe
+  category: KEDA
+  target: { group: http.keda.sh, resource: httpscaledobjects }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: storefront-preview, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: host, label: Host, type: text, required: true, placeholder: preview.example.com, help: "Whose requests are its own. More go in the YAML.", path: "spec.hosts[0]", section: Requests }
+    - { name: pathPrefix, label: Path prefix, type: text, default: /, path: "spec.pathPrefixes[0]", section: Requests }
+    - { name: service, label: Service, type: text, required: true, placeholder: storefront-preview, help: "Where the interceptor sends them on to.", path: spec.scaleTargetRef.service, section: Requests }
+    - { name: port, label: Service port, type: number, required: true, default: 80, min: 1, max: 65535, path: spec.scaleTargetRef.port, section: Requests }
+    - { name: kind, label: Scales a, type: select, options: [Deployment, StatefulSet], default: Deployment, required: true, path: spec.scaleTargetRef.kind, section: Scaling }
+    - { name: target, label: Workload, type: text, required: true, placeholder: storefront-preview, help: "What runs behind the Service.", path: spec.scaleTargetRef.name, section: Scaling }
+    - { name: rate, label: Requests a second, type: number, min: 1, max: 1000000, default: 100, help: "What one replica takes. Empty to scale by requests in flight alone.", path: spec.scalingMetric.requestRate.targetValue, section: Scaling }
+    - { name: concurrency, label: Requests in flight, type: number, min: 1, max: 1000000, help: "What one replica takes at a time, for requests that take long.", path: spec.scalingMetric.concurrency.targetValue, section: Scaling }
+    - { name: min, label: At least, type: number, default: 0, min: 0, max: 1000, required: true, path: spec.replicas.min, section: Scaling }
+    - { name: max, label: At most, type: number, default: 10, min: 1, max: 10000, required: true, path: spec.replicas.max, section: Scaling }
+    - { name: scaledown, label: Wait before zero, type: number, default: 300, min: 0, max: 86400, help: "Seconds since the last request.", path: spec.scaledownPeriod, section: Scaling }
+  resources:
+    - apiVersion: http.keda.sh/v1alpha1
+      kind: HTTPScaledObject
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        hosts: ["{{values.host}}"]
+        pathPrefixes: ["{{values.pathPrefix}}"]
+        scaleTargetRef: { apiVersion: apps/v1, kind: "{{values.kind}}", name: "{{values.target}}", service: "{{values.service}}", port: "{{values.port}}" }
+        replicas: { min: "{{values.min}}", max: "{{values.max}}" }
+        scaledownPeriod: "{{values.scaledown}}"
+        scalingMetric:
+          requestRate: { $when: "{{values.rate ?? ''}}", targetValue: "{{values.rate}}" }
+          concurrency: { $when: "{{values.concurrency ?? ''}}", targetValue: "{{values.concurrency}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: keda-interceptor-route
+spec:
+  title: Interceptor route
+  description: "Sends a host's requests through the interceptor of KEDA's HTTP add-on, which counts them and holds them until a first replica is up; and, with it, the ScaledObject that scales a workload by that count."
+  icon: route
+  category: KEDA
+  target: { group: http.keda.sh, resource: interceptorroutes }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: search-docs, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: host, label: Host, type: text, required: true, placeholder: docs.example.com, help: "Whose requests are its own. More rules go in the YAML.", path: "spec.rules[0].hosts[0]", section: Requests }
+    - { name: routePath, label: Path prefix, type: text, default: /, path: "spec.rules[0].paths[0].value", section: Requests }
+    - { name: service, label: Service, type: text, required: true, placeholder: search-docs, help: "Where the interceptor sends them on to.", path: spec.target.service, section: Requests }
+    - { name: port, label: Service port, type: number, required: true, default: 80, min: 1, max: 65535, path: spec.target.port, section: Requests }
+    - { name: rate, label: Requests a second, type: number, min: 1, max: 1000000, default: 100, help: "What one replica takes. Empty to scale by requests in flight alone.", path: spec.scalingMetric.requestRate.targetValue, section: Scaling }
+    - { name: concurrency, label: Requests in flight, type: number, min: 1, max: 1000000, help: "What one replica takes at a time, for requests that take long.", path: spec.scalingMetric.concurrency.targetValue, section: Scaling }
+    - { name: scale, label: Create the ScaledObject too, type: boolean, default: true, help: "The add-on doesn't make one for a route. Off when you write your own, such as one with more triggers.", section: Workload }
+    - { name: target, label: Deployment, type: text, required: true, placeholder: search-docs, help: "What runs behind the Service: the ScaledObject scales it.", section: Workload }
+    - { name: min, label: At least, type: number, default: 0, min: 0, max: 1000, section: Workload }
+    - { name: max, label: At most, type: number, default: 10, min: 1, max: 10000, section: Workload }
+    - { name: scaler, label: Scaler address, type: text, default: "keda-add-ons-http-external-scaler.keda:9090", help: "The add-on's external scaler: its Service, namespace and port.", section: Workload }
+  resources:
+    - apiVersion: http.keda.sh/v1beta1
+      kind: InterceptorRoute
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        target: { service: "{{values.service}}", port: "{{values.port}}" }
+        rules:
+          - hosts: ["{{values.host}}"]
+            paths: [{ value: "{{values.routePath}}" }]
+        scalingMetric:
+          requestRate: { $when: "{{values.rate ?? ''}}", targetValue: "{{values.rate}}" }
+          concurrency: { $when: "{{values.concurrency ?? ''}}", targetValue: "{{values.concurrency}}" }
+    - $when: "{{values.scale}}"
+      apiVersion: keda.sh/v1alpha1
+      kind: ScaledObject
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: "{{values.target}}" }
+        minReplicaCount: "{{values.min}}"
+        maxReplicaCount: "{{values.max}}"
+        triggers:
+          - type: external-push
+            metadata: { scalerAddress: "{{values.scaler}}", interceptorRoute: "{{values.name}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: keda-cloudevent-source
+spec:
+  title: CloudEvent source
+  description: "Sends what happens to a namespace's KEDA objects (ready, failed, paused, removed) to a webhook or Azure Event Grid."
+  icon: send
+  category: KEDA
+  target: { group: eventing.keda.sh, resource: cloudeventsources }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: payments-scaling, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: uri, label: Webhook, type: text, placeholder: "https://events.example.com/keda", help: "Gets each event as a CloudEvent, by POST.", path: spec.destination.http.uri, section: Where }
+    - { name: topic, label: Azure Event Grid topic, type: text, placeholder: "https://topic.westeurope-1.eventgrid.azure.net/api/events", help: "Instead of a webhook.", path: spec.destination.azureEventGridTopic.endpoint, section: Where }
+    - { name: authentication, label: Authentication, type: text, placeholder: a trigger authentication, help: "For Event Grid: how KEDA signs in to it.", path: spec.authenticationRef.name, section: Where }
+    - { name: authenticationKind, label: Authentication kind, type: select, options: [TriggerAuthentication, ClusterTriggerAuthentication], default: TriggerAuthentication, path: spec.authenticationRef.kind, section: Where }
+    - { name: clusterName, label: Cluster name, type: text, placeholder: prod-eu-west-1, help: "What events call this cluster, in their source.", path: spec.clusterName, section: What to send }
+    - { name: only, label: Only, type: select, options: [keda.scaledobject.ready.v1, keda.scaledobject.failed.v1, keda.scaledobject.removed.v1, keda.scaledobject.paused.v1, keda.scaledobject.unpaused.v1, keda.scaledjob.ready.v1, keda.scaledjob.failed.v1, keda.scaledjob.removed.v1, keda.scaledjob.paused.v1, keda.scaledjob.unpaused.v1, keda.scaledjob.rolloutcleanup.started.v1, keda.scaledjob.rolloutcleanup.completed.v1, keda.scaledjob.rolloutcleanup.failed.v1, keda.authentication.triggerauthentication.created.v1, keda.authentication.triggerauthentication.updated.v1, keda.authentication.triggerauthentication.removed.v1, keda.authentication.clustertriggerauthentication.created.v1, keda.authentication.clustertriggerauthentication.updated.v1, keda.authentication.clustertriggerauthentication.removed.v1], help: "Empty for every event. More than one goes in the YAML.", path: "spec.eventSubscription.includedEventTypes[0]", section: What to send }
+  resources:
+    - apiVersion: eventing.keda.sh/v1alpha1
+      kind: CloudEventSource
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        clusterName: "{{values.clusterName}}"
+        destination:
+          http: { $when: "{{values.uri ?? ''}}", uri: "{{values.uri}}" }
+          azureEventGridTopic: { $when: "{{values.topic ?? ''}}", endpoint: "{{values.topic}}" }
+        authenticationRef: { $when: "{{values.authentication ?? ''}}", kind: "{{values.authenticationKind}}", name: "{{values.authentication}}" }
+        eventSubscription: { $when: "{{values.only ?? ''}}", includedEventTypes: ["{{values.only}}"] }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: keda-cluster-cloudevent-source
+spec:
+  title: Cluster CloudEvent source
+  description: "Sends what happens to every namespace's KEDA objects (ready, failed, paused, removed) to a webhook or Azure Event Grid."
+  icon: send
+  category: KEDA
+  target: { group: eventing.keda.sh, resource: clustercloudeventsources }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: platform-events, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: uri, label: Webhook, type: text, placeholder: "https://events.example.com/keda", help: "Gets each event as a CloudEvent, by POST.", path: spec.destination.http.uri, section: Where }
+    - { name: topic, label: Azure Event Grid topic, type: text, placeholder: "https://topic.westeurope-1.eventgrid.azure.net/api/events", help: "Instead of a webhook.", path: spec.destination.azureEventGridTopic.endpoint, section: Where }
+    - { name: authentication, label: Authentication, type: text, placeholder: a trigger authentication, help: "For Event Grid: how KEDA signs in to it.", path: spec.authenticationRef.name, section: Where }
+    - { name: authenticationKind, label: Authentication kind, type: select, options: [ClusterTriggerAuthentication], default: ClusterTriggerAuthentication, path: spec.authenticationRef.kind, section: Where }
+    - { name: clusterName, label: Cluster name, type: text, placeholder: prod-eu-west-1, help: "What events call this cluster, in their source.", path: spec.clusterName, section: What to send }
+    - { name: only, label: Only, type: select, options: [keda.scaledobject.ready.v1, keda.scaledobject.failed.v1, keda.scaledobject.removed.v1, keda.scaledobject.paused.v1, keda.scaledobject.unpaused.v1, keda.scaledjob.ready.v1, keda.scaledjob.failed.v1, keda.scaledjob.removed.v1, keda.scaledjob.paused.v1, keda.scaledjob.unpaused.v1, keda.scaledjob.rolloutcleanup.started.v1, keda.scaledjob.rolloutcleanup.completed.v1, keda.scaledjob.rolloutcleanup.failed.v1, keda.authentication.triggerauthentication.created.v1, keda.authentication.triggerauthentication.updated.v1, keda.authentication.triggerauthentication.removed.v1, keda.authentication.clustertriggerauthentication.created.v1, keda.authentication.clustertriggerauthentication.updated.v1, keda.authentication.clustertriggerauthentication.removed.v1], help: "Empty for every event. More than one goes in the YAML.", path: "spec.eventSubscription.includedEventTypes[0]", section: What to send }
+  resources:
+    - apiVersion: eventing.keda.sh/v1alpha1
+      kind: ClusterCloudEventSource
+      metadata:
+        name: "{{values.name}}"
+      spec:
+        clusterName: "{{values.clusterName}}"
+        destination:
+          http: { $when: "{{values.uri ?? ''}}", uri: "{{values.uri}}" }
+          azureEventGridTopic: { $when: "{{values.topic ?? ''}}", endpoint: "{{values.topic}}" }
+        authenticationRef: { $when: "{{values.authentication ?? ''}}", kind: "{{values.authenticationKind}}", name: "{{values.authentication}}" }
+        eventSubscription: { $when: "{{values.only ?? ''}}", includedEventTypes: ["{{values.only}}"] }

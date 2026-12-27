@@ -30,6 +30,10 @@ export const PageViewVelero: Story = { render: () => <PageViewPage />, parameter
 export const PageViewCertificates: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/certificates" } }
 /** External Secrets across the fleet: select an ExternalSecret to see its keys and why it fails; stores, ClusterExternalSecrets and PushSecrets below. */
 export const PageViewExternalSecrets: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/external-secrets" } }
+/** What KEDA scales: one falls back, one is paused, two on staging can't scale, and the HTTP add-on is there alone. */
+export const PageViewKeda: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/keda" } }
+/** A team sees its own namespace's: the cards of cluster-wide types (ClusterTriggerAuthentications, ClusterCloudEventSources) are left out. */
+export const PageViewKedaAsPayments: Story = { render: () => <PageViewPage />, parameters: { persona: "sam", routePath: "/p/:page", route: "/p/keda" } }
 /** Kyverno across the fleet: select a resource's report to see every rule's result and its violations; policies and exceptions below. */
 export const PageViewKyverno: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/kyverno" } }
 /** Monitoring across the fleet: what each Prometheus scrapes and loads, a rule group's rules, alert routing and Grafana; click a stat to filter. */

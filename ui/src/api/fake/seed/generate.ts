@@ -23,7 +23,7 @@ import { certManagerObjects } from "./certmanager"
 import { cnpgObjects, isCnpg } from "./cnpg"
 import { pgoObjects } from "./crunchy"
 import { crossplaneObjects, isManaged } from "./crossplane"
-import { ARGO_CRDS, CALICO_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KYVERNO_CRDS, MONITORING_CRDS, PGO_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, TRAEFIK_CRDS, VELERO_CRDS, VPA_CRDS } from "./crds"
+import { ARGO_CRDS, CALICO_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KEDA_CRDS, KEDA_HTTP_CRDS, KYVERNO_CRDS, MONITORING_CRDS, PGO_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, TRAEFIK_CRDS, VELERO_CRDS, VPA_CRDS } from "./crds"
 import { CALICO_NS, calicoObjects } from "./calico"
 import { ciliumObjects, hasCilium } from "./cilium"
 import { ISTIO_NS, istioObjects } from "./istio"
@@ -36,6 +36,7 @@ import { GITHUB_CRDS, githubObjects } from "./github"
 import { GATEWAY_NS, gatewayObjects } from "./gateway"
 import { TRAEFIK_NS, traefikObjects } from "./traefik"
 import { FLEET, shortName, type ClusterSeed } from "./fleet"
+import { hasKeda, hasKedaHttp, kedaObjects } from "./keda"
 import { kyvernoObjects } from "./kyverno"
 import { monitoringObjects } from "./monitoring"
 
@@ -114,6 +115,8 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (nsNames.has("postgres-operator")) out.push(...structuredClone(PGO_CRDS))
   if (nsNames.has("external-secrets")) out.push(...structuredClone(ESO_CRDS))
   if (nsNames.has("kyverno")) out.push(...structuredClone(KYVERNO_CRDS))
+  if (hasKeda(c)) out.push(...structuredClone(KEDA_CRDS))
+  if (hasKedaHttp(c)) out.push(...structuredClone(KEDA_HTTP_CRDS))
   if (nsNames.has("crossplane-system")) out.push(...structuredClone(CROSSPLANE_CRDS))
   if (nsNames.has(GATEWAY_NS)) out.push(...structuredClone(GATEWAY_CRDS))
   if (nsNames.has(TRAEFIK_NS)) out.push(...structuredClone(TRAEFIK_CRDS))
@@ -308,6 +311,8 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   out.push(...esoObjects(c, ctx, out))
   out.push(...crossplaneObjects(c, ctx, FLEET))
   out.push(...githubObjects(c, ctx))
+  // On its own random stream, after the workloads it scales.
+  out.push(...kedaObjects(c, ctx, out))
   // After ESO and CloudNativePG: it resolves their Secrets and monitors their clusters.
   out.push(...monitoringObjects(c, ctx, out))
   // After everything that makes workloads, so each one is evaluated and reported.
@@ -620,7 +625,7 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
   for (const c of FLEET) {
     const short = shortName(c.name)
     for (const ns of c.namespaces) {
-      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", "crossplane-system", VELERO_NS].includes(ns.name)) continue
+      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", "crossplane-system", "keda", VELERO_NS].includes(ns.name)) continue
       if (ns.name === "kubernetic-system") add("kubernetic", c.name, ns.name, "platform/kubernetic")
       // Each team's composite resources, from its folder in the deploy repo.
       else if (ns.name.startsWith("infra-")) add(ns.name, c.name, ns.name, `infra/${ns.name.slice("infra-".length)}`)

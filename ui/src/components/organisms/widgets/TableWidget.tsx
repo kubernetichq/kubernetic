@@ -68,6 +68,7 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
           pageSize={widget.pageSize ?? 10}
           fill={fullScreen}
           groupBy={widget.groupBy}
+          order={widget.order}
           search={widget.search}
           selectable={widget.rowClick === "details" ? details : !!widget.rowClick}
           selectedKey={selected ? rowKey(selected) : undefined}

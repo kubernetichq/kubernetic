@@ -27,7 +27,7 @@ const meta = {
   args: { name: "web-service" },
   // Forms default their cluster to the top bar's.
   parameters: { scope: { cluster: "staging-eu-west-1" } },
-  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "velero-schedule", "velero-restore"] } },
+  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "velero-schedule", "velero-restore"] } },
 } satisfies Meta<typeof FormByName>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -39,6 +39,14 @@ export const ArgoCDApplication: Story = { args: { name: "argocd-application" } }
 export const FluxHelmRelease: Story = { args: { name: "flux-helm-release" } }
 /** Selects that list what the fields before them say: the cluster's Velero, then its backups. Namespaces are a list of plain names in the manifest. */
 export const VeleroRestore: Story = { args: { name: "velero-restore" } }
+
+/** Its triggers are a list whose items place a field deeper than its name: Authentication is `authenticationRef.name`. */
+export const KedaScaledObject: Story = {
+  args: {
+    name: "keda-scaled-object",
+    initialValues: { namespace: "payments", name: "payments-api", target: "payments-api", min: 2, triggers: [{ type: "rabbitmq", metadata: { queueName: "payments.refunds", mode: "QueueLength", value: "20" }, authenticationRef: { name: "payments-rabbitmq" } }] },
+  },
+}
 export const NewPage: Story = { args: { name: "page" } }
 /** A form in steps: Next checks the step's fields before the next opens; the last creates. */
 export const Steps: Story = { args: { name: "postgres-cluster" } }

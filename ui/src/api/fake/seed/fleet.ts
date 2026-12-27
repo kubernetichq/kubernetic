@@ -160,6 +160,25 @@ const externalSecrets: NamespaceSeed = {
   ],
 }
 
+/** KEDA, as its chart installs it: the operator, the metrics server HPAs read, the webhooks; and its HTTP add-on's proxy, where a cluster tries it (see `keda.ts`). */
+const keda = (http = false): NamespaceSeed => ({
+  name: "keda",
+  team: "platform",
+  // Labelled as their charts label them, which is how the KEDA page finds them.
+  workloads: ([
+    { name: "keda-operator", kind: "Deployment", image: "ghcr.io/kedacore/keda:2.21.2", replicas: 1, port: 8080, component: "operator", cpu: "100m", memory: "100Mi" },
+    { name: "keda-operator-metrics-apiserver", kind: "Deployment", image: "ghcr.io/kedacore/keda-metrics-apiserver:2.21.2", replicas: 1, port: 6443, component: "operator", cpu: "100m", memory: "100Mi" },
+    { name: "keda-admission-webhooks", kind: "Deployment", image: "ghcr.io/kedacore/keda-admission-webhooks:2.21.2", replicas: 1, port: 9443, component: "operator", cpu: "100m", memory: "100Mi" },
+    ...(http
+      ? ([
+          { name: "keda-add-ons-http-interceptor", kind: "Deployment", image: "ghcr.io/kedacore/http-add-on-interceptor:0.16.1", replicas: 3, port: 8080, component: "interceptor", cpu: "250m", memory: "20Mi" },
+          { name: "keda-add-ons-http-external-scaler", kind: "Deployment", image: "ghcr.io/kedacore/http-add-on-scaler:0.16.1", replicas: 1, port: 9090, component: "scaler", cpu: "250m", memory: "20Mi" },
+          { name: "keda-add-ons-http-controller-manager", kind: "Deployment", image: "ghcr.io/kedacore/http-add-on-operator:0.16.1", replicas: 1, component: "operator", cpu: "250m", memory: "20Mi" },
+        ] as WorkloadSeed[])
+      : []),
+  ] as WorkloadSeed[]).map((w) => ({ ...w, labels: { "app.kubernetes.io/part-of": w.name.startsWith("keda-add-ons") ? "keda-add-ons-http" : "keda-operator" } })),
+})
+
 /** Kyverno: admission and background policy checks, reported per resource (see `kyverno.ts`). */
 const kyverno = (admissionReplicas: number): NamespaceSeed => ({
   name: "kyverno",
@@ -360,7 +379,7 @@ export const FLEET: ClusterSeed[] = [
       { name: "default-pool", count: 4, instanceType: "n2-standard-8", cpu: 8, memoryGi: 32 },
       { name: "highmem-pool", count: 2, instanceType: "n2-highmem-8", cpu: 8, memoryGi: 64 },
     ],
-    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, pgoSystem, storefront(3, { host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, envoyGateway, certManager, externalSecrets, kyverno(3), istioSystem, velero],
+    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, pgoSystem, storefront(3, { host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, envoyGateway, certManager, externalSecrets, kyverno(3), istioSystem, keda(), velero],
   },
   {
     name: "prod-us-east-1",
@@ -379,6 +398,7 @@ export const FLEET: ClusterSeed[] = [
       externalSecrets,
       kyverno(3),
       ...calico,
+      keda(),
       velero,
     ],
   },
@@ -399,6 +419,7 @@ export const FLEET: ClusterSeed[] = [
       certManager,
       externalSecrets,
       kyverno(1),
+      keda(true),
       velero,
     ],
   },

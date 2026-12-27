@@ -59,6 +59,8 @@ export type ClusterObject<T extends K8sObject = K8sObject> = T & {
    * `kubectl get`, each cell by its column's name (see `TableColumn`).
    */
   $cells?: Record<string, unknown>
+  /** On an object's page only: the objects its view's `related` names, by name (`useRelated`). */
+  $related?: Record<string, ClusterObject>
 }
 
 /**

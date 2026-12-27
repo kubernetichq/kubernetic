@@ -104,6 +104,19 @@ export const GrafanaDashboardNoInstance: Story = { args: { objRef: { cluster: "p
 export const GrafanaDashboardNameExists: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "grafana.integreatly.org", version: "v1beta1", resource: "grafanadashboards", namespace: "search", name: "search-latency" } } }
 /** Grafana-managed alerts, one of them on the ledger database. */
 export const GrafanaAlertRuleGroup: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "grafana.integreatly.org", version: "v1beta1", resource: "grafanaalertrulegroups", namespace: "payments", name: "payments-business" } } }
+/** Its triggers, the HPA KEDA writes, and in Metrics the replicas beside what each trigger read. */
+export const KedaScaledObject: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "keda.sh", version: "v1alpha1", resource: "scaledobjects", namespace: "payments", name: "payments-worker" } } }
+/** Its Prometheus refuses the token, so it runs its fallback's replicas. */
+export const KedaScaledObjectFallback: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "keda.sh", version: "v1alpha1", resource: "scaledobjects", namespace: "search", name: "search-api" } } }
+/** Paused at six replicas: no HPA, and Resume in place of Pause. */
+export const KedaScaledObjectPaused: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "keda.sh", version: "v1alpha1", resource: "scaledobjects", namespace: "storefront", name: "storefront-web" } } }
+export const KedaScaledJob: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "keda.sh", version: "v1alpha1", resource: "scaledjobs", namespace: "payments", name: "invoice-render" } } }
+/** Which key of which Secret fills each parameter, never its value. */
+export const KedaTriggerAuthentication: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "keda.sh", version: "v1alpha1", resource: "triggerauthentications", namespace: "payments", name: "payments-rabbitmq" } } }
+export const KedaCloudEventSourceFailed: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "eventing.keda.sh", version: "v1alpha1", resource: "cloudeventsources", namespace: "payments", name: "payments-scaling" } } }
+/** Scaled to zero until someone opens it. */
+export const KedaHttpScaledObject: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "http.keda.sh", version: "v1alpha1", resource: "httpscaledobjects", namespace: "storefront", name: "storefront-preview" } } }
+export const KedaInterceptorRoute: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "http.keda.sh", version: "v1beta1", resource: "interceptorroutes", namespace: "search", name: "search-docs" } } }
 export const PolicyException: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "kyverno.io", version: "v2", resource: "policyexceptions", namespace: "kyverno", name: "node-exporter-host-namespaces" } } }
 /** EKS won't resize the node group while a node is NotReady: the XR exists and is Ready, but its composition's status-transformer step reports the failed update (ComposedResourceError). */
 export const CompositeClusterNodeGroupFailing: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "platform.acme.io", version: "v1alpha1", resource: "kubernetesclusters", namespace: "infra-platform", name: "prod-us-east-1" } } }

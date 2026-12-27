@@ -39,6 +39,31 @@ import { tableCells, tableColumns } from "./printers"
 import { BUILTIN_TYPES, METRICS_GROUP } from "./registry"
 import { clusterServices, clusterStatus, instanceTemplate, instanceVolumes, isCnpg } from "./seed/cnpg"
 import { backupSpec, finished, invalidSchedule, isVelero, mountedVolumes, repositoryName, repositorySpec, takesNamespace, unavailable, volumeCopy, type MountedVolume } from "./seed/velero"
+import {
+  authStatus,
+  burstAt,
+  cloudEventSourceStatus,
+  demandAt,
+  hpaNameOf,
+  httpScaledObjectChild,
+  httpScaledObjectStatus,
+  interceptorRouteStatus,
+  isKeda,
+  isKedaEventing,
+  isKedaHttp,
+  isKedaPaused,
+  kedaHpa,
+  kedaJob,
+  KEDA_NS,
+  metricName,
+  PAUSED_SINCE,
+  pausedCount,
+  scaledJobStatus,
+  scaledObjectStatus,
+  thresholdOf,
+  triggersOf,
+  type KedaState,
+} from "./seed/keda"
 import { instanceSuffix, isPgo, pgoBackupJob, pgoInstance, pgoLabel, pgoPgbouncer, pgoServices, pgUpgradeConditions, postgresClusterStatus } from "./seed/crunchy"
 import {
   asyncDone,
@@ -1042,6 +1067,218 @@ function reconcileEso(cluster: string, obj: K8sObject) {
   }
 }
 
+// ------------------------------------------------------------------ KEDA
+
+const conditionOf = (o: K8sObject, type: string): string | undefined => o.status?.conditions?.find((c: { type: string }) => c.type === type)?.status
+
+/** What a ScaledObject scales, if it is there: its namespace's, a Deployment unless it says otherwise. */
+function scaleTarget(cluster: string, so: K8sObject): K8sObject | undefined {
+  const ref = so.spec?.scaleTargetRef ?? {}
+  return all(cluster, ref.kind ?? "Deployment", so.metadata.namespace).find((o) => o.metadata.name === ref.name && (!ref.apiVersion || parseApiVersion(ref.apiVersion).group === parseApiVersion(o.apiVersion).group))
+}
+
+/** Why a trigger of `o` can't be read, as KEDA's event says it: an authentication that isn't there, or one whose Secret lacks its key. */
+function triggerFault(cluster: string, o: K8sObject): string | undefined {
+  for (const t of triggersOf(o)) {
+    const ref = t.authenticationRef
+    if (!ref?.name) continue
+    const kind = ref.kind ?? "TriggerAuthentication"
+    const auth = all(cluster, kind, kind === "TriggerAuthentication" ? o.metadata.namespace : undefined).find((a) => isKeda(a) && a.metadata.name === ref.name)
+    if (!auth) return `error getting ${kind.toLowerCase()} "${ref.name}": ${kind}.keda.sh "${ref.name}" not found`
+    // A ClusterTriggerAuthentication's Secrets are KEDA's own namespace's.
+    const ns = kind === "TriggerAuthentication" ? o.metadata.namespace : KEDA_NS
+    for (const s of (auth.spec?.secretTargetRef ?? []) as { parameter: string; name: string; key: string }[]) {
+      const secret = all(cluster, "Secret", ns).find((x) => x.metadata.name === s.name)
+      if (!(s.key in (secret?.data ?? {}))) return `error parsing ${t.type} metadata: missing required parameter "${s.parameter}" in [authParams triggerMetadata resolvedEnv]`
+    }
+  }
+}
+
+function scaleTo(cluster: string, target: K8sObject, replicas: number) {
+  if (Number(target.spec.replicas ?? 1) === replicas) return
+  target.spec.replicas = replicas
+  target.metadata.generation = (target.metadata.generation ?? 1) + 1
+  bump(target)
+  if (target.kind === "Deployment") reconcileDeployment(cluster, target)
+  else if (target.kind === "StatefulSet") reconcileStatefulSet(cluster, target)
+}
+
+/** Keeps when a pause began: the fake's own record, as KEDA's conditions carry no time. */
+function markPaused(o: K8sObject, paused: boolean) {
+  const { [PAUSED_SINCE]: since, ...annotations } = o.metadata.annotations ?? {}
+  o.metadata.annotations = paused ? { ...annotations, [PAUSED_SINCE]: since ?? new Date().toISOString() } : annotations
+}
+
+/** Each trigger authentication's status names what uses it. */
+function refreshTriggerAuths(cluster: string) {
+  const objs = all(cluster)
+  for (const auth of objs.filter((o) => isKeda(o) && o.kind.endsWith("TriggerAuthentication"))) {
+    const status = authStatus(auth, objs)
+    if (JSON.stringify(status) === JSON.stringify(auth.status ?? {})) continue
+    auth.status = status
+    bump(auth)
+  }
+}
+
+/**
+ * KEDA's operator on a ScaledObject: paused, it takes the HPA away and scales
+ * to the count asked for, if any; else it keeps the HPA and the target within
+ * its bounds. A trigger that can't be read leaves the replicas alone, or runs
+ * the fallback's. One activated only by requests starts idle, as nobody has
+ * asked for it yet.
+ */
+function reconcileScaledObject(cluster: string, so: K8sObject) {
+  schedule(900, () => {
+    const live = liveOf(cluster, so)
+    if (!live) return
+    const ctx = ctxFor(cluster)
+    const ns = live.metadata.namespace!
+    const event = (type: "Normal" | "Warning", reason: string, message: string) => put(cluster, makeEvent(ctx, live, type, reason, message, { ageMs: 0, source: "keda-operator" }))
+    const target = scaleTarget(cluster, live)
+    const hpa = all(cluster, "HorizontalPodAutoscaler", ns).find((h) => h.metadata.ownerReferences?.some((r) => r.uid === live.metadata.uid))
+    const wasPaused = conditionOf(live, "Paused") === "True"
+    const paused = isKedaPaused(live)
+    live.metadata.labels = { ...live.metadata.labels, "scaledobject.keda.sh/name": live.metadata.name }
+    markPaused(live, paused)
+    const finish = (state: KedaState, why?: string) => {
+      const at = state === "active" ? new Date().toISOString() : live.status?.lastActiveTime
+      live.status = scaledObjectStatus(live, target, state, { lastActive: at, why, failures: live.spec?.fallback?.failureThreshold })
+      bump(live)
+      refreshTriggerAuths(cluster)
+    }
+    if (!target) {
+      const { kind = "Deployment", name } = live.spec?.scaleTargetRef ?? {}
+      const why = "ScaledObject doesn't have correct scaleTargetRef specification"
+      event("Warning", "ScaledObjectCheckFailed", `${why}: ${kind.toLowerCase()}s.apps "${name}" not found`)
+      return finish("invalid", why)
+    }
+    if (paused) {
+      if (hpa) cascadeDelete(cluster, hpa)
+      const count = pausedCount(live)
+      if (count !== undefined && Number.isInteger(count)) scaleTo(cluster, target, count)
+      if (!wasPaused) event("Normal", "ScaledObjectPaused", "ScaledObject is paused")
+      return finish("paused")
+    }
+    if (wasPaused && !["scale-in", "scale-out"].some((w) => live.metadata.annotations?.[`autoscaling.keda.sh/paused-${w}`] === "true")) event("Normal", "ScaledObjectUnpaused", "pause annotation removed for ScaledObject")
+    const fallback = Number(live.spec?.fallback?.replicas ?? 0)
+    const fault = triggerFault(cluster, live)
+    const failing = !!fault || conditionOf(live, "Fallback") === "True"
+    if (failing && !fallback) {
+      event("Warning", "KEDAScalerFailed", fault ?? "error getting the scaler's metric")
+      return finish("error")
+    }
+    const now = Number(target.spec.replicas ?? 1)
+    const min = Number(live.spec?.minReplicaCount ?? 0)
+    const max = Number(live.spec?.maxReplicaCount ?? 100)
+    const forced = live.metadata.annotations?.["autoscaling.keda.sh/force-activation"] === "true"
+    const known = conditionOf(live, "Active")
+    const waiting = triggersOf(live).every((t) => t.type === "external-push")
+    const idle = !failing && !forced && min === 0 && (known === "False" || (known === undefined && (now === 0 || waiting)))
+    const want = failing ? fallback : idle ? Number(live.spec?.idleReplicaCount ?? 0) : Math.min(max, Math.max(1, min, now))
+    if (now !== want) {
+      if (now === 0) event("Normal", "KEDAScaleTargetActivated", `Scaled apps/v1.${target.kind} ${ns}/${target.metadata.name} from 0 to ${want}, triggered by ${triggersOf(live)[0]?.type}Scaler`)
+      else if (want === 0) event("Normal", "KEDAScaleTargetDeactivated", `Deactivated apps/v1.${target.kind} ${ns}/${target.metadata.name} from ${now} to 0`)
+      scaleTo(cluster, target, want)
+    }
+    const state: KedaState = failing ? "fallback" : idle ? "idle" : "active"
+    const next = kedaHpa(ctx, live, target, state, 0)
+    if (hpa && hpa.metadata.name === next.metadata.name) {
+      const changed = JSON.stringify(hpa.spec) !== JSON.stringify(next.spec)
+      Object.assign(hpa, { spec: next.spec, status: next.status, metadata: { ...hpa.metadata, labels: next.metadata.labels, generation: (hpa.metadata.generation ?? 1) + Number(changed) } })
+      bump(hpa)
+    } else {
+      if (hpa) cascadeDelete(cluster, hpa)
+      put(cluster, next)
+      event("Normal", "KEDAScalersStarted", `Scaler ${triggersOf(live)[0]?.type} is built`)
+    }
+    if (conditionOf(live, "Ready") !== "True") event("Normal", "ScaledObjectReady", "ScaledObject is ready for scaling")
+    finish(state)
+  })
+}
+
+/** KEDA's operator on a ScaledJob: once it is ready, or runs again after a pause, a Job for what waits in its queue. */
+function reconcileScaledJob(cluster: string, sj: K8sObject) {
+  schedule(900, () => {
+    const live = liveOf(cluster, sj)
+    if (!live) return
+    const ctx = ctxFor(cluster)
+    const event = (type: "Normal" | "Warning", reason: string, message: string) => put(cluster, makeEvent(ctx, live, type, reason, message, { ageMs: 0, source: "keda-operator" }))
+    const paused = isKedaPaused(live)
+    const before = { ready: conditionOf(live, "Ready"), paused: conditionOf(live, "Paused") }
+    markPaused(live, paused)
+    const fault = paused ? undefined : triggerFault(cluster, live)
+    const state: KedaState = paused ? "paused" : fault ? "error" : "active"
+    if (paused && before.paused !== "True") event("Normal", "ScaledJobPaused", "ScaledJob is paused")
+    if (!paused && before.paused === "True") event("Normal", "ScaledJobUnpaused", "ScaledJob is unpaused")
+    if (fault) event("Warning", "KEDAScalerFailed", fault)
+    if (state === "active" && (before.ready !== "True" || before.paused === "True")) {
+      if (before.ready !== "True") event("Normal", "ScaledJobReady", "ScaledJob is ready for scaling")
+      const job = kedaJob(ctx, live, 0)
+      put(cluster, job)
+      runJob(cluster, job)
+      event("Normal", "KEDAJobsCreated", "Created 1 jobs")
+    }
+    live.status = scaledJobStatus(live, state, state === "active" ? new Date().toISOString() : live.status?.lastActiveTime)
+    bump(live)
+    refreshTriggerAuths(cluster)
+  })
+}
+
+/** The HTTP add-on's operator: a ScaledObject of its name for an HTTPScaledObject; an InterceptorRoute is only routed. */
+function reconcileKedaHttp(cluster: string, obj: K8sObject) {
+  const at = new Date().toISOString()
+  if (obj.kind === "InterceptorRoute") {
+    obj.status = interceptorRouteStatus(obj, at)
+    return
+  }
+  const child = httpScaledObjectChild(ctxFor(cluster), obj, 0)
+  const existing = all(cluster, "ScaledObject", obj.metadata.namespace).find((o) => isKeda(o) && o.metadata.name === obj.metadata.name)
+  if (existing) {
+    existing.spec = child.spec
+    existing.metadata.annotations = { ...child.metadata.annotations, ...(existing.metadata.annotations?.[PAUSED_SINCE] ? { [PAUSED_SINCE]: existing.metadata.annotations[PAUSED_SINCE] } : {}) }
+    bump(existing)
+  } else put(cluster, child)
+  reconcileScaledObject(cluster, existing ?? child)
+  obj.status = httpScaledObjectStatus(obj, at)
+}
+
+/** Whether KEDA's operators took `obj`. */
+function reconcileKeda(cluster: string, obj: K8sObject): boolean {
+  if (isKedaHttp(obj)) reconcileKedaHttp(cluster, obj)
+  else if (isKedaEventing(obj)) obj.status = cloudEventSourceStatus(true)
+  else if (!isKeda(obj)) return false
+  else if (obj.kind === "ScaledObject") reconcileScaledObject(cluster, obj)
+  else if (obj.kind === "ScaledJob") reconcileScaledJob(cluster, obj)
+  else retryKeda(cluster)
+  return true
+}
+
+/** What KEDA couldn't scale is tried again once what it lacked may be there: its target, an authentication, a Secret. */
+function retryKeda(cluster: string) {
+  for (const o of all(cluster).filter(isKeda)) {
+    if (o.kind === "ScaledObject" && conditionOf(o, "Ready") === "False") reconcileScaledObject(cluster, o)
+    if (o.kind === "ScaledJob" && conditionOf(o, "Ready") === "False") reconcileScaledJob(cluster, o)
+  }
+  refreshTriggerAuths(cluster)
+}
+
+/** What a ScaledObject's CRD schema and KEDA's admission webhook reject. */
+function admitKeda(cluster: string, obj: K8sObject) {
+  if (!isKeda(obj) || obj.kind !== "ScaledObject") return
+  const { spec, metadata } = obj
+  const invalid = (what: string) => new ApiError(422, "Invalid", `ScaledObject.keda.sh "${metadata.name}" is invalid: ${what}`)
+  const denied = (why: string) => new ApiError(403, "Forbidden", `admission webhook "vscaledobject.kb.io" denied the request: ${why}`)
+  if (!spec?.scaleTargetRef?.name) throw invalid("spec.scaleTargetRef.name: Required value")
+  const triggers = triggersOf(obj)
+  if (!triggers.length) throw denied("no triggers defined in the ScaledObject/ScaledJob")
+  const min = Number(spec.minReplicaCount ?? 0)
+  if (min > Number(spec.maxReplicaCount ?? 100)) throw invalid('spec: Invalid value: "object": minReplicaCount must be less than or equal to maxReplicaCount')
+  const { kind = "Deployment", name } = spec.scaleTargetRef
+  const other = all(cluster, "ScaledObject", metadata.namespace).find((o) => isKeda(o) && o.metadata.name !== metadata.name && o.spec?.scaleTargetRef?.name === name && (o.spec.scaleTargetRef.kind ?? "Deployment") === kind)
+  if (other) throw denied(`the workload '${name}' of type 'apps/v1.${kind}' is already managed by the ScaledObject '${other.metadata.name}'`)
+  if (min === 0 && triggers.every((t) => t.type === "cpu" || t.type === "memory")) throw denied("scaledobject has only cpu/memory triggers AND minReplica is 0 (scale to zero doesn't work in this case)")
+}
+
 // ------------------------------------------------------------------ Kyverno
 
 const kyvernoRuns = (cluster: string) => all(cluster, "Namespace").some((n) => n.metadata.name === KYVERNO_NS)
@@ -1556,6 +1793,8 @@ function reconcile(cluster: string, obj: K8sObject) {
   if (isVelero(obj)) return reconcileVelero(cluster, obj)
   if (isEso(obj)) return reconcileEso(cluster, obj)
   if (reconcileCrossplane(cluster, obj)) return
+  if (reconcileKeda(cluster, obj)) return
+  if (obj.kind === "Deployment" || obj.kind === "StatefulSet" || obj.kind === "Secret") retryKeda(cluster)
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) return reconcileKyverno(cluster, obj)
   if (isMonitoringServer(obj)) return reconcileMonitoringServer(cluster, obj)
   scanKyvernoLater(cluster, obj)
@@ -1633,6 +1872,7 @@ function cascadeDelete(cluster: string, obj: K8sObject) {
   if (isVelero(obj) && obj.kind === "Backup" && obj.status?.completionTimestamp) {
     schedule(VELERO_SYNC_MS, () => put(cluster, { ...obj, metadata: { ...obj.metadata, uid: uid(getDb().r), creationTimestamp: new Date().toISOString() } }))
   }
+  if (isKeda(obj)) refreshTriggerAuths(cluster)
   const dependents = all(cluster).filter((o) => o.metadata.ownerReferences?.some((r) => r.uid === obj.metadata.uid))
   for (const d of dependents) cascadeDelete(cluster, d)
   if (obj.kind === "Namespace") for (const o of all(cluster, undefined, obj.metadata.name)) drop(cluster, o)
@@ -2484,6 +2724,163 @@ function fakeNodeCapacity(cluster: string, q: RangeQuery): PromMatrix {
   return countSeries(q, (t) => capacities.filter((c) => t >= c.created).reduce((sum, c) => sum + c.value, 0))
 }
 
+// ------------------------------------------------------------------ KEDA's history
+
+/** When a ScaledObject or ScaledJob ran, in seconds: from its creation until it was paused, if it is. */
+const kedaSince = (o: K8sObject) => Date.parse(o.metadata.creationTimestamp ?? "") / 1000 || -Infinity
+const kedaUntil = (o: K8sObject) => (o.metadata.annotations?.[PAUSED_SINCE] ? Date.parse(o.metadata.annotations[PAUSED_SINCE]) / 1000 : Infinity)
+const lastActiveOf = (o: K8sObject) => Date.parse(o.status?.lastActiveTime ?? "") / 1000 || -Infinity
+const kedaKey = (cluster: string, o: K8sObject, i: number) => `${cluster}/${o.metadata.namespace}/${o.metadata.name}/${i}`
+
+/** The replicas (or Jobs) trigger `i` of `o` asked for at `t`, unrounded; undefined while KEDA couldn't read it, or wasn't. */
+function kedaDemand(cluster: string, o: K8sObject, i: number, t: number): number | undefined {
+  if (t < kedaSince(o) || t > kedaUntil(o) || conditionOf(o, "Ready") === "False") return undefined
+  const key = kedaKey(cluster, o, i)
+  // Failing since a trigger was last active: nothing is read from then on.
+  if (conditionOf(o, "Fallback") === "True" && t > lastActiveOf(o)) return undefined
+  if (conditionOf(o, "Active") === "False" && !isKedaPaused(o) && conditionOf(o, "Fallback") !== "True") return burstAt(key, lastActiveOf(o), t)
+  const running = o.kind === "ScaledJob" ? 2 : Number(pausedCount(o) ?? scaleTarget(cluster, o)?.spec.replicas ?? 1)
+  return demandAt(triggersOf(o)[i], key, Math.max(1, running), t)
+}
+
+/** The replicas of a ScaledObject's HPA at `t`; undefined before it had one, and while it is paused. */
+function kedaReplicas(cluster: string, so: K8sObject, t: number): number | undefined {
+  if (t < kedaSince(so) || t > kedaUntil(so) || conditionOf(so, "Ready") === "False") return undefined
+  if (conditionOf(so, "Fallback") === "True" && t > lastActiveOf(so)) return Number(so.spec?.fallback?.replicas ?? 1)
+  const asked = Math.max(...triggersOf(so).map((_, i) => kedaDemand(cluster, so, i, t) ?? 0))
+  const min = Number(so.spec?.minReplicaCount ?? 0)
+  if (min === 0 && conditionOf(so, "Active") === "False" && asked <= 0) return 0
+  return Math.min(Number(so.spec?.maxReplicaCount ?? 100), Math.max(min, 1, Math.ceil(asked)))
+}
+
+/** A series of `f` over the query's steps, or none where it never has a value. */
+function seriesOf(q: RangeQuery, metric: Record<string, string>, f: (t: number) => number | undefined): PromMatrix["result"] {
+  const values: [number, string][] = []
+  for (let t = q.start; t <= q.end; t += q.step) {
+    const v = f(t)
+    if (v !== undefined && Number.isFinite(v)) values.push([t, String(v)])
+  }
+  return values.length ? [{ metric, values }] : []
+}
+
+/** `f` of each of `items` summed at a time, or none where none of them has a value then. */
+function sumAt<T>(items: T[], f: (item: T) => number | undefined): number | undefined {
+  const values = items.map(f).filter((v): v is number => v !== undefined)
+  return values.length ? values.reduce((a, b) => a + b, 0) : undefined
+}
+
+/** Requests a second the HTTP add-on's interceptor passes on for a route: with its workload's load, or in the bursts that wake it. */
+function interceptorLoad(cluster: string, route: K8sObject, t: number): { rate: number; waking: boolean } | undefined {
+  if (t < kedaSince(route)) return undefined
+  const so = all(cluster, "ScaledObject", route.metadata.namespace).find((o) => isKeda(o) && triggersOf(o).some((x) => [x.metadata?.httpScaledObject, x.metadata?.interceptorRoute].includes(route.metadata.name)))
+  const asked = so ? (kedaDemand(cluster, so, 0, t) ?? 0) : 0
+  const { requestRate, concurrency } = route.spec?.scalingMetric ?? {}
+  const each = Number(requestRate?.targetValue ?? concurrency?.targetValue ?? 100)
+  return { rate: asked * each * 0.6, waking: asked > 0 && !!so && conditionOf(so, "Active") === "False" && t % 3600 < 600 }
+}
+
+/** The HTTP add-on's own metrics: requests, how long they took, how many are in flight and the wait for a first replica. */
+function fakeInterceptor(cluster: string, q: RangeQuery): PromMatrix {
+  const inNs = labelMatcher(q.query, "route_namespace") ?? (() => true)
+  const named = labelMatcher(q.query, "route_name") ?? (() => true)
+  const routes = all(cluster).filter((o) => isKedaHttp(o) && inNs(o.metadata.namespace ?? "") && named(o.metadata.name))
+  const total = (t: number, f: (l: { rate: number; waking: boolean }, o: K8sObject) => number | undefined) => sumAt(routes, (o) => { const l = interceptorLoad(cluster, o, t); return l && f(l, o) })
+  const wobble = (o: K8sObject, t: number, what: string) => 0.8 + 0.4 * noise(`${cluster}/${o.metadata.uid}/${what}/${Math.floor(t / 300)}`)
+  // No requests, no quantile: Prometheus answers NaN, which charts leave out.
+  const quantile = Number(/histogram_quantile\(([\d.]+)/.exec(q.query)?.[1] ?? 0.5)
+  if (q.query.includes("interceptor_cold_start_duration_seconds")) return { resultType: "matrix", result: seriesOf(q, {}, (t) => total(t, (l, o) => (l.waking ? 4.5 * wobble(o, t, "cold") : undefined))) }
+  if (q.query.includes("interceptor_request_duration_seconds")) {
+    return { resultType: "matrix", result: seriesOf(q, {}, (t) => total(t, (l, o) => (l.rate > 0 ? (quantile > 0.9 ? (l.waking ? 3.2 : 0.21) : 0.042) * wobble(o, t, "took") : undefined))) }
+  }
+  if (q.query.includes("interceptor_request_concurrency")) return { resultType: "matrix", result: seriesOf(q, {}, (t) => total(t, (l, o) => Math.round(l.rate * 0.2 * wobble(o, t, "inflight")))) }
+  const shares = { "200": 0.93, "304": 0.05, "404": 0.019, "502": 0.001 }
+  return { resultType: "matrix", result: Object.entries(shares).flatMap(([code, share]) => seriesOf(q, { code }, (t) => total(t, (l, o) => l.rate * (code === "502" && l.waking ? 0.03 : share) * wobble(o, t, code)))) }
+}
+
+/** kube-state-metrics' replicas of one workload, by its name. */
+const WORKLOAD_REPLICAS = /\bkube_(deployment|statefulset)_(?:status_|spec_)?replicas\{[^}]*\b\1=/
+
+/**
+ * What KEDA's operator says of itself, kube-state-metrics of the HPAs and Jobs
+ * it makes and of what it scales, and its HTTP add-on's interceptor of the requests: from the same
+ * load the HPAs report (`demandAt`), so the charts end at what the objects
+ * say. A cluster without KEDA has no series.
+ */
+function fakeKeda(cluster: string, q: RangeQuery): PromMatrix {
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  if (/\binterceptor_/.test(q.query)) return fakeInterceptor(cluster, q)
+  if (q.query.includes("kube_horizontalpodautoscaler_")) {
+    const inNs = labelMatcher(q.query, "namespace") ?? (() => true)
+    const named = labelMatcher(q.query, "horizontalpodautoscaler") ?? (() => true)
+    const sos = all(cluster, "ScaledObject").filter((o) => isKeda(o) && inNs(o.metadata.namespace ?? "") && named(hpaNameOf(o)))
+    // What it asks for is there a moment later.
+    const ahead = q.query.includes("_desired_replicas") ? 90 : 0
+    return matrix(seriesOf(q, {}, (t) => sumAt(sos, (o) => kedaReplicas(cluster, o, Math.min(t + ahead, Date.now() / 1000)))))
+  }
+  // The workload's own count: what KEDA asked of it, and what it was left at while paused or failing.
+  const workload = WORKLOAD_REPLICAS.exec(q.query)?.[1]
+  if (workload) {
+    const kind = workload === "deployment" ? "Deployment" : "StatefulSet"
+    const inNs = labelMatcher(q.query, "namespace") ?? (() => true)
+    const named = labelMatcher(q.query, workload) ?? (() => true)
+    const workloads = all(cluster, kind).filter((o) => parseApiVersion(o.apiVersion).group === "apps" && inNs(o.metadata.namespace ?? "") && named(o.metadata.name))
+    const ahead = q.query.includes("_status_replicas") ? 0 : 90
+    return matrix(seriesOf(q, {}, (t) => sumAt(workloads, (o) => {
+      if (t < kedaSince(o)) return undefined
+      const so = all(cluster, "ScaledObject", o.metadata.namespace).find((x) => isKeda(x) && x.spec?.scaleTargetRef?.name === o.metadata.name && (x.spec.scaleTargetRef.kind ?? "Deployment") === kind)
+      return (so && kedaReplicas(cluster, so, Math.min(t + ahead, Date.now() / 1000))) ?? Number(o.spec?.replicas ?? 1)
+    })))
+  }
+  if (q.query.includes("kube_job_owner")) {
+    const inNs = labelMatcher(q.query, "namespace") ?? (() => true)
+    const named = labelMatcher(q.query, "owner_name") ?? (() => true)
+    const jobs = all(cluster, "ScaledJob").filter((o) => isKeda(o) && inNs(o.metadata.namespace ?? "") && named(o.metadata.name))
+    const runs = new Map(jobs.map((sj) => [sj, all(cluster, "Job", sj.metadata.namespace).filter((j) => j.metadata.ownerReferences?.some((r) => r.uid === sj.metadata.uid)).map((j) => {
+      const failed = j.status?.conditions?.find((c: { type: string }) => c.type === "Failed")?.lastTransitionTime
+      return { from: Date.parse(j.status?.startTime ?? "") / 1000, to: Date.parse(j.status?.completionTime ?? failed ?? "") / 1000 || Infinity }
+    })]))
+    return matrix(seriesOf(q, {}, (t) => sumAt(jobs, (sj) => {
+      if (t < kedaSince(sj)) return undefined
+      const kept = runs.get(sj)!
+      // Jobs its history limit removed leave no object, only their series.
+      if (t >= Math.min(...kept.map((r) => r.from))) return kept.filter((r) => r.from <= t && t < r.to).length
+      const asked = kedaDemand(cluster, sj, 0, t)
+      return asked === undefined ? undefined : Math.min(Number(sj.spec?.maxReplicaCount ?? 100), Math.round(asked))
+    })))
+  }
+  const inNs = labelMatcher(q.query, "exported_namespace") ?? (() => true)
+  if (q.query.includes("keda_cloudeventsource_events_emitted_total")) {
+    const named = labelMatcher(q.query, "cloudeventsource") ?? (() => true)
+    const sources = all(cluster).filter((o) => isKedaEventing(o) && named(o.metadata.name) && inNs(o.metadata.namespace ?? ""))
+    return matrix(["emitted", "failed"].flatMap((state) => {
+      const those = sources.filter((o) => (conditionOf(o, "Active") === "True") === (state === "emitted"))
+      return seriesOf(q, { state }, (t) => sumAt(those, (o) => (t < kedaSince(o) ? undefined : noise(`${cluster}/${o.metadata.uid}/${Math.floor(t / 900)}`) > 0.7 ? 1 / 60 : 0)))
+    }))
+  }
+  const type = labelMatcher(q.query, "type") ?? (() => true)
+  const named = labelMatcher(q.query, "scaledObject") ?? (() => true)
+  const objs = all(cluster).filter((o) => isKeda(o) && triggersOf(o).length && inNs(o.metadata.namespace ?? "") && named(o.metadata.name) && type(o.kind.toLowerCase()))
+  if (q.query.includes("keda_scaled_object_paused")) {
+    return matrix(seriesOf(q, {}, (t) => sumAt(objs.filter((o) => o.kind === "ScaledObject"), (o) => (t < kedaSince(o) ? undefined : Number(t > kedaUntil(o))))))
+  }
+  const triggers = objs.flatMap((o) => triggersOf(o).flatMap((t, i) => { const metric = metricName(t, i); return metric ? [{ o, t, i, metric }] : [] }))
+  const failing = (o: K8sObject, t: number) => conditionOf(o, "Fallback") === "True" && t > lastActiveOf(o)
+  const value = ({ o, t: trigger, i, metric }: (typeof triggers)[number], t: number): number | undefined => {
+    const asked = kedaDemand(cluster, o, i, t)
+    if (q.query.includes("keda_scaler_detail_errors_total")) {
+      if (t < kedaSince(o) || t > kedaUntil(o) || conditionOf(o, "Ready") === "False") return undefined
+      return failing(o, t) ? 1 / Number(o.spec?.pollingInterval ?? 30) : 0
+    }
+    if (asked === undefined) return undefined
+    if (q.query.includes("keda_scaler_metrics_latency_seconds")) return (trigger.type === "cron" ? 0.0002 : 0.02) * (1 + 2 * noise(`${cluster}/${o.metadata.uid}/${metric}/${Math.floor(t / 60)}`))
+    if (q.query.includes("keda_scaler_active")) return trigger.type === "cron" ? Number(asked > 1) : Number(asked > 0)
+    return Math.round(asked * thresholdOf(trigger) * 10) / 10
+  }
+  // By object first, then summed: how many of them have an active trigger.
+  if (/sum\s*\(\s*max by/.test(q.query)) return matrix(seriesOf(q, {}, (t) => sumAt(objs, (o) => { const own = triggers.filter((x) => x.o === o).map((x) => value(x, t)).filter((v): v is number => v !== undefined); return own.length ? Math.max(...own) : undefined })))
+  return matrix(triggers.flatMap((x) => seriesOf(q, { metric: x.metric }, (t) => value(x, t))))
+}
+
 /** Which of the metrics the UI queries (`lib/promql.ts`) a PromQL query is about. */
 function fakeMetricOf(query: string): "cpu" | "memory" | "throttled" | "received" | "sent" | "volumeUsed" | "inodes" | undefined {
   if (query.includes("kubelet_volume_stats_inodes_used")) return "inodes"
@@ -2778,7 +3175,7 @@ export const fakeServer = {
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
 
-  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, CloudNativePG's Clusters by major version and up, and a Cluster's connections, transactions, replication lag and database sizes; Crunchy PGO's (pgMonitor's `ccp_*`) the same, its instances' uptime, versions and last full backup, and what pgMonitor's PG Details charts; cert-manager's and ESO's Ready conditions; Velero's backups of a schedule and the locations it reaches; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
+  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, CloudNativePG's Clusters by major version and up, and a Cluster's connections, transactions, replication lag and database sizes; Crunchy PGO's (pgMonitor's `ccp_*`) the same, its instances' uptime, versions and last full backup, and what pgMonitor's PG Details charts; cert-manager's and ESO's Ready conditions; Velero's backups of a schedule and the locations it reaches; KEDA's triggers, the replicas of what it scales, the Jobs its ScaledJobs run, the events it sends and its HTTP add-on's requests (`fakeKeda`); CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
   queryRange: (cluster: string, q: RangeQuery) =>
     respond<PromMatrix>(() => {
       const a = access()
@@ -2817,6 +3214,7 @@ export const fakeServer = {
       if (q.query.includes("certmanager_certificate_ready_status")) return fakeConditionCount(cluster, "cert-manager.io", "Certificate", "condition", q)
       if (q.query.includes("externalsecret_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "ExternalSecret", "status", q)
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)
+      if (/\bkeda_|\binterceptor_|\bkube_horizontalpodautoscaler_|\bkube_job_owner\b/.test(q.query) || WORKLOAD_REPLICAS.test(q.query)) return fakeKeda(cluster, q)
       const field = fakeMetricOf(q.query)
       const ns =/namespace="([^"]*)"/.exec(q.query)?.[1]
       if (field === "volumeUsed" || field === "inodes") {
@@ -2982,6 +3380,7 @@ export const fakeServer = {
       if (t.namespaced && obj.kind !== "Namespace" && !all(cluster, "Namespace").some((n) => n.metadata.name === obj.metadata.namespace)) {
         throw new ApiError(404, "NotFound", `namespaces "${obj.metadata.namespace}" not found in cluster ${cluster}`)
       }
+      admitKeda(cluster, obj)
       admitKyverno(cluster, obj)
       const key = keyOf(t.group, t.resource, obj.metadata.namespace, obj.metadata.name)
       if (store(cluster).has(key)) {
@@ -3008,6 +3407,7 @@ export const fakeServer = {
       if (obj.metadata.resourceVersion && obj.metadata.resourceVersion !== current.metadata.resourceVersion) {
         throw new ApiError(409, "Conflict", `Operation cannot be fulfilled on ${t.resource} "${obj.metadata.name}": the object has been modified; please apply your changes to the latest version and try again`)
       }
+      admitKeda(cluster, obj)
       admitKyverno(cluster, obj)
       const imageChanged = JSON.stringify(current.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image)) !== JSON.stringify(obj.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image))
       const specChanged = JSON.stringify(current.spec) !== JSON.stringify(obj.spec)
@@ -3041,6 +3441,7 @@ export const fakeServer = {
       next.status = current.status
       keepInternal(current, next)
       validate(t, next)
+      admitKeda(cluster, next)
       admitKyverno(cluster, next)
       const specChanged = JSON.stringify(current.spec) !== JSON.stringify(next.spec)
       if (specChanged) next.metadata.generation = (current.metadata.generation ?? 1) + 1
@@ -3068,6 +3469,7 @@ export const fakeServer = {
       next.metadata.uid = obj.metadata.uid
       next.metadata.name = obj.metadata.name
       validate(t, next)
+      admitKeda(ref.cluster, next)
       admitKyverno(ref.cluster, next)
       const imageChanged = JSON.stringify(obj.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image)) !== JSON.stringify(next.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image))
       if (imageChanged && next.metadata.annotations) delete next.metadata.annotations["fake.kubernetic.com/fault"]

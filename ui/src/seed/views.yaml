@@ -1282,6 +1282,10 @@ spec:
   icon: play
   topology:
     pods: "{{object.spec.selector.matchLabels}}"
+    # What runs before what has finished, the newest first: a CronJob or a ScaledJob keeps many.
+    order: [{ path: $status, first: [Running] }, { path: metadata.creationTimestamp, descending: true }]
+    # The completed ones stack behind the newest of them; a failed one stays in sight.
+    finished: [{ path: $status, op: eq, value: Complete }]
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Failed].message" }
@@ -6191,6 +6195,952 @@ spec:
         - { header: Min memory, path: minAllowed.memory, format: bytes }
         - { header: Max CPU, path: maxAllowed.cpu, format: cpu }
         - { header: Max memory, path: maxAllowed.memory, format: bytes }
+---
+# KEDA: replicas and Jobs from what there is to work through (a queue, a
+# rate, a schedule), down to zero. It carries a ScaledObject out through an
+# HPA it writes, whose metrics it serves; between zero and one it scales by
+# itself. Pausing is an annotation, not a field, and its conditions say no time.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: keda-scaledobjects
+spec:
+  target: { group: keda.sh, resource: scaledobjects }
+  icon: scaling
+  # The workload it scales: its replicas and its pods are there, not here.
+  related:
+    - { name: target, ref: spec.scaleTargetRef, refType: { group: apps, kind: Deployment } }
+  topology:
+    scales: spec.scaleTargetRef
+  extraColumns:
+    - { header: ScaleTargetKind, path: status.scaleTargetKind, format: mono, priority: 1 }
+    - { header: ScaleTargetName, description: "The workload it scales.", path: spec.scaleTargetRef.name, format: link, ref: spec.scaleTargetRef, refType: { group: apps, kind: Deployment } }
+    - { header: Active, description: "Whether a trigger asks for replicas now. While none does, it scales down to its minimum, which may be zero.", path: "status.conditions[type=Active].status", format: status, intents: { "True": good, "False": neutral, Unknown: neutral } }
+    - { header: Fallback, description: "Its triggers can't be read, so it runs the replicas its fallback names.", path: "status.conditions[type=Fallback].status", format: status, intents: { "True": warning, "False": neutral, Unknown: neutral } }
+    - { header: Paused, description: "Paused by annotation, in full or in one direction.", path: "status.conditions[type=Paused].status", format: status, intents: { "True": warning, "False": neutral, Unknown: neutral } }
+    - { header: Authentications, path: status.authenticationsTypes, priority: 1 }
+    - { header: Last active, description: "When a trigger last asked for replicas.", path: status.lastActiveTime, format: age, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Target, path: spec.scaleTargetRef.name, format: link, ref: spec.scaleTargetRef, refType: { group: apps, kind: Deployment } }
+    - { header: Current replicas, description: "What its workload runs now.", template: "{{$related.target.status.replicas ?? $related.target.spec.replicas}}" }
+    - { header: Replica range, description: "The fewest and the most it scales to.", template: "{{spec.minReplicaCount ?? 0}} to {{spec.maxReplicaCount ?? 100}}" }
+    - { header: Idle replicas, description: "What it runs while no trigger is active, when that isn't its minimum.", path: spec.idleReplicaCount }
+    - { header: Last active, path: status.lastActiveTime, format: age }
+    - { header: Polling, description: "How often it reads its triggers.", template: "Every {{spec.pollingInterval ?? 30}}s" }
+    - { header: Cooldown, description: "How long after the last trigger was active before it scales to zero.", template: "{{spec.cooldownPeriod ?? 300}}s" }
+    - { header: Fallback replicas, description: "What it runs once its triggers have failed too often in a row.", path: spec.fallback.replicas }
+    - { header: Paused at, description: "The replicas it was paused at; none when it only stopped scaling.", path: status.pausedReplicaCount }
+    - { header: Formula, description: "How its triggers are combined into one metric.", path: spec.advanced.scalingModifiers.formula, format: mono }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+  overview:
+    - id: replicas
+      type: timeseries
+      title: Replicas
+      description: "What its workload runs and what was asked of it, while paused too"
+      colSpan: 12
+      # The Metrics tab says where to set monitoring up.
+      hideWhenUnmonitored: true
+      cluster: "{{object.$cluster}}"
+      unit: number
+      series:
+        # The workload's own count, there while it is paused too: KEDA deletes the HPA then. Only the HPA says it for a kind kube-state-metrics doesn't know.
+        - query: 'max(kube_deployment_status_replicas{namespace="{{object.metadata.namespace}}",deployment="{{object.spec.scaleTargetRef.name}}"})'
+          legend: "Current"
+          when: [{ path: object.status.scaleTargetKind, op: eq, value: apps/v1.Deployment }]
+        - query: 'max(kube_deployment_spec_replicas{namespace="{{object.metadata.namespace}}",deployment="{{object.spec.scaleTargetRef.name}}"})'
+          legend: "Desired"
+          when: [{ path: object.status.scaleTargetKind, op: eq, value: apps/v1.Deployment }]
+        - query: 'max(kube_statefulset_status_replicas{namespace="{{object.metadata.namespace}}",statefulset="{{object.spec.scaleTargetRef.name}}"})'
+          legend: "Current"
+          when: [{ path: object.status.scaleTargetKind, op: eq, value: apps/v1.StatefulSet }]
+        - query: 'max(kube_statefulset_replicas{namespace="{{object.metadata.namespace}}",statefulset="{{object.spec.scaleTargetRef.name}}"})'
+          legend: "Desired"
+          when: [{ path: object.status.scaleTargetKind, op: eq, value: apps/v1.StatefulSet }]
+        - query: 'max(kube_horizontalpodautoscaler_status_current_replicas{namespace="{{object.metadata.namespace}}",horizontalpodautoscaler=~"keda-hpa-{{object.metadata.name}}|{{object.spec.advanced.horizontalPodAutoscalerConfig.name ?? ''''}}"})'
+          legend: "Current"
+          when: [{ path: object.status.scaleTargetKind, op: notin, value: [apps/v1.Deployment, apps/v1.StatefulSet] }]
+        - query: 'max(kube_horizontalpodautoscaler_status_desired_replicas{namespace="{{object.metadata.namespace}}",horizontalpodautoscaler=~"keda-hpa-{{object.metadata.name}}|{{object.spec.advanced.horizontalPodAutoscalerConfig.name ?? ''''}}"})'
+          legend: "Desired"
+          when: [{ path: object.status.scaleTargetKind, op: notin, value: [apps/v1.Deployment, apps/v1.StatefulSet] }]
+      references:
+        - { label: max, path: "object.spec.maxReplicaCount" }
+    - id: pods
+      type: table
+      title: Pods
+      description: Those of the workload it scales.
+      colSpan: 12
+      search: true
+      pageSize: 5
+      rowClick: details
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.$related.target.spec.selector.matchLabels ?? object.$related.target.status.selector}}", group: "", version: v1, resource: pods }
+    - id: triggers
+      type: detail
+      title: Triggers
+      description: What it scales on. With several, the one that asks for the most replicas decides, unless a formula combines them.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.triggers
+      fields:
+        - { header: Type, path: type, format: mono }
+        - { header: Name, path: name }
+        - { header: Settings, description: "The scaler's own settings.", path: metadata, format: labels }
+        # Every scaler names its target its own way: the common ones.
+        - { header: Target, description: "What one replica takes of it, unless its metric type says otherwise. A schedule's is the replicas it asks for. None shown is among its settings, or its scaler's default.", template: "{{metadata.threshold ?? metadata.value ?? metadata.targetValue ?? metadata.lagThreshold ?? metadata.queueLength ?? metadata.targetQueryValue ?? metadata.listLength ?? metadata.pendingEntriesCount ?? metadata.streamLength ?? metadata.lagCount ?? metadata.messageCount ?? metadata.targetQueueSize ?? metadata.targetMetricValue ?? metadata.blobCount ?? metadata.unprocessedEventThreshold ?? metadata.thresholdValue ?? metadata.desiredReplicas ?? ''}}", format: mono, align: right }
+        - { header: Metric type, description: "Whether the target is per replica (AverageValue), for all of them (Value) or a share of what pods request (Utilization).", path: metricType }
+        - { header: Authentication, path: authenticationRef.name, format: link, ref: authenticationRef, refType: { group: keda.sh, kind: TriggerAuthentication } }
+    - id: activity
+      type: detail
+      title: Trigger activity
+      description: Whether each trigger asks for replicas now.
+      colSpan: 6
+      source: "{{object}}"
+      rows: status.triggersActivity
+      hideWhenEmpty: true
+      fields:
+        - { header: Metric, path: key, format: mono }
+        - { header: Active, path: value.isActive, format: status, intents: { "true": good, "false": neutral } }
+    - id: health
+      type: detail
+      title: Trigger health
+      description: Reads that failed in a row, counted where a fallback is set.
+      colSpan: 6
+      source: "{{object}}"
+      rows: status.health
+      hideWhenEmpty: true
+      fields:
+        - { header: Metric, path: key, format: mono }
+        - { header: Health, path: value.status, format: status, intents: { Happy: good, Failing: critical } }
+        - { header: Failures, path: value.numberOfFailures, align: right }
+    - id: hpa
+      type: table
+      title: HorizontalPodAutoscaler
+      description: What KEDA carries it out with, each metric's average per replica against its target. None while it is paused.
+      colSpan: 12
+      rowClick: details
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "scaledobject.keda.sh/name={{object.metadata.name}}", group: autoscaling, version: v2, resource: horizontalpodautoscalers }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: replicas
+          type: timeseries
+          title: Replicas
+          description: "What its workload runs and what was asked of it, while paused too"
+          colSpan: 12
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            # The workload's own count, there while it is paused too: KEDA deletes the HPA then. Only the HPA says it for a kind kube-state-metrics doesn't know.
+            - query: 'max(kube_deployment_status_replicas{namespace="{{object.metadata.namespace}}",deployment="{{object.spec.scaleTargetRef.name}}"})'
+              legend: "Current"
+              when: [{ path: object.status.scaleTargetKind, op: eq, value: apps/v1.Deployment }]
+            - query: 'max(kube_deployment_spec_replicas{namespace="{{object.metadata.namespace}}",deployment="{{object.spec.scaleTargetRef.name}}"})'
+              legend: "Desired"
+              when: [{ path: object.status.scaleTargetKind, op: eq, value: apps/v1.Deployment }]
+            - query: 'max(kube_statefulset_status_replicas{namespace="{{object.metadata.namespace}}",statefulset="{{object.spec.scaleTargetRef.name}}"})'
+              legend: "Current"
+              when: [{ path: object.status.scaleTargetKind, op: eq, value: apps/v1.StatefulSet }]
+            - query: 'max(kube_statefulset_replicas{namespace="{{object.metadata.namespace}}",statefulset="{{object.spec.scaleTargetRef.name}}"})'
+              legend: "Desired"
+              when: [{ path: object.status.scaleTargetKind, op: eq, value: apps/v1.StatefulSet }]
+            - query: 'max(kube_horizontalpodautoscaler_status_current_replicas{namespace="{{object.metadata.namespace}}",horizontalpodautoscaler=~"keda-hpa-{{object.metadata.name}}|{{object.spec.advanced.horizontalPodAutoscalerConfig.name ?? ''''}}"})'
+              legend: "Current"
+              when: [{ path: object.status.scaleTargetKind, op: notin, value: [apps/v1.Deployment, apps/v1.StatefulSet] }]
+            - query: 'max(kube_horizontalpodautoscaler_status_desired_replicas{namespace="{{object.metadata.namespace}}",horizontalpodautoscaler=~"keda-hpa-{{object.metadata.name}}|{{object.spec.advanced.horizontalPodAutoscalerConfig.name ?? ''''}}"})'
+              legend: "Desired"
+              when: [{ path: object.status.scaleTargetKind, op: notin, value: [apps/v1.Deployment, apps/v1.StatefulSet] }]
+          references:
+            - { label: max, path: "object.spec.maxReplicaCount" }
+        - id: triggers
+          type: timeseries
+          title: Trigger values
+          description: "What each trigger last read, by its metric: a queue's length, a rate"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'max by (metric) (keda_scaler_metrics_value{exported_namespace="{{object.metadata.namespace}}",scaledObject="{{object.metadata.name}}"})'
+              legend: "{{metric.metric}}"
+        - id: active
+          type: timeseries
+          title: Triggers active
+          description: "1 while a trigger asks for replicas, 0 while it would let them go to zero"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'max by (metric) (keda_scaler_active{exported_namespace="{{object.metadata.namespace}}",scaledObject="{{object.metadata.name}}"})'
+              legend: "{{metric.metric}}"
+        - id: latency
+          type: timeseries
+          title: Trigger latency
+          description: "How long KEDA took to read each trigger"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: seconds
+          series:
+            - query: 'max by (metric) (keda_scaler_metrics_latency_seconds{exported_namespace="{{object.metadata.namespace}}",scaledObject="{{object.metadata.name}}"})'
+              legend: "{{metric.metric}}"
+        - id: errors
+          type: timeseries
+          title: Trigger errors
+          description: "Reads that failed, a second"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum by (metric) (rate(keda_scaler_detail_errors_total{exported_namespace="{{object.metadata.namespace}}",scaledObject="{{object.metadata.name}}"}[{{range.rate}}]))'
+              legend: "{{metric.metric}}"
+  actions:
+    - name: pause
+      key: "z"
+      label: Pause
+      icon: pause
+      confirm: "It stops scaling and stays at the replicas it has."
+      when:
+        - { path: 'metadata.annotations["autoscaling.keda.sh/paused"]', op: neq, value: "true" }
+        - { path: 'metadata.annotations["autoscaling.keda.sh/paused-replicas"]', op: missing }
+      patch:
+        metadata:
+          annotations:
+            autoscaling.keda.sh/paused: "true"
+    - name: pause-at
+      label: Pause at replicas
+      icon: pause
+      confirm: "It scales to these replicas and stops scaling."
+      when: [{ path: 'metadata.annotations["autoscaling.keda.sh/paused-replicas"]', op: missing }]
+      inputs:
+        # Text, not a number: an annotation's value is a string.
+        - { name: replicas, label: Replicas, type: text, required: true, default: "1", pattern: "^[0-9]{1,5}$", patternMessage: "A whole number, 0 for none.", help: "It stays at these, whatever its triggers read, until resumed." }
+      patch:
+        metadata:
+          annotations:
+            autoscaling.keda.sh/paused-replicas: "{{inputs.replicas}}"
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      confirm: "It scales on its triggers again."
+      when: [{ path: "status.conditions[type=Paused].status", op: eq, value: "True" }]
+      patch:
+        metadata:
+          annotations:
+            autoscaling.keda.sh/paused: null
+            autoscaling.keda.sh/paused-replicas: null
+            autoscaling.keda.sh/paused-scale-in: null
+            autoscaling.keda.sh/paused-scale-out: null
+    - name: pause-scale-in
+      label: Pause scaling in
+      icon: pause
+      confirm: "It still adds replicas, and takes none away until resumed."
+      when: [{ path: "status.conditions[type=Paused].status", op: neq, value: "True" }]
+      patch:
+        metadata:
+          annotations:
+            autoscaling.keda.sh/paused-scale-in: "true"
+    - name: pause-scale-out
+      label: Pause scaling out
+      icon: pause
+      confirm: "It still takes replicas away, and adds none until resumed."
+      when: [{ path: "status.conditions[type=Paused].status", op: neq, value: "True" }]
+      patch:
+        metadata:
+          annotations:
+            autoscaling.keda.sh/paused-scale-out: "true"
+    - name: force-activation
+      label: Force activation
+      icon: zap
+      confirm: "It runs at least one replica, whatever its triggers read, until that is stopped."
+      when: [{ path: 'metadata.annotations["autoscaling.keda.sh/force-activation"]', op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            autoscaling.keda.sh/force-activation: "true"
+    - name: stop-forcing
+      label: Stop forcing activation
+      icon: zap
+      confirm: "Its triggers alone decide again, down to zero replicas."
+      when: [{ path: 'metadata.annotations["autoscaling.keda.sh/force-activation"]', op: eq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            autoscaling.keda.sh/force-activation: null
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: keda-scaledjobs
+spec:
+  target: { group: keda.sh, resource: scaledjobs }
+  icon: play
+  extraColumns:
+    - { header: Active, description: "Whether a trigger has work for a Job now.", path: "status.conditions[type=Active].status", format: status, intents: { "True": good, "False": neutral, Unknown: neutral } }
+    - { header: Paused, description: "Paused by annotation: it starts no Jobs.", path: "status.conditions[type=Paused].status", format: status, intents: { "True": warning, "False": neutral, Unknown: neutral } }
+    - { header: Authentications, path: status.authenticationsTypes, priority: 1 }
+    - { header: Last active, description: "When a trigger last had work.", path: status.lastActiveTime, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Job range, description: "The fewest and the most that run at a time.", template: "{{spec.minReplicaCount ?? 0}} to {{spec.maxReplicaCount ?? 100}}" }
+    - { header: Image, path: "spec.jobTargetRef.template.spec.containers[*].image", format: mono }
+    - { header: Last active, path: status.lastActiveTime, format: age }
+    - { header: Polling, description: "How often it reads its triggers.", template: "Every {{spec.pollingInterval ?? 30}}s" }
+    - { header: Strategy, description: "How it counts the Jobs already running against the work waiting.", template: "{{spec.scalingStrategy.strategy ?? 'default'}}" }
+    - { header: Rollout, description: "What a change does to the Jobs running: gradual leaves them, immediate replaces them.", template: "{{spec.rollout.strategy ?? 'immediate'}}" }
+    - { header: History, description: "Finished Jobs it keeps.", template: "{{spec.successfulJobsHistoryLimit ?? 100}} successful, {{spec.failedJobsHistoryLimit ?? 100}} failed" }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+  overview:
+    - id: running
+      type: timeseries
+      title: Jobs running
+      description: "Jobs it started that are still running"
+      colSpan: 12
+      # The Metrics tab says where to set monitoring up.
+      hideWhenUnmonitored: true
+      cluster: "{{object.$cluster}}"
+      unit: number
+      series:
+        - query: 'sum(kube_job_status_active{namespace="{{object.metadata.namespace}}"} * on (namespace, job_name) group_left () kube_job_owner{namespace="{{object.metadata.namespace}}",owner_kind="ScaledJob",owner_name="{{object.metadata.name}}"})'
+          legend: "Running"
+      references:
+        - { label: max, path: "object.spec.maxReplicaCount" }
+    - id: triggers
+      type: detail
+      title: Triggers
+      description: What it starts Jobs for. With several, the one with the most work decides, unless its scaling strategy says otherwise.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.triggers
+      fields:
+        - { header: Type, path: type, format: mono }
+        - { header: Name, path: name }
+        - { header: Settings, description: "The scaler's own settings.", path: metadata, format: labels }
+        # Every scaler names its target its own way: the common ones.
+        - { header: Target, description: "What one replica takes of it, unless its metric type says otherwise. A schedule's is the replicas it asks for. None shown is among its settings, or its scaler's default.", template: "{{metadata.threshold ?? metadata.value ?? metadata.targetValue ?? metadata.lagThreshold ?? metadata.queueLength ?? metadata.targetQueryValue ?? metadata.listLength ?? metadata.pendingEntriesCount ?? metadata.streamLength ?? metadata.lagCount ?? metadata.messageCount ?? metadata.targetQueueSize ?? metadata.targetMetricValue ?? metadata.blobCount ?? metadata.unprocessedEventThreshold ?? metadata.thresholdValue ?? metadata.desiredReplicas ?? ''}}", format: mono, align: right }
+        - { header: Metric type, description: "Whether the target is per replica (AverageValue), for all of them (Value) or a share of what pods request (Utilization).", path: metricType }
+        - { header: Authentication, path: authenticationRef.name, format: link, ref: authenticationRef, refType: { group: keda.sh, kind: TriggerAuthentication } }
+    - id: jobs
+      type: table
+      title: Jobs
+      description: What it started, one or more for each batch of work.
+      colSpan: 12
+      search: true
+      rowClick: details
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "scaledjob.keda.sh/name={{object.metadata.name}}", group: batch, version: v1, resource: jobs }
+      order: [{ path: $status, first: [Running] }, { path: metadata.creationTimestamp, descending: true }]
+    - id: pods
+      type: table
+      title: Pods
+      description: Those of its Jobs. A finished Job keeps its pods until it is deleted.
+      colSpan: 12
+      search: true
+      pageSize: 5
+      rowClick: details
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "scaledjob.keda.sh/name={{object.metadata.name}}", group: "", version: v1, resource: pods }
+      order: [{ path: $status, first: [Running, ContainerCreating, PodInitializing, Pending] }, { path: metadata.creationTimestamp, descending: true }]
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: jobs
+          type: timeseries
+          title: Jobs running
+          description: "Jobs it started that are still running"
+          colSpan: 12
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum(kube_job_status_active{namespace="{{object.metadata.namespace}}"} * on (namespace, job_name) group_left () kube_job_owner{namespace="{{object.metadata.namespace}}",owner_kind="ScaledJob",owner_name="{{object.metadata.name}}"})'
+              legend: "Running"
+          references:
+            - { label: max, path: "object.spec.maxReplicaCount" }
+        - id: triggers
+          type: timeseries
+          title: Trigger values
+          description: "What each trigger last read, by its metric: a queue's length, a rate"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'max by (metric) (keda_scaler_metrics_value{exported_namespace="{{object.metadata.namespace}}",scaledObject="{{object.metadata.name}}"})'
+              legend: "{{metric.metric}}"
+        - id: active
+          type: timeseries
+          title: Triggers active
+          description: "1 while a trigger asks for replicas, 0 while it would let them go to zero"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'max by (metric) (keda_scaler_active{exported_namespace="{{object.metadata.namespace}}",scaledObject="{{object.metadata.name}}"})'
+              legend: "{{metric.metric}}"
+        - id: latency
+          type: timeseries
+          title: Trigger latency
+          description: "How long KEDA took to read each trigger"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: seconds
+          series:
+            - query: 'max by (metric) (keda_scaler_metrics_latency_seconds{exported_namespace="{{object.metadata.namespace}}",scaledObject="{{object.metadata.name}}"})'
+              legend: "{{metric.metric}}"
+        - id: errors
+          type: timeseries
+          title: Trigger errors
+          description: "Reads that failed, a second"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum by (metric) (rate(keda_scaler_detail_errors_total{exported_namespace="{{object.metadata.namespace}}",scaledObject="{{object.metadata.name}}"}[{{range.rate}}]))'
+              legend: "{{metric.metric}}"
+  actions:
+    - name: pause
+      key: "z"
+      label: Pause
+      icon: pause
+      confirm: "It starts no more Jobs. Those running finish."
+      when: [{ path: 'metadata.annotations["autoscaling.keda.sh/paused"]', op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            autoscaling.keda.sh/paused: "true"
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      confirm: "It starts Jobs for what waits again."
+      when: [{ path: 'metadata.annotations["autoscaling.keda.sh/paused"]', op: eq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            autoscaling.keda.sh/paused: null
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: keda-triggerauthentications
+spec:
+  target: { group: keda.sh, resource: triggerauthentications }
+  icon: key-square
+  extraColumns:
+    - { header: Secret, description: "The Secrets it reads. Their values are never shown.", path: "spec.secretTargetRef[*].name", format: link, ref: spec.secretTargetRef, refType: { group: "", kind: Secret } }
+  summary:
+    - { header: Secrets, path: "spec.secretTargetRef[*].name", format: link, ref: spec.secretTargetRef, refType: { group: "", kind: Secret } }
+    - { header: Pod identity, description: "The cloud identity triggers sign in with, in place of a Secret.", path: spec.podIdentity.provider }
+    - { header: Identity, description: "The identity assumed, where it isn't the operator's own.", template: "{{spec.podIdentity.identityId ?? spec.podIdentity.roleArn ?? ''}}", format: mono }
+    - { header: Identity of, description: "Whose identity is used: KEDA's operator, or the workload scaled.", path: spec.podIdentity.identityOwner }
+    - { header: Vault, path: spec.hashiCorpVault.address, format: mono }
+    - { header: Vault role, path: spec.hashiCorpVault.role, format: mono }
+    - { header: Azure Key Vault, path: spec.azureKeyVault.vaultUri, format: mono }
+    - { header: AWS region, description: "Of the Secrets Manager it reads.", path: spec.awsSecretManager.region, format: mono }
+    - { header: OAuth2, path: spec.oauth2.type }
+    - { header: ScaledObjects, description: "Those whose triggers use it.", template: "{{status.scaledobjects ?? 'None'}}" }
+    - { header: ScaledJobs, description: "Those whose triggers use it.", template: "{{status.scaledjobs ?? 'None'}}" }
+  overview:
+    - id: secrets
+      type: detail
+      title: Secrets
+      description: "Which key of which Secret fills each parameter of a trigger. Its own namespace holds the Secrets and ConfigMaps it names."
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.secretTargetRef
+      hideWhenEmpty: true
+      fields:
+        - { header: Parameter, path: parameter, format: mono }
+        - { header: Secret, path: name, format: mono }
+        - { header: Key, path: key, format: mono }
+    - id: configmaps
+      type: detail
+      title: ConfigMaps
+      description: "The same, from ConfigMaps."
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.configMapTargetRef
+      hideWhenEmpty: true
+      fields:
+        - { header: Parameter, path: parameter, format: mono }
+        - { header: ConfigMap, path: name, format: mono }
+        - { header: Key, path: key, format: mono }
+    - id: env
+      type: detail
+      title: Environment
+      description: "Parameters read from the environment of the workload scaled."
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.env
+      hideWhenEmpty: true
+      fields:
+        - { header: Parameter, path: parameter, format: mono }
+        - { header: Variable, path: name, format: mono }
+        - { header: Container, path: containerName, format: mono }
+    - id: tokens
+      type: detail
+      title: ServiceAccount tokens
+      description: "Parameters filled with a short-lived token of a ServiceAccount."
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.boundServiceAccountToken
+      hideWhenEmpty: true
+      fields:
+        - { header: Parameter, path: parameter, format: mono }
+        - { header: ServiceAccount, path: serviceAccountName, format: mono }
+    - id: vault
+      type: detail
+      title: Vault secrets
+      description: "What it reads from HashiCorp Vault."
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.hashiCorpVault.secrets
+      hideWhenEmpty: true
+      fields:
+        - { header: Parameter, path: parameter, format: mono }
+        - { header: Path, path: path, format: mono }
+        - { header: Key, path: key, format: mono }
+    - id: azure
+      type: detail
+      title: Azure Key Vault secrets
+      description: "What it reads from Azure Key Vault."
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.azureKeyVault.secrets
+      hideWhenEmpty: true
+      fields:
+        - { header: Parameter, path: parameter, format: mono }
+        - { header: Secret, path: name, format: mono }
+        - { header: Version, path: version, format: mono }
+    - id: aws
+      type: detail
+      title: AWS Secrets Manager secrets
+      description: "What it reads from AWS Secrets Manager."
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.awsSecretManager.secrets
+      hideWhenEmpty: true
+      fields:
+        - { header: Parameter, path: parameter, format: mono }
+        - { header: Secret, path: name, format: mono }
+        - { header: Key, path: secretKey, format: mono }
+    - id: gcp
+      type: detail
+      title: Google Secret Manager secrets
+      description: "What it reads from Google Secret Manager."
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.gcpSecretManager.secrets
+      hideWhenEmpty: true
+      fields:
+        - { header: Parameter, path: parameter, format: mono }
+        - { header: Secret, path: id, format: mono }
+        - { header: Version, path: version, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: keda-clustertriggerauthentications
+spec:
+  target: { group: keda.sh, resource: clustertriggerauthentications }
+  icon: key-square
+  summary:
+    - { header: Pod identity, description: "The cloud identity triggers sign in with, in place of a Secret.", path: spec.podIdentity.provider }
+    - { header: Identity, description: "The identity assumed, where it isn't the operator's own.", template: "{{spec.podIdentity.identityId ?? spec.podIdentity.roleArn ?? ''}}", format: mono }
+    - { header: Identity of, description: "Whose identity is used: KEDA's operator, or the workload scaled.", path: spec.podIdentity.identityOwner }
+    - { header: Vault, path: spec.hashiCorpVault.address, format: mono }
+    - { header: Vault role, path: spec.hashiCorpVault.role, format: mono }
+    - { header: Azure Key Vault, path: spec.azureKeyVault.vaultUri, format: mono }
+    - { header: AWS region, description: "Of the Secrets Manager it reads.", path: spec.awsSecretManager.region, format: mono }
+    - { header: OAuth2, path: spec.oauth2.type }
+    - { header: ScaledObjects, description: "Those whose triggers use it.", template: "{{status.scaledobjects ?? 'None'}}" }
+    - { header: ScaledJobs, description: "Those whose triggers use it.", template: "{{status.scaledjobs ?? 'None'}}" }
+  overview:
+    - id: secrets
+      type: detail
+      title: Secrets
+      description: "Which key of which Secret fills each parameter of a trigger. KEDA's own namespace holds the Secrets and ConfigMaps it names."
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.secretTargetRef
+      hideWhenEmpty: true
+      fields:
+        - { header: Parameter, path: parameter, format: mono }
+        - { header: Secret, path: name, format: mono }
+        - { header: Key, path: key, format: mono }
+    - id: configmaps
+      type: detail
+      title: ConfigMaps
+      description: "The same, from ConfigMaps."
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.configMapTargetRef
+      hideWhenEmpty: true
+      fields:
+        - { header: Parameter, path: parameter, format: mono }
+        - { header: ConfigMap, path: name, format: mono }
+        - { header: Key, path: key, format: mono }
+    - id: env
+      type: detail
+      title: Environment
+      description: "Parameters read from the environment of the workload scaled."
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.env
+      hideWhenEmpty: true
+      fields:
+        - { header: Parameter, path: parameter, format: mono }
+        - { header: Variable, path: name, format: mono }
+        - { header: Container, path: containerName, format: mono }
+    - id: tokens
+      type: detail
+      title: ServiceAccount tokens
+      description: "Parameters filled with a short-lived token of a ServiceAccount."
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.boundServiceAccountToken
+      hideWhenEmpty: true
+      fields:
+        - { header: Parameter, path: parameter, format: mono }
+        - { header: ServiceAccount, path: serviceAccountName, format: mono }
+    - id: vault
+      type: detail
+      title: Vault secrets
+      description: "What it reads from HashiCorp Vault."
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.hashiCorpVault.secrets
+      hideWhenEmpty: true
+      fields:
+        - { header: Parameter, path: parameter, format: mono }
+        - { header: Path, path: path, format: mono }
+        - { header: Key, path: key, format: mono }
+    - id: azure
+      type: detail
+      title: Azure Key Vault secrets
+      description: "What it reads from Azure Key Vault."
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.azureKeyVault.secrets
+      hideWhenEmpty: true
+      fields:
+        - { header: Parameter, path: parameter, format: mono }
+        - { header: Secret, path: name, format: mono }
+        - { header: Version, path: version, format: mono }
+    - id: aws
+      type: detail
+      title: AWS Secrets Manager secrets
+      description: "What it reads from AWS Secrets Manager."
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.awsSecretManager.secrets
+      hideWhenEmpty: true
+      fields:
+        - { header: Parameter, path: parameter, format: mono }
+        - { header: Secret, path: name, format: mono }
+        - { header: Key, path: secretKey, format: mono }
+    - id: gcp
+      type: detail
+      title: Google Secret Manager secrets
+      description: "What it reads from Google Secret Manager."
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.gcpSecretManager.secrets
+      hideWhenEmpty: true
+      fields:
+        - { header: Parameter, path: parameter, format: mono }
+        - { header: Secret, path: id, format: mono }
+        - { header: Version, path: version, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: keda-cloudeventsources
+spec:
+  target: { group: eventing.keda.sh, resource: cloudeventsources }
+  icon: send
+  extraColumns:
+    - { header: Active, description: "Whether KEDA delivers events to its destination.", path: "status.conditions[type=Active].status", format: status }
+    - { header: Destination, description: "Where events are sent.", template: "{{spec.destination.http.uri ?? spec.destination.azureEventGridTopic.endpoint ?? ''}}", format: mono }
+    - { header: Events, description: "The events it sends; every one when it names none.", path: spec.eventSubscription.includedEventTypes, format: mono, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Sent to, template: "{{spec.destination.http.uri ?? spec.destination.azureEventGridTopic.endpoint ?? ''}}", format: mono }
+    - { header: Authentication, path: spec.authenticationRef.name, format: link, ref: spec.authenticationRef, refType: { group: keda.sh, kind: TriggerAuthentication } }
+    - { header: Cluster name, description: "What its events call this cluster, in their source.", path: spec.clusterName, format: mono }
+    - { header: Only, description: "The events it sends; every one when it names none.", path: spec.eventSubscription.includedEventTypes, format: mono }
+    - { header: Never, description: "The events it leaves out.", path: spec.eventSubscription.excludedEventTypes, format: mono }
+    - { header: Message, path: "status.conditions[type=Active].message" }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: emitted
+          type: timeseries
+          title: Events sent
+          description: "Events a second, by whether they were delivered"
+          colSpan: 12
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum by (state) (rate(keda_cloudeventsource_events_emitted_total{exported_namespace="{{object.metadata.namespace}}",cloudeventsource="{{object.metadata.name}}"}[{{range.rate}}]))'
+              legend: "{{metric.state}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: keda-clustercloudeventsources
+spec:
+  target: { group: eventing.keda.sh, resource: clustercloudeventsources }
+  icon: send
+  extraColumns:
+    - { header: Active, description: "Whether KEDA delivers events to its destination.", path: "status.conditions[type=Active].status", format: status }
+    - { header: Destination, description: "Where events are sent.", template: "{{spec.destination.http.uri ?? spec.destination.azureEventGridTopic.endpoint ?? ''}}", format: mono }
+    - { header: Events, description: "The events it sends; every one when it names none.", path: spec.eventSubscription.includedEventTypes, format: mono, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Sent to, template: "{{spec.destination.http.uri ?? spec.destination.azureEventGridTopic.endpoint ?? ''}}", format: mono }
+    - { header: Authentication, path: spec.authenticationRef.name, format: link, ref: spec.authenticationRef, refType: { group: keda.sh, kind: ClusterTriggerAuthentication } }
+    - { header: Cluster name, description: "What its events call this cluster, in their source.", path: spec.clusterName, format: mono }
+    - { header: Only, description: "The events it sends; every one when it names none.", path: spec.eventSubscription.includedEventTypes, format: mono }
+    - { header: Never, description: "The events it leaves out.", path: spec.eventSubscription.excludedEventTypes, format: mono }
+    - { header: Message, path: "status.conditions[type=Active].message" }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: emitted
+          type: timeseries
+          title: Events sent
+          description: "Events a second, by whether they were delivered"
+          colSpan: 12
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum by (state) (rate(keda_cloudeventsource_events_emitted_total{cloudeventsource="{{object.metadata.name}}"}[{{range.rate}}]))'
+              legend: "{{metric.state}}"
+---
+# KEDA's HTTP add-on: its interceptor holds a request until a first replica is
+# up. It keeps a ScaledObject of an HTTPScaledObject's name; for an
+# InterceptorRoute, its successor, someone writes the ScaledObject.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: keda-httpscaledobjects
+spec:
+  target: { group: http.keda.sh, resource: httpscaledobjects }
+  icon: globe
+  # The workload it scales: its replicas and its pods are there, not here.
+  related:
+    - { name: target, ref: spec.scaleTargetRef, refType: { group: apps, kind: Deployment } }
+  topology:
+    scales: spec.scaleTargetRef
+  extraColumns:
+    - { header: TargetWorkload, description: "The workload it scales.", path: spec.scaleTargetRef.name, format: link, ref: spec.scaleTargetRef, refType: { group: apps, kind: Deployment } }
+    - { header: Hosts, description: "The hostnames whose requests it counts.", path: spec.hosts, format: mono }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Hosts, path: spec.hosts, format: mono }
+    - { header: Paths, path: spec.pathPrefixes, format: mono }
+    - { header: Workload, path: spec.scaleTargetRef.name, format: link, ref: spec.scaleTargetRef, refType: { group: apps, kind: Deployment } }
+    - { header: Service, description: "What the interceptor sends requests on to.", path: spec.scaleTargetRef.service, format: link, link: "/r/{{$cluster}}/core/v1/services/{{metadata.namespace}}/{{$value}}" }
+    - { header: Current replicas, description: "What its workload runs now.", template: "{{$related.target.status.replicas ?? $related.target.spec.replicas}}" }
+    - { header: Replica range, description: "The fewest and the most it scales to.", template: "{{spec.replicas.min ?? 0}} to {{spec.replicas.max ?? 100}}" }
+    - { header: Requests a second, description: "What each replica takes, where it scales by rate.", path: spec.scalingMetric.requestRate.targetValue }
+    - { header: Concurrent requests, description: "What each replica takes, where it scales by requests in flight.", path: spec.scalingMetric.concurrency.targetValue }
+    - { header: Scale down after, template: "{{spec.scaledownPeriod ?? 300}}s" }
+    - { header: Cold start fallback, description: "The Service that answers while no replica is ready.", path: spec.coldStartTimeoutFailoverRef.service, format: link, link: "/r/{{$cluster}}/core/v1/services/{{metadata.namespace}}/{{$value}}" }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+  overview:
+    - id: replicas
+      type: timeseries
+      title: Replicas
+      description: "What its workload runs and what was asked of it"
+      colSpan: 12
+      # The Metrics tab says where to set monitoring up.
+      hideWhenUnmonitored: true
+      cluster: "{{object.$cluster}}"
+      unit: number
+      series:
+        # The workload's own count, as a ScaledObject's.
+        - query: 'max(kube_deployment_status_replicas{namespace="{{object.metadata.namespace}}",deployment="{{object.spec.scaleTargetRef.name}}"})'
+          legend: "Current"
+          when: [{ path: object.spec.scaleTargetRef.kind, op: eq, value: Deployment }]
+        - query: 'max(kube_deployment_spec_replicas{namespace="{{object.metadata.namespace}}",deployment="{{object.spec.scaleTargetRef.name}}"})'
+          legend: "Desired"
+          when: [{ path: object.spec.scaleTargetRef.kind, op: eq, value: Deployment }]
+        - query: 'max(kube_statefulset_status_replicas{namespace="{{object.metadata.namespace}}",statefulset="{{object.spec.scaleTargetRef.name}}"})'
+          legend: "Current"
+          when: [{ path: object.spec.scaleTargetRef.kind, op: eq, value: StatefulSet }]
+        - query: 'max(kube_statefulset_replicas{namespace="{{object.metadata.namespace}}",statefulset="{{object.spec.scaleTargetRef.name}}"})'
+          legend: "Desired"
+          when: [{ path: object.spec.scaleTargetRef.kind, op: eq, value: StatefulSet }]
+        - query: 'max(kube_horizontalpodautoscaler_status_current_replicas{namespace="{{object.metadata.namespace}}",horizontalpodautoscaler="keda-hpa-{{object.metadata.name}}"})'
+          legend: "Current"
+          when: [{ path: object.spec.scaleTargetRef.kind, op: notin, value: [Deployment, StatefulSet] }]
+        - query: 'max(kube_horizontalpodautoscaler_status_desired_replicas{namespace="{{object.metadata.namespace}}",horizontalpodautoscaler="keda-hpa-{{object.metadata.name}}"})'
+          legend: "Desired"
+          when: [{ path: object.spec.scaleTargetRef.kind, op: notin, value: [Deployment, StatefulSet] }]
+      references:
+        - { label: max, path: "object.spec.replicas.max" }
+    - id: pods
+      type: table
+      title: Pods
+      description: Those of the workload it scales.
+      colSpan: 12
+      search: true
+      pageSize: 5
+      rowClick: details
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.$related.target.spec.selector.matchLabels ?? object.$related.target.status.selector}}", group: "", version: v1, resource: pods }
+    - id: scaledobject
+      type: table
+      title: ScaledObject
+      description: What the add-on keeps for it, of the same name. Change this one, not that.
+      colSpan: 12
+      rowClick: details
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "scaledobject.keda.sh/name={{object.metadata.name}}", group: keda.sh, version: v1alpha1, resource: scaledobjects }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: requests
+          type: timeseries
+          title: Requests
+          description: "Requests a second through the interceptor, by status code"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum by (code) (rate(interceptor_request_count_total{route_namespace="{{object.metadata.namespace}}",route_name="{{object.metadata.name}}"}[{{range.rate}}]))'
+              legend: "{{metric.code}}"
+        - id: concurrency
+          type: timeseries
+          title: Concurrency
+          description: "Requests in flight, those waiting for a first replica included"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum(interceptor_request_concurrency{route_namespace="{{object.metadata.namespace}}",route_name="{{object.metadata.name}}"})'
+              legend: "In flight"
+        - id: duration
+          type: timeseries
+          title: Response time
+          description: "From a request's arrival to its response, waiting for a replica included"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: seconds
+          series:
+            - query: 'histogram_quantile(0.5, sum by (le) (rate(interceptor_request_duration_seconds_bucket{route_namespace="{{object.metadata.namespace}}",route_name="{{object.metadata.name}}"}[{{range.rate}}])))'
+              legend: "Median"
+            - query: 'histogram_quantile(0.95, sum by (le) (rate(interceptor_request_duration_seconds_bucket{route_namespace="{{object.metadata.namespace}}",route_name="{{object.metadata.name}}"}[{{range.rate}}])))'
+              legend: "95th percentile"
+        - id: cold-starts
+          type: timeseries
+          title: Cold starts
+          description: "How long requests waited for a first replica to be ready, the 95th percentile"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: seconds
+          series:
+            - query: 'histogram_quantile(0.95, sum by (le) (rate(interceptor_cold_start_duration_seconds_bucket{route_namespace="{{object.metadata.namespace}}",route_name="{{object.metadata.name}}"}[{{range.rate}}])))'
+              legend: "95th percentile"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: keda-interceptorroutes
+spec:
+  target: { group: http.keda.sh, resource: interceptorroutes }
+  icon: route
+  extraColumns:
+    - { header: TargetService, description: "What the interceptor sends requests on to.", path: spec.target.service, format: link, link: "/r/{{$cluster}}/core/v1/services/{{metadata.namespace}}/{{$value}}" }
+    - { header: Hosts, description: "The hostnames whose requests it counts.", path: "spec.rules[*].hosts", format: mono }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Service, path: spec.target.service, format: link, link: "/r/{{$cluster}}/core/v1/services/{{metadata.namespace}}/{{$value}}" }
+    - { header: Port, template: "{{spec.target.port ?? spec.target.portName ?? ''}}", format: mono }
+    - { header: Requests a second, description: "What each replica takes, where it scales by rate.", path: spec.scalingMetric.requestRate.targetValue }
+    - { header: Concurrent requests, description: "What each replica takes, where it scales by requests in flight.", path: spec.scalingMetric.concurrency.targetValue }
+    - { header: Cold start fallback, description: "The Service that answers while no replica is ready.", path: spec.coldStart.fallback.service.name, format: link, link: "/r/{{$cluster}}/core/v1/services/{{metadata.namespace}}/{{$value}}" }
+    - { header: Requests held, description: "The most that wait for a first replica.", path: spec.coldStart.maxPendingRequests }
+    - { header: Past that, description: "What the others get: refused, or the placeholder.", path: spec.coldStart.overflow }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+  overview:
+    - id: rules
+      type: detail
+      title: Rules
+      description: Which requests are its own.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.rules
+      emptyText: None.
+      fields:
+        - { header: Hosts, path: hosts, format: mono }
+        - { header: Paths, path: "paths[*].value", format: mono }
+        - { header: Headers, path: "headers[*].name", format: mono }
+    - id: scaledobject
+      type: table
+      title: ScaledObject
+      description: What scales its workload, by a trigger naming this route. The add-on doesn't write it.
+      colSpan: 12
+      rowClick: details
+      query:
+        cluster: "{{object.$cluster}}"
+        namespace: "{{object.metadata.namespace}}"
+        group: keda.sh
+        version: v1alpha1
+        resource: scaledobjects
+        where: [{ path: "spec.triggers[0].metadata.interceptorRoute", op: eq, value: "{{object.metadata.name}}" }]
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: requests
+          type: timeseries
+          title: Requests
+          description: "Requests a second through the interceptor, by status code"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum by (code) (rate(interceptor_request_count_total{route_namespace="{{object.metadata.namespace}}",route_name="{{object.metadata.name}}"}[{{range.rate}}]))'
+              legend: "{{metric.code}}"
+        - id: concurrency
+          type: timeseries
+          title: Concurrency
+          description: "Requests in flight, those waiting for a first replica included"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum(interceptor_request_concurrency{route_namespace="{{object.metadata.namespace}}",route_name="{{object.metadata.name}}"})'
+              legend: "In flight"
+        - id: duration
+          type: timeseries
+          title: Response time
+          description: "From a request's arrival to its response, waiting for a replica included"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: seconds
+          series:
+            - query: 'histogram_quantile(0.5, sum by (le) (rate(interceptor_request_duration_seconds_bucket{route_namespace="{{object.metadata.namespace}}",route_name="{{object.metadata.name}}"}[{{range.rate}}])))'
+              legend: "Median"
+            - query: 'histogram_quantile(0.95, sum by (le) (rate(interceptor_request_duration_seconds_bucket{route_namespace="{{object.metadata.namespace}}",route_name="{{object.metadata.name}}"}[{{range.rate}}])))'
+              legend: "95th percentile"
+        - id: cold-starts
+          type: timeseries
+          title: Cold starts
+          description: "How long requests waited for a first replica to be ready, the 95th percentile"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: seconds
+          series:
+            - query: 'histogram_quantile(0.95, sum by (le) (rate(interceptor_cold_start_duration_seconds_bucket{route_namespace="{{object.metadata.namespace}}",route_name="{{object.metadata.name}}"}[{{range.rate}}])))'
+              legend: "95th percentile"
 ---
 # Calico: its API (projectcalico.org/v3, served by calico-apiserver) prints
 # names alone, so each view sets its columns. Policies are ordered within

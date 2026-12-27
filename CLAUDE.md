@@ -598,7 +598,12 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   its Deployment. Objects a view's `history` matches (a ReplicaSet a rollout
   scaled down) stack behind their active sibling of the same kind, a layered
   card a `+` beneath unfolds (`ResourceGraph`'s `history`), never hiding the
-  object or the path to it.
+  object or the path to it. Siblings of a kind are by name unless its view's
+  `order` says otherwise (Jobs: the running ones, then the newest). Those its
+  `finished` matches (completed Jobs, never failed ones) stack too, but
+  together, behind the first of them and in its place: never behind a
+  sibling still running, which they didn't give way to. A stack unfolded
+  stays so as another object comes to its front.
   What relates a type to others is its View's `topology`, never
   code: `pods` (the selector of the pods it runs: Pods are listed by these
   alone, since nothing selects by owner and a namespace can hold thousands;
@@ -611,6 +616,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   labelled with the paths, each with what it selects beneath; one that
   isn't there says "Not found"; dashed edges are traffic, flowing from the
   sender, still where motion is reduced),
+  `scales` (a path to the workload it scales without managing it: a
+  ScaledObject's, beneath it on a dashed edge that stays still, with what
+  that runs, on its own topology only),
   `resources`/`entries` (what it lists as managed: Flux's inventory) and
   `labels` (what names it on what it applies, its parent where no
   `ownerReference` is: Flux's Kustomizations and HelmReleases) and
@@ -705,6 +713,14 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   screen; the seed's `postgres-cluster` is the example.
   A part of a manifest that only some fields fill (a `secretRef`) has a
   `$when` of its own, as a manifest has: `$when: "{{values.secret ?? ''}}"`.
+- What an object's page shows of another object it names goes through its
+  View's `related` (`useRelated`): each `{name, ref, refType}` is read and
+  watched as the user, and the summary, the overview and the tabs read it as
+  `$related.<name>` (a ScaledObject's target: its replicas, its pods'
+  selector). On the page alone, never for a list's rows, which would ask for
+  one each. A widget whose object isn't there says so: never fall back to an
+  empty selector, which lists every pod. The object with `$related` is for
+  showing only: never hand it to an edit, an action or the YAML tab.
 - A `table` widget names a type, not its columns: leaving out `columns` takes
   the type's own as its list screen shows them (its View's `columns`
   or `extraColumns`, `used` capacity and `$usage` included), so it follows that view. Set `columns` only when the
@@ -776,6 +792,12 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   toolbar for the "…", as its submenus (`ToolbarMenu`, `InTableMenu`), the
   "…" carrying their dot. A new toolbar menu is a `ToolbarMenu`, so it
   moves with them.
+- A table's rows start in the API server's order, by name, unless its `order`
+  says what comes first (`lib/order.ts`: a ScaledJob's Jobs and pods, those
+  running, then the newest), in place of its view's `sort`; a column the
+  viewer sorts by comes before it. It
+  is read off the list as a `where` is, so its paths count for a
+  metadata-only one.
 - Rows are grouped as Notion groups them: the table's menu beside the
   filters (`GroupByMenu`) picks a column, any that can be filtered but the
   first, and each value gets a header with its count that folds its rows
@@ -1081,7 +1103,10 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   M), always there, inert while none is on screen. Its title says, on
   hover, the PromQL as sent, highlighted and wrapped, to copy
   (`MetricsTitle`, `lib/promqlHighlight.ts`): nothing more. One on a Page that
-  says enough without it is `hideWhenUnmonitored`. Metrics tabs are View
+  says enough without it is `hideWhenUnmonitored`. Where what it charts has
+  another metric for each kind it may be, each query says its kind in `when`
+  (a ScaledObject's replicas: its Deployment's or StatefulSet's own, never its
+  HPA's, which KEDA deletes while it is paused). Metrics tabs are View
   `tabs` with `placement: afterOverview`, not code: add a type's there.
   Built-ins read only what a standard install exports (an operator's own
   exporter, kube-state-metrics' defaults), never a custom config's metric,

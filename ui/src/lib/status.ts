@@ -45,6 +45,8 @@ const WARNING = new Set([
   // Velero, while it backs up or restores, and one that left some of it out
   "queued", "readytostart", "inprogress", "waitingforpluginoperations", "waitingforpluginoperationspartiallyfailed",
   "finalizingpartiallyfailed", "partiallyfailed", "prepared", "canceling",
+  // KEDA: a trigger can't be read, so the fallback's replicas run, or the other triggers decide alone
+  "fallback", "partialtriggererror", "hpametricsunavailable", "failedgetexternalmetric", "failedgetresourcemetric",
 ])
 const CRITICAL = new Set([
   "failed", "crashloopbackoff", "error", "degraded", "notready", "false", "unreachable", "imagepullbackoff",
@@ -70,6 +72,9 @@ const CRITICAL = new Set([
   "configunsupported", "not-ready", "disconnected", "conflict",
   // Velero: a backup, restore or schedule it won't run as it is
   "failedvalidation",
+  // KEDA: nothing scales it, a CloudEventSource that can't deliver, and the HTTP add-on's routes
+  "scaledobjectcheckfailed", "scaledjobcheckfailed", "triggererror", "errorscalingtarget", "errorgettingcurrentreplicas",
+  "kedajobcreatefailed", "cloudeventsourcefailed", "createerror",
 ])
 
 /** Maps a status word to an intent. Unknown words are neutral. */

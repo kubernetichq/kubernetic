@@ -220,6 +220,19 @@ export interface ColumnMetric {
 
 export type WhereOp = "eq" | "neq" | "in" | "notin" | "exists" | "missing"
 
+/**
+ * One rule of an order: by the value at `path`, ascending unless
+ * `descending`, or, with `first`, the objects holding those values before
+ * the rest (`{ path: $status, first: [Running] }`). Those it finds alike go
+ * by the next rule.
+ */
+export interface OrderBy {
+  path: string
+  /** These values lead, in this order; the rest are alike. */
+  first?: string[]
+  descending?: boolean
+}
+
 export interface Where {
   path: string
   op: WhereOp
@@ -422,6 +435,12 @@ export interface TimeseriesQuery {
    * clusters, series of the same legend are summed.
    */
   legend?: string
+  /**
+   * Asked only where the page's context matches, its paths read off that
+   * (`object.status.scaleTargetKind`): where what is charted has another
+   * metric for each kind it may be, a query for each.
+   */
+  when?: Where[]
 }
 
 /** A value the series are judged by, on their axis: a request, a limit, a volume's capacity. */
@@ -499,6 +518,12 @@ export interface TableWidget extends WidgetBase {
    * none, from the table's menu.
    */
   groupBy?: string
+  /**
+   * The order its rows start in, instead of the API server's (by name): what
+   * runs first, then the newest. In place of its view's `sort`; a column the
+   * viewer sorts by comes before it.
+   */
+  order?: OrderBy[]
 }
 
 export interface ChartWidget extends WidgetBase {
@@ -797,6 +822,9 @@ export interface FieldSpec {
   /**
    * Where the value lives in the form's target object, read back when the form
    * edits an existing object. Inferred from the manifest templates when omitted.
+   *
+   * For a field of a `list`'s item: where in the item it goes, by dotted keys
+   * (`authenticationRef.name`), when that isn't its own name.
    */
   path?: string
 }
@@ -903,6 +931,15 @@ export interface ViewSpec {
    * listed, by namespace and name. The viewer sorts by another from its header.
    */
   sort?: { column: string; descending?: boolean }
+  /**
+   * Other objects its page reads, which its objects name: the workload a
+   * ScaledObject scales. Each is read and watched as the user, on the page
+   * alone (never for a list's rows), and `summary`, `overview` and `tabs`
+   * read it as `$related.<name>`: `$related.target.status.replicas` in a
+   * field, `{{object.$related.target.spec.selector.matchLabels}}` in a
+   * widget. A widget that reads one that isn't there says so.
+   */
+  related?: RelatedObject[]
   /** Fields shown on the Overview tab of the detail page. */
   summary?: Column[]
   /**
@@ -916,6 +953,16 @@ export interface ViewSpec {
   actions?: ActionSpec[]
   /** How the type's objects relate to others, for every object's Topology tab. */
   topology?: TopologySpec
+}
+
+/** An object another names, for its page to read: see `ViewSpec.related`. */
+export interface RelatedObject {
+  /** What the page reads it as: `$related.<name>`. */
+  name: string
+  /** Path to the reference, `{apiVersion, kind, namespace, name}`: `spec.scaleTargetRef`. In the object's namespace when it names none. */
+  ref: string
+  /** The type of a reference that names no `apiVersion` and `kind`. */
+  refType?: { group: string; kind: string }
 }
 
 /**
@@ -968,6 +1015,14 @@ export interface TopologySpec {
    */
   selects?: string
   /**
+   * Path to the workload it scales without managing it, a reference
+   * `{apiVersion, kind, name}`: a ScaledObject's `spec.scaleTargetRef`, a
+   * Deployment when it says no kind. On its own topology it is beneath it,
+   * on a dashed edge that stays still, with what it runs beneath in turn;
+   * elsewhere it's under what manages it.
+   */
+  scales?: string
+  /**
    * What it sends traffic to, named in its rules (an HTTPRoute's backends):
    * on its own topology they're beneath it, linked dashed and labelled, each
    * with what it `selects` (a Service's pods) beneath in turn.
@@ -1012,6 +1067,17 @@ export interface TopologySpec {
    * the active one, a layered card a `+` unfolds, so it takes no room.
    */
   history?: Where[]
+  /**
+   * When an object of it is done, replaced by nothing (a Job that completed):
+   * siblings of the same kind that are stack together, the first by `sort` in
+   * front, in its place among the rest, as `history` does.
+   */
+  finished?: Where[]
+  /**
+   * How its objects are ordered among siblings of the same kind, before
+   * their names: a Job's running ones first, then the newest.
+   */
+  order?: OrderBy[]
   /**
    * Path to the resources it lists as managed: Flux's
    * `status.inventory.entries`, Argo CD's `status.resources`. Where it lists

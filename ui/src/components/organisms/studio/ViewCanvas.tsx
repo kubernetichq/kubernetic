@@ -14,6 +14,7 @@ import { typeColumns } from "@/lib/columns"
 import { displayStatus } from "@/lib/k8s"
 import { cn } from "@/lib/utils"
 import { CellValue } from "../CellValue"
+import { useRelated } from "../useRelated"
 import { TOPOLOGY_TAB } from "../ResourceDetail"
 import { TOPOLOGY_TAB_ID } from "../widgets/OwnershipTopology"
 import { CanvasPointerSensor, PageCanvas, type CanvasEditing } from "../widgets/PageCanvas"
@@ -344,7 +345,9 @@ export function ObjectDesign({
   /** What to say where there's no object to show it on. */
   noSample: ReactNode
 }) {
-  const context = useMemo(() => ({ object: sample }), [sample])
+  // With what the view reads beside it, as its page shows it.
+  const shownObject = useRelated(sample, spec.related)
+  const context = useMemo(() => ({ object: shownObject }), [shownObject])
   const widgets = shownWidgets(spec, shown)
   return (
     <CanvasSection title="Object" hint="Its page, on the object picked under Preview with. Drag actions, tabs, fields and widgets; click one to edit it.">
@@ -355,7 +358,7 @@ export function ObjectDesign({
           noSample
         ) : shown === "overview" ? (
           <div className="flex flex-col gap-4">
-            <SummaryDesign spec={spec} onChange={onChange} sample={sample} typeRef={typeRef} selection={selection} onSelect={onSelect} />
+            <SummaryDesign spec={spec} onChange={onChange} sample={shownObject!} typeRef={typeRef} selection={selection} onSelect={onSelect} />
             <WidgetsDesign widgets={widgets ?? []} context={context} editing={editing} empty="Widgets under the summary (a Node's pods): add one from the left." />
             {Array.isArray(sample.status?.conditions) && <FixedCard title="Conditions" hint="Every object with conditions lists them here." />}
           </div>

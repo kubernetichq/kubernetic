@@ -82,12 +82,12 @@ spec:
   rules:
     - clusters: ["dev-*", "staging-*"]
       namespaces: [payments, "payments-pr-*"]
-      apiGroups: ["", apps, batch, autoscaling, autoscaling.k8s.io, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, postgresql.cnpg.io, external-secrets.io, kyverno.io, wgpolicyk8s.io]
+      apiGroups: ["", apps, batch, autoscaling, autoscaling.k8s.io, keda.sh, eventing.keda.sh, http.keda.sh, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, postgresql.cnpg.io, external-secrets.io, kyverno.io, wgpolicyk8s.io]
       resources: ["*"]
       verbs: ["*"]
     - clusters: ["prod-*"]
       namespaces: [payments]
-      apiGroups: ["", apps, batch, autoscaling, autoscaling.k8s.io, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, postgresql.cnpg.io, external-secrets.io, kyverno.io, wgpolicyk8s.io]
+      apiGroups: ["", apps, batch, autoscaling, autoscaling.k8s.io, keda.sh, eventing.keda.sh, http.keda.sh, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, postgresql.cnpg.io, external-secrets.io, kyverno.io, wgpolicyk8s.io]
       resources: ["*"]
       verbs: [get, list, watch]
     # Production databases are read-only too, but the team can take a backup before a migration.
@@ -113,14 +113,14 @@ spec:
       resources: ["*"]
       verbs: [get, list, watch]
   ui:
-    pages: [payments, workloads, autoscaling, events, monitoring, cnpg, kyverno, crossplane]
+    pages: [payments, workloads, autoscaling, keda, events, monitoring, cnpg, kyverno, crossplane]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy
 metadata:
   name: sre-oncall
 spec:
-  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, Flux reconcile and suspend, Postgres scale, restart, roles and backups, Velero backups, restores and pausing schedules, scaling and pausing Prometheus and Alertmanager, pausing Crossplane).
+  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, Flux reconcile and suspend, Postgres scale, restart, roles and backups, Velero backups, restores and pausing schedules, scaling and pausing Prometheus and Alertmanager, pausing Crossplane, pausing KEDA).
   subjects:
     - kind: Group
       name: sre-oncall
@@ -179,13 +179,18 @@ spec:
       apiGroups: [monitoring.coreos.com]
       resources: [prometheuses, alertmanagers]
       verbs: [patch]
+    # KEDA: hold a workload at a count during an incident, and let it scale again.
+    - clusters: ["*"]
+      apiGroups: [keda.sh]
+      resources: [scaledobjects, scaledjobs]
+      verbs: [patch]
     # Pausing Crossplane stops it fighting a manual fix in the cloud.
     - clusters: [mgmt-eu-west]
       apiGroups: [platform.acme.io]
       resources: ["*"]
       verbs: [patch]
   ui:
-    pages: [home, workloads, events, monitoring, nodes, autoscaling, storage, snapshots, velero, gateway, traefik, istio, calico, cilium, certificates, argocd, flux, cnpg, crunchy-postgres, kyverno, crossplane, payments, access]
+    pages: [home, workloads, events, monitoring, nodes, autoscaling, keda, storage, snapshots, velero, gateway, traefik, istio, calico, cilium, certificates, argocd, flux, cnpg, crunchy-postgres, kyverno, crossplane, payments, access]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy

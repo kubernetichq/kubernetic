@@ -385,6 +385,76 @@ export const VPA_CRDS = [
   crd("autoscaling.k8s.io", "v1", "VerticalPodAutoscalerCheckpoint", "verticalpodautoscalercheckpoints", "Namespaced", { shortNames: ["vpacheckpoint"] }),
 ]
 
+const kedaCondition = (name: string): PrinterColumn => ({ name, type: "string", jsonPath: `.status.conditions[?(@.type=="${name}")].status` })
+const triggerAuthColumns: PrinterColumn[] = [
+  { name: "PodIdentity", type: "string", jsonPath: ".spec.podIdentity.provider" },
+  { name: "Secret", type: "string", jsonPath: ".spec.secretTargetRef[*].name" },
+  { name: "Env", type: "string", jsonPath: ".spec.env[*].name" },
+  { name: "VaultAddress", type: "string", jsonPath: ".spec.hashiCorpVault.address" },
+]
+const authUsers: PrinterColumn[] = [
+  { name: "ScaledObjects", type: "string", jsonPath: ".status.scaledobjects", priority: 1 },
+  { name: "ScaledJobs", type: "string", jsonPath: ".status.scaledjobs", priority: 1 },
+]
+
+/** KEDA's, from its own manifests: autoscaling, and the events it emits. */
+export const KEDA_CRDS = [
+  crd("keda.sh", "v1alpha1", "ScaledObject", "scaledobjects", "Namespaced", {
+    shortNames: ["so"],
+    columns: [
+      { name: "ScaleTargetKind", type: "string", jsonPath: ".status.scaleTargetKind" },
+      { name: "ScaleTargetName", type: "string", jsonPath: ".spec.scaleTargetRef.name" },
+      { name: "Min", type: "integer", jsonPath: ".spec.minReplicaCount" },
+      { name: "Max", type: "integer", jsonPath: ".spec.maxReplicaCount" },
+      kedaCondition("Ready"),
+      kedaCondition("Active"),
+      kedaCondition("Fallback"),
+      kedaCondition("Paused"),
+      { name: "Triggers", type: "string", jsonPath: ".status.triggersTypes" },
+      { name: "Authentications", type: "string", jsonPath: ".status.authenticationsTypes" },
+      age,
+    ],
+  }),
+  crd("keda.sh", "v1alpha1", "ScaledJob", "scaledjobs", "Namespaced", {
+    shortNames: ["sj"],
+    columns: [
+      { name: "Min", type: "integer", jsonPath: ".spec.minReplicaCount" },
+      { name: "Max", type: "integer", jsonPath: ".spec.maxReplicaCount" },
+      kedaCondition("Ready"),
+      kedaCondition("Active"),
+      kedaCondition("Paused"),
+      { name: "Triggers", type: "string", jsonPath: ".status.triggersTypes" },
+      { name: "Authentications", type: "string", jsonPath: ".status.authenticationsTypes" },
+      age,
+    ],
+  }),
+  crd("keda.sh", "v1alpha1", "TriggerAuthentication", "triggerauthentications", "Namespaced", { shortNames: ["ta", "triggerauth"], columns: [...triggerAuthColumns, ...authUsers] }),
+  crd("keda.sh", "v1alpha1", "ClusterTriggerAuthentication", "clustertriggerauthentications", "Cluster", {
+    shortNames: ["cta", "clustertriggerauth"],
+    columns: [...triggerAuthColumns, { name: "FilePath", type: "string", jsonPath: ".spec.filePath" }, ...authUsers],
+  }),
+  crd("eventing.keda.sh", "v1alpha1", "CloudEventSource", "cloudeventsources", "Namespaced", { columns: [kedaCondition("Active")] }),
+  crd("eventing.keda.sh", "v1alpha1", "ClusterCloudEventSource", "clustercloudeventsources", "Cluster", { columns: [kedaCondition("Active")] }),
+]
+
+/** KEDA's HTTP add-on, a chart and a release of its own. */
+export const KEDA_HTTP_CRDS = [
+  crd("http.keda.sh", "v1alpha1", "HTTPScaledObject", "httpscaledobjects", "Namespaced", {
+    shortNames: ["httpso"],
+    columns: [
+      { name: "TargetWorkload", type: "string", jsonPath: ".status.targetWorkload" },
+      { name: "TargetService", type: "string", jsonPath: ".status.targetService" },
+      { name: "MinReplicas", type: "integer", jsonPath: ".spec.replicas.min" },
+      { name: "MaxReplicas", type: "integer", jsonPath: ".spec.replicas.max" },
+      age,
+      kedaCondition("Ready"),
+    ],
+  }),
+  crd("http.keda.sh", "v1beta1", "InterceptorRoute", "interceptorroutes", "Namespaced", {
+    columns: [{ name: "TargetService", type: "string", jsonPath: ".spec.target.service" }, kedaCondition("Ready"), age],
+  }),
+]
+
 /**
  * Calico's API (`projectcalico.org/v3`, which the Tigera operator's calico-apiserver
  * serves) and the operator's own status. The API server prints a name and an age.
