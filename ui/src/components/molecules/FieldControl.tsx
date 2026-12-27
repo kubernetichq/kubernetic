@@ -33,6 +33,21 @@ export interface FieldOptions {
 
 type Item = Record<string, unknown>
 
+/** Where a field's value is in a list's item: at its `path`, else under its name. */
+const itemValue = (item: Item | undefined, f: FieldSpec) => (f.path ? getPath(item, f.path) : item?.[f.name])
+
+/** `item` with `v` there; an empty value is dropped, and so is an object left with nothing in it. */
+function withItemValue(item: Item, f: FieldSpec, v: unknown): Item {
+  const set = (o: Item, [key, ...rest]: string[]): Item => {
+    const at = o[key]
+    const value = rest.length ? set(at && typeof at === "object" ? (at as Item) : {}, rest) : v
+    const next = { ...o, [key]: value }
+    if (value === undefined || value === "" || (rest.length && !Object.keys(value as Item).length)) delete next[key]
+    return next
+  }
+  return set(item, f.path ? f.path.split(".") : [f.name])
+}
+
 /**
  * Picks a select's only choice while nothing is picked: there is nothing to
  * decide. Not while `choices` is still loading (undefined) or the field is locked.
@@ -102,13 +117,9 @@ function ListControl({ id, field, value, onChange, disabled, showErrors }: { id:
     setKeys(keys.filter((_, j) => j !== i))
     onChange(items.filter((_, j) => j !== i))
   }
-  const setItem = (i: number, name: string, v: unknown) => {
-    const next = { ...items[i], [name]: v }
-    if (v === undefined || v === "") delete next[name]
-    onChange(items.map((x, j) => (j === i ? next : x)))
-  }
+  const setItem = (i: number, f: FieldSpec, v: unknown) => onChange(items.map((x, j) => (j === i ? withItemValue(x, f, v) : x)))
   // Nested lists start empty rather than absent, so the item has the shape its object expects.
-  const blank = () => Object.fromEntries(sub.flatMap((f) => (f.default !== undefined ? [[f.name, structuredClone(f.default)]] : f.type === "list" ? [[f.name, []]] : [])))
+  const blank = () => sub.reduce<Item>((item, f) => (f.default !== undefined ? withItemValue(item, f, structuredClone(f.default)) : f.type === "list" ? withItemValue(item, f, []) : item), {})
   const add = () => {
     setKeys([...keys, newKey()])
     onChange([...items, blank()])
@@ -135,13 +146,14 @@ function ListControl({ id, field, value, onChange, disabled, showErrors }: { id:
                     <div className={cn("flex items-start gap-1 rounded-md transition-shadow", dragging && "bg-card dark:bg-background shadow-lg ring-1 ring-border")}>
                       <div className="flex h-8 items-center">{handle}</div>
                       <div className="min-w-0 flex-1">
-                        <FieldControl field={f} idPrefix={`${id}-${keys[i]}`} hideLabel value={item[f.name]} onChange={(v) => setItem(i, f.name, v)} error={showErrors ? validateField(f, item[f.name]) : undefined} disabled={disabled} />
+                        <FieldControl field={f} idPrefix={`${id}-${keys[i]}`} hideLabel value={itemValue(item, f)} onChange={(v) => setItem(i, f, v)} error={showErrors ? validateField(f, itemValue(item, f)) : undefined} disabled={disabled} />
                       </div>
                       <div className="flex h-8 items-center">{rowButtons(i)}</div>
                     </div>
                   )
                 }
-                const title = field.itemTitle ? item[field.itemTitle] : undefined
+                const titled = sub.find((f) => f.name === field.itemTitle)
+                const title = titled ? itemValue(item, titled) : field.itemTitle ? item[field.itemTitle] : undefined
                 return (
                   <div className={cn("rounded-lg border bg-muted/20 transition-shadow", dragging && "bg-card dark:bg-background shadow-lg ring-1 ring-border")}>
                     <div className="flex items-center gap-1 border-b py-1 pr-1 pl-1">
@@ -157,9 +169,9 @@ function ListControl({ id, field, value, onChange, disabled, showErrors }: { id:
                           <FieldControl
                             field={f}
                             idPrefix={`${id}-${keys[i]}`}
-                            value={item[f.name]}
-                            onChange={(v) => setItem(i, f.name, v)}
-                            error={showErrors ? validateField(f, item[f.name]) : undefined}
+                            value={itemValue(item, f)}
+                            onChange={(v) => setItem(i, f, v)}
+                            error={showErrors ? validateField(f, itemValue(item, f)) : undefined}
                             disabled={disabled}
                           />
                         </div>
@@ -373,7 +385,7 @@ export function validateField(field: FieldSpec, value: unknown): string | undefi
     if (field.required && !items.length) return `Add at least one ${field.itemLabel ?? "item"}.`
     for (const [i, item] of items.entries()) {
       for (const f of field.fields ?? []) {
-        const err = validateField(f, item?.[f.name])
+        const err = validateField(f, itemValue(item, f))
         if (err) return `${field.itemLabel ?? "Item"} ${i + 1}: ${err}`
       }
     }

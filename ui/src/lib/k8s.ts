@@ -259,6 +259,30 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
       if (parseApiVersion(obj.apiVersion).group !== "velero.io") break
       if (obj.spec?.paused && obj.status?.phase !== "FailedValidation") return "Paused"
       break
+    case "ScaledObject":
+    case "ScaledJob": {
+      // KEDA: paused by annotation, then whether its triggers can be read, then whether they ask for replicas now.
+      if (parseApiVersion(obj.apiVersion).group !== "keda.sh") break
+      if (condition(obj, "Paused")?.status === "True") return "Paused"
+      const ready = condition(obj, "Ready")
+      if (ready?.status === "False") return ready.reason || "NotReady"
+      if (condition(obj, "Fallback")?.status === "True") return "Fallback"
+      if (ready?.status !== "True") return ready?.reason || "Pending"
+      // With a fallback set, KEDA counts failed reads here and leaves Ready as it was: for good when it can't
+      // even connect, which it doesn't count towards falling back.
+      const health = Object.values((obj.status?.health ?? {}) as Record<string, { status?: string } | undefined>)
+      if (health.some((h) => h?.status === "Failing")) return health.some((h) => h?.status === "Happy") ? "PartialTriggerError" : "TriggerError"
+      const hpa = condition(obj, "HPAActive")
+      if (hpa?.status === "False") return hpa.reason || "HPAMetricsUnavailable"
+      return condition(obj, "Active")?.status === "True" ? "Active" : "Idle"
+    }
+    case "CloudEventSource":
+    case "ClusterCloudEventSource": {
+      if (parseApiVersion(obj.apiVersion).group !== "eventing.keda.sh") break
+      const active = condition(obj, "Active")
+      if (!active || active.status === "Unknown") return "Pending"
+      return active.status === "True" ? "Active" : active.reason || "Failed"
+    }
     case "ArtifactGenerator":
       // Flux suspends it by an annotation, read whatever its case: it has no `spec.suspend`.
       if (parseApiVersion(obj.apiVersion).group !== "source.extensions.fluxcd.io") break
@@ -355,10 +379,13 @@ export function formatDuration(ms: number): string {
 export function matchesLabelSelector(labels: Record<string, string> | undefined, selector: string | undefined): boolean {
   if (!selector) return true
   return selector
-    .split(",")
+    // Not at the commas between the values of a set.
+    .split(/,(?![^(]*\))/)
     .map((s) => s.trim())
     .filter(Boolean)
     .every((term) => {
+      const set = /^(\S+)\s+(in|notin)\s*\(([^)]*)\)$/.exec(term)
+      if (set) return set[3].split(",").some((v) => labels?.[set[1]] === v.trim()) === (set[2] === "in")
       const neq = term.split("!=")
       if (neq.length === 2) return labels?.[neq[0].trim()] !== neq[1].trim()
       const eq = term.split("=")

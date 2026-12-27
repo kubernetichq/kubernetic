@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { metadataOnly } from "@/api/client"
 import { useAccess, useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
 import { useFleetDiscovery, useView } from "@/api/idpHooks"
-import { IDP_GROUP, onTheHub, type Cluster, type DetailTab, type Page, type Form, type View, type Widget } from "@/api/idp"
+import { IDP_GROUP, onTheHub, type Cluster, type DetailTab, type Page, type Form, type RelatedObject, type View, type Widget } from "@/api/idp"
 import { wholeRef, type ClusterObject, type ObjectRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
@@ -44,6 +44,7 @@ import { FormRunner } from "./FormRunner"
 import { ResourceTable } from "./ResourceTable"
 import { useClusterEnvironments } from "./useClusterEnvironments"
 import { useNamespacePods, usePodSets, type PodSets } from "./usePodSets"
+import { useRelated } from "./useRelated"
 import { DrillProvider } from "./widgets/drill"
 import { TOPOLOGY_TAB_ID } from "./widgets/OwnershipTopology"
 import { PageCanvas } from "./widgets/PageCanvas"
@@ -234,7 +235,9 @@ function LiveYaml({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: Cluster
 /** The Overview's cluster and namespace open what they name, as a table's links do. */
 const OVERVIEW_LINK = "font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
 
-function OverviewTab({ obj, view, objRef }: { obj: ClusterObject; view: View | undefined; objRef: ObjectRef }) {
+function OverviewTab({ obj: own, view, objRef }: { obj: ClusterObject; view: View | undefined; objRef: ObjectRef }) {
+  // With what the view reads beside it (the workload a ScaledObject scales).
+  const obj = useRelated(own, view?.spec.related)
   const envs = useClusterEnvironments()
   const summary = view?.spec.summary ?? []
   const context = useMemo(() => ({ object: obj }), [obj])
@@ -360,7 +363,8 @@ function ViewPreview({ view }: { view: View }) {
 }
 
 /** A View's own detail tab: its widgets, bound to the object as `{{object}}`. */
-function ViewTab({ tab, obj }: { tab: DetailTab; obj: ClusterObject }) {
+function ViewTab({ tab, obj: own, related }: { tab: DetailTab; obj: ClusterObject; related?: RelatedObject[] }) {
+  const obj = useRelated(own, related)
   const context = useMemo(() => ({ object: obj }), [obj])
   return <PageCanvas widgets={tab.widgets ?? []} context={context} />
 }
@@ -371,7 +375,7 @@ function ViewTab({ tab, obj }: { tab: DetailTab; obj: ClusterObject }) {
  */
 function extensionTabs(obj: ClusterObject, isIdp: boolean, view: View | undefined): { id: string; label: string; content: ReactNode; placement?: DetailTab["placement"] }[] {
   // A view's Topology takes the place of every object's, under the same id: so `?tab=topology`, which its graph's nodes open, is it.
-  const own = (view?.spec.tabs ?? []).map((t) => ({ id: t.id === TOPOLOGY_TAB.id ? t.id : `view:${t.id}`, label: t.label, content: <ViewTab tab={t} obj={obj} />, placement: t.placement }))
+  const own = (view?.spec.tabs ?? []).map((t) => ({ id: t.id === TOPOLOGY_TAB.id ? t.id : `view:${t.id}`, label: t.label, content: <ViewTab tab={t} obj={obj} related={view?.spec.related} />, placement: t.placement }))
   return isIdp ? [...idpTabs(obj), ...own] : own
 }
 

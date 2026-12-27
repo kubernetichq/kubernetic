@@ -57,6 +57,27 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   ClusterExternalSecret its ExternalSecrets. Each shows its parent too, and a
   long history its newest five, the older a click away. For your own types, a
   View's `topology` takes `children`.
+- **KEDA.** A page of its own for what KEDA scales: which ScaledObjects are
+  active, idle, paused or can't read their triggers, the Jobs its ScaledJobs
+  run, trigger authentications, where it sends its events, and its HTTP add-on
+  where a cluster has it.
+- **KEDA: pause and resume.** Pause a ScaledObject where it is, at a count you
+  give, or only from scaling in or out; force one active; and pause a ScaledJob.
+  Each shows its triggers, and in a Metrics tab the replicas, what every trigger
+  read, how long that took and what failed. A ScaledObject's page, and an HTTP
+  scaled object's, has the replicas over time, while paused too, and the pods of
+  the workload it scales, and its Topology leads to them. A ScaledJob's has its
+  running Jobs over time, its Jobs and their pods, those running first.
+- **Forms for KEDA**: scaled objects and jobs, on any of KEDA's triggers,
+  trigger authentications, HTTP scaled objects, interceptor routes and
+  CloudEvent sources.
+- **Views: related objects.** A view can read an object that its own names, such
+  as the workload an autoscaler scales, in its summary fields and its widgets,
+  and draw that workload in the Topology.
+- **Views and Pages: the order of a table.** A table can start with the rows
+  that matter first, such as the Jobs still running, then the newest.
+- **Jobs in the Topology**: those running come first, and the completed ones
+  stack behind the newest of them, a + away. A failed one stays in sight.
 - **A Logs widget** for your own Pages and Views: the logs of the pods a query
   lists, or only their lines about one thing, read as JSON or logfmt.
 - **Views say how a list is sorted** at first (`sort`), and a form's select can

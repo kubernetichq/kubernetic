@@ -396,6 +396,7 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
   const cnpg = namespace("cnpg-system")
   const eso = namespace("external-secrets")
   const kyverno = namespace("kyverno")
+  const keda = namespace("keda")
   const crossplane = namespace("crossplane-system")
   if (ingress) {
     const attempted = `main@sha1:${hex(40)}`
@@ -410,6 +411,8 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
           ...(eso ? [eso, ...appliedIn(objs, "external-secrets"), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && o.spec.group === "external-secrets.io") || ["ClusterSecretStore", "ClusterExternalSecret"].includes(o.kind))] : []),
           // Kyverno, the platform's policies and their exceptions (in its namespace).
           ...(kyverno ? [kyverno, ...appliedIn(objs, "kyverno"), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && ["kyverno.io", "wgpolicyk8s.io"].includes(o.spec.group)) || o.kind === "ClusterPolicy")] : []),
+          // KEDA, and what of it is for the whole cluster; the teams' ScaledObjects are their apps'.
+          ...(keda ? [keda, ...appliedIn(objs, "keda"), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && /(^|\.)keda\.sh$/.test(o.spec.group)) || ["ClusterTriggerAuthentication", "ClusterCloudEventSource"].includes(o.kind))] : []),
           // Crossplane, its packages and provider configs, and the platform's APIs. XR and managed resource CRDs are Crossplane's own.
           ...(crossplane
             ? [

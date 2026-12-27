@@ -28,9 +28,10 @@ export interface GraphNode {
    * How it hangs from its parent, when not managed by it, drawn dashed.
    * Traffic flows: `selects`, picked by a selector (a Service's pods);
    * `routes`, named as a backend (an HTTPRoute's Services). `contains`
-   * stays still: in it (a Namespace's objects).
+   * stays still: in it (a Namespace's objects); so does `scales`: it sets
+   * how many run (a ScaledObject's Deployment).
    */
-  relation?: "selects" | "routes" | "contains"
+  relation?: "selects" | "routes" | "contains" | "scales"
   /** Written on the edge from its parent: the paths an HTTPRoute sends to it. */
   edgeLabel?: string
   /**
@@ -39,6 +40,11 @@ export interface GraphNode {
    * layered card, until unfolded.
    */
   history?: boolean
+  /**
+   * Done, and replaced by nothing (a completed Job): stacked with its finished
+   * siblings of the same kind, the first in front, until unfolded.
+   */
+  finished?: boolean
 }
 
 /** A point on the screen, as `getBoundingClientRect` measures it. */
@@ -60,14 +66,18 @@ const LAYER = 4
 
 /** A front node's stack: how many are behind it, and whether they are folded away. */
 interface Stack {
+  /** What the reader unfolds it by: its parent and kind, so it stays open as another comes to the front. */
+  key: string
   count: number
   folded: boolean
 }
 
 /**
  * Folds each node's history children behind a sibling of the same kind: the
- * last that isn't history, else the first. A group holding a node in `keep`
- * (the current one, or the path to it) stays unfolded, so it is never hidden.
+ * last that isn't history, else the first; and its finished children behind
+ * the first of them, in its place among the rest. A group holding a node in
+ * `keep` (the current one, or the path to it) stays unfolded, so it is never
+ * hidden.
  */
 function stackHistory(root: GraphNode, unfolded: Set<string>, keep: Set<string>) {
   const stacks = new Map<string, Stack>()
@@ -79,14 +89,20 @@ function stackHistory(root: GraphNode, unfolded: Set<string>, keep: Set<string>)
     const following = new Map<string, GraphNode[]>()
     for (const kind of new Set(n.children.map((c) => c.kind))) {
       const group = n.children.filter((c) => c.kind === kind)
-      if (!group.some((c) => c.history) || group.some((c) => keep.has(c.id))) continue
-      const front = group.findLast((c) => !c.history) ?? group[0]
-      const behind = group.filter((c) => c !== front && c.history)
-      if (!behind.length) continue
-      const folded = !unfolded.has(front.id)
-      stacks.set(front.id, { count: behind.length, folded })
-      for (const c of behind) hidden.add(c.id)
-      if (!folded) following.set(front.id, behind)
+      const stack = (what: "history" | "finished", front: GraphNode | undefined, behind: GraphNode[]) => {
+        if (!front || !behind.length || stacks.has(front.id)) return
+        const key = `${n.id}\n${kind}\n${what}`
+        const folded = !unfolded.has(key)
+        stacks.set(front.id, { key, count: behind.length, folded })
+        for (const c of behind) hidden.add(c.id)
+        if (!folded) following.set(front.id, behind)
+      }
+      if (group.some((c) => c.history) && !group.some((c) => keep.has(c.id))) {
+        const front = group.findLast((c) => !c.history) ?? group[0]
+        stack("history", front, group.filter((c) => c !== front && c.history))
+      }
+      const finished = group.filter((c) => c.finished && !c.history)
+      if (!finished.some((c) => keep.has(c.id))) stack("finished", finished[0], finished.slice(1))
     }
     const children = n.children.filter((c) => !hidden.has(c.id)).flatMap((c) => [c, ...(following.get(c.id) ?? [])])
     return { ...n, children: children.map((c) => walk(c, next)) }
@@ -248,7 +264,8 @@ function NodeBody({ node }: { node: GraphNode }) {
  * until the reader scrolls; or with `anchor`, to where it was on the screen
  * in the graph it was opened from, so moving between objects through their
  * graphs keeps each where it was clicked. `history` nodes stack behind their
- * active sibling of the same kind, a `+` beneath unfolding them.
+ * active sibling of the same kind, and `finished` ones behind the first of
+ * them, a `+` beneath unfolding them.
  */
 export function ResourceGraph({
   root,
@@ -278,14 +295,14 @@ export function ResourceGraph({
     for (const id of toggled) if (!out.delete(id)) out.add(id)
     return out
   }, [root, currentId, toggled])
-  // Stacks the reader unfolded, by their front node.
+  // Stacks the reader unfolded, by their `key`.
   const [unfolded, setUnfolded] = useState<Set<string>>(new Set())
   const stacked = useMemo(() => stackHistory(root, unfolded, currentId ? pathTo(root, currentId) : new Set()), [root, unfolded, currentId])
   const { placed, edges, width, height } = useMemo(() => layout(stacked.root, collapsed, stacked.stacks), [stacked, collapsed])
-  const unfold = (id: string) =>
+  const unfold = (key: string) =>
     setUnfolded((s) => {
       const next = new Set(s)
-      if (!next.delete(id)) next.add(id)
+      if (!next.delete(key)) next.add(key)
       return next
     })
   const toggle = (id: string) =>
@@ -366,7 +383,7 @@ export function ResourceGraph({
           )
           const style = { left: x, top: y, width: W, height: H }
           const stack = stacked.stacks.get(node.id)
-          const label = `${node.kind} ${node.name}${node.id === currentId ? " (this object)" : ""}${stack?.folded ? `, ${stack.count} earlier behind it` : ""}${node.relation === "selects" ? " (selected, not managed)" : node.relation === "routes" ? ` (sent traffic${node.edgeLabel ? ` for ${node.edgeLabel}` : ""})` : node.relation === "contains" ? " (in it, not managed)" : ""}${node.badges?.length ? `, ${node.badges.map((b) => `${b.label} ${b.value}`).join(", ")}` : ""}`
+          const label = `${node.kind} ${node.name}${node.id === currentId ? " (this object)" : ""}${stack?.folded ? `, ${stack.count} earlier behind it` : ""}${node.relation === "selects" ? " (selected, not managed)" : node.relation === "routes" ? ` (sent traffic${node.edgeLabel ? ` for ${node.edgeLabel}` : ""})` : node.relation === "contains" ? " (in it, not managed)" : node.relation === "scales" ? " (scaled, not managed)" : ""}${node.badges?.length ? `, ${node.badges.map((b) => `${b.label} ${b.value}`).join(", ")}` : ""}`
           const count = node.children?.length ?? 0
           return (
             <div key={node.id}>
@@ -408,7 +425,7 @@ export function ResourceGraph({
               {stack && (
                 <button
                   type="button"
-                  onClick={() => unfold(node.id)}
+                  onClick={() => unfold(stack.key)}
                   aria-label={stack.folded ? `Show ${stack.count} earlier ${node.kind}${stack.count === 1 ? "" : "s"} behind ${node.name}` : `Stack the earlier ${node.kind}s behind ${node.name}`}
                   title={stack.folded ? `Show ${stack.count} earlier` : "Stack them"}
                   className="absolute z-10 flex h-5 -translate-x-1/2 items-center justify-center gap-0.5 rounded-full border bg-card dark:bg-background px-1.5 text-[10px] text-muted-foreground shadow-xs hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"

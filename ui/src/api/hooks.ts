@@ -1,4 +1,4 @@
-import { hashKey, keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, type Query, type QueryClient, type QueryKey, type UseQueryResult } from "@tanstack/react-query"
+import { hashKey, keepPreviousData, queryOptions, useMutation, useQueries, useQuery, useQueryClient, type Query, type QueryClient, type QueryKey, type UseQueryResult } from "@tanstack/react-query"
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { can, type AccessTarget } from "@/lib/access"
 import { isCustomized, parseApiVersion } from "@/lib/k8s"
@@ -340,9 +340,18 @@ export function useResourceLists(asked: ListQuery[]) {
  * holds it, if any, unless it is asked `whole`, which a list may not have it.
  */
 export function useResource(ref: ObjectRef | null) {
+  return useQuery(objectOptions(useQueryClient(), ref))
+}
+
+/** Several objects, each cached and watched as `useResource` would; a ref left out asks nothing. */
+export function useResources(refs: (ObjectRef | undefined)[]) {
   const qc = useQueryClient()
+  return useQueries({ queries: refs.map((ref) => objectOptions(qc, ref ?? null)) })
+}
+
+function objectOptions(qc: QueryClient, ref: ObjectRef | null) {
   const cached = ref && !ref[WHOLE] ? fromCachedLists(qc, ref) : undefined
-  return useQuery({
+  return queryOptions({
     queryKey: ref ? queryKeys.object(ref) : ["k8s", "disabled"],
     queryFn: orFromOtherWindow(() => api.get(ref!)),
     enabled: !!ref,
@@ -350,7 +359,7 @@ export function useResource(ref: ObjectRef | null) {
     initialDataUpdatedAt: cached?.updatedAt,
     ...watched<ClusterObject>(ref && { object: ref }),
     ...unkept(ref),
-    retry: (count, err) => (err as { status?: number }).status !== 404 && (err as { status?: number }).status !== 403 && count < 2,
+    retry: (count: number, err: Error) => (err as { status?: number }).status !== 404 && (err as { status?: number }).status !== 403 && count < 2,
   })
 }
 

@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ColumnsEditor } from "./ColumnsEditor"
-import { AreaField, Field, ListField, RequiresField, Section, SwitchField, TextField } from "./fields"
+import { AreaField, Field, ListField, RequiresField, Section, SwitchField, TextField, YamlField } from "./fields"
 import { QueryEditor, WhereEditor } from "./QueryEditor"
 
 const WIDTHS = [3, 4, 6, 8, 12]
@@ -330,6 +330,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
               mono
               hint="At first; viewers pick another column, or none, from the table's menu. e.g. $status, metadata.namespace"
             />
+            <YamlField label="Order rows by" value={widget.order} onChange={(order) => set({ order: order as TableWidget["order"] })} rows={3} hint="At first, each {path, first: [values that lead], descending}; unset, by name. e.g. - { path: $status, first: [Running] }" />
             <TextField label="Empty text" value={widget.emptyText} onChange={(v) => set({ emptyText: v || undefined })} />
             <SwitchField label="Hide the card while it lists nothing" checked={widget.hideWhenEmpty} onChange={(v) => set({ hideWhenEmpty: v || undefined })} />
             <SwitchField label="“New” button (the type's form, else YAML)" checked={widget.create} onChange={(create) => set({ create: create || undefined })} />
@@ -405,6 +406,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
             <div key={i} className="flex flex-col gap-2 rounded-md border p-2">
               <AreaField label={`Query ${i + 1}`} value={s.query} rows={4} onChange={(query) => set({ series: widget.series.map((x, j) => (j === i ? { ...x, query } : x)) })} />
               <TextField label="Legend" value={s.legend} mono placeholder="{{metric.container}}" onChange={(legend) => set({ series: widget.series.map((x, j) => (j === i ? { ...x, legend: legend || undefined } : x)) })} />
+              <WhereEditor label="Asked only where" where={s.when} onChange={(when) => set({ series: widget.series.map((x, j) => (j === i ? { ...x, when: when.length ? when : undefined } : x)) })} />
             </div>
           ))}
           <p className="text-[11px] text-muted-foreground">

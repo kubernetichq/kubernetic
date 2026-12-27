@@ -37,6 +37,7 @@ spec:
       items:
         - page: nodes
         - page: autoscaling
+        - page: keda
         - page: storage
         - page: snapshots
         - page: velero
@@ -87,6 +88,7 @@ spec:
       items:
         - page: workloads
         - page: autoscaling
+        - page: keda
         - page: configuration
         - page: networking
         - page: storage

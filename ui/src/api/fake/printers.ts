@@ -92,6 +92,8 @@ function hpaTargets(o: K8sObject): string {
   const current: any[] = o.status?.currentMetrics ?? []
   return list(
     (o.spec?.metrics ?? []).map((m: any, i: number) => {
+      // One served from outside the cluster (KEDA's): the average each replica takes, of what it may.
+      if (m.type === "External") return `${current[i]?.external?.current?.averageValue ?? "<unknown>"}/${m.external?.target?.averageValue ?? ""} (avg)`
       const target = m.resource?.target
       const now = current[i]?.resource?.current
       const what = `${m.resource?.name ?? m.type}: `

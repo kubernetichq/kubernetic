@@ -598,6 +598,8 @@ export function monitoringObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject
   )
   if (has("ingress-nginx")) out.push(smon("ingress-nginx-controller", "ingress-nginx", age, { selector: { matchLabels: { app: "ingress-nginx-controller" } }, endpoints: http() }))
   if (has("cert-manager")) out.push(smon("cert-manager", "cert-manager", age, { selector: { matchLabels: { app: "cert-manager" } }, endpoints: http({ interval: "60s" }) }))
+  // KEDA's chart leaves honorLabels off, so its own `namespace` label arrives as `exported_namespace`.
+  if (has("keda")) out.push(smon("keda-operator", "keda", age, { selector: { matchLabels: { app: "keda-operator" } }, endpoints: http() }))
   if (has("search")) {
     // Copied from the chart's README: kube-prometheus-stack's default release label, not the platform's.
     out.push(smon("elasticsearch", "search", teamAge(), { selector: { matchLabels: { app: "elasticsearch" } }, endpoints: http({ path: "/_prometheus/metrics" }) }, { app: "elasticsearch", team: "team-search", release: "kube-prometheus-stack" }))

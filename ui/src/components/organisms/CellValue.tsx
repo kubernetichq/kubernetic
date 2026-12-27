@@ -11,9 +11,10 @@ import { Quantity } from "@/components/atoms/Quantity"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
 import { TruncatedText } from "@/components/atoms/TruncatedText"
 import { nextRun } from "@/lib/cron"
-import { displayStatus, formatDuration, parseApiVersion } from "@/lib/k8s"
+import { displayStatus, formatDuration } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
 import { pathValues, quantityOf } from "@/lib/quantity"
+import { refAt, resolveReference, type ObjectReference } from "@/lib/reference"
 import { paths } from "@/lib/routing"
 import { renderLink, renderString } from "@/lib/template"
 import { useClusterEnvironments } from "./useClusterEnvironments"
@@ -77,9 +78,6 @@ function linkTo(href: string, text: string) {
   )
 }
 
-/** A reference to another object, as a column's `ref` reads it. */
-type ObjectReference = { apiVersion?: string; kind?: string; namespace?: string; name?: string }
-
 /**
  * What a reference names, opened: its type is the cluster's of `at` (the row's object), found by kind, or
  * the column's `refType` where it names none; `at`'s namespace stands in for one left out. Plain text while
@@ -87,24 +85,13 @@ type ObjectReference = { apiVersion?: string; kind?: string; namespace?: string;
  */
 function RefAnchor({ column, at, target, text }: { column: Column; at: ClusterObject; target: ObjectReference | undefined; text: string }) {
   const discovery = useDiscovery(at.$cluster)
-  const group = target?.apiVersion ? parseApiVersion(target.apiVersion).group : (column.refType?.group ?? "")
-  const kind = target?.kind ?? column.refType?.kind
-  const t = target?.name && kind ? discovery.data?.find((x) => x.group === group && x.kind === kind) : undefined
-  if (!t || !target?.name) return <span className="font-mono text-xs">{text}</span>
-  const href = paths.object({ cluster: at.$cluster, group: t.group, version: t.version, resource: t.resource, namespace: t.namespaced ? target.namespace || at.metadata?.namespace : undefined, name: target.name })
+  const ref = resolveReference(discovery.data, at, target, column.refType)
+  if (!ref) return <span className="font-mono text-xs">{text}</span>
   return (
-    <Link to={href} className="font-mono text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline">
+    <Link to={paths.object(ref)} className="font-mono text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline">
       {text}
     </Link>
   )
-}
-
-/** What is at a column's `ref`: of several paths (`a ?? b`), the first that holds something. */
-function refAt(obj: K8sObject, ref: string | undefined): unknown {
-  for (const path of ref?.split("??").map((p) => p.trim()) ?? []) {
-    const at = path.includes("[*]") ? pathValues(obj, path) : getPath(obj, path)
-    if (at != null) return at
-  }
 }
 
 /** What a column's `ref` names: one reference, or a list of them, each linked by its name. */

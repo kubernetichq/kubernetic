@@ -33,6 +33,13 @@ export function ViewSettings({
       <TextField label="Resource" value={spec.target.resource} onChange={(resource) => onChange({ ...spec, target: { ...spec.target, resource } })} mono hint={kind ? `Lists and opens ${kind} objects.` : "No cluster in scope serves this type."} />
       {rename && <NameField value={rename.name} onChange={rename.onChange} error={rename.error} />}
       <SelectField label="Icon" value={spec.icon ?? ""} options={ICONS} onChange={(icon) => onChange({ ...spec, icon: icon || undefined })} />
+      <YamlField
+        label="Related objects"
+        value={spec.related}
+        onChange={(related) => onChange({ ...spec, related: related as ViewSpec["related"] })}
+        rows={3}
+        hint="Objects its page reads beside it, each {name, ref, refType}: name one target at spec.scaleTargetRef, and its fields read $related.target.status.replicas, its widgets {{object.$related.target…}}."
+      />
     </Section>
   )
 }
@@ -243,8 +250,11 @@ export function TopologyInspector({ topology = {}, onChange }: { topology: Topol
         </p>
         <TextField label="Pods it runs" value={topology.pods} onChange={(pods) => set({ pods: text(pods) })} mono placeholder="e.g. {{object.spec.selector.matchLabels}}" />
         <TextField label="Pods it sends to" value={topology.selects} onChange={(selects) => set({ selects: text(selects) })} mono placeholder="e.g. {{object.spec.selector}}" hint="Without managing them, as a Service: beneath it on dashed edges." />
+        <TextField label="What it scales" value={topology.scales} onChange={(scales) => set({ scales: text(scales) })} mono placeholder="e.g. spec.scaleTargetRef" hint="A path to the workload it names: beneath it on a dashed edge, with what that runs." />
         <SwitchField label="Passthrough: what's beneath shows what's above it" checked={topology.passthrough} onChange={(passthrough) => set({ passthrough })} />
         <WhereEditor label="History, stacked behind its active sibling" where={topology.history} onChange={(history) => set({ history: history.length ? history : undefined })} />
+        <WhereEditor label="Finished, stacked together" where={topology.finished} onChange={(finished) => set({ finished: finished.length ? finished : undefined })} />
+        <YamlField label="Order among siblings" value={topology.order} onChange={(order) => set({ order: order as TopologySpec["order"] })} rows={3} hint="Before their names, each {path, first: [values that lead], descending}: a Job's running ones first, then the newest." />
       </Section>
       <Section title="What it applies">
         <TextField label="Resources it lists" value={topology.resources} onChange={(resources) => set({ resources: text(resources) })} mono placeholder="e.g. status.inventory.entries" />

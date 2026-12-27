@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { promRangeOptions } from "@/api/hooks"
 import { useClusters, useFleetDiscovery, useView, useWidgetList, type WidgetQuery } from "@/api/idpHooks"
 import { HUB_CLUSTER, LOCAL_MODE } from "@/api/idp"
-import type { Column, Where } from "@/api/idp"
+import type { Column, OrderBy, Where } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { useCardEdge } from "@/components/molecules/cardEdge"
@@ -28,6 +28,7 @@ import { getPath } from "@/lib/path"
 import { quantityOf } from "@/lib/quantity"
 import { typeName } from "@/lib/requires"
 import { slimColumn, slimPath, slimQuery, slimWhere } from "@/lib/slim"
+import { compareBy } from "@/lib/order"
 import { renderString } from "@/lib/template"
 import { fileName } from "@/lib/download"
 import { kubectlCommand } from "@/lib/tableExport"
@@ -69,7 +70,7 @@ const pathLabel = (path: string) => {
  * table's own.
  * The list is metadata-only (`ListQuery.metadataOnly`) while nothing the
  * table reads is beyond each object's metadata and its row's cells
- * (`lib/slim.ts`): its columns, shown or not, conditions and grouping. A
+ * (`lib/slim.ts`): its columns, shown or not, conditions, grouping and order. A
  * row's menu then fetches its object whole when opened, and the details
  * panel shows its own.
  */
@@ -91,6 +92,7 @@ export function ResourceTable({
   pageSize = 10,
   fill,
   groupBy,
+  order,
   search = true,
   toolbar,
   emptyText,
@@ -127,6 +129,8 @@ export function ResourceTable({
   fill?: boolean
   /** A path the rows are grouped by at first (`TableWidget.groupBy`); the viewer picks another column, or none, from the table's menu. */
   groupBy?: string
+  /** The order the rows start in (`TableWidget.order`), in place of its view's `sort`, before any column the viewer sorts by. */
+  order?: OrderBy[]
   /** The search box, and the column filters beside it. */
   search?: boolean
   toolbar?: ReactNode
@@ -155,10 +159,10 @@ export function ResourceTable({
   const [wholeType, setWholeType] = useState<string>()
   const slim = useMemo(() => {
     if (needsObjects || wholeType === typeId) return false
-    if (!slimWhere(where, query) || !slimWhere(filterWhere, query) || (groupBy && !slimPath(groupBy, query))) return false
+    if (!slimWhere(where, query) || !slimWhere(filterWhere, query) || (groupBy && !slimPath(groupBy, query)) || order?.some((s) => !slimPath(s.path, query))) return false
     const known = columns ?? [...(view?.spec.columns ?? view?.spec.extraColumns ?? []), ...(!view?.spec.columns && type?.printerColumns?.length ? typeColumns(undefined, type, { showCluster: true }) : [])]
     return known.every((c) => slimColumn(c, query))
-  }, [needsObjects, wholeType, typeId, where, filterWhere, groupBy, columns, view, type, query])
+  }, [needsObjects, wholeType, typeId, where, filterWhere, groupBy, order, columns, view, type, query])
   const listQuery = useMemo(() => slimQuery(query, slim), [query, slim])
   const list = useWidgetList(listQuery)
   const partial = !!listQuery.metadataOnly
@@ -185,7 +189,10 @@ export function ResourceTable({
   }, [partial, list.data, allCols, query, typeId])
 
   // What the table holds, and what the page's filters leave of it.
-  const all = useMemo(() => (list.data?.items ?? []).filter((o) => matchesWhere(o, where)), [list.data, where])
+  const all = useMemo(() => {
+    const items = (list.data?.items ?? []).filter((o) => matchesWhere(o, where))
+    return order?.length ? items.sort(compareBy(order)) : items
+  }, [list.data, where, order])
   const matched = useMemo(() => (filterWhere?.length ? all.filter((o) => matchesWhere(o, filterWhere)) : all), [all, filterWhere])
 
   // The labels and annotations to add as columns: the keys the rows hold.
@@ -345,7 +352,7 @@ export function ResourceTable({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [cols, allCols, query, usage, metrics, usedOf, objectHref])
 
-  const sortId = view?.spec.sort && dataColumns.find((c) => c.header === view.spec.sort!.column)?.id
+  const sortId = !order?.length && view?.spec.sort ? dataColumns.find((c) => c.header === view.spec.sort!.column)?.id : undefined
   const defaultSort: Sort | undefined = sortId === undefined ? undefined : { id: sortId, dir: view!.spec.sort!.descending ? -1 : 1 }
 
   const namespaced = type?.namespaced ?? true

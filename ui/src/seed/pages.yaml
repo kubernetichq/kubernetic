@@ -3374,6 +3374,200 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
 metadata:
+  name: keda
+spec:
+  title: KEDA
+  description: Workloads and Jobs scaled by what there is to work through (queues, request rates, schedules), down to zero, and how KEDA reads each of them.
+  icon: zap
+  requires:
+    - { group: keda.sh, resource: scaledobjects }
+  widgets:
+    - id: attention
+      type: stat
+      title: Not scaling as asked
+      description: KEDA can't read their triggers, or finds nothing to scale. Those with a fallback run its replicas meanwhile.
+      colSpan: 3
+      icon: triangle-alert
+      selectable: true
+      showTotal: true
+      meter: [{ atLeast: 1, intent: critical }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: keda.sh, version: v1alpha1, resource: scaledobjects }
+      where: [{ path: $status, op: notin, value: [Active, Idle, Paused, Pending] }]
+    - id: paused
+      type: stat
+      title: Paused
+      description: ScaledObjects someone paused, in full or in one direction.
+      colSpan: 3
+      icon: pause
+      selectable: true
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: keda.sh, version: v1alpha1, resource: scaledobjects }
+      where: [{ path: "status.conditions[type=Paused].status", op: eq, value: "True" }]
+      # KEDA labels its series with the namespace of what it scales. Prometheus
+      # keeps its own label for the operator's, and calls that one exported_namespace.
+      trend:
+        query: "sum(keda_scaled_object_paused{exported_namespace=~\"{{scope.namespace ?? '.+'}}\"})"
+    - id: replicas
+      type: stat
+      title: Replicas
+      description: What KEDA's HorizontalPodAutoscalers run now.
+      colSpan: 3
+      icon: boxes
+      sum: $cells.Replicas
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", labelSelector: app.kubernetes.io/managed-by=keda-operator, group: autoscaling, version: v2, resource: horizontalpodautoscalers }
+      trend:
+        query: "sum(kube_horizontalpodautoscaler_status_current_replicas{namespace=~\"{{scope.namespace ?? '.+'}}\",horizontalpodautoscaler=~\"keda-hpa-.+\"})"
+    - id: jobs-running
+      type: stat
+      title: Jobs running
+      description: Started by ScaledJobs for work that waits.
+      colSpan: 3
+      icon: play
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", labelSelector: scaledjob.keda.sh/name, group: batch, version: v1, resource: jobs }
+      where: [{ path: $status, op: eq, value: Running }]
+      trend:
+        query: "sum(kube_job_status_active{namespace=~\"{{scope.namespace ?? '.+'}}\"} * on (namespace, job_name) group_left () kube_job_owner{namespace=~\"{{scope.namespace ?? '.+'}}\",owner_kind=\"ScaledJob\"})"
+    - id: by-status
+      type: chart
+      title: ScaledObjects by status
+      description: Idle ones have no active trigger, and run their minimum. Click a status to filter the table.
+      colSpan: 6
+      chart: stacked
+      selectable: true
+      groupBy: $status
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: keda.sh, version: v1alpha1, resource: scaledobjects }
+    - id: by-trigger
+      type: chart
+      title: ScaledObjects by trigger
+      description: What they scale on. Click one to filter the table.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: status.triggersTypes
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: keda.sh, version: v1alpha1, resource: scaledobjects }
+    - id: scaledobjects
+      type: table
+      title: ScaledObjects
+      description: Each scales a workload between two counts, through an HPA KEDA writes. Open one for its triggers and what they read over time.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      create: true
+      filterBy: [attention, paused, by-status, by-trigger]
+      actions: [pause, pause-at, resume, edit]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: keda.sh, version: v1alpha1, resource: scaledobjects }
+    - id: scaledjobs
+      type: table
+      title: ScaledJobs
+      description: Each starts Jobs for the work that waits, rather than scaling something that runs. For work that takes long, and must finish.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      create: true
+      actions: [pause, resume, edit]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: keda.sh, version: v1alpha1, resource: scaledjobs }
+    - { id: auth-heading, type: markdown, colSpan: 12, content: "### Authentication\nHow triggers sign in to what they read: a Secret, a cloud identity or a vault. Triggers name one of these, so credentials stay out of them." }
+    - id: triggerauthentications
+      type: table
+      title: Trigger authentications
+      description: Each for its own namespace.
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      create: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: keda.sh, version: v1alpha1, resource: triggerauthentications }
+    - id: clustertriggerauthentications
+      type: table
+      title: Cluster trigger authentications
+      description: For every namespace.
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      create: true
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: keda.sh, version: v1alpha1, resource: clustertriggerauthentications }
+    - id: http-heading
+      type: markdown
+      colSpan: 12
+      requires: [{ group: http.keda.sh, resource: httpscaledobjects }]
+      content: "### HTTP\nKEDA's HTTP add-on scales on requests: its interceptor stands in front, counts them, and holds them until a first replica is up."
+    - id: httpscaledobjects
+      type: table
+      title: HTTPScaledObjects
+      description: The add-on keeps a ScaledObject for each.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      create: true
+      requires: [{ group: http.keda.sh, resource: httpscaledobjects }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: http.keda.sh, version: v1alpha1, resource: httpscaledobjects }
+    - id: interceptorroutes
+      type: table
+      title: Interceptor routes
+      description: Their successor, which only routes and counts. The ScaledObject is one you write, with a trigger naming the route.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      create: true
+      requires: [{ group: http.keda.sh, resource: interceptorroutes }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: http.keda.sh, version: v1beta1, resource: interceptorroutes }
+    - id: events-heading
+      type: markdown
+      colSpan: 12
+      requires: [{ group: eventing.keda.sh, resource: cloudeventsources }]
+      content: "### Events\nWhere KEDA sends what happens to its objects, as CloudEvents."
+    - id: cloudeventsources
+      type: table
+      title: CloudEvent sources
+      description: Each for its own namespace.
+      colSpan: 6
+      rowClick: details
+      pageSize: 5
+      create: true
+      requires: [{ group: eventing.keda.sh, resource: cloudeventsources }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: eventing.keda.sh, version: v1alpha1, resource: cloudeventsources }
+    - id: clustercloudeventsources
+      type: table
+      title: Cluster CloudEvent sources
+      description: For every namespace.
+      colSpan: 6
+      rowClick: details
+      pageSize: 5
+      create: true
+      hideWhenForbidden: true
+      requires: [{ group: eventing.keda.sh, resource: clustercloudeventsources }]
+      query: { cluster: "{{scope.cluster}}", group: eventing.keda.sh, version: v1alpha1, resource: clustercloudeventsources }
+    - { id: controllers-heading, type: markdown, colSpan: 12, content: "### KEDA itself\nThe operator, the metrics server the HPAs read, and the webhooks. Open one for its logs." }
+    - id: controllers
+      type: table
+      title: Controllers
+      colSpan: 12
+      rowClick: details
+      pageSize: 8
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: apps, version: v1, resource: deployments, labelSelector: "app.kubernetes.io/part-of in (keda-operator,keda-add-ons-http)" }
+    - id: events
+      type: table
+      title: Events
+      description: "What KEDA last did, and what went wrong."
+      colSpan: 12
+      search: true
+      pageSize: 10
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: events
+        # By what they are about: which field names who said it depends on KEDA's version.
+        where: [{ path: involvedObject.apiVersion, op: in, value: [keda.sh/v1alpha1, eventing.keda.sh/v1alpha1, http.keda.sh/v1alpha1, http.keda.sh/v1beta1] }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
   name: calico
 spec:
   title: Calico
