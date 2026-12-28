@@ -23,10 +23,11 @@ import { certManagerObjects } from "./certmanager"
 import { cnpgObjects, isCnpg } from "./cnpg"
 import { pgoObjects } from "./crunchy"
 import { crossplaneObjects, isManaged } from "./crossplane"
-import { ARGO_CRDS, CALICO_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KARPENTER_CRDS, KEDA_CRDS, KEDA_HTTP_CRDS, KYVERNO_CRDS, MONITORING_CRDS, PGO_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, TRAEFIK_CRDS, VELERO_CRDS, VPA_CRDS } from "./crds"
+import { ARGO_CRDS, CALICO_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KARPENTER_CRDS, KEDA_CRDS, KEDA_HTTP_CRDS, KYVERNO_CRDS, MONITORING_CRDS, PGO_CRDS, SECRETS_STORE_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, TRAEFIK_CRDS, VELERO_CRDS, VPA_CRDS } from "./crds"
 import { CALICO_NS, calicoObjects } from "./calico"
 import { ciliumObjects, hasCilium } from "./cilium"
 import { ISTIO_NS, istioObjects } from "./istio"
+import { hasSecretsStore, secretsStoreObjects } from "./secretsstore"
 import { hasSnapshots, snapshotObjects } from "./snapshots"
 import { VELERO_NS, veleroObjects } from "./velero"
 import { hasVpa, vpaObjects } from "./vpa"
@@ -115,6 +116,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (nsNames.has("cnpg-system")) out.push(...structuredClone(CNPG_CRDS))
   if (nsNames.has("postgres-operator")) out.push(...structuredClone(PGO_CRDS))
   if (nsNames.has("external-secrets")) out.push(...structuredClone(ESO_CRDS))
+  if (hasSecretsStore(c)) out.push(...structuredClone(SECRETS_STORE_CRDS))
   if (nsNames.has("kyverno")) out.push(...structuredClone(KYVERNO_CRDS))
   if (hasKeda(c)) out.push(...structuredClone(KEDA_CRDS))
   if (hasKedaHttp(c)) out.push(...structuredClone(KEDA_HTTP_CRDS))
@@ -315,6 +317,8 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   out.push(...githubObjects(c, ctx))
   // On its own random stream, after the nodes and the pods that wait for one.
   out.push(...karpenterObjects(c, ctx, out))
+  // On its own random stream, after the pods that mount secrets.
+  out.push(...secretsStoreObjects(c, ctx, out))
   // On its own random stream, after the workloads it scales.
   out.push(...kedaObjects(c, ctx, out))
   // After ESO and CloudNativePG: it resolves their Secrets and monitors their clusters.

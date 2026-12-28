@@ -4163,3 +4163,170 @@ spec:
       search: true
       pageSize: 10
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: github.portal.kubernetic.com, version: v1alpha1, resource: repositories }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: secrets-store
+spec:
+  title: Secrets Store CSI
+  description: Secrets the Secrets Store CSI Driver mounts in pods as files, straight from Vault or a cloud's store, the classes that say which, and the pods that wait for theirs.
+  icon: file-key
+  requires:
+    - { group: secrets-store.csi.x-k8s.io, resource: secretproviderclasses }
+  widgets:
+    - id: waiting
+      type: stat
+      title: Pods waiting for secrets
+      description: They mount a class, have a node, and none of their volumes is up yet. One that stays here can't get its secrets.
+      colSpan: 3
+      icon: hourglass
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: pods }
+      where:
+        - { path: "spec.volumes[*].csi.volumeAttributes.secretProviderClass", op: exists }
+        - { path: status.phase, op: eq, value: Pending }
+        - { path: "status.conditions[type=PodScheduled].status", op: eq, value: "True" }
+        # Kubernetes before 1.29 doesn't say; there it counts one that pulls its image too.
+        - { path: "status.conditions[type=PodReadyToStartContainers].status", op: neq, value: "True" }
+    - id: classes
+      type: stat
+      title: Classes
+      description: SecretProviderClasses. Each says which secrets to fetch, and from where.
+      colSpan: 3
+      icon: file-key
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: secrets-store.csi.x-k8s.io, version: v1, resource: secretproviderclasses }
+    - id: mounted
+      type: stat
+      title: Mounts
+      description: Pods that have their secrets, once for each class they mount.
+      colSpan: 3
+      icon: file-check
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: secrets-store.csi.x-k8s.io, version: v1, resource: secretproviderclasspodstatuses }
+      where: [{ path: status.mounted, op: eq, value: "true" }]
+    - id: synced
+      type: stat
+      title: Secrets synced
+      description: Kubernetes Secrets the driver keeps for classes that ask for one. Each goes with the workloads that mount its class.
+      colSpan: 3
+      icon: key
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", labelSelector: secrets-store.csi.k8s.io/managed=true, group: "", version: v1, resource: secrets }
+    # The driver's counters say neither the pod nor its namespace: they are the cluster's.
+    - id: failed-mounts
+      type: timeseries
+      title: Failed mounts
+      description: By why, for the whole cluster. The kubelet tries a pod's again about every two minutes.
+      colSpan: 6
+      height: 140
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      unit: number
+      series:
+        - query: 'round(sum by (error_type) (increase(node_publish_error_total[{{range.rate}}])))'
+          legend: "{{metric.error_type}}"
+    # `rotated` is "true" of each one, whether or not a value changed: how many did, no counter says.
+    - id: rotations
+      type: timeseries
+      title: Rotation checks
+      description: Times a mounted pod's secrets were read again to pick up new values, changed or not, for the whole cluster. None where the driver's rotation is off, its default.
+      colSpan: 6
+      height: 140
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      unit: number
+      series:
+        - query: 'round(sum by (provider) (increase(rotation_reconcile_total[{{range.rate}}])))'
+          legend: "{{metric.provider}}"
+        - query: 'round(sum by (provider) (increase(rotation_reconcile_error_total[{{range.rate}}])))'
+          legend: "{{metric.provider}} · failed"
+    - id: waiting-pods
+      type: table
+      title: Pods waiting for secrets
+      description: Open one for its events, which say why.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      search: false
+      hideWhenEmpty: true
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: pods
+        where:
+          - { path: "spec.volumes[*].csi.volumeAttributes.secretProviderClass", op: exists }
+          - { path: status.phase, op: eq, value: Pending }
+          - { path: "status.conditions[type=PodScheduled].status", op: eq, value: "True" }
+          - { path: "status.conditions[type=PodReadyToStartContainers].status", op: neq, value: "True" }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
+        - { header: Status, path: $status, format: status }
+        - header: Class
+          path: "spec.volumes[*].csi.volumeAttributes.secretProviderClass"
+          format: link
+          link: "/r/{{$cluster}}/secrets-store.csi.x-k8s.io/v1/secretproviderclasses/{{metadata.namespace}}/{{$value}}"
+        - { header: Node, path: spec.nodeName, format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: secretproviderclasses
+      type: table
+      title: SecretProviderClasses
+      description: Open one for the pods that mount it and what it fetches.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 8
+      actions: [edit, delete]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: secrets-store.csi.x-k8s.io, version: v1, resource: secretproviderclasses }
+    - id: mounts
+      type: table
+      title: Mounts
+      description: What each pod got, and the version of it. The driver writes one for each class a pod mounts, and it goes with the pod.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: secrets-store.csi.x-k8s.io, version: v1, resource: secretproviderclasspodstatuses }
+    - id: secrets
+      type: table
+      title: Synced Secrets
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      hideWhenEmpty: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", labelSelector: secrets-store.csi.k8s.io/managed=true, group: "", version: v1, resource: secrets }
+    # By the labels their charts give them.
+    - id: driver
+      type: table
+      title: Driver and providers
+      description: Each runs on every node. Open one for its logs.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      search: false
+      hideWhenEmpty: true
+      hideWhenForbidden: true
+      query:
+        cluster: "{{scope.cluster}}"
+        group: apps
+        version: v1
+        resource: daemonsets
+        labelSelector: "app.kubernetes.io/name in (secrets-store-csi-driver,vault-csi-provider,secrets-store-csi-driver-provider-aws,csi-secrets-store-provider-azure)"
+    - id: errors
+      type: table
+      title: Mount errors
+      description: Why volumes failed to mount, as the kubelet says it, and Secrets to sync, as the driver does. FailedMount is said of every kind of volume, so others' are here too.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: events
+        where: [{ path: reason, op: in, value: [FailedMount, FailedToCreateSecret] }]

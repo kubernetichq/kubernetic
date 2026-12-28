@@ -49,7 +49,7 @@ const KIND_ICONS: Record<string, string> = {
   PodVolumeBackup: "cloud-upload", PodVolumeRestore: "cloud-download", DataUpload: "cloud-upload", DataDownload: "cloud-download", Database: "database", Pooler: "waypoints",
   CertificateRequest: "file-key", Issuer: "shield", Profile: "user",
   ExternalSecret: "key-square", ClusterExternalSecret: "key-square", SecretStore: "vault", ClusterSecretStore: "vault",
-  PushSecret: "cloud-upload",
+  PushSecret: "cloud-upload", SecretProviderClass: "file-key", SecretProviderClassPodStatus: "file-check",
   ClusterPolicy: "scroll-text", PolicyException: "shield-off", PolicyReport: "file-check", ClusterPolicyReport: "file-check",
   CompositeResourceDefinition: "blocks", Composition: "workflow", Function: "square-function", ClusterProviderConfig: "settings",
   KubernetesCluster: "globe", NodePool: "boxes", NodeClaim: "server", EC2NodeClass: "settings", NodeGroup: "boxes", RolePolicyAttachment: "shield",

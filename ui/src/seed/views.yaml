@@ -28,6 +28,12 @@ spec:
     - { header: QoS class, path: status.qosClass }
     - { header: Image, path: "spec.containers[0].image", format: mono }
     - { header: Controlled by, template: "{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}" }
+    - header: Mounts secrets from
+      description: "The SecretProviderClasses whose secrets the Secrets Store CSI Driver mounts in it. It doesn't start until they are."
+      path: "spec.volumes[*].csi.volumeAttributes.secretProviderClass"
+      format: link
+      link: "/r/{{$cluster}}/secrets-store.csi.x-k8s.io/v1/secretproviderclasses/{{metadata.namespace}}/{{$value}}"
+      hideWhenEmpty: true
   tabs:
     - id: metrics
       label: Metrics
@@ -8517,3 +8523,130 @@ spec:
           fill: true
           query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: app.kubernetes.io/name=karpenter }
           lines: [{ path: EC2NodeClass.name, op: eq, value: "{{object.metadata.name}}" }]
+---
+# Neither of the driver's types prints any column, so these say what each is.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: secretproviderclasses
+spec:
+  target: { group: secrets-store.csi.x-k8s.io, resource: secretproviderclasses }
+  icon: file-key
+  topology:
+    # The pods that mount it, which it doesn't manage: those still waiting for it too, which have no status.
+    children: [{ group: "", resource: pods, by: "spec.volumes[*].csi.volumeAttributes.secretProviderClass", holds: true }]
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Provider, description: "Which of the driver's providers reads the secrets: the store they are in.", path: spec.provider }
+    - header: Synced Secrets
+      description: "The Kubernetes Secrets it also keeps. None: its secrets are files in the pod, and nowhere else."
+      path: "spec.secretObjects[*].secretName"
+      format: link
+      link: "/r/{{$cluster}}/core/v1/secrets/{{metadata.namespace}}/{{$value}}"
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Provider, path: spec.provider }
+    - header: Synced Secrets
+      description: "The Kubernetes Secrets it also keeps. Each is there once a pod has mounted the class, and goes with the workloads that do."
+      path: "spec.secretObjects[*].secretName"
+      format: link
+      link: "/r/{{$cluster}}/core/v1/secrets/{{metadata.namespace}}/{{$value}}"
+    - { header: Vault, path: spec.parameters.vaultAddress, format: mono, hideWhenEmpty: true }
+    - { header: Vault role, path: spec.parameters.roleName, format: mono, hideWhenEmpty: true }
+    - { header: Key vault, path: spec.parameters.keyvaultName, format: mono, hideWhenEmpty: true }
+    - { header: Client ID, description: "The identity it signs in to Azure as.", path: spec.parameters.clientID, format: mono, hideWhenEmpty: true }
+    - { header: AWS region, path: spec.parameters.region, format: mono, hideWhenEmpty: true }
+  overview:
+    - id: pods
+      type: table
+      title: Pods
+      description: Those that mount it. None of a pod's containers starts until its secrets are there; its events say what keeps them.
+      colSpan: 12
+      pageSize: 6
+      search: false
+      rowClick: details
+      emptyText: No pod mounts it.
+      query:
+        cluster: "{{object.$cluster}}"
+        namespace: "{{object.metadata.namespace}}"
+        group: ""
+        version: v1
+        resource: pods
+        where: [{ path: "spec.volumes[*].csi.volumeAttributes.secretProviderClass", op: eq, value: "{{object.metadata.name}}" }]
+    - id: mounts
+      type: table
+      title: Mounts
+      description: One for each pod that got its secrets.
+      colSpan: 12
+      pageSize: 6
+      search: false
+      rowClick: details
+      hideWhenEmpty: true
+      query:
+        cluster: "{{object.$cluster}}"
+        namespace: "{{object.metadata.namespace}}"
+        group: secrets-store.csi.x-k8s.io
+        version: v1
+        resource: secretproviderclasspodstatuses
+        where: [{ path: status.secretProviderClassName, op: eq, value: "{{object.metadata.name}}" }]
+    - id: synced
+      type: detail
+      title: Synced Secrets
+      description: Which file fills which key of each Secret it keeps, for what reads a Secret and not a file (an environment variable).
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.secretObjects
+      hideWhenEmpty: true
+      fields:
+        - header: Secret
+          path: secretName
+          format: mono
+        - { header: Type, template: "{{type ?? 'Opaque'}}", format: mono }
+        - { header: Keys, path: "data[*].key", format: mono }
+        - { header: From, description: "The file each key's value is read from, in the same order.", path: "data[*].objectName", format: mono }
+    - id: objects
+      type: markdown
+      title: What it fetches
+      colSpan: 12
+      content: |
+        ```yaml
+        {{object.spec.parameters.objects ?? object.spec.parameters.secrets ?? '# Its parameters name nothing under objects or secrets.'}}
+        ```
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: secretproviderclasspodstatuses
+spec:
+  target: { group: secrets-store.csi.x-k8s.io, resource: secretproviderclasspodstatuses }
+  icon: file-check
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Pod, path: status.podName, format: link, link: "/r/{{$cluster}}/core/v1/pods/{{metadata.namespace}}/{{$value}}" }
+    - { header: Class, path: status.secretProviderClassName, format: link, link: "/r/{{$cluster}}/secrets-store.csi.x-k8s.io/v1/secretproviderclasses/{{metadata.namespace}}/{{$value}}" }
+    - { header: Mounted, description: "Whether the pod has its files. A pod that never got them has no status at all.", path: status.mounted, format: status, intents: { "true": good, "false": critical } }
+    - { header: Files, description: "What the provider fetched, each a file in the pod.", path: "status.objects[*].id", format: mono }
+    - { header: Node, path: 'metadata.labels["internal.secrets-store.csi.k8s.io/node-name"]', format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}", priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Mounted, path: status.mounted, format: status, intents: { "true": good, "false": critical } }
+    - { header: Pod, path: status.podName, format: link, link: "/r/{{$cluster}}/core/v1/pods/{{metadata.namespace}}/{{$value}}" }
+    - { header: Class, path: status.secretProviderClassName, format: link, link: "/r/{{$cluster}}/secrets-store.csi.x-k8s.io/v1/secretproviderclasses/{{metadata.namespace}}/{{$value}}" }
+    - { header: Node, path: 'metadata.labels["internal.secrets-store.csi.k8s.io/node-name"]', format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
+    - { header: Path on the node, path: status.targetPath, format: mono }
+  overview:
+    - id: objects
+      type: detail
+      title: Files
+      description: Each file and the version of it the pod has, as its provider says versions. A pod with another version than its siblings hasn't had the latest yet.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.objects
+      emptyText: The provider fetched nothing.
+      fields:
+        - { header: File, path: id, format: mono }
+        - { header: Version, path: version, format: mono }

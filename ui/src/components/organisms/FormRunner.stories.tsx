@@ -27,7 +27,7 @@ const meta = {
   args: { name: "web-service" },
   // Forms default their cluster to the top bar's.
   parameters: { scope: { cluster: "staging-eu-west-1" } },
-  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "argocd-project", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "karpenter-node-pool", "karpenter-ec2-node-class", "velero-schedule", "velero-restore"] } },
+  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "argocd-project", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "karpenter-node-pool", "karpenter-ec2-node-class", "secret-provider-class", "velero-schedule", "velero-restore"] } },
 } satisfies Meta<typeof FormByName>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -51,6 +51,7 @@ export const KedaScaledObject: Story = {
 }
 /** Each requirement's values are a list of plain strings in the manifest (`path: values[*]`). */
 export const KarpenterNodePool: Story = { args: { name: "karpenter-node-pool", initialValues: { cluster: "prod-us-east-1", name: "batch", nodeClass: "default" } } }
+export const SecretProviderClass: Story = { args: { name: "secret-provider-class", initialValues: { cluster: "staging-eu-west-1", namespace: "payments", name: "ledger" } } }
 export const NewPage: Story = { args: { name: "page" } }
 /** A form in steps: Next checks the step's fields before the next opens; the last creates. */
 export const Steps: Story = { args: { name: "postgres-cluster" } }

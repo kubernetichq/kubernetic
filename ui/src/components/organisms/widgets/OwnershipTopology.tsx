@@ -10,6 +10,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useFillHeight } from "@/hooks/use-fill-height"
 import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
+import { pathValues } from "@/lib/quantity"
 import { slimPath, slimQuery, slimStatus, slimTemplate, slimWhere } from "@/lib/slim"
 import { matchesWhere } from "@/lib/where"
 import { paths } from "@/lib/routing"
@@ -231,7 +232,7 @@ function parentsOf(o: ClusterObject, topologies: TypeTopology[]): { of: TypeTopo
   return topologies.flatMap((of) =>
     of.children.flatMap((child) => {
       if (!child.by || child.type.kind !== o.kind || child.type.group !== group) return []
-      const v = getPath(o, child.by)
+      const v = child.by.includes("[*]") ? [...new Set(pathValues(o, child.by))] : getPath(o, child.by)
       return (Array.isArray(v) ? v : [v]).flatMap((name) => (typeof name === "string" && name ? [{ of, child, name, key: keyFor(of.group, of.kind, of.namespaced ? o.metadata.namespace : undefined, name) }] : []))
     }),
   )

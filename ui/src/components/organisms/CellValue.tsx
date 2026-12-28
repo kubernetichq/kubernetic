@@ -46,7 +46,9 @@ function rawValue(column: Column, obj: unknown): unknown {
 }
 
 export function columnText(column: Column, obj: unknown): string {
-  const v = columnValue(column, obj)
+  const value = columnValue(column, obj)
+  // A `[*]` path yields a hole for each item without the field: all holes is no value.
+  const v = Array.isArray(value) && value.every((x) => x === undefined || x === null || x === "") ? undefined : value
   return v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v)
 }
 

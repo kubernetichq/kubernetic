@@ -111,6 +111,8 @@ export const KarpenterNodePool: Story = { args: { objRef: { cluster: "prod-us-ea
 /** Its class finds no image, so it launches nothing. */
 export const KarpenterNodePoolNotReady: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "karpenter.sh", version: "v1", resource: "nodepools", name: "gpu" } } }
 export const KarpenterEC2NodeClass: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "karpenter.k8s.aws", version: "v1", resource: "ec2nodeclasses", name: "default" } } }
+/** What it fetches, the pods that mount it, and the Secret it also keeps. */
+export const SecretProviderClass: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "secrets-store.csi.x-k8s.io", version: "v1", resource: "secretproviderclasses", namespace: "payments", name: "payments-api" } } }
 /** Its triggers, the HPA KEDA writes, and in Metrics the replicas beside what each trigger read. */
 export const KedaScaledObject: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "keda.sh", version: "v1alpha1", resource: "scaledobjects", namespace: "payments", name: "payments-worker" } } }
 /** Its Prometheus refuses the token, so it runs its fallback's replicas. */

@@ -821,3 +821,9 @@ export const KARPENTER_CRDS = [
     columns: [conditionColumn("Ready"), age, { name: "Role", type: "string", jsonPath: ".spec.role", priority: 1 }],
   }),
 ]
+
+/** The Secrets Store CSI Driver's, which print no columns: `kubectl get` says their names and ages. */
+export const SECRETS_STORE_CRDS = [
+  crd("secrets-store.csi.x-k8s.io", "v1", "SecretProviderClass", "secretproviderclasses", "Namespaced"),
+  crd("secrets-store.csi.x-k8s.io", "v1", "SecretProviderClassPodStatus", "secretproviderclasspodstatuses", "Namespaced"),
+]
