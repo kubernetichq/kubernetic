@@ -144,6 +144,7 @@ export const ARGO_CRDS = [
       { name: "Revision", type: "string", jsonPath: ".status.sync.revision", priority: 10 },
     ],
   }),
+  crd("argoproj.io", "v1alpha1", "ApplicationSet", "applicationsets", "Namespaced", { shortNames: ["appset", "appsets"], categories: ["argocd"] }),
   crd("argoproj.io", "v1alpha1", "AppProject", "appprojects", "Namespaced", { shortNames: ["appproj"], categories: ["argocd"] }),
 ]
 

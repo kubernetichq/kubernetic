@@ -130,7 +130,9 @@ const isLocalStore = (cluster: string | undefined) => LOCAL_MODE && cluster === 
 function ClusterCell({ name }: { name: string }) {
   const envs = useClusterEnvironments()
   const badge = <ClusterBadge name={name} environment={envs[name]} />
-  if (isLocalStore(name)) return badge
+  // A name that is no Cluster's here (Argo CD's `in-cluster`, or its own for one) opens nothing.
+  const known = Object.keys(envs)
+  if (isLocalStore(name) || (known.length > 0 && !known.includes(name))) return badge
   return (
     <Link to={paths.explore(name)} title={`Explore ${name}`} className="rounded-sm text-foreground underline-offset-4 hover:text-primary hover:underline">
       {badge}

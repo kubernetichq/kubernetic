@@ -15,6 +15,7 @@ import { parseQuantity } from "@/lib/quantity"
 import { validateProfile } from "@/lib/profile"
 import { validateTheme } from "@/lib/theme"
 import { fakeExec } from "./exec"
+import { isArgo } from "./argoLogs"
 import { fluxControllerOf, isFlux } from "./fluxLogs"
 import { fakeLogs, logLine } from "./logs"
 import {
@@ -497,20 +498,50 @@ function reconcileStatefulSet(cluster: string, s: K8sObject) {
 }
 
 function reconcileApplication(obj: K8sObject) {
+  const liveApp = () => all(HUB_CLUSTER, "Application", "argocd").find((a) => a.metadata.uid === obj.metadata.uid)
+  // Compared again, then the annotation that asked for it is taken off.
+  if (obj.metadata.annotations?.["argocd.argoproj.io/refresh"]) {
+    schedule(1200, () => {
+      const live = liveApp()
+      if (!live?.metadata.annotations) return
+      delete live.metadata.annotations["argocd.argoproj.io/refresh"]
+      live.status = { ...live.status, reconciledAt: new Date().toISOString() }
+      bump(live)
+    })
+  }
+  if (obj.status?.operationState?.phase === "Terminating") {
+    schedule(800, () => {
+      const live = liveApp()
+      if (live?.status?.operationState?.phase !== "Terminating") return
+      live.status = { ...live.status, operationState: { ...live.status.operationState, phase: "Failed", message: "Operation terminated", finishedAt: new Date().toISOString() } }
+      bump(live)
+    })
+  }
   if (!obj.operation) return
-  obj.status = { ...obj.status, operationState: { phase: "Running", message: "one or more tasks are running", startedAt: new Date().toISOString(), operation: obj.operation } }
+  const { sync, initiatedBy } = obj.operation
+  obj.status = { ...obj.status, operationState: { phase: "Running", message: "one or more tasks are running", startedAt: new Date().toISOString(), operation: obj.operation, syncResult: obj.status?.operationState?.syncResult } }
   delete obj.operation
   schedule(2500, () => {
-    const live = all(HUB_CLUSTER, "Application", "argocd").find((a) => a.metadata.uid === obj.metadata.uid)
-    if (!live) return
+    const live = liveApp()
+    // Terminated meanwhile, it finishes nothing.
+    if (live?.status?.operationState?.phase !== "Running") return
     const unreachable = getDb().unreachable.has(live.spec.destination.name)
     const now = new Date().toISOString()
+    // A branch or tag is the commit it is at.
+    const revision = /^[0-9a-f]{40}$/.test(sync?.revision) ? sync.revision : (live.status.sync?.revision ?? getDb().r.hash(40))
+    const history = live.status.history ?? []
     live.status = {
       ...live.status,
-      sync: { ...live.status.sync, status: unreachable ? "Unknown" : "Synced" },
+      sync: { ...live.status.sync, status: unreachable ? "Unknown" : "Synced", revision },
+      ...(unreachable
+        ? {}
+        : {
+            resources: live.status.resources?.map((x: object) => ({ ...x, status: "Synced" })),
+            history: [...history, { id: (history.at(-1)?.id ?? -1) + 1, revision, source: live.spec.source, deployedAt: now, initiatedBy: initiatedBy ?? {} }].slice(-10),
+          }),
       operationState: unreachable
         ? { phase: "Error", message: `failed to connect to cluster ${live.spec.destination.name}: i/o timeout`, startedAt: live.status.operationState.startedAt, finishedAt: now }
-        : { phase: "Succeeded", message: "successfully synced (all tasks run)", startedAt: live.status.operationState.startedAt, finishedAt: now },
+        : { phase: "Succeeded", message: "successfully synced (all tasks run)", startedAt: live.status.operationState.startedAt, finishedAt: now, syncResult: { ...live.status.operationState.syncResult, revision } },
       reconciledAt: now,
     }
     bump(live)
@@ -1599,7 +1630,7 @@ function notifyMonitoring(cluster: string, obj: K8sObject) {
 }
 
 /** What controllers write about in their logs (see `fakeLogs`). */
-const isLogged = (o: K8sObject) => isFlux(o) || isVelero(o)
+const isLogged = (o: K8sObject) => isFlux(o) || isVelero(o) || isArgo(o)
 
 const veleroObjectsOf = (cluster: string, kind: string, ns?: string) => all(cluster, kind, ns).filter(isVelero)
 
@@ -1845,6 +1876,8 @@ function onCreate(cluster: string, obj: K8sObject) {
       return
     case "Application":
       obj.status = { sync: { status: "OutOfSync" }, health: { status: "Missing" } }
+      // One that doesn't sync automatically waits for someone to sync it.
+      if (!obj.spec?.syncPolicy?.automated) return
       schedule(3000, () => {
         obj.status = { sync: { status: "Synced", revision: ctx.r.hash(40) }, health: { status: "Healthy" }, operationState: { phase: "Succeeded", message: "successfully synced (all tasks run)", finishedAt: new Date().toISOString() }, reconciledAt: new Date().toISOString() }
       })

@@ -755,62 +755,281 @@ metadata:
 spec:
   target: { group: argoproj.io, resource: applications }
   icon: git-branch
+  topology:
+    # What it deployed, in the cluster it deploys to.
+    resources: status.resources
+    cluster: spec.destination.name ?? spec.destination.server
+    badges: [{ label: Sync, path: status.sync.status, format: status }]
+    resourceBadges: [{ label: Sync, path: status, format: status }]
   columns:
     - { header: Application, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, description: "The one its Argo CD runs on.", path: $cluster, format: cluster, priority: 1 }
     - { header: Project, path: spec.project }
-    - { header: Destination, description: "The cluster Argo CD deploys it to.", path: spec.destination.name, format: cluster }
-    - { header: Namespace, path: spec.destination.namespace }
+    - { header: Destination, description: "The cluster Argo CD deploys it to, as Argo CD names it: in-cluster is its own.", template: "{{spec.destination.name ?? spec.destination.server}}", format: cluster }
     - { header: Sync, description: "Synced when the cluster matches Git; OutOfSync when it differs.", path: status.sync.status, format: status }
     - { header: Health, description: "The health of what it deployed, as Argo CD assesses it: Healthy, Progressing, Degraded, Missing…", path: status.health.status, format: status }
-    - { header: Target, description: "The Git revision it follows: a branch, tag or commit.", path: spec.source.targetRevision, format: mono }
+    - { header: Namespace, description: "The one it deploys to.", path: spec.destination.namespace }
+    - { header: Target, description: "The revision it follows: a branch, tag or commit, or a chart's version.", template: "{{spec.source.targetRevision ?? spec.sources[0].targetRevision}}", format: mono, priority: 1 }
     - { header: Last sync, description: "When its last sync operation finished.", path: status.operationState.finishedAt, format: age }
   summary:
     - { header: Sync, path: status.sync.status, format: status }
     - { header: Health, path: status.health.status, format: status }
-    - { header: Repository, path: spec.source.repoURL, format: mono }
-    - { header: Path, path: spec.source.path, format: mono }
-    - { header: Revision, path: status.sync.revision, format: mono }
-    - { header: Last operation, path: status.operationState.message }
+    - { header: Project, path: spec.project, format: link, link: "/r/{{$cluster}}/argoproj.io/v1alpha1/appprojects/{{metadata.namespace}}/{{$value}}" }
+    - { header: Repository, template: "{{spec.source.repoURL ?? spec.sources[0].repoURL}}", format: mono }
+    - { header: Path or chart, template: "{{spec.source.chart ?? spec.source.path ?? spec.sources[0].chart ?? spec.sources[0].path}}", format: mono }
+    - { header: Target, template: "{{spec.source.targetRevision ?? spec.sources[0].targetRevision}}", format: mono }
+    - { header: Revision, template: "{{status.sync.revision ?? status.sync.revisions[0]}}", format: mono }
+    - { header: Destination, template: "{{spec.destination.name ?? spec.destination.server}} / {{spec.destination.namespace}}" }
+    - { header: Auto-sync, description: "Its spec.syncPolicy.automated: {} syncs it, but neither deletes what left the source nor undoes changes made in the cluster.", template: "{{spec.syncPolicy.automated ?? 'Off'}}" }
+    - { header: Finalizers, description: "With resources-finalizer.argocd.argoproj.io, deleting it deletes what it deployed too; without, that stays.", path: metadata.finalizers, format: mono }
+    - { header: Operation, path: status.operationState.phase, format: status }
+    - { header: Message, path: status.operationState.message }
     - { header: Images, path: "status.summary.images[0]", format: mono }
+  overview:
+    - id: history
+      type: detail
+      title: History
+      description: The revisions it deployed, the latest last. Sync takes any of them, to go back to it.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.history
+      hideWhenEmpty: true
+      fields:
+        - { header: Revision, template: "{{revision ?? revisions[0]}}", format: mono }
+        - { header: Target, template: "{{source.targetRevision ?? sources[0].targetRevision}}", format: mono }
+        - { header: By, template: "{{initiatedBy.username ?? 'Argo CD'}}" }
+        - { header: Deployed, path: deployedAt, format: age }
   tabs:
-    - id: tree
-      label: Resources
+    - id: last-sync
+      label: Last sync
+      placement: afterOverview
       widgets:
-        - id: resources
-          type: tree
-          fill: true
+        - id: results
+          type: detail
+          title: Last sync
+          description: What its last sync did with each resource, hooks included, and why any failed.
           colSpan: 12
-          description: What the application applied to its destination, and what those own in turn. Click a resource for its details.
           source: "{{object}}"
-          resources: status.resources
-          cluster: spec.destination.name
-          rootBadges:
-            - { header: Health, path: status.health.status, format: status }
-            - { header: Sync, path: status.sync.status, format: status }
-          badges:
-            - { header: Health, path: health.status, format: status }
-            - { header: Sync, path: status, format: status }
-          emptyText: Argo CD hasn't reported any resources for this application yet.
+          rows: status.operationState.syncResult.resources
+          search: true
+          fields:
+            - { header: Kind, path: kind }
+            - { header: Name, path: name, format: mono }
+            - { header: Namespace, path: namespace }
+            - { header: Hook, path: hookType }
+            - { header: Result, path: status, format: status }
+            - { header: Message, path: message }
+    # Where Argo CD is in the application's own namespace, as it is unless set up otherwise.
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, labelSelector: app.kubernetes.io/name=argocd-application-controller }
+          lines: [{ path: application, op: in, value: ["{{object.metadata.name}}", "{{object.metadata.namespace}}/{{object.metadata.name}}"] }]
   actions:
+    # An operation runs with what it is given, not the application's own options: so it is given those.
     - name: sync
       key: "y"
       label: Sync
       icon: refresh-cw
-      confirm: "To revision {{spec.source.targetRevision}}."
+      when: [{ path: spec.sources, op: missing }, { path: status.operationState.phase, op: notin, value: [Running, Terminating] }]
+      inputs:
+        - { name: revision, label: Revision, type: text, required: true, default: "{{spec.source.targetRevision ?? 'HEAD'}}", help: "One other than it follows lasts only while auto-sync is off." }
+        - { name: prune, label: Delete what left the source, type: boolean, default: "{{spec.syncPolicy.automated.prune ?? false}}" }
       patch:
         operation:
           initiatedBy: { username: "{{user.email}}" }
+          retry: "{{spec.syncPolicy.retry}}"
           sync:
-            revision: "{{spec.source.targetRevision}}"
-            syncOptions: [CreateNamespace=true]
+            revision: "{{inputs.revision}}"
+            prune: "{{inputs.prune}}"
+            syncOptions: "{{spec.syncPolicy.syncOptions}}"
+    # Each source has a revision of its own: Argo CD ignores one given for them all.
+    - name: sync-sources
+      key: "y"
+      label: Sync
+      icon: refresh-cw
+      when: [{ path: spec.sources, op: exists }, { path: status.operationState.phase, op: notin, value: [Running, Terminating] }]
+      inputs:
+        - { name: prune, label: Delete what left the source, type: boolean, default: "{{spec.syncPolicy.automated.prune ?? false}}" }
+      patch:
+        operation:
+          initiatedBy: { username: "{{user.email}}" }
+          retry: "{{spec.syncPolicy.retry}}"
+          sync:
+            prune: "{{inputs.prune}}"
+            syncOptions: "{{spec.syncPolicy.syncOptions}}"
+    - name: terminate
+      key: "x"
+      label: Terminate sync
+      icon: ban
+      destructive: true
+      confirm: "The running sync stops where it is: what it applied so far stays."
+      when: [{ path: status.operationState.phase, op: eq, value: Running }]
+      patch: { status: { operationState: { phase: Terminating } } }
     - name: refresh
+      key: "r"
+      label: Refresh
+      icon: rotate-ccw
+      confirm: "Argo CD compares it with its source now."
+      patch:
+        metadata:
+          annotations:
+            argocd.argoproj.io/refresh: normal
+    - name: hard-refresh
       key: "h"
       label: Hard refresh
       icon: rotate-ccw
+      confirm: "Argo CD renders its manifests again, whatever it has cached, and compares it now."
       patch:
         metadata:
           annotations:
             argocd.argoproj.io/refresh: hard
+    # Taken out rather than set to `enabled: false`, which an Argo CD before 3.1 doesn't know and syncs on.
+    - name: auto-sync-off
+      key: "z"
+      label: Turn off auto-sync
+      icon: pause
+      confirm: "It is deployed only when someone syncs it, until auto-sync is on again."
+      when: [{ path: spec.syncPolicy.automated, op: exists }, { path: spec.syncPolicy.automated.enabled, op: neq, value: false }]
+      patch: { spec: { syncPolicy: { automated: null } } }
+    - name: auto-sync-resume
+      key: "z"
+      label: Turn on auto-sync
+      icon: play
+      confirm: "With the options it had before."
+      when: [{ path: spec.syncPolicy.automated.enabled, op: eq, value: false }]
+      patch: { spec: { syncPolicy: { automated: { enabled: true } } } }
+    - name: auto-sync-on
+      key: "z"
+      label: Turn on auto-sync
+      icon: play
+      when: [{ path: spec.syncPolicy.automated, op: missing }]
+      inputs:
+        - { name: prune, label: Delete what leaves the source, type: boolean, default: false }
+        - { name: selfHeal, label: Undo changes made in the cluster, type: boolean, default: false }
+      patch: { spec: { syncPolicy: { automated: { prune: "{{inputs.prune}}", selfHeal: "{{inputs.selfHeal}}" } } } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: argocd-applicationsets
+spec:
+  target: { group: argoproj.io, resource: applicationsets }
+  icon: layers
+  topology:
+    children: [{ group: argoproj.io, resource: applications }]
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Up to date, description: "Whether every application it generates is as its template says.", path: "status.conditions[type=ResourcesUpToDate].status", format: status }
+    - { header: Project, path: spec.template.spec.project }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Up to date, path: "status.conditions[type=ResourcesUpToDate].status", format: status }
+    - { header: Message, path: "status.conditions[type=ResourcesUpToDate].message" }
+    - { header: Project, path: spec.template.spec.project }
+    - { header: Repository, template: "{{spec.template.spec.source.repoURL ?? spec.template.spec.sources[0].repoURL}}", format: mono }
+    - { header: Path or chart, template: "{{spec.template.spec.source.chart ?? spec.template.spec.source.path ?? spec.template.spec.sources[0].chart ?? spec.template.spec.sources[0].path}}", format: mono }
+  overview:
+    - id: applications
+      type: table
+      title: Applications
+      description: Those it generates.
+      colSpan: 12
+      query:
+        cluster: "{{object.$cluster}}"
+        namespace: "{{object.metadata.namespace}}"
+        group: argoproj.io
+        version: v1alpha1
+        resource: applications
+        where: [{ path: "metadata.ownerReferences[kind=ApplicationSet].name", op: eq, value: "{{object.metadata.name}}" }]
+  tabs:
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, labelSelector: app.kubernetes.io/name=argocd-applicationset-controller }
+          lines: [{ path: applicationset.Name, op: eq, value: "{{object.metadata.name}}" }]
+  actions:
+    - name: refresh
+      key: "r"
+      label: Refresh
+      icon: rotate-ccw
+      confirm: "Argo CD runs its generators again now."
+      patch:
+        metadata:
+          annotations:
+            argocd.argoproj.io/application-set-refresh: "true"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: argocd-appprojects
+spec:
+  target: { group: argoproj.io, resource: appprojects }
+  icon: folder
+  topology:
+    children: [{ group: argoproj.io, resource: applications, by: spec.project, holds: true }]
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Description, path: spec.description }
+    - { header: Deploys to, description: "The namespaces its applications may deploy to.", path: "spec.destinations[*].namespace", format: mono }
+    - { header: Repositories, description: "Those its applications may deploy from.", path: spec.sourceRepos, format: mono, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Description, path: spec.description }
+    - { header: Repositories, path: spec.sourceRepos, format: mono }
+    - { header: Roles, path: "spec.roles[*].name" }
+  overview:
+    - id: destinations
+      type: detail
+      title: Destinations
+      description: Where its applications may deploy.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.destinations
+      fields:
+        - { header: Cluster, template: "{{name ?? server}}", format: mono }
+        - { header: Namespace, path: namespace, format: mono }
+    - id: windows
+      type: detail
+      title: Sync windows
+      description: When its applications may sync, or may not.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.syncWindows
+      hideWhenEmpty: true
+      fields:
+        - { header: Kind, path: kind, format: status, intents: { allow: good, deny: warning } }
+        - { header: Schedule, path: schedule, format: cron }
+        - { header: Duration, path: duration }
+        - { header: Time zone, template: "{{timeZone ?? 'UTC'}}" }
+        - { header: Applications, path: applications, format: mono }
+        - { header: Namespaces, path: namespaces, format: mono }
+        - { header: Clusters, path: clusters, format: mono }
+    - id: applications
+      type: table
+      title: Applications
+      colSpan: 12
+      query:
+        cluster: "{{object.$cluster}}"
+        namespace: "{{object.metadata.namespace}}"
+        group: argoproj.io
+        version: v1alpha1
+        resource: applications
+        where: [{ path: spec.project, op: eq, value: "{{object.metadata.name}}" }]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: View

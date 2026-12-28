@@ -268,6 +268,8 @@ export function TopologyInspector({ topology = {}, onChange }: { topology: Topol
           ]}
           onChange={(entries) => set({ entries: (entries || undefined) as TopologySpec["entries"] })}
         />
+        <TextField label="Cluster they are in" value={topology.cluster} onChange={(cluster) => set({ cluster: text(cluster) })} mono placeholder="e.g. spec.destination.name ?? spec.destination.server" hint="A path to its name or its API server's URL, where it may not be the object's own." />
+        <YamlField label="Badges on each" value={topology.resourceBadges} onChange={(resourceBadges) => set({ resourceBadges: resourceBadges as TopologySpec["resourceBadges"] })} rows={3} hint="Read from its entry in the list, each {label, path, format: status}: whether it is in sync." />
         <div className="grid grid-cols-2 gap-2">
           <TextField label="Label naming it" value={topology.labels?.name} onChange={(name) => set({ labels: name ? { ...topology.labels, name } : undefined })} mono />
           <TextField label="…and its namespace" value={topology.labels?.namespace} onChange={(namespace) => topology.labels && set({ labels: compact({ ...topology.labels, namespace: text(namespace) }) })} mono />
@@ -280,7 +282,7 @@ export function TopologyInspector({ topology = {}, onChange }: { topology: Topol
       </Section>
       <Section title="Traffic">
         <YamlField label="What it sends to" value={topology.sendsTo} onChange={(sendsTo) => set({ sendsTo: sendsTo as TopologySpec["sendsTo"] })} rows={4} hint="Its rules' backends, as an HTTPRoute's: rules, refs, kind, groups by kind, label {items, path}, and through {refs, kind}: what traffic passes first (middlewares)." />
-        <YamlField label="Badges on its node" value={topology.badges} onChange={(badges) => set({ badges: badges as TopologySpec["badges"] })} rows={3} hint="Fields its node shows beside its status, each {label, path}: a route's entry points." />
+        <YamlField label="Badges on its node" value={topology.badges} onChange={(badges) => set({ badges: badges as TopologySpec["badges"] })} rows={3} hint="Fields its node shows beside its status, each {label, path, format: status}: a route's entry points." />
       </Section>
     </div>
   )

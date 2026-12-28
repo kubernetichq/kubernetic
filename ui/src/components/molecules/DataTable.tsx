@@ -20,8 +20,13 @@ export interface DataColumn<T> {
   align?: "left" | "right"
   /** Enables sorting on this column. */
   sortValue?: (row: T) => string | number | undefined
+  /** Takes the width the others leave, which is the first column's otherwise: for long text, cut only where that ends (`TruncatedText`, `max-w-full`). */
+  grow?: boolean
   className?: string
 }
+
+/** A `grow` column's cells: `max-w-0` keeps their text from widening the table. */
+const GROW = "w-full max-w-0 min-w-64"
 
 export interface Sort {
   id: string
@@ -555,7 +560,8 @@ export function DataTable<T>({
             // The first column (the name) takes the room the others' content leaves, as Linear's lists do: the rest
             // keep their width, so as the page's width changes (a panel sliding, the window resized) only the name
             // narrows or widens, and nothing else moves. Spread over every column, each slid at its own pace.
-            "w-full caption-bottom text-[13px] [&_tr>:first-child]:w-full",
+            "w-full caption-bottom text-[13px]",
+            !columns.some((c) => c.grow) && "[&_tr>:first-child]:w-full",
             edge && "[&_tr>:first-child]:pl-4 [&_tr>:last-child]:pr-4",
             edge?.page && "md:[&_tr>:first-child]:pl-6 md:[&_tr>:last-child]:pr-6",
           )}
@@ -570,7 +576,7 @@ export function DataTable<T>({
               {columns.map((c) => (
                 <TableHead
                   key={c.id}
-                  className={cn("h-8 text-xs font-medium whitespace-nowrap text-muted-foreground", c.align === "right" && "text-right", c.className)}
+                  className={cn("h-8 text-xs font-medium whitespace-nowrap text-muted-foreground", c.align === "right" && "text-right", c.grow && GROW, c.className)}
                   aria-sort={sort?.id === c.id ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
                 >
                   <HeaderHint description={c.description}>
@@ -721,7 +727,7 @@ const DataRow = memo(function DataRow<T>({ row, index, line, columns, rowActions
       aria-selected={selectable ? selected : undefined}
     >
       {columns.map((c) => (
-        <TableCell key={c.id} className={cn("max-w-md py-1.5 align-middle", c.align === "right" && "text-right tabular-nums", c.className)}>
+        <TableCell key={c.id} className={cn("max-w-md py-1.5 align-middle", c.align === "right" && "text-right tabular-nums", c.grow && GROW, c.className)}>
           {c.cell(row)}
         </TableCell>
       ))}

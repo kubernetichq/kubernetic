@@ -1,8 +1,9 @@
+import { useQueries } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { useLocation, useNavigate } from "react-router"
-import { useDiscovery, useResource, useResourceList, useResourceLists } from "@/api/hooks"
-import type { OrderBy, TopologyChild, TopologySpec, TreeChildType, TreeWidget as TreeWidgetSpec, Where } from "@/api/idp"
-import { useViews } from "@/api/idpHooks"
+import { discoveryOptions, useDiscovery, useResource, useResourceList, useResourceLists } from "@/api/hooks"
+import type { OrderBy, TopologyBadge, TopologyChild, TopologySpec, TreeChildType, TreeWidget as TreeWidgetSpec, Where } from "@/api/idp"
+import { useClusters, useViews } from "@/api/idpHooks"
 import type { ApiError, ClusterObject, ListQuery, ObjectRef, ResourceType } from "@/api/types"
 import { iconForKind } from "@/components/atoms/DynamicIcon"
 import { ResourceGraph, type GraphBadge, type GraphNode, type ScreenPoint } from "@/components/molecules/ResourceGraph"
@@ -15,7 +16,9 @@ import { matchesWhere } from "@/lib/where"
 import { paths } from "@/lib/routing"
 import { compareBy } from "@/lib/order"
 import { renderDeep } from "@/lib/template"
-import { renderTopology as rendered } from "@/lib/topology"
+import { intentOf } from "@/lib/status"
+import { clusterAt, renderTopology as rendered } from "@/lib/topology"
+import { typeName } from "@/lib/requires"
 import { useDetailsPanel } from "../detailsPanel"
 import { byKindThenName, liveBadge, parseEntries } from "./treeNodes"
 import { WidgetFrame } from "./WidgetFrame"
@@ -126,11 +129,12 @@ function useTopologies(cluster: string) {
       all,
       of: (group: string, kind: string) => all.find((x) => x.group === group && x.kind === kind),
       types: discovery.data,
+      error: discovery.error,
       ready: !views.isPending && !discovery.isPending,
     }
     // `views.views` is a new array while there are none; `views.data` changes only with them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [views.data, views.isPending, discovery.data, discovery.isPending])
+  }, [views.data, views.isPending, discovery.data, discovery.isPending, discovery.error])
 }
 
 /**
@@ -210,12 +214,12 @@ function scaledBy(obj: ClusterObject, spec: TopologySpec | undefined): Hop | und
   return { group: r.apiVersion ? parseApiVersion(r.apiVersion).group : "apps", kind: r.kind ?? "Deployment", namespace: obj.metadata.namespace, name: r.name }
 }
 
-/** A view's `topology.badges` read off its object: a list joined, nothing where empty. */
-function viewBadges(o: ClusterObject, spec: TopologySpec | undefined): GraphBadge[] {
-  return (spec?.badges ?? []).flatMap((b) => {
+/** A view's `topology.badges` read off its object, or its `resourceBadges` off an entry: a list joined, nothing where empty. */
+function viewBadges(o: unknown, badges: TopologyBadge[] | undefined): GraphBadge[] {
+  return (badges ?? []).flatMap((b) => {
     const v = getPath(o, b.path)
     const value = Array.isArray(v) ? v.filter((x) => x != null && x !== "").join(", ") : v == null || typeof v === "object" ? "" : String(v)
-    return value ? [{ label: b.label, value }] : []
+    return value ? [{ label: b.label, value, ...(b.format === "status" ? { intent: intentOf(value) } : {}) }] : []
   })
 }
 
@@ -276,6 +280,54 @@ function upOf(o: ClusterObject, topologies: TypeTopology[]): Up | undefined {
   return nearest(parents)
 }
 
+/** An object above another, and where it opens: maybe in another cluster (an Argo CD application). */
+interface Above {
+  object: ClusterObject
+  ref: ObjectRef
+}
+
+/**
+ * What lists `o` among its resources (`topology.resources`) with no labels on
+ * them to say so: an Argo CD application, which may be in another cluster than
+ * what it deployed. Asked of each cluster that answers and serves the type;
+ * one the user may not list there is one they don't see. `null` asks nothing.
+ */
+function useListedBy(o: ClusterObject | null, served: ResourceType[] | undefined): { by?: Above; isPending: boolean } {
+  const views = useViews()
+  const { clusters, isPending } = useClusters()
+  const listers = (o ? views.views : []).flatMap((v) => {
+    const spec = v.spec.topology
+    const { group, resource } = v.spec.target
+    if (!spec?.resources || spec.labels) return []
+    const at = new Set(clusters.filter((c) => c.status?.phase !== "Unreachable" && c.status?.resourceTypes?.includes(typeName({ group, resource }))).map((c) => c.metadata.name))
+    if (o && served?.some((t) => t.group === group && t.resource === resource)) at.add(o.$cluster)
+    return [...at].map((cluster) => ({ spec, group, resource, cluster }))
+  })
+  // The version each cluster serves it as.
+  const names = [...new Set(listers.map((l) => l.cluster))]
+  const types = useQueries({ queries: names.map(discoveryOptions) })
+  const asked = listers.flatMap(({ spec, group, resource, cluster }) => {
+    const type = types[names.indexOf(cluster)].data?.find((t) => t.group === group && t.resource === resource)
+    return type ? [{ spec, query: { cluster, group, version: type.version, resource } }] : []
+  })
+  const lists = useResourceLists(asked.map((a) => a.query))
+  if (!o) return { isPending: false }
+  const { group } = parseApiVersion(o.apiVersion)
+  for (const [i, { spec, query }] of asked.entries()) {
+    const object = lists[i]?.data?.items.find(
+      (x) =>
+        // One that lists itself (an application of applications) isn't above itself.
+        !(x.$cluster === o.$cluster && keyOf(x) === keyOf(o)) &&
+        clusterAt(x, spec.cluster, clusters) === o.$cluster &&
+        parseEntries(getPath(x, spec.resources!), spec.entries).some(
+          (e) => e.name === o.metadata.name && e.kind === o.kind && (e.group ?? "") === group && (!o.metadata.namespace || (e.namespace || x.metadata.namespace) === o.metadata.namespace),
+        ),
+    )
+    if (object) return { by: { object, ref: { ...query, namespace: object.metadata.namespace, name: object.metadata.name } }, isPending: false }
+  }
+  return { isPending: isPending || types.some((t) => t.isPending) || lists.some((l) => l.isPending) }
+}
+
 /**
  * Arriving from another object's topology by clicking this one in it: where
  * on the screen this node was.
@@ -302,7 +354,10 @@ export function OwnershipTopology({ widget, source }: { widget: TreeWidgetSpec; 
   }
   // What manages it may not be readable (no access, gone, a type the cluster doesn't serve).
   const readable = (up: Up | undefined, o: ClusterObject | undefined) => (up && o && (!up.uid || o.metadata.uid === up.uid) ? o : undefined)
-  const up = topo.ready ? upOf(source, topo.all) : undefined
+  const marked = topo.ready ? upOf(source, topo.all) : undefined
+  // What applied it comes before what a field of it names, as `upOf` has it: so also one that only lists it.
+  const listed = useListedBy(topo.ready && (!marked || marked.via === "field") ? source : null, topo.types)
+  const up = listed.by ? undefined : marked
   const ref = refOf(up)
   const parentQuery = useResource(ref)
   const parent = readable(up, parentQuery.data)
@@ -312,9 +367,15 @@ export function OwnershipTopology({ widget, source }: { widget: TreeWidgetSpec; 
   const ref2 = up2 && keyFor(up2.group, up2.kind, up2.namespace, up2.name) !== keyOf(source) ? refOf(up2) : null
   const grandQuery = useResource(ref2)
   const grand = readable(up2, grandQuery.data)
-  const above = useMemo(() => [grand, parent].filter((o): o is ClusterObject => !!o), [grand, parent])
+  const lister = listed.by?.object
+  const above = useMemo(
+    () => (listed.by ? [listed.by] : [{ object: grand, ref: ref2 }, { object: parent, ref }].filter((a): a is Above => !!a.object && !!a.ref)),
+    // The refs are made each render, of what the objects are.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lister, grand, parent],
+  )
 
-  if (!topo.ready || (ref && parentQuery.isPending) || (ref2 && grandQuery.isPending)) {
+  if (!topo.ready || listed.isPending || (ref && parentQuery.isPending) || (ref2 && grandQuery.isPending)) {
     return (
       <WidgetFrame title={widget.title} description={widget.description}>
         <p className="py-8 text-center text-sm text-muted-foreground">
@@ -323,7 +384,7 @@ export function OwnershipTopology({ widget, source }: { widget: TreeWidgetSpec; 
       </WidgetFrame>
     )
   }
-  return <OwnershipTree key={above.map(keyOf).join()} widget={widget} current={source} above={above} unread={parent ? undefined : up} anchor={anchor} />
+  return <OwnershipTree key={above.map((a) => keyOf(a.object)).join()} widget={widget} current={source} above={above} unread={parent ? undefined : up} anchor={anchor} />
 }
 
 /**
@@ -333,16 +394,24 @@ export function OwnershipTopology({ widget, source }: { widget: TreeWidgetSpec; 
  * namespace, where it applies what it labels and where what it lists is, and
  * Pods by the selectors views declare; under
  * `above` (from the top down to its parent), each showing only the next.
+ * What it lists may live in another cluster (`topology.cluster`): then all
+ * beneath it is read there, and it stays in its own, as what's above it does
+ * (which may be in a third: `useListedBy`).
  */
-function OwnershipTree({ widget, current, above, unread, anchor }: { widget: TreeWidgetSpec; current: ClusterObject; above: ClusterObject[]; unread?: Up; anchor?: ScreenPoint }) {
-  const cluster = current.$cluster
+function OwnershipTree({ widget, current, above, unread, anchor }: { widget: TreeWidgetSpec; current: ClusterObject; above: Above[]; unread?: Up; anchor?: ScreenPoint }) {
+  const home = current.$cluster
+  const homeTopo = useTopologies(home)
+  const own = homeTopo.of(parseApiVersion(current.apiVersion).group, current.kind)
+  const { clusters } = useClusters()
+  const cluster = clusterAt(current, own?.cluster, clusters)
+  const thereTopo = useTopologies(cluster)
+  const topo = cluster === home ? homeTopo : thereTopo
   const panel = useDetailsPanel()
   const navigate = useNavigate()
   // Down to the bottom of the screen, less the card's padding and border and the page's.
   const [graphRef, toBottom] = useFillHeight<HTMLDivElement>({ gap: 45 })
-  const topo = useTopologies(cluster)
   const hidden = useMemo(() => new Set(widget.hideKinds ?? []), [widget.hideKinds])
-  const typeOf = (group: string, kind: string): ResourceType | undefined => topo.types?.find((t) => t.group === group && t.kind === kind)
+  const typeOf = (group: string, kind: string, at = cluster): ResourceType | undefined => (at === home ? homeTopo : topo).types?.find((t) => t.group === group && t.kind === kind)
   const hrefOf = (ref: ObjectRef | undefined) => (ref ? `${paths.object(ref)}?tab=${TOPOLOGY_TAB_ID}` : undefined)
 
   // Its namespace, where it applies what it labels (a HelmRelease's target namespace), and those of what
@@ -350,8 +419,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
   // its own types too, for each one's live status, and what it applies by labels by those labels.
   const base = useMemo<ListQuery[]>(() => {
     const namespaces = new Set<string>()
-    if (current.metadata.namespace) namespaces.add(current.metadata.namespace)
-    const own = topo.of(parseApiVersion(current.apiVersion).group, current.kind)
+    if (current.metadata.namespace && cluster === home) namespaces.add(current.metadata.namespace)
     const where = own?.labels ? rendered(own.namespace, current) : undefined
     if (where) namespaces.add(where)
     const entryLists: ListQuery[] = []
@@ -422,10 +490,9 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
       return slimQuery(q, !!t && slimInTopology(t, topo.all, own))
     }
     return [...new Map([...all.map(slim), ...hostLists].map((q) => [queryKey(q), q])).values()]
-  }, [current, topo, hidden, widget.children, cluster])
+  }, [current, own, topo, hidden, widget.children, cluster, home])
   const baseLists = useResourceLists(base)
   // The cluster it stands for (a portal Cluster's), whose Nodes are beneath it.
-  const own = topo.of(parseApiVersion(current.apiVersion).group, current.kind)
   const nodesIn = rendered(own?.nodesIn, current)
   const nodeList = useResourceList(nodesIn ? { cluster: nodesIn, group: "", version: "v1", resource: "nodes" } : null)
   // The types and namespaces read in full: what isn't in one of them isn't there.
@@ -435,9 +502,10 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
   const build = (objects: ClusterObject[]) => {
     const live = new Map<string, ClusterObject>()
     // What's above and the current object come whole: their rows in a list (by their metadata alone, maybe) don't replace them.
-    for (const o of [...objects, ...above, current]) live.set(keyOf(o), o)
+    const aboveHere = above.flatMap((a) => (a.object.$cluster === cluster ? [a.object] : []))
+    for (const o of [...objects, ...aboveHere, ...(cluster === home ? [current] : [])]) live.set(keyOf(o), o)
     // What can be drawn beneath the current object: what's above it shows only the next one down.
-    const aboveKeys = new Set(above.map(keyOf))
+    const aboveKeys = new Set(aboveHere.map(keyOf))
     const below = new Map([...live].filter(([k]) => !aboveKeys.has(k)))
     const uids = new Set([...below.values()].flatMap((o) => (o.metadata.uid ? [o.metadata.uid] : [])))
     const owned = new Map<string, ClusterObject[]>()
@@ -471,11 +539,12 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
     // `traffic`: reached by the current object's traffic (an HTTPRoute's Service), so what it selects shows too.
     const node = (group: string, version: string | undefined, kind: string, namespace: string | undefined, name: string, obj?: ClusterObject, podsListed = false, traffic = false): GraphNode => {
       const key = keyFor(group, kind, namespace, name)
-      const id = nodeId(cluster, key)
+      const at = obj === current ? home : cluster
+      const id = nodeId(at, key)
       seen.add(id)
-      const t = typeOf(group, kind)
-      const ref = t && { cluster, group, version: version ?? t.version, resource: t.resource, namespace, name }
-      const spec = topo.of(group, kind)
+      const t = typeOf(group, kind, at)
+      const ref = t && { cluster: at, group, version: version ?? t.version, resource: t.resource, namespace, name }
+      const spec = obj === current ? own : topo.of(group, kind)
       if (obj && spec?.order?.length) sorted.set(id, { obj, order: spec.order })
       const children: GraphNode[] = []
       const visit = (o: ClusterObject) => {
@@ -497,8 +566,9 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
           listed = true
         }
       }
-      // What it lists: live where its namespace is listed, else as listed.
-      if (obj && spec?.resources) {
+      // What it lists: live where its namespace is listed, else as listed. Another's that are in a cluster
+      // of their own (an application's of an ApplicationSet) are its own topology's to show.
+      if (obj && spec?.resources && (obj === current || clusterAt(obj, spec.cluster, clusters) === cluster)) {
         for (const e of parseEntries(getPath(obj, spec.resources), spec.entries)) {
           const g = e.group ?? ""
           const ns = e.namespace || (typeOf(g, e.kind)?.namespaced ? namespace : undefined)
@@ -507,6 +577,8 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
           const o = live.get(k)
           if (o) visit(o)
           else children.push(node(g, e.version, e.kind, ns, e.name, undefined, listed))
+          const n = children[children.length - 1]
+          n.badges = [...(n.badges ?? []), ...viewBadges(e, spec.resourceBadges)]
         }
       }
       for (const o of (obj?.metadata.uid && owned.get(obj.metadata.uid)) || owned.get(key) || []) if (!nearer(o)) visit(o)
@@ -618,20 +690,20 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
       const inOrder = (a: GraphNode, b: GraphNode) => (a.kind === b.kind && place.has(a.id) && place.has(b.id) ? place.get(a.id)! - place.get(b.id)! : bySiblingOrder(a, b))
       const history = !!obj && !!spec?.history?.length && matchesWhere(obj, spec.history)
       const finished = !!obj && !!spec?.finished?.length && matchesWhere(obj, spec.finished)
-      return { id, kind, name, icon: iconForKind(kind, group), badges: obj ? [...liveBadge(obj), ...viewBadges(obj, spec)] : [], href: hrefOf(ref), children: children.sort(inOrder), history, finished }
+      return { id, kind, name, icon: iconForKind(kind, group), badges: obj ? [...liveBadge(obj), ...viewBadges(obj, spec?.badges)] : [], href: hrefOf(ref), children: children.sort(inOrder), history, finished }
     }
     // One by itself, as listed: what is beneath it is its own topology's to show.
-    const bare = (o: ClusterObject): GraphNode => {
+    const bare = (o: ClusterObject, known?: ObjectRef): GraphNode => {
       const p = parseApiVersion(o.apiVersion)
-      const t = typeOf(p.group, o.kind)
-      const ref = t && { cluster, group: p.group, version: p.version, resource: t.resource, namespace: o.metadata.namespace, name: o.metadata.name }
-      return { id: nodeId(cluster, keyOf(o)), kind: o.kind, name: o.metadata.name, icon: iconForKind(o.kind, p.group), badges: liveBadge(o), href: hrefOf(ref) }
+      const t = known ? undefined : typeOf(p.group, o.kind, o.$cluster)
+      const ref = known ?? (t && { cluster: o.$cluster, group: p.group, version: p.version, resource: t.resource, namespace: o.metadata.namespace, name: o.metadata.name })
+      return { id: nodeId(o.$cluster, keyOf(o)), kind: o.kind, name: o.metadata.name, icon: iconForKind(o.kind, p.group), badges: liveBadge(o), href: hrefOf(ref) }
     }
     // What's above, each with only the next beneath: what else they manage is their own topology.
-    for (const a of above) seen.add(nodeId(cluster, keyOf(a)))
+    for (const { object } of above) seen.add(nodeId(object.$cluster, keyOf(object)))
     const { group, version } = parseApiVersion(current.apiVersion)
     let root = node(group, version, current.kind, current.metadata.namespace, current.metadata.name, current)
-    for (const a of [...above].reverse()) root = { ...bare(a), children: [root] }
+    for (const a of [...above].reverse()) root = { ...bare(a.object, a.ref), children: [root] }
     return { root, wanted }
   }
 
@@ -639,7 +711,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
     () => build(baseLists.flatMap((l) => l.data?.items ?? [])),
     // `baseLists` changes identity every render; its data only when a list refetches with changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseLists.map((l) => l.dataUpdatedAt).join(), nodeList.dataUpdatedAt, current, above, topo, hidden, read.size],
+    [baseLists.map((l) => l.dataUpdatedAt).join(), nodeList.dataUpdatedAt, current, above, own, topo, hidden, read.size, clusters.length],
   )
   // A list per selector is a watch per selector, and none is shared: past a few in a namespace, its pods
   // are listed once instead (as its Pods screen lists them, which shares that list), matched by owner here.
@@ -678,12 +750,14 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
         const errs = [...(l.error ? [{ status: (l.error as ApiError).status, message: (l.error as Error).message }] : []), ...(l.data?.errors ?? [])]
         return errs.filter((e) => !(optional && e.status === 403)).map((e) => e.message)
       }),
+      // Where nothing could be asked what it serves (an unreachable destination, or one not registered here), nothing was listed.
+      ...(topo.error ? [topo.error.message] : []),
       // The Nodes are another cluster's: say which.
       ...(nodeList.error ? [`${nodesIn}: ${(nodeList.error as Error).message}`] : []),
     ]),
   ]
 
-  const currentId = nodeId(cluster, keyOf(current))
+  const currentId = nodeId(home, keyOf(current))
   // A node switches to its object, on this tab, the node where it was clicked: so the graph is walked
   // object by object, its parent's node a level up. Inside the details panel nodes are plain links.
   const onOpen = panel.inPanel

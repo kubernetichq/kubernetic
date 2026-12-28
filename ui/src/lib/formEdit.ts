@@ -10,8 +10,8 @@ type Obj = Record<string, unknown>
 
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v)
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-/** A list of objects with names (containers, ports, env): merged item by item, as Kubernetes merges them. */
-const named = (v: unknown): v is Obj[] => Array.isArray(v) && v.every((x) => isObj(x) && typeof x.name === "string")
+/** A list of objects with names, each its own (containers, ports, env): merged item by item, as Kubernetes merges them. */
+const named = (v: unknown): v is Obj[] => Array.isArray(v) && v.every((x) => isObj(x) && typeof x.name === "string") && new Set(v.map((x) => x.name)).size === v.length
 
 /**
  * `live` with the change from `base` to `next` made on it. Keys `next`
