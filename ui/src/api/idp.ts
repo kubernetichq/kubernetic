@@ -149,6 +149,12 @@ export interface Column {
   path?: string
   /** Alternative to `path`: a string template, e.g. `{{status.readyReplicas ?? 0}}/{{spec.replicas}}`. */
   template?: string
+  /**
+   * Alternative to `path`, for what an object says by having one thing or
+   * another (a SealedSecret's scope, by its annotations): the `value` of the
+   * first case whose `when` all match, one with none always.
+   */
+  cases?: { when?: Where[]; value: string }[]
   format?: ColumnFormat
   /**
    * For `link` format: a URL template, or `$detail` for the object's detail
@@ -792,8 +798,14 @@ export interface FieldSpec {
    * `list`: a repeatable group of `fields`, reorderable, whose value is a list
    * of objects keyed by those fields' names; lists nest. A manifest's list of
    * plain values takes one field of each: `"{{values.namespaces[*].name}}"`. `icon`: an icon name.
+   * `sealed`: a SealedSecret's keys, whose values are encrypted in the browser
+   * for the form's cluster's Sealed Secrets controller, for the scope picked
+   * and the name and namespace of the form's SealedSecret. Manifests read
+   * `{{values.<name>.encryptedData}}` and, for the scope,
+   * `{{values.<name>.annotations}}`: ciphertext only, nothing of a form ever
+   * reads what was typed. One a form.
    */
-  type: "text" | "number" | "select" | "boolean" | "textarea" | "keyvalue" | "cluster" | "namespace" | "icon" | "list"
+  type: "text" | "number" | "select" | "boolean" | "textarea" | "keyvalue" | "cluster" | "namespace" | "icon" | "list" | "sealed"
   required?: boolean
   /**
    * Templated with `user`. Ignored for `cluster` and `namespace` fields: they

@@ -52,7 +52,7 @@ export function typeOfObject(types: ResourceType[] | undefined, obj: K8sObject):
   return types?.find((t) => t.group === group && t.kind === obj.kind)
 }
 
-function condition(obj: K8sObject, type: string): { status?: string; reason?: string } | undefined {
+function condition(obj: K8sObject, type: string): { status?: string; reason?: string; message?: string } | undefined {
   return obj.status?.conditions?.find((c: { type: string }) => c.type === type)
 }
 
@@ -197,6 +197,15 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
       // cert-manager's ACME objects: pending, processing, valid, invalid, errored…
       if (parseApiVersion(obj.apiVersion).group === "acme.cert-manager.io") return obj.status?.state
       break
+    case "SealedSecret": {
+      if (parseApiVersion(obj.apiVersion).group !== "bitnami.com") break
+      // Its one condition gives no reason, only a message. Until it is there for this generation, nothing was tried.
+      const synced = condition(obj, "Synced")
+      if (!synced || (obj.status?.observedGeneration ?? 0) < (obj.metadata.generation ?? 0)) return "Pending"
+      if (synced.status === "True") return "Unsealed"
+      if (synced.message?.includes("no key could decrypt")) return "UnsealFailed"
+      return synced.message?.includes("not managed by SealedSecret") ? "SecretNotManaged" : "UpdateFailed"
+    }
     case "Prometheus":
     case "Alertmanager": {
       if (parseApiVersion(obj.apiVersion).group !== "monitoring.coreos.com") break

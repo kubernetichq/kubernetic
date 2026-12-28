@@ -55,6 +55,7 @@ spec:
         - page: certificates
         - page: external-secrets
         - page: secrets-store
+        - page: sealed-secrets
         - page: kyverno
     - title: Portal
       items:

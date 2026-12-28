@@ -3470,6 +3470,53 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: View
 metadata:
+  name: sealedsecrets
+spec:
+  target: { group: bitnami.com, resource: sealedsecrets }
+  icon: lock-keyhole
+  # The Secret it makes has its name and namespace.
+  related:
+    - { name: secret, ref: metadata, refType: { group: "", kind: Secret } }
+  extraColumns:
+    - { header: Status, description: "Whether the controller opened it and wrote its Secret.", path: $status, format: status }
+    - header: Scope
+      description: "Where its values open. Strict: under its own name and namespace. Namespace-wide: any name in its namespace. Cluster-wide: anywhere in the cluster."
+      cases:
+        - { when: [{ path: 'metadata.annotations["sealedsecrets.bitnami.com/cluster-wide"]', op: eq, value: "true" }], value: Cluster-wide }
+        - { when: [{ path: 'metadata.annotations["sealedsecrets.bitnami.com/namespace-wide"]', op: eq, value: "true" }], value: Namespace-wide }
+        - { value: Strict }
+    - { header: Keys, description: "The keys its Secret gets.", path: spec.encryptedData.$keys, format: mono }
+    - { header: Synced, path: "status.conditions[type=Synced].status", format: status, priority: 1 }
+    - { header: Message, description: "Why the controller couldn't unseal it.", path: "status.conditions[type=Synced].message" }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Synced].message", hideWhenEmpty: true }
+    - { header: Since, path: "status.conditions[type=Synced].lastTransitionTime", format: age }
+    - { header: Secret, description: "The Secret of its name, which it writes.", path: $related.secret.metadata.name, format: link, link: "/r/{{$cluster}}/core/v1/secrets/{{metadata.namespace}}/{{metadata.name}}", hideWhenEmpty: true }
+    - { header: Secret type, template: "{{spec.template.type ?? 'Opaque'}}", format: mono }
+    - header: Scope
+      description: "Where its values open. Strict: under its own name and namespace. Namespace-wide: any name in its namespace. Cluster-wide: anywhere in the cluster."
+      cases:
+        - { when: [{ path: 'metadata.annotations["sealedsecrets.bitnami.com/cluster-wide"]', op: eq, value: "true" }], value: Cluster-wide }
+        - { when: [{ path: 'metadata.annotations["sealedsecrets.bitnami.com/namespace-wide"]', op: eq, value: "true" }], value: Namespace-wide }
+        - { value: Strict }
+    - { header: Keys, path: spec.encryptedData.$keys, format: mono }
+  tabs:
+    # By the labels the controller's Helm chart gives its pods.
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: app.kubernetes.io/name=sealed-secrets }
+          lines: [{ path: key, op: eq, value: "{{object.metadata.namespace}}/{{object.metadata.name}}" }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
   name: clusterexternalsecrets
 spec:
   target: { group: external-secrets.io, resource: clusterexternalsecrets }

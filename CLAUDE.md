@@ -719,6 +719,18 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   `postgres-cluster` is the example.
   A part of a manifest that only some fields fill (a `secretRef`) has a
   `$when` of its own, as a manifest has: `$when: "{{values.secret ?? ''}}"`.
+- **What is typed to be sealed never leaves the browser.** A form's `sealed`
+  field (a SealedSecret's keys) is encrypted there as it is typed
+  (`lib/seal.ts`, WebCrypto, as `kubeseal` does it; `useSealing`), with the
+  certificate `GET /api/clusters/{cluster}/sealing/controllers` reads from the
+  controller as the user, or one pasted. `useSealing` gives the form its values
+  with ciphertext in the field's place, and everything made of them (the YAML,
+  manifests, options, the cluster) reads those alone (`rendered`, never
+  `values`): keep it so, and never send a value to the backend to be sealed,
+  nor keep one in the query cache. The label it is sealed under comes from the
+  form's own rendered SealedSecret, so it always is where the object goes.
+  Where several Services look like a controller's, the user picks: anyone who
+  may create a Service can label it so.
 - What an object's page shows of another object it names goes through its
   View's `related` (`useRelated`): each `{name, ref, refType}` is read and
   watched as the user, and the summary, the overview and the tabs read it as
@@ -727,6 +739,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   one each. A widget whose object isn't there says so: never fall back to an
   empty selector, which lists every pod. The object with `$related` is for
   showing only: never hand it to an edit, an action or the YAML tab.
+- What an object says by having one thing or another (a scope kept in
+  annotations) is a column's `cases`: the value of the first whose `when`
+  matches. Never a new `format` for one type.
 - A column that is a share of something on the same object says so with `of` (a
   NodePool's CPU `of: spec.limits.cpu`): the value over a meter, from the object
   alone. `used` is for what only Prometheus knows. A summary field only some of

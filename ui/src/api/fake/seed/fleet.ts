@@ -57,6 +57,9 @@ const cilium = (operators: number): WorkloadSeed[] => [
 /** Karpenter, in kube-system as its guide installs it on EKS (see `karpenter.ts`). */
 const karpenter: WorkloadSeed = { name: "karpenter", kind: "Deployment", image: "public.ecr.aws/karpenter/controller:1.16.0", replicas: 2, port: 8080, component: "controller", cpu: "1", memory: "1Gi", labels: { "app.kubernetes.io/name": "karpenter", "app.kubernetes.io/instance": "karpenter" } }
 
+/** Sealed Secrets, where its chart's guide puts it (see `sealedSecrets.ts`). */
+const sealedSecrets: WorkloadSeed = { name: "sealed-secrets-controller", kind: "Deployment", image: "docker.io/bitnami/sealed-secrets-controller:0.41.2", replicas: 1, port: 8080, component: "controller", cpu: "50m", memory: "64Mi", labels: { "app.kubernetes.io/name": "sealed-secrets", "app.kubernetes.io/instance": "sealed-secrets" } }
+
 /** Calico by the Tigera operator: the CNI and network policy, and its API server (see `calico.ts`). */
 const calico: NamespaceSeed[] = [
   { name: "tigera-operator", workloads: [{ name: "tigera-operator", kind: "Deployment", image: "quay.io/tigera/operator:v1.40.0", replicas: 1, component: "operator", cpu: "50m", memory: "128Mi" }] },
@@ -414,7 +417,7 @@ export const FLEET: ClusterSeed[] = [
     ageDays: 190,
     pools: [{ name: "default-pool", count: 3, instanceType: "e2-standard-8", cpu: 8, memoryGi: 32 }],
     namespaces: [
-      kubeSystem("registry.k8s.io/kube-proxy:v1.34.1", cilium(2)), fluxSystem, cnpgSystem, pgoSystem,
+      kubeSystem("registry.k8s.io/kube-proxy:v1.34.1", [...cilium(2), sealedSecrets]), fluxSystem, cnpgSystem, pgoSystem,
       storefront(1, { host: "staging.shop.acme.io", tag: "2.15.0-rc.2" }),
       payments(1, { crashWorker: true, tag: "3.9.0-rc.1", secrets: ["payments-api"] }),
       search(1, { pendingVolume: true }),
@@ -434,7 +437,7 @@ export const FLEET: ClusterSeed[] = [
     version: "v1.34.0",
     ageDays: 12,
     pools: [{ name: "control-plane", count: 1, instanceType: "kind", cpu: 12, memoryGi: 24 }],
-    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.34.0", cilium(1)), fluxSystem, cnpgSystem, payments(1, { badImage: true })],
+    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.34.0", [...cilium(1), sealedSecrets]), fluxSystem, cnpgSystem, payments(1, { badImage: true })],
   },
   {
     name: "edge-ap-south-1",
@@ -442,7 +445,7 @@ export const FLEET: ClusterSeed[] = [
     version: "v1.33.3+k3s1",
     ageDays: 64,
     pools: [{ name: "edge", count: 2, instanceType: "c6g.xlarge", cpu: 4, memoryGi: 8 }],
-    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.33.3"), fluxSystem, storefront(1, { host: "in.shop.acme.io" }), traefik, certManager],
+    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.33.3", [sealedSecrets]), fluxSystem, storefront(1, { host: "in.shop.acme.io" }), traefik, certManager],
   },
 ]
 

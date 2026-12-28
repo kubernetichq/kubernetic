@@ -15,6 +15,7 @@ import type { FieldSpec, Form } from "@/api/idp"
 import type { K8sObject } from "@/api/types"
 import { parseApiVersion } from "./k8s"
 import { getPath } from "./path"
+import { sealedValueOf } from "./seal"
 
 type Values = Record<string, unknown>
 
@@ -138,6 +139,11 @@ export function valuesFromObjects(form: Form, live: (K8sObject | undefined)[], c
   for (const f of form.spec.fields) {
     if (f.name === clusterField) {
       values[f.name] = cluster
+      continue
+    }
+    if (f.type === "sealed") {
+      // Its keys and scope; the values stay as they are sealed, unless they are replaced.
+      values[f.name] = sealedValueOf(live[form.spec.resources.findIndex((r) => r.kind === "SealedSecret")])
       continue
     }
     if (f.path) {

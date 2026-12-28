@@ -173,7 +173,7 @@ export function ResourceTable({
     // A table's own column that reads what one of the view's does says what that one says.
     const described = (c: Column): Column => {
       if (c.description) return c
-      const same = view?.spec.columns?.find((v) => (v.path ?? v.template) === (c.path ?? c.template))
+      const same = view?.spec.columns?.find((v) => JSON.stringify(v.cases ?? v.path ?? v.template) === JSON.stringify(c.cases ?? c.path ?? c.template))
       return same?.description ? { ...c, description: same.description } : c
     }
     const base = columns?.map(described) ?? typeColumns(view, type, { showCluster: true, table: list.data?.columns })

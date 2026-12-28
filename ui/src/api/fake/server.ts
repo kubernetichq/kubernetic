@@ -7,7 +7,7 @@ import { parseAllDocuments } from "yaml"
 import { listMetadataOnly, metadataOnly } from "../client"
 import { HUB_CLUSTER, IDP_GROUP, LOCAL_MODE, type AccessPolicy } from "../idp"
 import { FAKE_LICENSES } from "./licenses"
-import { ApiError, WHOLE, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type License, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PortForward, type PortForwardTarget, type PromMatrix, type RangeQuery, type ResourceType, type TableColumn, type Updates, type User, type WatchHandlers, type WatchTarget } from "../types"
+import { ApiError, WHOLE, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type License, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PortForward, type PortForwardTarget, type PromMatrix, type RangeQuery, type ResourceType, type SealingController, type TableColumn, type Updates, type User, type WatchHandlers, type WatchTarget } from "../types"
 import { can, effectiveAccess, glob, unconfiguredAccess, type EffectiveAccess } from "@/lib/access"
 import { displayStatus, matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { defaultSource, metricsSources, SOURCE_NAME } from "@/lib/metricsSource"
@@ -15,6 +15,7 @@ import { parseQuantity } from "@/lib/quantity"
 import { validateProfile } from "@/lib/profile"
 import { validateTheme } from "@/lib/theme"
 import { fakeExec } from "./exec"
+import { cantUnseal, isSealedSecret, looksSealed, notManaged, SEALING_CERTIFICATE, syncedStatus, unsealed } from "./seed/sealedSecrets"
 import { isKarpenter, isNodeClaim, isNodeClass, isNodePool, nodeClassStatus, nodePoolStatus, pastNodes, POOL_LABEL } from "./seed/karpenter"
 import { classesOf, isProviderClass, mountFault, podStatuses, syncedSecrets } from "./seed/secretsstore"
 import { isArgo } from "./argoLogs"
@@ -1156,6 +1157,55 @@ function reconcileEso(cluster: string, obj: K8sObject) {
   }
 }
 
+// ------------------------------------------------------------------ Sealed Secrets
+
+/**
+ * The Sealed Secrets controller, once per change: write the Secret, or say why
+ * not. It opens nothing here, so what has a sealed value's shape is taken as
+ * one sealed for it.
+ */
+function unseal(cluster: string, obj: K8sObject) {
+  schedule(900, () => {
+    const live = liveOf(cluster, obj)
+    if (!live) return
+    // One change of its metadata alone it doesn't look at again.
+    if (live.status?.observedGeneration === (live.metadata.generation ?? 1)) return
+    const ctx = ctxFor(cluster)
+    const { name, namespace } = live.metadata
+    const bad = Object.entries(live.spec?.encryptedData ?? {}).filter(([, v]) => !looksSealed(v)).map(([k]) => k)
+    const existing = all(cluster, "Secret", namespace).find((s) => s.metadata.name === name)
+    const foreign = existing && !existing.metadata.ownerReferences?.some((o) => o.uid === live.metadata.uid)
+    const now = new Date().toISOString()
+    const failed = bad.length ? cantUnseal(bad) : foreign ? notManaged(name) : undefined
+    live.status = syncedStatus(live, failed, now)
+    if (failed) {
+      put(cluster, makeEvent(ctx, live, "Warning", bad.length ? "ErrUnsealFailed" : "ErrUpdateFailed", bad.length ? `Failed to unseal: ${failed}` : failed.replace("failed update: ", ""), { ageMs: 0, source: "sealed-secrets" }))
+    } else {
+      const secret = unsealed(live, existing?.metadata ?? { name, namespace, uid: uid(ctx.r), resourceVersion: "1", creationTimestamp: now })
+      bump(secret)
+      put(cluster, secret)
+      put(cluster, makeEvent(ctx, live, "Normal", "Unsealed", "SealedSecret unsealed successfully", { ageMs: 0, source: "sealed-secrets" }))
+    }
+    bump(live)
+  })
+}
+
+/** What the controller's own metrics say: each SealedSecret's Synced condition (1, or -1), and the times it tried and failed. */
+function fakeSealedSecrets(cluster: string, q: RangeQuery): PromMatrix {
+  const takes = labelMatcher(q.query, "namespace") ?? (() => true)
+  const mine = all(cluster, "SealedSecret").filter((o) => isSealedSecret(o) && takes(o.metadata.namespace!))
+  if (!mine.length) return { resultType: "matrix", result: [] }
+  if (q.query.includes("_condition_info")) {
+    const wants = /== bool -1/.test(q.query) ? "False" : "True"
+    const objects = mine.map((o) => conditionHistory(o, "Synced"))
+    return countSeries(q, (t) => objects.filter((at) => at(t) === wants).length)
+  }
+  // It goes over all of them again now and then, and tries six times each one that fails.
+  const failing = mine.filter((o) => o.status?.conditions?.[0]?.status === "False").length
+  const passes = (t: number) => (Math.floor(t / 3600) % 6 === 0 ? 1 : 0)
+  return countSeries(q, (t) => passes(t) * (q.query.includes("_unseal_errors_total") ? failing * 6 : mine.length + failing * 5))
+}
+
 // ------------------------------------------------------------------ KEDA
 
 const conditionOf = (o: K8sObject, type: string): string | undefined => o.status?.conditions?.find((c: { type: string }) => c.type === type)?.status
@@ -1757,7 +1807,7 @@ function notifyMonitoring(cluster: string, obj: K8sObject) {
 }
 
 /** What controllers write about in their logs (see `fakeLogs`). */
-const isLogged = (o: K8sObject) => isFlux(o) || isVelero(o) || isArgo(o) || isKarpenter(o)
+const isLogged = (o: K8sObject) => isFlux(o) || isVelero(o) || isArgo(o) || isKarpenter(o) || isSealedSecret(o)
 
 const veleroObjectsOf = (cluster: string, kind: string, ns?: string) => all(cluster, kind, ns).filter(isVelero)
 
@@ -1952,6 +2002,7 @@ function reconcile(cluster: string, obj: K8sObject) {
   if (isEso(obj)) return reconcileEso(cluster, obj)
   if (reconcileCrossplane(cluster, obj)) return
   if (reconcileKeda(cluster, obj)) return
+  if (isSealedSecret(obj)) return unseal(cluster, obj)
   if (isKarpenter(obj)) return reconcileKarpenter(cluster, obj)
   if (isProviderClass(obj)) return retryMounts(cluster, obj)
   if (obj.kind === "Deployment" || obj.kind === "StatefulSet" || obj.kind === "Secret") retryKeda(cluster)
@@ -3339,7 +3390,7 @@ export const fakeServer = {
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
 
-  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, CloudNativePG's Clusters by major version and up, and a Cluster's connections, transactions, replication lag and database sizes; Crunchy PGO's (pgMonitor's `ccp_*`) the same, its instances' uptime, versions and last full backup, and what pgMonitor's PG Details charts; cert-manager's and ESO's Ready conditions; Velero's backups of a schedule and the locations it reaches; KEDA's triggers, the replicas of what it scales, the Jobs its ScaledJobs run, the events it sends and its HTTP add-on's requests (`fakeKeda`); CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
+  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, CloudNativePG's Clusters by major version and up, and a Cluster's connections, transactions, replication lag and database sizes; Crunchy PGO's (pgMonitor's `ccp_*`) the same, its instances' uptime, versions and last full backup, and what pgMonitor's PG Details charts; cert-manager's and ESO's Ready conditions; Sealed Secrets' Synced ones, and how often unsealing was tried and failed; Velero's backups of a schedule and the locations it reaches; KEDA's triggers, the replicas of what it scales, the Jobs its ScaledJobs run, the events it sends and its HTTP add-on's requests (`fakeKeda`); CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
   queryRange: (cluster: string, q: RangeQuery) =>
     respond<PromMatrix>(() => {
       const a = access()
@@ -3378,6 +3429,7 @@ export const fakeServer = {
       if (q.query.includes("certmanager_certificate_ready_status")) return fakeConditionCount(cluster, "cert-manager.io", "Certificate", "condition", q)
       if (q.query.includes("externalsecret_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "ExternalSecret", "status", q)
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)
+      if (q.query.includes("sealed_secrets_controller_")) return fakeSealedSecrets(cluster, q)
       if (/\bkeda_|\binterceptor_|\bkube_horizontalpodautoscaler_|\bkube_job_owner\b/.test(q.query) || WORKLOAD_REPLICAS.test(q.query)) return fakeKeda(cluster, q)
       if (/\bkarpenter_/.test(q.query)) return fakeKarpenter(cluster, q)
       if (/\b(node_publish_error|rotation_reconcile(_error)?)_total\b/.test(q.query)) return fakeSecretsStore(cluster, q)
@@ -3486,6 +3538,22 @@ export const fakeServer = {
             return { ...c, reachable: true, version: String(prom?.spec?.version ?? "v3.5.0").replace(/^v/, "") }
           }),
       ]
+    }),
+
+  sealingControllers: (cluster: string) =>
+    respond<SealingController[]>(() => {
+      const a = access()
+      const services = typeOf(cluster, "", "services")
+      store(cluster)
+      authorize(a, "list", cluster, services)
+      return all(cluster, "Service")
+        .filter((s) => s.metadata.labels?.["app.kubernetes.io/name"] === "sealed-secrets")
+        .map((s) => {
+          const at = { namespace: s.metadata.namespace!, name: s.metadata.name }
+          // services/proxy, as far as AccessPolicies tell: reading the namespace's Services.
+          if (can(a, "get", { cluster, group: "", resource: "services", namespace: at.namespace, namespaced: true })) return { ...at, certificate: SEALING_CERTIFICATE }
+          return { ...at, message: `you may not reach it through the API server: that takes get on services/proxy in ${at.namespace}` }
+        })
     }),
 
   list: (q: ListQuery) =>

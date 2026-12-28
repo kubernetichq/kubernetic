@@ -9,6 +9,8 @@ const GOOD = new Set([
   "valid", "keypairverified", "acmeaccountregistered", "isready",
   // External Secrets
   "secretsynced",
+  // Sealed Secrets
+  "unsealed",
   // Kyverno policy results
   "pass",
   // Crossplane
@@ -51,6 +53,8 @@ const WARNING = new Set([
   "fallback", "partialtriggererror", "hpametricsunavailable", "failedgetexternalmetric", "failedgetresourcemetric",
 ])
 const CRITICAL = new Set([
+  // Sealed Secrets: no key of the controller's opens it, a Secret of its name is someone else's, or its Secret couldn't be written
+  "unsealfailed", "secretnotmanaged", "updatefailed",
   // Karpenter: what keeps a pool or a node class from launching, and a node from coming up
   "nodeclassnotready", "nodeclassnotfound", "nodeclassterminating", "nodepoolvalidationfailed", "aminotfound", "unsupportedalias",
   "subnetsnotfound", "securitygroupsnotfound", "launchfailed", "multiplenodesfound",

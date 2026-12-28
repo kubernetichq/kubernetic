@@ -119,6 +119,12 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Argo CD: terminate a sync, refresh, and turn auto-sync on or off.**
 - **Argo CD: what the last sync did** with each resource, hooks included, and a
   tab with the lines the controller wrote about the application.
+- **Sealed Secrets**: a page with which were unsealed and why the others
+  weren't, the keys that open them and the controller; each one's scope, keys
+  and Secret, and what the controller logged about it.
+- **A form to seal values** for a cluster's Sealed Secrets controller, with no
+  `kubeseal`: they are encrypted in your browser, for the scope you pick, and
+  leave it only so. Editing one replaces, adds or removes single keys.
 
 ### Changed
 

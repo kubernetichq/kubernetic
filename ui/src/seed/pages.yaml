@@ -1302,6 +1302,126 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
 metadata:
+  name: sealed-secrets
+spec:
+  title: Sealed Secrets
+  description: Secrets kept encrypted in Git, which only each cluster's Sealed Secrets controller can open, whether it did, and the keys it opens them with.
+  icon: lock-keyhole
+  requires:
+    - { group: bitnami.com, resource: sealedsecrets }
+  widgets:
+    - id: unsealed
+      type: stat
+      title: Unsealed
+      description: The controller opened them and wrote their Secrets.
+      colSpan: 4
+      icon: lock-keyhole-open
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", group: bitnami.com, version: v1alpha1, resource: sealedsecrets }
+      where: [{ path: "status.conditions[type=Synced].status", op: eq, value: "True" }]
+      trend:
+        query: "sum(sealed_secrets_controller_condition_info{condition=\"Synced\",namespace=~\"{{scope.namespace ?? '.+'}}\"} == bool 1)"
+    - id: failing
+      type: stat
+      selectable: true
+      title: Not unsealed
+      description: The controller couldn't open them, or couldn't write their Secret. One made before keeps the values it had.
+      colSpan: 4
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", group: bitnami.com, version: v1alpha1, resource: sealedsecrets }
+      where: [{ path: "status.conditions[type=Synced].status", op: eq, value: "False" }]
+      trend:
+        query: "sum(sealed_secrets_controller_condition_info{condition=\"Synced\",namespace=~\"{{scope.namespace ?? '.+'}}\"} == bool -1)"
+    - id: by-namespace
+      type: chart
+      title: SealedSecrets per namespace
+      description: Click a namespace to filter the SealedSecrets.
+      colSpan: 4
+      chart: bar
+      selectable: true
+      groupBy: metadata.namespace
+      query: { cluster: "{{scope.cluster}}", group: bitnami.com, version: v1alpha1, resource: sealedsecrets }
+    - id: sealedsecrets
+      type: table
+      title: SealedSecrets
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 10
+      actions: [edit, delete]
+      filterBy: [failing, by-namespace]
+      query: { cluster: "{{scope.cluster}}", group: bitnami.com, version: v1alpha1, resource: sealedsecrets }
+    - id: errors
+      type: table
+      title: What went wrong
+      description: Why the controller couldn't open one or write its Secret, as its events say.
+      colSpan: 12
+      rowClick: details
+      hideWhenEmpty: true
+      pageSize: 6
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: events
+        where:
+          - { path: type, op: eq, value: Warning }
+          - { path: involvedObject.kind, op: eq, value: SealedSecret }
+      columns:
+        - { header: Last seen, path: lastTimestamp, format: age }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: SealedSecret, template: "{{involvedObject.namespace}}/{{involvedObject.name}}", format: link, ref: involvedObject }
+        - { header: Reason, path: reason }
+        - { header: Message, path: message }
+        - { header: Count, path: count, align: right }
+    - { id: controller-heading, type: markdown, colSpan: 12, content: "### The controller\nIt makes a new key every 30 days: the newest one seals, and all of them open. Without its keys nothing sealed for a cluster can be opened again, so back them up." }
+    # They are in the controller's namespace, wherever that is, so the scope's namespace doesn't narrow them.
+    - id: keys
+      type: table
+      title: Sealing keys
+      description: The key pairs the controller opens SealedSecrets with, the newest first.
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      emptyText: No keys you can see. They are Secrets in the controller's namespace.
+      order: [{ path: metadata.creationTimestamp, descending: true }]
+      query: { cluster: "{{scope.cluster}}", labelSelector: sealedsecrets.bitnami.com/sealed-secrets-key, group: "", version: v1, resource: secrets }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
+        - { header: Use, description: "active opens SealedSecrets; compromised is kept from it.", path: 'metadata.labels["sealedsecrets.bitnami.com/sealed-secrets-key"]' }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: controllers
+      type: table
+      title: Controllers
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      emptyText: No Deployment labelled app.kubernetes.io/name=sealed-secrets, as its Helm chart labels it.
+      query: { cluster: "{{scope.cluster}}", labelSelector: app.kubernetes.io/name=sealed-secrets, group: apps, version: v1, resource: deployments }
+    # An error's counter appears with its first error, at more than one: so it starts from a zero of its own.
+    - id: attempts
+      type: timeseries
+      title: Unsealing
+      description: How often the controller tried to unseal one, and how often it failed. It tries one that fails six times, then again when it changes.
+      colSpan: 12
+      height: 140
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'round(sum(increase(sealed_secrets_controller_unseal_requests_total[{{range.rate}}])))'
+          legend: "tried · {{metric.$cluster}}"
+        - query: 'round(increase((sum(sealed_secrets_controller_unseal_errors_total) or 0 * sum(sealed_secrets_controller_unseal_requests_total))[{{range.rate}}:]))'
+          legend: "failed · {{metric.$cluster}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
   name: kyverno
 spec:
   title: Kyverno

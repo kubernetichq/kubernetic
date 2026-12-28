@@ -626,6 +626,16 @@ const esoReady: PrinterColumn[] = [
 ]
 const storeColumns: PrinterColumn[] = [age, ...esoReady, { name: "Capabilities", type: "string", jsonPath: ".status.capabilities" }]
 
+export const SEALED_SECRETS_CRDS = [
+  crd("bitnami.com", "v1alpha1", "SealedSecret", "sealedsecrets", "Namespaced", {
+    columns: [
+      { name: "Status", type: "string", jsonPath: ".status.conditions[0].message" },
+      { name: "Synced", type: "string", jsonPath: ".status.conditions[0].status" },
+      age,
+    ],
+  }),
+]
+
 export const ESO_CRDS = [
   crd("external-secrets.io", "v1", "ExternalSecret", "externalsecrets", "Namespaced", {
     shortNames: ["es"],

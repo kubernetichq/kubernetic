@@ -949,6 +949,44 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
+  name: sealed-secret
+spec:
+  title: Sealed secret
+  description: A Secret encrypted for one cluster, safe to keep in Git. Its values are encrypted in your browser, and only that cluster's Sealed Secrets controller can open them.
+  icon: lock-keyhole
+  category: Secrets
+  target: { group: bitnami.com, resource: sealedsecrets }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
+    - { name: name, label: Name, type: text, required: true, placeholder: payments-api-keys, pattern: "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$", help: "The Secret it makes has this name too.", autofocus: true }
+    - name: type
+      label: Secret type
+      type: select
+      options: [Opaque, kubernetes.io/dockerconfigjson, kubernetes.io/tls, kubernetes.io/basic-auth, kubernetes.io/ssh-auth]
+      default: Opaque
+      path: spec.template.type
+    - { name: data, label: Values, type: sealed, required: true }
+  resources:
+    - apiVersion: bitnami.com/v1alpha1
+      kind: SealedSecret
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+        annotations: "{{values.data.annotations}}"
+      spec:
+        encryptedData: "{{values.data.encryptedData}}"
+        template:
+          type: "{{values.type}}"
+          metadata:
+            name: "{{values.name}}"
+            namespace: "{{values.namespace}}"
+            annotations: "{{values.data.annotations}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
   name: bucket
 spec:
   title: Bucket

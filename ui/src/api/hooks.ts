@@ -178,6 +178,21 @@ export function useMetricsDiscovery(cluster: string) {
 }
 
 /**
+ * The cluster's Sealed Secrets controllers, as the user, with the certificate
+ * to seal for each. Asked again whenever a form opens: a controller renews its
+ * key every 30 days.
+ */
+export function useSealingControllers(cluster: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.sealingControllers(cluster ?? ""),
+    queryFn: () => api.sealingControllers(cluster!),
+    enabled: !!cluster,
+    staleTime: 60_000,
+    retry: false,
+  })
+}
+
+/**
  * The lists a query is: one per namespace where it names several (`a|b`),
  * each cached and watched as a list of that namespace alone (and shared with
  * screens of it), else itself.

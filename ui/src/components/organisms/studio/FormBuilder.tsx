@@ -1,6 +1,6 @@
 import { arrayMove } from "@dnd-kit/sortable"
 import {
-  AlignLeft, Code2, Eye, Folder, Hash, Image, Layers, List, PencilRuler, Plus, Server, Tags, TextCursorInput, ToggleLeft, Trash2, type LucideIcon,
+  AlignLeft, Code2, Eye, Folder, Hash, Image, Layers, List, Lock, PencilRuler, Plus, Server, Tags, TextCursorInput, ToggleLeft, Trash2, type LucideIcon,
 } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router"
@@ -41,6 +41,7 @@ const FIELD_TYPES: { value: FieldSpec["type"]; label: string; icon: LucideIcon }
   { value: "namespace", label: "Namespace", icon: Folder },
   { value: "icon", label: "Icon", icon: Image },
   { value: "list", label: "List of items", icon: Layers },
+  { value: "sealed", label: "Sealed Secrets values", icon: Lock },
 ]
 const TypeIcon = ({ type }: { type: FieldSpec["type"] }) => {
   const Icon = FIELD_TYPES.find((x) => x.value === type)?.icon ?? TextCursorInput
@@ -107,7 +108,8 @@ function FieldInspector({ field, fields, steps, onChange, onRemove }: { field: F
       </Section>
       <Section title={FIELD_TYPES.find((x) => x.value === t)?.label ?? t}>
         {(typed || t === "select") && <TextField label="Placeholder" value={field.placeholder} onChange={(placeholder) => set({ placeholder })} />}
-        {t !== "cluster" && t !== "namespace" && (
+        {t === "sealed" && <p className="text-[11px] text-muted-foreground">Encrypted in the browser. The manifests read <code>{`{{values.${field.name || "…"}.encryptedData}}`}</code> and <code>{`{{values.${field.name || "…"}.annotations}}`}</code>.</p>}
+        {t !== "cluster" && t !== "namespace" && t !== "sealed" && (
           <YamlField label="Default" value={field.default} onChange={(d) => set({ default: d })} rows={2} hint="Templated with {{user…}}." />
         )}
         {(t === "cluster" || t === "namespace") && <p className="text-[11px] text-muted-foreground">Starts at the top bar's scope.</p>}

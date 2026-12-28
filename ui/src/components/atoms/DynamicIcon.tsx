@@ -5,7 +5,7 @@ import {
   Settings, Shield, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, TriangleAlert, Waypoints, Bell, Package, Send, Webhook, Workflow,
   Archive, UserRound, FileKey, ClipboardList, ShieldEllipsis, Vault, KeySquare, CloudUpload, ScrollText, FileCheck, ShieldOff, Blocks, SquareFunction, Cylinder,
   Flame, Siren, Radar, BellRing, Route, Gauge, ChartLine, SquareTerminal, MemoryStick, Star,
-  Camera, Hexagon, Sailboat, ListOrdered, BrickWall, Split, IdCard, Plug, Zap, CloudDownload, GitCommitHorizontal, Trash2, type LucideIcon,
+  Camera, Hexagon, Sailboat, ListOrdered, BrickWall, Split, IdCard, Plug, Zap, CloudDownload, GitCommitHorizontal, Trash2, LockKeyhole, LockKeyholeOpen, type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -26,7 +26,7 @@ export const ICONS: Record<string, LucideIcon> = {
   "square-function": SquareFunction, cylinder: Cylinder, flame: Flame, siren: Siren, radar: Radar,
   "bell-ring": BellRing, route: Route, gauge: Gauge, "chart-line": ChartLine, "square-terminal": SquareTerminal, "memory-stick": MemoryStick, star: Star,
   camera: Camera, hexagon: Hexagon, sailboat: Sailboat, "list-ordered": ListOrdered, "brick-wall": BrickWall, split: Split, "id-card": IdCard, plug: Plug,
-  zap: Zap, "cloud-download": CloudDownload, "git-commit-horizontal": GitCommitHorizontal, trash: Trash2,
+  zap: Zap, "cloud-download": CloudDownload, "git-commit-horizontal": GitCommitHorizontal, trash: Trash2, "lock-keyhole": LockKeyhole, "lock-keyhole-open": LockKeyholeOpen,
   // Cluster providers
   gke: Cloud, eks: Cloud, aks: Cloud, kind: Container, k3s: Cpu,
 }
@@ -49,7 +49,7 @@ const KIND_ICONS: Record<string, string> = {
   PodVolumeBackup: "cloud-upload", PodVolumeRestore: "cloud-download", DataUpload: "cloud-upload", DataDownload: "cloud-download", Database: "database", Pooler: "waypoints",
   CertificateRequest: "file-key", Issuer: "shield", Profile: "user",
   ExternalSecret: "key-square", ClusterExternalSecret: "key-square", SecretStore: "vault", ClusterSecretStore: "vault",
-  PushSecret: "cloud-upload", SecretProviderClass: "file-key", SecretProviderClassPodStatus: "file-check",
+  PushSecret: "cloud-upload", SealedSecret: "lock-keyhole", SecretProviderClass: "file-key", SecretProviderClassPodStatus: "file-check",
   ClusterPolicy: "scroll-text", PolicyException: "shield-off", PolicyReport: "file-check", ClusterPolicyReport: "file-check",
   CompositeResourceDefinition: "blocks", Composition: "workflow", Function: "square-function", ClusterProviderConfig: "settings",
   KubernetesCluster: "globe", NodePool: "boxes", NodeClaim: "server", EC2NodeClass: "settings", NodeGroup: "boxes", RolePolicyAttachment: "shield",
