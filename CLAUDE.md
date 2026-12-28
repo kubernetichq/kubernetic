@@ -739,6 +739,20 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   one each. A widget whose object isn't there says so: never fall back to an
   empty selector, which lists every pod. The object with `$related` is for
   showing only: never hand it to an edit, an action or the YAML tab.
+- **A group whose types aren't known beforehand** (Gatekeeper makes a kind per
+  ConstraintTemplate) is named by `resource: "*"`: in a View's or a Form's
+  `target`, a widget's query, a topology's `children` (`lib/anyType.ts`). The
+  browser makes it one list and watch per type the clusters serve
+  (`useAnyResourceList`), never the backend; a type's own View wins over it.
+  A type installed later shows by itself, once its Cluster's
+  `status.resourceTypes` names it. Two rows may then share a name: a row's
+  identity, and its URL under a Page (`&kind=`), include its kind, and what a
+  row needs its type for reads it off the row, never off the query. Such a
+  topology child names its parent `by: kind` (its kind, lower-cased). A cell's
+  `ref: .` is the row itself, an item that is a reference (a violation).
+- A form's `textarea` with `format: yaml` holds fields whose shape only the
+  cluster knows (a constraint's `parameters`): checked as it is typed, and the
+  manifests read what it says, never its text.
 - What an object says by having one thing or another (a scope kept in
   annotations) is a column's `cases`: the value of the first whose `when`
   matches. Never a new `format` for one type.

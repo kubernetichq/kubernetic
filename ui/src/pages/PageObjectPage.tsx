@@ -1,6 +1,7 @@
 import { useMemo } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router"
-import { useResourceList } from "@/api/hooks"
+import { useDiscovery } from "@/api/hooks"
+import { useAnyResourceList } from "@/api/idpHooks"
 import type { Page, StatWidget, TableWidget, Where } from "@/api/idp"
 import { useScreenScope } from "@/app/scope"
 import { EmptyState } from "@/components/atoms/EmptyState"
@@ -10,6 +11,9 @@ import { DetailsPanelProvider } from "@/components/organisms/detailsPanel"
 import { ResourceDetail } from "@/components/organisms/ResourceDetail"
 import { rememberedRows, TABLE_KEY, type RowRef } from "@/components/organisms/widgets/drill"
 import { PageStateProvider, useBoundQuery } from "@/components/organisms/widgets/pageState"
+import { Skeleton } from "@/components/ui/skeleton"
+import { isAnyResource, typesOf } from "@/lib/anyType"
+import { rowRefOf } from "@/lib/listRows"
 import { paths } from "@/lib/routing"
 import { useKeyShortcut } from "@/lib/useKeyShortcut"
 import { matchesWhere } from "@/lib/where"
@@ -51,7 +55,12 @@ function DrilledObject({ page, widget, stat, name }: { page: Page; widget: Table
   const { value: query, missing } = useBoundQuery(widget.query)
   const namespace = params.get("namespace") || undefined
   const cluster = params.get("cluster") || (query.cluster.includes("*") ? undefined : query.cluster)
-  const ref = cluster ? { cluster, group: query.group, version: query.version, resource: query.resource, namespace, name } : undefined
+  // Where the table is of every type of a group, the link names the kind.
+  const any = isAnyResource(query)
+  const kind = (any && params.get("kind")) || undefined
+  const discovery = useDiscovery(any ? cluster : undefined)
+  const type = any ? typesOf(query, discovery.data).find((t) => t.kind === kind) : query
+  const ref = cluster && type ? { cluster, group: type.group, version: type.version, resource: type.resource, namespace, name } : undefined
 
   // The scope shows where the object is, and nothing else can be picked.
   useScreenScope({
@@ -62,7 +71,7 @@ function DrilledObject({ page, widget, stat, name }: { page: Page; widget: Table
 
   const statWhere = useStatFilter(stat)?.[widget.id]?.filter?.where
   const siblings = useSiblings(pageName, widget, missing.length ? null : query, statWhere)
-  const index = siblings.findIndex((r) => r.cluster === cluster && (r.namespace ?? undefined) === namespace && r.name === name)
+  const index = siblings.findIndex((r) => r.cluster === cluster && (r.namespace ?? undefined) === namespace && r.name === name && r.kind === kind)
   // Stepping keeps the open tab, so the same view of each row can be read in turn.
   const go = (r: RowRef | undefined) => {
     if (!r) return
@@ -85,6 +94,10 @@ function DrilledObject({ page, widget, stat, name }: { page: Page; widget: Table
         <DetailsPanelProvider>
           <ResourceDetail key={paths.drill(pageName, widget.id, ref)} objRef={ref} tab={tab} onTabChange={setTab} onDeleted={() => navigate(paths.pageTable(pageName, widget.id))} />
         </DetailsPanelProvider>
+      ) : cluster && any && discovery.isPending ? (
+        <Skeleton className="h-64" />
+      ) : cluster && any ? (
+        <EmptyState icon="package" title="Not installed" description={`${cluster} serves no ${kind ?? "such kind"} in ${query.group}.`} />
       ) : (
         <EmptyState title="Which cluster?" description={`The link names no cluster for ${name}.`} />
       )}
@@ -99,13 +112,13 @@ function DrilledObject({ page, widget, stat, name }: { page: Page; widget: Table
  */
 function useSiblings(page: string, widget: TableWidget, query: TableWidget["query"] | null, where?: Where[]): RowRef[] {
   const remembered = rememberedRows(page, widget.id)
-  const list = useResourceList(remembered ? null : query)
+  const list = useAnyResourceList(remembered ? null : query)
   return useMemo(
     () =>
       remembered ??
       (list.data?.items ?? [])
         .filter((o) => matchesWhere(o, query?.where) && matchesWhere(o, where))
-        .map((o) => ({ cluster: o.$cluster, namespace: o.metadata.namespace, name: o.metadata.name })),
+        .map((o) => rowRefOf(o, !!query && isAnyResource(query))),
     [remembered, list.data, query?.where, where],
   )
 }

@@ -122,6 +122,7 @@ function FieldInspector({ field, fields, steps, onChange, onRemove }: { field: F
             {field.pattern && <TextField label="Pattern message" value={field.patternMessage} onChange={(patternMessage) => set({ patternMessage })} />}
           </>
         )}
+        {t === "textarea" && <SwitchField label="YAML, for the manifests to read as fields" checked={field.format === "yaml"} onChange={(on) => set({ format: on ? "yaml" : undefined })} />}
         {t === "number" && (
           <div className="grid grid-cols-2 gap-2">
             <TextField label="Min" value={field.min?.toString()} onChange={(v) => set({ min: v === "" || isNaN(Number(v)) ? undefined : Number(v) })} mono />

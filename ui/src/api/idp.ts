@@ -173,6 +173,7 @@ export interface Column {
    * its name, comma separated. In a `detail` widget's `rows`, they're in the
    * cluster and namespace of the object the rows are of. Of several paths,
    * the first that holds one, as in a template: `spec.chartRef ?? spec.chart.spec.sourceRef`.
+   * `.` is the row itself, where a `detail`'s `rows` are references (a constraint's violations).
    */
   ref?: string
   /**
@@ -266,6 +267,7 @@ export interface Query {
   cluster: string
   group: string
   version: string
+  /** Its plural name. In a widget, `*` is every type of the group, listed as one: each a list and watch of its own, so for a group of few objects. */
   resource: string
   namespace?: string
   /** `app=web,tier!=cache`, or a single placeholder bound to a label map such as `spec.selector.matchLabels`. */
@@ -830,8 +832,8 @@ export interface FieldSpec {
   help?: string
   pattern?: string
   patternMessage?: string
-  /** For `text`: `cron`, a cron expression, said in words under the field as it is typed, with its next run, and refused while it isn't valid. */
-  format?: "cron"
+  /** For `text`: `cron`, a cron expression, said in words under the field as it is typed, with its next run, and refused while it isn't valid. For `textarea`: `yaml`, fields typed as YAML, which manifests read as the object they say (`parameters: "{{values.parameters}}"`): for what each object has of its own shape. */
+  format?: "cron" | "yaml"
   min?: number
   max?: number
   options?: string[]
@@ -942,6 +944,11 @@ export interface DetailTab {
 }
 
 export interface ViewSpec {
+  /**
+   * The type it is of. `resource: "*"` is every type of the group with no View
+   * of its own, for one whose types are made by other objects (Gatekeeper's
+   * constraints, a kind for each ConstraintTemplate).
+   */
   target: { group: string; resource: string }
   icon?: string
   /**
@@ -1017,7 +1024,9 @@ export interface TopologyChild {
    * `metadata.labels["velero.io/schedule-name"]`, a Restore's
    * `spec.backupName`; any of a list's, a `[*]` in it reading one (a Pod's
    * `spec.volumes[*].csi.volumeAttributes.secretProviderClass`). It is then
-   * its parent on its own topology too, unless it has an owner.
+   * its parent on its own topology too, unless it has an owner. `kind` is
+   * its kind in lower case, as names are: a Gatekeeper constraint's
+   * ConstraintTemplate, with `resource: "*"`, every type of the group.
    */
   by?: string
   /**
@@ -1216,7 +1225,11 @@ export interface FormSpec {
   description?: string
   icon?: string
   category?: string
-  /** Offer this form as the "Create" action on lists of this type. */
+  /**
+   * Offer this form as the "Create" action on lists of this type. With
+   * `resource: "*"`, of any type of the group, whose first manifest's `kind`
+   * may then be a field: `kind: "{{values.kind}}"`.
+   */
   target?: { group: string; resource: string }
   fields: FieldSpec[]
   /**

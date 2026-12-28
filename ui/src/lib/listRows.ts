@@ -4,11 +4,13 @@ export interface RowRef {
   cluster: string
   namespace?: string
   name: string
+  /** In a list of every type of a group (`resource: "*"`), which it is of. */
+  kind?: string
 }
 
-export const rowRefOf = (o: ClusterObject): RowRef => ({ cluster: o.$cluster, namespace: o.metadata.namespace, name: o.metadata.name })
+export const rowRefOf = (o: ClusterObject, kind = false): RowRef => ({ cluster: o.$cluster, namespace: o.metadata.namespace, name: o.metadata.name, ...(kind ? { kind: o.kind } : {}) })
 
-export const sameRow = (a: RowRef, b: RowRef) => a.cluster === b.cluster && (a.namespace ?? undefined) === (b.namespace ?? undefined) && a.name === b.name
+export const sameRow = (a: RowRef, b: RowRef) => a.cluster === b.cluster && (a.namespace ?? undefined) === (b.namespace ?? undefined) && a.name === b.name && a.kind === b.kind
 
 /** Where a list screen was: its cluster (`*` for every one) and namespace ("" for all). */
 export interface ListPlace {
@@ -23,7 +25,7 @@ export interface ListPlace {
 const shown = new Map<string, { place: ListPlace; rows: RowRef[] }>()
 
 export function rememberListRows(type: string, place: ListPlace, rows: ClusterObject[]) {
-  shown.set(type, { place, rows: rows.map(rowRefOf) })
+  shown.set(type, { place, rows: rows.map((o) => rowRefOf(o)) })
 }
 
 export function rememberedListRows(type: string): { place: ListPlace; rows: RowRef[] } | undefined {

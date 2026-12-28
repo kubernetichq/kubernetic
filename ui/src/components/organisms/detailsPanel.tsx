@@ -9,7 +9,9 @@ import { useDrillPage } from "./widgets/drill"
 /** The row a table (`source`) opened in the page's details panel. */
 interface Opened {
   source: string
-  type: Omit<TypeRef, "cluster">
+  /** The row's type; one opened from a list of several is asked of each as the panel steps (`typeOf`). */
+  type?: Omit<TypeRef, "cluster">
+  typeOf?: (row: ClusterObject) => Omit<TypeRef, "cluster">
   row: ClusterObject
   /**
    * `source` is a Page's table: on a Page, the panel's title drills in under
@@ -110,7 +112,8 @@ export function DetailsPanelProvider({ children }: { children: ReactNode }) {
 
   // On a Page, the panel's title drills in under it, like the table's names; only through a table.
   const drillPage = useDrillPage()
-  const objRef = isOpen && opened ? { ...opened.type, cluster: opened.row.$cluster, namespace: opened.row.metadata.namespace, name: opened.row.metadata.name } : undefined
+  const type = opened && (opened.typeOf?.(opened.row) ?? opened.type)
+  const objRef = isOpen && opened && type ? { ...type, cluster: opened.row.$cluster, namespace: opened.row.metadata.namespace, name: opened.row.metadata.name } : undefined
   const pageHref = opened?.drills && objRef && drillPage && !isClusterObject(objRef) ? paths.drill(drillPage, opened.source, objRef) : undefined
 
   if (outer.inPanel) return <>{children}</>

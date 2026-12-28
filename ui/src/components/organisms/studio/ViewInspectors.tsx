@@ -30,7 +30,7 @@ export function ViewSettings({
   return (
     <Section title="View">
       <TextField label="API group" value={spec.target.group} onChange={(group) => onChange({ ...spec, target: { ...spec.target, group } })} mono hint="Empty for Kubernetes' core types (pods, services)." />
-      <TextField label="Resource" value={spec.target.resource} onChange={(resource) => onChange({ ...spec, target: { ...spec.target, resource } })} mono hint={kind ? `Lists and opens ${kind} objects.` : "No cluster in scope serves this type."} />
+      <TextField label="Resource" value={spec.target.resource} onChange={(resource) => onChange({ ...spec, target: { ...spec.target, resource } })} mono hint={spec.target.resource === "*" && kind ? "Every type of the group with no view of its own." : kind ? `Lists and opens ${kind} objects.` : "No cluster in scope serves this type."} />
       {rename && <NameField value={rename.name} onChange={rename.onChange} error={rename.error} />}
       <SelectField label="Icon" value={spec.icon ?? ""} options={ICONS} onChange={(icon) => onChange({ ...spec, icon: icon || undefined })} />
       <YamlField

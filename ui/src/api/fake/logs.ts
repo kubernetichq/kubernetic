@@ -2,6 +2,7 @@ import type { K8sObject } from "../types"
 import { argoLogLine } from "./argoLogs"
 import { fluxController, fluxLogLine } from "./fluxLogs"
 import { rng, type Rng } from "./rand"
+import { gatekeeperLogLine } from "./seed/gatekeeper"
 import { karpenterLogLine } from "./seed/karpenter"
 import { sealedSecretsLogLine } from "./seed/sealedSecrets"
 import { isVeleroServer, veleroLogLine } from "./seed/velero"
@@ -51,6 +52,7 @@ export function logLine(pod: K8sObject, container: string, image: string, r: Rng
   if (isVeleroServer(container, image)) return veleroLogLine(reconciled, r, at)
   if (container === "karpenter") return karpenterLogLine(reconciled, r, at)
   if (image.includes("sealed-secrets")) return sealedSecretsLogLine(reconciled, r, at)
+  if (container === "gatekeeper-audit") return gatekeeperLogLine(reconciled, r, at)
   if (container === "argocd-application-controller") return argoLogLine(reconciled, r, at)
   if (image.includes("cloudnative-pg/postgresql")) {
     // CloudNativePG's instance manager wraps Postgres' own log records in JSON.

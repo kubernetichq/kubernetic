@@ -125,6 +125,13 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **A form to seal values** for a cluster's Sealed Secrets controller, with no
   `kubeseal`: they are encrypted in your browser, for the scope you pick, and
   leave it only so. Editing one replaces, adds or removes single keys.
+- **Gatekeeper**: a page with every constraint, whatever its kind, what breaks
+  each (a click opens the object), the policies that don't compile, and what
+  its webhook and audits did over time.
+- **Change a constraint's enforcement** between dryrun, warn and deny from its
+  menu, and create or edit one with a form.
+- A View, a Form and a Page's table can be of every type of an API group
+  (`resource: "*"`), those installed later too.
 
 ### Changed
 

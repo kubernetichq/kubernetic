@@ -4,17 +4,18 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createContext, useContext, useEffect, useMemo } from "react"
 import { can, canSeePage, glob } from "@/lib/access"
-import { formOf, isPrimaryOf, valuesFromObjects } from "@/lib/formValues"
+import { findTargeting, isAnyResource, typesOf } from "@/lib/anyType"
+import { createsKind, formOf, isPrimaryOf, valuesFromObjects } from "@/lib/formValues"
 import { parseApiVersion, typeOfObject } from "@/lib/k8s"
 import { uncovered } from "@/lib/coverage"
-import { servedTypes, unmetRequirements, type ServedTypes } from "@/lib/requires"
+import { parseTypeName, servedTypes, typeName, unmetRequirements, type ServedTypes } from "@/lib/requires"
 import { paths } from "@/lib/routing"
 import { renderDeep } from "@/lib/template"
 import { api } from "./client"
-import { discoveryOptions, useAccess, useResource, useResourceList, useWhoami } from "./hooks"
-import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, typesCluster, type Cluster, type Coverage, type Page, type Profile, type Form, type View, type Theme } from "./idp"
+import { discoveryOptions, mergeLists, resultsKey, useAccess, useResource, useResourceList, useResourceLists, useWhoami } from "./hooks"
+import { DEFAULT_CLUSTER, HUB_CLUSTER, IDP_GROUP, IDP_VERSION, typesCluster, type Cluster, type Coverage, type Page, type Profile, type Form, type View, type Theme } from "./idp"
 import { DISCOVERY_STALE_MS, queryKeys } from "./queryKeys"
-import { wholeRef, type ClusterObject, type K8sObject, type ListQuery, type ObjectRef, type ResourceType } from "./types"
+import { wholeRef, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type ObjectRef, type ResourceType } from "./types"
 
 const idp = (resource: string) => ({ cluster: HUB_CLUSTER, group: IDP_GROUP, version: IDP_VERSION, resource })
 
@@ -38,14 +39,69 @@ export function useClusters() {
 export type WidgetQuery = ListQuery & { uncoveredBy?: Coverage }
 
 /**
- * `useResourceList` for a widget's query: with `uncoveredBy`, what no object
+ * `useResourceList`, or for a query of every type of a group (`resource: "*"`,
+ * see `lib/anyType.ts`) a list and watch per type its clusters serve, as one:
+ * their objects by type, then as listed. A type a cluster doesn't serve is
+ * skipped there, as in any fan-out. Made by objects, types come and go: once
+ * the Clusters' statuses say so, their discovery is asked again.
+ */
+export function useAnyResourceList(asked: ListQuery | null) {
+  const qc = useQueryClient()
+  const any = !!asked && isAnyResource(asked)
+  const one = useResourceList(any ? null : asked)
+  const types = useFleetDiscovery(asked?.cluster ?? DEFAULT_CLUSTER, asked?.group)
+  const lists = useMemo(
+    () => (any ? typesOf(asked, types.data).sort((a, b) => a.kind.localeCompare(b.kind)).map((t) => ({ ...asked, version: t.version, resource: t.resource })) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [any, JSON.stringify(asked), types.data],
+  )
+  const each = useResourceLists(lists)
+
+  const { clusters } = useClusters()
+  const reported = any
+    ? clusters
+        .filter((c) => glob(asked.cluster, c.metadata.name))
+        .map((c) => [c.metadata.name, ...(c.status?.resourceTypes ?? []).filter((n) => parseTypeName(n)?.group === asked.group).sort()].join(" "))
+        .join("\n")
+    : ""
+  useEffect(() => {
+    for (const line of reported ? reported.split("\n") : []) {
+      const [cluster, ...names] = line.split(" ")
+      const known = qc.getQueryData<ResourceType[]>(queryKeys.discovery(cluster))
+      const has = known && new Set(known.map(typeName))
+      if (has && names.some((n) => !has.has(n))) void qc.invalidateQueries({ queryKey: queryKeys.discovery(cluster) })
+    }
+  }, [reported, qc])
+
+  const key = resultsKey(each)
+  const merged = useMemo(() => (lists.length ? mergeLists(lists, each, (q) => q.resource) : undefined), [lists, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!any) return one
+  if (merged) return merged
+  // No type to list: none is served yet (an empty list), or not known.
+  const settled = !!types.data
+  return {
+    ...one,
+    data: settled ? NOTHING : undefined,
+    error: settled ? null : types.error,
+    status: settled ? "success" : types.error ? "error" : "pending",
+    isPending: !settled && !types.error,
+    isLoading: !settled && !types.error,
+    isError: !settled && !!types.error,
+    isSuccess: settled,
+  } as typeof one
+}
+
+const NOTHING: ListResult = { items: [], columns: [], errors: [], resourceVersions: {} }
+
+/**
+ * `useAnyResourceList` for a widget's query: with `uncoveredBy`, what no object
  * of the other list covers. That list is asked of the same clusters, and
  * what one of them failed to answer is left out and among the errors: it
  * can't be told uncovered.
  */
 export function useWidgetList(asked: WidgetQuery | null) {
   const { uncoveredBy, ...query } = asked ?? ({} as WidgetQuery)
-  const list = useResourceList(asked ? query : null)
+  const list = useAnyResourceList(asked ? query : null)
   const covering = useResourceList(asked && uncoveredBy ? { cluster: query.cluster, group: uncoveredBy.group, version: uncoveredBy.version, resource: uncoveredBy.resource, namespace: uncoveredBy.namespace } : null)
   const by = JSON.stringify(uncoveredBy)
   const data = useMemo(() => {
@@ -64,7 +120,7 @@ export function useWidgetList(asked: WidgetQuery | null) {
  * answer adds none. The portal's own (`group`), and any while no `Cluster`
  * matches (they can't be read, or none does), come from `typesCluster`.
  */
-export function useFleetDiscovery(cluster: string, group?: string): { data: ResourceType[] | undefined } {
+export function useFleetDiscovery(cluster: string, group?: string): { data: ResourceType[] | undefined; error: Error | null } {
   const { clusters } = useClusters()
   const fanOut = cluster.includes("*")
   const matched = fanOut ? clusters.map((c) => c.metadata.name).filter((name) => glob(cluster, name)) : [cluster]
@@ -85,7 +141,8 @@ export function useFleetDiscovery(cluster: string, group?: string): { data: Reso
     }
     return [...byKey.values()]
   }, [answered])
-  return { data }
+  // Why there is none: every cluster asked failed.
+  return { data, error: !data && results.every((r) => r.isError) ? (results[0]?.error ?? null) : null }
 }
 
 export function usePages() {
@@ -144,9 +201,10 @@ export function useViews() {
   return { ...q, views }
 }
 
+/** The View of a type: its own, else its group's (`resource: "*"`). */
 export function useView(group: string, resource: string): View | undefined {
   const { views } = useViews()
-  return views.find((v) => v.spec.target.group === group && v.spec.target.resource === resource)
+  return findTargeting(views, (v) => v.spec.target, group, resource)
 }
 
 export function useForms() {
@@ -161,7 +219,7 @@ export function useForm(name: string | undefined) {
 /** The form offered as "Create" for a resource type, if any. */
 export function useFormForType(group: string, resource: string): Form | undefined {
   const { forms } = useForms()
-  return forms.find((f) => f.spec.target?.group === group && f.spec.target?.resource === resource)
+  return findTargeting(forms, (f) => f.spec.target, group, resource)
 }
 
 /**
@@ -181,7 +239,7 @@ export function useFormOf(obj: ClusterObject | undefined): Form | undefined {
   const { group } = parseApiVersion(obj.apiVersion)
   return forms.find((f) => {
     const tpl = f.spec.resources[0]
-    return tpl && tpl.kind === obj.kind && parseApiVersion(tpl.apiVersion).group === group
+    return tpl && createsKind(f, obj.kind) && parseApiVersion(tpl.apiVersion).group === group
   })
 }
 

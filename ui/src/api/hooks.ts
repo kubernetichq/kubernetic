@@ -266,11 +266,12 @@ const listOptions = (q: ListQuery, held = false) => ({
 })
 
 /**
- * The lists of a query's namespaces as one: what they hold, in their order
- * (each sorted by namespace already). One that fails is said in `errors`, as
- * a cluster of a fan-out is; only if all do does the whole fail.
+ * Several lists as one (a query's namespaces, a group's types): what they
+ * hold, in their order. One that fails is said in `errors`, as a cluster of a
+ * fan-out is, by its `label`; only if all do does the whole fail. What
+ * several say alike of a cluster (it doesn't answer) is said once.
  */
-function mergeLists(qs: ListQuery[], results: UseQueryResult<ListResult>[]): UseQueryResult<ListResult> {
+export function mergeLists(qs: ListQuery[], results: UseQueryResult<ListResult>[], label = (q: ListQuery) => q.namespace): UseQueryResult<ListResult> {
   const first = results[0]
   const pending = results.some((r) => r.isPending)
   const failed = results.every((r) => r.isError)
@@ -280,10 +281,12 @@ function mergeLists(qs: ListQuery[], results: UseQueryResult<ListResult>[]): Use
       : {
           items: results.flatMap((r) => r.data?.items ?? []),
           columns: results.reduce<TableColumn[]>((cols, r) => [...cols, ...(r.data?.columns ?? []).filter((c) => !cols.some((x) => x.name === c.name))], []),
-          errors: results.flatMap((r, i) => [
-            ...(r.data?.errors ?? []),
-            ...(r.isError ? [{ cluster: qs[i].cluster, status: (r.error as { status?: number }).status ?? 500, message: `${qs[i].namespace}: ${r.error.message}` }] : []),
-          ]),
+          errors: results
+            .flatMap((r, i) => [
+              ...(r.data?.errors ?? []),
+              ...(r.isError ? [{ cluster: qs[i].cluster, status: (r.error as { status?: number }).status ?? 500, message: `${label(qs[i])}: ${r.error.message}` }] : []),
+            ])
+            .filter((e, i, all) => all.findIndex((x) => x.cluster === e.cluster && x.status === e.status && x.message === e.message) === i),
           resourceVersions: Object.assign({}, ...results.map((r) => r.data?.resourceVersions ?? {})),
         }
   const error = failed ? first.error : null
@@ -302,13 +305,13 @@ function mergeLists(qs: ListQuery[], results: UseQueryResult<ListResult>[]): Use
     dataUpdatedAt: Math.max(...results.map((r) => r.dataUpdatedAt)),
     refetch: async () => {
       await Promise.all(results.map((r) => r.refetch()))
-      return mergeLists(qs, results)
+      return mergeLists(qs, results, label)
     },
   } as UseQueryResult<ListResult>
 }
 
 /** What a merge depends on: it is made again only when one of its lists changed. */
-const resultsKey = (results: UseQueryResult<unknown>[]) => results.map((r) => `${r.status}/${r.fetchStatus}/${r.dataUpdatedAt}/${r.errorUpdatedAt}`).join(",")
+export const resultsKey = (results: UseQueryResult<unknown>[]) => results.map((r) => `${r.status}/${r.fetchStatus}/${r.dataUpdatedAt}/${r.errorUpdatedAt}`).join(",")
 
 /**
  * Lists objects, and watches them while on screen; `cluster` may be a glob,

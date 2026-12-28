@@ -5,6 +5,7 @@
 // Helm upgrade that timed out in prod-us, and a suspended dev cluster.
 
 import { parseApiVersion } from "@/lib/k8s"
+import { GATEKEEPER_NS, isConstraint, isConstraintTemplate } from "./gatekeeper"
 import type { K8sObject } from "../../types"
 import { fluxControllerOf } from "../fluxLogs"
 import { makeEvent, makePod, makeReplicaSet, makeWorkload, meta, workloadStatus, type BuildCtx, type WorkloadSeed } from "../objects"
@@ -396,6 +397,7 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
   const cnpg = namespace("cnpg-system")
   const eso = namespace("external-secrets")
   const kyverno = namespace("kyverno")
+  const gatekeeper = namespace(GATEKEEPER_NS)
   const keda = namespace("keda")
   const crossplane = namespace("crossplane-system")
   if (ingress) {
@@ -411,6 +413,8 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
           ...(eso ? [eso, ...appliedIn(objs, "external-secrets"), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && o.spec.group === "external-secrets.io") || ["ClusterSecretStore", "ClusterExternalSecret"].includes(o.kind))] : []),
           // Kyverno, the platform's policies and their exceptions (in its namespace).
           ...(kyverno ? [kyverno, ...appliedIn(objs, "kyverno"), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && ["kyverno.io", "wgpolicyk8s.io"].includes(o.spec.group)) || o.kind === "ClusterPolicy")] : []),
+          // Gatekeeper, its templates and their constraints; the constraints' CRDs it makes itself.
+          ...(gatekeeper ? [gatekeeper, ...appliedIn(objs, GATEKEEPER_NS), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && o.spec.group === "templates.gatekeeper.sh") || isConstraintTemplate(o) || isConstraint(o))] : []),
           // KEDA, and what of it is for the whole cluster; the teams' ScaledObjects are their apps'.
           ...(keda ? [keda, ...appliedIn(objs, "keda"), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && /(^|\.)keda\.sh$/.test(o.spec.group)) || ["ClusterTriggerAuthentication", "ClusterCloudEventSource"].includes(o.kind))] : []),
           // The Secrets Store CSI Driver's types; the teams' classes are their apps'.

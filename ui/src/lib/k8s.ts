@@ -132,6 +132,9 @@ const FROM_CELLS_BY_KIND: Record<string, (cells: Record<string, unknown>) => str
   "/Event": FROM_CELLS["/events"],
 }
 
+/** Whether any of Gatekeeper's pods says it couldn't take this template or constraint. */
+const gatekeeperErrors = (obj: K8sObject): boolean => !!obj.status?.byPod?.some((p: { errors?: unknown[] }) => p.errors?.length)
+
 /**
  * The one-word status kubectl would print. Known kinds get kubectl's logic;
  * custom resources fall back to common conventions (phase, health, Ready).
@@ -341,6 +344,17 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
       const s = obj.summary ?? {}
       return s.fail ? "Fail" : s.error ? "Error" : s.warn ? "Warn" : "Pass"
     }
+    case "ConstraintTemplate":
+      if (parseApiVersion(obj.apiVersion).group !== "templates.gatekeeper.sh") break
+      // Each of Gatekeeper's pods compiles it: one that couldn't says why, though its kind may be there from before.
+      if (gatekeeperErrors(obj)) return "Error"
+      return obj.status?.created ? "Ready" : "Pending"
+  }
+  // Gatekeeper's constraints, whatever kind their templates gave them: what the last audit found.
+  if (parseApiVersion(obj.apiVersion).group === "constraints.gatekeeper.sh") {
+    if (gatekeeperErrors(obj)) return "Error"
+    if (!obj.status?.auditTimestamp) return "Pending"
+    return obj.status.totalViolations ? "Violated" : "Compliant"
   }
   // Istio writes what istiod's analysis finds: the worst level of its messages.
   if (parseApiVersion(obj.apiVersion).group.endsWith("istio.io") && Array.isArray(obj.status?.validationMessages)) {

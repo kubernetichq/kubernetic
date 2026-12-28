@@ -107,6 +107,9 @@ export const GrafanaDashboardNameExists: Story = { args: { objRef: { cluster: "s
 /** Grafana-managed alerts, one of them on the ledger database. */
 export const GrafanaAlertRuleGroup: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "grafana.integreatly.org", version: "v1beta1", resource: "grafanaalertrulegroups", namespace: "payments", name: "payments-business" } } }
 /** Most of its CPU limit is used, and Metrics shows how much of its nodes the pods request. */
+/** What breaks it, each a link; its View is that of every kind of its group. */
+export const GatekeeperConstraint: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "constraints.gatekeeper.sh", version: "v1beta1", resource: "k8sallowedrepos", name: "approved-registries" } } }
+export const GatekeeperTemplateInError: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "templates.gatekeeper.sh", version: "v1", resource: "constrainttemplates", name: "k8simagedigests" } } }
 export const SealedSecret: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "bitnami.com", version: "v1alpha1", resource: "sealedsecrets", namespace: "storefront", name: "razorpay" } } }
 export const SealedSecretNotUnsealed: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "bitnami.com", version: "v1alpha1", resource: "sealedsecrets", namespace: "storefront", name: "cdn-purge-token" } } }
 export const KarpenterNodePool: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "karpenter.sh", version: "v1", resource: "nodepools", name: "general" } } }

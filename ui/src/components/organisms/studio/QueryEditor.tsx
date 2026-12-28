@@ -69,7 +69,7 @@ export function QueryEditor({ query, onChange, fixedType }: { query: Query; onCh
 
   const typeValue = `${query.group}/${query.version}/${query.resource}`
   const typeOptions: SelectOption[] = (discovery.data ?? []).map((t) => ({ value: `${t.group}/${t.version}/${t.resource}`, keywords: [t.kind], label: <span className="flex gap-2"><span>{t.kind}</span><span className="font-mono text-[10px] text-muted-foreground">{typeKey(t)}</span></span> }))
-  if (!typeOptions.some((o) => o.value === typeValue)) typeOptions.unshift({ value: typeValue, label: <span className="font-mono text-xs">{typeKey(query)}</span> })
+  if (!typeOptions.some((o) => o.value === typeValue)) typeOptions.unshift({ value: typeValue, label: query.resource === "*" ? <span>Every type of <span className="font-mono text-xs">{query.group}</span></span> : <span className="font-mono text-xs">{typeKey(query)}</span> })
 
   return (
     <div className="flex flex-col gap-3">

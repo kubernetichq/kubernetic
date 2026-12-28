@@ -11,8 +11,10 @@
 // the `name` of one of the `namespaces`; `$when: "{{values.expose}}"` means `expose` is whether that
 // object exists.
 
+import { parse, stringify } from "yaml"
 import type { FieldSpec, Form } from "@/api/idp"
 import type { K8sObject } from "@/api/types"
+import { isAnyResource } from "./anyType"
 import { parseApiVersion } from "./k8s"
 import { getPath } from "./path"
 import { sealedValueOf } from "./seal"
@@ -72,6 +74,12 @@ function refsIn(tpl: unknown): string[] {
   return typeof tpl === "string" ? [...tpl.matchAll(VALUE_REF)].map((m) => m[1]) : []
 }
 
+/** Whether the form's primary object is of `kind`: it names it, or creates any of its target's group (a kind the user picks, `target.resource: "*"`). */
+export function createsKind(form: Form, kind: string): boolean {
+  const tpl = form.spec.resources[0]
+  return tpl?.kind === kind || (!!form.spec.target && isAnyResource(form.spec.target) && !!tpl && refsIn(tpl.kind).length > 0)
+}
+
 /**
  * Whether `obj` is the primary object of an instance of `form`: created by
  * it, and of the kind of its first manifest. A Service the form created
@@ -79,13 +87,13 @@ function refsIn(tpl: unknown): string[] {
  */
 export function isPrimaryOf(form: Form, obj: K8sObject): boolean {
   const tpl = form.spec.resources[0]
-  return !!tpl && formOf(obj) === form.metadata.name && tpl.kind === obj.kind && parseApiVersion(tpl.apiVersion).group === parseApiVersion(obj.apiVersion).group
+  return !!tpl && formOf(obj) === form.metadata.name && createsKind(form, obj.kind) && parseApiVersion(tpl.apiVersion).group === parseApiVersion(obj.apiVersion).group
 }
 
-/** Fields that decide where the primary object lives. Changing them would make a different object, so edits lock them. */
+/** Fields that decide what and where the primary object is: its kind, where that is picked, and where it lives. Changing them would make a different object, so edits lock them. */
 export function placementFields(form: Form): Set<string> {
   const tpl = form.spec.resources[0]
-  return new Set([...refsIn(form.spec.cluster), ...refsIn(tpl?.metadata?.name), ...refsIn(tpl?.metadata?.generateName), ...refsIn(tpl?.metadata?.namespace)])
+  return new Set([...refsIn(form.spec.cluster), ...refsIn(tpl?.kind), ...refsIn(tpl?.metadata?.name), ...refsIn(tpl?.metadata?.generateName), ...refsIn(tpl?.metadata?.namespace)])
 }
 
 function coerce(field: FieldSpec, v: unknown): unknown {
@@ -107,7 +115,34 @@ function coerce(field: FieldSpec, v: unknown): unknown {
     case "list":
       return Array.isArray(v) ? structuredClone(v) : undefined
     default:
+      if (field.format === "yaml") return stringify(v, { lineWidth: 0 })
       return typeof v === "object" ? JSON.stringify(v) : String(v)
+  }
+}
+
+/** The values manifests are rendered from: those typed as YAML (`format: yaml`) as what they say, none while they don't parse. */
+export function parsedValues(form: Form, values: Values): Values {
+  const yaml = form.spec.fields.filter((f) => f.format === "yaml")
+  if (!yaml.length) return values
+  return { ...values, ...Object.fromEntries(yaml.map((f) => [f.name, yamlValue(values[f.name])])) }
+}
+
+function yamlValue(text: unknown): unknown {
+  if (typeof text !== "string" || !text.trim()) return undefined
+  try {
+    return parse(text) ?? undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Why text isn't the fields a `format: yaml` field takes, if it isn't. */
+export function yamlError(text: string): string | undefined {
+  try {
+    const v = parse(text) as unknown
+    return v == null || (typeof v === "object" && !Array.isArray(v)) ? undefined : "Must be fields, a `key: value` a line."
+  } catch (e) {
+    return (e as Error).message.split("\n")[0].replace(/:$/, "")
   }
 }
 

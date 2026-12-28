@@ -13,6 +13,7 @@ import { DataTable, type DataColumn, type RowGrouping, type SelectReason, type S
 import { GroupByMenu } from "@/components/molecules/GroupByMenu"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
 import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorState"
+import { typeOfRow, typesOf, isAnyResource } from "@/lib/anyType"
 import { UsageCell } from "@/components/molecules/UsageCell"
 import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
@@ -39,7 +40,8 @@ import { ResourceActions } from "./ResourceActions"
 import { ResourceDetailSheet } from "./ResourceDetailSheet"
 import { usePodMetrics } from "./usePodMetrics"
 
-export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespace ?? ""}/${o.metadata.name}`
+/** By its kind too: a list of every type of a group (`resource: "*"`) may hold two of one name. */
+export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.kind ?? ""}/${o.metadata.namespace ?? ""}/${o.metadata.name}`
 
 /** A grouping by a path no shown column has, kept apart from a column's header. */
 const GROUP_PATH = "$path:"
@@ -149,7 +151,12 @@ export function ResourceTable({
   needsObjects?: boolean
 }) {
   const discovery = useFleetDiscovery(query.cluster, query.group)
-  const type = discovery.data?.find((t) => t.group === query.group && t.resource === query.resource)
+  // Every type of a group (`resource: "*"`) stands as one, printed as its first is; each row has its own (`typeOfRow`).
+  const any = isAnyResource(query)
+  const type = useMemo(() => {
+    const types = typesOf(query, discovery.data)
+    return any && types.length ? { ...types[0], namespaced: types.some((t) => t.namespaced) } : types[0]
+  }, [query, discovery.data, any])
   const view = useView(query.group, query.resource)
   const fanOut = query.cluster.includes("*")
 
@@ -339,9 +346,10 @@ export function ResourceTable({
       cell: (o: ClusterObject) => {
         const used = c.used ? usedFor(c, o) : undefined
         const total = used !== undefined ? quantityOf(columnValue(c, o)) : undefined
+        const type = any ? { ...typeOfRow(query, discovery.data, o), cluster: o.$cluster } : query
         if (used !== undefined && total) return <UsedOfCell used={used} total={total} exact={String(columnValue(c, o))} />
         // Bold as beside a figure used, so the column reads alike either way.
-        return c.used ? <span className="font-semibold"><CellValue column={c} obj={o} type={query} objectHref={objectHref} /></span> : <CellValue column={c} obj={o} type={query} objectHref={objectHref} />
+        return c.used ? <span className="font-semibold"><CellValue column={c} obj={o} type={type} objectHref={objectHref} /></span> : <CellValue column={c} obj={o} type={type} objectHref={objectHref} />
       },
       sortValue: (o: ClusterObject) => {
         const v = columnValue(c, o)
@@ -352,7 +360,7 @@ export function ResourceTable({
     }
   }),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [cols, allCols, query, usage, metrics, usedOf, objectHref])
+  [cols, allCols, query, any && discovery.data, usage, metrics, usedOf, objectHref])
 
   const sortId = !order?.length && view?.spec.sort ? dataColumns.find((c) => c.header === view.spec.sort!.column)?.id : undefined
   const defaultSort: Sort | undefined = sortId === undefined ? undefined : { id: sortId, dir: view!.spec.sort!.descending ? -1 : 1 }
@@ -388,17 +396,17 @@ export function ResourceTable({
     () => (fanOut ? [...new Set(rows.map((o) => o.$cluster))].sort() : [query.cluster]).filter((c) => !(LOCAL_MODE && c === HUB_CLUSTER)),
     [fanOut, rows, query.cluster],
   )
-  const command = commandClusters.length
+  const command = commandClusters.length && (!any || type)
     ? kubectlCommand({
         group: query.group,
-        resource: query.resource,
+        resource: any ? typesOf(query, discovery.data).map((t) => t.resource) : query.resource,
         namespaced,
         clusters: commandClusters,
         namespace: tickedNamespaces.length ? tickedNamespaces.join("|") : query.namespace,
         labelSelector: query.labelSelector,
       })
     : undefined
-  const exportName = fileName(query.resource, fanOut ? undefined : query.cluster, singleNamespace(query.namespace))
+  const exportName = fileName(any ? query.group : query.resource, fanOut ? undefined : query.cluster, singleNamespace(query.namespace))
 
   const actionSpecs = view?.spec.actions
   // No action this table would offer means no actions column, and no hint for a key that does nothing.
@@ -408,11 +416,12 @@ export function ResourceTable({
   const rowActions = useMemo(() => {
     if (!withActions) return undefined
     const target = { ...query, namespaced }
+    const types = any ? discovery.data : undefined
     const only = actions === "all" ? undefined : (actions ?? [])
     return (o: ClusterObject) => (
-      <ResourceActions target={{ ...target, cluster: o.$cluster }} obj={o} partial={partial} actions={actionSpecs} only={only} allowDelete={allowDelete} allowEdit={allowEdit} />
+      <ResourceActions target={{ ...target, ...typeOfRow(query, types, o), cluster: o.$cluster }} obj={o} partial={partial} actions={actionSpecs} only={only} allowDelete={allowDelete} allowEdit={allowEdit} />
     )
-  }, [withActions, query, namespaced, actions, partial, actionSpecs, allowDelete, allowEdit])
+  }, [withActions, query, any, any && discovery.data, namespaced, actions, partial, actionSpecs, allowDelete, allowEdit])
 
   // `details` mode: this table owns the panel, and the rows it is showing are
   // what the panel's prev/next step through. The selected row and whether the
@@ -504,7 +513,7 @@ export function ResourceTable({
             <ErrorState error={list.error} />
           )
         }
-        empty={<EmptyState icon="search" title={filtering ? "Nothing matches the active filters" : (emptyText ?? "Nothing here")} description={emptyText && !filtering ? undefined : query.namespace ? `No ${query.resource} in ${splitNamespaces(query.namespace).join(", ")}.` : `No ${query.resource} match.`} />}
+        empty={<EmptyState icon="search" title={filtering ? "Nothing matches the active filters" : (emptyText ?? "Nothing here")} description={emptyText && !filtering ? undefined : query.namespace ? `No ${any ? "objects" : query.resource} in ${splitNamespaces(query.namespace).join(", ")}.` : `No ${any ? "objects" : query.resource} match.`} />}
         pageSize={pageSize}
         fill={fill}
         group={grouping}
@@ -546,7 +555,7 @@ export function ResourceTable({
       />
       {details && (
         <ResourceDetailSheet
-          objRef={showPanel && opened ? { ...query, cluster: opened.$cluster, namespace: opened.metadata.namespace, name: opened.metadata.name } : undefined}
+          objRef={showPanel && opened ? { ...query, ...typeOfRow(query, discovery.data, opened), cluster: opened.$cluster, namespace: opened.metadata.namespace, name: opened.metadata.name } : undefined}
           nav={nav}
           onClose={closePanel}
         />

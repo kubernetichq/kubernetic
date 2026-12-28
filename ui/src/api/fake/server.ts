@@ -97,6 +97,7 @@ import {
   xrdStatus,
 } from "./seed/crossplane"
 import { FLEET } from "./seed/fleet"
+import { AUDIT_MS, auditStatus, constraintCrd, gatekeeperDenial, gatekeeperPods, isConstraint, isConstraintTemplate, templateStatus } from "./seed/gatekeeper"
 import { blockedEvent, evaluate, EVALUATED_KINDS, isKyvernoPolicy, KYVERNO_NS, policyReport, policyStatus, violationEvent } from "./seed/kyverno"
 import { generateFleet } from "./seed/generate"
 import { githubClosedBetween } from "./seed/github"
@@ -1565,6 +1566,79 @@ function reconcileKyverno(cluster: string, obj: K8sObject) {
   })
 }
 
+// ------------------------------------------------------------------ Gatekeeper
+
+const constraintsOf = (cluster: string) => all(cluster).filter(isConstraint)
+
+/** Its webhook: what a constraint in `deny` turns away. */
+function admitGatekeeper(cluster: string, obj: K8sObject) {
+  const why = gatekeeperDenial(obj, constraintsOf(cluster))
+  if (why) throw new ApiError(403, "Forbidden", why)
+}
+
+/** An audit of the constraints: sooner than its once a minute, so a change shows. */
+function auditGatekeeper(cluster: string) {
+  schedule(2500, () => {
+    const objs = all(cluster)
+    const at = new Date().toISOString()
+    for (const c of objs.filter(isConstraint)) {
+      c.status = auditStatus(c, objs, gatekeeperPods(objs), at)
+      bump(c)
+    }
+  })
+}
+
+/** A template is compiled, and its constraint kind served from then on. */
+function reconcileGatekeeper(cluster: string, obj: K8sObject) {
+  if (isConstraint(obj)) return auditGatekeeper(cluster)
+  schedule(800, () => {
+    const live = liveOf(cluster, obj)
+    if (!live) return
+    live.status = templateStatus(live, gatekeeperPods(all(cluster)))
+    const r = getDb().r
+    const made = constraintCrd(live, { name: "", uid: uid(r), resourceVersion: "1", generation: 1, creationTimestamp: new Date().toISOString() })
+    if (live.status.created && !all(cluster, "CustomResourceDefinition").some((c) => c.metadata.name === made.metadata.name)) {
+      put(cluster, made)
+      bump(made)
+      // What the status controller finds next: the types the cluster serves.
+      const known = all(HUB_CLUSTER, "Cluster").find((c) => isIdpCluster(c) && c.metadata.name === cluster)
+      if (known) bump(known)
+    }
+    bump(live)
+  })
+}
+
+/** What its pods count, as Prometheus has it: violations and constraints by enforcement, templates, requests answered and audits. */
+function fakeGatekeeper(cluster: string, q: RangeQuery): PromMatrix {
+  const constraints = constraintsOf(cluster)
+  const templates = all(cluster, "ConstraintTemplate").filter(isConstraintTemplate)
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  if (!templates.length) return matrix([])
+  const has = (metric: string) => q.query.includes(metric)
+  const key = (t: number, every: number) => `${cluster}/gatekeeper/${Math.floor(t / every)}`
+  if (has("gatekeeper_violations")) {
+    // A few more in the past, fixed since.
+    const at = (cs: K8sObject[]) => (t: number) => {
+      const now = cs.reduce((n, c) => n + (c.status?.totalViolations ?? 0), 0)
+      const ago = Date.now() / 1000 - t
+      return now + (now && ago > 1800 ? Math.round(3 * noise(key(t, 7200))) : 0)
+    }
+    if (!has("by (enforcement_action)")) return matrix(seriesOf(q, {}, at(constraints)))
+    const actions = [...new Set(constraints.map((c) => String(c.spec?.enforcementAction ?? "deny")))].sort()
+    return matrix(actions.flatMap((a) => seriesOf(q, { enforcement_action: a }, (t) => at(constraints.filter((c) => (c.spec?.enforcementAction ?? "deny") === a))(t) || undefined)))
+  }
+  if (has("gatekeeper_constraint_templates")) return countSeries(q, () => templates.filter((t) => !t.status?.created).length)
+  // Leases and statuses are most of what a cluster writes, so requests come steadily.
+  if (has("gatekeeper_validation_request_count_total")) {
+    const checked = (t: number) => Math.round(q.step * (0.6 + 0.5 * noise(key(t, 1800))))
+    const denies = constraints.some((c) => c.spec?.enforcementAction === "deny")
+    return countSeries(q, has('="deny"') ? (t) => (denies && noise(key(t, 3600)) > 0.8 ? 1 : 0) : checked)
+  }
+  if (has("gatekeeper_validation_request_duration_seconds")) return matrix(seriesOf(q, {}, (t) => 0.004 + 0.012 * noise(key(t, 900))))
+  if (has("gatekeeper_audit_duration_seconds")) return matrix(seriesOf(q, {}, (t) => (AUDIT_MS / 1000) * (0.03 + 0.02 * noise(key(t, 1800)))))
+  return matrix([])
+}
+
 // ------------------------------------------------------------------ Crossplane
 
 const xrdsOf = (cluster: string) => all(cluster, "CompositeResourceDefinition")
@@ -1807,7 +1881,7 @@ function notifyMonitoring(cluster: string, obj: K8sObject) {
 }
 
 /** What controllers write about in their logs (see `fakeLogs`). */
-const isLogged = (o: K8sObject) => isFlux(o) || isVelero(o) || isArgo(o) || isKarpenter(o) || isSealedSecret(o)
+const isLogged = (o: K8sObject) => isFlux(o) || isVelero(o) || isArgo(o) || isKarpenter(o) || isSealedSecret(o) || isConstraint(o)
 
 const veleroObjectsOf = (cluster: string, kind: string, ns?: string) => all(cluster, kind, ns).filter(isVelero)
 
@@ -2006,6 +2080,8 @@ function reconcile(cluster: string, obj: K8sObject) {
   if (isKarpenter(obj)) return reconcileKarpenter(cluster, obj)
   if (isProviderClass(obj)) return retryMounts(cluster, obj)
   if (obj.kind === "Deployment" || obj.kind === "StatefulSet" || obj.kind === "Secret") retryKeda(cluster)
+  if (isConstraint(obj) || isConstraintTemplate(obj)) return reconcileGatekeeper(cluster, obj)
+  if (constraintsOf(cluster).length) auditGatekeeper(cluster)
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) return reconcileKyverno(cluster, obj)
   if (isMonitoringServer(obj)) return reconcileMonitoringServer(cluster, obj)
   scanKyvernoLater(cluster, obj)
@@ -2087,6 +2163,8 @@ function cascadeDelete(cluster: string, obj: K8sObject) {
   }
   if (isKeda(obj)) refreshTriggerAuths(cluster)
   if (isNodeClaim(obj)) drainNodeOf(cluster, obj)
+  // Its constraints go with their kind, which Gatekeeper takes away with the template.
+  if (isConstraintTemplate(obj)) for (const o of constraintsOf(cluster)) if (o.kind.toLowerCase() === obj.metadata.name) drop(cluster, o)
   const dependents = all(cluster).filter((o) => o.metadata.ownerReferences?.some((r) => r.uid === obj.metadata.uid))
   for (const d of dependents) cascadeDelete(cluster, d)
   if (isKarpenter(obj)) refreshNodePools(cluster)
@@ -3429,6 +3507,7 @@ export const fakeServer = {
       if (q.query.includes("certmanager_certificate_ready_status")) return fakeConditionCount(cluster, "cert-manager.io", "Certificate", "condition", q)
       if (q.query.includes("externalsecret_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "ExternalSecret", "status", q)
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)
+      if (q.query.includes("gatekeeper_")) return fakeGatekeeper(cluster, q)
       if (q.query.includes("sealed_secrets_controller_")) return fakeSealedSecrets(cluster, q)
       if (/\bkeda_|\binterceptor_|\bkube_horizontalpodautoscaler_|\bkube_job_owner\b/.test(q.query) || WORKLOAD_REPLICAS.test(q.query)) return fakeKeda(cluster, q)
       if (/\bkarpenter_/.test(q.query)) return fakeKarpenter(cluster, q)
@@ -3616,6 +3695,7 @@ export const fakeServer = {
       }
       admitKeda(cluster, obj)
       admitKyverno(cluster, obj)
+      admitGatekeeper(cluster, obj)
       const key = keyOf(t.group, t.resource, obj.metadata.namespace, obj.metadata.name)
       if (store(cluster).has(key)) {
         throw new ApiError(409, "AlreadyExists", `${t.group ? `${t.resource}.${t.group}` : t.resource} "${obj.metadata.name}" already exists`)
@@ -3643,6 +3723,7 @@ export const fakeServer = {
       }
       admitKeda(cluster, obj)
       admitKyverno(cluster, obj)
+      admitGatekeeper(cluster, obj)
       const imageChanged = JSON.stringify(current.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image)) !== JSON.stringify(obj.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image))
       const specChanged = JSON.stringify(current.spec) !== JSON.stringify(obj.spec)
       const next: K8sObject = {
@@ -3677,6 +3758,7 @@ export const fakeServer = {
       validate(t, next)
       admitKeda(cluster, next)
       admitKyverno(cluster, next)
+      admitGatekeeper(cluster, next)
       const specChanged = JSON.stringify(current.spec) !== JSON.stringify(next.spec)
       if (specChanged) next.metadata.generation = (current.metadata.generation ?? 1) + 1
       bump(next)
@@ -3705,6 +3787,7 @@ export const fakeServer = {
       validate(t, next)
       admitKeda(ref.cluster, next)
       admitKyverno(ref.cluster, next)
+      admitGatekeeper(ref.cluster, next)
       const imageChanged = JSON.stringify(obj.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image)) !== JSON.stringify(next.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image))
       if (imageChanged && next.metadata.annotations) delete next.metadata.annotations["fake.kubernetic.com/fault"]
       if (JSON.stringify(obj.spec) !== JSON.stringify(next.spec)) next.metadata.generation = (obj.metadata.generation ?? 1) + 1

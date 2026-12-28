@@ -85,5 +85,5 @@ function useSiblings(ref: RowRef & { group: string; version: string; resource: s
   const remembered = rememberedListRows(typeKey(ref))
   const among = remembered?.rows.some((r) => sameRow(r, ref)) ? remembered : undefined
   const list = useResourceList(among ? null : { cluster: ref.cluster, group: ref.group, version: ref.version, resource: ref.resource, namespace: ref.namespace })
-  return useMemo(() => (among ? { siblings: among.rows, place: among.place } : { siblings: (list.data?.items ?? []).map(rowRefOf) }), [among, list.data])
+  return useMemo(() => (among ? { siblings: among.rows, place: among.place } : { siblings: (list.data?.items ?? []).map((o) => rowRefOf(o)) }), [among, list.data])
 }

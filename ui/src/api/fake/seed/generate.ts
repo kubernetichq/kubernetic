@@ -23,7 +23,7 @@ import { certManagerObjects } from "./certmanager"
 import { cnpgObjects, isCnpg } from "./cnpg"
 import { pgoObjects } from "./crunchy"
 import { crossplaneObjects, isManaged } from "./crossplane"
-import { ARGO_CRDS, CALICO_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KARPENTER_CRDS, KEDA_CRDS, KEDA_HTTP_CRDS, KYVERNO_CRDS, MONITORING_CRDS, PGO_CRDS, SEALED_SECRETS_CRDS, SECRETS_STORE_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, TRAEFIK_CRDS, VELERO_CRDS, VPA_CRDS } from "./crds"
+import { ARGO_CRDS, CALICO_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEKEEPER_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KARPENTER_CRDS, KEDA_CRDS, KEDA_HTTP_CRDS, KYVERNO_CRDS, MONITORING_CRDS, PGO_CRDS, SEALED_SECRETS_CRDS, SECRETS_STORE_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, TRAEFIK_CRDS, VELERO_CRDS, VPA_CRDS } from "./crds"
 import { CALICO_NS, calicoObjects } from "./calico"
 import { ciliumObjects, hasCilium } from "./cilium"
 import { ISTIO_NS, istioObjects } from "./istio"
@@ -40,6 +40,7 @@ import { FLEET, shortName, type ClusterSeed } from "./fleet"
 import { hasSealedSecrets, sealedSecretsObjects } from "./sealedSecrets"
 import { hasKarpenter, karpenterObjects } from "./karpenter"
 import { hasKeda, hasKedaHttp, kedaObjects } from "./keda"
+import { gatekeeperObjects, GATEKEEPER_NS } from "./gatekeeper"
 import { kyvernoObjects } from "./kyverno"
 import { monitoringObjects } from "./monitoring"
 
@@ -119,6 +120,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (nsNames.has("external-secrets")) out.push(...structuredClone(ESO_CRDS))
   if (hasSecretsStore(c)) out.push(...structuredClone(SECRETS_STORE_CRDS))
   if (nsNames.has("kyverno")) out.push(...structuredClone(KYVERNO_CRDS))
+  if (nsNames.has(GATEKEEPER_NS)) out.push(...structuredClone(GATEKEEPER_CRDS))
   if (hasKeda(c)) out.push(...structuredClone(KEDA_CRDS))
   if (hasKedaHttp(c)) out.push(...structuredClone(KEDA_HTTP_CRDS))
   if (hasSealedSecrets(c)) out.push(...structuredClone(SEALED_SECRETS_CRDS))
@@ -328,6 +330,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   out.push(...monitoringObjects(c, ctx, out))
   // After everything that makes workloads, so each one is evaluated and reported.
   out.push(...kyvernoObjects(c, ctx, out))
+  out.push(...gatekeeperObjects(c, ctx, out))
   out.push(...fluxObjects(c, ctx, out))
   out.push(...retainedVolumes(c, ctx))
   // Each on its own random stream, after what they read: volumes, workloads, pods, nodes.
@@ -653,7 +656,7 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
   for (const c of FLEET) {
     const short = shortName(c.name)
     for (const ns of c.namespaces) {
-      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", "crossplane-system", "keda", VELERO_NS].includes(ns.name)) continue
+      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", GATEKEEPER_NS, "crossplane-system", "keda", VELERO_NS].includes(ns.name)) continue
       if (ns.name === "kubernetic-system") add("kubernetic", c.name, ns.name, "platform/kubernetic")
       // Each team's composite resources, from its folder in the deploy repo.
       else if (ns.name.startsWith("infra-")) add(ns.name, c.name, ns.name, `infra/${ns.name.slice("infra-".length)}`)
