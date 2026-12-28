@@ -699,7 +699,13 @@ export interface TreeWidget extends WidgetBase {
    * type. For lists that carry no state of their own, like Flux's inventory.
    */
   liveStatus?: boolean
-  /** Path in `source` to the cluster those resources live in. Omitted: the source's own cluster. */
+  /**
+   * Path in `source` to the cluster those resources live in, or several, the
+   * first with a value (`spec.destination.name ?? spec.destination.server`):
+   * a Cluster's name or its API server's URL. Omitted, or what a cluster is
+   * called from inside it (`in-cluster`, `https://kubernetes.default.svc`):
+   * the source's own cluster.
+   */
   cluster?: string
   /**
    * Stretches down to the bottom of the screen however small the tree, which
@@ -822,6 +828,8 @@ export interface FieldSpec {
   /**
    * Where the value lives in the form's target object, read back when the form
    * edits an existing object. Inferred from the manifest templates when omitted.
+   * For a `boolean` that switches on an object there (its `$when`), that
+   * object: it is on while there is one.
    *
    * For a field of a `list`'s item: where in the item it goes, by dotted keys
    * (`authenticationRef.name`), when that isn't its own name.
@@ -997,6 +1005,14 @@ export interface TopologyChild {
   holds?: boolean
 }
 
+/** A field shown on a node of a topology. */
+export interface TopologyBadge {
+  label: string
+  path: string
+  /** `status`: coloured by what it says, as a status column is. */
+  format?: "status"
+}
+
 export interface TopologySpec {
   /**
    * The selector of the pods it runs, templated against it as `{{object}}`,
@@ -1055,7 +1071,7 @@ export interface TopologySpec {
    * Fields its node shows beside its status on any topology, a value each
    * (a list joined): a Traefik route's entry points, a Middleware's type.
    */
-  badges?: { label: string; path: string }[]
+  badges?: TopologyBadge[]
   /**
    * It says little by itself (a ReplicaSet): an object beneath it shows what
    * is above it too, so a pod's topology starts at its Deployment.
@@ -1087,6 +1103,15 @@ export interface TopologySpec {
   resources?: string
   /** How `resources` names each object: see `TreeWidget.entries`. */
   entries?: "reference" | "flux"
+  /** State shown on each of `resources` beside its own status, read from its entry: whether Argo CD has it in sync. */
+  resourceBadges?: TopologyBadge[]
+  /**
+   * Path to the cluster `resources` live in, where that may not be its own
+   * (an Argo CD application's destination): see `TreeWidget.cluster`. All
+   * beneath it is read there. Beneath another object, one whose resources are
+   * elsewhere shows by itself: its own topology has them.
+   */
+  cluster?: string
   /**
    * The labels on what it applies that name it: its name, and its namespace
    * where that isn't theirs (Flux's `kustomize.toolkit.fluxcd.io/name` and
@@ -1094,6 +1119,17 @@ export interface TopologySpec {
    * them, and those found beneath it are its children.
    */
   labels?: { name: string; namespace?: string }
+  /**
+   * The annotation on what it applies that names it, where no label does
+   * (Argo CD's tracking id). `pattern` reads it, by its groups: `name`, and
+   * where the annotation says them `namespace` (else `namespace` here) and
+   * `ofKind` and `ofName`, the object it was written for: copied onto another,
+   * it says nothing. It is the parent of an object with no owner, nor label
+   * naming one, that carries it. It alone is read, never a list to find it:
+   * from the object's cluster where that serves its type, else from the only
+   * one that does. Of several, it is named without being read.
+   */
+  annotation?: { key: string; pattern: string; namespace?: string }
   /**
    * Where what it applies by `labels` lives, templated as `pods` is, when
    * not its own namespace: `{{object.spec.targetNamespace ?? object.metadata.namespace}}`.

@@ -92,6 +92,14 @@ export const TopologyVeleroSchedule: Story = { render: () => <ResourceDetailPage
 export const TopologyPostgres: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/staging-eu-west-1/postgresql.cnpg.io/v1/clusters/payments/payments-db?tab=topology" } }
 /** A certificate being renewed: each request, its ACME order, and the challenge that is stuck. */
 export const TopologyCertificate: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/staging-eu-west-1/cert-manager.io/v1/certificates/storefront/storefront-web-tls?tab=topology" } }
+/** An Argo CD application's: what it deployed into another cluster, read there, and whether each is in sync. */
+export const TopologyArgoApplication: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/mgmt-eu-west/argoproj.io/v1alpha1/applications/argocd/payments-staging?tab=topology" } }
+/** Its destination can't be reached: what it lists, as listed, and why there is no more. */
+export const TopologyArgoApplicationUnreachable: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/mgmt-eu-west/argoproj.io/v1alpha1/applications/argocd/storefront-edge?tab=topology", fakeBackend: { unreachable: ["edge-ap-south-1"] } } }
+/** What an application deployed: the application above it, in the cluster Argo CD runs in. */
+export const TopologyDeployedByArgo: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/staging-eu-west-1/apps/v1/deployments/payments/payments-api?tab=topology" } }
+/** An ApplicationSet's applications, each by itself: what they deployed is in other clusters. */
+export const TopologyArgoApplicationSet: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/mgmt-eu-west/argoproj.io/v1alpha1/applicationsets/argocd/search?tab=topology" } }
 /** A DaemonSet's: a pod a node. */
 export const MetricsDaemonSet: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/prod-eu-west-1/apps/v1/daemonsets/kube-system/kube-proxy?tab=view:metrics" } }
 /** A Service's: the pods behind its selector. */

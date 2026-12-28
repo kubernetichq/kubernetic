@@ -95,7 +95,8 @@ function coerce(field: FieldSpec, v: unknown): unknown {
       return Number.isNaN(n) ? undefined : n
     }
     case "boolean":
-      return v === true || v === "true"
+      // At an object the field switches on (its `$when`), whether there is one.
+      return v === true || v === "true" || typeof v === "object"
     case "keyvalue": {
       if (typeof v !== "object") return undefined
       // Keys Kubernetes or the IDP set (the form's own stamp, `deployment.kubernetes.io/revision`, …)

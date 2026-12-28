@@ -27,7 +27,7 @@ const meta = {
   args: { name: "web-service" },
   // Forms default their cluster to the top bar's.
   parameters: { scope: { cluster: "staging-eu-west-1" } },
-  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "velero-schedule", "velero-restore"] } },
+  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "argocd-project", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "velero-schedule", "velero-restore"] } },
 } satisfies Meta<typeof FormByName>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -35,6 +35,8 @@ type Story = StoryObj<typeof meta>
 export const WebService: Story = {}
 export const Namespace: Story = { args: { name: "namespace" } }
 export const ArgoCDApplication: Story = { args: { name: "argocd-application" } }
+/** Repositories are a list of plain URLs in the manifest. */
+export const ArgoCDProject: Story = { args: { name: "argocd-project" } }
 /** Parts of its manifest come only with the fields that fill them: `chart` or `chartRef`, by a nested `$when`. */
 export const FluxHelmRelease: Story = { args: { name: "flux-helm-release" } }
 /** Selects that list what the fields before them say: the cluster's Velero, then its backups. Namespaces are a list of plain names in the manifest. */
@@ -59,6 +61,11 @@ export const DeniedForDeveloper: Story = { args: { initialValues: { cluster: "pr
 /** payments-staging was created by the Argo CD form. Name is locked (it places the object); saving applies the manifest, keeping fields the form doesn't manage. */
 export const EditArgoCDApplication: Story = {
   render: () => <EditForm objRef={{ cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "payments-staging" }} />,
+}
+
+/** Its destinations are a list whose items have no name of their own. */
+export const EditArgoCDProject: Story = {
+  render: () => <EditForm objRef={{ cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "appprojects", namespace: "argocd", name: "payments" }} />,
 }
 
 /** Its namespaces are read back from the manifest's list of names; no storage location is said, so none is picked. What its cron expression says, and its next run, are under the field (`format: cron`). */

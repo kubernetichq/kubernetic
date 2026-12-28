@@ -268,10 +268,13 @@ export function TopologyInspector({ topology = {}, onChange }: { topology: Topol
           ]}
           onChange={(entries) => set({ entries: (entries || undefined) as TopologySpec["entries"] })}
         />
+        <TextField label="Cluster they are in" value={topology.cluster} onChange={(cluster) => set({ cluster: text(cluster) })} mono placeholder="e.g. spec.destination.name ?? spec.destination.server" hint="A path to its name or its API server's URL, where it may not be the object's own." />
+        <YamlField label="Badges on each" value={topology.resourceBadges} onChange={(resourceBadges) => set({ resourceBadges: resourceBadges as TopologySpec["resourceBadges"] })} rows={3} hint="Read from its entry in the list, each {label, path, format: status}: whether it is in sync." />
         <div className="grid grid-cols-2 gap-2">
           <TextField label="Label naming it" value={topology.labels?.name} onChange={(name) => set({ labels: name ? { ...topology.labels, name } : undefined })} mono />
           <TextField label="…and its namespace" value={topology.labels?.namespace} onChange={(namespace) => topology.labels && set({ labels: compact({ ...topology.labels, namespace: text(namespace) }) })} mono />
         </div>
+        <YamlField label="Annotation naming it" value={topology.annotation} onChange={(annotation) => set({ annotation: annotation as TopologySpec["annotation"] })} rows={3} hint="Where no label does, {key, pattern, namespace}: a regular expression with the groups name and, where it says them, namespace, ofKind and ofName; namespace, where it is otherwise." />
         <TextField label="Where it applies them" value={topology.namespace} onChange={(namespace) => set({ namespace: text(namespace) })} mono placeholder="e.g. {{object.spec.targetNamespace ?? object.metadata.namespace}}" />
         <YamlField label="Its own types beneath it" value={topology.children} onChange={(children) => set({ children: children as TopologySpec["children"] })} rows={4} hint="Custom resources, each {group, resource}: by their owner, or by, the path in them to its name; newest, the path to when one began, stacks the older; holds, kept but not managed." />
         <TextField label="Namespace it holds" value={topology.contains} onChange={(contains) => set({ contains: text(contains) })} mono placeholder="e.g. {{object.metadata.name}}" hint="As a Namespace: everything there that nothing there manages is beneath it." />
@@ -280,7 +283,7 @@ export function TopologyInspector({ topology = {}, onChange }: { topology: Topol
       </Section>
       <Section title="Traffic">
         <YamlField label="What it sends to" value={topology.sendsTo} onChange={(sendsTo) => set({ sendsTo: sendsTo as TopologySpec["sendsTo"] })} rows={4} hint="Its rules' backends, as an HTTPRoute's: rules, refs, kind, groups by kind, label {items, path}, and through {refs, kind}: what traffic passes first (middlewares)." />
-        <YamlField label="Badges on its node" value={topology.badges} onChange={(badges) => set({ badges: badges as TopologySpec["badges"] })} rows={3} hint="Fields its node shows beside its status, each {label, path}: a route's entry points." />
+        <YamlField label="Badges on its node" value={topology.badges} onChange={(badges) => set({ badges: badges as TopologySpec["badges"] })} rows={3} hint="Fields its node shows beside its status, each {label, path, format: status}: a route's entry points." />
       </Section>
     </div>
   )

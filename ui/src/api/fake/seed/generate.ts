@@ -565,6 +565,16 @@ function appResources(objs: K8sObject[], ns: string, outOfSync: boolean) {
   })
 }
 
+/** `status.history`: the revisions an application deployed, the current one last. */
+function deployments(r: ReturnType<typeof rng>, revision: string, finished: string, source: Record<string, string>) {
+  return [2, 1, 0].map((back) => {
+    const at = new Date(Date.parse(finished) - back * 3 * DAY).toISOString()
+    return { id: 2 - back, revision: back ? sha(r) : revision, source, deployStartedAt: at, deployedAt: at, initiatedBy: back === 1 ? { username: "alex@acme.io" } : { automated: true } }
+  })
+}
+
+const sha = (r: ReturnType<typeof rng>) => r.hash(40).replace(/[^a-f0-9]/g, (c) => "abcdef0123456789"[c.charCodeAt(0) % 16])
+
 function argoApplications(generated: Map<string, K8sObject[]>, unreachable: ReadonlySet<string>): K8sObject[] {
   const r = rng("argocd")
   const apps: K8sObject[] = []
@@ -583,11 +593,17 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
     const crashing = broken.some((p) => ["CrashLoopBackOff", "ImagePullBackOff"].includes(p.status.containerStatuses?.[0]?.state?.waiting?.reason))
     const sync = down ? "Unknown" : outOfSync.has(name) ? "OutOfSync" : "Synced"
     const resources = appResources(objs, ns, sync === "OutOfSync")
+    // Argo CD's mark on what it deployed: the application, and the object it is written for.
+    for (const o of appliedIn(objs, ns)) {
+      const id = `${name}:${parseApiVersion(o.apiVersion).group}/${o.kind}:${ns}/${o.metadata.name}`
+      o.metadata.annotations = { ...o.metadata.annotations, "argocd.argoproj.io/tracking-id": id }
+    }
     // Infrastructure apps have no pods: they are as healthy as their least healthy composite resource.
     const worst = (h: string) => ns.startsWith("infra-") && resources.some((x) => x.health?.status === h)
     const health = down ? "Unknown" : crashing || worst("Degraded") ? "Degraded" : broken.length || worst("Progressing") ? "Progressing" : "Healthy"
-    const revision = r.hash(40).replace(/[^a-f0-9]/g, (c) => "abcdef0123456789"[c.charCodeAt(0) % 16])
+    const revision = sha(r)
     const finished = ago(r.int(5, 600) * MIN)
+    const source = { repoURL: "https://github.com/acme/deploy.git", path, targetRevision: seed.spec.environment === "production" ? "release" : "main" }
     apps.push({
       apiVersion: "argoproj.io/v1alpha1",
       kind: "Application",
@@ -604,7 +620,7 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
       },
       spec: {
         project: project(ns),
-        source: { repoURL: "https://github.com/acme/deploy.git", path, targetRevision: seed.spec.environment === "production" ? "release" : "main" },
+        source,
         destination: { name: cluster, namespace: ns },
         syncPolicy: sync === "OutOfSync" ? { syncOptions: ["CreateNamespace=true"] } : { automated: { prune: true, selfHeal: true }, syncOptions: ["CreateNamespace=true"] },
       },
@@ -613,7 +629,8 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
         health: { status: health, ...(health === "Degraded" ? { message: "Deployment has not reached minimum availability" } : {}) },
         operationState: down
           ? { phase: "Error", message: `failed to connect to cluster ${cluster}: i/o timeout`, startedAt: ago(3 * HOUR), finishedAt: ago(3 * HOUR) }
-          : { phase: "Succeeded", message: "successfully synced (all tasks run)", startedAt: finished, finishedAt: finished, syncResult: { revision } },
+          : { phase: "Succeeded", message: "successfully synced (all tasks run)", startedAt: finished, finishedAt: finished, syncResult: { revision, resources: resources.map(({ health: _h, ...x }) => ({ ...x, status: "Synced", syncPhase: "Sync", message: `${x.kind.toLowerCase()}/${x.name} configured` })) } },
+        ...(down ? {} : { history: deployments(rng(`argocd/${name}`), revision, finished, source) }),
         summary: { images: [...new Set(pods.map((p) => p.spec.containers[0].image))] },
         resources,
         reconciledAt: ago(r.int(1, 3) * MIN),
@@ -641,10 +658,45 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
       description: p === "platform" ? "Cluster add-ons owned by the platform team" : `Applications owned by team-${p}`,
       sourceRepos: ["https://github.com/acme/deploy.git"],
       destinations: p === "platform" ? [{ name: "*", namespace: "*" }] : [{ name: "*", namespace: p }, { name: HUB_CLUSTER, namespace: `infra-${p}` }],
-      clusterResourceWhitelist: p === "platform" ? [{ group: "*", kind: "*" }] : [],
+      clusterResourceWhitelist: p === "platform" ? [{ group: "*", kind: "*" }] : [{ group: "", kind: "Namespace" }],
+      // Payments ships itself, but not to production over the weekend.
+      ...(p === "payments"
+        ? {
+            roles: [{ name: "deployer", description: "Syncs the team's applications", groups: ["team-payments"], policies: ["p, proj:payments:deployer, applications, sync, payments/*, allow"] }],
+            syncWindows: [{ kind: "deny", schedule: "0 18 * * 5", duration: "60h", timeZone: "Europe/Athens", applications: ["payments-prod-*"], manualSync: true }],
+          }
+        : {}),
     },
   }))
-  return [...apps, ...projects]
+  // Search's applications are one template, an application for each cluster it runs on.
+  const ofSearch = apps.filter((a) => a.spec.project === "search" && a.spec.destination.namespace === "search")
+  const allGenerated = "All applications have been generated successfully"
+  const set: K8sObject = {
+    apiVersion: "argoproj.io/v1alpha1",
+    kind: "ApplicationSet",
+    metadata: { name: "search", namespace: "argocd", uid: "argo-set-search", creationTimestamp: ago(220 * DAY) },
+    spec: {
+      goTemplate: true,
+      generators: [{ clusters: { selector: { matchLabels: { "acme.io/search": "true" } } } }],
+      template: {
+        metadata: { name: "search-{{.nameNormalized}}" },
+        spec: { project: "search", source: { repoURL: "https://github.com/acme/deploy.git", path: "apps/search/overlays/{{.nameNormalized}}", targetRevision: "main" }, destination: { name: "{{.name}}", namespace: "search" } },
+      },
+    },
+    status: {
+      conditions: [
+        { type: "ErrorOccurred", status: "False", reason: "ApplicationSetUpToDate", message: allGenerated, lastTransitionTime: ago(9 * DAY) },
+        { type: "ParametersGenerated", status: "True", reason: "ParametersGenerated", message: "All parameters have been generated successfully", lastTransitionTime: ago(9 * DAY) },
+        { type: "ResourcesUpToDate", status: "True", reason: "ApplicationSetUpToDate", message: allGenerated, lastTransitionTime: ago(9 * DAY) },
+      ],
+      resources: ofSearch.map((a) => ({ group: "argoproj.io", version: "v1alpha1", kind: "Application", namespace: "argocd", name: a.metadata.name, health: {} })),
+    },
+  }
+  for (const a of ofSearch) {
+    a.metadata.ownerReferences = [{ apiVersion: "argoproj.io/v1alpha1", kind: "ApplicationSet", name: "search", uid: "argo-set-search", controller: true }]
+    delete a.metadata.annotations
+  }
+  return [...apps, set, ...projects]
 }
 
 /**

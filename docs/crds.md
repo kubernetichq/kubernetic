@@ -33,7 +33,7 @@ it).
 | 1 | CSI volume snapshots | `snapshot.storage.k8s.io` | VolumeSnapshot, VolumeSnapshotContent, VolumeSnapshotClass | GKE, AKS, OpenShift, Rancher; EKS add-on | **Covered** (`snapshots` Page) |
 | 2 | cert-manager | `cert-manager.io`, `acme.cert-manager.io` | Certificate, Issuer, ClusterIssuer, CertificateRequest, Order, Challenge | Most clusters serving TLS; OpenShift operator | Covered (`certificates`) |
 | 3 | Prometheus Operator | `monitoring.coreos.com` | Prometheus, Alertmanager, ServiceMonitor, PodMonitor, PrometheusRule, AlertmanagerConfig | kube-prometheus-stack; every OpenShift | Covered (`monitoring`); not yet Probe, ScrapeConfig, ThanosRuler |
-| 4 | Argo CD | `argoproj.io` | Application, AppProject, ApplicationSet | OpenShift GitOps; Helm | Covered (`argocd`); not yet AppProject, ApplicationSet |
+| 4 | Argo CD | `argoproj.io` | Application, AppProject, ApplicationSet | OpenShift GitOps; Helm | **Covered** (`argocd` Page) |
 | 5 | Vertical Pod Autoscaler | `autoscaling.k8s.io` | VerticalPodAutoscaler, VerticalPodAutoscalerCheckpoint | Every GKE cluster; AKS add-on; OpenShift operator | **Covered** (`autoscaling` Page) |
 | 6 | Gateway API | `gateway.networking.k8s.io` | GatewayClass, Gateway, HTTPRoute, GRPCRoute, TLSRoute, ReferenceGrant | GKE; OpenShift 4.19+; Istio, Cilium, Envoy Gateway | Covered (`gateway`); not yet GRPCRoute, ReferenceGrant views |
 | 7 | Calico | `projectcalico.org`, `operator.tigera.io` | NetworkPolicy, GlobalNetworkPolicy, Tier, NetworkSet, GlobalNetworkSet, IPPool, BGPPeer, HostEndpoint, TigeraStatus | AKS and EKS network policy options; most self-managed clusters | **Covered** (`calico` Page) |

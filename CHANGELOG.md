@@ -87,6 +87,20 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   means, lists of what nothing covers (`uncoveredBy`), tables that hide while
   empty, charts that hide where nothing is monitored, a title for a card's
   history, and actions that offer the link a controller answers with (`open`).
+- **Argo CD: ApplicationSets and projects.** Both are on the Argo CD page: an
+  ApplicationSet with the applications it generates and whether they are up to
+  date, a project with where its applications may deploy, its sync windows and
+  the applications in it. A form makes a project.
+- **Argo CD: sync another revision**, or without deleting what left the source.
+  An application lists the revisions it deployed, to go back to one.
+- **Argo CD: Topology shows what an application deployed**, in whichever cluster
+  that is, down to its pods, with what is out of sync. It replaces the Resources
+  tab. What it deployed shows the application above it, also from another
+  cluster. For your own types, a View's `topology` takes `cluster` and
+  `annotation`.
+- **Argo CD: terminate a sync, refresh, and turn auto-sync on or off.**
+- **Argo CD: what the last sync did** with each resource, hooks included, and a
+  tab with the lines the controller wrote about the application.
 
 ### Changed
 
@@ -95,6 +109,23 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Fixed
 
+- The Argo CD page shows the applications of the clusters and namespaces you
+  chose, and its form creates them in the cluster you choose. Both were tied to
+  one cluster's name, so in the desktop app they said that "the local store
+  doesn't have a resource type".
+- An Argo CD application deployed to its own cluster (`in-cluster`), or to a
+  cluster given by its URL, shows its resources, instead of "cluster in-cluster
+  is unreachable".
+- Argo CD applications with several sources show their repository, path and
+  revision.
+- Argo CD's Sync keeps the application's own sync options, instead of always
+  creating the namespace.
+- An Argo CD application created with "Sync automatically" off no longer syncs
+  by itself.
+- A condition's message takes the width the table has to spare, and is cut to one
+  line only where that ends, with all of it on hover.
+- Editing an object by its form, a list whose items share a name keeps each of
+  them, and removes the one you remove.
 - Flux alerts and notification providers show on clusters whose Flux serves an
   older version of them, instead of "Not installed".
 

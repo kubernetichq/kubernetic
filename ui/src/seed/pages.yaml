@@ -336,7 +336,7 @@ metadata:
   name: argocd
 spec:
   title: Argo CD
-  description: Applications delivered by Argo CD from the GitOps repository.
+  description: Applications delivered by Argo CD, and the ApplicationSets and projects behind them.
   icon: git-branch
   requires:
     - { group: argoproj.io, resource: applications }
@@ -346,9 +346,9 @@ spec:
       title: Applications
       colSpan: 3
       icon: git-branch
-      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: applications }
       trend:
-        query: "sum(argocd_app_info)"
+        query: "sum(argocd_app_info{namespace=~\"{{scope.namespace ?? '.+'}}\"})"
     - id: out-of-sync
       type: stat
       selectable: true
@@ -356,10 +356,10 @@ spec:
       colSpan: 3
       icon: git-compare
       intentWhenNonZero: warning
-      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: applications }
       where: [{ path: status.sync.status, op: eq, value: OutOfSync }]
       trend:
-        query: "sum(argocd_app_info{sync_status=\"OutOfSync\"})"
+        query: "sum(argocd_app_info{sync_status=\"OutOfSync\",namespace=~\"{{scope.namespace ?? '.+'}}\"})"
     - id: degraded
       type: stat
       selectable: true
@@ -367,10 +367,10 @@ spec:
       colSpan: 3
       icon: heart-crack
       intentWhenNonZero: critical
-      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: applications }
       where: [{ path: status.health.status, op: eq, value: Degraded }]
       trend:
-        query: "sum(argocd_app_info{health_status=\"Degraded\"})"
+        query: "sum(argocd_app_info{health_status=\"Degraded\",namespace=~\"{{scope.namespace ?? '.+'}}\"})"
     - id: unknown
       type: stat
       selectable: true
@@ -378,10 +378,10 @@ spec:
       colSpan: 3
       icon: circle-help
       intentWhenNonZero: warning
-      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: applications }
       where: [{ path: status.health.status, op: eq, value: Unknown }]
       trend:
-        query: "sum(argocd_app_info{health_status=\"Unknown\"})"
+        query: "sum(argocd_app_info{health_status=\"Unknown\",namespace=~\"{{scope.namespace ?? '.+'}}\"})"
     - id: health
       type: chart
       title: Health
@@ -390,7 +390,7 @@ spec:
       selectable: true
       description: Click a status to filter the applications.
       groupBy: status.health.status
-      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: applications }
     - id: sync
       type: chart
       title: Sync status
@@ -399,7 +399,7 @@ spec:
       selectable: true
       description: Click a status to filter the applications.
       groupBy: status.sync.status
-      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: applications }
     - id: apps
       type: table
       title: Applications
@@ -411,18 +411,11 @@ spec:
       actions: [sync, refresh, edit, delete]
       filterBy: [out-of-sync, degraded, unknown, health, sync]
       query:
-        cluster: mgmt-eu-west
-        namespace: argocd
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
         group: argoproj.io
         version: v1alpha1
         resource: applications
-      columns:
-        - { header: Application, path: metadata.name, format: link, link: $detail }
-        - { header: Project, path: spec.project }
-        - { header: Destination, path: spec.destination.name, format: cluster }
-        - { header: Sync, path: status.sync.status, format: status }
-        - { header: Health, path: status.health.status, format: status }
-        - { header: Last sync, path: status.operationState.finishedAt, format: age }
     - id: app
       type: detail
       title: Application
@@ -431,14 +424,14 @@ spec:
       emptyText: Select an application to see its source and last operation.
       fields:
         - { header: Name, path: metadata.name, format: link, link: $detail }
-        - { header: Repository, path: spec.source.repoURL, format: mono }
-        - { header: Path, path: spec.source.path, format: mono }
-        - { header: Target, path: spec.source.targetRevision, format: mono }
-        - { header: Revision, path: status.sync.revision, format: mono }
-        - { header: Destination, template: "{{spec.destination.name}} / {{spec.destination.namespace}}" }
+        - { header: Repository, template: "{{spec.source.repoURL ?? spec.sources[0].repoURL}}", format: mono }
+        - { header: Path or chart, template: "{{spec.source.chart ?? spec.source.path ?? spec.sources[0].chart ?? spec.sources[0].path}}", format: mono }
+        - { header: Target, template: "{{spec.source.targetRevision ?? spec.sources[0].targetRevision}}", format: mono }
+        - { header: Revision, template: "{{status.sync.revision ?? status.sync.revisions[0]}}", format: mono }
+        - { header: Destination, template: "{{spec.destination.name ?? spec.destination.server}} / {{spec.destination.namespace}}" }
         - { header: Operation, path: status.operationState.phase, format: status }
         - { header: Message, path: status.operationState.message }
-        - { header: Auto-sync, template: "{{spec.syncPolicy.automated.selfHeal ?? false}}", format: status, intents: { "true": good, "false": neutral } }
+        - { header: Auto-sync, template: "{{spec.syncPolicy.automated ?? 'Off'}}" }
     - id: resources
       type: tree
       title: Resources
@@ -446,7 +439,7 @@ spec:
       colSpan: 12
       source: "{{widgets.apps.selectedRow}}"
       resources: status.resources
-      cluster: spec.destination.name
+      cluster: spec.destination.name ?? spec.destination.server
       hideKinds: [EndpointSlice]
       rootBadges:
         - { header: Health, path: status.health.status, format: status }
@@ -454,6 +447,23 @@ spec:
       badges:
         - { header: Health, path: health.status, format: status }
         - { header: Sync, path: status, format: status }
+    - id: appsets
+      type: table
+      title: ApplicationSets
+      colSpan: 6
+      search: true
+      pageSize: 8
+      requires: [{ group: argoproj.io, resource: applicationsets }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: applicationsets }
+    - id: projects
+      type: table
+      title: Projects
+      colSpan: 6
+      create: true
+      search: true
+      pageSize: 8
+      requires: [{ group: argoproj.io, resource: appprojects }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: appprojects }
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
@@ -500,7 +510,7 @@ spec:
       icon: git-compare
       requires: [{ group: argoproj.io, resource: applications }]
       intentWhenNonZero: warning
-      query: { cluster: mgmt-eu-west, namespace: argocd, labelSelector: app.kubernetes.io/part-of=payments, group: argoproj.io, version: v1alpha1, resource: applications }
+      query: { cluster: "*", namespace: argocd, labelSelector: app.kubernetes.io/part-of=payments, group: argoproj.io, version: v1alpha1, resource: applications }
       where: [{ path: status.sync.status, op: neq, value: Synced }]
       trend:
         query: "sum(argocd_app_info{sync_status!=\"Synced\"})"
@@ -555,7 +565,7 @@ spec:
       colSpan: 12
       requires: [{ group: argoproj.io, resource: applications }]
       actions: [sync, edit]
-      query: { cluster: mgmt-eu-west, namespace: argocd, labelSelector: app.kubernetes.io/part-of=payments, group: argoproj.io, version: v1alpha1, resource: applications }
+      query: { cluster: "*", namespace: argocd, labelSelector: app.kubernetes.io/part-of=payments, group: argoproj.io, version: v1alpha1, resource: applications }
       columns:
         - { header: Application, path: metadata.name, format: link, link: $detail }
         - { header: Destination, path: spec.destination.name, format: cluster }

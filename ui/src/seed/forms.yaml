@@ -128,34 +128,96 @@ metadata:
   name: argocd-application
 spec:
   title: Argo CD application
-  description: Deploy a path of the GitOps repository to a cluster, continuously.
+  description: Deploy a folder of a Git repository, or a Helm chart, to a cluster, continuously. Deleting the application deletes what it deployed.
   icon: git-branch
   category: Delivery
   target: { group: argoproj.io, resource: applications }
-  cluster: mgmt-eu-west
+  cluster: "{{values.cluster}}"
   fields:
-    - { name: name, label: Application name, type: text, required: true, pattern: "^[a-z]([-a-z0-9]{0,50}[a-z0-9])?$", autofocus: true }
-    - { name: project, label: Project, type: select, options: [storefront, payments, search, platform], required: true }
-    - { name: repoURL, label: Repository, type: text, default: "https://github.com/acme/deploy.git", required: true }
-    - { name: path, label: Path, type: text, required: true, placeholder: apps/payments/overlays/staging }
-    - { name: revision, label: Revision, type: text, default: main }
-    - { name: destination, label: Destination cluster, type: cluster, required: true }
-    - { name: namespace, label: Destination namespace, type: text, required: true }
-    - { name: autoSync, label: Sync automatically, type: boolean, default: true }
+    - { name: cluster, label: Argo CD's cluster, type: cluster, required: true, help: "Where Argo CD runs, not where it deploys to.", section: Application }
+    - { name: namespace, label: Argo CD's namespace, type: namespace, clusterField: cluster, required: true, help: "Usually argocd, or openshift-gitops.", section: Application }
+    - { name: name, label: Name, type: text, required: true, pattern: "^[a-z]([-a-z0-9]{0,50}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Application }
+    - name: project
+      label: Project
+      type: select
+      required: true
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: argoproj.io, version: v1alpha1, resource: appprojects }
+        value: metadata.name
+      section: Application
+    - { name: repoURL, label: Repository, type: text, required: true, placeholder: "https://github.com/acme/deploy.git", section: Source }
+    - { name: revision, label: Revision, type: text, required: true, default: HEAD, help: "A branch, tag or commit, or the chart's version.", section: Source }
+    - { name: path, label: Folder, type: text, placeholder: apps/payments/overlays/staging, help: "In a Git repository.", section: Source }
+    - { name: chart, label: Chart, type: text, placeholder: redis, help: "In a Helm repository, instead of a folder.", section: Source }
+    - { name: destination, label: Cluster, type: text, default: in-cluster, help: "As Argo CD names it: in-cluster is the one it runs on. Empty in an application that gives a URL instead.", section: Destination }
+    - { name: targetNamespace, label: Namespace, type: text, placeholder: payments, help: "Created if it isn't there.", section: Destination }
+    - { name: autoSync, label: Sync automatically, type: boolean, default: true, path: spec.syncPolicy.automated, help: "Otherwise it is deployed when someone syncs it.", section: Sync }
+    - { name: prune, label: Delete what leaves the source, type: boolean, default: true, help: "When it syncs automatically.", section: Sync }
+    - { name: selfHeal, label: Undo changes made in the cluster, type: boolean, default: true, help: "When it syncs automatically.", section: Sync }
   resources:
     - apiVersion: argoproj.io/v1alpha1
       kind: Application
       metadata:
         name: "{{values.name}}"
-        namespace: argocd
-        labels: { app.kubernetes.io/part-of: "{{values.project}}", portal.kubernetic.com/cluster: "{{values.destination}}" }
+        namespace: "{{values.namespace}}"
+        labels: { app.kubernetes.io/part-of: "{{values.project}}" }
+        # Without it, deleting the application would leave what it deployed.
+        finalizers: [resources-finalizer.argocd.argoproj.io]
       spec:
         project: "{{values.project}}"
-        source: { repoURL: "{{values.repoURL}}", path: "{{values.path}}", targetRevision: "{{values.revision}}" }
-        destination: { name: "{{values.destination}}", namespace: "{{values.namespace}}" }
+        source: { repoURL: "{{values.repoURL}}", path: "{{values.path}}", chart: "{{values.chart}}", targetRevision: "{{values.revision}}" }
+        destination: { name: "{{values.destination}}", namespace: "{{values.targetNamespace}}" }
         syncPolicy:
-          automated: { prune: true, selfHeal: "{{values.autoSync}}" }
+          automated: { $when: "{{values.autoSync}}", prune: "{{values.prune}}", selfHeal: "{{values.selfHeal}}" }
           syncOptions: [CreateNamespace=true]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: argocd-project
+spec:
+  title: Argo CD project
+  description: Which repositories a group of Argo CD applications may deploy from, and where to. Its roles and sync windows are set in its YAML.
+  icon: folder
+  category: Delivery
+  target: { group: argoproj.io, resource: appprojects }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Argo CD's cluster, type: cluster, required: true, help: "Where Argo CD runs, not where it deploys to." }
+    - { name: namespace, label: Argo CD's namespace, type: namespace, clusterField: cluster, required: true, help: "Usually argocd, or openshift-gitops." }
+    - { name: name, label: Name, type: text, required: true, pattern: "^[a-z]([-a-z0-9]{0,50}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true }
+    - { name: description, label: Description, type: text, placeholder: Applications of the payments team }
+    - name: repositories
+      label: Repositories
+      type: list
+      itemLabel: repo
+      itemTitle: url
+      default: []
+      help: Its applications deploy from these alone; none while empty.
+      fields:
+        - { name: url, label: Repository, type: text, required: true, placeholder: "https://github.com/acme/deploy.git", help: "* for any." }
+    - name: destinations
+      label: Destinations
+      type: list
+      itemLabel: destination
+      itemTitle: namespace
+      default: []
+      help: Its applications deploy to these alone; nowhere while empty.
+      fields:
+        - { name: server, label: Cluster's URL, type: text, default: "https://kubernetes.default.svc", help: "This one is Argo CD's own; * for any." }
+        - { name: namespace, label: Namespace, type: text, required: true, placeholder: payments, help: "payments-* for those starting so; * for any." }
+  resources:
+    - apiVersion: argoproj.io/v1alpha1
+      kind: AppProject
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        description: "{{values.description}}"
+        sourceRepos: "{{values.repositories[*].url}}"
+        destinations: "{{values.destinations}}"
+        # So that its applications can create the namespace they deploy to.
+        clusterResourceWhitelist: [{ group: "", kind: Namespace }]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form

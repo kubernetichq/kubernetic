@@ -36,10 +36,12 @@ export const DaemonSetLogs: Story = { args: { objRef: { cluster: "prod-eu-west-1
 /** The Service selects the stable Deployment and its canary: Logs shows one workload at a time. */
 export const ServiceWithCanaryLogs: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "", version: "v1", resource: "services", namespace: "storefront", name: "storefront-api" } } }
 export const ArgoApplication: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "storefront-prod-us" } } }
-/** Its View adds a Resources tab: the tree of what it deployed into its destination. */
 export const ArgoApplicationDegraded: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "payments-staging" } } }
-/** The destination is unreachable: the tree shows the application alone and says so. */
 export const ArgoApplicationUnreachable: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "storefront-edge" } }, parameters: { fakeBackend: { unreachable: ["edge-ap-south-1"] } } }
+/** The applications it generates, by their owner. */
+export const ArgoApplicationSet: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applicationsets", namespace: "argocd", name: "search" } } }
+/** Where its applications may deploy, and its sync window. */
+export const ArgoProject: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "appprojects", namespace: "argocd", name: "payments" } } }
 /** A Flux Kustomization's View adds a Resources tab: its inventory with live status. */
 export const FluxKustomization: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "kustomize.toolkit.fluxcd.io", version: "v1", resource: "kustomizations", namespace: "flux-system", name: "flux-system" } } }
 /** A failed build: Flux keeps the last applied inventory, so the tree still shows it. */

@@ -621,7 +621,10 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   that runs, on its own topology only),
   `resources`/`entries` (what it lists as managed: Flux's inventory) and
   `labels` (what names it on what it applies, its parent where no
-  `ownerReference` is: Flux's Kustomizations and HelmReleases) and
+  `ownerReference` is: Flux's Kustomizations and HelmReleases), or
+  `annotation` (the same by an annotation, read by a pattern: Argo CD's
+  tracking id; its parent may be in another cluster, and is read by name,
+  never found by listing) and
   `children` (the custom resources of its own beneath it, which nothing lists
   otherwise: by their owner, a Certificate's CertificateRequests, or `by` the
   field of theirs that names it, a Velero Schedule's Backups, which is then
@@ -667,9 +670,10 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   object relates to is its Topology, and lists of it go on its view's
   `overview` (between Summary and Conditions: a Node's pods, a Cluster's
   Nodes and Namespaces).
-  Argo CD's Resources tree stays while Topology lists one cluster only (its
-  objects are in the destination); Crossplane composites declare
-  `resources: spec.crossplane.resourceRefs` instead of a tree tab.
+  What an object lists may live in another cluster, which its topology's
+  `cluster` names (an Argo CD application's destination: `clusterAt`): all
+  beneath it is read there. Crossplane composites declare
+  `resources: spec.crossplane.resourceRefs`.
 - An object's header is the same on its screen and in the details panel
   (`ResourceDetail`): the type's icon, its Kind over its name, the status and
   the actions. Where it is never takes a line of the header: the icon's
