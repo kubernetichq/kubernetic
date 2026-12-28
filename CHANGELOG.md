@@ -96,7 +96,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Argo CD: Topology shows what an application deployed**, in whichever cluster
   that is, down to its pods, with what is out of sync. It replaces the Resources
   tab. What it deployed shows the application above it, also from another
-  cluster. For your own types, a View's `topology` takes `cluster`.
+  cluster. For your own types, a View's `topology` takes `cluster` and
+  `annotation`.
 - **Argo CD: terminate a sync, refresh, and turn auto-sync on or off.**
 - **Argo CD: what the last sync did** with each resource, hooks included, and a
   tab with the lines the controller wrote about the application.

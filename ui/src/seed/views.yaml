@@ -759,6 +759,12 @@ spec:
     # What it deployed, in the cluster it deploys to.
     resources: status.resources
     cluster: spec.destination.name ?? spec.destination.server
+    # What names it on what it deployed: [<namespace>_]<application>:<group>/<kind>:<namespace>/<name>,
+    # its namespace only where that isn't Argo CD's own, which is `namespace` here.
+    annotation:
+      key: argocd.argoproj.io/tracking-id
+      pattern: "^(?:(?<namespace>[^_:]+)_)?(?<name>[^:]+):[^/]*/(?<ofKind>[^:]+):[^/]*/(?<ofName>.+)$"
+      namespace: argocd
     badges: [{ label: Sync, path: status.sync.status, format: status }]
     resourceBadges: [{ label: Sync, path: status, format: status }]
   columns:

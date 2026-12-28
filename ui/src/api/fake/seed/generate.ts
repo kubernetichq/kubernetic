@@ -593,6 +593,11 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
     const crashing = broken.some((p) => ["CrashLoopBackOff", "ImagePullBackOff"].includes(p.status.containerStatuses?.[0]?.state?.waiting?.reason))
     const sync = down ? "Unknown" : outOfSync.has(name) ? "OutOfSync" : "Synced"
     const resources = appResources(objs, ns, sync === "OutOfSync")
+    // Argo CD's mark on what it deployed: the application, and the object it is written for.
+    for (const o of appliedIn(objs, ns)) {
+      const id = `${name}:${parseApiVersion(o.apiVersion).group}/${o.kind}:${ns}/${o.metadata.name}`
+      o.metadata.annotations = { ...o.metadata.annotations, "argocd.argoproj.io/tracking-id": id }
+    }
     // Infrastructure apps have no pods: they are as healthy as their least healthy composite resource.
     const worst = (h: string) => ns.startsWith("infra-") && resources.some((x) => x.health?.status === h)
     const health = down ? "Unknown" : crashing || worst("Degraded") ? "Degraded" : broken.length || worst("Progressing") ? "Progressing" : "Healthy"

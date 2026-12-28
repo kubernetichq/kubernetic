@@ -1098,8 +1098,7 @@ export interface TopologySpec {
    * Path to the resources it lists as managed: Flux's
    * `status.inventory.entries`, Argo CD's `status.resources`. Where it lists
    * none (a HelmRelease of a Flux that kept no inventory yet), what `labels`
-   * finds stands in. Without `labels`, it is the parent of an object with no
-   * owner that it lists, from whichever cluster it is in (`cluster`).
+   * finds stands in.
    */
   resources?: string
   /** How `resources` names each object: see `TreeWidget.entries`. */
@@ -1120,6 +1119,17 @@ export interface TopologySpec {
    * them, and those found beneath it are its children.
    */
   labels?: { name: string; namespace?: string }
+  /**
+   * The annotation on what it applies that names it, where no label does
+   * (Argo CD's tracking id). `pattern` reads it, by its groups: `name`, and
+   * where the annotation says them `namespace` (else `namespace` here) and
+   * `ofKind` and `ofName`, the object it was written for: copied onto another,
+   * it says nothing. It is the parent of an object with no owner, nor label
+   * naming one, that carries it. It alone is read, never a list to find it:
+   * from the object's cluster where that serves its type, else from the only
+   * one that does. Of several, it is named without being read.
+   */
+  annotation?: { key: string; pattern: string; namespace?: string }
   /**
    * Where what it applies by `labels` lives, templated as `pods` is, when
    * not its own namespace: `{{object.spec.targetNamespace ?? object.metadata.namespace}}`.

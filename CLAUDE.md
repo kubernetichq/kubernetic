@@ -621,9 +621,10 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   that runs, on its own topology only),
   `resources`/`entries` (what it lists as managed: Flux's inventory) and
   `labels` (what names it on what it applies, its parent where no
-  `ownerReference` is: Flux's Kustomizations and HelmReleases; without
-  `labels`, what `resources` lists has it as parent all the same, looked for
-  in every cluster that serves its type: an Argo CD application) and
+  `ownerReference` is: Flux's Kustomizations and HelmReleases), or
+  `annotation` (the same by an annotation, read by a pattern: Argo CD's
+  tracking id; its parent may be in another cluster, and is read by name,
+  never found by listing) and
   `children` (the custom resources of its own beneath it, which nothing lists
   otherwise: by their owner, a Certificate's CertificateRequests, or `by` the
   field of theirs that names it, a Velero Schedule's Backups, which is then

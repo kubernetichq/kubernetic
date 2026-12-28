@@ -1,8 +1,7 @@
-import { useQueries } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { useLocation, useNavigate } from "react-router"
-import { discoveryOptions, useDiscovery, useResource, useResourceList, useResourceLists } from "@/api/hooks"
-import type { OrderBy, TopologyBadge, TopologyChild, TopologySpec, TreeChildType, TreeWidget as TreeWidgetSpec, Where } from "@/api/idp"
+import { useDiscovery, useResource, useResourceList, useResourceLists } from "@/api/hooks"
+import type { OrderBy, TopologyBadge, TopologyChild, TopologySpec, TreeChildType, TreeWidget as TreeWidgetSpec, TypeRequirement, View, Where } from "@/api/idp"
 import { useClusters, useViews } from "@/api/idpHooks"
 import type { ApiError, ClusterObject, ListQuery, ObjectRef, ResourceType } from "@/api/types"
 import { iconForKind } from "@/components/atoms/DynamicIcon"
@@ -249,7 +248,7 @@ interface Up {
   /** Where the labels name one; else, for a namespaced type, the object's own. */
   namespace?: string
   uid?: string
-  via: "owner" | "labels" | "field"
+  via: "owner" | "labels" | "annotation" | "field"
 }
 
 /**
@@ -286,46 +285,49 @@ interface Above {
   ref: ObjectRef
 }
 
-/**
- * What lists `o` among its resources (`topology.resources`) with no labels on
- * them to say so: an Argo CD application, which may be in another cluster than
- * what it deployed. Asked of each cluster that answers and serves the type;
- * one the user may not list there is one they don't see. `null` asks nothing.
- */
-function useListedBy(o: ClusterObject | null, served: ResourceType[] | undefined): { by?: Above; isPending: boolean } {
-  const views = useViews()
-  const { clusters, isPending } = useClusters()
-  const listers = (o ? views.views : []).flatMap((v) => {
-    const spec = v.spec.topology
-    const { group, resource } = v.spec.target
-    if (!spec?.resources || spec.labels) return []
-    const at = new Set(clusters.filter((c) => c.status?.phase !== "Unreachable" && c.status?.resourceTypes?.includes(typeName({ group, resource }))).map((c) => c.metadata.name))
-    if (o && served?.some((t) => t.group === group && t.resource === resource)) at.add(o.$cluster)
-    return [...at].map((cluster) => ({ spec, group, resource, cluster }))
-  })
-  // The version each cluster serves it as.
-  const names = [...new Set(listers.map((l) => l.cluster))]
-  const types = useQueries({ queries: names.map(discoveryOptions) })
-  const asked = listers.flatMap(({ spec, group, resource, cluster }) => {
-    const type = types[names.indexOf(cluster)].data?.find((t) => t.group === group && t.resource === resource)
-    return type ? [{ spec, query: { cluster, group, version: type.version, resource } }] : []
-  })
-  const lists = useResourceLists(asked.map((a) => a.query))
-  if (!o) return { isPending: false }
-  const { group } = parseApiVersion(o.apiVersion)
-  for (const [i, { spec, query }] of asked.entries()) {
-    const object = lists[i]?.data?.items.find(
-      (x) =>
-        // One that lists itself (an application of applications) isn't above itself.
-        !(x.$cluster === o.$cluster && keyOf(x) === keyOf(o)) &&
-        clusterAt(x, spec.cluster, clusters) === o.$cluster &&
-        parseEntries(getPath(x, spec.resources!), spec.entries).some(
-          (e) => e.name === o.metadata.name && e.kind === o.kind && (e.group ?? "") === group && (!o.metadata.namespace || (e.namespace || x.metadata.namespace) === o.metadata.namespace),
-        ),
-    )
-    if (object) return { by: { object, ref: { ...query, namespace: object.metadata.namespace, name: object.metadata.name } }, isPending: false }
+/** What an annotation on an object says applied it (`topology.annotation`), or nothing where it was written for another. */
+function annotatedBy(o: ClusterObject, views: View[]): { target: TypeRequirement; spec: TopologySpec; name: string; namespace?: string } | undefined {
+  for (const { spec: v } of views) {
+    const a = v.topology?.annotation
+    const value = a && o.metadata.annotations?.[a.key]
+    if (!value) continue
+    const g = new RegExp(a.pattern).exec(value)?.groups
+    if (!g?.name || (g.ofKind && g.ofKind !== o.kind) || (g.ofName && g.ofName !== o.metadata.name)) continue
+    return { target: v.target, spec: v.topology!, name: g.name, namespace: g.namespace ?? a.namespace }
   }
-  return { isPending: isPending || types.some((t) => t.isPending) || lists.some((l) => l.isPending) }
+}
+
+/**
+ * What an annotation on `o` says applied it, and where to read it: `o`'s own
+ * cluster where that serves its type, else the only one that does. Nothing is
+ * listed to find it: which of several it is in isn't known, so none is asked.
+ * `isIt`: whether what was read there may have applied `o`, being no other's
+ * of that name, deploying elsewhere. `null` looks for nothing.
+ */
+function useAnnotatedBy(o: ClusterObject | null, served: ResourceType[] | undefined): { up?: Up; ref: ObjectRef | null; isIt: (x: ClusterObject) => boolean; isPending: boolean } {
+  const { views } = useViews()
+  const { clusters, isPending } = useClusters()
+  const by = o ? annotatedBy(o, views) : undefined
+  const isType = (t: ResourceType) => t.group === by?.target.group && t.resource === by.target.resource
+  const here = !!served?.some(isType)
+  const serving = by && !here ? clusters.filter((c) => c.status?.resourceTypes?.includes(typeName(by.target))) : []
+  const there = serving.length === 1 && serving[0].status?.phase !== "Unreachable" ? serving[0].metadata.name : undefined
+  const cluster = by && here ? o!.$cluster : there
+  const discovery = useDiscovery(cluster)
+  if (!o || !by) return { ref: null, isIt: () => false, isPending: false }
+  const type = discovery.data?.find(isType)
+  const { name, namespace } = by
+  // One that names itself (an application of applications) isn't above itself.
+  if (type && type.kind === o.kind && name === o.metadata.name && namespace === o.metadata.namespace && cluster === o.$cluster) return { ref: null, isIt: () => false, isPending: false }
+  return {
+    up: { group: by.target.group, kind: type?.kind ?? by.target.resource, name, namespace, via: "annotation" },
+    ref: cluster && type ? { cluster, group: type.group, version: type.version, resource: type.resource, ...(type.namespaced ? { namespace } : {}), name } : null,
+    isIt: (x) => {
+      const to = clusterAt(x, by.spec.cluster, clusters)
+      return to === o.$cluster || !clusters.some((c) => c.metadata.name === to)
+    },
+    isPending: (!here && isPending) || (!!cluster && discovery.isPending),
+  }
 }
 
 /**
@@ -355,27 +357,27 @@ export function OwnershipTopology({ widget, source }: { widget: TreeWidgetSpec; 
   // What manages it may not be readable (no access, gone, a type the cluster doesn't serve).
   const readable = (up: Up | undefined, o: ClusterObject | undefined) => (up && o && (!up.uid || o.metadata.uid === up.uid) ? o : undefined)
   const marked = topo.ready ? upOf(source, topo.all) : undefined
-  // What applied it comes before what a field of it names, as `upOf` has it: so also one that only lists it.
-  const listed = useListedBy(topo.ready && (!marked || marked.via === "field") ? source : null, topo.types)
-  const up = listed.by ? undefined : marked
-  const ref = refOf(up)
+  // What applied it comes before what a field of it names, as `upOf` has it of labels: so of an annotation.
+  const annotated = useAnnotatedBy(topo.ready && (!marked || marked.via === "field") ? source : null, topo.types)
+  const up = annotated.up ?? marked
+  const ref = annotated.up ? annotated.ref : refOf(marked)
   const parentQuery = useResource(ref)
-  const parent = readable(up, parentQuery.data)
+  const read = readable(up, parentQuery.data)
+  const parent = read && annotated.up && !annotated.isIt(read) ? undefined : read
   // A parent that says little by itself (a ReplicaSet: `topology.passthrough`) has its own above it too.
   const through = parent && topo.of(parseApiVersion(parent.apiVersion).group, parent.kind)?.passthrough
   const up2 = through && parent ? upOf(parent, topo.all) : undefined
   const ref2 = up2 && keyFor(up2.group, up2.kind, up2.namespace, up2.name) !== keyOf(source) ? refOf(up2) : null
   const grandQuery = useResource(ref2)
   const grand = readable(up2, grandQuery.data)
-  const lister = listed.by?.object
   const above = useMemo(
-    () => (listed.by ? [listed.by] : [{ object: grand, ref: ref2 }, { object: parent, ref }].filter((a): a is Above => !!a.object && !!a.ref)),
+    () => [{ object: grand, ref: ref2 }, { object: parent, ref }].filter((a): a is Above => !!a.object && !!a.ref),
     // The refs are made each render, of what the objects are.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lister, grand, parent],
+    [grand, parent],
   )
 
-  if (!topo.ready || listed.isPending || (ref && parentQuery.isPending) || (ref2 && grandQuery.isPending)) {
+  if (!topo.ready || annotated.isPending || (ref && parentQuery.isPending) || (ref2 && grandQuery.isPending)) {
     return (
       <WidgetFrame title={widget.title} description={widget.description}>
         <p className="py-8 text-center text-sm text-muted-foreground">
@@ -396,7 +398,7 @@ export function OwnershipTopology({ widget, source }: { widget: TreeWidgetSpec; 
  * `above` (from the top down to its parent), each showing only the next.
  * What it lists may live in another cluster (`topology.cluster`): then all
  * beneath it is read there, and it stays in its own, as what's above it does
- * (which may be in a third: `useListedBy`).
+ * (which may be in a third: `useAnnotatedBy`).
  */
 function OwnershipTree({ widget, current, above, unread, anchor }: { widget: TreeWidgetSpec; current: ClusterObject; above: Above[]; unread?: Up; anchor?: ScreenPoint }) {
   const home = current.$cluster
@@ -785,7 +787,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
         <ResourceGraph ref={graphRef} root={root} currentId={currentId} anchor={anchor} onOpen={onOpen} style={widget.fill ? { height: toBottom } : { maxHeight: toBottom ?? 420 }} />
         {unread && (
           <p className="text-xs text-muted-foreground">
-            {current.kind} {current.metadata.name} {unread.via === "owner" ? "is owned by" : unread.via === "labels" ? "is managed, as its labels say, by" : "names"}{" "}
+            {current.kind} {current.metadata.name} {unread.via === "owner" ? "is owned by" : unread.via === "labels" ? "is managed, as its labels say, by" : unread.via === "annotation" ? "is managed, as its annotations say, by" : "names"}{" "}
             <span className="font-mono">
               {unread.kind} {unread.name}
             </span>
