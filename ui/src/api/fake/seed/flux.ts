@@ -413,6 +413,8 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
           ...(kyverno ? [kyverno, ...appliedIn(objs, "kyverno"), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && ["kyverno.io", "wgpolicyk8s.io"].includes(o.spec.group)) || o.kind === "ClusterPolicy")] : []),
           // KEDA, and what of it is for the whole cluster; the teams' ScaledObjects are their apps'.
           ...(keda ? [keda, ...appliedIn(objs, "keda"), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && /(^|\.)keda\.sh$/.test(o.spec.group)) || ["ClusterTriggerAuthentication", "ClusterCloudEventSource"].includes(o.kind))] : []),
+          // Karpenter's pools and node classes; the nodes it launches are its own.
+          ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && /^karpenter\./.test(o.spec.group)) || (/^karpenter\./.test(o.apiVersion) && o.kind !== "NodeClaim")),
           // Crossplane, its packages and provider configs, and the platform's APIs. XR and managed resource CRDs are Crossplane's own.
           ...(crossplane
             ? [

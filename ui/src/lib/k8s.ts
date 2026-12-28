@@ -276,6 +276,23 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
       if (hpa?.status === "False") return hpa.reason || "HPAMetricsUnavailable"
       return condition(obj, "Active")?.status === "True" ? "Active" : "Idle"
     }
+    case "NodePool":
+      // Karpenter's: one that is ready may still launch nodes that never join, which its Ready leaves out.
+      if (parseApiVersion(obj.apiVersion).group !== "karpenter.sh") break
+      if (condition(obj, "Ready")?.status === "True" && condition(obj, "NodeRegistrationHealthy")?.status === "False") return "NodesNotJoining"
+      break
+    case "NodeClaim": {
+      // How far its node has come, or what keeps it from there. Unknown is Karpenter's word for "not yet".
+      if (parseApiVersion(obj.apiVersion).group !== "karpenter.sh") break
+      const steps = [["Launched", "Launching"], ["Registered", "Registering"], ["Initialized", "Initializing"]]
+      for (const [type, doing] of steps) {
+        const c = condition(obj, type)
+        if (c?.status === "True") continue
+        const waiting = !c?.reason || ["AwaitingReconciliation", "NodeNotFound", "NodeNotReady", "RegistrationHookPending"].includes(c.reason)
+        return waiting ? doing : c.reason
+      }
+      return condition(obj, "Drifted")?.status === "True" ? "Drifted" : "Ready"
+    }
     case "CloudEventSource":
     case "ClusterCloudEventSource": {
       if (parseApiVersion(obj.apiVersion).group !== "eventing.keda.sh") break
@@ -342,6 +359,14 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
     if (failing) return failing.reason ?? failing.type
   }
   const ready = condition(obj, "Ready")
+  // Karpenter sums its other conditions up in Ready, whose reason then only says that one of them fails: that one's says why.
+  if (ready?.reason === "UnhealthyDependents") {
+    const failing = obj.status?.conditions?.find((c: { type: string; status: string }) => c.type !== "Ready" && c.status === "False" && obj.status.conditions.some((r: { type: string; message?: string }) => r.type === "Ready" && r.message?.includes(`${c.type}=`)))
+    // A pool repeats its class's reason, which may be this same one: then which of its conditions fails says more.
+    if (failing?.reason === "UnhealthyDependents") return failing.type.replace(/Ready$/, "NotReady")
+    return failing?.reason ?? "NotReady"
+  }
+  if (ready?.reason === "ReconcilingDependents" || ready?.reason === "AwaitingReconciliation") return "Pending"
   if (ready) return ready.status === "True" ? "Ready" : (ready.reason ?? "NotReady")
   // Crossplane packages report Installed and Healthy; XRDs and CRDs, Established.
   const healthy = condition(obj, "Healthy")

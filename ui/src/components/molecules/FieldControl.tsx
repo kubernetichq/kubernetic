@@ -33,11 +33,21 @@ export interface FieldOptions {
 
 type Item = Record<string, unknown>
 
+/** For a list of plain values in a list's item (`path: values[*]`): the field each of them is. */
+const plainField = (f: FieldSpec) => (f.type === "list" && f.path?.endsWith("[*]") ? f.fields?.[0]?.name : undefined)
+const itemPath = (f: FieldSpec) => f.path?.replace(/\[\*\]$/, "")
+
 /** Where a field's value is in a list's item: at its `path`, else under its name. */
-const itemValue = (item: Item | undefined, f: FieldSpec) => (f.path ? getPath(item, f.path) : item?.[f.name])
+function itemValue(item: Item | undefined, f: FieldSpec): unknown {
+  const v = f.path ? getPath(item, itemPath(f)) : item?.[f.name]
+  const plain = plainField(f)
+  return plain && Array.isArray(v) ? v.map((x) => ({ [plain]: x })) : v
+}
 
 /** `item` with `v` there; an empty value is dropped, and so is an object left with nothing in it. */
-function withItemValue(item: Item, f: FieldSpec, v: unknown): Item {
+function withItemValue(item: Item, f: FieldSpec, value: unknown): Item {
+  const plain = plainField(f)
+  const v = plain && Array.isArray(value) ? value.map((x: Item) => x[plain] ?? "") : value
   const set = (o: Item, [key, ...rest]: string[]): Item => {
     const at = o[key]
     const value = rest.length ? set(at && typeof at === "object" ? (at as Item) : {}, rest) : v
@@ -45,7 +55,7 @@ function withItemValue(item: Item, f: FieldSpec, v: unknown): Item {
     if (value === undefined || value === "" || (rest.length && !Object.keys(value as Item).length)) delete next[key]
     return next
   }
-  return set(item, f.path ? f.path.split(".") : [f.name])
+  return set(item, f.path ? itemPath(f)!.split(".") : [f.name])
 }
 
 /**

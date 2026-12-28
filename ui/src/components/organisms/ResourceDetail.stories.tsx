@@ -106,6 +106,11 @@ export const GrafanaDashboardNoInstance: Story = { args: { objRef: { cluster: "p
 export const GrafanaDashboardNameExists: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "grafana.integreatly.org", version: "v1beta1", resource: "grafanadashboards", namespace: "search", name: "search-latency" } } }
 /** Grafana-managed alerts, one of them on the ledger database. */
 export const GrafanaAlertRuleGroup: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "grafana.integreatly.org", version: "v1beta1", resource: "grafanaalertrulegroups", namespace: "payments", name: "payments-business" } } }
+/** Most of its CPU limit is used, and Metrics shows how much of its nodes the pods request. */
+export const KarpenterNodePool: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "karpenter.sh", version: "v1", resource: "nodepools", name: "general" } } }
+/** Its class finds no image, so it launches nothing. */
+export const KarpenterNodePoolNotReady: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "karpenter.sh", version: "v1", resource: "nodepools", name: "gpu" } } }
+export const KarpenterEC2NodeClass: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "karpenter.k8s.aws", version: "v1", resource: "ec2nodeclasses", name: "default" } } }
 /** Its triggers, the HPA KEDA writes, and in Metrics the replicas beside what each trigger read. */
 export const KedaScaledObject: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "keda.sh", version: "v1alpha1", resource: "scaledobjects", namespace: "payments", name: "payments-worker" } } }
 /** Its Prometheus refuses the token, so it runs its fallback's replicas. */

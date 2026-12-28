@@ -15,11 +15,13 @@ export interface Condition {
 /**
  * How a condition's status reads, where True isn't good news: a node under
  * pressure, an Argo CD error, or KEDA running on a fallback or paused. A KEDA trigger with no
- * work now is no fault either.
+ * work now is no fault either, nor is a Karpenter node that can't be consolidated.
  */
 function intentsOf(c: Condition): Record<string, Intent> | undefined {
   if (c.type.endsWith("Pressure") || c.type === "ComparisonError" || c.type === "ErrorOccurred") return { True: "critical", False: "good" }
   if (c.type === "Fallback" || c.type === "Paused") return { True: "warning", False: "neutral" }
+  if (c.type === "Drifted") return { True: "warning", False: "neutral" }
+  if (c.type === "Consolidatable") return { True: "neutral", False: "neutral" }
   if (c.reason === "ScalerNotActive") return { False: "neutral" }
 }
 

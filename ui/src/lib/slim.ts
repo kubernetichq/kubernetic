@@ -71,6 +71,7 @@ export function slimColumn(c: Column, type: TypeKey): boolean {
   if (!slimPath(c.path, type) || !(c.ref ?? "").split("??").every((p) => slimPath(p, type))) return false
   if (!slimTemplate(c.template, type)) return false
   if (c.link && c.link !== "$detail" && !slimTemplate(c.link, type, ["$value"])) return false
+  if (!slimPath(c.of, type)) return false
   if (c.used && !Object.values(c.used.match).every((p) => slimPath(p, type))) return false
   return true
 }

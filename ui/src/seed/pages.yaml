@@ -3578,6 +3578,150 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
 metadata:
+  name: karpenter
+spec:
+  title: Karpenter
+  description: The nodes Karpenter launches for pods that find no room, the pools it launches them in, and what keeps one from joining.
+  icon: server-cog
+  requires:
+    - { group: karpenter.sh, resource: nodepools }
+  widgets:
+    - id: not-joined
+      type: stat
+      title: Nodes on their way
+      description: "Launched, and not ready yet. Karpenter gives a machine 15 minutes to join, then tries another."
+      colSpan: 3
+      icon: hourglass
+      selectable: true
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: karpenter.sh, version: v1, resource: nodeclaims }
+      where: [{ path: $status, op: notin, value: [Ready, Drifted, Terminating] }]
+    - id: pools-not-ready
+      type: stat
+      title: Pools not ready
+      description: They launch nothing until they are.
+      colSpan: 3
+      icon: triangle-alert
+      selectable: true
+      showTotal: true
+      meter: [{ atLeast: 1, intent: critical }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", group: karpenter.sh, version: v1, resource: nodepools }
+      where: [{ path: $status, op: neq, value: Ready }]
+    - id: drifted
+      type: stat
+      title: Drifted
+      description: Nodes whose pool or class changed since, or whose image is out of date. Karpenter replaces them as its budgets allow.
+      colSpan: 3
+      icon: refresh-cw
+      selectable: true
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: karpenter.sh, version: v1, resource: nodeclaims }
+      where: [{ path: "status.conditions[type=Drifted].status", op: eq, value: "True" }]
+    - id: nodes-count
+      type: stat
+      title: Nodes
+      description: Those Karpenter launched. A node group's aren't counted.
+      colSpan: 3
+      icon: server
+      query: { cluster: "{{scope.cluster}}", labelSelector: karpenter.sh/nodepool, group: "", version: v1, resource: nodes }
+      trend:
+        query: 'sum(karpenter_nodepools_usage{resource_type="nodes"})'
+    - id: by-pool
+      type: chart
+      title: Nodes by pool
+      description: Click a pool to filter the nodes.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: 'metadata.labels["karpenter.sh/nodepool"]'
+      query: { cluster: "{{scope.cluster}}", labelSelector: karpenter.sh/nodepool, group: "", version: v1, resource: nodes }
+      trend:
+        query: 'sum by (nodepool) (karpenter_nodepools_usage{resource_type="nodes"})'
+        legend: "{{metric.nodepool}}"
+    - id: by-type
+      type: chart
+      title: Nodes by instance type
+      description: What Karpenter picked. Click one to filter the nodes.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: 'metadata.labels["node.kubernetes.io/instance-type"]'
+      query: { cluster: "{{scope.cluster}}", labelSelector: karpenter.sh/nodepool, group: "", version: v1, resource: nodes }
+    - id: nodepools
+      type: table
+      title: NodePools
+      description: What nodes may be launched, and up to how much. Of those that suit a pod, the one of the most weight is tried first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      create: true
+      filterBy: [pools-not-ready]
+      actions: [cpu-limit, scale, edit]
+      query: { cluster: "{{scope.cluster}}", group: karpenter.sh, version: v1, resource: nodepools }
+    - id: nodeclaims
+      type: table
+      title: NodeClaims
+      description: Each asks for one node. Deleting one drains its node and takes it down.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      filterBy: [not-joined, drifted]
+      actions: [delete]
+      query: { cluster: "{{scope.cluster}}", group: karpenter.sh, version: v1, resource: nodeclaims }
+    - id: nodes
+      type: table
+      title: Nodes
+      description: Those that joined, by the pool that made them.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      groupBy: 'metadata.labels["karpenter.sh/nodepool"]'
+      filterBy: [by-pool, by-type]
+      actions: [cordon, uncordon, block-disruption, allow-disruption]
+      query: { cluster: "{{scope.cluster}}", labelSelector: karpenter.sh/nodepool, group: "", version: v1, resource: nodes }
+    - id: ec2nodeclasses
+      type: table
+      title: EC2 node classes
+      description: What nodes on AWS are made from, which pools name.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      create: true
+      actions: [edit]
+      requires: [{ group: karpenter.k8s.aws, resource: ec2nodeclasses }]
+      query: { cluster: "{{scope.cluster}}", group: karpenter.k8s.aws, version: v1, resource: ec2nodeclasses }
+    # EKS Auto Mode runs it out of sight.
+    - id: controllers
+      type: table
+      title: Karpenter itself
+      description: Open it for its logs.
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      hideWhenEmpty: true
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: apps, version: v1, resource: deployments, labelSelector: app.kubernetes.io/name=karpenter }
+    - id: events
+      type: table
+      title: Events
+      description: What it last did, and what kept it from more, on its own objects, nodes and pods.
+      colSpan: 12
+      search: true
+      pageSize: 10
+      query:
+        cluster: "{{scope.cluster}}"
+        group: ""
+        version: v1
+        resource: events
+        where: [{ path: source.component, op: eq, value: karpenter }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
   name: calico
 spec:
   title: Calico
