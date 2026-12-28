@@ -2,7 +2,8 @@ import { Fragment, type ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
 // A deliberately small Markdown subset for Page text: headings, paragraphs,
-// lists, **bold**, `code` and [links](url). Anything else renders as text.
+// lists, **bold**, `code`, ``` fenced code and [links](url). Anything else
+// renders as text.
 
 const INLINE = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g
 
@@ -28,7 +29,21 @@ export function MarkdownInline({ text }: { text: string }) {
   return <>{inline(text)}</>
 }
 
+/** Code between ``` lines, blank lines and all; `split` puts it at the odd places. */
+const FENCED = /^```.*\n([\s\S]*?)\n```[ \t]*$/m
+
 export function Markdown({ content, className }: { content: string; className?: string }) {
+  const parts = content.trim().split(FENCED)
+  if (parts.length > 1) {
+    return (
+      <div className={cn("flex flex-col gap-2", className)}>
+        {parts.map((part, i) => {
+          if (!part.trim()) return null
+          return i % 2 ? <pre key={i} className="overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs leading-5">{part.trimEnd()}</pre> : <Markdown key={i} content={part} />
+        })}
+      </div>
+    )
+  }
   const blocks = content.trim().split(/\n\s*\n/)
   return (
     <div className={cn("flex flex-col gap-2 text-sm leading-6 select-text", className)}>

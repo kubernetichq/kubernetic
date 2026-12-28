@@ -32,6 +32,8 @@ export const PageViewCertificates: Story = { render: () => <PageViewPage />, par
 export const PageViewExternalSecrets: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/external-secrets" } }
 /** What Karpenter launches on prod-us: a node that never joined, one that drifted, and a pool whose class finds no image. */
 export const PageViewKarpenter: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/karpenter" } }
+/** Secrets mounted from AWS and Vault, and a pod on staging whose role Vault refuses. */
+export const PageViewSecretsStore: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/secrets-store" } }
 /** What KEDA scales: one falls back, one is paused, two on staging can't scale, and the HTTP add-on is there alone. */
 export const PageViewKeda: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/keda" } }
 /** A team sees its own namespace's: the cards of cluster-wide types (ClusterTriggerAuthentications, ClusterCloudEventSources) are left out. */

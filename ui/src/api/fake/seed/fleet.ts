@@ -288,7 +288,7 @@ const ENVOY = { name: "envoy", image: "envoyproxy/envoy:v1.35.1" }
 /** prometheus-operator adds one to everything it runs, to reload config on change. */
 const CONFIG_RELOADER = { name: "config-reloader", image: "quay.io/prometheus-operator/prometheus-config-reloader:v0.85.0" }
 
-const payments = (scale: number, opts: { host?: string; crashWorker?: boolean; badImage?: boolean; tag?: string }): NamespaceSeed => ({
+const payments = (scale: number, opts: { host?: string; crashWorker?: boolean; badImage?: boolean; tag?: string; secrets?: ("payments-api" | "payments-worker")[] }): NamespaceSeed => ({
   name: "payments",
   team: "team-payments",
   workloads: [
@@ -303,6 +303,7 @@ const payments = (scale: number, opts: { host?: string; crashWorker?: boolean; b
       cpu: "500m",
       memory: "512Mi",
       sidecars: [ENVOY],
+      ...(opts.secrets?.includes("payments-api") ? { secretClass: "payments-api" } : {}),
       ...(opts.badImage ? { fault: "ImagePullBackOff" as const } : {}),
     },
     {
@@ -312,6 +313,7 @@ const payments = (scale: number, opts: { host?: string; crashWorker?: boolean; b
       replicas: scale,
       component: "worker",
       sidecars: [ENVOY],
+      ...(opts.secrets?.includes("payments-worker") ? { secretClass: "payments-worker" } : {}),
       ...(opts.crashWorker ? { fault: "CrashLoopBackOff" as const, faultCount: scale } : {}),
     },
   ],
@@ -393,7 +395,7 @@ export const FLEET: ClusterSeed[] = [
     namespaces: [
       kubeSystem("602401143452.dkr.ecr.us-east-1.amazonaws.com/eks/kube-proxy:v1.32.7-eksbuild.2", [karpenter]), fluxSystem, cnpgSystem,
       storefront(3, { host: "us.shop.acme.io", pendingWeb: true }),
-      payments(2, { host: "us.pay.acme.io" }),
+      payments(2, { host: "us.pay.acme.io", secrets: ["payments-api", "payments-worker"] }),
       // One Prometheus replica asks for more than any node has left.
       monitoring(2, "200Gi", { unschedulable: true }),
       ingressNginx,
@@ -414,7 +416,7 @@ export const FLEET: ClusterSeed[] = [
     namespaces: [
       kubeSystem("registry.k8s.io/kube-proxy:v1.34.1", cilium(2)), fluxSystem, cnpgSystem, pgoSystem,
       storefront(1, { host: "staging.shop.acme.io", tag: "2.15.0-rc.2" }),
-      payments(1, { crashWorker: true, tag: "3.9.0-rc.1" }),
+      payments(1, { crashWorker: true, tag: "3.9.0-rc.1", secrets: ["payments-api"] }),
       search(1, { pendingVolume: true }),
       monitoring(1, "50Gi"),
       ingressNginx,

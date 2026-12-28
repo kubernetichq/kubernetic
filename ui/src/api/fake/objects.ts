@@ -60,6 +60,8 @@ export interface WorkloadSeed {
   labels?: Record<string, string>
   /** Containers beside the app's, after it; the app stays the default for exec and logs. */
   sidecars?: { name: string; image: string }[]
+  /** The SecretProviderClass its app mounts secrets from, as files (see `secretsstore.ts`). */
+  secretClass?: string
 }
 
 export function workloadLabels(ns: string, w: { name: string; component?: string; app?: string; track?: string; labels?: Record<string, string> }, team?: string): Record<string, string> {
@@ -99,9 +101,11 @@ export function podTemplate(ns: string, w: WorkloadSeed, team?: string) {
             requests: { cpu: w.cpu ?? "250m", memory: w.memory ?? "256Mi" },
             limits: { memory: w.memory ?? "256Mi" },
           },
+          ...(w.secretClass ? { volumeMounts: [{ name: "secrets", mountPath: "/mnt/secrets", readOnly: true }] } : {}),
         },
         ...(w.sidecars ?? []).map((c) => ({ ...c, resources: { requests: { cpu: "50m", memory: "64Mi" }, limits: { memory: "128Mi" } } })),
       ],
+      ...(w.secretClass ? { volumes: [{ name: "secrets", csi: { driver: "secrets-store.csi.k8s.io", readOnly: true, volumeAttributes: { secretProviderClass: w.secretClass } } }] } : {}),
     },
   }
 }

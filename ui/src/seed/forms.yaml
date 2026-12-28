@@ -1929,3 +1929,83 @@ spec:
         subnetSelectorTerms: [{ tags: { karpenter.sh/discovery: "{{values.subnets}}" } }]
         securityGroupSelectorTerms: [{ tags: { karpenter.sh/discovery: "{{values.securityGroups}}" } }]
         tags: "{{values.tags}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: secret-provider-class
+spec:
+  title: Secret provider class
+  description: "Which secrets the Secrets Store CSI Driver mounts in pods as files, and from which store. A pod mounts it with a csi volume that names it."
+  icon: file-key
+  category: Secrets
+  target: { group: secrets-store.csi.x-k8s.io, resource: secretproviderclasses }
+  cluster: "{{values.cluster}}"
+  steps:
+    - { name: placement, title: Placement, description: "In the namespace of the pods that mount it." }
+    - { name: store, title: Store, description: "Where the secrets are. Fill in only its provider's settings." }
+    - { name: sync, title: Synced Secrets, description: "Kubernetes Secrets to keep as well, for what can't read a file. Leave it empty and the secrets are in the pods alone." }
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, step: placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, step: placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: payments-api, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, step: placement }
+    - { name: provider, label: Provider, type: select, required: true, options: [vault, azure, aws, gcp], default: vault, help: "It must run in the cluster beside the driver.", path: spec.provider, step: store }
+    - name: objects
+      label: Objects
+      type: textarea
+      placeholder: "- objectName: db-password\n  secretPath: secret/data/db\n  secretKey: password"
+      help: "vault, azure and aws: what to fetch, as YAML in the provider's own terms. Each becomes a file named after its objectName, or its objectAlias. Names only, never a value."
+      path: spec.parameters.objects
+      step: store
+    - { name: vaultAddress, label: Vault address, type: text, placeholder: "https://vault.example.com", help: "vault: empty for the provider's own default.", path: spec.parameters.vaultAddress, step: store }
+    - { name: vaultRole, label: Vault role, type: text, placeholder: payments-api, help: "vault: the Kubernetes auth role the pod's service account signs in with.", path: spec.parameters.roleName, step: store }
+    - { name: keyvault, label: Key vault, type: text, placeholder: acme-payments, help: "azure: its name.", path: spec.parameters.keyvaultName, step: store }
+    - { name: tenant, label: Tenant ID, type: text, help: "azure: the key vault's.", path: spec.parameters.tenantId, step: store }
+    - { name: clientId, label: Client ID, type: text, help: "azure: the workload identity to sign in as.", path: spec.parameters.clientID, step: store }
+    - { name: region, label: AWS region, type: text, placeholder: us-east-1, help: "aws: empty for the node's own.", path: spec.parameters.region, step: store }
+    - name: gcpSecrets
+      label: Google secrets
+      type: textarea
+      placeholder: "- resourceName: projects/acme/secrets/db-password/versions/latest\n  path: db-password"
+      help: "gcp: what to fetch, as YAML, in place of Objects."
+      path: spec.parameters.secrets
+      step: store
+    - name: secrets
+      label: Secrets
+      type: list
+      itemLabel: Secret
+      itemTitle: secretName
+      default: []
+      help: "The driver makes each once a pod mounts the class, and it goes with the workloads that do. It needs its syncSecret.enabled."
+      step: sync
+      path: spec.secretObjects
+      fields:
+        - { name: secretName, label: Name, type: text, required: true, placeholder: payments-api }
+        - { name: type, label: Type, type: select, required: true, default: Opaque, options: [Opaque, kubernetes.io/tls, kubernetes.io/basic-auth, kubernetes.io/ssh-auth, kubernetes.io/dockerconfigjson] }
+        - name: data
+          label: Keys
+          type: list
+          itemLabel: key
+          itemTitle: key
+          required: true
+          fields:
+            - { name: key, label: Key, type: text, required: true, placeholder: DB_PASSWORD }
+            - { name: objectName, label: File, type: text, required: true, placeholder: db-password, help: "Its objectName or alias above." }
+  resources:
+    - apiVersion: secrets-store.csi.x-k8s.io/v1
+      kind: SecretProviderClass
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        provider: "{{values.provider}}"
+        parameters:
+          vaultAddress: "{{values.vaultAddress}}"
+          roleName: "{{values.vaultRole}}"
+          keyvaultName: "{{values.keyvault}}"
+          tenantId: "{{values.tenant}}"
+          clientID: "{{values.clientId}}"
+          region: "{{values.region}}"
+          objects: "{{values.objects}}"
+          secrets: "{{values.gcpSecrets}}"
+        secretObjects: "{{values.secrets}}"

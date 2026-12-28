@@ -16,6 +16,7 @@ import { validateProfile } from "@/lib/profile"
 import { validateTheme } from "@/lib/theme"
 import { fakeExec } from "./exec"
 import { isKarpenter, isNodeClaim, isNodeClass, isNodePool, nodeClassStatus, nodePoolStatus, pastNodes, POOL_LABEL } from "./seed/karpenter"
+import { classesOf, isProviderClass, mountFault, podStatuses, syncedSecrets } from "./seed/secretsstore"
 import { isArgo } from "./argoLogs"
 import { fluxControllerOf, isFlux } from "./fluxLogs"
 import { fakeLogs, logLine } from "./logs"
@@ -271,6 +272,10 @@ function put(cluster: string, obj: K8sObject) {
 
 function drop(cluster: string, obj: K8sObject) {
   if (obj.kind === "Pod" && obj.apiVersion === "v1" && obj.status?.phase === "Running") getDb().gonePods.push({ cluster, pod: obj, until: Date.now() / 1000 })
+  // The Secrets Store driver's statuses of it go too.
+  if (obj.kind === "Pod" && obj.apiVersion === "v1" && classesOf(obj).length) {
+    for (const s of all(cluster, "SecretProviderClassPodStatus", obj.metadata.namespace)) if (s.metadata.ownerReferences?.[0]?.uid === obj.metadata.uid) drop(cluster, s)
+  }
   const t = typeOfKind(cluster, obj.apiVersion, obj.kind, true)
   getDb().stores.get(cluster)!.delete(keyOf(t.group, t.resource, t.namespaced ? obj.metadata.namespace : undefined, obj.metadata.name))
 }
@@ -382,6 +387,58 @@ function refreshStatuses(cluster: string) {
   rebindMonitoring(cluster)
 }
 
+// ------------------------------------------------------------------ Secrets Store CSI Driver
+
+const providerClasses = (cluster: string, ns?: string) => all(cluster, "SecretProviderClass", ns).filter(isProviderClass)
+
+/**
+ * The kubelet asks the driver for a pod's secrets before it starts any of its
+ * containers: whether they are mounted. The driver then writes a status for
+ * each class, and the Secrets the class keeps.
+ */
+function mountSecrets(cluster: string, pod: K8sObject): boolean {
+  if (!classesOf(pod).length) return true
+  const ctx = ctxFor(cluster)
+  const classes = providerClasses(cluster, pod.metadata.namespace)
+  const fault = mountFault(pod, classes)
+  if (fault) {
+    put(cluster, makeEvent(ctx, pod, "Warning", "FailedMount", fault, { ageMs: 0 }))
+    return false
+  }
+  for (const s of podStatuses(ctx, pod, classes, 0)) put(cluster, s)
+  for (const s of syncedSecrets(ctx, pod, classes, 0)) if (!all(cluster, "Secret", s.metadata.namespace).some((x) => x.metadata.name === s.metadata.name)) put(cluster, s)
+  return true
+}
+
+/** Pods that wait for a class start once it can be mounted: the kubelet keeps trying. */
+function retryMounts(cluster: string, cls: K8sObject) {
+  schedule(2000, () => {
+    for (const p of all(cluster, "Pod", cls.metadata.namespace)) {
+      if (p.status?.phase !== "Pending" || !p.spec.nodeName || !classesOf(p).includes(cls.metadata.name) || !mountSecrets(cluster, p)) continue
+      setPodState(ctxFor(cluster).r, p, "Running")
+      bump(p)
+    }
+    refreshStatuses(cluster)
+  })
+}
+
+/** The driver's own counters, as `increase()` over the step reads them: failed mounts by why, and mounted pods whose secrets it read again, none of which failed. */
+function fakeSecretsStore(cluster: string, q: RangeQuery): PromMatrix {
+  const classes = providerClasses(cluster)
+  if (!classes.length) return { resultType: "matrix", result: [] }
+  if (q.query.includes("node_publish_error_total")) {
+    const waiting = all(cluster, "Pod").filter((p) => p.status?.phase === "Pending" && mountFault(p, classes))
+    // Not there until one first fails.
+    if (!waiting.length) return { resultType: "matrix", result: [] }
+    // The kubelet tries again every two minutes or so.
+    const failed = (t: number) => waiting.filter((p) => Date.parse(p.metadata.creationTimestamp!) / 1000 <= t).length * Math.max(1, Math.round(q.step / 122))
+    return { resultType: "matrix", result: seriesOf(q, q.query.includes("by (") ? { error_type: "GRPCProviderError" } : {}, failed) }
+  }
+  if (q.query.includes("rotation_reconcile_error_total")) return { resultType: "matrix", result: [] }
+  const mounted = all(cluster, "SecretProviderClassPodStatus").length
+  return { resultType: "matrix", result: seriesOf(q, { provider: classes[0].spec?.provider ?? "" }, () => mounted * Math.max(1, Math.round(q.step / 122))) }
+}
+
 function startPod(cluster: string, owner: K8sObject, template: K8sObject["spec"], name: string, finalState: PodState) {
   const ctx = ctxFor(cluster)
   const blocked = finalState === "Unschedulable" || finalState === "UnboundPVC"
@@ -391,7 +448,7 @@ function startPod(cluster: string, owner: K8sObject, template: K8sObject["spec"]
   if (!blocked) {
     schedule(1800 + ctx.r.int(0, 2500), () => {
       const live = all(cluster, "Pod", pod.metadata.namespace).find((p) => p.metadata.uid === pod.metadata.uid)
-      if (!live) return
+      if (!live || !mountSecrets(cluster, live)) return
       setPodState(ctx.r, live, finalState)
       bump(live)
       put(cluster, makeEvent(ctx, live, finalState === "Running" ? "Normal" : "Warning", finalState === "Running" ? "Started" : "BackOff", finalState === "Running" ? `Started container ${live.spec.containers[0].name}` : `Back-off restarting failed container ${live.spec.containers[0].name}`, { ageMs: 0 }))
@@ -1896,6 +1953,7 @@ function reconcile(cluster: string, obj: K8sObject) {
   if (reconcileCrossplane(cluster, obj)) return
   if (reconcileKeda(cluster, obj)) return
   if (isKarpenter(obj)) return reconcileKarpenter(cluster, obj)
+  if (isProviderClass(obj)) return retryMounts(cluster, obj)
   if (obj.kind === "Deployment" || obj.kind === "StatefulSet" || obj.kind === "Secret") retryKeda(cluster)
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) return reconcileKyverno(cluster, obj)
   if (isMonitoringServer(obj)) return reconcileMonitoringServer(cluster, obj)
@@ -1936,7 +1994,7 @@ function onCreate(cluster: string, obj: K8sObject) {
     case "Pod":
       obj.spec.nodeName ??= ctx.r.pick(ctx.nodes)
       setPodState(ctx.r, obj, "ContainerCreating")
-      schedule(2500, () => setPodState(ctx.r, obj, "Running"))
+      schedule(2500, () => mountSecrets(cluster, obj) && setPodState(ctx.r, obj, "Running"))
       return
     case "PersistentVolumeClaim":
       obj.status = { phase: "Pending" }
@@ -3322,6 +3380,7 @@ export const fakeServer = {
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)
       if (/\bkeda_|\binterceptor_|\bkube_horizontalpodautoscaler_|\bkube_job_owner\b/.test(q.query) || WORKLOAD_REPLICAS.test(q.query)) return fakeKeda(cluster, q)
       if (/\bkarpenter_/.test(q.query)) return fakeKarpenter(cluster, q)
+      if (/\b(node_publish_error|rotation_reconcile(_error)?)_total\b/.test(q.query)) return fakeSecretsStore(cluster, q)
       const field = fakeMetricOf(q.query)
       const ns =/namespace="([^"]*)"/.exec(q.query)?.[1]
       if (field === "volumeUsed" || field === "inodes") {

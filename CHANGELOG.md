@@ -82,6 +82,12 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   node claim and node pool, and its Topology starts at the pool. Block or allow
   its disruption from its actions, and set a pool's CPU limit or node count.
 - **Forms for Karpenter**: node pools and EC2 node classes.
+- **Secrets Store CSI Driver.** A page of its own for the secrets it mounts in
+  pods from Vault, Azure, AWS or Google Cloud: the pods that wait for theirs and
+  why, the classes, which file and version each pod got, the Secrets kept in
+  step, and failed mounts and rotation checks over time. A class shows what it fetches
+  and the pods that mount it, a pod links to its classes, and Topology draws
+  both. With a form to create or edit a class.
 - **Views: related objects.** A view can read an object that its own names, such
   as the workload an autoscaler scales, in its summary fields and its widgets,
   and draw that workload in the Topology.

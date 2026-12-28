@@ -247,6 +247,7 @@ export interface OrderBy {
 }
 
 export interface Where {
+  /** A `[*]` in it reads a list (`spec.volumes[*].csi.driver`): any of its values may match, and `neq`, `notin` and `missing` want none to. */
   path: string
   op: WhereOp
   value?: string | string[]
@@ -1002,8 +1003,9 @@ export interface TopologyChild {
    * Path, in one of them, to the name of the object it is beneath, where its
    * controller sets no `ownerReferences`: a Velero Backup's
    * `metadata.labels["velero.io/schedule-name"]`, a Restore's
-   * `spec.backupName`; any of a list's. It is then its parent on its own
-   * topology too, unless it has an owner.
+   * `spec.backupName`; any of a list's, a `[*]` in it reading one (a Pod's
+   * `spec.volumes[*].csi.volumeAttributes.secretProviderClass`). It is then
+   * its parent on its own topology too, unless it has an owner.
    */
   by?: string
   /**
