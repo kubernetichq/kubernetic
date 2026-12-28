@@ -80,6 +80,9 @@ export function ColumnInspector({ column: c, onChange, onRemove, list, first }: 
         }
       >
         <TextField label="Header" value={c.header} onChange={(header) => set({ header })} />
+        {c.cases ? (
+          <YamlField label="Cases" value={c.cases} onChange={(cases) => set({ cases: cases as Column["cases"] })} rows={8} hint="The value of the first case whose conditions (when) all match; one with none always does." />
+        ) : (
         <TextField
           label="Value"
           value={value}
@@ -88,6 +91,7 @@ export function ColumnInspector({ column: c, onChange, onRemove, list, first }: 
           placeholder="spec.replicas or {{template}}"
           hint={<>A path into the object (<code>status.conditions[type=Ready].status</code>, <code>$status</code>, <code>$usage.cpu</code>), or a template: <code>{"{{status.readyReplicas ?? 0}}/{{spec.replicas}}"}</code>.</>}
         />
+        )}
         <SelectField label="Shown as" value={c.format ?? "text"} options={FORMATS} onChange={(format) => set({ format: format === "text" ? undefined : (format as ColumnFormat), ...(format === "link" && !c.link && !c.ref ? { link: "$detail" } : {}) })} />
         {c.format === "link" && <TextField label="Links to" value={c.link} onChange={(link) => set({ link: link || undefined })} mono placeholder="$detail, or https://{{$value}}" hint="$detail opens the object; a URL template reads the value as $value." />}
         <AreaField label="Description" value={c.description} onChange={(description) => set({ description: description || undefined })} rows={2} />
@@ -128,7 +132,7 @@ export function TypeColumnInspector({ column, onCustomize }: { column: Column; o
       <p className="text-xs">
         <span className="font-medium">{column.header}</span> is what <code>kubectl get</code> prints, which the list follows as the type changes.
       </p>
-      <p className="font-mono text-[11px] break-all text-muted-foreground">{column.template ?? column.path}</p>
+      <p className="font-mono text-[11px] break-all text-muted-foreground">{column.template ?? column.path ?? column.cases?.map((x) => x.value).join(", ")}</p>
       <Button size="sm" variant="outline" className="self-start" onClick={onCustomize}>
         Customize
       </Button>

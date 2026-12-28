@@ -17,6 +17,7 @@ import { pathValues, quantityOf } from "@/lib/quantity"
 import { refAt, resolveReference, type ObjectReference } from "@/lib/reference"
 import { paths } from "@/lib/routing"
 import { renderLink, renderString } from "@/lib/template"
+import { matchesWhere } from "@/lib/where"
 import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { useClusterEnvironments } from "./useClusterEnvironments"
 
@@ -41,6 +42,7 @@ export function columnValue(column: Column, obj: unknown): unknown {
 }
 
 function rawValue(column: Column, obj: unknown): unknown {
+  if (column.cases) return column.cases.find((c) => matchesWhere(obj, c.when))?.value
   if (column.template !== undefined) return renderString(column.template, obj)
   return column.path?.includes("[*]") ? pathValues(obj, column.path) : getPath(obj, column.path)
 }

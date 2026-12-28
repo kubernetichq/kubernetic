@@ -4,7 +4,7 @@
 // in-memory fake (`./fake/server`). Nothing above this file knows which.
 
 import type { EffectiveAccess } from "@/lib/access"
-import { WHOLE, type ClusterCandidate, type ClusterObject, type ExecSession, type PortForward, type PortForwardTarget, type K8sObject, type License, type LicenseNotices, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PromMatrix, type RangeQuery, type ResourceType, type Updates, type User, type WatchHandlers, type WatchTarget } from "./types"
+import { WHOLE, type ClusterCandidate, type ClusterObject, type ExecSession, type PortForward, type PortForwardTarget, type K8sObject, type License, type LicenseNotices, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PromMatrix, type RangeQuery, type ResourceType, type SealingController, type Updates, type User, type WatchHandlers, type WatchTarget } from "./types"
 
 export interface Backend {
   /** GET /api/whoami — the caller and their effective AccessPolicies. */
@@ -54,6 +54,13 @@ export interface Backend {
    * Services in every namespace.
    */
   discoverMetrics(cluster: string): Promise<MetricsCandidate[]>
+  /**
+   * GET /api/clusters/{cluster}/sealing/controllers — the cluster's Sealed
+   * Secrets controllers and their public certificates, read through the API
+   * server's service proxy, as the user. Sealing itself is the browser's
+   * (`lib/seal.ts`): no value to seal is ever sent.
+   */
+  sealingControllers(cluster: string): Promise<SealingController[]>
   /**
    * GET /api/clusters/{cluster}/metrics/query_range?query=&start=&end=&step= —
    * PromQL on the Prometheus the cluster's `Cluster` names in `spec.metrics`
@@ -174,6 +181,7 @@ export const api: Backend = {
   checkUpdates: () => current().checkUpdates(),
   installUpdate: () => current().installUpdate(),
   discoverMetrics: (cluster) => current().discoverMetrics(cluster),
+  sealingControllers: (cluster) => current().sealingControllers(cluster),
   queryRange: (cluster, q) => current().queryRange(cluster, q),
   list: (q) => current().list(q),
   get: (ref) => current().get(ref),

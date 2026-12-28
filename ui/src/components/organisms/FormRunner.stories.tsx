@@ -27,7 +27,7 @@ const meta = {
   args: { name: "web-service" },
   // Forms default their cluster to the top bar's.
   parameters: { scope: { cluster: "staging-eu-west-1" } },
-  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "argocd-project", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "karpenter-node-pool", "karpenter-ec2-node-class", "secret-provider-class", "velero-schedule", "velero-restore"] } },
+  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "argocd-project", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "karpenter-node-pool", "karpenter-ec2-node-class", "secret-provider-class", "velero-schedule", "velero-restore", "sealed-secret"] } },
 } satisfies Meta<typeof FormByName>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -49,6 +49,8 @@ export const KedaScaledObject: Story = {
     initialValues: { namespace: "payments", name: "payments-api", target: "payments-api", min: 2, triggers: [{ type: "rabbitmq", metadata: { queueName: "payments.refunds", mode: "QueueLength", value: "20" }, authenticationRef: { name: "payments-rabbitmq" } }] },
   },
 }
+/** Its values are sealed as they are typed: the YAML never has them in the clear. */
+export const SealedSecret: Story = { args: { name: "sealed-secret", initialValues: { cluster: "edge-ap-south-1", namespace: "storefront", name: "checkout-keys" } } }
 /** Each requirement's values are a list of plain strings in the manifest (`path: values[*]`). */
 export const KarpenterNodePool: Story = { args: { name: "karpenter-node-pool", initialValues: { cluster: "prod-us-east-1", name: "batch", nodeClass: "default" } } }
 export const SecretProviderClass: Story = { args: { name: "secret-provider-class", initialValues: { cluster: "staging-eu-west-1", namespace: "payments", name: "ledger" } } }

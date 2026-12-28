@@ -31,6 +31,7 @@ export const PageViewCertificates: Story = { render: () => <PageViewPage />, par
 /** External Secrets across the fleet: select an ExternalSecret to see its keys and why it fails; stores, ClusterExternalSecrets and PushSecrets below. */
 export const PageViewExternalSecrets: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/external-secrets" } }
 /** What Karpenter launches on prod-us: a node that never joined, one that drifted, and a pool whose class finds no image. */
+export const PageViewSealedSecrets: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/sealed-secrets" } }
 export const PageViewKarpenter: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/karpenter" } }
 /** Secrets mounted from AWS and Vault, and a pod on staging whose role Vault refuses. */
 export const PageViewSecretsStore: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/secrets-store" } }

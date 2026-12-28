@@ -342,6 +342,16 @@ export interface MetricsCandidate {
   message?: string
 }
 
+/** A cluster's Sealed Secrets controller, by its Service, and the public certificate values are sealed with for it. */
+export interface SealingController {
+  namespace: string
+  name: string
+  /** In PEM. */
+  certificate?: string
+  /** Why there is none. */
+  message?: string
+}
+
 /** A PromQL range query, as Prometheus' `/api/v1/query_range` takes it. */
 export interface RangeQuery {
   /** The name of one of the Cluster's `spec.metrics`; omitted: its default. */

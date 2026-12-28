@@ -12,6 +12,7 @@ export const queryKeys = {
   /** Under the Clusters type, so registering or deleting one refreshes it. */
   license: () => ["k8s", "portal.kubernetic.com", "clusters", "license"] as const,
   metricsDiscovery: (cluster: string) => ["setup", "metrics", cluster] as const,
+  sealingControllers: (cluster: string) => ["setup", "sealing", cluster] as const,
   /** By query and window, not by time: a later fetch of the same window replaces it. */
   promRange: (cluster: string, query: string, windowSec: number, stepSec: number, source = "") => ["prometheus", cluster, source, query, windowSec, stepSec] as const,
   type: (group: string, resource: string) => ["k8s", group, resource] as const,

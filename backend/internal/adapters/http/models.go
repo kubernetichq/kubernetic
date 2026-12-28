@@ -256,6 +256,21 @@ func toMetricsCandidateModels(ms []domain.MetricsCandidate) []MetricsCandidateMo
 	return out
 }
 
+type SealingControllerModel struct {
+	Namespace   string `json:"namespace" doc:"The namespace of the controller's Service." example:"kube-system"`
+	Name        string `json:"name" doc:"The name of the controller's Service." example:"sealed-secrets-controller"`
+	Certificate string `json:"certificate,omitempty" doc:"The certificate to seal with, in PEM: public."`
+	Message     string `json:"message,omitempty" doc:"Why there is no certificate."`
+}
+
+func toSealingControllerModels(cs []domain.SealingController) []SealingControllerModel {
+	out := make([]SealingControllerModel, len(cs))
+	for i, c := range cs {
+		out[i] = SealingControllerModel{Namespace: c.Service.Namespace, Name: c.Service.Name, Certificate: c.Certificate, Message: c.Message}
+	}
+	return out
+}
+
 type LicenseModel struct {
 	Free     bool                  `json:"free" doc:"Without a license key: the free allowance."`
 	Clusters ClusterAllowanceModel `json:"clusters"`

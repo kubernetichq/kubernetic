@@ -14,9 +14,11 @@ import { Textarea } from "@/components/ui/textarea"
 import { isNamespaceName } from "@/lib/names"
 import { getPath } from "@/lib/path"
 import { cronError } from "@/lib/cron"
+import { emptySealedValue, sealedError, type SealedValue } from "@/lib/seal"
 import { renderStrict } from "@/lib/template"
 import { cn } from "@/lib/utils"
 import { matchesWhere } from "@/lib/where"
+import { SealedControl, type SealingInfo } from "./SealedControl"
 import { SelectField } from "./SelectField"
 import { SortableItem, SortableList } from "./SortableList"
 
@@ -29,6 +31,8 @@ export interface FieldOptions {
   loading?: boolean
   /** What the form holds, read by `optionsFrom`'s query as `{{values.cluster}}`. */
   values?: Record<string, unknown>
+  /** For a `sealed` field: what its values are sealed with. */
+  sealing?: SealingInfo
 }
 
 type Item = Record<string, unknown>
@@ -203,7 +207,7 @@ function ListControl({ id, field, value, onChange, disabled, showErrors }: { id:
 }
 
 /** Field types laid out across the full width of a form. */
-export const WIDE = new Set<FieldSpec["type"]>(["keyvalue", "textarea", "list"])
+export const WIDE = new Set<FieldSpec["type"]>(["keyvalue", "textarea", "list", "sealed"])
 
 /** Renders one field of a Form or action. Options for cluster/namespace are passed in. */
 export function FieldControl({
@@ -296,6 +300,9 @@ export function FieldControl({
     case "list":
       control = <ListControl id={id} field={field} value={value} onChange={onChange} disabled={disabled} showErrors={!!error} />
       break
+    case "sealed":
+      control = <SealedControl id={id} value={(value as SealedValue | undefined) ?? emptySealedValue()} onChange={onChange} disabled={disabled} sealing={options?.sealing} />
+      break
     case "cluster":
       control = (
         <SelectField
@@ -379,6 +386,7 @@ export function validateField(field: FieldSpec, value: unknown): string | undefi
   const empty = value === undefined || value === null || value === ""
   if (field.required && empty) return `${field.label} is required.`
   if (empty) return undefined
+  if (field.type === "sealed") return sealedError(value as SealedValue, field.required)
   if (field.type === "number") {
     const n = Number(value)
     if (!Number.isFinite(n)) return `${field.label} must be a number.`
