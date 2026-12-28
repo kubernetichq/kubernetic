@@ -47,8 +47,10 @@ const GROUP_PATH = "$path:"
 /** The group a value puts its row in: as it is filtered by, a list's items together; `""` for none. */
 const groupKey = (value: unknown) => filterValues(value)?.join(", ") ?? ""
 
-/** A path as a menu names it: its last step, e.g. `$status` → "Status", `status.phase` → "Phase". */
+/** A path as a menu names it: its last step, e.g. `$status` → "Status", `status.phase` → "Phase"; a label's or an annotation's (`metadata.labels["a.b/c"]`) is its key, as it is. */
 const pathLabel = (path: string) => {
+  const key = /\["([^"]+)"\]$/.exec(path)?.[1]
+  if (key) return key
   const last = path.split(".").pop()!.replace(/^\$/, "")
   return last.charAt(0).toUpperCase() + last.slice(1)
 }
