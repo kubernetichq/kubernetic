@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { isNamespaceName } from "@/lib/names"
+import { yamlError } from "@/lib/formValues"
 import { getPath } from "@/lib/path"
 import { cronError } from "@/lib/cron"
 import { emptySealedValue, sealedError, type SealedValue } from "@/lib/seal"
@@ -396,6 +397,7 @@ export function validateField(field: FieldSpec, value: unknown): string | undefi
   if (field.pattern && typeof value === "string" && !new RegExp(field.pattern).test(value)) {
     return field.patternMessage ?? `Must match ${field.pattern}.`
   }
+  if (field.format === "yaml" && typeof value === "string") return yamlError(value)
   if (field.format === "cron" && typeof value === "string") return cronError(value)
   if (field.type === "keyvalue" && Object.keys(value as object).some((k) => !k)) return "Keys can't be empty."
   if (field.type === "list") {

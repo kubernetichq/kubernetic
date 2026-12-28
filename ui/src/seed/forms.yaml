@@ -1849,6 +1849,79 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
+  name: gatekeeper-constraint
+spec:
+  title: Constraint
+  description: "Applies a Gatekeeper policy: what it checks, where, with what parameters, and what happens to what breaks it."
+  icon: shield-check
+  category: Policy
+  # Each ConstraintTemplate makes a kind of its own: whichever is picked.
+  target: { group: constraints.gatekeeper.sh, resource: "*" }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Policy }
+    - name: kind
+      label: Policy
+      type: select
+      required: true
+      help: "The kind of a ConstraintTemplate that compiled."
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", group: templates.gatekeeper.sh, version: v1, resource: constrainttemplates, where: [{ path: status.created, op: eq, value: true }] }
+        value: spec.crd.spec.names.kind
+      section: Policy
+    - { name: name, label: Name, type: text, required: true, placeholder: must-have-owner, pattern: "^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$", patternMessage: "Lowercase letters, digits, dashes and dots.", autofocus: true, section: Policy }
+    - { name: enforcement, label: Enforcement, type: select, required: true, options: [dryrun, warn, deny], default: dryrun, help: "dryrun only reports what breaks it: see what it finds first. warn lets a request through with a warning, deny turns it away.", path: spec.enforcementAction, section: Policy }
+    - name: parameters
+      label: Parameters
+      type: textarea
+      format: yaml
+      placeholder: "labels:\n  - key: owner"
+      help: "As its template defines them, in YAML."
+      path: spec.parameters
+      section: Policy
+    - name: kinds
+      label: Kinds
+      type: list
+      itemLabel: match
+      default: [{ apiGroups: [""], kinds: [Pod] }]
+      help: "What it checks. None is everything."
+      path: spec.match.kinds
+      section: What it checks
+      fields:
+        - { name: apiGroups, label: API groups, type: list, itemLabel: API group, path: "apiGroups[*]", fields: [{ name: group, label: API group, type: text, placeholder: "empty: Pods, Services, Namespaces…" }], help: "Empty is the core group, such as Pods; * is any." }
+        - { name: kinds, label: Kinds, type: list, itemLabel: kind, path: "kinds[*]", fields: [{ name: kind, label: Kind, type: text, required: true, placeholder: Pod }] }
+    - name: namespaces
+      label: Namespaces
+      type: list
+      itemLabel: namespace
+      help: "None is all of them."
+      section: What it checks
+      fields:
+        - { name: name, label: Namespace, type: text, required: true, placeholder: payments, pattern: "^[a-z0-9*]([-a-z0-9*]{0,61}[a-z0-9*])?$", patternMessage: "A namespace, or a prefix or suffix with *." }
+    - name: excluded
+      label: But not these
+      type: list
+      itemLabel: namespace
+      default: [{ name: kube-system }]
+      section: What it checks
+      fields:
+        - { name: name, label: Namespace, type: text, required: true, placeholder: "kube-*", pattern: "^[a-z0-9*]([-a-z0-9*]{0,61}[a-z0-9*])?$", patternMessage: "A namespace, or a prefix or suffix with *." }
+  resources:
+    - apiVersion: constraints.gatekeeper.sh/v1beta1
+      kind: "{{values.kind}}"
+      metadata:
+        name: "{{values.name}}"
+      spec:
+        enforcementAction: "{{values.enforcement}}"
+        match:
+          kinds: "{{values.kinds}}"
+          namespaces: "{{values.namespaces[*].name}}"
+          excludedNamespaces: "{{values.excluded[*].name}}"
+        parameters: "{{values.parameters}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
   name: karpenter-node-pool
 spec:
   title: Node pool

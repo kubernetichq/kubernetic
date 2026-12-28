@@ -45,8 +45,9 @@ export const TABLE_KEY = "v"
 // sorted), so an object drilled into steps through what the table showed.
 const shown = new Map<string, RowRef[]>()
 
-export function rememberRows(page: string, widget: string, rows: ClusterObject[]) {
-  shown.set(`${page}/${widget}`, rows.map(rowRefOf))
+/** `kinds`: the table is of every type of a group, so a row is told by its kind too. */
+export function rememberRows(page: string, widget: string, rows: ClusterObject[], kinds = false) {
+  shown.set(`${page}/${widget}`, rows.map((o) => rowRefOf(o, kinds)))
 }
 
 export function rememberedRows(page: string, widget: string): RowRef[] | undefined {

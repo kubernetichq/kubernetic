@@ -27,7 +27,7 @@ const meta = {
   args: { name: "web-service" },
   // Forms default their cluster to the top bar's.
   parameters: { scope: { cluster: "staging-eu-west-1" } },
-  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "argocd-project", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "karpenter-node-pool", "karpenter-ec2-node-class", "secret-provider-class", "velero-schedule", "velero-restore", "sealed-secret"] } },
+  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "argocd-project", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "karpenter-node-pool", "karpenter-ec2-node-class", "secret-provider-class", "velero-schedule", "velero-restore", "sealed-secret", "gatekeeper-constraint"] } },
 } satisfies Meta<typeof FormByName>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -114,3 +114,7 @@ const TEAM_ID_FORM: Form = {
 
 /** `generate: uuid`: the ID is made up when the form opens, shown and not typed, for the manifests to use in more than one place (here the name and a label), which a `generateName` can't be. */
 export const GeneratedID: Story = { render: () => <FormRunner form={TEAM_ID_FORM} /> }
+/** Its kind is the policy picked, and its parameters are YAML: each policy has its own. */
+export const GatekeeperConstraint: Story = {
+  args: { name: "gatekeeper-constraint", initialValues: { cluster: "edge-ap-south-1", kind: "K8sRequiredLabels", name: "pods-have-an-owner", parameters: "labels:\n  - key: owner\n" } },
+}

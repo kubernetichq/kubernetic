@@ -57,6 +57,7 @@ spec:
         - page: secrets-store
         - page: sealed-secrets
         - page: kyverno
+        - page: gatekeeper
     - title: Portal
       items:
         - page: studio

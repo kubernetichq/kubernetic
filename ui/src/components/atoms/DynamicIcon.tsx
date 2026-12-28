@@ -50,7 +50,7 @@ const KIND_ICONS: Record<string, string> = {
   CertificateRequest: "file-key", Issuer: "shield", Profile: "user",
   ExternalSecret: "key-square", ClusterExternalSecret: "key-square", SecretStore: "vault", ClusterSecretStore: "vault",
   PushSecret: "cloud-upload", SealedSecret: "lock-keyhole", SecretProviderClass: "file-key", SecretProviderClassPodStatus: "file-check",
-  ClusterPolicy: "scroll-text", PolicyException: "shield-off", PolicyReport: "file-check", ClusterPolicyReport: "file-check",
+  ClusterPolicy: "scroll-text", ConstraintTemplate: "scroll-text", PolicyException: "shield-off", PolicyReport: "file-check", ClusterPolicyReport: "file-check",
   CompositeResourceDefinition: "blocks", Composition: "workflow", Function: "square-function", ClusterProviderConfig: "settings",
   KubernetesCluster: "globe", NodePool: "boxes", NodeClaim: "server", EC2NodeClass: "settings", NodeGroup: "boxes", RolePolicyAttachment: "shield",
   BucketVersioning: "settings", BucketPublicAccessBlock: "shield", BucketServerSideEncryptionConfiguration: "key",
@@ -92,8 +92,13 @@ const GROUP_KIND_ICONS: Record<string, string> = {
   "networking.istio.io/Gateway": "sailboat",
 }
 
+/** For groups whose kinds aren't known beforehand. */
+const GROUP_ICONS: Record<string, string> = {
+  "constraints.gatekeeper.sh": "shield-check",
+}
+
 export function iconForKind(kind: string | undefined, group?: string): string {
-  return (kind && ((group !== undefined && GROUP_KIND_ICONS[`${group}/${kind}`]) || KIND_ICONS[kind])) || "puzzle"
+  return (kind && ((group !== undefined && GROUP_KIND_ICONS[`${group}/${kind}`]) || KIND_ICONS[kind])) || (group && GROUP_ICONS[group]) || "puzzle"
 }
 
 export function DynamicIcon({ name, className }: { name: string | undefined; className?: string }) {

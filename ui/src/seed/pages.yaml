@@ -1598,6 +1598,163 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
 metadata:
+  name: gatekeeper
+spec:
+  title: Gatekeeper
+  description: The policies OPA Gatekeeper checks across the fleet, what its audits find breaking them in what is already running, and the requests it turned away.
+  icon: shield-check
+  requires:
+    - { group: templates.gatekeeper.sh, resource: constrainttemplates }
+  widgets:
+    # Every kind of the group: each ConstraintTemplate makes one of its own.
+    - id: compliant
+      type: stat
+      title: Constraints met
+      description: The last audit found nothing breaking them.
+      colSpan: 4
+      icon: shield-check
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
+      query: { cluster: "{{scope.cluster}}", group: constraints.gatekeeper.sh, version: v1beta1, resource: "*" }
+      where: [{ path: $status, op: eq, value: Compliant }]
+    - id: violated
+      type: stat
+      title: Violations
+      description: Objects already there that break a constraint, as the last audit counted them, one for each constraint an object breaks.
+      colSpan: 4
+      icon: triangle-alert
+      intentWhenNonZero: warning
+      sum: status.totalViolations
+      query: { cluster: "{{scope.cluster}}", group: constraints.gatekeeper.sh, version: v1beta1, resource: "*" }
+      where: [{ path: $status, op: eq, value: Violated }]
+      trend:
+        query: "sum(gatekeeper_violations)"
+    - id: broken
+      type: stat
+      title: Templates in error
+      description: Gatekeeper couldn't compile them, so their constraints check nothing.
+      colSpan: 4
+      icon: shield-alert
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", group: templates.gatekeeper.sh, version: v1, resource: constrainttemplates }
+      where: [{ path: $status, op: eq, value: Error }]
+      # Each of its pods counts them all.
+      trend:
+        query: 'max(gatekeeper_constraint_templates{status="error"})'
+    - id: by-enforcement
+      type: chart
+      title: Constraints by enforcement
+      description: deny turns away what breaks one, warn lets it through with a warning, dryrun only reports it. Click one to filter the constraints.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: spec.enforcementAction
+      intents: { deny: info, warn: warning, dryrun: neutral, scoped: info }
+      query: { cluster: "{{scope.cluster}}", group: constraints.gatekeeper.sh, version: v1beta1, resource: "*" }
+    - id: by-kind
+      type: chart
+      title: Constraints by kind
+      description: A kind is a policy, made by its ConstraintTemplate. Click one to filter the constraints.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: kind
+      query: { cluster: "{{scope.cluster}}", group: constraints.gatekeeper.sh, version: v1beta1, resource: "*" }
+    - id: constraints
+      type: table
+      title: Constraints
+      description: Select one to see what breaks it below.
+      colSpan: 12
+      rowClick: select
+      search: true
+      create: true
+      pageSize: 8
+      actions: [edit, delete]
+      filterBy: [by-enforcement, by-kind]
+      emptyText: No constraints, so Gatekeeper checks nothing.
+      query: { cluster: "{{scope.cluster}}", group: constraints.gatekeeper.sh, version: v1beta1, resource: "*" }
+    - id: violations
+      type: detail
+      title: Violations
+      description: What the last audit found breaking the selected constraint, each a link to the object. Gatekeeper lists the first 20 of each unless it is set otherwise.
+      colSpan: 12
+      source: "{{widgets.constraints.selectedRow}}"
+      rows: status.violations
+      search: true
+      emptyText: Select a constraint to see what breaks it.
+      fields:
+        - { header: Object, path: name, format: link, ref: . }
+        - { header: Kind, path: kind }
+        - { header: Namespace, path: namespace }
+        - { header: Action, description: "What Gatekeeper does with a request that breaks it so.", path: enforcementAction, format: status, intents: { deny: info, warn: warning, dryrun: neutral, scoped: info } }
+        - { header: Message, path: message }
+    - id: templates
+      type: table
+      title: Constraint templates
+      description: The policies, each defining a kind of constraint.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      query: { cluster: "{{scope.cluster}}", group: templates.gatekeeper.sh, version: v1, resource: constrainttemplates }
+    - id: pods
+      type: table
+      title: Gatekeeper's pods
+      description: Those that check requests, and the one that audits what is already there.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      emptyText: No pods labelled gatekeeper.sh/system=yes, as its Helm chart and manifests label them.
+      query: { cluster: "{{scope.cluster}}", labelSelector: gatekeeper.sh/system=yes, group: "", version: v1, resource: pods }
+    - id: violations-over-time
+      type: timeseries
+      title: Violations
+      description: What its audits found, by what the constraint does about it.
+      colSpan: 6
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (enforcement_action) (gatekeeper_violations) > 0'
+          legend: "{{metric.enforcement_action}} · {{metric.$cluster}}"
+    - id: requests
+      type: timeseries
+      title: Requests checked
+      description: What its admission webhook answered. What the API server turns away by itself, by an admission policy Gatekeeper made, isn't counted here.
+      colSpan: 6
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'round(sum(increase(gatekeeper_validation_request_count_total{admission_status="allow"}[{{range.rate}}])))'
+          legend: "allowed · {{metric.$cluster}}"
+        # Its counter appears with the first denial, at one or more: so it starts from a zero of its own.
+        - query: 'round(increase((sum(gatekeeper_validation_request_count_total{admission_status="deny"}) or 0 * sum(gatekeeper_validation_request_count_total))[{{range.rate}}:]))'
+          legend: "denied · {{metric.$cluster}}"
+    - id: latency
+      type: timeseries
+      title: Time to answer
+      description: How long the slowest 1% of requests waited for its webhook, at least.
+      colSpan: 6
+      unit: seconds
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'histogram_quantile(0.99, sum by (le) (rate(gatekeeper_validation_request_duration_seconds_bucket[{{range.rate}}])))'
+          legend: "p99 · {{metric.$cluster}}"
+    - id: audits
+      type: timeseries
+      title: Audit duration
+      description: How long an audit of the whole cluster takes, on average.
+      colSpan: 6
+      unit: seconds
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum(rate(gatekeeper_audit_duration_seconds_sum[{{range.rate}}])) / sum(rate(gatekeeper_audit_duration_seconds_count[{{range.rate}}]))'
+          legend: "{{metric.$cluster}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
   name: crossplane
 spec:
   title: Crossplane

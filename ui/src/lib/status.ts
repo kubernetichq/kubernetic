@@ -13,6 +13,8 @@ const GOOD = new Set([
   "unsealed",
   // Kyverno policy results
   "pass",
+  // Gatekeeper: nothing its audit found breaks a constraint
+  "compliant",
   // Crossplane
   "healthypackagerevision",
   // Prometheus Operator and grafana-operator
@@ -36,6 +38,8 @@ const WARNING = new Set([
   "processing", "issuing", "renewing", "doesnotexist",
   // Kyverno: a rule that fails without being scored
   "warn",
+  // Gatekeeper: something already there breaks a constraint
+  "violated",
   // Crossplane, while the cloud creates or deletes a resource, or when reconciling is paused
   "creating", "deleting", "reconcilepaused", "unknownpackagerevisionhealth", "inactivepackagerevision",
   // Prometheus Operator: a replica down, a resource no server selects, reconciling paused; grafana-operator: no instance takes it

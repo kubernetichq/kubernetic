@@ -1,5 +1,5 @@
 import { Link } from "react-router"
-import { useResourceList } from "@/api/hooks"
+import { useAnyResourceList } from "@/api/idpHooks"
 import type { CardsWidget as CardsWidgetSpec } from "@/api/idp"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
@@ -17,7 +17,7 @@ import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
 /** A card per object. `title`, `subtitle`, `status` and `icon` are paths into the object. */
 export function CardsWidget({ widget }: { widget: CardsWidgetSpec }) {
   const { value: query, missing } = useBoundQuery(widget.query)
-  const list = useResourceList(missing.length ? null : query)
+  const list = useAnyResourceList(missing.length ? null : query)
   const filters = useActiveFilters(widget.filterBy)
   const items = (list.data?.items ?? []).filter((o) => matchesWhere(o, query.where) && matchesWhere(o, filters.where))
   const c = widget.card

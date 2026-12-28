@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { can } from "@/lib/access"
 import { planEdit, planYamlEdit } from "@/lib/formEdit"
-import { dropSwitchedOff, FORM_ANNOTATION, isEnabled, placementFields, prunable } from "@/lib/formValues"
+import { dropSwitchedOff, FORM_ANNOTATION, isEnabled, parsedValues, placementFields, prunable } from "@/lib/formValues"
 import { formSteps } from "@/lib/formSteps"
 import { parseApiVersion, typeOfObject } from "@/lib/k8s"
 import { emptySealedValue, sealedOutput, type SealedValue } from "@/lib/seal"
@@ -148,7 +148,7 @@ export function FormRunner({
 
   // What everything below is rendered from: in place of values to seal, what they are sealed as.
   const sealing = useSealing(form, values, user)
-  const rendered = sealing.rendered
+  const rendered = useMemo(() => parsedValues(form, sealing.rendered), [form, sealing.rendered])
   const ctx = { values: rendered, user }
   const targetCluster = String(renderString(form.spec.cluster, ctx) ?? "")
   const discovery = useDiscovery(targetCluster || undefined)
@@ -157,7 +157,7 @@ export function FormRunner({
     if (!edit) return undefined
     const now = renderTemplates(form, { values: rendered, user })
     const opened = Object.fromEntries(form.spec.fields.map((f) => [f.name, f.type === "sealed" ? sealedOutput(initial[f.name] as SealedValue, () => undefined) : initial[f.name]]))
-    const base = renderTemplates(form, { values: opened, user })
+    const base = renderTemplates(form, { values: parsedValues(form, opened), user })
     const on = now.flatMap((m, i) => (isEnabled(m) ? [i] : []))
     return planEdit(
       on.map((i) => stamp(form, now[i])),

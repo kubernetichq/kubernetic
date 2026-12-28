@@ -54,7 +54,7 @@ it).
 | 22 | MetalLB | `metallb.io` | IPAddressPool, L2Advertisement, BGPPeer, BGPAdvertisement | Bare metal; OpenShift operator | Not yet |
 | 23 | OpenTelemetry Operator | `opentelemetry.io` | OpenTelemetryCollector, Instrumentation | Helm; OpenShift Red Hat build of OpenTelemetry | Not yet |
 | 24 | Tekton | `tekton.dev` | Pipeline, Task, PipelineRun, TaskRun | OpenShift Pipelines | Not yet |
-| 25 | Gatekeeper | `templates.gatekeeper.sh`, `constraints.gatekeeper.sh` | ConstraintTemplate, constraints | AKS Azure Policy; GKE Policy Controller | Not yet |
+| 25 | Gatekeeper | `templates.gatekeeper.sh`, `constraints.gatekeeper.sh` | ConstraintTemplate, constraints | AKS Azure Policy; GKE Policy Controller | **Covered** (`gatekeeper` Page) |
 | 26 | CloudNativePG | `postgresql.cnpg.io` | Cluster, Backup, ScheduledBackup, Pooler, Database | Helm | Covered (`cnpg`) |
 | 27 | Crossplane | `*.crossplane.io` | CompositeResourceDefinition, Composition, Provider, Function | Helm | Covered (`crossplane`) |
 | 28 | Grafana Operator | `grafana.integreatly.org` | Grafana, GrafanaDashboard, GrafanaDatasource, GrafanaFolder | Helm; OperatorHub | Covered (`monitoring`) |

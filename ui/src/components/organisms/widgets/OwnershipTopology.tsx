@@ -8,6 +8,7 @@ import { iconForKind } from "@/components/atoms/DynamicIcon"
 import { ResourceGraph, type GraphBadge, type GraphNode, type ScreenPoint } from "@/components/molecules/ResourceGraph"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useFillHeight } from "@/hooks/use-fill-height"
+import { findTargeting, isAnyResource, typesOf } from "@/lib/anyType"
 import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
 import { pathValues } from "@/lib/quantity"
@@ -117,13 +118,13 @@ function useTopologies(cluster: string) {
   return useMemo(() => {
     const all: TypeTopology[] = []
     for (const v of views.views) {
-      const t = v.spec.topology && discovery.data?.find((x) => x.group === v.spec.target.group && x.resource === v.spec.target.resource)
-      if (!t) continue
-      const children = (v.spec.topology?.children ?? []).flatMap((c) => {
-        const type = discovery.data?.find((x) => x.group === c.group && x.resource === c.resource)
-        return type ? [{ ...c, type }] : []
-      })
-      all.push({ ...v.spec.topology, group: t.group, kind: t.kind, namespaced: t.namespaced, children })
+      if (!v.spec.topology) continue
+      const children = (v.spec.topology.children ?? []).flatMap((c) => typesOf(c, discovery.data).map((type) => ({ ...c, type })))
+      for (const t of typesOf(v.spec.target, discovery.data)) {
+        // A type with a View of its own isn't its group's (`resource: "*"`).
+        if (isAnyResource(v.spec.target) && findTargeting(views.views, (x) => x.spec.target, t.group, t.resource) !== v) continue
+        all.push({ ...v.spec.topology, group: t.group, kind: t.kind, namespaced: t.namespaced, children })
+      }
     }
     return {
       all,
@@ -233,7 +234,8 @@ function parentsOf(o: ClusterObject, topologies: TypeTopology[]): { of: TypeTopo
     of.children.flatMap((child) => {
       if (!child.by || child.type.kind !== o.kind || child.type.group !== group) return []
       const v = child.by.includes("[*]") ? [...new Set(pathValues(o, child.by))] : getPath(o, child.by)
-      return (Array.isArray(v) ? v : [v]).flatMap((name) => (typeof name === "string" && name ? [{ of, child, name, key: keyFor(of.group, of.kind, of.namespaced ? o.metadata.namespace : undefined, name) }] : []))
+      // A kind names an object as names are written: in lower case.
+      return (child.by === "kind" ? [o.kind.toLowerCase()] : Array.isArray(v) ? v : [v]).flatMap((name) => (typeof name === "string" && name ? [{ of, child, name, key: keyFor(of.group, of.kind, of.namespaced ? o.metadata.namespace : undefined, name) }] : []))
     }),
   )
 }
@@ -457,6 +459,8 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
       walked.add(of)
       for (const c of of.children) {
         if ((c.holds && of !== own) || hidden.has(c.type.kind)) continue
+        // Named by their kind, all of a type are of one object: only the current one's types are listed.
+        if (c.by === "kind" && of === own && c.type.kind.toLowerCase() !== current.metadata.name) continue
         const { group, version, resource, namespaced } = c.type
         const label = of === own && current.metadata.name.length <= 63 ? labelOf(c.by) : undefined
         if (!served.some((t) => t.group === group && t.resource === resource)) {

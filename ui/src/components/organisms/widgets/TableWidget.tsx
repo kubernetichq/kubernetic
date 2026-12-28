@@ -1,9 +1,11 @@
 import { useCallback, useMemo } from "react"
 import type { TableWidget as TableWidgetSpec } from "@/api/idp"
+import { useFleetDiscovery } from "@/api/idpHooks"
 import type { ClusterObject } from "@/api/types"
 import type { SelectReason } from "@/components/molecules/DataTable"
 import { CreateResourceButton } from "../CreateResourceButton"
 import { ResourceTable, rowKey } from "../ResourceTable"
+import { isAnyResource, typeOfRow } from "@/lib/anyType"
 import { isClusterObject, paths } from "@/lib/routing"
 import { useDetailsPanel, usePanelRow, usePanelShowing } from "../detailsPanel"
 import { hoverTable, rememberRows, TABLE_KEY, useDrillPage, useDrillTable } from "./drill"
@@ -22,10 +24,15 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   const panelRow = usePanelRow(widget.id)
   const showing = usePanelShowing(widget.id)
   const selected = details ? panelRow : widgets[widget.id]?.selectedRow
+  // Each row's own type, where the table is of every type of a group.
+  const any = isAnyResource(query)
+  const types = useFleetDiscovery(query.cluster, query.group).data
+  const { group, version, resource } = query
+  const rowType = useCallback((o: ClusterObject) => typeOfRow({ group, version, resource }, types, o), [group, version, resource, types])
   const onSelect = (row: ClusterObject | undefined, reason: SelectReason) => {
     if (!details) return setWidget(widget.id, { selectedRow: row })
     if (!row) return panel.clear()
-    const next = { source: widget.id, type: { group: query.group, version: query.version, resource: query.resource }, row, drills: true }
+    const next = { source: widget.id, typeOf: rowType, row, drills: true }
     // Arrowing with the panel closed moves the selection without reopening it.
     if (reason === "browse" && !panel.isOpen()) panel.select(next)
     else panel.open(next)
@@ -36,16 +43,16 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   const objectHref = useMemo(() => {
     if (!drillPage) return undefined
     return (o: ClusterObject) => {
-      const ref = { cluster: o.$cluster, group: query.group, version: query.version, resource: query.resource, namespace: o.metadata.namespace, name: o.metadata.name }
-      return isClusterObject(ref) ? paths.object(ref) : paths.drill(drillPage, widget.id, ref)
+      const ref = { cluster: o.$cluster, ...rowType(o), namespace: o.metadata.namespace, name: o.metadata.name }
+      return isClusterObject(ref) ? paths.object(ref) : paths.drill(drillPage, widget.id, any ? { ...ref, kind: o.kind } : ref)
     }
-  }, [drillPage, widget.id, query.group, query.version, query.resource])
+  }, [drillPage, widget.id, rowType, any])
   const onRowsChange = useCallback(
     (rows: ClusterObject[]) => {
       if (details) setRows(widget.id, rows)
-      if (drillPage) rememberRows(drillPage, widget.id, rows)
+      if (drillPage) rememberRows(drillPage, widget.id, rows, any)
     },
-    [details, setRows, drillPage, widget.id],
+    [details, setRows, drillPage, widget.id, any],
   )
   const actions = widget.actions ?? []
   // On a Page, the table's title opens it full screen, unless that is where it is.

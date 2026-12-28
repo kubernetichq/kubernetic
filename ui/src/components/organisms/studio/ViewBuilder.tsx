@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import { parse, stringify } from "yaml"
 import { useResourceList } from "@/api/hooks"
-import { DraftViewContext, IDP_TYPES, useFleetDiscovery } from "@/api/idpHooks"
+import { DraftViewContext, IDP_TYPES, useAnyResourceList, useFleetDiscovery } from "@/api/idpHooks"
 import { HUB_CLUSTER, IDP_GROUP, IDP_VERSION, type View, type ViewSpec, type Widget } from "@/api/idp"
 import type { ClusterObject, ListResult } from "@/api/types"
 import { useScope, useScreenScope } from "@/app/scope"
@@ -14,6 +14,7 @@ import { StudioLayout, StudioYaml } from "@/components/templates/StudioLayout"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { isAnyResource, typeOfRow, typesOf } from "@/lib/anyType"
 import { typeColumns } from "@/lib/columns"
 import { typeKey } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
@@ -29,7 +30,7 @@ import { AddWidgetGrid, widgetEdits, WidgetOutline } from "./WidgetPalette"
 
 type Mode = "design" | "preview" | "yaml"
 
-const objectKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespace ?? ""}/${o.metadata.name}`
+const objectKey = (o: ClusterObject) => `${o.$cluster}/${o.kind ?? ""}/${o.metadata.namespace ?? ""}/${o.metadata.name}`
 
 /** A View nobody has saved, of the type `target`, for `ViewBuilder` to build and create. */
 export function blankView(target = { group: "", resource: "" }): ClusterObject<View> {
@@ -95,17 +96,17 @@ export function ViewBuilder({ view, onCreated }: { view: ClusterObject<View>; on
   const { scope } = useScope()
   const cluster = idp ? HUB_CLUSTER : scope.cluster
   const discovery = useFleetDiscovery(cluster, group)
-  const type = discovery.data?.find((t) => t.group === group && t.resource === resource)
+  const type = typesOf(draft.target, discovery.data)[0]
   const namespaced = type?.namespaced ?? true
   useScreenScope({ uses: { cluster: !idp, namespace: !idp && namespaced } })
   const listQuery = type ? { cluster, group, version: type.version, resource, namespace: namespaced ? scope.namespace || undefined : undefined } : null
-  const list = useResourceList(listQuery)
+  const list = useAnyResourceList(listQuery)
   const objects = useMemo(() => (list.data?.items ?? []) as ClusterObject[], [list.data])
   const table = (list.data as ListResult | undefined)?.columns
   const sample = objects.find((o) => objectKey(o) === sampleKey) ?? objects[0]
   const typeRef = type ? { cluster, group, version: type.version, resource } : undefined
-  const sampleRef = sample && type ? { cluster: sample.$cluster, group, version: type.version, resource, namespace: sample.metadata.namespace, name: sample.metadata.name } : undefined
-  const kind = type?.kind ?? resource
+  const sampleRef = sample && type ? { cluster: sample.$cluster, namespace: sample.metadata.namespace, name: sample.metadata.name, ...typeOfRow({ group, version: type.version, resource }, discovery.data, sample) } : undefined
+  const kind = isAnyResource(draft.target) ? group : (type?.kind ?? resource)
   const icon = draft.icon ?? iconForKind(type?.kind ?? "", group)
 
   const tabs = draft.tabs ?? []
@@ -168,7 +169,7 @@ export function ViewBuilder({ view, onCreated }: { view: ClusterObject<View>; on
       </ToggleGroup>
       {/* Where the toolbar is one row, the actions keep it: the title truncates first. */}
       <div className="flex flex-wrap items-center gap-1.5 md:shrink-0 md:flex-nowrap">
-        {type && (
+        {type && !isAnyResource(draft.target) && (
           <Button size="sm" variant="ghost" asChild>
             <Link to={paths.list({ cluster, group, version: type.version, resource })}>Open list</Link>
           </Button>

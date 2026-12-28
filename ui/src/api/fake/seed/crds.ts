@@ -685,6 +685,9 @@ const reportColumns: PrinterColumn[] = [
   age,
 ]
 
+/** Gatekeeper's own; each template then makes its constraint's (see `gatekeeper.ts`). */
+export const GATEKEEPER_CRDS = [crd("templates.gatekeeper.sh", "v1", "ConstraintTemplate", "constrainttemplates", "Cluster", { columns: [age] })]
+
 export const KYVERNO_CRDS = [
   crd("kyverno.io", "v1", "ClusterPolicy", "clusterpolicies", "Cluster", { shortNames: ["cpol"], categories: ["kyverno"], columns: kyvernoPolicyColumns }),
   crd("kyverno.io", "v1", "Policy", "policies", "Namespaced", { shortNames: ["pol"], categories: ["kyverno"], columns: kyvernoPolicyColumns }),

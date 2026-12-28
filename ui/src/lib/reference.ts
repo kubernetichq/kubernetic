@@ -6,10 +6,10 @@ import { pathValues } from "./quantity"
 /** A reference to another object, as a spec writes one (`scaleTargetRef`, `involvedObject`): by `apiVersion`, or by `group` alone (`nodeClassRef`). */
 export type ObjectReference = { apiVersion?: string; group?: string; kind?: string; namespace?: string; name?: string }
 
-/** What is at a `ref`: of several paths (`a ?? b`), the first that holds something. */
+/** What is at a `ref`: of several paths (`a ?? b`), the first that holds something; `.` is `obj` itself. */
 export function refAt(obj: K8sObject, ref: string | undefined): unknown {
   for (const path of ref?.split("??").map((p) => p.trim()) ?? []) {
-    const at = path.includes("[*]") ? pathValues(obj, path) : getPath(obj, path)
+    const at = path === "." ? obj : path.includes("[*]") ? pathValues(obj, path) : getPath(obj, path)
     if (at != null) return at
   }
 }

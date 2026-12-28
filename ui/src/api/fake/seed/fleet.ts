@@ -185,6 +185,18 @@ const keda = (http = false): NamespaceSeed => ({
   ] as WorkloadSeed[]).map((w) => ({ ...w, labels: { "app.kubernetes.io/part-of": w.name.startsWith("keda-add-ons") ? "keda-add-ons-http" : "keda-operator" } })),
 })
 
+/** OPA Gatekeeper: its webhook and its audit (see `gatekeeper.ts`), labelled as its chart does. */
+const gatekeeper = (webhooks: number): NamespaceSeed => ({
+  name: "gatekeeper-system",
+  team: "platform",
+  workloads: (
+    [
+      { name: "gatekeeper-controller-manager", replicas: webhooks, labels: { "control-plane": "controller-manager", "gatekeeper.sh/operation": "webhook" } },
+      { name: "gatekeeper-audit", replicas: 1, labels: { "control-plane": "audit-controller", "gatekeeper.sh/operation": "audit" } },
+    ] as Pick<WorkloadSeed, "name" | "replicas" | "labels">[]
+  ).map((w) => ({ ...w, kind: "Deployment", image: "openpolicyagent/gatekeeper:v3.24.0", port: 8443, cpu: "100m", memory: "512Mi", labels: { ...w.labels, "gatekeeper.sh/system": "yes", "app.kubernetes.io/name": "gatekeeper" } })),
+})
+
 /** Kyverno: admission and background policy checks, reported per resource (see `kyverno.ts`). */
 const kyverno = (admissionReplicas: number): NamespaceSeed => ({
   name: "kyverno",
@@ -429,6 +441,7 @@ export const FLEET: ClusterSeed[] = [
       kyverno(1),
       keda(true),
       velero,
+      gatekeeper(1),
     ],
   },
   {
@@ -445,7 +458,7 @@ export const FLEET: ClusterSeed[] = [
     version: "v1.33.3+k3s1",
     ageDays: 64,
     pools: [{ name: "edge", count: 2, instanceType: "c6g.xlarge", cpu: 4, memoryGi: 8 }],
-    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.33.3", [sealedSecrets]), fluxSystem, storefront(1, { host: "in.shop.acme.io" }), traefik, certManager],
+    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.33.3", [sealedSecrets]), fluxSystem, storefront(1, { host: "in.shop.acme.io" }), traefik, certManager, gatekeeper(1)],
   },
 ]
 
