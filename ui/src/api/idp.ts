@@ -159,7 +159,8 @@ export interface Column {
   /**
    * For `link` format, instead of `link`: the path of a reference to another
    * object (an Event's `involvedObject`, with `apiVersion`, `kind`, `name` and
-   * maybe `namespace`), which the cell opens. Its type is looked up in the
+   * maybe `namespace`; or `group` for `apiVersion`, as a NodePool's
+   * `nodeClassRef` has), which the cell opens. Its type is looked up in the
    * row's cluster by kind; the row's namespace stands in for one left out.
    * Plain text while the cluster serves no such kind. A list of them (a list
    * field, or a `[*]` path: a Traefik route's `middlewares`) links each by
@@ -190,6 +191,18 @@ export interface Column {
    * monitoring set up, or no series matches the row, the value alone.
    */
   used?: ColumnMetric
+  /**
+   * With the `cpu` and `bytes` formats: the path of what the value is a share
+   * of, on the object itself (a NodePool's `status.resources.cpu` of its
+   * `spec.limits.cpu`). The value shows over a meter of that share, which it
+   * says on hover; alone where the object sets none.
+   */
+  of?: string
+  /**
+   * In a summary: left out where the object has no value, for what only some
+   * of the type have (the Karpenter NodePool of a Node).
+   */
+  hideWhenEmpty?: boolean
   /**
    * In a table, as a CRD's printer column: above zero the column is optional,
    * left out until the viewer turns it on from the table's columns menu (what
@@ -832,7 +845,9 @@ export interface FieldSpec {
    * object: it is on while there is one.
    *
    * For a field of a `list`'s item: where in the item it goes, by dotted keys
-   * (`authenticationRef.name`), when that isn't its own name.
+   * (`authenticationRef.name`), when that isn't its own name. A `list` there
+   * whose path ends in `[*]` (`values[*]`) is a list of plain values, each its
+   * one field's.
    */
   path?: string
 }

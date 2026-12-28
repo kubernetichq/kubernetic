@@ -71,6 +71,17 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Forms for KEDA**: scaled objects and jobs, on any of KEDA's triggers,
   trigger authentications, HTTP scaled objects, interceptor routes and
   CloudEvent sources.
+- **Karpenter.** A page of its own for the nodes Karpenter launches: its node
+  pools with what they run against their limits, the nodes on their way and why
+  one hasn't joined, those that drifted, the EC2 node classes they are made
+  from, and what Karpenter last did. A pool shows its requirements, its
+  disruption budgets and its node claims, and in a Metrics tab its CPU and
+  memory beside what its pods request, and the nodes taken down. Each has the
+  lines Karpenter's controller wrote about it.
+- **Karpenter: from a node to its pool.** A node Karpenter launched links to its
+  node claim and node pool, and its Topology starts at the pool. Block or allow
+  its disruption from its actions, and set a pool's CPU limit or node count.
+- **Forms for Karpenter**: node pools and EC2 node classes.
 - **Views: related objects.** A view can read an object that its own names, such
   as the workload an autoscaler scales, in its summary fields and its widgets,
   and draw that workload in the Topology.
@@ -86,7 +97,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   expression and its next run, a form field that says what a cron expression
   means, lists of what nothing covers (`uncoveredBy`), tables that hide while
   empty, charts that hide where nothing is monitored, a title for a card's
-  history, and actions that offer the link a controller answers with (`open`).
+  history, a meter of a value's share of a limit on the same object (`of`),
+  summary fields left out while empty, and actions that offer the link a controller answers with (`open`).
 - **Argo CD: ApplicationSets and projects.** Both are on the Argo CD page: an
   ApplicationSet with the applications it generates and whether they are up to
   date, a project with where its applications may deploy, its sync windows and

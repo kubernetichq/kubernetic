@@ -1,5 +1,5 @@
 // The fake fleet: six clusters, a handful of product teams, and the usual
-// platform add-ons. Calico runs prod-us's network, Cilium staging's and dev's,
+// platform add-ons. Calico runs prod-us's network, where Karpenter launches the nodes, Cilium staging's and dev's,
 // and Istio meshes prod-eu. A few things are deliberately broken so the UI has
 // something to show: a crash-looping worker, an unschedulable pod, a pending
 // volume and an image that doesn't exist. Every cluster answers and every node
@@ -53,6 +53,9 @@ const cilium = (operators: number): WorkloadSeed[] => [
   { name: "cilium", kind: "DaemonSet", image: "quay.io/cilium/cilium:v1.18.2", port: 9962, component: "agent", cpu: "100m", memory: "512Mi" },
   { name: "cilium-operator", kind: "Deployment", image: "quay.io/cilium/operator-generic:v1.18.2", replicas: operators, port: 9963, component: "operator", cpu: "50m", memory: "128Mi" },
 ]
+
+/** Karpenter, in kube-system as its guide installs it on EKS (see `karpenter.ts`). */
+const karpenter: WorkloadSeed = { name: "karpenter", kind: "Deployment", image: "public.ecr.aws/karpenter/controller:1.16.0", replicas: 2, port: 8080, component: "controller", cpu: "1", memory: "1Gi", labels: { "app.kubernetes.io/name": "karpenter", "app.kubernetes.io/instance": "karpenter" } }
 
 /** Calico by the Tigera operator: the CNI and network policy, and its API server (see `calico.ts`). */
 const calico: NamespaceSeed[] = [
@@ -388,7 +391,7 @@ export const FLEET: ClusterSeed[] = [
     ageDays: 301,
     pools: [{ name: "general", count: 5, instanceType: "m6i.2xlarge", cpu: 8, memoryGi: 32 }],
     namespaces: [
-      kubeSystem("602401143452.dkr.ecr.us-east-1.amazonaws.com/eks/kube-proxy:v1.32.7-eksbuild.2"), fluxSystem, cnpgSystem,
+      kubeSystem("602401143452.dkr.ecr.us-east-1.amazonaws.com/eks/kube-proxy:v1.32.7-eksbuild.2", [karpenter]), fluxSystem, cnpgSystem,
       storefront(3, { host: "us.shop.acme.io", pendingWeb: true }),
       payments(2, { host: "us.pay.acme.io" }),
       // One Prometheus replica asks for more than any node has left.

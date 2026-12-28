@@ -32,7 +32,7 @@ import { displayStatus, isBuiltIn, parseApiVersion } from "@/lib/k8s"
 import { isSecret } from "@/lib/path"
 import { paths } from "@/lib/routing"
 import { cn } from "@/lib/utils"
-import { CellValue } from "./CellValue"
+import { CellValue, columnText } from "./CellValue"
 import { ClusterResources } from "./ClusterResources"
 import { EventsPanel } from "./EventsPanel"
 import { LogsPanel, PodSetLogsPanel } from "./LogsPanel"
@@ -249,7 +249,7 @@ function OverviewTab({ obj: own, view, objRef }: { obj: ClusterObject; view: Vie
           dense
           truncate
           items={[
-            ...summary.map((c) => ({ label: c.header, value: <CellValue column={c} obj={obj} type={objRef} /> })),
+            ...summary.filter((c) => !c.hideWhenEmpty || columnText(c, obj)).map((c) => ({ label: c.header, value: <CellValue column={c} obj={obj} type={objRef} /> })),
             ...(summary.length || !displayStatus(obj) ? [] : [{ label: "Status", value: <StatusBadge value={displayStatus(obj)} /> }]),
             {
               label: "Cluster",

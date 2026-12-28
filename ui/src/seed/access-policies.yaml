@@ -119,7 +119,7 @@ kind: AccessPolicy
 metadata:
   name: sre-oncall
 spec:
-  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, Flux reconcile and suspend, Postgres scale, restart, roles and backups, Velero backups, restores and pausing schedules, scaling and pausing Prometheus and Alertmanager, pausing Crossplane, pausing KEDA).
+  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, Flux reconcile and suspend, Postgres scale, restart, roles and backups, Velero backups, restores and pausing schedules, scaling and pausing Prometheus and Alertmanager, pausing Crossplane, pausing KEDA, raising a Karpenter pool's limits).
   subjects:
     - kind: Group
       name: sre-oncall
@@ -183,13 +183,18 @@ spec:
       apiGroups: [keda.sh]
       resources: [scaledobjects, scaledjobs]
       verbs: [patch]
+    # Karpenter: more room for a pool that reached its limit.
+    - clusters: ["*"]
+      apiGroups: [karpenter.sh]
+      resources: [nodepools]
+      verbs: [patch]
     # Pausing Crossplane stops it fighting a manual fix in the cloud.
     - clusters: [mgmt-eu-west]
       apiGroups: [platform.acme.io]
       resources: ["*"]
       verbs: [patch]
   ui:
-    pages: [home, workloads, events, monitoring, nodes, autoscaling, keda, storage, snapshots, velero, gateway, traefik, istio, calico, cilium, certificates, argocd, flux, cnpg, crunchy-postgres, kyverno, crossplane, payments, access]
+    pages: [home, workloads, events, monitoring, nodes, autoscaling, keda, karpenter, storage, snapshots, velero, gateway, traefik, istio, calico, cilium, certificates, argocd, flux, cnpg, crunchy-postgres, kyverno, crossplane, payments, access]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy

@@ -2,6 +2,7 @@ import type { K8sObject } from "../types"
 import { argoLogLine } from "./argoLogs"
 import { fluxController, fluxLogLine } from "./fluxLogs"
 import { rng, type Rng } from "./rand"
+import { karpenterLogLine } from "./seed/karpenter"
 import { isVeleroServer, veleroLogLine } from "./seed/velero"
 
 const PATHS = ["/", "/api/cart", "/api/products?page=2", "/api/checkout", "/healthz", "/static/app.3f9a1c.js", "/api/payments/intents", "/api/search?q=shoes"]
@@ -47,6 +48,7 @@ export function logLine(pod: K8sObject, container: string, image: string, r: Rng
   const controller = fluxController(image)
   if (controller) return fluxLogLine(controller, reconciled, r, at)
   if (isVeleroServer(container, image)) return veleroLogLine(reconciled, r, at)
+  if (container === "karpenter") return karpenterLogLine(reconciled, r, at)
   if (container === "argocd-application-controller") return argoLogLine(reconciled, r, at)
   if (image.includes("cloudnative-pg/postgresql")) {
     // CloudNativePG's instance manager wraps Postgres' own log records in JSON.

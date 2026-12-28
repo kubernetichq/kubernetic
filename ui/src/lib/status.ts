@@ -45,10 +45,15 @@ const WARNING = new Set([
   // Velero, while it backs up or restores, and one that left some of it out
   "queued", "readytostart", "inprogress", "waitingforpluginoperations", "waitingforpluginoperationspartiallyfailed",
   "finalizingpartiallyfailed", "partiallyfailed", "prepared", "canceling",
+  // Karpenter: a node on its way, one whose NodePool or class changed since, a pool whose nodes don't join
+  "launching", "registering", "initializing", "drifted", "nodesnotjoining", "startuptaintsexist", "knownephemeraltaintsexist", "resourcenotregistered",
   // KEDA: a trigger can't be read, so the fallback's replicas run, or the other triggers decide alone
   "fallback", "partialtriggererror", "hpametricsunavailable", "failedgetexternalmetric", "failedgetresourcemetric",
 ])
 const CRITICAL = new Set([
+  // Karpenter: what keeps a pool or a node class from launching, and a node from coming up
+  "nodeclassnotready", "nodeclassnotfound", "nodeclassterminating", "nodepoolvalidationfailed", "aminotfound", "unsupportedalias",
+  "subnetsnotfound", "securitygroupsnotfound", "launchfailed", "multiplenodesfound",
   "failed", "crashloopbackoff", "error", "degraded", "notready", "false", "unreachable", "imagepullbackoff",
   "errimagepull", "lost", "oomkilled", "unavailable", "expired", "forbidden",
   // Flux reasons

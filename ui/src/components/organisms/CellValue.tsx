@@ -17,6 +17,7 @@ import { pathValues, quantityOf } from "@/lib/quantity"
 import { refAt, resolveReference, type ObjectReference } from "@/lib/reference"
 import { paths } from "@/lib/routing"
 import { renderLink, renderString } from "@/lib/template"
+import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { useClusterEnvironments } from "./useClusterEnvironments"
 
 /** What runs on a schedule but won't: its next run is none. */
@@ -203,6 +204,8 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
     case "cpu": {
       // A list (a `[*]` path, e.g. every container's request) reads as its sum.
       const q = Array.isArray(value) ? quantityOf(value) : value
+      const [part, whole] = column.of ? [quantityOf(value), quantityOf(getPath(obj, column.of))] : []
+      if (part !== undefined && whole) return <UsedOfCell used={part} total={whole} exact={String(q)} unit={column.format} sortsBy="used" align={column.align ?? "left"} />
       return q === undefined || q === null || q === "" || typeof q === "object" ? <span className="text-muted-foreground">—</span> : <Quantity value={q as string | number} unit={column.format} />
     }
     case "mono": {

@@ -598,6 +598,7 @@ export function monitoringObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject
   )
   if (has("ingress-nginx")) out.push(smon("ingress-nginx-controller", "ingress-nginx", age, { selector: { matchLabels: { app: "ingress-nginx-controller" } }, endpoints: http() }))
   if (has("cert-manager")) out.push(smon("cert-manager", "cert-manager", age, { selector: { matchLabels: { app: "cert-manager" } }, endpoints: http({ interval: "60s" }) }))
+  if (objs.some((o) => o.kind === "Deployment" && o.metadata.name === "karpenter")) out.push(smon("karpenter", "kube-system", age, { selector: { matchLabels: { app: "karpenter" } }, endpoints: http() }))
   // KEDA's chart leaves honorLabels off, so its own `namespace` label arrives as `exported_namespace`.
   if (has("keda")) out.push(smon("keda-operator", "keda", age, { selector: { matchLabels: { app: "keda-operator" } }, endpoints: http() }))
   if (has("search")) {

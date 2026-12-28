@@ -15,6 +15,7 @@ import { parseQuantity } from "@/lib/quantity"
 import { validateProfile } from "@/lib/profile"
 import { validateTheme } from "@/lib/theme"
 import { fakeExec } from "./exec"
+import { isKarpenter, isNodeClaim, isNodeClass, isNodePool, nodeClassStatus, nodePoolStatus, pastNodes, POOL_LABEL } from "./seed/karpenter"
 import { isArgo } from "./argoLogs"
 import { fluxControllerOf, isFlux } from "./fluxLogs"
 import { fakeLogs, logLine } from "./logs"
@@ -1293,6 +1294,75 @@ function retryKeda(cluster: string) {
   refreshTriggerAuths(cluster)
 }
 
+// ---------------------------------------------------------------- Karpenter
+
+/** Looks at the pools again, once what they add up or the class they name changed. */
+function refreshNodePools(cluster: string) {
+  const claims = all(cluster, "NodeClaim").filter(isNodeClaim)
+  const classes = all(cluster, "EC2NodeClass").filter(isNodeClass)
+  for (const p of all(cluster, "NodePool").filter(isNodePool)) {
+    const status = nodePoolStatus(p, claims, classes, new Date().toISOString())
+    // A condition keeps the time it last changed.
+    const before = (type: string) => p.status?.conditions?.find((c: { type: string }) => c.type === type)
+    for (const c of status.conditions) if (before(c.type)?.status === c.status) c.lastTransitionTime = before(c.type).lastTransitionTime
+    if (JSON.stringify(status) === JSON.stringify(p.status)) continue
+    p.status = status
+    bump(p)
+  }
+}
+
+/** A class is looked up in the account, and a pool follows its class. No node is launched for pods that wait. */
+function reconcileKarpenter(cluster: string, obj: K8sObject) {
+  if (isNodeClass(obj)) {
+    obj.status = nodeClassStatus(obj, new Date().toISOString())
+    bump(obj)
+  }
+  refreshNodePools(cluster)
+}
+
+/** The node a NodeClaim made goes with it: its pods are evicted first, and run elsewhere. */
+function drainNodeOf(cluster: string, claim: K8sObject) {
+  const node = claim.status?.nodeName
+  if (!node) return
+  const live = all(cluster, "Node").find((n) => n.metadata.name === node)
+  if (live) drop(cluster, live)
+  for (const p of all(cluster, "Pod").filter((x) => x.spec?.nodeName === node)) {
+    const daemon = p.metadata.ownerReferences?.some((r) => r.kind === "DaemonSet")
+    if (daemon) drop(cluster, p)
+    else cascadeDelete(cluster, p)
+  }
+}
+
+/**
+ * Karpenter's own metrics: what each pool runs (`resource_type`), its limit,
+ * what the pods on its nodes request, and the nodes it launched and took
+ * down, by why.
+ */
+function fakeKarpenter(cluster: string, q: RangeQuery): PromMatrix {
+  const takes = labelMatcher(q.query, "nodepool") ?? (() => true)
+  const kind = /resource_type="([^"]+)"/.exec(q.query)?.[1] ?? "nodes"
+  const pools = all(cluster, "NodePool").filter((p) => isNodePool(p) && takes(p.metadata.name))
+  const each: Record<string, number> = { nodes: 1, cpu: 8, memory: 32 * 2 ** 30 }
+  const claims = all(cluster, "NodeClaim").filter(isNodeClaim)
+  const nodesAt = (pool: string, t: number) => claims.filter((c) => c.metadata.labels?.[POOL_LABEL] === pool && Date.parse(c.metadata.creationTimestamp!) / 1000 <= t).length + pastNodes(pool, t)
+  const split = /by \(nodepool\)/.test(q.query)
+  const series = (f: (pool: string, t: number) => number, more: Record<string, string> = {}) =>
+    split
+      ? pools.flatMap((p) => seriesOf(q, { nodepool: p.metadata.name, ...more }, (t) => f(p.metadata.name, t)))
+      : pools.length ? seriesOf(q, more, (t) => pools.reduce((n, p) => n + f(p.metadata.name, t), 0)) : []
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  if (q.query.includes("karpenter_nodepools_usage")) return matrix(series((p, t) => nodesAt(p, t) * each[kind]))
+  if (q.query.includes("karpenter_nodes_total_pod_requests")) return matrix(series((p, t) => nodesAt(p, t) * each[kind] * (0.55 + 0.2 * noise(`karpenter/${p}/${kind}/${Math.floor(t / 1800)}`))))
+  // Counters, as `increase()` over the step reads them: a node more or less than a step before.
+  const change = (p: string, t: number) => nodesAt(p, t) - nodesAt(p, t - q.step)
+  if (q.query.includes("karpenter_nodeclaims_created_total")) return matrix(series((p, t) => Math.max(0, change(p, t)), { reason: "provisioned" }))
+  if (q.query.includes("karpenter_nodeclaims_disrupted_total")) {
+    const why = (t: number) => (Math.floor(t / 10_800) % 3 === 0 ? "empty" : "underutilized")
+    return matrix(["empty", "underutilized"].flatMap((reason) => series((p, t) => (why(t) === reason ? Math.max(0, -change(p, t)) : 0), { reason })))
+  }
+  return matrix([])
+}
+
 /** What a ScaledObject's CRD schema and KEDA's admission webhook reject. */
 function admitKeda(cluster: string, obj: K8sObject) {
   if (!isKeda(obj) || obj.kind !== "ScaledObject") return
@@ -1630,7 +1700,7 @@ function notifyMonitoring(cluster: string, obj: K8sObject) {
 }
 
 /** What controllers write about in their logs (see `fakeLogs`). */
-const isLogged = (o: K8sObject) => isFlux(o) || isVelero(o) || isArgo(o)
+const isLogged = (o: K8sObject) => isFlux(o) || isVelero(o) || isArgo(o) || isKarpenter(o)
 
 const veleroObjectsOf = (cluster: string, kind: string, ns?: string) => all(cluster, kind, ns).filter(isVelero)
 
@@ -1825,6 +1895,7 @@ function reconcile(cluster: string, obj: K8sObject) {
   if (isEso(obj)) return reconcileEso(cluster, obj)
   if (reconcileCrossplane(cluster, obj)) return
   if (reconcileKeda(cluster, obj)) return
+  if (isKarpenter(obj)) return reconcileKarpenter(cluster, obj)
   if (obj.kind === "Deployment" || obj.kind === "StatefulSet" || obj.kind === "Secret") retryKeda(cluster)
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) return reconcileKyverno(cluster, obj)
   if (isMonitoringServer(obj)) return reconcileMonitoringServer(cluster, obj)
@@ -1906,8 +1977,10 @@ function cascadeDelete(cluster: string, obj: K8sObject) {
     schedule(VELERO_SYNC_MS, () => put(cluster, { ...obj, metadata: { ...obj.metadata, uid: uid(getDb().r), creationTimestamp: new Date().toISOString() } }))
   }
   if (isKeda(obj)) refreshTriggerAuths(cluster)
+  if (isNodeClaim(obj)) drainNodeOf(cluster, obj)
   const dependents = all(cluster).filter((o) => o.metadata.ownerReferences?.some((r) => r.uid === obj.metadata.uid))
   for (const d of dependents) cascadeDelete(cluster, d)
+  if (isKarpenter(obj)) refreshNodePools(cluster)
   if (obj.kind === "Namespace") for (const o of all(cluster, undefined, obj.metadata.name)) drop(cluster, o)
   if (obj.kind === "Pod") {
     const owner = obj.metadata.ownerReferences?.[0]
@@ -3248,6 +3321,7 @@ export const fakeServer = {
       if (q.query.includes("externalsecret_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "ExternalSecret", "status", q)
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)
       if (/\bkeda_|\binterceptor_|\bkube_horizontalpodautoscaler_|\bkube_job_owner\b/.test(q.query) || WORKLOAD_REPLICAS.test(q.query)) return fakeKeda(cluster, q)
+      if (/\bkarpenter_/.test(q.query)) return fakeKarpenter(cluster, q)
       const field = fakeMetricOf(q.query)
       const ns =/namespace="([^"]*)"/.exec(q.query)?.[1]
       if (field === "volumeUsed" || field === "inodes") {

@@ -38,6 +38,7 @@ spec:
         - page: nodes
         - page: autoscaling
         - page: keda
+        - page: karpenter
         - page: storage
         - page: snapshots
         - page: velero

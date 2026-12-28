@@ -713,8 +713,10 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   on opens from the stepper only once those before it are right, and the
   last creates; submitting opens the first step with something wrong.
   Editing, every step saves. The YAML beside it is the whole form's
-  throughout. Split a long form into steps rather than adding a wizard
-  screen; the seed's `postgres-cluster` is the example.
+  throughout. A list of plain values inside a list's item (a requirement's
+  `values`) is a `list` with `path: values[*]` and one field. Split a long
+  form into steps rather than adding a wizard screen; the seed's
+  `postgres-cluster` is the example.
   A part of a manifest that only some fields fill (a `secretRef`) has a
   `$when` of its own, as a manifest has: `$when: "{{values.secret ?? ''}}"`.
 - What an object's page shows of another object it names goes through its
@@ -725,6 +727,12 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   one each. A widget whose object isn't there says so: never fall back to an
   empty selector, which lists every pod. The object with `$related` is for
   showing only: never hand it to an edit, an action or the YAML tab.
+- A column that is a share of something on the same object says so with `of` (a
+  NodePool's CPU `of: spec.limits.cpu`): the value over a meter, from the object
+  alone. `used` is for what only Prometheus knows. A summary field only some of
+  a type have (a Node's Karpenter pool) is `hideWhenEmpty`, never a "—" on all
+  the others. A `ref` names its type by `apiVersion`, or by `group` as a
+  `nodeClassRef` does.
 - A `table` widget names a type, not its columns: leaving out `columns` takes
   the type's own as its list screen shows them (its View's `columns`
   or `extraColumns`, `used` capacity and `$usage` included), so it follows that view. Set `columns` only when the

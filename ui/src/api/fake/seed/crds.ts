@@ -781,3 +781,43 @@ export const IDP_CRDS = [
     ],
   }),
 ]
+
+const instanceLabel = (name: string, key: string): PrinterColumn => ({ name, type: "string", jsonPath: `.metadata.labels.${key.replace(/\./g, "\\.")}` })
+const conditionColumn = (name: string, priority?: number): PrinterColumn => ({ name, type: "string", jsonPath: `.status.conditions[?(@.type=="${name}")].status`, ...(priority ? { priority } : {}) })
+
+/** Karpenter's, from its charts: the pools and the nodes they launch, and AWS' node class. */
+export const KARPENTER_CRDS = [
+  crd("karpenter.sh", "v1", "NodePool", "nodepools", "Cluster", {
+    categories: ["karpenter"],
+    columns: [
+      { name: "NodeClass", type: "string", jsonPath: ".spec.template.spec.nodeClassRef.name" },
+      { name: "Nodes", type: "string", jsonPath: ".status.nodes" },
+      conditionColumn("Ready"),
+      age,
+      { name: "Weight", type: "integer", jsonPath: ".spec.weight", priority: 1 },
+      { name: "CPU", type: "string", jsonPath: ".status.resources.cpu", priority: 1 },
+      { name: "Memory", type: "string", jsonPath: ".status.resources.memory", priority: 1 },
+    ],
+  }),
+  crd("karpenter.sh", "v1", "NodeClaim", "nodeclaims", "Cluster", {
+    categories: ["karpenter"],
+    columns: [
+      instanceLabel("Type", "node.kubernetes.io/instance-type"),
+      instanceLabel("Capacity", "karpenter.sh/capacity-type"),
+      instanceLabel("Zone", "topology.kubernetes.io/zone"),
+      { name: "Node", type: "string", jsonPath: ".status.nodeName" },
+      conditionColumn("Ready"),
+      age,
+      { name: "ImageID", type: "string", jsonPath: ".status.imageID", priority: 1 },
+      { name: "ID", type: "string", jsonPath: ".status.providerID", priority: 1 },
+      { ...instanceLabel("NodePool", "karpenter.sh/nodepool"), priority: 1 },
+      { name: "NodeClass", type: "string", jsonPath: ".spec.nodeClassRef.name", priority: 1 },
+      conditionColumn("Drifted", 1),
+    ],
+  }),
+  crd("karpenter.k8s.aws", "v1", "EC2NodeClass", "ec2nodeclasses", "Cluster", {
+    shortNames: ["ec2nc", "ec2ncs"],
+    categories: ["karpenter"],
+    columns: [conditionColumn("Ready"), age, { name: "Role", type: "string", jsonPath: ".spec.role", priority: 1 }],
+  }),
+]
