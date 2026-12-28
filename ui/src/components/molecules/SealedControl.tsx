@@ -48,10 +48,15 @@ function Certificate({ id, value, onChange, disabled, sealing }: { id: string; v
           value={value.controller}
           disabled={disabled}
           placeholder="Pick the controller to seal for"
-          options={controllers.map((c) => ({ value: nameOf(c), label: nameOf(c), disabled: !c.certificate }))}
+          options={controllers.map((c) => ({ value: nameOf(c), label: c.certificate ? nameOf(c) : `${nameOf(c)} (no certificate)`, disabled: !c.certificate }))}
           onChange={(controller) => onChange({ ...value, controller: String(controller) })}
         />
         <p className="text-xs text-muted-foreground">Several Services here look like one. Only the one picked can open what you seal. {toggle}</p>
+        {controllers.filter((c) => !c.certificate).map((c) => (
+          <p key={nameOf(c)} className="text-xs break-words text-muted-foreground">
+            <span className="font-mono">{nameOf(c)}</span> can't be picked, as it gave no certificate: {c.message}.
+          </p>
+        ))}
       </div>
     )
   }

@@ -32,5 +32,7 @@ export const NoController: Story = { args: { sealing: { loading: false, waiting:
 export const NoCertificate: Story = { args: { sealing: { loading: false, waiting: false, controllers: [{ ...one, certificate: undefined, message: "you may not reach it through the API server: that takes get on services/proxy in kube-system" }] } } }
 export const LookingFailed: Story = { args: { sealing: { loading: false, waiting: false, error: new Error("services is forbidden") } } }
 export const SeveralControllers: Story = { args: { sealing: { loading: false, waiting: false, controllers: [one, { ...one, namespace: "team-a", name: "sealed-secrets" }] } } }
+/** One that only looks like a controller, with nothing behind it: listed, never picked. */
+export const SeveralOneWithoutCertificate: Story = { args: { sealing: { loading: false, waiting: false, controllers: [one, { namespace: "demo", name: "lookalike", message: 'no endpoints available for service "lookalike"' }] } } }
 export const PastedCertificate: Story = { args: { initial: { ...typed, certificate: "" } } }
 export const Disabled: Story = { args: { disabled: true } }
