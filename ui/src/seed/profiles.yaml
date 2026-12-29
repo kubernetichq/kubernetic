@@ -28,6 +28,7 @@ spec:
         - page: home
         - page: events
         - page: monitoring
+        - page: opentelemetry
     - title: Delivery
       items:
         - page: argocd

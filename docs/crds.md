@@ -52,7 +52,7 @@ it).
 | 20 | Sealed Secrets | `bitnami.com` | SealedSecret | Helm | **Covered** (`sealed-secrets` Page) |
 | 21 | Argo Rollouts | `argoproj.io` | Rollout, AnalysisTemplate, ClusterAnalysisTemplate, AnalysisRun, Experiment | Helm | **Covered** (`argo-rollouts` Page) |
 | 22 | MetalLB | `metallb.io` | IPAddressPool, L2Advertisement, BGPPeer, BGPAdvertisement | Bare metal; OpenShift operator | Not yet |
-| 23 | OpenTelemetry Operator | `opentelemetry.io` | OpenTelemetryCollector, Instrumentation | Helm; OpenShift Red Hat build of OpenTelemetry | Not yet |
+| 23 | OpenTelemetry Operator | `opentelemetry.io` | OpenTelemetryCollector, Instrumentation | Helm; OpenShift Red Hat build of OpenTelemetry | **Covered** (`opentelemetry` Page) |
 | 24 | Tekton | `tekton.dev` | Pipeline, Task, PipelineRun, TaskRun | OpenShift Pipelines | Not yet |
 | 25 | Gatekeeper | `templates.gatekeeper.sh`, `constraints.gatekeeper.sh` | ConstraintTemplate, constraints | AKS Azure Policy; GKE Policy Controller | **Covered** (`gatekeeper` Page) |
 | 26 | CloudNativePG | `postgresql.cnpg.io` | Cluster, Backup, ScheduledBackup, Pooler, Database | Helm | Covered (`cnpg`) |

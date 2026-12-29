@@ -44,6 +44,8 @@ const WARNING = new Set([
   "creating", "deleting", "reconcilepaused", "unknownpackagerevisionhealth", "inactivepackagerevision",
   // Prometheus Operator: a replica down, a resource no server selects, reconciling paused; grafana-operator: no instance takes it
   "somepodsnotready", "notselected", "paused", "nomatchinginstance",
+  // OpenTelemetry Operator: a collector it was told to leave alone
+  "unmanaged",
   // VPA, while it gathers samples; Calico's and Cilium's disabled pools; a Cilium endpoint on its way
   "lowconfidence", "nopodsmatched", "disabled", "waiting-for-identity", "regenerating", "restoring",
   // Crunchy Data's PGO: a cluster shut down on purpose; a major upgrade waiting on its annotation or the cluster to stop

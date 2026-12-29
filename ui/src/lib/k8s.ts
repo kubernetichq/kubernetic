@@ -344,6 +344,20 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
       const s = obj.summary ?? {}
       return s.fail ? "Fail" : s.error ? "Error" : s.warn ? "Warn" : "Pass"
     }
+    case "OpenTelemetryCollector": {
+      if (parseApiVersion(obj.apiVersion).group !== "opentelemetry.io") break
+      if (obj.spec?.managementState === "unmanaged") return "Unmanaged"
+      const applied = condition(obj, "Ready")
+      if (!applied) return "Pending"
+      // It is about the operator applying it: true of one whose pods never start, which only the count of them says.
+      if (applied.status !== "True") return applied.reason || "NotReady"
+      if (obj.spec?.mode === "sidecar") return "Ready"
+      const [ready = 0, wanted = 0] = String(obj.status?.scale?.statusReplicas ?? "").split("/").map(Number)
+      if (obj.spec?.mode === "daemonset") return ready >= wanted ? "Available" : ready ? "Progressing" : "Unavailable"
+      if (obj.spec?.replicas === 0 && !wanted) return "ScaledDown"
+      // 0/0 is of one that wants pods and can't create any.
+      return !ready ? "Unavailable" : ready >= wanted ? "Available" : "Progressing"
+    }
     case "ConstraintTemplate":
       if (parseApiVersion(obj.apiVersion).group !== "templates.gatekeeper.sh") break
       // Each of Gatekeeper's pods compiles it: one that couldn't says why, though its kind may be there from before.

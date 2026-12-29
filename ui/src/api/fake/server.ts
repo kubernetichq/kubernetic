@@ -102,6 +102,7 @@ import { abortMessage, analysisRun, countReplicas, finishAnalysis, HASH_LABEL, G
 import { blockedEvent, evaluate, EVALUATED_KINDS, isKyvernoPolicy, KYVERNO_NS, policyReport, policyStatus, violationEvent } from "./seed/kyverno"
 import { generateFleet } from "./seed/generate"
 import { githubClosedBetween } from "./seed/github"
+import { collectorStatus, defaultCollector, defaultInstrumentation, flowsOf, injectOtel, isCollector, isOtel, isWorkloadOf, madeFor, type Signal } from "./seed/opentelemetry"
 import { bindMonitoring, isGrafanaOperator, isMonitoringConfig, isMonitoringServer, serverStatus, syncGrafana } from "./seed/monitoring"
 import { PERSONAS } from "./seed/users"
 import { isOpenShiftMonitoring, metricsCandidates, OPENSHIFT_MONITORING, OPENSHIFT_QUERIER } from "./setup"
@@ -387,6 +388,12 @@ function refreshStatuses(cluster: string) {
     if (JSON.stringify(s.status) !== before) bump(s)
   }
   for (const ro of all(cluster, "Rollout").filter(isRollout)) refreshRollout(cluster, ro)
+  for (const cr of all(cluster, "OpenTelemetryCollector").filter((o) => isCollector(o) && o.status && o.spec.managementState !== "unmanaged")) {
+    const w = all(cluster, undefined, cr.metadata.namespace).find((o) => isWorkloadOf(cr, o))
+    const before = JSON.stringify(cr.status)
+    cr.status = collectorStatus(cr, w ? podsOfWorkload(cluster, w) : [])
+    if (JSON.stringify(cr.status) !== before) bump(cr)
+  }
   // Prometheus Operator watches Secrets too, including those External Secrets writes.
   rebindMonitoring(cluster)
 }
@@ -443,10 +450,12 @@ function fakeSecretsStore(cluster: string, q: RangeQuery): PromMatrix {
   return { resultType: "matrix", result: seriesOf(q, { provider: classes[0].spec?.provider ?? "" }, () => mounted * Math.max(1, Math.round(q.step / 122))) }
 }
 
-function startPod(cluster: string, owner: K8sObject, template: K8sObject["spec"], name: string, finalState: PodState) {
+function startPod(cluster: string, owner: K8sObject, template: K8sObject["spec"], name: string, finalState: PodState, node?: string) {
   const ctx = ctxFor(cluster)
   const blocked = finalState === "Unschedulable" || finalState === "UnboundPVC"
   const pod = makePod(ctx, owner, template, name, blocked ? finalState : "ContainerCreating", 0)
+  if (node) pod.spec.nodeName = node
+  injectOtel(pod, all(cluster, undefined, pod.metadata.namespace))
   put(cluster, pod)
   put(cluster, makeEvent(ctx, pod, "Normal", "Scheduled", `Successfully assigned ${pod.metadata.namespace}/${name} to ${pod.spec.nodeName ?? "?"}`, { ageMs: 0, source: "default-scheduler" }))
   if (!blocked) {
@@ -1568,6 +1577,94 @@ function reconcileKyverno(cluster: string, obj: K8sObject) {
   })
 }
 
+// ------------------------------------------------------------------ OpenTelemetry Operator
+
+/** The operator applies a collector a moment later: what it makes of it is made, changed, or taken away where it no longer is. */
+function reconcileOtel(cluster: string, obj: K8sObject) {
+  if (obj.kind === "Instrumentation") return defaultInstrumentation(obj)
+  if (!isCollector(obj)) return
+  defaultCollector(obj)
+  schedule(800, () => {
+    const cr = liveOf(cluster, obj)
+    if (!cr || cr.spec.managementState === "unmanaged") return
+    const same = (a: K8sObject, b: K8sObject) => a.kind === b.kind && a.metadata.name === b.metadata.name
+    const made = madeFor(ctxFor(cluster), cr, 0)
+    for (const o of all(cluster, undefined, cr.metadata.namespace).filter((o) => o.metadata.ownerReferences?.some((r) => r.uid === cr.metadata.uid))) {
+      if (!made.some((m) => same(m, o))) cascadeDelete(cluster, o)
+    }
+    for (const m of made) {
+      const there = all(cluster, m.kind, m.metadata.namespace).find((o) => same(m, o))
+      if (!there) put(cluster, m)
+      else if (JSON.stringify(there.spec) !== JSON.stringify(m.spec) && (m.kind !== "Service" || JSON.stringify(there.spec.ports) !== JSON.stringify(m.spec.ports))) {
+        there.spec = m.kind === "Service" ? { ...there.spec, ports: m.spec.ports } : m.spec
+        there.metadata.generation = (there.metadata.generation ?? 1) + 1
+        if (isWorkloadOf(cr, m)) {
+          const { "fake.kubernetic.com/fault": _was, ...kept } = there.metadata.annotations ?? {}
+          void _was
+          there.metadata.annotations = { ...kept, ...m.metadata.annotations }
+        }
+        bump(there)
+      }
+      const w = there ?? m
+      if (!isWorkloadOf(cr, w)) continue
+      if (w.kind === "Deployment") reconcileDeployment(cluster, w)
+      else if (w.kind === "StatefulSet") reconcileStatefulSet(cluster, w)
+      else rollDaemonSet(cluster, w)
+    }
+    cr.status ??= {}
+    refreshStatuses(cluster)
+  })
+}
+
+/** Its webhook lets a collector keep its mode only. */
+function admitCollector(from: K8sObject, to: K8sObject) {
+  if (!isCollector(to) || from.spec?.mode === to.spec?.mode) return
+  throw new ApiError(403, "Forbidden", `admission webhook "vopentelemetrycollectorcreateupdatebeta.kb.io" denied the request: the OpenTelemetry Collector mode is set to ${from.spec?.mode}, which does not support modification`)
+}
+
+/** A pod on each node, made anew where its template changed. */
+function rollDaemonSet(cluster: string, ds: K8sObject) {
+  const ctx = ctxFor(cluster)
+  const template = ds.spec.template
+  const current = (p: K8sObject) => JSON.stringify(p.metadata.annotations) === JSON.stringify(template.metadata.annotations)
+  for (const p of ownedBy(cluster, "Pod", ds)) if (!current(p)) drop(cluster, p)
+  const on = new Set(ownedBy(cluster, "Pod", ds).map((p) => p.spec.nodeName))
+  const fault = ds.metadata.annotations?.["fake.kubernetic.com/fault"]
+  for (const node of ctx.nodes.filter((n) => !on.has(n))) {
+    startPod(cluster, ds, template, `${ds.metadata.name}-${ctx.r.hash(5)}`, podStateForReplica(fault, 0, 1), node)
+  }
+}
+
+/** The collectors' own metrics, of those with a ServiceMonitor and a pod running: what each component passes a second, and how full its queues are. */
+function fakeCollectors(cluster: string, q: RangeQuery): PromMatrix {
+  const matcher = (label: string) => new RegExp(`^(?:${(new RegExp(`${label}=~?"((?:[^"\\\\]|\\\\.)*)"`).exec(q.query)?.[1] ?? ".*").replace(/\\\\/g, "\\")})$`)
+  const ns = matcher("namespace")
+  const pod = matcher("pod")
+  const objs = all(cluster)
+  const up = objs.filter((o) => isCollector(o) && o.spec.observability?.metrics?.enableMetrics && ns.test(o.metadata.namespace ?? "") && pod.test(`${o.metadata.name}-collector-0`) && parseInt(o.status?.scale?.statusReplicas ?? "0") > 0)
+  const since = (o: K8sObject) => Date.parse(o.metadata.creationTimestamp ?? "") / 1000
+  const wobble = (o: K8sObject, what: string, t: number) => 0.9 + 0.2 * noise(`${o.metadata.uid}/${what}/${Math.floor(t / 60)}`)
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  const signals: Signal[] = ["spans", "metric_points", "log_records"]
+  if (q.query.includes("otelcol_exporter_queue_size")) {
+    const queues = up.flatMap((o) => [...new Map(signals.flatMap((s) => flowsOf(o, "exporters", s, objs)).map((f) => [f.component, f])).values()].map((f) => ({ o, f })))
+    return matrix(queues.flatMap(({ o, f }) => seriesOf(q, { namespace: o.metadata.namespace ?? "", exporter: f.component }, (t) => (t < since(o) ? undefined : f.delivered ? 0.02 * wobble(o, "queue", t) : Math.min(1, 0.75 * wobble(o, "queue", t))))))
+  }
+  const signal = signals.find((s) => q.query.includes(`_${s}`))
+  if (!signal) return matrix([])
+  const side = q.query.includes("otelcol_receiver_") ? "receivers" : "exporters"
+  const failed = q.query.includes("send_failed")
+  const flows = up.flatMap((o) => flowsOf(o, side, signal, objs).map((f) => ({ o, f })))
+  const value = ({ o, f }: (typeof flows)[number], t: number) => {
+    if (t < since(o)) return undefined
+    if (q.query.includes("_refused_")) return 0
+    return side === "exporters" && f.delivered === failed ? 0 : f.rate * wobble(o, signal, t)
+  }
+  const by = /by \((receiver|exporter)\)/.exec(q.query)?.[1]
+  if (!by) return matrix(seriesOf(q, {}, (t) => sumAt(flows, (x) => value(x, t))))
+  return matrix([...new Set(flows.map((x) => x.f.component))].flatMap((c) => seriesOf(q, { [by]: c }, (t) => sumAt(flows.filter((x) => x.f.component === c), (x) => value(x, t)))))
+}
+
 // ------------------------------------------------------------------ Gatekeeper
 
 const constraintsOf = (cluster: string) => all(cluster).filter(isConstraint)
@@ -2123,7 +2220,7 @@ function notifyMonitoring(cluster: string, obj: K8sObject) {
 }
 
 /** What controllers write about in their logs (see `fakeLogs`). */
-const isLogged = (o: K8sObject) => isFlux(o) || isVelero(o) || isArgo(o) || isKarpenter(o) || isSealedSecret(o) || isConstraint(o) || isArgoRollouts(o)
+const isLogged = (o: K8sObject) => isFlux(o) || isVelero(o) || isArgo(o) || isKarpenter(o) || isSealedSecret(o) || isConstraint(o) || isArgoRollouts(o) || isCollector(o)
 
 const veleroObjectsOf = (cluster: string, kind: string, ns?: string) => all(cluster, kind, ns).filter(isVelero)
 
@@ -2328,6 +2425,7 @@ function reconcile(cluster: string, obj: K8sObject) {
   if (constraintsOf(cluster).length) auditGatekeeper(cluster)
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) return reconcileKyverno(cluster, obj)
   if (isMonitoringServer(obj)) return reconcileMonitoringServer(cluster, obj)
+  if (isOtel(obj)) return reconcileOtel(cluster, obj)
   scanKyvernoLater(cluster, obj)
   if (obj.kind === "Cluster" && isCnpg(obj)) return reconcileCnpgCluster(cluster, obj)
   if (isPgo(obj)) {
@@ -3755,6 +3853,7 @@ export const fakeServer = {
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)
       if (/\b(rollout_info|analysis_run_info)/.test(q.query)) return fakeRollouts(cluster, q)
       if (q.query.includes("gatekeeper_")) return fakeGatekeeper(cluster, q)
+      if (q.query.includes("otelcol_")) return fakeCollectors(cluster, q)
       if (q.query.includes("sealed_secrets_controller_")) return fakeSealedSecrets(cluster, q)
       if (/\bkeda_|\binterceptor_|\bkube_horizontalpodautoscaler_|\bkube_job_owner\b/.test(q.query) || WORKLOAD_REPLICAS.test(q.query)) return fakeKeda(cluster, q)
       if (/\bkarpenter_/.test(q.query)) return fakeKarpenter(cluster, q)
@@ -4006,6 +4105,7 @@ export const fakeServer = {
       admitKeda(cluster, next)
       admitKyverno(cluster, next)
       admitGatekeeper(cluster, next)
+      admitCollector(current, next)
       const specChanged = JSON.stringify(current.spec) !== JSON.stringify(next.spec)
       if (specChanged) next.metadata.generation = (current.metadata.generation ?? 1) + 1
       bump(next)
@@ -4047,6 +4147,7 @@ export const fakeServer = {
       admitKeda(ref.cluster, next)
       admitKyverno(ref.cluster, next)
       admitGatekeeper(ref.cluster, next)
+      admitCollector(obj, next)
       const imageChanged = JSON.stringify(obj.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image)) !== JSON.stringify(next.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image))
       if (imageChanged && next.metadata.annotations) delete next.metadata.annotations["fake.kubernetic.com/fault"]
       if (JSON.stringify(obj.spec) !== JSON.stringify(next.spec)) next.metadata.generation = (obj.metadata.generation ?? 1) + 1

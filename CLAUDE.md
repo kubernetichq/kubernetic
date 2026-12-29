@@ -767,7 +767,8 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   `ref: .` is the row itself, an item that is a reference (a violation).
 - A form's `textarea` with `format: yaml` holds fields whose shape only the
   cluster knows (a constraint's `parameters`): checked as it is typed, and the
-  manifests read what it says, never its text.
+  manifests read what it says, never its text. A key with nothing after it (`batch:`)
+  is refused there: a null is dropped, by the API and by the patch an edit is.
 - What an object says by having one thing or another (a scope kept in
   annotations) is a column's `cases`: the value of the first whose `when`
   matches. Never a new `format` for one type.

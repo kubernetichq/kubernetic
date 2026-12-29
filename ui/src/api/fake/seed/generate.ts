@@ -40,6 +40,7 @@ import { FLEET, shortName, type ClusterSeed } from "./fleet"
 import { hasSealedSecrets, sealedSecretsObjects } from "./sealedSecrets"
 import { hasKarpenter, karpenterObjects } from "./karpenter"
 import { hasKeda, hasKedaHttp, kedaObjects } from "./keda"
+import { hasOtel, OTEL_CRDS, OTEL_NS, OTEL_OPERATOR_NS, otelObjects } from "./opentelemetry"
 import { gatekeeperObjects, GATEKEEPER_NS } from "./gatekeeper"
 import { kyvernoObjects } from "./kyverno"
 import { hasRollouts, rolloutObjects, ROLLOUTS_NS } from "./rollouts"
@@ -123,6 +124,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (nsNames.has("kyverno")) out.push(...structuredClone(KYVERNO_CRDS))
   if (nsNames.has(GATEKEEPER_NS)) out.push(...structuredClone(GATEKEEPER_CRDS))
   if (hasRollouts(c)) out.push(...structuredClone(ROLLOUTS_CRDS))
+  if (hasOtel(c)) out.push(...structuredClone(OTEL_CRDS))
   if (hasKeda(c)) out.push(...structuredClone(KEDA_CRDS))
   if (hasKedaHttp(c)) out.push(...structuredClone(KEDA_HTTP_CRDS))
   if (hasSealedSecrets(c)) out.push(...structuredClone(SEALED_SECRETS_CRDS))
@@ -328,6 +330,8 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   out.push(...sealedSecretsObjects(c, ctx, out))
   // On its own random stream, after the workloads it scales.
   out.push(...kedaObjects(c, ctx, out))
+  // On its own random stream, after the pods that ask for its sidecar or an agent, before what scrapes it.
+  out.push(...otelObjects(c, ctx, out))
   // After ESO and CloudNativePG: it resolves their Secrets and monitors their clusters.
   out.push(...monitoringObjects(c, ctx, out))
   out.push(...rolloutObjects(c, ctx, out))
@@ -659,7 +663,7 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
   for (const c of FLEET) {
     const short = shortName(c.name)
     for (const ns of c.namespaces) {
-      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", GATEKEEPER_NS, ROLLOUTS_NS, "crossplane-system", "keda", VELERO_NS].includes(ns.name)) continue
+      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", GATEKEEPER_NS, ROLLOUTS_NS, OTEL_OPERATOR_NS, OTEL_NS, "crossplane-system", "keda", VELERO_NS].includes(ns.name)) continue
       if (ns.name === "kubernetic-system") add("kubernetic", c.name, ns.name, "platform/kubernetic")
       // Each team's composite resources, from its folder in the deploy repo.
       else if (ns.name.startsWith("infra-")) add(ns.name, c.name, ns.name, `infra/${ns.name.slice("infra-".length)}`)

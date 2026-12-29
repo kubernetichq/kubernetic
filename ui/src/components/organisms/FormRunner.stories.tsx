@@ -27,7 +27,7 @@ const meta = {
   args: { name: "web-service" },
   // Forms default their cluster to the top bar's.
   parameters: { scope: { cluster: "staging-eu-west-1" } },
-  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "argocd-project", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "karpenter-node-pool", "karpenter-ec2-node-class", "secret-provider-class", "velero-schedule", "velero-restore", "sealed-secret", "gatekeeper-constraint", "argo-rollout-canary", "argo-rollout-blue-green", "argo-analysis-template"] } },
+  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "argocd-project", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "opentelemetry-collector", "opentelemetry-instrumentation", "karpenter-node-pool", "karpenter-ec2-node-class", "secret-provider-class", "velero-schedule", "velero-restore", "sealed-secret", "gatekeeper-constraint", "argo-rollout-canary", "argo-rollout-blue-green", "argo-analysis-template"] } },
 } satisfies Meta<typeof FormByName>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -122,3 +122,6 @@ export const GatekeeperConstraint: Story = {
 export const ArgoRolloutCanary: Story = { args: { name: "argo-rollout-canary", initialValues: { cluster: "prod-eu-west-1", namespace: "storefront", name: "wishlist", image: "ghcr.io/acme/wishlist:1.0.0" } } }
 export const ArgoRolloutBlueGreen: Story = { args: { name: "argo-rollout-blue-green", initialValues: { cluster: "prod-eu-west-1", namespace: "payments", name: "refunds", image: "ghcr.io/acme/refunds:1.0.0", active: "refunds", preview: "refunds-preview" } } }
 export const ArgoAnalysisTemplate: Story = { args: { name: "argo-analysis-template", initialValues: { cluster: "prod-eu-west-1", namespace: "storefront", name: "wishlist-quality" } } }
+/** Its configuration is the collector's own, as YAML. */
+export const OpenTelemetryCollector: Story = { args: { name: "opentelemetry-collector", initialValues: { namespace: "observability", name: "gateway-eu" } } }
+export const OpenTelemetryInstrumentation: Story = { args: { name: "opentelemetry-instrumentation", initialValues: { namespace: "payments", endpoint: "http://gateway-collector.observability:4318" } } }

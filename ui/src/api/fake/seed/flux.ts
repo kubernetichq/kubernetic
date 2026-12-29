@@ -7,6 +7,7 @@
 import { parseApiVersion } from "@/lib/k8s"
 import { isAnalysisTemplate, ROLLOUTS_NS } from "./rollouts"
 import { GATEKEEPER_NS, isConstraint, isConstraintTemplate } from "./gatekeeper"
+import { isCollector, OTEL_NS, OTEL_OPERATOR_NS } from "./opentelemetry"
 import type { K8sObject } from "../../types"
 import { fluxControllerOf } from "../fluxLogs"
 import { makeEvent, makePod, makeReplicaSet, makeWorkload, meta, workloadStatus, type BuildCtx, type WorkloadSeed } from "../objects"
@@ -400,6 +401,8 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
   const kyverno = namespace("kyverno")
   const gatekeeper = namespace(GATEKEEPER_NS)
   const rollouts = namespace(ROLLOUTS_NS)
+  const otel = namespace(OTEL_OPERATOR_NS)
+  const observability = namespace(OTEL_NS)
   const keda = namespace("keda")
   const crossplane = namespace("crossplane-system")
   if (ingress) {
@@ -419,6 +422,8 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
           ...(gatekeeper ? [gatekeeper, ...appliedIn(objs, GATEKEEPER_NS), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && o.spec.group === "templates.gatekeeper.sh") || isConstraintTemplate(o) || isConstraint(o))] : []),
           // Argo Rollouts, and the templates any team may use; the teams' Rollouts are their apps'.
           ...(rollouts ? [rollouts, ...appliedIn(objs, ROLLOUTS_NS), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && o.spec.group === "argoproj.io" && !/^app/.test(o.spec.names.plural)) || (isAnalysisTemplate(o) && !o.metadata.namespace))] : []),
+          // The OpenTelemetry Operator and the platform's collectors; what it makes of them is its own.
+          ...(otel && observability ? [otel, ...appliedIn(objs, OTEL_OPERATOR_NS), observability, ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && o.spec.group === "opentelemetry.io") || (isCollector(o) && o.metadata.namespace === OTEL_NS))] : []),
           // KEDA, and what of it is for the whole cluster; the teams' ScaledObjects are their apps'.
           ...(keda ? [keda, ...appliedIn(objs, "keda"), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && /(^|\.)keda\.sh$/.test(o.spec.group)) || ["ClusterTriggerAuthentication", "ClusterCloudEventSource"].includes(o.kind))] : []),
           // The Secrets Store CSI Driver's types; the teams' classes are their apps'.

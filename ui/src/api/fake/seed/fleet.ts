@@ -206,6 +206,30 @@ const gatekeeper = (webhooks: number): NamespaceSeed => ({
   ).map((w) => ({ ...w, kind: "Deployment", image: "openpolicyagent/gatekeeper:v3.24.0", port: 8443, cpu: "100m", memory: "512Mi", labels: { ...w.labels, "gatekeeper.sh/system": "yes", "app.kubernetes.io/name": "gatekeeper" } })),
 })
 
+/** The OpenTelemetry Operator, labelled as its chart does; the collectors it runs are in `observability` (see `opentelemetry.ts`). */
+const opentelemetry: NamespaceSeed[] = [
+  {
+    name: "opentelemetry-operator-system",
+    team: "platform",
+    workloads: [
+      {
+        name: "opentelemetry-operator",
+        kind: "Deployment",
+        image: "ghcr.io/open-telemetry/opentelemetry-operator/opentelemetry-operator:0.165.0",
+        replicas: 1,
+        port: 8443,
+        cpu: "100m",
+        memory: "128Mi",
+        labels: { "app.kubernetes.io/name": "opentelemetry-operator", "app.kubernetes.io/component": "controller-manager" },
+      },
+    ],
+  },
+  { name: "observability", team: "platform", workloads: [] },
+]
+/** What asks the operator for its sidecar, and for Node.js' agent. */
+const OTEL_SIDECAR = { "sidecar.opentelemetry.io/inject": "true" }
+const OTEL_NODEJS = { "instrumentation.opentelemetry.io/inject-nodejs": "true" }
+
 /** Kyverno: admission and background policy checks, reported per resource (see `kyverno.ts`). */
 const kyverno = (admissionReplicas: number): NamespaceSeed => ({
   name: "kyverno",
@@ -274,7 +298,7 @@ const monitoring = (prometheusReplicas: number, storage = "200Gi", opts: { unsch
   ],
 })
 
-const storefront = (scale: number, opts: { tag?: string; host: string; pendingWeb?: boolean; canary?: string }): NamespaceSeed => ({
+const storefront = (scale: number, opts: { otel?: boolean; tag?: string; host: string; pendingWeb?: boolean; canary?: string }): NamespaceSeed => ({
   name: "storefront",
   team: "team-storefront",
   workloads: [
@@ -298,6 +322,7 @@ const storefront = (scale: number, opts: { tag?: string; host: string; pendingWe
       cpu: "500m",
       memory: "512Mi",
       ...(opts.canary ? { track: "stable" } : {}),
+      ...(opts.otel ? { annotations: OTEL_NODEJS } : {}),
     },
     // The next release on one replica, behind the same Service.
     ...(opts.canary
@@ -312,7 +337,7 @@ const ENVOY = { name: "envoy", image: "envoyproxy/envoy:v1.35.1" }
 /** prometheus-operator adds one to everything it runs, to reload config on change. */
 const CONFIG_RELOADER = { name: "config-reloader", image: "quay.io/prometheus-operator/prometheus-config-reloader:v0.85.0" }
 
-const payments = (scale: number, opts: { host?: string; crashWorker?: boolean; badImage?: boolean; tag?: string; secrets?: ("payments-api" | "payments-worker")[] }): NamespaceSeed => ({
+const payments = (scale: number, opts: { otel?: boolean; host?: string; crashWorker?: boolean; badImage?: boolean; tag?: string; secrets?: ("payments-api" | "payments-worker")[] }): NamespaceSeed => ({
   name: "payments",
   team: "team-payments",
   workloads: [
@@ -328,6 +353,7 @@ const payments = (scale: number, opts: { host?: string; crashWorker?: boolean; b
       memory: "512Mi",
       sidecars: [ENVOY],
       ...(opts.secrets?.includes("payments-api") ? { secretClass: "payments-api" } : {}),
+      ...(opts.otel ? { annotations: OTEL_SIDECAR } : {}),
       ...(opts.badImage ? { fault: "ImagePullBackOff" as const } : {}),
     },
     {
@@ -408,7 +434,7 @@ export const FLEET: ClusterSeed[] = [
       { name: "default-pool", count: 4, instanceType: "n2-standard-8", cpu: 8, memoryGi: 32 },
       { name: "highmem-pool", count: 2, instanceType: "n2-highmem-8", cpu: 8, memoryGi: 64 },
     ],
-    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, pgoSystem, storefront(3, { host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, envoyGateway, certManager, externalSecrets, kyverno(3), istioSystem, keda(), velero, argoRollouts(2)],
+    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, pgoSystem, storefront(3, { otel: true, host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { otel: true, host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, envoyGateway, certManager, externalSecrets, kyverno(3), istioSystem, keda(), velero, argoRollouts(2), ...opentelemetry],
   },
   {
     name: "prod-us-east-1",
@@ -439,8 +465,8 @@ export const FLEET: ClusterSeed[] = [
     pools: [{ name: "default-pool", count: 3, instanceType: "e2-standard-8", cpu: 8, memoryGi: 32 }],
     namespaces: [
       kubeSystem("registry.k8s.io/kube-proxy:v1.34.1", [...cilium(2), sealedSecrets]), fluxSystem, cnpgSystem, pgoSystem,
-      storefront(1, { host: "staging.shop.acme.io", tag: "2.15.0-rc.2" }),
-      payments(1, { crashWorker: true, tag: "3.9.0-rc.1", secrets: ["payments-api"] }),
+      storefront(1, { otel: true, host: "staging.shop.acme.io", tag: "2.15.0-rc.2" }),
+      payments(1, { otel: true, crashWorker: true, tag: "3.9.0-rc.1", secrets: ["payments-api"] }),
       search(1, { pendingVolume: true }),
       monitoring(1, "50Gi"),
       ingressNginx,
@@ -452,6 +478,7 @@ export const FLEET: ClusterSeed[] = [
       velero,
       gatekeeper(1),
       argoRollouts(1),
+      ...opentelemetry,
     ],
   },
   {
