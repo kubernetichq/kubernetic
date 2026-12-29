@@ -9526,7 +9526,7 @@ spec:
     - id: injected
       type: table
       title: Pods it runs in
-      description: Those in its namespace that asked for it as a sidecar, by the annotation sidecar.opentelemetry.io/inject. Its container there is otc-container.
+      description: "Those the operator put it in, which it labels sidecar.opentelemetry.io/injected. A pod asks for it by the annotation sidecar.opentelemetry.io/inject. Its container there is otc-container."
       colSpan: 12
       pageSize: 6
       search: false
