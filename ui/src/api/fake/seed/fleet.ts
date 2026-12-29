@@ -185,6 +185,15 @@ const keda = (http = false): NamespaceSeed => ({
   ] as WorkloadSeed[]).map((w) => ({ ...w, labels: { "app.kubernetes.io/part-of": w.name.startsWith("keda-add-ons") ? "keda-add-ons-http" : "keda-operator" } })),
 })
 
+/** Argo Rollouts' controller (see `rollouts.ts`), labelled as its chart does. */
+const argoRollouts = (replicas: number): NamespaceSeed => ({
+  name: "argo-rollouts",
+  team: "platform",
+  workloads: [
+    { name: "argo-rollouts", kind: "Deployment", image: "quay.io/argoproj/argo-rollouts:v1.11.0", replicas, port: 8090, cpu: "100m", memory: "128Mi", labels: { "app.kubernetes.io/component": "rollouts-controller", "app.kubernetes.io/name": "argo-rollouts" } },
+  ],
+})
+
 /** OPA Gatekeeper: its webhook and its audit (see `gatekeeper.ts`), labelled as its chart does. */
 const gatekeeper = (webhooks: number): NamespaceSeed => ({
   name: "gatekeeper-system",
@@ -399,7 +408,7 @@ export const FLEET: ClusterSeed[] = [
       { name: "default-pool", count: 4, instanceType: "n2-standard-8", cpu: 8, memoryGi: 32 },
       { name: "highmem-pool", count: 2, instanceType: "n2-highmem-8", cpu: 8, memoryGi: 64 },
     ],
-    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, pgoSystem, storefront(3, { host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, envoyGateway, certManager, externalSecrets, kyverno(3), istioSystem, keda(), velero],
+    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, pgoSystem, storefront(3, { host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, envoyGateway, certManager, externalSecrets, kyverno(3), istioSystem, keda(), velero, argoRollouts(2)],
   },
   {
     name: "prod-us-east-1",
@@ -442,6 +451,7 @@ export const FLEET: ClusterSeed[] = [
       keda(true),
       velero,
       gatekeeper(1),
+      argoRollouts(1),
     ],
   },
   {

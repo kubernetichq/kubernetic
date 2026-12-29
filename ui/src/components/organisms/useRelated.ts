@@ -3,6 +3,7 @@ import { useDiscovery, useResources } from "@/api/hooks"
 import type { RelatedObject } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import { refAt, resolveReference, type ObjectReference } from "@/lib/reference"
+import { renderStrict } from "@/lib/template"
 
 const gone = (e: unknown) => [403, 404].includes((e as { status?: number } | null)?.status ?? 0)
 
@@ -16,6 +17,10 @@ export function useRelated<T extends ClusterObject | undefined>(obj: T, related:
   const wanted = obj && related?.length ? related : undefined
   const discovery = useDiscovery(wanted ? obj!.$cluster : undefined)
   const refs = (wanted ?? []).map((r) => {
+    if (r.named) {
+      const { value: name, missing } = renderStrict(r.named, obj)
+      return missing.length ? undefined : resolveReference(discovery.data, obj!, { name }, r.refType)
+    }
     const at = refAt(obj!, r.ref)
     return at && typeof at === "object" && !Array.isArray(at) ? resolveReference(discovery.data, obj!, at as ObjectReference, r.refType) : undefined
   })

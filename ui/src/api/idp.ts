@@ -152,7 +152,8 @@ export interface Column {
   /**
    * Alternative to `path`, for what an object says by having one thing or
    * another (a SealedSecret's scope, by its annotations): the `value` of the
-   * first case whose `when` all match, one with none always.
+   * first case whose `when` all match, one with none always. A `value` may
+   * be a template: `Set weight to {{setWeight}}%`.
    */
   cases?: { when?: Where[]; value: string }[]
   format?: ColumnFormat
@@ -644,6 +645,12 @@ export interface DetailWidget extends WidgetBase {
   rows?: string
   /** With `rows`: a search box over them. */
   search?: boolean
+  /**
+   * With `rows` done one after another (a canary's steps): the path, in
+   * `source`, of the index of the one it is at. Each row then reads
+   * `$progress`: `Done`, `Current` or `Next`.
+   */
+  current?: string
   /** With `rows`: left out of the page while the object lists none (a history its controller's version doesn't keep). */
   hideWhenEmpty?: boolean
   emptyText?: string
@@ -783,14 +790,17 @@ export type Page = Typed<PageSpec>
 
 /**
  * Select options listed from the cluster: one per object `query` returns. In
- * a form it may read the other fields (`{{values.cluster}}`), waiting for them.
+ * a form it may read the other fields (`{{values.cluster}}`), waiting for them;
+ * in an action's inputs, the object it runs on (`{{object.metadata.namespace}}`).
  */
 export interface OptionsFrom {
   query: Query
   /** Path to each option's value, e.g. `metadata.name`. */
   value: string
-  /** Path to what the option shows, e.g. `spec.title`. Omitted: the value. */
+  /** What the option shows: a path, e.g. `spec.title`, or a template read against the object. Omitted: the value. */
   label?: string
+  /** What comes first: the newest revision. Omitted: by label. */
+  order?: OrderBy[]
 }
 
 export interface FieldSpec {
@@ -900,6 +910,27 @@ export interface ActionSpec {
   /** A JSON merge patch template applied to the object. */
   patch?: Record<string, unknown>
   /**
+   * A JSON merge patch template of its status, through the type's status
+   * subresource: for a controller that is told what to do there (Argo
+   * Rollouts' promote is `pauseConditions: null`). With `patch`, it goes
+   * first. It needs `patch` on `<type>/status`, not on the type.
+   */
+  status?: Record<string, unknown>
+  /**
+   * Sets a field whole to another object's, one picked among an input's
+   * `optionsFrom`: a workload's `spec.template` to an earlier ReplicaSet's,
+   * which undoes a rollout. What is sent, and shown, is the merge patch
+   * between the two, what the other doesn't have removed.
+   */
+  replace?: {
+    /** The field, by dotted keys: `spec.template`. */
+    path: string
+    /** What it becomes, a template: `{{picked.<input>.spec.template}}`, `picked` being the object behind an input's option. */
+    with: string
+    /** Paths in it left out: labels its controller wrote there. */
+    without?: string[]
+  }
+  /**
    * With `patch`: other objects to annotate first, in this order, each only
    * once the one before took it: what a controller is asked by annotation to
    * do with what the object reads (Flux's "Reconcile with source" asks for
@@ -921,7 +952,7 @@ export interface ActionSpec {
    * Once it is there, the user is offered to open it.
    */
   open?: string
-  /** Only offered when the object matches. */
+  /** Only offered when the object matches. A `value` may be a template of the object: `{ path: status.currentPodHash, op: neq, value: "{{status.stableRS}}" }`. */
   when?: Where[]
 }
 
@@ -1003,7 +1034,13 @@ export interface RelatedObject {
   /** What the page reads it as: `$related.<name>`. */
   name: string
   /** Path to the reference, `{apiVersion, kind, namespace, name}`: `spec.scaleTargetRef`. In the object's namespace when it names none. */
-  ref: string
+  ref?: string
+  /**
+   * Instead of `ref`, a template of its name, where the object says it only
+   * in part, of the `refType`: a Rollout's stable ReplicaSet,
+   * `{{metadata.name}}-{{status.stableRS}}`.
+   */
+  named?: string
   /** The type of a reference that names no `apiVersion` and `kind`. */
   refType?: { group: string; kind: string }
 }
@@ -1231,6 +1268,11 @@ export interface FormSpec {
    * may then be a field: `kind: "{{values.kind}}"`.
    */
   target?: { group: string; resource: string }
+  /**
+   * The objects of its type it edits, where another form makes the others: a
+   * Rollout with a canary, one with blue-green. Unset: any of its kind.
+   */
+  edits?: Where[]
   fields: FieldSpec[]
   /**
    * Asks the fields a step at a time, in this order, rather than all at once.

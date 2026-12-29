@@ -13,12 +13,11 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { isNamespaceName } from "@/lib/names"
 import { yamlError } from "@/lib/formValues"
+import { objectOptions, optionsQuery } from "@/lib/options"
 import { getPath } from "@/lib/path"
 import { cronError } from "@/lib/cron"
 import { emptySealedValue, sealedError, type SealedValue } from "@/lib/seal"
-import { renderStrict } from "@/lib/template"
 import { cn } from "@/lib/utils"
-import { matchesWhere } from "@/lib/where"
 import { SealedControl, type SealingInfo } from "./SealedControl"
 import { SelectField } from "./SelectField"
 import { SortableItem, SortableList } from "./SortableList"
@@ -32,6 +31,8 @@ export interface FieldOptions {
   loading?: boolean
   /** What the form holds, read by `optionsFrom`'s query as `{{values.cluster}}`. */
   values?: Record<string, unknown>
+  /** The object an action's inputs are for, read there as `{{object.metadata.name}}`. */
+  object?: unknown
   /** For a `sealed` field: what its values are sealed with. */
   sealing?: SealingInfo
 }
@@ -76,17 +77,12 @@ function usePickSole(choices: string[] | undefined, value: unknown, onChange: (v
 }
 
 /** A select whose options are the objects a query lists, once the fields the query reads are filled in. */
-function QuerySelect({ id, describedBy, field, value, onChange, disabled, values }: { id: string; describedBy?: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean; values?: Record<string, unknown> }) {
+function QuerySelect({ id, describedBy, field, value, onChange, disabled, values, object }: { id: string; describedBy?: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean; values?: Record<string, unknown>; object?: unknown }) {
   const from = field.optionsFrom!
-  const { value: query, missing } = renderStrict(from.query, { values })
+  const { query, missing } = optionsQuery(from, { values, object })
   const waiting = missing.length > 0
   const list = useResourceList(waiting ? null : query)
-  const options = (list.data?.items ?? [])
-    .filter((o) => matchesWhere(o, query.where))
-    .map((o) => ({ value: String(getPath(o, from.value) ?? ""), label: String(getPath(o, from.label ?? from.value) ?? "") }))
-    // Several objects may give one value (the namespaces of what is listed): it is one option.
-    .filter((o, i, all) => o.value && all.findIndex((x) => x.value === o.value) === i)
-    .sort((a, b) => a.label.localeCompare(b.label))
+  const options: { value: string; label: string }[] = objectOptions(from, list.data?.items ?? [], query)
   // One that may be left empty stays so: empty says something of its own (the default storage location).
   usePickSole(list.data && field.required ? options.map((o) => o.value) : undefined, value, onChange, disabled)
   // A value the list no longer has (deleted, or not visible to this user) stays selectable, so it isn't silently lost.
@@ -280,7 +276,7 @@ export function FieldControl({
       break
     case "select":
       control = field.optionsFrom ? (
-        <QuerySelect id={id} describedBy={describedBy} field={field} value={value} onChange={onChange} disabled={disabled} values={options?.values} />
+        <QuerySelect id={id} describedBy={describedBy} field={field} value={value} onChange={onChange} disabled={disabled} values={options?.values} object={options?.object} />
       ) : (
         <SelectField id={id} describedBy={describedBy} value={value as string | undefined} disabled={disabled} options={(field.options ?? []).map((o) => ({ value: o, label: o }))} onChange={onChange} />
       )

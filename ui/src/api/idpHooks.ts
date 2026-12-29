@@ -6,6 +6,7 @@ import { createContext, useContext, useEffect, useMemo } from "react"
 import { can, canSeePage, glob } from "@/lib/access"
 import { findTargeting, isAnyResource, typesOf } from "@/lib/anyType"
 import { createsKind, formOf, isPrimaryOf, valuesFromObjects } from "@/lib/formValues"
+import { matchesWhere } from "@/lib/where"
 import { parseApiVersion, typeOfObject } from "@/lib/k8s"
 import { uncovered } from "@/lib/coverage"
 import { parseTypeName, servedTypes, typeName, unmetRequirements, type ServedTypes } from "@/lib/requires"
@@ -233,13 +234,14 @@ export function useFormOf(obj: ClusterObject | undefined): Form | undefined {
   const { forms } = useForms()
   if (!obj) return undefined
   const name = formOf(obj)
-  const creator = name ? forms.find((f) => f.metadata.name === name) : undefined
+  const edits = (f: Form) => matchesWhere(obj, f.spec.edits)
+  const creator = name ? forms.find((f) => f.metadata.name === name && edits(f)) : undefined
   // What a form created alongside its primary object (a Deployment's Service) is edited through that.
   if (creator) return isPrimaryOf(creator, obj) ? creator : undefined
   const { group } = parseApiVersion(obj.apiVersion)
   return forms.find((f) => {
     const tpl = f.spec.resources[0]
-    return tpl && createsKind(f, obj.kind) && parseApiVersion(tpl.apiVersion).group === group
+    return tpl && createsKind(f, obj.kind) && parseApiVersion(tpl.apiVersion).group === group && edits(f)
   })
 }
 

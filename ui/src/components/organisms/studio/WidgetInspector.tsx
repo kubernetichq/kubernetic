@@ -450,6 +450,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
             />
             <TextField label="Empty text" value={widget.emptyText} onChange={(emptyText) => set({ emptyText })} />
             <TextField label="Rows" value={widget.rows} onChange={(v) => set({ rows: v || undefined })} mono hint="A list in the object, e.g. spec.managed.roles: one row per item, the fields as columns; a map, e.g. metadata.labels: one per key, its key and value" />
+            {widget.rows && <TextField label="At row" value={widget.current} onChange={(v) => set({ current: v || undefined })} mono hint="For rows done in order: the path of the index of the one it is at. Each reads $progress: Done, Current or Next" />}
             {widget.rows && <SwitchField label="Search box" checked={widget.search} onChange={(search) => set({ search: search || undefined })} />}
             {widget.rows && <SwitchField label="Hide the card while the list is empty" checked={widget.hideWhenEmpty} onChange={(v) => set({ hideWhenEmpty: v || undefined })} />}
           </Section>

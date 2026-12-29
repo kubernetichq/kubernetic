@@ -75,6 +75,218 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
+  name: argo-rollout-canary
+spec:
+  title: Canary rollout
+  description: Runs an application with Argo Rollouts, which gives a new version a few of the pods at a time, step by step.
+  icon: git-commit-horizontal
+  category: Applications
+  target: { group: argoproj.io, resource: rollouts }
+  # One with blue-green has a form of its own; one that takes its pods from a Deployment is edited as YAML.
+  edits: [{ path: spec.strategy.blueGreen, op: missing }, { path: spec.workloadRef, op: missing }]
+  cluster: "{{values.cluster}}"
+  steps:
+    - { name: placement, title: Placement, description: "Where it runs, and what it is called there." }
+    - { name: pods, title: Pods, description: "What it runs." }
+    - { name: strategy, title: Canary, description: "How a new version takes over." }
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, step: placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, step: placement }
+    - { name: name, label: Name, type: text, required: true, autofocus: true, placeholder: checkout-api, pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes; must start with a letter.", step: placement }
+    - { name: image, label: Container image, type: text, required: true, placeholder: "ghcr.io/acme/checkout-api:1.0.0", step: pods }
+    - { name: replicas, label: Replicas, type: number, default: 4, min: 0, max: 50, path: spec.replicas, step: pods }
+    - { name: port, label: Container port, type: number, default: 8080, min: 1, max: 65535, step: pods }
+    - { name: cpu, label: CPU request, type: text, default: 100m, pattern: "^[0-9]+([.][0-9]+)?m?$", patternMessage: "Cores: 250m, 1.", step: pods }
+    - { name: memory, label: Memory, type: text, default: 256Mi, pattern: "^[0-9]+([.][0-9]+)?(Ki|Mi|Gi)?$", patternMessage: "256Mi, 1Gi.", help: "Used as both request and limit.", step: pods }
+    - { name: expose, label: Expose with a Service, type: boolean, default: true, help: "Every pod is behind it, so the new version gets the share of requests it has of the pods.", step: strategy }
+    - name: canary
+      label: Strategy
+      type: textarea
+      format: yaml
+      required: true
+      default: |
+        steps:
+          - setWeight: 25
+          - pause: {}
+          - setWeight: 50
+          - pause: { duration: 5m }
+      help: "Its strategy.canary, in YAML. A pause with no duration waits to be promoted. An analysis step names AnalysisTemplates of its namespace: analysis: { templates: [{ templateName: … }] }."
+      path: spec.strategy.canary
+      step: strategy
+  resources:
+    - apiVersion: argoproj.io/v1alpha1
+      kind: Rollout
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+        labels: { app: "{{values.name}}", app.kubernetes.io/managed-by: kubernetic }
+      spec:
+        replicas: "{{values.replicas}}"
+        selector:
+          matchLabels: { app: "{{values.name}}" }
+        template:
+          metadata:
+            labels: { app: "{{values.name}}" }
+          spec:
+            containers:
+              - name: "{{values.name}}"
+                image: "{{values.image}}"
+                ports: [{ name: http, containerPort: "{{values.port}}" }]
+                resources:
+                  requests: { cpu: "{{values.cpu}}", memory: "{{values.memory}}" }
+                  limits: { memory: "{{values.memory}}" }
+        strategy:
+          canary: "{{values.canary}}"
+    - $when: "{{values.expose}}"
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+        labels: { app: "{{values.name}}" }
+      spec:
+        selector: { app: "{{values.name}}" }
+        ports: [{ name: http, port: 80, targetPort: "{{values.port}}" }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: argo-rollout-blue-green
+spec:
+  title: Blue-green rollout
+  description: Runs an application with Argo Rollouts, which starts a new version whole beside the old one, then switches to it at once.
+  icon: git-commit-horizontal
+  category: Applications
+  # Without a preview Service it is edited as YAML.
+  edits: [{ path: spec.strategy.blueGreen.previewService, op: exists }, { path: spec.workloadRef, op: missing }]
+  cluster: "{{values.cluster}}"
+  steps:
+    - { name: placement, title: Placement, description: "Where it runs, and what it is called there." }
+    - { name: pods, title: Pods, description: "What it runs. Twice as many while a new version is beside the old one." }
+    - { name: strategy, title: Blue-green, description: "How a new version takes over." }
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, step: placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, step: placement }
+    - { name: name, label: Name, type: text, required: true, autofocus: true, placeholder: checkout-api, pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes; must start with a letter.", step: placement }
+    - { name: image, label: Container image, type: text, required: true, placeholder: "ghcr.io/acme/checkout-api:1.0.0", step: pods }
+    - { name: replicas, label: Replicas, type: number, default: 4, min: 0, max: 50, path: spec.replicas, step: pods }
+    - { name: port, label: Container port, type: number, default: 8080, min: 1, max: 65535, step: pods }
+    - { name: cpu, label: CPU request, type: text, default: 100m, pattern: "^[0-9]+([.][0-9]+)?m?$", patternMessage: "Cores: 250m, 1.", step: pods }
+    - { name: memory, label: Memory, type: text, default: 256Mi, pattern: "^[0-9]+([.][0-9]+)?(Ki|Mi|Gi)?$", patternMessage: "256Mi, 1Gi.", help: "Used as both request and limit.", step: pods }
+    - { name: services, label: Create its Services, type: boolean, default: true, help: "The two named below. Off, name two that exist.", step: strategy }
+    - { name: active, label: Active Service, type: text, required: true, placeholder: checkout-api, help: "What users reach: the stable version until the new one is promoted.", path: spec.strategy.blueGreen.activeService, step: strategy }
+    - { name: preview, label: Preview Service, type: text, required: true, placeholder: checkout-api-preview, help: "Reaches the new version before it is promoted.", path: spec.strategy.blueGreen.previewService, step: strategy }
+    - { name: autoPromotion, label: Promote by itself, type: boolean, default: false, help: "Off, it waits for someone to promote it once the new version is ready.", path: spec.strategy.blueGreen.autoPromotionEnabled, step: strategy }
+    - { name: scaleDownDelay, label: Keep the old version for, type: number, default: 30, min: 0, help: "Seconds after the switch, to go back at once.", path: spec.strategy.blueGreen.scaleDownDelaySeconds, step: strategy }
+  resources:
+    - apiVersion: argoproj.io/v1alpha1
+      kind: Rollout
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+        labels: { app: "{{values.name}}", app.kubernetes.io/managed-by: kubernetic }
+      spec:
+        replicas: "{{values.replicas}}"
+        selector:
+          matchLabels: { app: "{{values.name}}" }
+        template:
+          metadata:
+            labels: { app: "{{values.name}}" }
+          spec:
+            containers:
+              - name: "{{values.name}}"
+                image: "{{values.image}}"
+                ports: [{ name: http, containerPort: "{{values.port}}" }]
+                resources:
+                  requests: { cpu: "{{values.cpu}}", memory: "{{values.memory}}" }
+                  limits: { memory: "{{values.memory}}" }
+        strategy:
+          blueGreen:
+            activeService: "{{values.active}}"
+            previewService: "{{values.preview}}"
+            autoPromotionEnabled: "{{values.autoPromotion}}"
+            scaleDownDelaySeconds: "{{values.scaleDownDelay}}"
+    - $when: "{{values.services}}"
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: "{{values.active}}"
+        namespace: "{{values.namespace}}"
+        labels: { app: "{{values.name}}" }
+      spec:
+        selector: { app: "{{values.name}}" }
+        ports: [{ name: http, port: 80, targetPort: "{{values.port}}" }]
+    - $when: "{{values.services}}"
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: "{{values.preview}}"
+        namespace: "{{values.namespace}}"
+        labels: { app: "{{values.name}}" }
+      spec:
+        selector: { app: "{{values.name}}" }
+        ports: [{ name: http, port: 80, targetPort: "{{values.port}}" }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: argo-analysis-template
+spec:
+  title: Analysis template
+  description: What Argo Rollouts measures in Prometheus to judge a new version, and what passes.
+  icon: clipboard-list
+  category: Applications
+  target: { group: argoproj.io, resource: analysistemplates }
+  # Another provider's metrics are edited as YAML.
+  edits: [{ path: "spec.metrics[0].provider.prometheus", op: exists }]
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Template }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "The Rollouts that use it are there too.", section: Template }
+    - { name: name, label: Name, type: text, required: true, autofocus: true, placeholder: success-rate, pattern: "^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$", patternMessage: "Lowercase letters, digits, dashes and dots.", section: Template }
+    - name: args
+      label: Arguments
+      type: list
+      itemLabel: argument
+      itemTitle: name
+      help: "What a Rollout says when it runs it, read in a query as {{args.<name>}}."
+      path: spec.args
+      section: Template
+      fields:
+        - { name: name, label: Name, type: text, required: true, placeholder: service-name }
+        - { name: value, label: Value unless it says one, type: text }
+    - name: metrics
+      label: Metrics
+      type: list
+      itemLabel: metric
+      itemTitle: name
+      required: true
+      default: [{ name: success-rate, successCondition: "result[0] >= 0.95", interval: 1m, count: 5, failureLimit: 1 }]
+      help: "All of them must pass."
+      path: spec.metrics
+      section: What it measures
+      fields:
+        - { name: name, label: Name, type: text, required: true, placeholder: success-rate }
+        - { name: address, label: Prometheus, type: text, required: true, path: provider.prometheus.address, placeholder: "http://prometheus.monitoring:9090", help: "As Argo Rollouts' controller reaches it." }
+        - { name: query, label: PromQL, type: textarea, required: true, path: provider.prometheus.query, placeholder: "sum(rate(http_requests_total{status!~\"5..\"}[5m])) / sum(rate(http_requests_total[5m]))" }
+        - { name: successCondition, label: Passes when, type: text, placeholder: "result[0] >= 0.95", help: "result is the query's values, as a list. It fails when there are none." }
+        - { name: failureCondition, label: Fails when, type: text, placeholder: "result[0] < 0.9", help: "With both, what is neither is inconclusive, and pauses the rollout." }
+        - { name: interval, label: Every, type: text, placeholder: 1m, pattern: "^([0-9]+([.][0-9]+)?(s|m|h))+$", patternMessage: "A duration: 30s, 5m." }
+        - { name: count, label: Times, type: number, min: 1, help: "One a canary's step runs needs it when it has an interval. A background one without goes on as long as the rollout does." }
+        - { name: failureLimit, label: Failures allowed, type: number, min: 0 }
+  resources:
+    - apiVersion: argoproj.io/v1alpha1
+      kind: AnalysisTemplate
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        args: "{{values.args}}"
+        metrics: "{{values.metrics}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
   name: namespace
 spec:
   title: Namespace

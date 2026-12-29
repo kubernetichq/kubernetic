@@ -1,6 +1,8 @@
 import { creatable, forbiddenCreate, type ActionSpec } from "@/api/idp"
 import type { ClusterObject, K8sObject, ObjectRef, ResourceType } from "@/api/types"
+import { mergePatchOf } from "./formEdit"
 import { parseApiVersion, typeOfObject } from "./k8s"
+import { getPath, pathKeys } from "./path"
 import { renderDeep } from "./template"
 import { matchesWhere } from "./where"
 
@@ -15,14 +17,15 @@ export interface PlannedPatch {
 }
 
 /**
- * What running an action sends, rendered against its object: a merge patch
- * of the object, after those of what it annotates `before`, or an object to
+ * What running an action sends, rendered against its object: merge patches
+ * of the object, of its `status` then of the rest (`body`), either or both,
+ * after those of what it annotates `before`, or an object to
  * create beside it. Shown before it runs, and what runs, so the two never
  * differ. An action is written by whoever edits views and runs as whoever
  * clicks it: `refusal` says why one may not run.
  */
 export type ActionPlan =
-  | { op: "patch"; body: Record<string, unknown>; before: PlannedPatch[]; refusal?: string }
+  | { op: "patch"; status?: Record<string, unknown>; body?: Record<string, unknown>; before: PlannedPatch[]; refusal?: string }
   | { op: "create"; manifest: K8sObject; refusal?: string }
 
 /** A kind as kubectl names a type: Job.batch, or Secret for the core group. */
@@ -30,13 +33,17 @@ const kindLabel = (group: string, kind: string) => (group ? `${kind}.${group}` :
 
 /**
  * `ctx` is what the action's templates read (the object, `user`, `now`,
- * `inputs`); `types` the cluster's discovery, which says whether what it
+ * `inputs`, `picked`); `types` the cluster's discovery, which says whether what it
  * creates is namespaced (undefined while it loads).
  */
 export function planAction(action: ActionSpec, obj: ClusterObject, cluster: string, ctx: Record<string, unknown>, types: ResourceType[] | undefined): ActionPlan {
   if (!action.create) {
     const { before, refusal } = planBefore(action, obj, cluster, ctx, types)
-    return { op: "patch", body: renderDeep(action.patch ?? {}, ctx), before, refusal }
+    const status = action.status && renderDeep(action.status, ctx)
+    const patch = action.patch && renderDeep(action.patch, ctx)
+    if (!action.replace) return { op: "patch", status, body: patch ?? (status ? undefined : {}), before, refusal }
+    const replaced = planReplace(action.replace, obj, ctx)
+    return { op: "patch", status, body: { ...patch, ...replaced.body }, before, refusal: refusal ?? replaced.refusal }
   }
   const manifest = renderDeep(action.create, ctx) as unknown as K8sObject
   const group = parseApiVersion(String(manifest.apiVersion ?? "")).group
@@ -55,6 +62,23 @@ export function planAction(action: ActionSpec, obj: ClusterObject, cluster: stri
   if (!type) return plan(`${cluster} doesn't serve ${label}.`)
   if (!type.namespaced) return plan(`${label} is cluster-wide, and an action creates only in its object's own namespace.`)
   return plan()
+}
+
+/** The merge patch that makes the field at `path` what `with` says: what differs, and null for what that doesn't have. */
+function planReplace(spec: NonNullable<ActionSpec["replace"]>, obj: ClusterObject, ctx: Record<string, unknown>): { body?: Record<string, unknown>; refusal?: string } {
+  const keys = pathKeys(spec.path)
+  if (!keys) return { refusal: `${spec.path} is no path an action can set.` }
+  const next = structuredClone(renderDeep<unknown>(spec.with, ctx))
+  if (!next || typeof next !== "object" || Array.isArray(next)) return { refusal: `Nothing is picked to take ${spec.path} from.` }
+  for (const path of spec.without ?? []) {
+    const at = pathKeys(path)
+    const last = at?.pop()
+    const holder = at?.length ? getPath(next, at.map((k) => `["${k}"]`).join("")) : next
+    if (last && holder && typeof holder === "object") delete (holder as Record<string, unknown>)[last]
+  }
+  const patch = mergePatchOf(getPath(obj, spec.path) ?? {}, next)
+  if (!patch) return { refusal: `Its ${spec.path} is that already: there is nothing to change.` }
+  return { body: keys.reduceRight<Record<string, unknown>>((inner, k) => ({ [k]: inner }), patch) }
 }
 
 /**

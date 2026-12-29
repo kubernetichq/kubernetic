@@ -157,7 +157,7 @@ func TestStoreDefaults(t *testing.T) {
 	if err := s.Delete(ctx, ref("clusters", "dev")); domain.StatusOf(err) != 405 {
 		t.Errorf("delete a context's Cluster: want it refused, got %v", err)
 	}
-	if err := s.PatchStatus(ctx, ref("clusters", "dev"), map[string]any{"phase": "Ready", "nodeCount": 3}); err != nil {
+	if _, err := s.PatchStatus(ctx, ref("clusters", "dev"), map[string]any{"phase": "Ready", "nodeCount": 3}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "clusters", "dev.yaml")); !os.IsNotExist(err) {
@@ -210,7 +210,7 @@ func TestStoreWatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Another type's changes are not this watch's.
-	if err := s.PatchStatus(ctx, ref("clusters", "dev"), map[string]any{"phase": "Ready"}); err != nil {
+	if _, err := s.PatchStatus(ctx, ref("clusters", "dev"), map[string]any{"phase": "Ready"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Delete(ctx, ref("pages", "home")); err != nil {
@@ -291,7 +291,7 @@ func TestStoreSetDefaults(t *testing.T) {
 	defer cancel()
 	dir := t.TempDir()
 	s := open(t, dir)
-	if err := s.PatchStatus(ctx, ref("clusters", "dev"), map[string]any{"phase": "Ready"}); err != nil {
+	if _, err := s.PatchStatus(ctx, ref("clusters", "dev"), map[string]any{"phase": "Ready"}); err != nil {
 		t.Fatal(err)
 	}
 	prod, _ := s.Get(ctx, ref("clusters", "prod"))

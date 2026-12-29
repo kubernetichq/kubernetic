@@ -50,7 +50,7 @@ it).
 | 18 | Traefik | `traefik.io` | IngressRoute, Middleware, TraefikService, TLSOption | k3s, Rancher Desktop | Covered (`traefik`) |
 | 19 | Secrets Store CSI Driver | `secrets-store.csi.x-k8s.io` | SecretProviderClass, SecretProviderClassPodStatus | AKS Key Vault add-on; EKS, GKE providers | **Covered** (`secrets-store` Page) |
 | 20 | Sealed Secrets | `bitnami.com` | SealedSecret | Helm | **Covered** (`sealed-secrets` Page) |
-| 21 | Argo Rollouts | `argoproj.io` | Rollout, AnalysisTemplate, AnalysisRun, Experiment | Helm | Not yet |
+| 21 | Argo Rollouts | `argoproj.io` | Rollout, AnalysisTemplate, ClusterAnalysisTemplate, AnalysisRun, Experiment | Helm | **Covered** (`argo-rollouts` Page) |
 | 22 | MetalLB | `metallb.io` | IPAddressPool, L2Advertisement, BGPPeer, BGPAdvertisement | Bare metal; OpenShift operator | Not yet |
 | 23 | OpenTelemetry Operator | `opentelemetry.io` | OpenTelemetryCollector, Instrumentation | Helm; OpenShift Red Hat build of OpenTelemetry | Not yet |
 | 24 | Tekton | `tekton.dev` | Pipeline, Task, PipelineRun, TaskRun | OpenShift Pipelines | Not yet |

@@ -38,7 +38,7 @@ export function ViewSettings({
         value={spec.related}
         onChange={(related) => onChange({ ...spec, related: related as ViewSpec["related"] })}
         rows={3}
-        hint="Objects its page reads beside it, each {name, ref, refType}: name one target at spec.scaleTargetRef, and its fields read $related.target.status.replicas, its widgets {{object.$related.target…}}."
+        hint="Objects its page reads beside it, each {name, ref, refType}: name one target at spec.scaleTargetRef, and its fields read $related.target.status.replicas, its widgets {{object.$related.target…}}. Or by its name, {name, named, refType}: a template such as {{metadata.name}}-{{status.stableRS}}."
       />
     </Section>
   )
@@ -209,6 +209,13 @@ function ActionEditor({ action, onChange }: { action: ActionSpec; onChange: (a: 
       <SwitchField label="Destructive" checked={action.destructive} onChange={(destructive) => set({ destructive })} />
       <AreaField label="Confirmation" value={action.confirm} onChange={(confirm) => set({ confirm: confirm || undefined })} rows={2} />
       <YamlField label="Patch" value={action.patch} onChange={(patch) => set({ patch: patch as ActionSpec["patch"] })} hint="A JSON merge patch of the object, templated against it ({{object…}}, {{inputs…}}, {{now}})." />
+      <YamlField label="Status patch" value={action.status} onChange={(status) => set({ status: status as ActionSpec["status"] })} hint="A merge patch of its status, sent first, for a controller told what to do there. It needs patch on the type's status subresource." />
+      <YamlField
+        label="Replace"
+        value={action.replace}
+        onChange={(replace) => set({ replace: replace as ActionSpec["replace"] })}
+        hint={'A field set whole to that of an object an input picks: { path: spec.template, with: "{{picked.<input>.spec.template}}", without: [paths left out] }.'}
+      />
       <YamlField
         label="Before"
         value={action.before}

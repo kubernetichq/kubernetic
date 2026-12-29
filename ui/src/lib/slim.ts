@@ -72,7 +72,7 @@ export function slimColumn(c: Column, type: TypeKey): boolean {
   if (!slimTemplate(c.template, type)) return false
   if (c.link && c.link !== "$detail" && !slimTemplate(c.link, type, ["$value"])) return false
   if (!slimPath(c.of, type)) return false
-  if (!(c.cases ?? []).every((x) => slimWhere(x.when, type))) return false
+  if (!(c.cases ?? []).every((x) => slimWhere(x.when, type) && slimTemplate(x.value, type))) return false
   if (c.used && !Object.values(c.used.match).every((p) => slimPath(p, type))) return false
   return true
 }
