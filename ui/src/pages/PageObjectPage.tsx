@@ -10,7 +10,7 @@ import { RowSteps, useArrowSteps } from "@/components/molecules/RowSteps"
 import { DetailsPanelProvider } from "@/components/organisms/detailsPanel"
 import { ResourceDetail } from "@/components/organisms/ResourceDetail"
 import { rememberedRows, TABLE_KEY, type RowRef } from "@/components/organisms/widgets/drill"
-import { PageStateProvider, useBoundQuery } from "@/components/organisms/widgets/pageState"
+import { PageStateProvider, useBoundQuery, useTableCase } from "@/components/organisms/widgets/pageState"
 import { Skeleton } from "@/components/ui/skeleton"
 import { isAnyResource, typesOf } from "@/lib/anyType"
 import { rowRefOf } from "@/lib/listRows"
@@ -52,7 +52,7 @@ function DrilledObject({ page, widget, stat, name }: { page: Page; widget: Table
       },
       { replace: true },
     )
-  const { value: query, missing } = useBoundQuery(widget.query)
+  const { value: query, missing } = useBoundQuery(useTableCase(widget).query)
   const namespace = params.get("namespace") || undefined
   const cluster = params.get("cluster") || (query.cluster.includes("*") ? undefined : query.cluster)
   // Where the table is of every type of a group, the link names the kind.

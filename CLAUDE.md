@@ -771,7 +771,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   is refused there: a null is dropped, by the API and by the patch an edit is.
 - What an object says by having one thing or another (a scope kept in
   annotations) is a column's `cases`: the value of the first whose `when`
-  matches. Never a new `format` for one type.
+  matches. Never a new `format` for one type. A `table` widget has `cases` too,
+  for a type that finds its pods by another label in each of its modes: one
+  table, never one per mode with all but one hidden.
 - A column that is a share of something on the same object says so with `of` (a
   NodePool's CPU `of: spec.limits.cpu`): the value over a meter, from the object
   alone. `used` is for what only Prometheus knows. A summary field only some of

@@ -9514,7 +9514,7 @@ spec:
     - { header: Image, path: status.image, format: mono, hideWhenEmpty: true }
     - { header: Operator, path: "status.conditions[type=Ready].message", hideWhenEmpty: true }
   overview:
-    # By the selector the operator says. A sidecar has none, and lists those it was put in instead.
+    # By the selector the operator says. A sidecar has none: its are the applications' pods it was put in.
     - id: pods
       type: table
       title: Pods
@@ -9523,22 +9523,10 @@ spec:
       rowClick: details
       hideWhenEmpty: true
       query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.status.scale.selector}}", group: "", version: v1, resource: pods }
-    - id: injected
-      type: table
-      title: Pods it runs in
-      description: "Those the operator put it in, which it labels sidecar.opentelemetry.io/injected. A pod asks for it by the annotation sidecar.opentelemetry.io/inject. Its container there is otc-container."
-      colSpan: 12
-      pageSize: 6
-      search: false
-      rowClick: details
-      hideWhenEmpty: true
-      query:
-        cluster: "{{object.$cluster}}"
-        namespace: "{{object.metadata.namespace}}"
-        labelSelector: "sidecar.opentelemetry.io/injected={{object.metadata.namespace}}.{{object.metadata.name}}"
-        group: ""
-        version: v1
-        resource: pods
+      cases:
+        - when: [{ path: object.spec.mode, op: eq, value: sidecar }]
+          labelSelector: "sidecar.opentelemetry.io/injected={{object.metadata.namespace}}.{{object.metadata.name}}"
+          description: "The applications' pods the operator put it in, which it labels sidecar.opentelemetry.io/injected. A pod asks for it by the annotation sidecar.opentelemetry.io/inject. Its container there is otc-container."
     - id: pipelines
       type: detail
       title: Pipelines

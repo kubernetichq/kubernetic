@@ -9,10 +9,11 @@ import { isAnyResource, typeOfRow } from "@/lib/anyType"
 import { isClusterObject, paths } from "@/lib/routing"
 import { useDetailsPanel, usePanelRow, usePanelShowing } from "../detailsPanel"
 import { hoverTable, rememberRows, TABLE_KEY, useDrillPage, useDrillTable } from "./drill"
-import { useActiveFilters, useBoundQuery, usePageState } from "./pageState"
+import { useActiveFilters, useBoundQuery, usePageState, useTableCase } from "./pageState"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
 
-export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
+export function TableWidget({ widget: spec }: { widget: TableWidgetSpec }) {
+  const widget = useTableCase(spec)
   const { value: query, missing } = useBoundQuery(widget.query)
   const { widgets, setWidget } = usePageState()
   const panel = useDetailsPanel()

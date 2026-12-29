@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react"
 import { useWhoami } from "@/api/hooks"
-import type { Query, Where, Widget } from "@/api/idp"
+import type { Query, TableWidget, Where, Widget } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import { useScope } from "@/app/scope"
 import { selectorToString } from "@/lib/k8s"
 import { renderStrict } from "@/lib/template"
+import { matchesWhere } from "@/lib/where"
 
 /** What a widget publishes for others to bind to: `{{ widgets.<id>.value }}`, `{{ widgets.<id>.selectedRow }}`. */
 export interface WidgetState {
@@ -127,6 +128,20 @@ export function useBoundQuery<Q extends Query | undefined>(query: Q): { value: Q
     if (!ls || typeof ls !== "object") return bound
     return { ...bound, value: { ...bound.value, labelSelector: selectorToString(ls as Record<string, string>) } }
   }, [bound])
+}
+
+/** A table as it is here: with what the first of its `cases` that matches says in place of its own. */
+export function useTableCase(widget: TableWidget): TableWidget {
+  const ctx = useTemplateContext()
+  return useMemo(() => {
+    const found = widget.cases?.find((c) => matchesWhere(ctx, c.when))
+    if (!found) return widget
+    return {
+      ...widget,
+      description: found.description ?? widget.description,
+      query: found.labelSelector === undefined ? widget.query : { ...widget.query, labelSelector: found.labelSelector },
+    }
+  }, [widget, ctx])
 }
 
 /**

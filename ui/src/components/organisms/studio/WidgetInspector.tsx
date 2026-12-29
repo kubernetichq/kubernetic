@@ -331,6 +331,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
               hint="At first; viewers pick another column, or none, from the table's menu. e.g. $status, metadata.namespace"
             />
             <YamlField label="Order rows by" value={widget.order} onChange={(order) => set({ order: order as TableWidget["order"] })} rows={3} hint="At first, each {path, first: [values that lead], descending}; unset, by name. e.g. - { path: $status, first: [Running] }" />
+            <YamlField label="Cases" value={widget.cases} onChange={(cases) => set({ cases: cases as TableWidget["cases"] })} rows={5} hint="The first whose conditions (when, on the page's context) all match gives its labelSelector and description in place of the table's. e.g. - { when: [{ path: object.spec.mode, op: eq, value: sidecar }], labelSelector: … }" />
             <TextField label="Empty text" value={widget.emptyText} onChange={(v) => set({ emptyText: v || undefined })} />
             <SwitchField label="Hide the card while it lists nothing" checked={widget.hideWhenEmpty} onChange={(v) => set({ hideWhenEmpty: v || undefined })} />
             <SwitchField label="“New” button (the type's form, else YAML)" checked={widget.create} onChange={(create) => set({ create: create || undefined })} />
