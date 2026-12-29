@@ -38,6 +38,8 @@ const WARNING = new Set([
   "processing", "issuing", "renewing", "doesnotexist",
   // Kyverno: a rule that fails without being scored
   "warn",
+  // MetalLB: a pool with no address left to give
+  "full",
   // Gatekeeper: something already there breaks a constraint
   "violated",
   // Crossplane, while the cloud creates or deletes a resource, or when reconciling is paused

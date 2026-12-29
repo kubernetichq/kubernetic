@@ -773,8 +773,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   annotations) is a column's `cases`: the value of the first whose `when`
   matches. Never a new `format` for one type.
 - A column that is a share of something on the same object says so with `of` (a
-  NodePool's CPU `of: spec.limits.cpu`): the value over a meter, from the object
-  alone. `used` is for what only Prometheus knows. A summary field only some of
+  NodePool's CPU `of: spec.limits.cpu`), or with several paths that add up to it
+  (an address pool's assigned and available, `format: number`): the value over a
+  meter, from the object alone. `used` is for what only Prometheus knows. A summary field only some of
   a type have (a Node's Karpenter pool) is `hideWhenEmpty`, never a "—" on all
   the others. A `ref` names its type by `apiVersion`, or by `group` as a
   `nodeClassRef` does.
@@ -1112,6 +1113,10 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   the namespaces no running Velero schedule includes, by the names or globs
   another type lists, each cluster by itself; one that doesn't serve that type
   is left out, never counted as uncovered.
+- Objects of Kubernetes' own that say something about a tool only where it runs
+  (the LoadBalancer Services of the clusters with MetalLB) are a query's
+  `servedWith`, a type those clusters serve (`onlyServing` in
+  `lib/requires.ts`), so a cloud's never count among them.
 - A table that means something only with rows in it says `hideWhenEmpty`; one
   whose emptiness is news says what it means (`emptyText`: a backup that
   copied no volume's files).

@@ -2454,3 +2454,223 @@ spec:
         propagators: "{{values.propagators[*].name}}"
         sampler: { type: "{{values.sampler}}", argument: "{{values.argument}}" }
         resource: { resourceAttributes: "{{values.attributes}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: metallb-address-pool
+spec:
+  title: Address pool
+  description: "Addresses MetalLB may give LoadBalancer Services. They must be free on your network: MetalLB takes them as they are. An advertisement then tells the network where they are."
+  icon: network
+  category: MetalLB
+  target: { group: metallb.io, resource: ipaddresspools }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Pool }
+    - { name: name, label: Name, type: text, required: true, placeholder: shop-floor, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Pool }
+    - { name: namespace, label: Namespace, type: text, required: true, default: metallb-system, help: "MetalLB's own: it takes its resources from no other.", section: Pool }
+    - name: addresses
+      label: Addresses
+      type: list
+      itemLabel: range
+      required: true
+      help: "No address of theirs may be in another pool."
+      section: Pool
+      fields:
+        - { name: range, label: Range, type: text, required: true, placeholder: 192.168.1.240-192.168.1.250, pattern: "^[0-9a-fA-F.:]+(/[0-9]{1,3}|\\s*-\\s*[0-9a-fA-F.:]+)$", patternMessage: "First and last, 192.168.1.240-192.168.1.250, or a CIDR, 10.90.0.0/28." }
+    - { name: autoAssign, label: Assign by itself, type: boolean, default: true, help: "Off, only a Service that asks for it by name gets an address from it, with the annotation metallb.io/address-pool.", path: spec.autoAssign, section: Assigning }
+    - { name: avoidBuggy, label: "Skip .0 and .255", type: boolean, default: false, help: "Some old network equipment drops traffic to them.", path: spec.avoidBuggyIPs, section: Assigning }
+    - name: namespaces
+      label: Only for namespaces
+      type: list
+      itemLabel: namespace
+      default: []
+      help: "Empty for all."
+      section: Assigning
+      fields:
+        - { name: name, label: Namespace, type: text, required: true, placeholder: storefront }
+    - { name: priority, label: Priority, type: number, min: 1, placeholder: "10", help: "Of the pools a Service may use, the lowest is tried first, and one without a priority last.", path: spec.serviceAllocation.priority, section: Assigning }
+  resources:
+    - apiVersion: metallb.io/v1beta1
+      kind: IPAddressPool
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        addresses: "{{values.addresses[*].range}}"
+        autoAssign: "{{values.autoAssign}}"
+        avoidBuggyIPs: "{{values.avoidBuggy}}"
+        serviceAllocation:
+          $when: "{{values.namespaces[*].name ?? values.priority ?? ''}}"
+          namespaces: "{{values.namespaces[*].name}}"
+          priority: "{{values.priority}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: metallb-l2-advertisement
+spec:
+  title: L2 advertisement
+  description: "Announces pools on the local network: one node answers for each address, and another takes over if it goes. It needs nothing of the router."
+  icon: radio-tower
+  category: MetalLB
+  target: { group: metallb.io, resource: l2advertisements }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Advertisement }
+    - { name: name, label: Name, type: text, required: true, placeholder: shop-floor, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Advertisement }
+    - { name: namespace, label: Namespace, type: text, required: true, default: metallb-system, help: "MetalLB's own: it takes its resources from no other.", section: Advertisement }
+    - name: pools
+      label: Pools
+      type: list
+      itemLabel: pool
+      default: []
+      help: "Empty for every pool."
+      section: Announce
+      fields:
+        - { name: name, label: Pool, type: select, required: true, optionsFrom: { query: { cluster: "{{values.cluster}}", group: metallb.io, version: v1beta1, resource: ipaddresspools }, value: metadata.name } }
+    - name: interfaces
+      label: Interfaces
+      type: list
+      itemLabel: interface
+      default: []
+      help: "The nodes' network interfaces to answer on. Empty for all."
+      section: Announce
+      fields:
+        - { name: name, label: Interface, type: text, required: true, placeholder: eth0 }
+    - name: nodes
+      label: Nodes
+      type: list
+      itemLabel: selector
+      help: "Only nodes with these labels answer. Empty for every node."
+      section: Announce
+      path: spec.nodeSelectors
+      fields:
+        - { name: labels, label: Labels, type: keyvalue, required: true, path: matchLabels }
+  resources:
+    - apiVersion: metallb.io/v1beta1
+      kind: L2Advertisement
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        ipAddressPools: "{{values.pools[*].name}}"
+        interfaces: "{{values.interfaces[*].name}}"
+        nodeSelectors: "{{values.nodes}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: metallb-bgp-peer
+spec:
+  title: BGP peer
+  description: "A router the nodes announce addresses to by BGP. The router must be set to take their sessions."
+  icon: waypoints
+  category: MetalLB
+  target: { group: metallb.io, resource: bgppeers }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Peer }
+    - { name: name, label: Name, type: text, required: true, placeholder: switch-a, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Peer }
+    - { name: namespace, label: Namespace, type: text, required: true, default: metallb-system, help: "MetalLB's own: it takes its resources from no other.", section: Peer }
+    - { name: address, label: Router address, type: text, required: true, placeholder: 10.20.0.2, pattern: "^[0-9a-fA-F.:]+$", patternMessage: "An IP address.", path: spec.peerAddress, section: Router }
+    - { name: peerASN, label: Router ASN, type: number, required: true, min: 1, max: 4294967295, placeholder: "64501", help: "The AS number the router is.", path: spec.peerASN, section: Router }
+    - { name: myASN, label: Our ASN, type: number, required: true, min: 1, max: 4294967295, placeholder: "64500", help: "The AS number the nodes say they are.", path: spec.myASN, section: Router }
+    - { name: port, label: Port, type: number, min: 1, max: 16384, placeholder: "179", path: spec.peerPort, section: Router }
+    - { name: multiHop, label: More than one hop away, type: boolean, default: false, help: "For a router of another AS that isn't on the nodes' own network.", path: spec.ebgpMultiHop, section: Session }
+    - { name: holdTime, label: Hold time, type: text, placeholder: 90s, pattern: "^([0-9]+(s|m|h))+$", patternMessage: "Such as 90s or 1m30s.", help: "Without a word from the router for this long, the session is down. At least 3s.", path: spec.holdTime, section: Session }
+    - { name: bfdProfile, label: BFD profile, type: select, optionsFrom: { query: { cluster: "{{values.cluster}}", group: metallb.io, version: v1beta1, resource: bfdprofiles }, value: metadata.name }, help: "Finds out in less than a second that the router is gone.", path: spec.bfdProfile, section: Session }
+    - { name: passwordSecret, label: Password Secret, type: text, placeholder: switch-a-password, help: "A Secret of type kubernetes.io/basic-auth in the same namespace. Create it first: the password is never asked here.", path: spec.passwordSecret.name, section: Session }
+    - name: nodes
+      label: Nodes
+      type: list
+      itemLabel: selector
+      help: "Only nodes with these labels peer with it. Empty for every node."
+      section: Nodes
+      path: spec.nodeSelectors
+      fields:
+        - { name: labels, label: Labels, type: keyvalue, required: true, path: matchLabels }
+  resources:
+    - apiVersion: metallb.io/v1beta2
+      kind: BGPPeer
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        myASN: "{{values.myASN}}"
+        peerASN: "{{values.peerASN}}"
+        peerAddress: "{{values.address}}"
+        peerPort: "{{values.port}}"
+        ebgpMultiHop: "{{values.multiHop}}"
+        holdTime: "{{values.holdTime}}"
+        bfdProfile: "{{values.bfdProfile}}"
+        passwordSecret: { $when: "{{values.passwordSecret ?? ''}}", name: "{{values.passwordSecret}}", namespace: "{{values.namespace}}" }
+        nodeSelectors: "{{values.nodes}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: metallb-bgp-advertisement
+spec:
+  title: BGP advertisement
+  description: "Announces pools to routers by BGP, from every node at once. Create the BGP peers too: they are the routers."
+  icon: radio-tower
+  category: MetalLB
+  target: { group: metallb.io, resource: bgpadvertisements }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Advertisement }
+    - { name: name, label: Name, type: text, required: true, placeholder: routed, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Advertisement }
+    - { name: namespace, label: Namespace, type: text, required: true, default: metallb-system, help: "MetalLB's own: it takes its resources from no other.", section: Advertisement }
+    - name: pools
+      label: Pools
+      type: list
+      itemLabel: pool
+      default: []
+      help: "Empty for every pool."
+      section: Announce
+      fields:
+        - { name: name, label: Pool, type: select, required: true, optionsFrom: { query: { cluster: "{{values.cluster}}", group: metallb.io, version: v1beta1, resource: ipaddresspools }, value: metadata.name } }
+    - name: peers
+      label: Peers
+      type: list
+      itemLabel: peer
+      default: []
+      help: "The routers to announce to. Empty for all."
+      section: Announce
+      fields:
+        - { name: name, label: Peer, type: select, required: true, optionsFrom: { query: { cluster: "{{values.cluster}}", group: metallb.io, version: v1beta2, resource: bgppeers }, value: metadata.name } }
+    - name: nodes
+      label: Nodes
+      type: list
+      itemLabel: selector
+      help: "Only nodes with these labels announce. Empty for every node."
+      section: Announce
+      path: spec.nodeSelectors
+      fields:
+        - { name: labels, label: Labels, type: keyvalue, required: true, path: matchLabels }
+    - name: communities
+      label: Communities
+      type: list
+      itemLabel: tag
+      default: []
+      help: "Tags the routers act on."
+      section: Routes
+      fields:
+        - { name: name, label: Community, type: text, required: true, placeholder: "64500:100", help: "A value, or the name of one in a Community." }
+    - { name: localPref, label: Local preference, type: number, min: 0, max: 4294967295, placeholder: "100", help: "Of several routes to an address, routers of the same AS take the one of the highest.", path: spec.localPref, section: Routes }
+    - { name: length, label: Route length, type: number, min: 1, max: 32, placeholder: "32", help: "Announces blocks of this prefix length: 32 is one route for each address. A pool's ranges must be at least as big.", path: spec.aggregationLength, section: Routes }
+  resources:
+    - apiVersion: metallb.io/v1beta1
+      kind: BGPAdvertisement
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        ipAddressPools: "{{values.pools[*].name}}"
+        peers: "{{values.peers[*].name}}"
+        communities: "{{values.communities[*].name}}"
+        localPref: "{{values.localPref}}"
+        aggregationLength: "{{values.length}}"
+        nodeSelectors: "{{values.nodes}}"

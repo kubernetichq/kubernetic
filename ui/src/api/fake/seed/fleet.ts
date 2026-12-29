@@ -230,6 +230,17 @@ const opentelemetry: NamespaceSeed[] = [
 const OTEL_SIDECAR = { "sidecar.opentelemetry.io/inject": "true" }
 const OTEL_NODEJS = { "instrumentation.opentelemetry.io/inject-nodejs": "true" }
 
+/** MetalLB, as its chart installs it: the controller that gives addresses, and on each node a speaker that announces them and FRR for its BGP sessions (see `metallb.ts`). */
+const metallb: NamespaceSeed = {
+  name: "metallb-system",
+  team: "platform",
+  workloads: [
+    { name: "metallb-controller", kind: "Deployment", image: "quay.io/metallb/controller:v0.16.2", replicas: 1, cpu: "50m", memory: "64Mi", labels: { "app.kubernetes.io/name": "metallb", "app.kubernetes.io/component": "controller" } },
+    { name: "metallb-speaker", kind: "DaemonSet", image: "quay.io/metallb/speaker:v0.16.2", cpu: "50m", memory: "64Mi", labels: { "app.kubernetes.io/name": "metallb", "app.kubernetes.io/component": "speaker" } },
+    { name: "metallb-frr-k8s", kind: "DaemonSet", image: "quay.io/metallb/frr-k8s:v0.0.27", cpu: "50m", memory: "128Mi", labels: { "app.kubernetes.io/name": "frr-k8s", "app.kubernetes.io/component": "frr-k8s" } },
+  ],
+}
+
 /** Kyverno: admission and background policy checks, reported per resource (see `kyverno.ts`). */
 const kyverno = (admissionReplicas: number): NamespaceSeed => ({
   name: "kyverno",
@@ -495,7 +506,7 @@ export const FLEET: ClusterSeed[] = [
     version: "v1.33.3+k3s1",
     ageDays: 64,
     pools: [{ name: "edge", count: 2, instanceType: "c6g.xlarge", cpu: 4, memoryGi: 8 }],
-    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.33.3", [sealedSecrets]), fluxSystem, storefront(1, { host: "in.shop.acme.io" }), traefik, certManager, gatekeeper(1)],
+    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.33.3", [sealedSecrets]), fluxSystem, storefront(1, { host: "in.shop.acme.io" }), traefik, certManager, gatekeeper(1), metallb, monitoring(1, "20Gi")],
   },
 ]
 

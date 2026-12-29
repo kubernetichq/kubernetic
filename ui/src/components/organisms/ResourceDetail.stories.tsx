@@ -109,6 +109,9 @@ export const GrafanaAlertRuleGroup: Story = { args: { objRef: { cluster: "prod-e
 /** Most of its CPU limit is used, and Metrics shows how much of its nodes the pods request. */
 /** What breaks it, each a link; its View is that of every kind of its group. */
 export const GatekeeperConstraint: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "constraints.gatekeeper.sh", version: "v1beta1", resource: "k8sallowedrepos", name: "approved-registries" } } }
+/** How full it is, the Services with an address from it, and beneath it what announces it. */
+export const MetalLBAddressPool: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "metallb.io", version: "v1beta1", resource: "ipaddresspools", namespace: "metallb-system", name: "shop-floor" } } }
+export const MetalLBPeerDown: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "metallb.io", version: "v1beta2", resource: "bgppeers", namespace: "metallb-system", name: "switch-b" } } }
 export const GatekeeperTemplateInError: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "templates.gatekeeper.sh", version: "v1", resource: "constrainttemplates", name: "k8simagedigests" } } }
 /** Part way: its steps say which is done and which holds it, and the summary both versions. */
 export const ArgoRolloutPaused: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "argoproj.io", version: "v1alpha1", resource: "rollouts", namespace: "storefront", name: "recommendations" } } }

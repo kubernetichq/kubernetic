@@ -36,6 +36,8 @@ export const PageViewGatekeeper: Story = { render: () => <PageViewPage />, param
 export const PageViewArgoRollouts: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/argo-rollouts" } }
 /** Collectors on prod-eu and staging, where one names an exporter its image doesn't have and the agents' traces go nowhere. */
 export const PageViewOpenTelemetry: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/opentelemetry" } }
+/** MetalLB on the edge: a full pool, a Service waiting for an address, and a switch that doesn't answer. */
+export const PageViewMetalLB: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/metallb" } }
 export const PageViewSealedSecrets: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/sealed-secrets" } }
 export const PageViewKarpenter: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/karpenter" } }
 /** Secrets mounted from AWS and Vault, and a pod on staging whose role Vault refuses. */

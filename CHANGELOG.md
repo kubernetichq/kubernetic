@@ -154,6 +154,14 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   collector or have the operator leave it alone from its menu.
 - A form's YAML field says when a key has no value (`batch:`), which the
   cluster would have left out without a word.
+- **MetalLB**: a page with how full each address pool is, how it is announced,
+  the LoadBalancer Services with an address and those still waiting, with why,
+  and the BGP sessions that are down. A Service's page says which pool its
+  address is from and which nodes announce it.
+- **Forms for MetalLB's** address pools, L2 and BGP advertisements and BGP
+  peers.
+- A Page's list can be only of the clusters that serve another type
+  (`servedWith`), and a column's meter a share of several fields together.
 
 ### Changed
 

@@ -97,6 +97,7 @@ import {
   xrdStatus,
 } from "./seed/crossplane"
 import { FLEET } from "./seed/fleet"
+import { addressPoolStatus, allocate, applyAllocation, FROM_POOL, isAddressPool, isMetallb, METALLB_NS, metallbDenial, poolSize, serviceStatuses, sessionStates } from "./seed/metallb"
 import { AUDIT_MS, auditStatus, constraintCrd, gatekeeperDenial, gatekeeperPods, isConstraint, isConstraintTemplate, templateStatus } from "./seed/gatekeeper"
 import { abortMessage, analysisRun, countReplicas, finishAnalysis, HASH_LABEL, GATEWAY_PLUGIN, hashOf, isAnalysisRun, isArgoRollouts, isExperiment, isRollout, REVISION, rolloutReplicaSet, weighRoute, weightAt } from "./seed/rollouts"
 import { blockedEvent, evaluate, EVALUATED_KINDS, isKyvernoPolicy, KYVERNO_NS, policyReport, policyStatus, violationEvent } from "./seed/kyverno"
@@ -1665,12 +1666,89 @@ function fakeCollectors(cluster: string, q: RangeQuery): PromMatrix {
   return matrix([...new Set(flows.map((x) => x.f.component))].flatMap((c) => seriesOf(q, { [by]: c }, (t) => sumAt(flows.filter((x) => x.f.component === c), (x) => value(x, t)))))
 }
 
+// ------------------------------------------------------------------ MetalLB
+
+/** Has MetalLB, where it runs, look again once a Service or something of its own changed. */
+function noteMetallb(cluster: string, obj: K8sObject) {
+  if (!isMetallb(obj) && !(obj.kind === "Service" && obj.apiVersion === "v1")) return
+  if (!all(cluster, "Deployment", METALLB_NS).length) return
+  schedule(1500, () => syncMetallb(cluster))
+}
+
+function syncMetallb(cluster: string) {
+  const ctx = ctxFor(cluster)
+  const allocations = allocate(all(cluster))
+  for (const a of allocations) {
+    const event = (type: "Normal" | "Warning", reason: string, message: string) => put(cluster, makeEvent(ctx, a.svc, type, reason, message, { ageMs: 0, source: "metallb-controller" }))
+    if (applyAllocation(a)) {
+      bump(a.svc)
+      if (a.ip) event("Normal", "IPAllocated", `Assigned IP ["${a.ip}"]`)
+    }
+    if (a.error && !all(cluster, "Event", a.svc.metadata.namespace).some((e) => e.involvedObject?.uid === a.svc.metadata.uid && e.message === a.error)) event("Warning", "AllocationFailed", a.error)
+  }
+  // One that no longer is a LoadBalancer gives its address back.
+  for (const svc of all(cluster, "Service")) if (svc.spec?.type !== "LoadBalancer" && svc.metadata.annotations?.[FROM_POOL] && applyAllocation({ svc })) bump(svc)
+  for (const pool of all(cluster, "IPAddressPool").filter(isAddressPool)) {
+    const status = addressPoolStatus(pool, allocations)
+    if (JSON.stringify(status) === JSON.stringify(pool.status)) continue
+    pool.status = status
+    bump(pool)
+  }
+  // What the speakers and FRR report: those that still hold stay, by what they say.
+  const says = (o: K8sObject) => JSON.stringify([o.kind, Object.entries(o.status).sort()])
+  const wanted = [...serviceStatuses(ctx, all(cluster), allocations), ...sessionStates(ctx, all(cluster))]
+  const there = ["ServiceL2Status", "ServiceBGPStatus", "BGPSessionState"].flatMap((kind) => all(cluster, kind))
+  const [want, have] = [new Set(wanted.map(says)), new Set(there.map(says))]
+  for (const o of there) if (!want.has(says(o))) drop(cluster, o)
+  for (const o of wanted) if (!have.has(says(o))) put(cluster, o)
+}
+
+/** MetalLB's metrics, and FRR-K8s' for its sessions: what the cluster holds now, each since it was created. */
+function fakeMetallb(cluster: string, q: RangeQuery): PromMatrix {
+  const created = (o: K8sObject) => Date.parse(o.metadata.creationTimestamp ?? "") / 1000 || -Infinity
+  const since = (os: K8sObject[], t: number) => os.filter((o) => t >= created(o)).length
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  if (q.query.includes("metallb_allocator_")) {
+    const takes = labelMatcher(q.query, "pool") ?? (() => true)
+    const share = q.query.includes("/")
+    const used = q.query.includes("_in_use_total")
+    return matrix(
+      all(cluster, "IPAddressPool").filter((p) => isAddressPool(p) && takes(p.metadata.name)).flatMap((p) => {
+        const services = all(cluster, "Service").filter((s) => s.metadata.annotations?.[FROM_POOL] === p.metadata.name)
+        const size = poolSize(p)
+        return seriesOf(q, { pool: p.metadata.name }, (t) => (t < created(p) || (share && !size) ? undefined : share ? since(services, t) / size : used ? since(services, t) : size))
+      }),
+    )
+  }
+  if (q.query.includes("metallb_speaker_announced")) {
+    return matrix(
+      [["layer2", "ServiceL2Status"], ["bgp", "ServiceBGPStatus"]].flatMap(([protocol, kind]) => {
+        const first = new Map(all(cluster, kind).map((s) => [`${s.status.serviceNamespace}/${s.status.serviceName}`, s]))
+        return seriesOf(q, { protocol }, (t) => since([...first.values()], t) || undefined)
+      }),
+    )
+  }
+  const takes = labelMatcher(q.query, "peer") ?? (() => true)
+  const sessions = all(cluster, "BGPSessionState").filter((s) => takes(s.status.peer))
+  if (!sessions.length) return matrix([])
+  const up = (s: K8sObject) => s.status.bgpStatus === "Established"
+  const nodeOf = (s: K8sObject) => String(s.metadata.ownerReferences?.[0]?.name ?? s.status.node)
+  if (q.query.includes("announced_prefixes")) {
+    return matrix(sessions.flatMap((s) => seriesOf(q, { pod: nodeOf(s) }, (t) => (t < created(s) ? undefined : up(s) ? since(all(cluster, "ServiceBGPStatus").filter((x) => x.status.node === s.status.node), t) : 0))))
+  }
+  if (q.query.includes("1 -")) return countSeries(q, (t) => since(sessions.filter((s) => !up(s)), t))
+  const by = q.query.includes("by (pod)") ? { label: "pod", of: nodeOf } : { label: "peer", of: (s: K8sObject) => String(s.status.peer) }
+  return matrix([...new Set(sessions.map(by.of))].flatMap((v) => seriesOf(q, { [by.label]: v }, (t) => since(sessions.filter((s) => by.of(s) === v && up(s)), t))))
+}
+
 // ------------------------------------------------------------------ Gatekeeper
 
 const constraintsOf = (cluster: string) => all(cluster).filter(isConstraint)
 
-/** Its webhook: what a constraint in `deny` turns away. */
+/** Its webhook: what a constraint in `deny` turns away. And MetalLB's, for its own types. */
 function admitGatekeeper(cluster: string, obj: K8sObject) {
+  const refused = metallbDenial(obj, all(cluster))
+  if (refused) throw new ApiError(403, "Forbidden", refused)
   const why = gatekeeperDenial(obj, constraintsOf(cluster))
   if (why) throw new ApiError(403, "Forbidden", why)
 }
@@ -2411,6 +2489,8 @@ function onCreateVelero(cluster: string, obj: K8sObject) {
 }
 
 function reconcile(cluster: string, obj: K8sObject) {
+  noteMetallb(cluster, obj)
+  if (isMetallb(obj)) return
   if (isVelero(obj)) return reconcileVelero(cluster, obj)
   if (isEso(obj)) return reconcileEso(cluster, obj)
   if (reconcileCrossplane(cluster, obj)) return
@@ -2486,7 +2566,7 @@ function onCreate(cluster: string, obj: K8sObject) {
     case "Service":
       obj.spec.clusterIP ??=`10.96.${ctx.r.int(0, 255)}.${ctx.r.int(2, 254)}`
       obj.spec.type ??= "ClusterIP"
-      return
+      return noteMetallb(cluster, obj)
   }
   reconcile(cluster, obj)
 }
@@ -2499,6 +2579,7 @@ function cascadeDelete(cluster: string, obj: K8sObject) {
   // Reports go with their resources (they're owned); a policy or exception that goes changes everyone's.
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) rescanKyverno(cluster)
   notifyMonitoring(cluster, obj)
+  noteMetallb(cluster, obj)
   // A backup is what is in the storage: its object alone deleted, Velero makes it again.
   if (isVelero(obj) && obj.kind === "Backup" && obj.status?.completionTimestamp) {
     schedule(VELERO_SYNC_MS, () => put(cluster, { ...obj, metadata: { ...obj.metadata, uid: uid(getDb().r), creationTimestamp: new Date().toISOString() } }))
@@ -3855,6 +3936,7 @@ export const fakeServer = {
       if (q.query.includes("externalsecret_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "ExternalSecret", "status", q)
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)
       if (/\b(rollout_info|analysis_run_info)/.test(q.query)) return fakeRollouts(cluster, q)
+      if (/\b(metallb|frrk8s)_/.test(q.query)) return fakeMetallb(cluster, q)
       if (q.query.includes("gatekeeper_")) return fakeGatekeeper(cluster, q)
       if (q.query.includes("otelcol_")) return fakeCollectors(cluster, q)
       if (q.query.includes("sealed_secrets_controller_")) return fakeSealedSecrets(cluster, q)

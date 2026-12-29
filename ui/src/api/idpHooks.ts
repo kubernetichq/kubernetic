@@ -9,12 +9,12 @@ import { createsKind, formOf, isPrimaryOf, valuesFromObjects } from "@/lib/formV
 import { matchesWhere } from "@/lib/where"
 import { parseApiVersion, typeOfObject } from "@/lib/k8s"
 import { uncovered } from "@/lib/coverage"
-import { parseTypeName, servedTypes, typeName, unmetRequirements, type ServedTypes } from "@/lib/requires"
+import { onlyServing, parseTypeName, servedTypes, typeName, unmetRequirements, type ServedTypes } from "@/lib/requires"
 import { paths } from "@/lib/routing"
 import { renderDeep } from "@/lib/template"
 import { api } from "./client"
 import { discoveryOptions, mergeLists, resultsKey, useAccess, useResource, useResourceList, useResourceLists, useWhoami } from "./hooks"
-import { DEFAULT_CLUSTER, HUB_CLUSTER, IDP_GROUP, IDP_VERSION, typesCluster, type Cluster, type Coverage, type Page, type Profile, type Form, type View, type Theme } from "./idp"
+import { DEFAULT_CLUSTER, HUB_CLUSTER, IDP_GROUP, IDP_VERSION, typesCluster, type Cluster, type Coverage, type Page, type Profile, type Form, type View, type Theme, type TypeRequirement } from "./idp"
 import { DISCOVERY_STALE_MS, queryKeys } from "./queryKeys"
 import { wholeRef, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type ObjectRef, type ResourceType } from "./types"
 
@@ -36,8 +36,8 @@ export function useClusters() {
   return { ...q, clusters: (q.data?.items ?? []) as ClusterObject<Cluster>[] }
 }
 
-/** A widget's list, which may ask only for what nothing covers (`Query.uncoveredBy`). */
-export type WidgetQuery = ListQuery & { uncoveredBy?: Coverage }
+/** A widget's list, which may ask only for what nothing covers (`Query.uncoveredBy`), or of the clusters that serve another type (`Query.servedWith`). */
+export type WidgetQuery = ListQuery & { uncoveredBy?: Coverage; servedWith?: TypeRequirement }
 
 /**
  * `useResourceList`, or for a query of every type of a group (`resource: "*"`,
@@ -98,11 +98,16 @@ const NOTHING: ListResult = { items: [], columns: [], errors: [], resourceVersio
  * `useAnyResourceList` for a widget's query: with `uncoveredBy`, what no object
  * of the other list covers. That list is asked of the same clusters, and
  * what one of them failed to answer is left out and among the errors: it
- * can't be told uncovered.
+ * can't be told uncovered. With `servedWith`, what the clusters that don't
+ * serve that type hold is left out, as their Clusters' statuses say.
  */
 export function useWidgetList(asked: WidgetQuery | null) {
-  const { uncoveredBy, ...query } = asked ?? ({} as WidgetQuery)
-  const list = useAnyResourceList(asked ? query : null)
+  const { uncoveredBy, servedWith, ...query } = asked ?? ({} as WidgetQuery)
+  const whole = useAnyResourceList(asked ? query : null)
+  const { clusters } = useClusters()
+  const served = JSON.stringify(servedWith)
+  const serving = useMemo(() => (served && whole.data ? onlyServing(whole.data, clusters, JSON.parse(served) as TypeRequirement) : undefined), [served, whole.data, clusters])
+  const list = servedWith ? ({ ...whole, data: serving } as typeof whole) : whole
   const covering = useResourceList(asked && uncoveredBy ? { cluster: query.cluster, group: uncoveredBy.group, version: uncoveredBy.version, resource: uncoveredBy.resource, namespace: uncoveredBy.namespace } : null)
   const by = JSON.stringify(uncoveredBy)
   const data = useMemo(() => {
