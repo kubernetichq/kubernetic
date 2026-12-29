@@ -40,6 +40,7 @@ const KIND_ICONS: Record<string, string> = {
   Pod: "box", Deployment: "layers", StatefulSet: "database", DaemonSet: "boxes", ReplicaSet: "layers",
   Service: "network", Ingress: "waypoints", ConfigMap: "file-code", Secret: "key", Namespace: "folder",
   Node: "server", PersistentVolumeClaim: "hard-drive", PersistentVolume: "hard-drive", StorageClass: "hard-drive",
+  Rollout: "git-commit-horizontal", AnalysisRun: "gauge", AnalysisTemplate: "clipboard-list", ClusterAnalysisTemplate: "clipboard-list", Experiment: "split",
   Event: "activity", Job: "play", CronJob: "clock", Application: "git-branch", ApplicationSet: "layers", AppProject: "folder",
   Certificate: "shield-check", ClusterIssuer: "shield", Cluster: "globe", Page: "layout-dashboard",
   View: "layers", Form: "sparkles", AccessPolicy: "shield", CustomResourceDefinition: "puzzle",

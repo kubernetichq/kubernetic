@@ -84,6 +84,8 @@ export interface Backend {
   apply(cluster: string, obj: K8sObject): Promise<ClusterObject>
   /** PATCH …/{name}?namespace= with a JSON merge patch */
   patch(ref: ObjectRef, patch: Record<string, unknown>): Promise<ClusterObject>
+  /** PATCH …/{name}?subresource=status with a JSON merge patch of its status: `{ status: … }`, which needs `patch` on `<type>/status`. */
+  patchStatus(ref: ObjectRef, status: Record<string, unknown>): Promise<ClusterObject>
   /** DELETE …/{name}?namespace= */
   remove(ref: ObjectRef): Promise<void>
   /** GET …/pods/{name}/log?namespace=&container= — the last lines, each prefixed with its timestamp. */
@@ -189,6 +191,7 @@ export const api: Backend = {
   update: (cluster, obj) => current().update(cluster, obj),
   apply: (cluster, obj) => current().apply(cluster, obj),
   patch: (ref, patch) => current().patch(ref, patch),
+  patchStatus: (ref, status) => current().patchStatus(ref, status),
   remove: (ref) => current().remove(ref),
   logs: (ref, container) => current().logs(ref, container),
   exec: (ref, container, command) => current().exec(ref, container, command),

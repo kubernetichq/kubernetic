@@ -25,7 +25,7 @@ const GOOD = new Set([
   "enabled",
 ])
 // Ran and finished: blue, so a pod that is done never reads as one still running.
-const INFO = new Set(["succeeded", "completed", "complete"])
+const INFO = new Set(["succeeded", "completed", "complete", "successful"])
 const WARNING = new Set([
   "pending", "progressing", "containercreating", "outofsync", "unknown", "terminating", "suspended",
   "podinitializing", "degraded-partial", "scaleddown", "warning", "missing", "renewing", "dependencynotready",
@@ -55,6 +55,8 @@ const WARNING = new Set([
   "launching", "registering", "initializing", "drifted", "nodesnotjoining", "startuptaintsexist", "knownephemeraltaintsexist", "resourcenotregistered",
   // KEDA: a trigger can't be read, so the fallback's replicas run, or the other triggers decide alone
   "fallback", "partialtriggererror", "hpametricsunavailable", "failedgetexternalmetric", "failedgetresourcemetric",
+  // Argo Rollouts: an analysis that could say neither yes nor no
+  "inconclusive",
 ])
 const CRITICAL = new Set([
   // Sealed Secrets: no key of the controller's opens it, a Secret of its name is someone else's, or its Secret couldn't be written

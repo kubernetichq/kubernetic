@@ -67,3 +67,31 @@ export const FluxReconcileWithSource: Story = {
 }
 /** In production, Sam can read but not act: actions are disabled with the reason. */
 export const DisabledByPolicy: Story = { args: { objRef: { ...deploy, cluster: "prod-eu-west-1", namespace: "payments", name: "payments-api" } }, parameters: { persona: "sam" } }
+const rollout: ObjectRef = { cluster: "prod-eu-west-1", group: "argoproj.io", version: "v1alpha1", resource: "rollouts", namespace: "storefront", name: "recommendations" }
+/** An action's `status`: Promote writes the status its controller reads, as on-call may, and nothing else. */
+export const ArgoRolloutPromote: Story = {
+  args: { objRef: rollout },
+  parameters: { persona: "jordan" },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole("button", { name: /^More actions/ }))
+    await userEvent.click(await body.findByRole("menuitem", { name: /^Promote(?! fully)/ }))
+    await userEvent.click(await body.findByText(/Show changes/))
+    await waitFor(() => expect(canvasElement.ownerDocument.querySelector("[role=alertdialog] .cm-content")?.textContent ?? "").toContain("pauseConditions: null"))
+  },
+}
+/** An action's `replace`: Undo takes the template of the revision picked, as a patch of what differs. */
+export const ArgoRolloutUndo: Story = {
+  args: { objRef: rollout },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole("button", { name: /^More actions/ }))
+    await userEvent.click(await body.findByRole("menuitem", { name: /^Undo/ }))
+    // Its options are the cluster's: none to pick until they are listed.
+    await waitFor(() => expect(body.getByRole("combobox")).toBeEnabled())
+    await userEvent.click(await body.findByRole("combobox"))
+    await userEvent.click(await body.findByRole("option", { name: /^Revision 1/ }))
+    await userEvent.click(await body.findByText(/Show changes/))
+    await waitFor(() => expect(canvasElement.ownerDocument.querySelector("[role=dialog] .cm-content")?.textContent ?? "").toContain("recommendations:1.8.0"))
+  },
+}

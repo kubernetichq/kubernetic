@@ -6,12 +6,14 @@ import { useMemo, type CSSProperties, type ReactNode } from "react"
 import { useResourceList } from "@/api/hooks"
 import type { DetailWidget, Query, TimeseriesWidget, Widget } from "@/api/idp"
 import { useServedTypes, useWidgetList } from "@/api/idpHooks"
+import type { K8sObject } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import { getPath } from "@/lib/path"
 import { unmetRequirements } from "@/lib/requires"
 import { cn } from "@/lib/utils"
 import { matchesWhere } from "@/lib/where"
 import { useWidthSteps } from "@/lib/widthSteps"
+import { columnText } from "../CellValue"
 import { DetailsPanelProvider } from "../detailsPanel"
 import { itemRows } from "./DetailWidget"
 import { PageStateProvider, useBound, useBoundQuery, type WidgetState } from "./pageState"
@@ -129,10 +131,12 @@ function UnlessForbidden({ query, children }: { query: Query; children: ReactNod
 /** The query whose refusal hides the widget, if it asked to be hidden then. */
 const hiddenWhenForbidden = (w: Widget): Query | undefined => (w.hideWhenForbidden && "query" in w ? w.query : undefined)
 
-/** A `hideWhenEmpty` detail widget's place on the page: nothing while its object lists no `rows`. */
-function UnlessNoRows({ widget, children }: { widget: DetailWidget; children: ReactNode }) {
-  const { value } = useBound(widget.source)
-  return itemRows(getPath(value, widget.rows)).length ? children : null
+/** A `hideWhenEmpty` detail widget's place on the page: nothing while its object lists no `rows`, or has none of its `fields`. */
+function UnlessNoDetail({ widget, children }: { widget: DetailWidget; children: ReactNode }) {
+  const { value: bound } = useBound(widget.source)
+  const value = bound as unknown as K8sObject | undefined
+  const shown = widget.rows ? itemRows(getPath(value, widget.rows)).length : value && widget.fields.some((f) => columnText(f, value))
+  return shown ? children : null
 }
 
 /** A `hideWhenEmpty` table's place on the page: nothing while its query lists nothing, or its type isn't served. The list is the table's own. */
@@ -211,7 +215,7 @@ export function PageCanvas({
               if (query) return <UnlessForbidden key={w.id} query={query}>{cell}</UnlessForbidden>
               if (w.type === "table" && w.hideWhenEmpty) return <UnlessNothingListed key={w.id} query={w.query}>{cell}</UnlessNothingListed>
               if (w.type === "timeseries" && w.hideWhenUnmonitored) return <UnlessUnmonitored key={w.id} widget={w}>{cell}</UnlessUnmonitored>
-              return w.type === "detail" && w.hideWhenEmpty && w.rows ? <UnlessNoRows key={w.id} widget={w}>{cell}</UnlessNoRows> : cell
+              return w.type === "detail" && w.hideWhenEmpty ? <UnlessNoDetail key={w.id} widget={w}>{cell}</UnlessNoDetail> : cell
             })}
           </div>
         )}

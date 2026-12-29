@@ -309,14 +309,14 @@ func (c *fakeCluster) Probe(context.Context) (domain.ClusterProbe, error) {
 	return domain.ClusterProbe{Version: "v1.33.2", Nodes: &nodes, NotReadyNodes: &notReady}, nil
 }
 
-func (c *fakeCluster) PatchStatus(_ context.Context, ref domain.ObjectRef, status map[string]any) error {
+func (c *fakeCluster) PatchStatus(_ context.Context, ref domain.ObjectRef, status map[string]any) (domain.Object, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.statuses == nil {
 		c.statuses = map[string]map[string]any{}
 	}
 	c.statuses[ref.Name] = status
-	return nil
+	return domain.Object{"metadata": map[string]any{"name": ref.Name}, "status": status}, nil
 }
 
 func TestClusterStatusController(t *testing.T) {
@@ -574,5 +574,27 @@ func TestLicense(t *testing.T) {
 	got, err := NewService(licensedClusters{&fakeClusters{hub: "hub"}, want}, time.Second, nil).License(ctx)
 	if err != nil || got != want {
 		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestPatchStatus(t *testing.T) {
+	f := fleet()
+	s := NewService(f, 0, nil)
+	ctx := context.Background()
+	ref := domain.ObjectRef{TypeRef: domain.TypeRef{Cluster: "hub", Group: "argoproj.io", Version: "v1alpha1", Resource: "rollouts"}, Namespace: "shop", Name: "web"}
+	if _, err := s.PatchStatus(ctx, ref, map[string]any{"status": map[string]any{"abort": true}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.clusters["hub"].statuses["web"]; got["abort"] != true {
+		t.Errorf("status patched: %v", got)
+	}
+	for _, patch := range []map[string]any{{"spec": map[string]any{}}, {"status": map[string]any{}, "spec": map[string]any{}}, {"status": nil}, {}} {
+		if _, err := s.PatchStatus(ctx, ref, patch); domain.StatusOf(err) != 400 {
+			t.Errorf("%v: got %v, want a 400", patch, err)
+		}
+	}
+	own := domain.ObjectRef{TypeRef: domain.TypeRef{Cluster: "hub", Group: domain.IDPGroup, Version: "v1alpha1", Resource: "clusters"}, Name: "hub"}
+	if _, err := s.PatchStatus(ctx, own, map[string]any{"status": map[string]any{"phase": "Ready"}}); domain.StatusOf(err) != 405 {
+		t.Errorf("the portal's own: got %v, want a 405", err)
 	}
 }

@@ -122,8 +122,8 @@ type ClusterAPI interface {
 	// It fails only when the cluster doesn't answer.
 	Probe(ctx context.Context) (domain.ClusterProbe, error)
 	// PatchStatus merge-patches an object's status, through the status
-	// subresource when its type has one.
-	PatchStatus(ctx context.Context, ref domain.ObjectRef, status map[string]any) error
+	// subresource when its type has one, and returns the object as it is after.
+	PatchStatus(ctx context.Context, ref domain.ObjectRef, status map[string]any) (domain.Object, error)
 
 	// WaitEstablished waits until the named CustomResourceDefinition serves its types.
 	WaitEstablished(ctx context.Context, crd string) error

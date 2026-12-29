@@ -2085,6 +2085,164 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
 metadata:
+  name: argo-rollouts
+spec:
+  title: Argo Rollouts
+  description: New versions on their way out, step by step, those that wait for someone or were turned back, and the analyses that judged them.
+  icon: git-commit-horizontal
+  requires:
+    # Its group is Argo CD's too: a cluster may have either without the other.
+    - { group: argoproj.io, resource: rollouts }
+  widgets:
+    - id: healthy
+      type: stat
+      title: Healthy
+      description: Fully on their newest version.
+      colSpan: 3
+      icon: circle-check
+      selectable: true
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: rollouts }
+      where: [{ path: $status, op: in, value: [Healthy] }]
+      trend:
+        query: "sum(rollout_info{phase=~\"Completed\",exported_namespace=~\"{{scope.namespace ?? '.+'}}\"}) or 0 * sum(rollout_info)"
+    - id: progressing
+      type: stat
+      title: In progress
+      description: Replacing their pods, or judging the new version.
+      colSpan: 3
+      icon: refresh-cw
+      selectable: true
+      intentWhenNonZero: info
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: rollouts }
+      where: [{ path: $status, op: in, value: [Progressing] }]
+      trend:
+        query: "sum(rollout_info{phase=~\"Progressing\",exported_namespace=~\"{{scope.namespace ?? '.+'}}\"}) or 0 * sum(rollout_info)"
+    - id: paused
+      type: stat
+      title: Paused
+      description: "Part way, waiting to be promoted or for a timed pause to end."
+      colSpan: 3
+      icon: pause
+      selectable: true
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: rollouts }
+      where: [{ path: $status, op: in, value: [Paused] }]
+      trend:
+        query: "sum(rollout_info{phase=~\"Paused\",exported_namespace=~\"{{scope.namespace ?? '.+'}}\"}) or 0 * sum(rollout_info)"
+    - id: degraded
+      type: stat
+      title: Degraded
+      description: "Aborted, by someone or an analysis, or not up in time."
+      colSpan: 3
+      icon: heart-crack
+      selectable: true
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: rollouts }
+      where: [{ path: $status, op: in, value: [Degraded] }]
+      trend:
+        query: "sum(rollout_info{phase=~\"Abort|Error|Timeout|InvalidSpec\",exported_namespace=~\"{{scope.namespace ?? '.+'}}\"}) or 0 * sum(rollout_info)"
+    - id: rollouts
+      type: table
+      title: Rollouts
+      description: Those that need someone come first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 10
+      actions: [promote, promote-inconclusive, skip-step, promote-full, abort, retry, undo, scale, restart, pause, resume, edit]
+      filterBy: [healthy, progressing, paused, degraded]
+      emptyText: No rollouts here.
+      order: [{ path: $status, first: [Degraded, Paused, Progressing] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: rollouts }
+    - id: analysis-results
+      type: chart
+      title: Analysis runs by result
+      description: Argo Rollouts keeps the last few of each Rollout. Click one to filter them.
+      colSpan: 12
+      chart: stacked
+      selectable: true
+      groupBy: $status
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: analysisruns }
+    - id: analysis-runs
+      type: table
+      title: Recent analysis runs
+      description: What judged the new versions, the newest first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      actions: [terminate]
+      filterBy: [analysis-results]
+      emptyText: No analysis has run here.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: analysisruns }
+    - id: experiments
+      type: table
+      title: Experiments
+      description: Versions run side by side for a while, to compare them.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      actions: [terminate]
+      hideWhenEmpty: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: experiments }
+    - id: templates
+      type: table
+      title: Analysis templates
+      description: What an analysis measures, and what passes.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 6
+      actions: [edit, delete]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: analysistemplates }
+    - id: cluster-templates
+      type: table
+      title: Cluster analysis templates
+      description: Those any namespace may use.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      hideWhenEmpty: true
+      query: { cluster: "{{scope.cluster}}", group: argoproj.io, version: v1alpha1, resource: clusteranalysistemplates }
+    - id: phases-over-time
+      type: timeseries
+      title: Not finished
+      description: Rollouts that weren't fully on their newest version, by what held them.
+      colSpan: 6
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      unit: number
+      series:
+        - query: 'sum by (phase) (rollout_info{phase!="Completed",exported_namespace=~"{{scope.namespace ?? ''.+''}}"})'
+          legend: "{{metric.phase}} · {{metric.$cluster}}"
+    - id: analyses-over-time
+      type: timeseries
+      title: Analyses that didn't pass
+      description: Of those Argo Rollouts keeps.
+      colSpan: 6
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      unit: number
+      series:
+        - query: 'sum by (phase) (analysis_run_info{phase=~"Failed|Error|Inconclusive",exported_namespace=~"{{scope.namespace ?? ''.+''}}"})'
+          legend: "{{metric.phase}} · {{metric.$cluster}}"
+    - id: pods
+      type: table
+      title: Argo Rollouts' pods
+      description: Its controller, one of which leads.
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      emptyText: No pods labelled app.kubernetes.io/name=argo-rollouts, as its Helm chart and manifests label them.
+      query: { cluster: "{{scope.cluster}}", labelSelector: app.kubernetes.io/name=argo-rollouts, group: "", version: v1, resource: pods }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
   name: flux
 spec:
   title: Flux

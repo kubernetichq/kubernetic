@@ -209,9 +209,9 @@ func (a api) Delete(ctx context.Context, ref domain.ObjectRef) error {
 	return a.Store.Delete(ctx, ref)
 }
 
-func (a api) PatchStatus(ctx context.Context, ref domain.ObjectRef, status map[string]any) error {
+func (a api) PatchStatus(ctx context.Context, ref domain.ObjectRef, status map[string]any) (domain.Object, error) {
 	if err := a.serves(ref.Group, ref.Resource); err != nil {
-		return err
+		return nil, err
 	}
 	return a.Store.PatchStatus(ctx, ref, status)
 }

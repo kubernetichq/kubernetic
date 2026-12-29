@@ -2,7 +2,7 @@ import { ChevronDown, Ellipsis, Pencil, RotateCcw, Trash2 } from "lucide-react"
 import { Fragment, useRef, useState, type ReactNode, type RefObject } from "react"
 import { toast } from "sonner"
 import { stringify } from "yaml"
-import { useAccess, useCreateResources, useDeleteResource, useDiscovery, usePatchResource, useResource, useWhoami } from "@/api/hooks"
+import { useAccess, useCreateResources, useDeleteResource, useDiscovery, usePatchResource, useResource, useResourceLists, useWhoami } from "@/api/hooks"
 import { useFormOf } from "@/api/idpHooks"
 import { LOCAL_MODE, onTheHub, type ActionSpec, type Verb } from "@/api/idp"
 import type { ClusterObject, TypeRef } from "@/api/types"
@@ -19,9 +19,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { can } from "@/lib/access"
 import { portalContainer } from "@/lib/frame"
-import { planAction, type ActionPlan } from "@/lib/actionPlan"
+import { type ActionPlan, changesObject, planAction } from "@/lib/actionPlan"
 import { useKeyShortcuts, type KeyShortcut } from "@/lib/useKeyShortcut"
 import { builtInReason, customizedReason, displayStatus, isBuiltIn, isCustomized, parseApiVersion, refOf, typeOfObject } from "@/lib/k8s"
+import { objectOptions, optionsQuery } from "@/lib/options"
 import { forwardableOf } from "@/lib/portForward"
 import { renderDeep, renderString } from "@/lib/template"
 import { matchesWhere } from "@/lib/where"
@@ -110,10 +111,18 @@ function ActionTitle({ label, obj, cluster }: { label: string; obj: ClusterObjec
  * exactly, behind "Show changes", and why it may not run, if it may not.
  */
 function ActionChanges({ plan }: { plan: ActionPlan }) {
+  const yaml = (v: unknown) => stringify(v, { lineWidth: 0 })
   const first = plan.op === "patch" ? plan.before : []
-  const own = stringify(plan.op === "create" ? plan.manifest : plan.body, { lineWidth: 0 })
-  // Several objects, in the order they're patched, each named above its patch.
-  const text = first.length ? [...first.map((p) => `# ${p.label}\n${stringify(p.body, { lineWidth: 0 })}`), `# Then this object\n${own}`].join("---\n") : own
+  // Several patches, in the order they're made, each saying above it what it is of.
+  const parts =
+    plan.op === "create"
+      ? [yaml(plan.manifest)]
+      : [
+          ...first.map((p) => `# ${p.label}\n${yaml(p.body)}`),
+          ...(plan.body ? [`${first.length ? "# Then this object\n" : plan.status ? "# This object\n" : ""}${Object.keys(plan.body).length ? "" : "# Nothing to change: it is that already\n"}${yaml(plan.body)}`] : []),
+          ...(plan.status ? [`# ${plan.body ? "Then its status" : first.length ? "Then this object's status" : "Its status"}\n${yaml({ status: plan.status })}`] : []),
+        ]
+  const text = parts.join("---\n")
   return (
     <div className="flex min-w-0 flex-col gap-2 text-sm">
       {plan.refusal && <p className="text-xs wrap-anywhere text-destructive">{plan.refusal}</p>}
@@ -200,12 +209,17 @@ export function ResourceActions({
 
   const ref = refOf(target, obj)
   const allowed = (verb: Verb) => can(access, verb, { cluster: ref.cluster, group: target.group, resource: target.resource, namespace: ref.namespace, namespaced: target.namespaced })
-  // An action's `when` reads the object whole: until it is here, every action the row may offer, disabled.
-  const visible = (actions ?? []).filter((a) => (!only || only.includes(a.name)) && (loading || matchesWhere(obj, a.when)))
   const ctx = (extra: Record<string, unknown> = {}) => ({ ...obj, user, now: new Date().toISOString(), ...extra })
+  // An action's `when` reads the object whole: until it is here, every action the row may offer, disabled.
+  const visible = (actions ?? []).filter((a) => (!only || only.includes(a.name)) && (loading || matchesWhere(obj, renderDeep(a.when, obj))))
   // What an action creates, or annotates first, discovery says the type of: whether it is namespaced, and what RBAC calls it.
   const types = useDiscovery(visible.some((a) => a.create || a.before?.length) ? ref.cluster : undefined).data
-  const planOf = (action: ActionSpec, values: Record<string, unknown> = {}, now?: string) => planAction(action, obj, ref.cluster, ctx({ inputs: values, ...(now ? { now } : {}) }), types)
+  // The objects behind what an action's inputs pick, for one that takes something off them.
+  const picking = pending?.kind === "action" && pending.action.replace ? (pending.action.inputs ?? []).filter((f) => f.optionsFrom) : []
+  const asked = picking.map((f) => ({ field: f, ...optionsQuery(f.optionsFrom!, { values: inputs, object: obj }) })).filter((a) => !a.missing.length)
+  const offered = useResourceLists(asked.map((a) => a.query))
+  const picked = Object.fromEntries(asked.map(({ field, query }, i) => [field.name, objectOptions(field.optionsFrom!, offered[i]?.data?.items ?? [], query).find((o) => o.value === inputs[field.name])?.obj]))
+  const planOf = (action: ActionSpec, values: Record<string, unknown> = {}, now?: string) => planAction(action, obj, ref.cluster, ctx({ inputs: values, picked, ...(now ? { now } : {}) }), types)
   const [running, setRunning] = useState(false)
   const busy = patch.isPending || create.isPending || running
 
@@ -235,7 +249,12 @@ export function ResourceActions({
         })
         if (displayStatus(after) === "Suspended") suspended.push(p.label)
       }
-      await patch.mutateAsync({ ref, patch: plan.body })
+      if (plan.body) await patch.mutateAsync({ ref, patch: plan.body })
+      if (plan.status) {
+        await patch.mutateAsync({ ref, patch: plan.status, status: true }).catch((err) => {
+          throw plan.body ? new Error(`It was changed, but not its status: ${describeError(err)}`) : err
+        })
+      }
       toast.success(`${action.label}: ${obj.metadata.name}`, {
         description: suspended.length ? `Applied in ${ref.cluster}, but ${suspended.join(" and ")} ${suspended.length > 1 ? "are" : "is"} suspended and won't act on it.` : `Applied in ${ref.cluster}`,
       })
@@ -274,14 +293,17 @@ export function ResourceActions({
   const customized = isCustomized(obj)
   const canWrite = (verb: Verb) => allowed(builtIn ? "create" : verb)
   const canPatch = canWrite("patch")
+  // The status is a subresource, which RBAC grants apart.
+  const canPatchStatus = can(access, "patch", { cluster: ref.cluster, group: target.group, resource: `${target.resource}/status`, namespace: ref.namespace, namespaced: target.namespaced })
+  const canPatchFor = (a: ActionSpec) => (!a.status || canPatchStatus) && (canPatch || !changesObject(a, ctx()))
   // One that creates needs `create` on what it creates, and the portal's config to allow it there; one
   // that annotates others first, `patch` on each of them too.
   const refusalOf = (a: ActionSpec) => (a.create || a.before?.length ? planOf(a).refusal : undefined)
   const canRun = (a: ActionSpec) => {
-    if (!a.create && !a.before?.length) return canPatch
+    if (!a.create && !a.before?.length) return canPatchFor(a)
     const plan = planOf(a)
     if (plan.op === "patch") {
-      return canPatch && !plan.refusal && plan.before.every((p) => can(access, "patch", { cluster: p.ref.cluster, group: p.ref.group, resource: p.ref.resource, namespace: p.ref.namespace, namespaced: p.namespaced }))
+      return canPatchFor(a) && !plan.refusal && plan.before.every((p) => can(access, "patch", { cluster: p.ref.cluster, group: p.ref.group, resource: p.ref.resource, namespace: p.ref.namespace, namespaced: p.namespaced }))
     }
     const t = !plan.refusal ? typeOfObject(types, plan.manifest) : undefined
     return !!t && can(access, "create", { cluster: ref.cluster, group: t.group, resource: t.resource, namespace: ref.namespace, namespaced: t.namespaced })
@@ -347,10 +369,11 @@ export function ResourceActions({
               }}
             >
               {pending.action.inputs.map((f) => (
-                <FieldControl key={f.name} field={f} value={inputs[f.name]} onChange={(v) => setInputs((s) => ({ ...s, [f.name]: v }))} error={touched ? validateField(f, inputs[f.name]) : undefined} />
+                <FieldControl key={f.name} field={f} value={inputs[f.name]} onChange={(v) => setInputs((s) => ({ ...s, [f.name]: v }))} error={touched ? validateField(f, inputs[f.name]) : undefined} options={{ values: inputs, object: obj }} />
               ))}
             </form>
-            <ActionChanges plan={planOf(pending.action, inputs, pending.now)} />
+            {/* Until something is picked to take it from, there is nothing to show. */}
+            {(!pending.action.replace || picking.every((f) => picked[f.name])) && <ActionChanges plan={planOf(pending.action, inputs, pending.now)} />}
             <DialogFooter>
               <Button variant="outline" onClick={() => setPending(undefined)}>
                 Cancel

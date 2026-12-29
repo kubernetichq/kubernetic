@@ -110,6 +110,12 @@ export const GrafanaAlertRuleGroup: Story = { args: { objRef: { cluster: "prod-e
 /** What breaks it, each a link; its View is that of every kind of its group. */
 export const GatekeeperConstraint: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "constraints.gatekeeper.sh", version: "v1beta1", resource: "k8sallowedrepos", name: "approved-registries" } } }
 export const GatekeeperTemplateInError: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "templates.gatekeeper.sh", version: "v1", resource: "constrainttemplates", name: "k8simagedigests" } } }
+/** Part way: its steps say which is done and which holds it, and the summary both versions. */
+export const ArgoRolloutPaused: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "argoproj.io", version: "v1alpha1", resource: "rollouts", namespace: "storefront", name: "recommendations" } } }
+/** An analysis turned it back. */
+export const ArgoRolloutAborted: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "argoproj.io", version: "v1alpha1", resource: "rollouts", namespace: "storefront", name: "recommendations" } } }
+export const ArgoRolloutBlueGreen: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "argoproj.io", version: "v1alpha1", resource: "rollouts", namespace: "payments", name: "fraud-check" } } }
+export const ArgoExperiment: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "argoproj.io", version: "v1alpha1", resource: "experiments", namespace: "storefront", name: "recommendations-ranking" } } }
 export const SealedSecret: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "bitnami.com", version: "v1alpha1", resource: "sealedsecrets", namespace: "storefront", name: "razorpay" } } }
 export const SealedSecretNotUnsealed: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "bitnami.com", version: "v1alpha1", resource: "sealedsecrets", namespace: "storefront", name: "cdn-purge-token" } } }
 export const KarpenterNodePool: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "karpenter.sh", version: "v1", resource: "nodepools", name: "general" } } }

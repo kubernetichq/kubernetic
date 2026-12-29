@@ -16,7 +16,7 @@ import { getPath } from "@/lib/path"
 import { pathValues, quantityOf } from "@/lib/quantity"
 import { refAt, resolveReference, type ObjectReference } from "@/lib/reference"
 import { paths } from "@/lib/routing"
-import { renderLink, renderString } from "@/lib/template"
+import { hasTemplate, renderLink, renderString } from "@/lib/template"
 import { matchesWhere } from "@/lib/where"
 import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { useClusterEnvironments } from "./useClusterEnvironments"
@@ -42,7 +42,10 @@ export function columnValue(column: Column, obj: unknown): unknown {
 }
 
 function rawValue(column: Column, obj: unknown): unknown {
-  if (column.cases) return column.cases.find((c) => matchesWhere(obj, c.when))?.value
+  if (column.cases) {
+    const value = column.cases.find((c) => matchesWhere(obj, c.when))?.value
+    return value !== undefined && hasTemplate(value) ? renderString(value, obj) : value
+  }
   if (column.template !== undefined) return renderString(column.template, obj)
   return column.path?.includes("[*]") ? pathValues(obj, column.path) : getPath(obj, column.path)
 }
@@ -101,7 +104,15 @@ function RefAnchor({ column, at, target, text }: { column: Column; at: ClusterOb
 
 /** What a column's `ref` names: one reference, or a list of them, each linked by its name. */
 function RefLink({ column, obj, at, text }: { column: Column; obj: K8sObject; at: ClusterObject; text: string }) {
-  const refs = refAt(obj, column.ref)
+  const apart = getPath(obj, column.refType?.namespace || undefined)
+  const namespace = column.refType?.namespace && typeof apart === "string" ? apart : undefined
+  // A name alone is a reference too, to the column's `refType`.
+  const reference = (r: unknown) => {
+    const ref = typeof r === "string" ? { name: r } : (r as ObjectReference | undefined)
+    return ref && namespace && !ref.namespace ? { ...ref, namespace } : ref
+  }
+  const found = refAt(obj, column.ref)
+  const refs = Array.isArray(found) ? found.map(reference) : reference(found)
   if (!Array.isArray(refs)) {
     return (
       <TruncatedText text={text}>

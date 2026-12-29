@@ -19,13 +19,22 @@ function read(ctx: unknown, path: string): unknown {
   return values.length ? values : undefined
 }
 
-/** Evaluates `path` or `path ?? fallback ?? 'literal'`. */
+/** `path + 1`: the number after one, such as the next step's index. The spaces tell it from a path. */
+const PLUS = /^(.+?)\s+\+\s+(\d+)$/
+
+/** Evaluates `path`, `path + 1` or `path ?? fallback ?? 'literal'`. */
 function evaluate(expr: string, ctx: unknown, missing: string[]): unknown {
   const alternatives = expr.split("??")
   for (const alt of alternatives) {
     // An explicit literal always wins, even when empty: `{{ x ?? '' }}` means "optional".
     const lit = literal(alt)
     if (lit.ok) return lit.value
+    const plus = alt.trim().match(PLUS)
+    if (plus) {
+      const n = read(ctx, plus[1])
+      if (typeof n === "number") return n + Number(plus[2])
+      continue
+    }
     const v = read(ctx, alt.trim())
     if (v !== undefined && v !== null && v !== "") return v
   }

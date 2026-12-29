@@ -98,6 +98,7 @@ import {
 } from "./seed/crossplane"
 import { FLEET } from "./seed/fleet"
 import { AUDIT_MS, auditStatus, constraintCrd, gatekeeperDenial, gatekeeperPods, isConstraint, isConstraintTemplate, templateStatus } from "./seed/gatekeeper"
+import { abortMessage, analysisRun, countReplicas, finishAnalysis, HASH_LABEL, GATEWAY_PLUGIN, hashOf, isAnalysisRun, isArgoRollouts, isExperiment, isRollout, REVISION, rolloutReplicaSet, weighRoute, weightAt } from "./seed/rollouts"
 import { blockedEvent, evaluate, EVALUATED_KINDS, isKyvernoPolicy, KYVERNO_NS, policyReport, policyStatus, violationEvent } from "./seed/kyverno"
 import { generateFleet } from "./seed/generate"
 import { githubClosedBetween } from "./seed/github"
@@ -385,6 +386,7 @@ function refreshStatuses(cluster: string) {
     s.status = serverStatus(s, sts, sts ? ownedBy(cluster, "Pod", sts) : [], new Date().toISOString())
     if (JSON.stringify(s.status) !== before) bump(s)
   }
+  for (const ro of all(cluster, "Rollout").filter(isRollout)) refreshRollout(cluster, ro)
   // Prometheus Operator watches Secrets too, including those External Secrets writes.
   rebindMonitoring(cluster)
 }
@@ -1639,6 +1641,246 @@ function fakeGatekeeper(cluster: string, q: RangeQuery): PromMatrix {
   return matrix([])
 }
 
+// ------------------------------------------------------------------ Argo Rollouts
+
+/** How long the demo takes over a step, a timed pause and an analysis: sooner than theirs, so it shows. */
+const ROLLOUT_STEP_MS = 2500
+const ROLLOUT_PAUSE_MS = 15_000
+const ANALYSIS_MS = 8000
+
+function scaleReplicaSet(cluster: string, rs: K8sObject, replicas: number) {
+  rs.spec.replicas = replicas
+  const pods = ownedBy(cluster, "Pod", rs)
+  for (const p of pods.slice(replicas)) drop(cluster, p)
+  for (let i = pods.length; i < replicas; i++) startPod(cluster, rs, rs.spec.template, `${rs.metadata.name}-${getDb().r.hash(5)}`, "Running")
+}
+
+/** Its counts, as its pods come and go. */
+function refreshRollout(cluster: string, ro: K8sObject) {
+  if (!ro.status) return
+  const before = JSON.stringify(ro.status)
+  countReplicas(ro, ownedBy(cluster, "ReplicaSet", ro).map((rs) => ({ rs, pods: ownedBy(cluster, "Pod", rs) })))
+  if (JSON.stringify(ro.status) !== before) bump(ro)
+}
+
+/**
+ * Its controller: makes the ReplicaSet of a new template, then takes it
+ * through the strategy, a move at a time (`advance`), reading what the user
+ * writes in the status as the real one does.
+ */
+function reconcileRollout(cluster: string, ro: K8sObject) {
+  if (!ro.spec?.template) return
+  const ctx = ctxFor(cluster)
+  const hash = hashOf(ro)
+  const sets = ownedBy(cluster, "ReplicaSet", ro)
+  const s = (ro.status ??= { canary: {}, blueGreen: {} })
+  s.observedGeneration = String(ro.metadata.generation ?? 1)
+  if (s.currentPodHash !== hash) {
+    const known = sets.find((x) => x.metadata.labels?.[HASH_LABEL] === hash)
+    const revision = Math.max(0, ...sets.map((x) => Number(x.metadata.annotations?.[REVISION] ?? 0))) + 1
+    ro.metadata.annotations = { ...ro.metadata.annotations, [REVISION]: String(revision) }
+    if (known) known.metadata.annotations = { ...known.metadata.annotations, [REVISION]: String(revision) }
+    else {
+      put(cluster, rolloutReplicaSet(ctx, ro, revision, 0, 0))
+      put(cluster, makeEvent(ctx, ro, "Normal", "RolloutUpdated", `Rollout updated to revision ${revision}`, { ageMs: 0, source: "rollouts-controller" }))
+    }
+    s.currentPodHash = hash
+    s.stableRS ??= hash
+    // The stable version again (an undo of what isn't promoted): nothing to go through.
+    if (ro.spec.strategy?.canary?.steps) s.currentStepIndex = hash === s.stableRS ? ro.spec.strategy.canary.steps.length : 0
+    for (const k of ["abort", "abortedAt", "promoteFull", "pauseConditions", "controllerPause", "message"]) delete s[k]
+  }
+  if (ro.spec.restartAt && s.restartedAt !== ro.spec.restartAt) {
+    s.restartedAt = ro.spec.restartAt
+    for (const rs of ownedBy(cluster, "ReplicaSet", ro)) {
+      for (const p of ownedBy(cluster, "Pod", rs)) drop(cluster, p)
+    }
+  }
+  advance(cluster, ro)
+}
+
+/** One move of a Rollout's, from where its status says it is; the next is scheduled where nothing holds it. */
+function advance(cluster: string, ro: K8sObject) {
+  const s = ro.status!
+  const sets = ownedBy(cluster, "ReplicaSet", ro)
+  const want = Number(ro.spec.replicas ?? 1)
+  const next = sets.find((x) => x.metadata.labels?.[HASH_LABEL] === s.currentPodHash)
+  const stable = sets.find((x) => x.metadata.labels?.[HASH_LABEL] === s.stableRS)
+  if (!next || !stable) return
+  const revision = ro.metadata.annotations?.[REVISION] ?? "1"
+  const canary = ro.spec.strategy?.canary
+  const split = (onNew: number, onStable: number) => {
+    for (const rs of sets) scaleReplicaSet(cluster, rs, rs === next ? onNew : rs === stable ? onStable : 0)
+    refreshRollout(cluster, ro)
+  }
+  const weigh = (weight: number) => {
+    const name = canary?.trafficRouting?.plugins?.[GATEWAY_PLUGIN]?.httpRoute
+    const route = name && all(cluster, "HTTPRoute", ro.metadata.namespace).find((o) => o.metadata.name === name)
+    if (route) {
+      weighRoute(route, ro, weight)
+      bump(route)
+    }
+    if (canary?.trafficRouting) s.canary = { ...s.canary, weights: { canary: { weight, podTemplateHash: s.currentPodHash }, stable: { weight: 100 - weight, podTemplateHash: s.stableRS } } }
+  }
+  const say = (phase: string, message?: string) => {
+    s.phase = phase
+    if (message) s.message = message
+    else delete s.message
+  }
+  const resumed = () => {
+    delete s.controllerPause
+    delete s.pauseConditions
+  }
+  /** Moves on after a while, unless something else moved it meanwhile. */
+  const later = (ms: number, move: (live: K8sObject) => void) => {
+    const at = `${s.currentPodHash}/${s.currentStepIndex}/${s.abort}/${s.promoteFull}/${JSON.stringify(s.pauseConditions)}`
+    schedule(ms, () => {
+      const live = liveOf(cluster, ro)
+      const l = live?.status
+      if (!live || !l || `${l.currentPodHash}/${l.currentStepIndex}/${l.abort}/${l.promoteFull}/${JSON.stringify(l.pauseConditions)}` !== at || live.spec.paused) return
+      move(live)
+      advance(cluster, live)
+      bump(live)
+    })
+  }
+  const finish = () => {
+    s.stableRS = s.currentPodHash
+    delete s.promoteFull
+    resumed()
+    if (canary?.steps) s.currentStepIndex = canary.steps.length
+    if (ro.spec.strategy?.blueGreen) {
+      s.blueGreen = { activeSelector: s.currentPodHash, previewSelector: s.currentPodHash }
+      pointService(cluster, ro, ro.spec.strategy.blueGreen.activeService, s.currentPodHash)
+    }
+    for (const rs of sets) scaleReplicaSet(cluster, rs, rs === next ? want : 0)
+    weigh(0)
+    refreshRollout(cluster, ro)
+    say("Healthy")
+  }
+
+  if (s.currentPodHash === s.stableRS) return finish()
+  if (s.abort) {
+    resumed()
+    s.abortedAt ??= new Date().toISOString()
+    if (canary?.steps) s.currentStepIndex = 0
+    split(0, want)
+    weigh(0)
+    if (s.phase !== "Degraded") say("Degraded", abortMessage(revision))
+    return
+  }
+  delete s.abortedAt
+  if (ro.spec.paused) return say("Paused", "manually paused")
+  if (s.promoteFull) return finish()
+
+  if (!canary) {
+    split(want, want)
+    const bg = ro.spec.strategy?.blueGreen ?? {}
+    s.blueGreen = { activeSelector: s.stableRS, previewSelector: s.currentPodHash }
+    if (bg.previewService) pointService(cluster, ro, bg.previewService, s.currentPodHash)
+    // Its pause was cleared: that is the promotion.
+    if (s.controllerPause && !s.pauseConditions) return finish()
+    if (s.controllerPause) return
+    say("Progressing", "active service cutover pending")
+    if (bg.autoPromotionEnabled === false) {
+      return later(ROLLOUT_STEP_MS * 2, (live) => Object.assign(live.status!, { controllerPause: true, pauseConditions: [{ reason: "BlueGreenPause", startTime: new Date().toISOString() }], phase: "Paused", message: "BlueGreenPause" }))
+    }
+    return later(ROLLOUT_STEP_MS * 2, (live) => Object.assign(live.status!, { controllerPause: true }))
+  }
+
+  const steps: { setWeight?: number; pause?: { duration?: string | number }; analysis?: { templates?: { templateName: string; clusterScope?: boolean }[] } }[] = canary.steps ?? []
+  const index = Number(s.currentStepIndex ?? 0)
+  if (index >= steps.length) return finish()
+  const weight = weightAt(ro, index)
+  const onNew = Math.ceil((want * weight) / 100)
+  split(onNew, canary.trafficRouting ? want : want - onNew)
+  weigh(weight)
+  const step = steps[index]
+  const goOn = (live: K8sObject) => {
+    delete live.status!.controllerPause
+    delete live.status!.pauseConditions
+    live.status!.currentStepIndex = index + 1
+  }
+  if (step.pause) {
+    if (s.controllerPause && !s.pauseConditions) {
+      goOn(ro)
+      return advance(cluster, ro)
+    }
+    if (s.pauseConditions) return
+    Object.assign(s, { controllerPause: true, pauseConditions: [{ reason: "CanaryPauseStep", startTime: new Date().toISOString() }] })
+    say("Paused", "CanaryPauseStep")
+    if (step.pause.duration) later(ROLLOUT_PAUSE_MS, goOn)
+    return
+  }
+  // One from before a skip: this step holds nothing.
+  resumed()
+  say("Progressing", "more replicas need to be updated")
+  if (!step.analysis) return later(ROLLOUT_STEP_MS, goOn)
+  const named = step.analysis.templates?.[0]
+  const template = named && all(cluster, named.clusterScope ? "ClusterAnalysisTemplate" : "AnalysisTemplate", named.clusterScope ? undefined : ro.metadata.namespace).find((o) => o.metadata.name === named.templateName)
+  if (!template) return say("Degraded", `InvalidSpec: The Rollout "${ro.metadata.name}" is invalid: spec.strategy.canary.steps[${index}].analysis.templates: Invalid value: "${named?.templateName ?? ""}": AnalysisTemplate '${named?.templateName ?? ""}' not found`)
+  const name = `${ro.metadata.name}-${s.currentPodHash}-${revision}-${index}`
+  // One of the same step was retried: it is numbered on.
+  const again = all(cluster, "AnalysisRun", ro.metadata.namespace).filter((o) => o.metadata.name.startsWith(name))
+  if (again.some((o) => o.status?.phase === "Running")) return
+  const run = analysisRun(ctxFor(cluster), ro, again.length ? `${name}.${again.length}` : name, template, { ...ro.spec.selector.matchLabels, "rollout-type": "Step", "step-index": String(index), [HASH_LABEL]: s.currentPodHash }, 0)
+  put(cluster, run)
+  schedule(ANALYSIS_MS, () => {
+    const live = liveOf(cluster, run)
+    if (live?.status?.phase !== "Running") return
+    finishAnalysis(live, true, new Date().toISOString())
+    bump(live)
+  })
+  later(ANALYSIS_MS, goOn)
+}
+
+/** A blue-green Service sends to one version, by its pods' hash. */
+function pointService(cluster: string, ro: K8sObject, name: string, hash: string) {
+  const svc = all(cluster, "Service", ro.metadata.namespace).find((o) => o.metadata.name === name)
+  if (!svc || svc.spec.selector?.[HASH_LABEL] === hash) return
+  svc.spec.selector = { ...svc.spec.selector, [HASH_LABEL]: hash }
+  bump(svc)
+}
+
+/** An AnalysisRun or Experiment told to stop ends as what it has so far says. */
+function terminateAnalysis(cluster: string, obj: K8sObject) {
+  if (!obj.spec?.terminate || (obj.status?.phase && obj.status.phase !== "Running")) return
+  schedule(1000, () => {
+    const live = liveOf(cluster, obj)
+    if (!live) return
+    live.status = { ...live.status, phase: "Successful", message: isAnalysisRun(live) ? "Run Terminated" : "Experiment terminated early", completedAt: new Date().toISOString() }
+    bump(live)
+  })
+}
+
+/** What its controller exports: Rollouts and analysis runs by phase, and a Rollout's replicas. */
+function fakeRollouts(cluster: string, q: RangeQuery): PromMatrix {
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  const inNs = labelMatcher(q.query, "exported_namespace") ?? (() => true)
+  const named = labelMatcher(q.query, "name") ?? (() => true)
+  const rollouts = all(cluster, "Rollout").filter(isRollout)
+  if (!rollouts.length) return matrix([])
+  const since = (o: K8sObject) => Date.parse(o.metadata.creationTimestamp ?? "") / 1000 || -Infinity
+  /** When it left its last phase: until then, it was as it should be. */
+  const changed = (o: K8sObject) => Date.parse(o.status?.abortedAt ?? o.status?.pauseConditions?.[0]?.startTime ?? "") / 1000 || -Infinity
+  const phaseOf = (o: K8sObject) => (isAnalysisRun(o) ? o.status?.phase : ({ Healthy: "Completed", Degraded: "Abort" }[String(o.status?.phase)] ?? o.status?.phase))
+  const metric = /rollout_info_replicas_(desired|available|updated)/.exec(q.query)?.[1]
+  if (metric) {
+    const ro = rollouts.find((o) => inNs(o.metadata.namespace ?? "") && named(o.metadata.name))
+    if (!ro) return matrix([])
+    const want = Number(ro.spec.replicas ?? 1)
+    const now = { desired: want, available: Number(ro.status?.availableReplicas ?? 0), updated: Number(ro.status?.updatedReplicas ?? 0) }[metric as "desired"]
+    return matrix(seriesOf(q, {}, (t) => (t < since(ro) ? undefined : t < changed(ro) ? want : now)))
+  }
+  const runs = q.query.includes("analysis_run_info")
+  const objects = (runs ? all(cluster, "AnalysisRun") : rollouts).filter((o) => inNs(o.metadata.namespace ?? ""))
+  const asked = labelMatcher(q.query, "phase") ?? (() => true)
+  const phaseAt = (o: K8sObject, t: number) => (t < since(o) ? undefined : !runs && t < changed(o) ? "Completed" : phaseOf(o))
+  const count = (phase: (p: string) => boolean) => (t: number) => objects.filter((o) => ((p) => p !== undefined && phase(p))(phaseAt(o, t))).length
+  if (!q.query.includes("by (phase)")) return countSeries(q, count(asked))
+  const phases = [...new Set(objects.map(phaseOf))].filter((p): p is string => !!p && asked(p)).sort()
+  return matrix(phases.flatMap((phase) => seriesOf(q, { phase }, (t) => count((p) => p === phase)(t) || undefined)))
+}
+
 // ------------------------------------------------------------------ Crossplane
 
 const xrdsOf = (cluster: string) => all(cluster, "CompositeResourceDefinition")
@@ -1881,7 +2123,7 @@ function notifyMonitoring(cluster: string, obj: K8sObject) {
 }
 
 /** What controllers write about in their logs (see `fakeLogs`). */
-const isLogged = (o: K8sObject) => isFlux(o) || isVelero(o) || isArgo(o) || isKarpenter(o) || isSealedSecret(o) || isConstraint(o)
+const isLogged = (o: K8sObject) => isFlux(o) || isVelero(o) || isArgo(o) || isKarpenter(o) || isSealedSecret(o) || isConstraint(o) || isArgoRollouts(o)
 
 const veleroObjectsOf = (cluster: string, kind: string, ns?: string) => all(cluster, kind, ns).filter(isVelero)
 
@@ -2081,6 +2323,8 @@ function reconcile(cluster: string, obj: K8sObject) {
   if (isProviderClass(obj)) return retryMounts(cluster, obj)
   if (obj.kind === "Deployment" || obj.kind === "StatefulSet" || obj.kind === "Secret") retryKeda(cluster)
   if (isConstraint(obj) || isConstraintTemplate(obj)) return reconcileGatekeeper(cluster, obj)
+  if (isRollout(obj)) reconcileRollout(cluster, obj)
+  else if (isAnalysisRun(obj) || isExperiment(obj)) return terminateAnalysis(cluster, obj)
   if (constraintsOf(cluster).length) auditGatekeeper(cluster)
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) return reconcileKyverno(cluster, obj)
   if (isMonitoringServer(obj)) return reconcileMonitoringServer(cluster, obj)
@@ -2175,6 +2419,8 @@ function cascadeDelete(cluster: string, obj: K8sObject) {
       const rs = all(cluster, "ReplicaSet", obj.metadata.namespace).find((r) => r.metadata.uid === owner.uid)
       const deploy = rs && all(cluster, "Deployment", obj.metadata.namespace).find((d) => d.metadata.uid === rs.metadata.ownerReferences?.[0]?.uid)
       if (deploy) reconcileDeployment(cluster, deploy)
+      const rollout = rs && all(cluster, "Rollout", obj.metadata.namespace).find((o) => o.metadata.uid === rs.metadata.ownerReferences?.[0]?.uid)
+      if (rs && rollout) scaleReplicaSet(cluster, rs, rs.spec.replicas)
     } else if (owner?.kind === "StatefulSet") {
       const sts = all(cluster, "StatefulSet", obj.metadata.namespace).find((s) => s.metadata.uid === owner.uid)
       if (sts) reconcileStatefulSet(cluster, sts)
@@ -3507,6 +3753,7 @@ export const fakeServer = {
       if (q.query.includes("certmanager_certificate_ready_status")) return fakeConditionCount(cluster, "cert-manager.io", "Certificate", "condition", q)
       if (q.query.includes("externalsecret_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "ExternalSecret", "status", q)
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)
+      if (/\b(rollout_info|analysis_run_info)/.test(q.query)) return fakeRollouts(cluster, q)
       if (q.query.includes("gatekeeper_")) return fakeGatekeeper(cluster, q)
       if (q.query.includes("sealed_secrets_controller_")) return fakeSealedSecrets(cluster, q)
       if (/\bkeda_|\binterceptor_|\bkube_horizontalpodautoscaler_|\bkube_job_owner\b/.test(q.query) || WORKLOAD_REPLICAS.test(q.query)) return fakeKeda(cluster, q)
@@ -3768,6 +4015,18 @@ export const fakeServer = {
       return tagged(cluster, next)
     })
   },
+
+  patchStatus: (ref: ObjectRef, status: Record<string, unknown>): Promise<ClusterObject> =>
+    respond(() => {
+      const { t, obj } = findObject(ref)
+      if (t.group === IDP_GROUP) throw new ApiError(405, "MethodNotAllowed", `the status of the portal's own ${t.resource} is written by its controllers`)
+      authorize(access(), "patch", ref.cluster, { ...t, resource: `${t.resource}/status` }, ref.namespace)
+      const next = mergePatch(structuredClone(obj), { status }) as K8sObject
+      bump(next)
+      put(ref.cluster, next)
+      reconcile(ref.cluster, next)
+      return tagged(ref.cluster, next)
+    }),
 
   patch: (ref: ObjectRef, patch: Record<string, unknown>): Promise<ClusterObject> => {
     const t = typeOf(ref.cluster, ref.group, ref.resource)

@@ -20,6 +20,7 @@ import { paths } from "@/lib/routing"
 import { cn } from "@/lib/utils"
 import { FormRunner } from "../FormRunner"
 import { AreaField, ListField, NameField, nameFrom, newNameError, OutlineEntry, Section, SwitchField, TextField, YamlField } from "./fields"
+import { WhereEditor } from "./QueryEditor"
 import { useStudioSave } from "./useStudioSave"
 import { uniqueId } from "./widgetTemplates"
 
@@ -183,6 +184,7 @@ function FormSettings({ spec, onChange, rename }: { spec: FormSpec; onChange: (s
         <TextField label="Cluster" value={spec.cluster} onChange={(cluster) => onChange({ ...spec, cluster })} mono hint="Where it creates, templated: usually {{values.cluster}}." />
         <TextField label="API group" value={target.group} onChange={(group) => setTarget({ ...target, group })} mono hint="Of the type it is the “New” of, on its lists. Empty for core types." />
         <TextField label="Resource" value={target.resource} onChange={(resource) => setTarget({ ...target, resource })} mono placeholder="none" />
+        <WhereEditor label="Edits only those where" where={spec.edits} onChange={(edits) => onChange({ ...spec, edits: edits.length ? edits : undefined })} />
       </Section>
     </div>
   )

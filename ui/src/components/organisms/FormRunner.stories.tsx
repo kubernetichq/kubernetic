@@ -27,7 +27,7 @@ const meta = {
   args: { name: "web-service" },
   // Forms default their cluster to the top bar's.
   parameters: { scope: { cluster: "staging-eu-west-1" } },
-  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "argocd-project", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "karpenter-node-pool", "karpenter-ec2-node-class", "secret-provider-class", "velero-schedule", "velero-restore", "sealed-secret", "gatekeeper-constraint"] } },
+  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "argocd-project", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "karpenter-node-pool", "karpenter-ec2-node-class", "secret-provider-class", "velero-schedule", "velero-restore", "sealed-secret", "gatekeeper-constraint", "argo-rollout-canary", "argo-rollout-blue-green", "argo-analysis-template"] } },
 } satisfies Meta<typeof FormByName>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -118,3 +118,7 @@ export const GeneratedID: Story = { render: () => <FormRunner form={TEAM_ID_FORM
 export const GatekeeperConstraint: Story = {
   args: { name: "gatekeeper-constraint", initialValues: { cluster: "edge-ap-south-1", kind: "K8sRequiredLabels", name: "pods-have-an-owner", parameters: "labels:\n  - key: owner\n" } },
 }
+/** Its strategy is YAML, on a step of its own: a canary's steps are of a dozen shapes. */
+export const ArgoRolloutCanary: Story = { args: { name: "argo-rollout-canary", initialValues: { cluster: "prod-eu-west-1", namespace: "storefront", name: "wishlist", image: "ghcr.io/acme/wishlist:1.0.0" } } }
+export const ArgoRolloutBlueGreen: Story = { args: { name: "argo-rollout-blue-green", initialValues: { cluster: "prod-eu-west-1", namespace: "payments", name: "refunds", image: "ghcr.io/acme/refunds:1.0.0", active: "refunds", preview: "refunds-preview" } } }
+export const ArgoAnalysisTemplate: Story = { args: { name: "argo-analysis-template", initialValues: { cluster: "prod-eu-west-1", namespace: "storefront", name: "wishlist-quality" } } }

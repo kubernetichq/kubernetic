@@ -481,7 +481,8 @@ export function useUpdateResource() {
 export function usePatchResource() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ ref, patch }: { ref: ObjectRef; patch: Record<string, unknown> }) => api.patch(ref, patch),
+    /** `status`: the patch is of its status, through the subresource. */
+    mutationFn: ({ ref, patch, status }: { ref: ObjectRef; patch: Record<string, unknown>; status?: boolean }) => (status ? api.patchStatus(ref, patch) : api.patch(ref, patch)),
     onSettled: (_d, _e, v) => invalidateType(qc, v.ref.group, v.ref.resource),
   })
 }

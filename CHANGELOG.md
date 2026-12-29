@@ -132,6 +132,20 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   menu, and create or edit one with a form.
 - A View, a Form and a Page's table can be of every type of an API group
   (`resource: "*"`), those installed later too.
+- **Argo Rollouts**: a page with the rollouts of every cluster, those paused or
+  degraded first, the analyses that judged them, experiments and templates. A
+  rollout shows its canary's steps and where it is, its revisions, what each
+  analysis measured, and its controller's logs.
+- **Argo Rollouts: traffic.** What splits a rollout's traffic (Istio, Gateway
+  API, ingress-nginx, an AWS load balancer, Traefik), how much each version gets
+  now, and links to the route and Services it does it with.
+- **Argo Rollouts: promote, abort, undo.** Promote, promote fully, skip a step,
+  abort, retry, restart, pause, or go back to an earlier revision, as
+  `kubectl argo rollouts` does, each showing exactly what it changes.
+- **Forms for Argo Rollouts**: canary and blue-green rollouts, and analysis
+  templates that query Prometheus.
+- A View's action can patch an object's status, or take a field from another
+  object that is picked, and a Form can say which objects it edits.
 
 ### Changed
 

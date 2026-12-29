@@ -1071,6 +1071,650 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: View
 metadata:
+  name: argo-rollouts
+spec:
+  target: { group: argoproj.io, resource: rollouts }
+  icon: git-commit-horizontal
+  # Its ReplicaSets are named after it and their pods' hash, as a Deployment's are.
+  related:
+    - { name: stable, named: "{{metadata.name}}-{{status.stableRS}}", refType: { group: apps, kind: ReplicaSet } }
+  topology:
+    pods: "{{object.spec.selector.matchLabels ?? object.status.selector}}"
+    children:
+      - { group: argoproj.io, resource: analysisruns, newest: status.startedAt }
+      - { group: argoproj.io, resource: experiments, newest: status.availableAt }
+      # The one it makes for the new version beside its stable one, for ingress-nginx.
+      - { group: networking.k8s.io, resource: ingresses }
+  extraColumns:
+    - { header: Status, description: "Paused is waiting to be promoted, or for a timed pause to end. Degraded is aborted, or didn't come up in time.", path: $status, format: status }
+    - { header: Strategy, description: "How a new version takes over: some of the pods at a time (canary), or all at once from beside the old one (blue-green).", cases: [{ when: [{ path: spec.strategy.canary, op: exists }], value: Canary }, { when: [{ path: spec.strategy.blueGreen, op: exists }], value: Blue-green }] }
+    - { header: Step, description: "How many of its canary's steps are done.", cases: [{ when: [{ path: "spec.strategy.canary.steps[0]", op: exists }], value: "{{status.currentStepIndex ?? 0}}/{{spec.strategy.canary.steps.length}}" }], align: right }
+    - { header: Weight, description: "The share of traffic its traffic router sends to the new version. None without a router: the pods share it.", cases: [{ when: [{ path: status.canary.weights, op: exists }], value: "{{status.canary.weights.canary.weight ?? 0}}%" }], align: right, priority: 1 }
+    - { header: Image, path: "spec.template.spec.containers[*].image", format: mono, priority: 1 }
+    - { header: CPU, path: $usage.cpu }
+    - { header: Memory, path: $usage.memory }
+    - { header: Message, description: "Why it is paused or degraded.", path: status.message }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Strategy, cases: [{ when: [{ path: spec.strategy.canary, op: exists }], value: Canary }, { when: [{ path: spec.strategy.blueGreen, op: exists }], value: Blue-green }] }
+    - { header: Message, path: status.message, hideWhenEmpty: true }
+    - { header: Steps, description: "How many of its canary's steps are done.", cases: [{ when: [{ path: "spec.strategy.canary.steps[0]", op: exists }], value: "{{status.currentStepIndex ?? 0}} of {{spec.strategy.canary.steps.length}} done" }], hideWhenEmpty: true }
+    - { header: Canary weight, description: "The share of traffic its traffic router sends to the new version.", cases: [{ when: [{ path: status.canary.weights, op: exists }], value: "{{status.canary.weights.canary.weight ?? 0}}%" }], hideWhenEmpty: true }
+    - { header: Replicas, template: "{{status.availableReplicas ?? 0}} available / {{spec.replicas ?? 1}} desired" }
+    - { header: On the new version, description: "Pods of the newest revision, of all that run.", template: "{{status.updatedReplicas ?? 0}} of {{status.replicas ?? 0}} pods" }
+    - { header: New revision, path: 'metadata.annotations["rollout.argoproj.io/revision"]' }
+    - { header: Stable revision, description: "The one it goes back to when aborted. The new one's number once that is fully promoted.", path: '$related.stable.metadata.annotations["rollout.argoproj.io/revision"]', hideWhenEmpty: true }
+    - { header: Image, path: "spec.template.spec.containers[*].image", format: mono, hideWhenEmpty: true }
+    - { header: Stable image, path: "$related.stable.spec.template.spec.containers[*].image", format: mono, hideWhenEmpty: true }
+    - { header: Pods as in, description: "The workload it takes its pods' template from.", path: spec.workloadRef.name, format: link, ref: spec.workloadRef, refType: { group: apps, kind: Deployment }, hideWhenEmpty: true }
+  overview:
+    - id: steps
+      type: detail
+      title: Steps
+      description: What its canary goes through, one after another. Aborted, it is back at the first, where a retry starts.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.strategy.canary.steps
+      current: status.currentStepIndex
+      hideWhenEmpty: true
+      fields:
+        - header: Step
+          cases:
+            - { when: [{ path: setWeight, op: exists }, { path: $object.spec.strategy.canary.trafficRouting, op: exists }], value: "Send {{setWeight}}% of the traffic to the new version" }
+            # With no router its pods share the traffic: their number is the weight, rounded.
+            - { when: [{ path: setWeight, op: exists }], value: "Run about {{setWeight}}% of the pods on the new version" }
+            - { when: [{ path: pause.duration, op: exists }], value: "Pause for {{pause.duration}}" }
+            - { when: [{ path: pause, op: exists }], value: "Pause until promoted" }
+            - { when: [{ path: analysis, op: exists }], value: "Analyse, and go on if it passes" }
+            - { when: [{ path: experiment, op: exists }], value: "Run an experiment" }
+            - { when: [{ path: setCanaryScale.weight, op: exists }], value: "Scale the new version to {{setCanaryScale.weight}}% of the pods" }
+            - { when: [{ path: setCanaryScale.replicas, op: exists }], value: "Scale the new version to {{setCanaryScale.replicas}} pods" }
+            - { when: [{ path: setCanaryScale, op: exists }], value: "Scale the new version with its traffic" }
+            - { when: [{ path: setHeaderRoute, op: exists }], value: "Send requests by their headers" }
+            - { when: [{ path: setMirrorRoute, op: exists }], value: "Mirror requests to the new version" }
+            - { when: [{ path: plugin.name, op: exists }], value: "Plugin {{plugin.name}}" }
+        - { header: Analysis templates, path: "analysis.templates[*].templateName", format: mono }
+        - { header: Progress, path: $progress, format: status, intents: { Done: good, Current: info, Next: neutral } }
+    - id: traffic
+      type: detail
+      title: Traffic
+      description: What sends users to its versions, and the Services it tells them apart by.
+      colSpan: 12
+      source: "{{object}}"
+      hideWhenEmpty: true
+      fields:
+        - header: Router
+          description: What its controller sets the weights on. None where the pods share the traffic.
+          hideWhenEmpty: true
+          cases:
+            - { when: [{ path: spec.strategy.canary.trafficRouting.istio, op: exists }], value: Istio }
+            - { when: [{ path: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"]', op: exists }], value: Gateway API }
+            - { when: [{ path: spec.strategy.canary.trafficRouting.nginx, op: exists }], value: ingress-nginx }
+            - { when: [{ path: spec.strategy.canary.trafficRouting.alb, op: exists }], value: AWS load balancer }
+            - { when: [{ path: spec.strategy.canary.trafficRouting.traefik, op: exists }], value: Traefik }
+            - { when: [{ path: spec.strategy.canary.trafficRouting.apisix, op: exists }], value: APISIX }
+            - { when: [{ path: spec.strategy.canary.trafficRouting.ambassador, op: exists }], value: Ambassador }
+            - { when: [{ path: spec.strategy.canary.trafficRouting.smi, op: exists }], value: Service Mesh Interface }
+            - { when: [{ path: "spec.strategy.canary.trafficRouting.plugins.$keys[0]", op: exists }], value: "{{spec.strategy.canary.trafficRouting.plugins.$keys[0]}}" }
+        - { header: Now, description: "How it splits the traffic.", cases: [{ when: [{ path: status.canary.weights, op: exists }], value: "{{status.canary.weights.canary.weight ?? 0}}% to the new version, {{status.canary.weights.stable.weight ?? 0}}% to the stable" }], hideWhenEmpty: true }
+        - { header: VirtualService, path: spec.strategy.canary.trafficRouting.istio.virtualService.name, format: link, ref: spec.strategy.canary.trafficRouting.istio.virtualService, refType: { group: networking.istio.io, kind: VirtualService }, hideWhenEmpty: true }
+        - { header: VirtualServices, path: "spec.strategy.canary.trafficRouting.istio.virtualServices[*].name", format: link, ref: spec.strategy.canary.trafficRouting.istio.virtualServices, refType: { group: networking.istio.io, kind: VirtualService }, hideWhenEmpty: true }
+        - { header: DestinationRule, path: spec.strategy.canary.trafficRouting.istio.destinationRule.name, format: link, ref: spec.strategy.canary.trafficRouting.istio.destinationRule, refType: { group: networking.istio.io, kind: DestinationRule }, hideWhenEmpty: true }
+        - { header: HTTPRoute, path: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].httpRoute', format: link, ref: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].httpRoute', refType: { group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].namespace' }, hideWhenEmpty: true }
+        - { header: HTTPRoutes, path: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].httpRoutes[*].name', format: link, ref: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].httpRoutes', refType: { group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].namespace' }, hideWhenEmpty: true }
+        - { header: GRPCRoute, path: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].grpcRoute', format: link, ref: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].grpcRoute', refType: { group: gateway.networking.k8s.io, kind: GRPCRoute, namespace: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].namespace' }, hideWhenEmpty: true }
+        - { header: GRPCRoutes, path: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].grpcRoutes[*].name', format: link, ref: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].grpcRoutes', refType: { group: gateway.networking.k8s.io, kind: GRPCRoute, namespace: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].namespace' }, hideWhenEmpty: true }
+        - { header: TLSRoute, path: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].tlsRoute', format: link, ref: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].tlsRoute', refType: { group: gateway.networking.k8s.io, kind: TLSRoute, namespace: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].namespace' }, hideWhenEmpty: true }
+        - { header: TLSRoutes, path: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].tlsRoutes[*].name', format: link, ref: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].tlsRoutes', refType: { group: gateway.networking.k8s.io, kind: TLSRoute, namespace: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].namespace' }, hideWhenEmpty: true }
+        - { header: TCPRoute, path: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].tcpRoute', format: link, ref: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].tcpRoute', refType: { group: gateway.networking.k8s.io, kind: TCPRoute, namespace: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].namespace' }, hideWhenEmpty: true }
+        - { header: TCPRoutes, path: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].tcpRoutes[*].name', format: link, ref: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].tcpRoutes', refType: { group: gateway.networking.k8s.io, kind: TCPRoute, namespace: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].namespace' }, hideWhenEmpty: true }
+        - { header: Ingress, description: "The stable version's. Its controller makes one beside it for the new version, in Topology.", path: spec.strategy.canary.trafficRouting.nginx.stableIngress, format: link, ref: spec.strategy.canary.trafficRouting.nginx.stableIngress, refType: { group: networking.k8s.io, kind: Ingress }, hideWhenEmpty: true }
+        - { header: Ingresses, path: spec.strategy.canary.trafficRouting.nginx.stableIngresses, format: link, ref: spec.strategy.canary.trafficRouting.nginx.stableIngresses, refType: { group: networking.k8s.io, kind: Ingress }, hideWhenEmpty: true }
+        - { header: Ingress, path: spec.strategy.canary.trafficRouting.alb.ingress, format: link, ref: spec.strategy.canary.trafficRouting.alb.ingress, refType: { group: networking.k8s.io, kind: Ingress }, hideWhenEmpty: true }
+        - { header: Ingresses, path: spec.strategy.canary.trafficRouting.alb.ingresses, format: link, ref: spec.strategy.canary.trafficRouting.alb.ingresses, refType: { group: networking.k8s.io, kind: Ingress }, hideWhenEmpty: true }
+        - { header: Root Service, path: spec.strategy.canary.trafficRouting.alb.rootService, format: link, ref: spec.strategy.canary.trafficRouting.alb.rootService, refType: { group: "", kind: Service }, hideWhenEmpty: true }
+        - { header: TraefikService, path: spec.strategy.canary.trafficRouting.traefik.weightedTraefikServiceName, format: link, ref: spec.strategy.canary.trafficRouting.traefik.weightedTraefikServiceName, refType: { group: traefik.io, kind: TraefikService }, hideWhenEmpty: true }
+        - { header: Stable Service, description: "It sends to the stable version alone.", path: spec.strategy.canary.stableService, format: link, ref: spec.strategy.canary.stableService, refType: { group: "", kind: Service }, hideWhenEmpty: true }
+        - { header: Canary Service, description: "It sends to the new version alone.", path: spec.strategy.canary.canaryService, format: link, ref: spec.strategy.canary.canaryService, refType: { group: "", kind: Service }, hideWhenEmpty: true }
+        - { header: Ping Service, description: "It and the pong Service take turns at being the stable one.", path: spec.strategy.canary.pingPong.pingService, format: link, ref: spec.strategy.canary.pingPong.pingService, refType: { group: "", kind: Service }, hideWhenEmpty: true }
+        - { header: Pong Service, path: spec.strategy.canary.pingPong.pongService, format: link, ref: spec.strategy.canary.pingPong.pongService, refType: { group: "", kind: Service }, hideWhenEmpty: true }
+        - { header: Active Service, description: "It sends to the stable version, until the new one is promoted.", path: spec.strategy.blueGreen.activeService, format: link, ref: spec.strategy.blueGreen.activeService, refType: { group: "", kind: Service }, hideWhenEmpty: true }
+        - { header: Preview Service, description: "It sends to the new version before it is promoted.", path: spec.strategy.blueGreen.previewService, format: link, ref: spec.strategy.blueGreen.previewService, refType: { group: "", kind: Service }, hideWhenEmpty: true }
+    - id: revisions
+      type: table
+      title: Revisions
+      description: Its ReplicaSets, the newest first. Undo goes back to one of them.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: apps, version: v1, resource: replicasets, where: [{ path: "metadata.ownerReferences[*].uid", op: eq, value: "{{object.metadata.uid}}" }] }
+      order: [{ path: 'metadata.annotations["rollout.argoproj.io/revision"]', descending: true }]
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Revision, path: 'metadata.annotations["rollout.argoproj.io/revision"]', align: right }
+        - { header: Status, path: $status, format: status }
+        - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
+        - { header: Image, path: "spec.template.spec.containers[*].image", format: mono }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: pods
+      type: table
+      title: Pods
+      colSpan: 12
+      search: true
+      pageSize: 8
+      rowClick: details
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels ?? object.status.selector}}", group: "", version: v1, resource: pods }
+    - id: analysis-runs
+      type: table
+      title: Analysis runs
+      description: What judged its new versions, the newest first.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      hideWhenEmpty: true
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: argoproj.io, version: v1alpha1, resource: analysisruns, where: [{ path: "metadata.ownerReferences[*].uid", op: eq, value: "{{object.metadata.uid}}" }] }
+    - id: experiments
+      type: table
+      title: Experiments
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      hideWhenEmpty: true
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: argoproj.io, version: v1alpha1, resource: experiments, where: [{ path: "metadata.ownerReferences[*].uid", op: eq, value: "{{object.metadata.uid}}" }] }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: replicas
+          type: timeseries
+          title: Replicas
+          description: "What it asks for, what is available, and how many are on the new version"
+          colSpan: 12
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            # The controller serves its metrics from its own namespace, so Prometheus calls the Rollout's exported_namespace.
+            - query: 'max(rollout_info_replicas_desired{exported_namespace="{{object.metadata.namespace}}",name="{{object.metadata.name}}"})'
+              legend: "Desired"
+            - query: 'max(rollout_info_replicas_available{exported_namespace="{{object.metadata.namespace}}",name="{{object.metadata.name}}"})'
+              legend: "Available"
+            - query: 'max(rollout_info_replicas_updated{exported_namespace="{{object.metadata.namespace}}",name="{{object.metadata.name}}"})'
+              legend: "New version"
+        - id: cpu
+          type: timeseries
+          title: CPU
+          description: Cores used, per pod (pods a rollout replaced included)
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: cpu
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels ?? object.status.selector}}", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"}[{{range.rate}}]))'
+              legend: "{{metric.pod}}"
+          references:
+            - { label: requests per pod, path: "object.spec.template.spec.containers[*].resources.requests.cpu" }
+            - { label: limits per pod, path: "object.spec.template.spec.containers[*].resources.limits.cpu" }
+        - id: memory
+          type: timeseries
+          title: Memory
+          description: Working set, per pod (pods a rollout replaced included)
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels ?? object.status.selector}}", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum by (pod) (container_memory_working_set_bytes{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"})'
+              legend: "{{metric.pod}}"
+          references:
+            - { label: requests per pod, path: "object.spec.template.spec.containers[*].resources.requests.memory" }
+            - { label: limits per pod, path: "object.spec.template.spec.containers[*].resources.limits.memory" }
+        - id: throttling
+          type: timeseries
+          title: CPU throttling
+          description: Share of CPU periods a pod's CPU limit held it back; none without a limit
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: ratio
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels ?? object.status.selector}}", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum by (pod) (rate(container_cpu_cfs_throttled_periods_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"}[{{range.rate}}])) / sum by (pod) (rate(container_cpu_cfs_periods_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"}[{{range.rate}}]))'
+              legend: "{{metric.pod}}"
+        - id: network
+          type: timeseries
+          title: Network
+          description: Bytes a second through its pods' interfaces, together
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytesPerSecond
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels ?? object.status.selector}}", group: "", version: v1, resource: pods }
+          series:
+            - query: 'sum(rate(container_network_receive_bytes_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: "Received"
+            - query: 'sum(rate(container_network_transmit_bytes_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
+              legend: "Sent"
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: app.kubernetes.io/name=argo-rollouts }
+          lines:
+            - { path: rollout, op: eq, value: "{{object.metadata.name}}" }
+            - { path: namespace, op: eq, value: "{{object.metadata.namespace}}" }
+  # As kubectl argo rollouts does each: what its controller is told to do goes in the status.
+  actions:
+    - name: promote
+      key: "p"
+      label: Promote
+      icon: play
+      confirm: "It goes on from its pause: to the canary's next step, or by sending everything to the new version."
+      when:
+        - { path: status.pauseConditions, op: exists }
+        - { path: status.canary.currentStepAnalysisRunStatus.status, op: neq, value: Inconclusive }
+      status: { pauseConditions: null }
+      # Paused by hand as well, that ends first: until it does, its controller only starts the same pause again.
+      patch: { $when: "{{spec.paused ?? ''}}", spec: { paused: false } }
+    - name: promote-inconclusive
+      key: "p"
+      label: Promote
+      icon: play
+      confirm: "Its analysis was inconclusive. It goes on to the next step all the same."
+      when:
+        - { path: status.pauseConditions, op: exists }
+        - { path: status.canary.currentStepAnalysisRunStatus.status, op: eq, value: Inconclusive }
+      status: { pauseConditions: null, controllerPause: false, currentStepIndex: "{{status.currentStepIndex + 1}}" }
+      patch: { $when: "{{spec.paused ?? ''}}", spec: { paused: false } }
+    - name: skip-step
+      label: Skip step
+      icon: play
+      confirm: "It leaves step {{status.currentStepIndex + 1}} of {{spec.strategy.canary.steps.length}} as it is, an analysis too, and goes on to the next."
+      when:
+        - { path: "spec.strategy.canary.steps[0]", op: exists }
+        - { path: status.phase, op: eq, value: Progressing }
+        - { path: status.pauseConditions, op: missing }
+        - { path: status.abort, op: neq, value: "true" }
+        - { path: status.currentStepIndex, op: exists }
+        - { path: status.currentStepIndex, op: neq, value: "{{spec.strategy.canary.steps.length}}" }
+        - { path: status.currentPodHash, op: neq, value: "{{status.stableRS}}" }
+      status: { pauseConditions: null, currentStepIndex: "{{status.currentStepIndex + 1}}" }
+    - name: promote-full
+      label: Promote fully
+      icon: zap
+      confirm: "Everything goes to the new version now, with no more steps, pauses or analysis."
+      when:
+        - { path: status.stableRS, op: exists }
+        - { path: status.currentPodHash, op: neq, value: "{{status.stableRS}}" }
+        - { path: status.abort, op: neq, value: "true" }
+        - { path: status.promoteFull, op: neq, value: "true" }
+        - { path: spec.paused, op: neq, value: "true" }
+      status: { promoteFull: true }
+    - name: abort
+      key: "x"
+      label: Abort
+      icon: ban
+      destructive: true
+      confirm: "Everything goes back to the stable version. It stays degraded until it is retried, or asked for the stable version again."
+      when:
+        - { path: status.stableRS, op: exists }
+        - { path: status.currentPodHash, op: neq, value: "{{status.stableRS}}" }
+        - { path: status.abort, op: neq, value: "true" }
+      status: { abort: true }
+    - name: retry
+      key: "y"
+      label: Retry
+      icon: refresh-cw
+      confirm: "It tries the new version again, from the first step."
+      when: [{ path: status.abort, op: eq, value: "true" }]
+      status: { abort: false }
+    - name: undo
+      key: "u"
+      label: Undo
+      icon: rotate-ccw
+      # With a workloadRef its pods' template is that workload's, to change there.
+      when:
+        - { path: spec.workloadRef, op: missing }
+        - { path: 'metadata.annotations["rollout.argoproj.io/revision"]', op: notin, value: ["", "1"] }
+      inputs:
+        - name: revision
+          label: Go back to
+          type: select
+          required: true
+          help: "Its pods' template becomes that revision's, rolled out as any change is. A canary back to the stable version skips its steps. What applies it from git may put the newer one back."
+          optionsFrom:
+            query:
+              cluster: "{{object.$cluster}}"
+              namespace: "{{object.metadata.namespace}}"
+              group: apps
+              version: v1
+              resource: replicasets
+              where:
+                - { path: "metadata.ownerReferences[*].uid", op: eq, value: "{{object.metadata.uid}}" }
+                - { path: 'metadata.labels["rollouts-pod-template-hash"]', op: neq, value: "{{object.status.currentPodHash}}" }
+            value: metadata.name
+            label: 'Revision {{metadata.annotations["rollout.argoproj.io/revision"]}}: {{spec.template.spec.containers[0].image}}'
+            order: [{ path: 'metadata.annotations["rollout.argoproj.io/revision"]', descending: true }]
+      replace:
+        path: spec.template
+        with: "{{picked.revision.spec.template}}"
+        without: ['metadata.labels["rollouts-pod-template-hash"]']
+    - name: scale
+      key: "s"
+      label: Scale
+      icon: scaling
+      inputs:
+        - { name: replicas, label: Replicas, type: number, min: 0, max: 50, required: true, default: "{{spec.replicas ?? 1}}" }
+      patch:
+        spec:
+          replicas: "{{inputs.replicas}}"
+    - name: restart
+      key: "r"
+      label: Restart
+      icon: rotate-ccw
+      confirm: "Its pods are replaced, a few at a time, on the versions they are on."
+      patch:
+        spec:
+          restartAt: "{{now}}"
+    - name: pause
+      key: "z"
+      label: Pause
+      icon: pause
+      confirm: "It stops where it is, until resumed."
+      when: [{ path: spec.paused, op: neq, value: "true" }]
+      patch:
+        spec:
+          paused: true
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      confirm: "It goes on from where it was paused."
+      when: [{ path: spec.paused, op: eq, value: "true" }]
+      patch:
+        spec:
+          paused: false
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: argo-analysisruns
+spec:
+  target: { group: argoproj.io, resource: analysisruns }
+  icon: gauge
+  sort: { column: Started, descending: true }
+  extraColumns:
+    - { header: Of, description: "The Rollout or Experiment it judges. None for one started by hand.", path: "metadata.ownerReferences[0].name", format: link, ref: "metadata.ownerReferences[0]" }
+    - { header: Type, description: "Step is one of a canary's steps, Background runs beside them, PrePromotion and PostPromotion are around a blue-green switch.", path: 'metadata.labels["rollout-type"]' }
+    - { header: Metrics passed, template: "{{status.runSummary.successful ?? 0}}/{{status.runSummary.count ?? 0}}", align: right }
+    - { header: Message, description: "Why it didn't pass.", path: status.message }
+    - { header: Started, path: status.startedAt, format: age }
+    - { header: Duration, template: "{{status.startedAt}}/{{status.completedAt}}", format: duration, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Of, path: "metadata.ownerReferences[0].name", format: link, ref: "metadata.ownerReferences[0]", hideWhenEmpty: true }
+    - { header: Type, path: 'metadata.labels["rollout-type"]', hideWhenEmpty: true }
+    - { header: Revision, path: 'metadata.annotations["rollout.argoproj.io/revision"]', hideWhenEmpty: true }
+    - { header: Message, path: status.message, hideWhenEmpty: true }
+    - { header: Metrics passed, template: "{{status.runSummary.successful ?? 0}} of {{status.runSummary.count ?? 0}}" }
+    - { header: Started, path: status.startedAt, format: age }
+    - { header: Duration, template: "{{status.startedAt}}/{{status.completedAt}}", format: duration, hideWhenEmpty: true }
+  overview:
+    - id: results
+      type: detail
+      title: Results
+      description: What each metric measured, and how that was judged.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.metricResults
+      emptyText: Nothing measured yet.
+      fields:
+        - { header: Metric, path: name, format: mono }
+        - { header: Result, path: phase, format: status }
+        - { header: Measured, description: "The last values it kept, the oldest first.", path: "measurements[*].value", format: mono }
+        - { header: Passed, path: successful, align: right }
+        - { header: Failed, path: failed, align: right }
+        - { header: Inconclusive, path: inconclusive, align: right }
+        - { header: Errors, path: error, align: right }
+        - { header: Message, template: "{{message ?? measurements[0].message ?? ''}}" }
+    - id: metrics
+      type: detail
+      title: Metrics
+      description: What it measures, and what passes.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.metrics
+      hideWhenEmpty: true
+      fields:
+        - { header: Metric, path: name, format: mono }
+        - { header: Provider, path: provider.$keys }
+        - { header: Query, template: "{{provider.prometheus.query ?? provider.datadog.query ?? provider.newRelic.query ?? provider.graphite.query ?? provider.influxdb.query ?? provider.web.url ?? ''}}", format: mono }
+        - { header: Passes when, path: successCondition, format: mono }
+        - { header: Fails when, path: failureCondition, format: mono }
+        - { header: Every, path: interval }
+        - { header: Times, description: "How many measurements it takes. Once without one, unless it has an interval, which goes on until stopped.", path: count, align: right }
+        - { header: Failures allowed, path: failureLimit, align: right }
+    - id: args
+      type: detail
+      title: Arguments
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.args
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Value, path: value, format: mono }
+        - { header: From Secret, path: valueFrom.secretKeyRef.name, format: mono }
+  tabs:
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: app.kubernetes.io/name=argo-rollouts }
+          lines:
+            - { path: analysisrun, op: eq, value: "{{object.metadata.name}}" }
+            - { path: namespace, op: eq, value: "{{object.metadata.namespace}}" }
+  actions:
+    - name: terminate
+      key: "x"
+      label: Terminate
+      icon: ban
+      destructive: true
+      confirm: "It stops measuring, and is judged on what it has so far."
+      when:
+        - { path: status.phase, op: notin, value: [Successful, Failed, Error, Inconclusive] }
+        - { path: spec.terminate, op: neq, value: "true" }
+      patch:
+        spec:
+          terminate: true
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: argo-experiments
+spec:
+  target: { group: argoproj.io, resource: experiments }
+  icon: split
+  topology:
+    children:
+      - { group: argoproj.io, resource: analysisruns }
+  extraColumns:
+    - { header: Of, description: "The Rollout whose step runs it. None for one started by hand.", path: "metadata.ownerReferences[0].name", format: link, ref: "metadata.ownerReferences[0]" }
+    - { header: Versions, description: "What it runs side by side.", path: "spec.templates[*].name" }
+    - { header: Runs for, path: spec.duration }
+    - { header: Message, path: status.message }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Of, path: "metadata.ownerReferences[0].name", format: link, ref: "metadata.ownerReferences[0]", hideWhenEmpty: true }
+    - { header: Message, path: status.message, hideWhenEmpty: true }
+    - { header: Versions, path: "spec.templates[*].name" }
+    - { header: Runs for, description: "Once its versions are available. Until terminated when there is none.", path: spec.duration, hideWhenEmpty: true }
+    - { header: Available since, path: status.availableAt, format: age, hideWhenEmpty: true }
+  overview:
+    - id: templates
+      type: detail
+      title: Versions
+      description: What it runs side by side, each a ReplicaSet.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.templateStatuses
+      emptyText: None started yet.
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Status, path: status, format: status }
+        - { header: Ready, template: "{{readyReplicas ?? 0}}/{{replicas ?? 0}}", align: right }
+        - { header: Available, path: availableReplicas, align: right }
+        - { header: Message, path: message }
+    - id: analyses
+      type: detail
+      title: Analyses
+      description: What judges it.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.analysisRuns
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Result, path: phase, format: status }
+        - { header: Analysis run, path: analysisRun, format: mono }
+        - { header: Message, path: message }
+  tabs:
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: app.kubernetes.io/name=argo-rollouts }
+          lines:
+            - { path: experiment, op: eq, value: "{{object.metadata.name}}" }
+            - { path: namespace, op: eq, value: "{{object.metadata.namespace}}" }
+  actions:
+    - name: terminate
+      key: "x"
+      label: Terminate
+      icon: ban
+      destructive: true
+      confirm: "It ends now, and the versions it runs are scaled down."
+      when:
+        - { path: status.phase, op: notin, value: [Successful, Failed, Error, Inconclusive] }
+        - { path: spec.terminate, op: neq, value: "true" }
+      patch:
+        spec:
+          terminate: true
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: argo-analysistemplates
+spec:
+  target: { group: argoproj.io, resource: analysistemplates }
+  icon: clipboard-list
+  # Its own table says its age alone.
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Metrics, description: "What it measures.", path: "spec.metrics[*].name" }
+    - { header: Templates, description: "Other templates it runs too.", path: "spec.templates[*].templateName", priority: 1 }
+    - { header: Arguments, description: "What whoever runs it says, such as the Service to look at.", path: "spec.args[*].name" }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Metrics, path: "spec.metrics[*].name" }
+    - { header: Templates, description: "Other templates it runs too.", path: "spec.templates[*].templateName", hideWhenEmpty: true }
+    - { header: Arguments, path: "spec.args[*].name", hideWhenEmpty: true }
+  overview:
+    - id: metrics
+      type: detail
+      title: Metrics
+      description: What it measures, and what passes.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.metrics
+      hideWhenEmpty: true
+      fields:
+        - { header: Metric, path: name, format: mono }
+        - { header: Provider, path: provider.$keys }
+        - { header: Query, template: "{{provider.prometheus.query ?? provider.datadog.query ?? provider.newRelic.query ?? provider.graphite.query ?? provider.influxdb.query ?? provider.web.url ?? ''}}", format: mono }
+        - { header: Passes when, path: successCondition, format: mono }
+        - { header: Fails when, path: failureCondition, format: mono }
+        - { header: Every, path: interval }
+        - { header: Times, description: "How many measurements it takes. Once without one, unless it has an interval, which goes on until stopped.", path: count, align: right }
+        - { header: Failures allowed, path: failureLimit, align: right }
+    - id: args
+      type: detail
+      title: Arguments
+      description: What whoever runs it says. One with a value here may be left out.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.args
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Value, path: value, format: mono }
+        - { header: From Secret, path: valueFrom.secretKeyRef.name, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: argo-clusteranalysistemplates
+spec:
+  target: { group: argoproj.io, resource: clusteranalysistemplates }
+  icon: clipboard-list
+  # Its own table says its age alone.
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Metrics, description: "What it measures.", path: "spec.metrics[*].name" }
+    - { header: Templates, description: "Other templates it runs too.", path: "spec.templates[*].templateName", priority: 1 }
+    - { header: Arguments, description: "What whoever runs it says, such as the Service to look at.", path: "spec.args[*].name" }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Metrics, path: "spec.metrics[*].name" }
+    - { header: Templates, description: "Other templates it runs too.", path: "spec.templates[*].templateName", hideWhenEmpty: true }
+    - { header: Arguments, path: "spec.args[*].name", hideWhenEmpty: true }
+  overview:
+    - id: metrics
+      type: detail
+      title: Metrics
+      description: What it measures, and what passes.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.metrics
+      hideWhenEmpty: true
+      fields:
+        - { header: Metric, path: name, format: mono }
+        - { header: Provider, path: provider.$keys }
+        - { header: Query, template: "{{provider.prometheus.query ?? provider.datadog.query ?? provider.newRelic.query ?? provider.graphite.query ?? provider.influxdb.query ?? provider.web.url ?? ''}}", format: mono }
+        - { header: Passes when, path: successCondition, format: mono }
+        - { header: Fails when, path: failureCondition, format: mono }
+        - { header: Every, path: interval }
+        - { header: Times, description: "How many measurements it takes. Once without one, unless it has an interval, which goes on until stopped.", path: count, align: right }
+        - { header: Failures allowed, path: failureLimit, align: right }
+    - id: args
+      type: detail
+      title: Arguments
+      description: What whoever runs it says. One with a value here may be left out.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.args
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Value, path: value, format: mono }
+        - { header: From Secret, path: valueFrom.secretKeyRef.name, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
   name: certificates
 spec:
   target: { group: cert-manager.io, resource: certificates }

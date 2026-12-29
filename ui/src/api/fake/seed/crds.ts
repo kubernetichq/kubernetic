@@ -148,6 +148,25 @@ export const ARGO_CRDS = [
   crd("argoproj.io", "v1alpha1", "AppProject", "appprojects", "Namespaced", { shortNames: ["appproj"], categories: ["argocd"] }),
 ]
 
+const analysisColumns: PrinterColumn[] = [{ name: "Status", type: "string", jsonPath: ".status.phase" }, age]
+/** Argo Rollouts', in Argo CD's group. */
+export const ROLLOUTS_CRDS = [
+  crd("argoproj.io", "v1alpha1", "Rollout", "rollouts", "Namespaced", {
+    shortNames: ["ro"],
+    columns: [
+      { name: "Desired", type: "integer", jsonPath: ".spec.replicas" },
+      { name: "Current", type: "integer", jsonPath: ".status.replicas" },
+      { name: "Up-to-date", type: "integer", jsonPath: ".status.updatedReplicas" },
+      { name: "Available", type: "integer", jsonPath: ".status.availableReplicas" },
+      age,
+    ],
+  }),
+  crd("argoproj.io", "v1alpha1", "AnalysisRun", "analysisruns", "Namespaced", { shortNames: ["ar"], columns: analysisColumns }),
+  crd("argoproj.io", "v1alpha1", "AnalysisTemplate", "analysistemplates", "Namespaced", { shortNames: ["at"], columns: [age] }),
+  crd("argoproj.io", "v1alpha1", "ClusterAnalysisTemplate", "clusteranalysistemplates", "Cluster", { shortNames: ["cat"], columns: [age] }),
+  crd("argoproj.io", "v1alpha1", "Experiment", "experiments", "Namespaced", { shortNames: ["exp"], columns: analysisColumns }),
+]
+
 const fluxReady: PrinterColumn[] = [
   { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
   { name: "Status", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].message', priority: 10 },

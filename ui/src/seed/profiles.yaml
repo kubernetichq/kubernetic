@@ -31,6 +31,7 @@ spec:
     - title: Delivery
       items:
         - page: argocd
+        - page: argo-rollouts
         - page: flux
         - page: github
     - title: Infrastructure
@@ -99,3 +100,4 @@ spec:
     - title: Delivery
       items:
         - page: argocd
+        - page: argo-rollouts

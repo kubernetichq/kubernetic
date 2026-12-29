@@ -111,6 +111,7 @@ export const httpBackend: Backend = {
   update: (cluster, obj) => request("PUT", `/api/clusters/${seg(cluster)}/objects`, obj),
   apply: (cluster, obj) => request("PATCH", `/api/clusters/${seg(cluster)}/objects`, obj),
   patch: (ref, patch) => request("PATCH", objectPath(ref), patch),
+  patchStatus: (ref, status) => request("PATCH", objectPath(ref, "", { subresource: "status" }), { status }),
   remove: (ref) => request("DELETE", objectPath(ref)),
   logs: (ref, container) => request("GET", objectPath(ref, "/log", { container })),
   exec: (ref, container, command) => openExec(ref, container, command),

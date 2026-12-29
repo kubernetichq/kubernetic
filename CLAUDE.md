@@ -731,6 +731,21 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   form's own rendered SealedSecret, so it always is where the object goes.
   Where several Services look like a controller's, the user picks: anyone who
   may create a Service can label it so.
+- An action's `when` may compare two of the object's own fields (a `value` that
+  is a template), and so may a column's `cases` say one. A `related` object only
+  its name can tell (a Rollout's stable ReplicaSet, by its hash) is `named`, a
+  template. A `detail` widget whose rows are steps says which is reached
+  (`current`), and each row reads `$progress` (Done, Current, Next), and the
+  object it is of as `$object` (a step's weight is of the traffic only where the
+  Rollout has a router, else of the pods). With no `rows`, its fields may be
+  `hideWhenEmpty`, and the card with them: how one card says what each of many
+  kinds of a thing has (a Rollout's routers). A `ref` may be a name alone, of
+  the `refType`, whose `namespace` is a path where that is written apart.
+- Of two Forms for one type (a Rollout's canary and blue-green), one has the
+  `target`, for "New …", and each `edits` those it can say (a `where`); an
+  object none can is edited as YAML.
+- Two projects may share an API group (Argo CD and Argo Rollouts,
+  `argoproj.io`): a Page `requires` a resource of its own, never the group.
 - What an object's page shows of another object it names goes through its
   View's `related` (`useRelated`): each `{name, ref, refType}` is read and
   watched as the user, and the summary, the overview and the tabs read it as
@@ -1289,6 +1304,17 @@ only enforcer; the IDP never decides on its own whether a user may do something.
   the user to open (http(s) only, `offerToOpen`), never opened by the action.
   Don't let an
   action run without its confirmation, nor take its limits from the hub.
+- An action's `status` patches the object's `status` subresource (a PATCH with
+  `?subresource=status`), for controllers that take their orders there (Argo
+  Rollouts' promote, abort, retry), after its `patch` (told to go on while
+  `spec.paused`, Argo Rollouts starts the same pause again). RBAC grants it apart
+  (`rollouts/status`), and the backend takes `status` alone, never of the
+  portal's own objects. Its `replace` makes a field what an object picked in
+  its `inputs` has (`{{picked.<input>…}}`: undo, from a ReplicaSet's template),
+  sent as a merge patch of what differs. Both are in "Show changes", as all else.
+  A `patch` with a `$when` goes only when that renders to something (a promote
+  ends a pause by hand too, `spec.paused`), and only then takes `patch` on the
+  object itself, not its status alone.
 - No shared informer cache filtered per user: list/watch calls run as each user.
   Size the multi-cluster fan-out for that.
 - Tokens (ID and refresh) live in an encrypted server-side session, never in
