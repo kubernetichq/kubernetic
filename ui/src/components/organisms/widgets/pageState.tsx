@@ -130,17 +130,12 @@ export function useBoundQuery<Q extends Query | undefined>(query: Q): { value: Q
   }, [bound])
 }
 
-/** A table as it is here: with what the first of its `cases` that matches says in place of its own. */
+/** A table as it is here: with the label selector of the first of its `cases` that matches. */
 export function useTableCase(widget: TableWidget): TableWidget {
   const ctx = useTemplateContext()
   return useMemo(() => {
     const found = widget.cases?.find((c) => matchesWhere(ctx, c.when))
-    if (!found) return widget
-    return {
-      ...widget,
-      description: found.description ?? widget.description,
-      query: found.labelSelector === undefined ? widget.query : { ...widget.query, labelSelector: found.labelSelector },
-    }
+    return found ? { ...widget, query: { ...widget.query, labelSelector: found.labelSelector } } : widget
   }, [widget, ctx])
 }
 

@@ -509,11 +509,11 @@ export interface TableWidget extends WidgetBase {
   /**
    * What differs with the page's context: the first case whose `when` all
    * match (its paths read off that: `object.spec.mode`), one with none
-   * always, gives its `labelSelector` and `description` in place of the
-   * table's. So one table lists the pods of an object that finds them by
-   * another label in each of its modes.
+   * always, gives its `labelSelector` in place of the query's. So one table
+   * lists the pods of an object that finds them by another label in each of
+   * its modes.
    */
-  cases?: { when?: Where[]; labelSelector?: string; description?: string }[]
+  cases?: { when?: Where[]; labelSelector: string }[]
   /**
    * Unset: the columns of the type's View (else its CRD's printer
    * columns), as its list screen shows them, so the table follows the view:

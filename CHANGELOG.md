@@ -152,8 +152,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   logs and its own metrics.
 - Create and edit a collector or an Instrumentation with a form, and scale a
   collector or have the operator leave it alone from its menu.
-- A table on a Page or a View can find its rows by another label, and say so,
-  depending on what the page shows (`cases`).
+- A table on a Page or a View can find its rows by another label depending on
+  what the page shows (`cases`).
 - A form's YAML field says when a key has no value (`batch:`), which the
   cluster would have left out without a word.
 
