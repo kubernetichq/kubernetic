@@ -9514,7 +9514,7 @@ spec:
     - { header: Image, path: status.image, format: mono, hideWhenEmpty: true }
     - { header: Operator, path: "status.conditions[type=Ready].message", hideWhenEmpty: true }
   overview:
-    # By the selector the operator says. A sidecar has none: its are the applications' pods it was put in.
+    # Its own pods, or a sidecar's: the applications' it was put in. Only one of the two ever has any.
     - id: pods
       type: table
       title: Pods
@@ -9523,9 +9523,14 @@ spec:
       rowClick: details
       hideWhenEmpty: true
       query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.status.scale.selector}}", group: "", version: v1, resource: pods }
-      cases:
-        - when: [{ path: object.spec.mode, op: eq, value: sidecar }]
-          labelSelector: "sidecar.opentelemetry.io/injected={{object.metadata.namespace}}.{{object.metadata.name}}"
+    - id: injected
+      type: table
+      title: Pods
+      colSpan: 12
+      pageSize: 8
+      rowClick: details
+      hideWhenEmpty: true
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "sidecar.opentelemetry.io/injected={{object.metadata.namespace}}.{{object.metadata.name}}", group: "", version: v1, resource: pods }
     - id: pipelines
       type: detail
       title: Pipelines
