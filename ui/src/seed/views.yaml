@@ -1083,6 +1083,8 @@ spec:
     children:
       - { group: argoproj.io, resource: analysisruns, newest: status.startedAt }
       - { group: argoproj.io, resource: experiments, newest: status.availableAt }
+      # The one it makes for the new version beside its stable one, for ingress-nginx.
+      - { group: networking.k8s.io, resource: ingresses }
   extraColumns:
     - { header: Status, description: "Paused is waiting to be promoted, or for a timed pause to end. Degraded is aborted, or didn't come up in time.", path: $status, format: status }
     - { header: Strategy, description: "How a new version takes over: some of the pods at a time (canary), or all at once from beside the old one (blue-green).", cases: [{ when: [{ path: spec.strategy.canary, op: exists }], value: Canary }, { when: [{ path: spec.strategy.blueGreen, op: exists }], value: Blue-green }] }
@@ -1105,10 +1107,6 @@ spec:
     - { header: Image, path: "spec.template.spec.containers[*].image", format: mono, hideWhenEmpty: true }
     - { header: Stable image, path: "$related.stable.spec.template.spec.containers[*].image", format: mono, hideWhenEmpty: true }
     - { header: Pods as in, description: "The workload it takes its pods' template from.", path: spec.workloadRef.name, format: link, ref: spec.workloadRef, refType: { group: apps, kind: Deployment }, hideWhenEmpty: true }
-    - { header: Active Service, description: "It sends to the stable version, until the new one is promoted.", path: spec.strategy.blueGreen.activeService, format: mono, hideWhenEmpty: true }
-    - { header: Preview Service, description: "It sends to the new version before it is promoted.", path: spec.strategy.blueGreen.previewService, format: mono, hideWhenEmpty: true }
-    - { header: Stable Service, path: spec.strategy.canary.stableService, format: mono, hideWhenEmpty: true }
-    - { header: Canary Service, path: spec.strategy.canary.canaryService, format: mono, hideWhenEmpty: true }
   overview:
     - id: steps
       type: detail
@@ -1122,7 +1120,9 @@ spec:
       fields:
         - header: Step
           cases:
-            - { when: [{ path: setWeight, op: exists }], value: "Send {{setWeight}}% to the new version" }
+            - { when: [{ path: setWeight, op: exists }, { path: $object.spec.strategy.canary.trafficRouting, op: exists }], value: "Send {{setWeight}}% of the traffic to the new version" }
+            # With no router its pods share the traffic: their number is the weight, rounded.
+            - { when: [{ path: setWeight, op: exists }], value: "Run about {{setWeight}}% of the pods on the new version" }
             - { when: [{ path: pause.duration, op: exists }], value: "Pause for {{pause.duration}}" }
             - { when: [{ path: pause, op: exists }], value: "Pause until promoted" }
             - { when: [{ path: analysis, op: exists }], value: "Analyse, and go on if it passes" }
@@ -1135,6 +1135,51 @@ spec:
             - { when: [{ path: plugin.name, op: exists }], value: "Plugin {{plugin.name}}" }
         - { header: Analysis templates, path: "analysis.templates[*].templateName", format: mono }
         - { header: Progress, path: $progress, format: status, intents: { Done: good, Current: info, Next: neutral } }
+    - id: traffic
+      type: detail
+      title: Traffic
+      description: What sends users to its versions, and the Services it tells them apart by.
+      colSpan: 12
+      source: "{{object}}"
+      hideWhenEmpty: true
+      fields:
+        - header: Router
+          description: What its controller sets the weights on. None where the pods share the traffic.
+          hideWhenEmpty: true
+          cases:
+            - { when: [{ path: spec.strategy.canary.trafficRouting.istio, op: exists }], value: Istio }
+            - { when: [{ path: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"]', op: exists }], value: Gateway API }
+            - { when: [{ path: spec.strategy.canary.trafficRouting.nginx, op: exists }], value: ingress-nginx }
+            - { when: [{ path: spec.strategy.canary.trafficRouting.alb, op: exists }], value: AWS load balancer }
+            - { when: [{ path: spec.strategy.canary.trafficRouting.traefik, op: exists }], value: Traefik }
+            - { when: [{ path: spec.strategy.canary.trafficRouting.apisix, op: exists }], value: APISIX }
+            - { when: [{ path: spec.strategy.canary.trafficRouting.ambassador, op: exists }], value: Ambassador }
+            - { when: [{ path: spec.strategy.canary.trafficRouting.smi, op: exists }], value: Service Mesh Interface }
+            - { when: [{ path: "spec.strategy.canary.trafficRouting.plugins.$keys[0]", op: exists }], value: "{{spec.strategy.canary.trafficRouting.plugins.$keys[0]}}" }
+        - { header: Now, description: "How it splits the traffic.", cases: [{ when: [{ path: status.canary.weights, op: exists }], value: "{{status.canary.weights.canary.weight ?? 0}}% to the new version, {{status.canary.weights.stable.weight ?? 0}}% to the stable" }], hideWhenEmpty: true }
+        - { header: VirtualService, path: spec.strategy.canary.trafficRouting.istio.virtualService.name, format: link, ref: spec.strategy.canary.trafficRouting.istio.virtualService, refType: { group: networking.istio.io, kind: VirtualService }, hideWhenEmpty: true }
+        - { header: VirtualServices, path: "spec.strategy.canary.trafficRouting.istio.virtualServices[*].name", format: link, ref: spec.strategy.canary.trafficRouting.istio.virtualServices, refType: { group: networking.istio.io, kind: VirtualService }, hideWhenEmpty: true }
+        - { header: DestinationRule, path: spec.strategy.canary.trafficRouting.istio.destinationRule.name, format: link, ref: spec.strategy.canary.trafficRouting.istio.destinationRule, refType: { group: networking.istio.io, kind: DestinationRule }, hideWhenEmpty: true }
+        - { header: HTTPRoute, path: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].httpRoute', format: link, ref: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].httpRoute', refType: { group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].namespace' }, hideWhenEmpty: true }
+        - { header: HTTPRoutes, path: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].httpRoutes[*].name', format: link, ref: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].httpRoutes', refType: { group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].namespace' }, hideWhenEmpty: true }
+        - { header: GRPCRoute, path: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].grpcRoute', format: link, ref: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].grpcRoute', refType: { group: gateway.networking.k8s.io, kind: GRPCRoute, namespace: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].namespace' }, hideWhenEmpty: true }
+        - { header: GRPCRoutes, path: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].grpcRoutes[*].name', format: link, ref: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].grpcRoutes', refType: { group: gateway.networking.k8s.io, kind: GRPCRoute, namespace: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].namespace' }, hideWhenEmpty: true }
+        - { header: TLSRoute, path: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].tlsRoute', format: link, ref: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].tlsRoute', refType: { group: gateway.networking.k8s.io, kind: TLSRoute, namespace: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].namespace' }, hideWhenEmpty: true }
+        - { header: TLSRoutes, path: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].tlsRoutes[*].name', format: link, ref: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].tlsRoutes', refType: { group: gateway.networking.k8s.io, kind: TLSRoute, namespace: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].namespace' }, hideWhenEmpty: true }
+        - { header: TCPRoute, path: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].tcpRoute', format: link, ref: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].tcpRoute', refType: { group: gateway.networking.k8s.io, kind: TCPRoute, namespace: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].namespace' }, hideWhenEmpty: true }
+        - { header: TCPRoutes, path: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].tcpRoutes[*].name', format: link, ref: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].tcpRoutes', refType: { group: gateway.networking.k8s.io, kind: TCPRoute, namespace: 'spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"].namespace' }, hideWhenEmpty: true }
+        - { header: Ingress, description: "The stable version's. Its controller makes one beside it for the new version, in Topology.", path: spec.strategy.canary.trafficRouting.nginx.stableIngress, format: link, ref: spec.strategy.canary.trafficRouting.nginx.stableIngress, refType: { group: networking.k8s.io, kind: Ingress }, hideWhenEmpty: true }
+        - { header: Ingresses, path: spec.strategy.canary.trafficRouting.nginx.stableIngresses, format: link, ref: spec.strategy.canary.trafficRouting.nginx.stableIngresses, refType: { group: networking.k8s.io, kind: Ingress }, hideWhenEmpty: true }
+        - { header: Ingress, path: spec.strategy.canary.trafficRouting.alb.ingress, format: link, ref: spec.strategy.canary.trafficRouting.alb.ingress, refType: { group: networking.k8s.io, kind: Ingress }, hideWhenEmpty: true }
+        - { header: Ingresses, path: spec.strategy.canary.trafficRouting.alb.ingresses, format: link, ref: spec.strategy.canary.trafficRouting.alb.ingresses, refType: { group: networking.k8s.io, kind: Ingress }, hideWhenEmpty: true }
+        - { header: Root Service, path: spec.strategy.canary.trafficRouting.alb.rootService, format: link, ref: spec.strategy.canary.trafficRouting.alb.rootService, refType: { group: "", kind: Service }, hideWhenEmpty: true }
+        - { header: TraefikService, path: spec.strategy.canary.trafficRouting.traefik.weightedTraefikServiceName, format: link, ref: spec.strategy.canary.trafficRouting.traefik.weightedTraefikServiceName, refType: { group: traefik.io, kind: TraefikService }, hideWhenEmpty: true }
+        - { header: Stable Service, description: "It sends to the stable version alone.", path: spec.strategy.canary.stableService, format: link, ref: spec.strategy.canary.stableService, refType: { group: "", kind: Service }, hideWhenEmpty: true }
+        - { header: Canary Service, description: "It sends to the new version alone.", path: spec.strategy.canary.canaryService, format: link, ref: spec.strategy.canary.canaryService, refType: { group: "", kind: Service }, hideWhenEmpty: true }
+        - { header: Ping Service, description: "It and the pong Service take turns at being the stable one.", path: spec.strategy.canary.pingPong.pingService, format: link, ref: spec.strategy.canary.pingPong.pingService, refType: { group: "", kind: Service }, hideWhenEmpty: true }
+        - { header: Pong Service, path: spec.strategy.canary.pingPong.pongService, format: link, ref: spec.strategy.canary.pingPong.pongService, refType: { group: "", kind: Service }, hideWhenEmpty: true }
+        - { header: Active Service, description: "It sends to the stable version, until the new one is promoted.", path: spec.strategy.blueGreen.activeService, format: link, ref: spec.strategy.blueGreen.activeService, refType: { group: "", kind: Service }, hideWhenEmpty: true }
+        - { header: Preview Service, description: "It sends to the new version before it is promoted.", path: spec.strategy.blueGreen.previewService, format: link, ref: spec.strategy.blueGreen.previewService, refType: { group: "", kind: Service }, hideWhenEmpty: true }
     - id: revisions
       type: table
       title: Revisions

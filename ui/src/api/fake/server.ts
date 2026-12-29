@@ -98,7 +98,7 @@ import {
 } from "./seed/crossplane"
 import { FLEET } from "./seed/fleet"
 import { AUDIT_MS, auditStatus, constraintCrd, gatekeeperDenial, gatekeeperPods, isConstraint, isConstraintTemplate, templateStatus } from "./seed/gatekeeper"
-import { abortMessage, analysisRun, countReplicas, finishAnalysis, HASH_LABEL, hashOf, isAnalysisRun, isArgoRollouts, isExperiment, isRollout, REVISION, rolloutReplicaSet, weightAt } from "./seed/rollouts"
+import { abortMessage, analysisRun, countReplicas, finishAnalysis, HASH_LABEL, GATEWAY_PLUGIN, hashOf, isAnalysisRun, isArgoRollouts, isExperiment, isRollout, REVISION, rolloutReplicaSet, weighRoute, weightAt } from "./seed/rollouts"
 import { blockedEvent, evaluate, EVALUATED_KINDS, isKyvernoPolicy, KYVERNO_NS, policyReport, policyStatus, violationEvent } from "./seed/kyverno"
 import { generateFleet } from "./seed/generate"
 import { githubClosedBetween } from "./seed/github"
@@ -1714,6 +1714,12 @@ function advance(cluster: string, ro: K8sObject) {
     refreshRollout(cluster, ro)
   }
   const weigh = (weight: number) => {
+    const name = canary?.trafficRouting?.plugins?.[GATEWAY_PLUGIN]?.httpRoute
+    const route = name && all(cluster, "HTTPRoute", ro.metadata.namespace).find((o) => o.metadata.name === name)
+    if (route) {
+      weighRoute(route, ro, weight)
+      bump(route)
+    }
     if (canary?.trafficRouting) s.canary = { ...s.canary, weights: { canary: { weight, podTemplateHash: s.currentPodHash }, stable: { weight: 100 - weight, podTemplateHash: s.stableRS } } }
   }
   const say = (phase: string, message?: string) => {

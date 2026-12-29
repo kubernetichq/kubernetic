@@ -84,6 +84,17 @@ export function weightAt(ro: K8sObject, index: number): number {
   return steps.slice(0, index + 1).reduce((w, s) => s.setWeight ?? w, 0)
 }
 
+/** The Gateway API plugin, as Rollouts name it. */
+export const GATEWAY_PLUGIN = "argoproj-labs/gatewayAPI"
+
+/** Splits an HTTPRoute's traffic between a Rollout's two Services, as that plugin does. */
+export function weighRoute(route: K8sObject, ro: K8sObject, weight: number) {
+  const { stableService, canaryService } = ro.spec.strategy.canary
+  for (const rule of route.spec.rules) {
+    for (const b of rule.backendRefs) if (b.name === canaryService || b.name === stableService) b.weight = b.name === canaryService ? weight : 100 - weight
+  }
+}
+
 export const abortMessage = (revision: string, why?: string) => `RolloutAborted: Rollout aborted update to revision ${revision}${why ? `: ${why}` : ""}`
 
 /** Its replica counts, from the pods of its new and other ReplicaSets. */
@@ -124,7 +135,7 @@ const LATENCY = metric("latency-p95", 'histogram_quantile(0.95, sum by (le) (rat
 /** What a Rollout is doing when the demo starts. */
 type State = "healthy" | "paused" | "aborted"
 
-export function rolloutObjects(c: ClusterSeed, shared: BuildCtx): K8sObject[] {
+export function rolloutObjects(c: ClusterSeed, shared: BuildCtx, objs: K8sObject[]): K8sObject[] {
   if (!hasRollouts(c)) return []
   // Its own random stream, so nothing seeded after it changes.
   const ctx = { ...shared, r: rng(`${c.name}/argo-rollouts`) }
@@ -220,9 +231,21 @@ export function rolloutObjects(c: ClusterSeed, shared: BuildCtx): K8sObject[] {
   if (namespaces.has("storefront")) {
     const name = "recommendations"
     const steps = [{ setWeight: 20 }, { pause: { duration: "10m" } }, analysis(name), { setWeight: 50 }, { pause: {} }, { setWeight: 80 }, { pause: { duration: "10m" } }]
-    const { ro, quality } = app("storefront", "team-storefront", name, prod ? 5 : 3, [img(name, "1.8.0"), img(name, "1.8.1"), img(name, "1.9.0")], { canary: { maxSurge: "25%", maxUnavailable: 0, ...(prod ? { stableService: name, canaryService: `${name}-canary`, trafficRouting: { nginx: { stableIngress: "storefront-web" } } } : {}), steps } }, prod ? "paused" : "aborted", 4)
-    if (prod) out.push(makeService(ctx, "storefront", `${name}-canary`, 8080, ro.metadata.labels!, 40 * DAY))
-    else {
+    const { ro, quality } = app("storefront", "team-storefront", name, prod ? 5 : 3, [img(name, "1.8.0"), img(name, "1.8.1"), img(name, "1.9.0")], { canary: { maxSurge: "25%", maxUnavailable: 0, ...(prod ? { stableService: name, canaryService: `${name}-canary`, trafficRouting: { plugins: { [GATEWAY_PLUGIN]: { httpRoute: name, namespace: "storefront" } } } } : {}), steps } }, prod ? "paused" : "aborted", 4)
+    if (prod) {
+      out.push(makeService(ctx, "storefront", `${name}-canary`, 8080, ro.metadata.labels!, 40 * DAY))
+      // Its path of the shop's host, on the shop's Gateway: what its controller sets the weights on.
+      const shop = objs.find((o) => o.kind === "HTTPRoute" && o.metadata.namespace === "storefront" && o.metadata.name === "storefront-web")
+      if (shop) {
+        const route: K8sObject = {
+          ...structuredClone(shop),
+          metadata: meta(ctx, name, "storefront", 40 * DAY, { labels: ro.metadata.labels }),
+          spec: { ...structuredClone(shop.spec), rules: [{ matches: [{ path: { type: "PathPrefix", value: "/api/recommendations" } }], backendRefs: [name, `${name}-canary`].map((s) => ({ group: "", kind: "Service", name: s, port: 80, weight: 0 })) }] },
+        }
+        weighRoute(route, ro, ro.status!.canary.weights.canary.weight)
+        out.push(route)
+      }
+    } else {
       // Someone compared the two before, by hand.
       const experiment: K8sObject = {
         apiVersion: API,

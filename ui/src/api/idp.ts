@@ -175,13 +175,15 @@ export interface Column {
    * cluster and namespace of the object the rows are of. Of several paths,
    * the first that holds one, as in a template: `spec.chartRef ?? spec.chart.spec.sourceRef`.
    * `.` is the row itself, where a `detail`'s `rows` are references (a constraint's violations).
+   * What is there may be a name alone, or a list of them (an nginx canary's `stableIngress`): `refType` says of what.
    */
   ref?: string
   /**
    * With `ref`: the type of references that name no `apiVersion` and `kind`,
    * as a Traefik route's middlewares don't: `{ group: traefik.io, kind: MiddlewareTCP }`.
+   * `namespace`: the path of the one they're in, where it is written apart from them.
    */
-  refType?: { group: string; kind: string }
+  refType?: { group: string; kind: string; namespace?: string }
   /** Overrides the intent of `status`-formatted values. */
   intents?: Record<string, Intent>
   align?: "left" | "right"
@@ -207,7 +209,7 @@ export interface Column {
    */
   of?: string
   /**
-   * In a summary: left out where the object has no value, for what only some
+   * In a summary, or a `detail` widget with no `rows`: left out where the object has no value, for what only some
    * of the type have (the Karpenter NodePool of a Node).
    */
   hideWhenEmpty?: boolean
@@ -640,7 +642,8 @@ export interface DetailWidget extends WidgetBase {
    * Path in `source` to a list, e.g. `spec.managed.roles`: shows one row per
    * item with `fields` as columns, for things an object lists rather than
    * separate objects. A map (`metadata.labels`) gives a row per key, sorted,
-   * with its `key` and `value`.
+   * with its `key` and `value`. A row that is an object reads the one it is of
+   * as `$object` (a canary's step: whether anything routes its traffic).
    */
   rows?: string
   /** With `rows`: a search box over them. */
@@ -651,7 +654,7 @@ export interface DetailWidget extends WidgetBase {
    * `$progress`: `Done`, `Current` or `Next`.
    */
   current?: string
-  /** With `rows`: left out of the page while the object lists none (a history its controller's version doesn't keep). */
+  /** Left out of the page while the object lists no `rows` (a history its controller's version doesn't keep) or, with no `rows`, has none of the `fields`. */
   hideWhenEmpty?: boolean
   emptyText?: string
 }

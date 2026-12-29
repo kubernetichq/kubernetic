@@ -330,7 +330,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   out.push(...kedaObjects(c, ctx, out))
   // After ESO and CloudNativePG: it resolves their Secrets and monitors their clusters.
   out.push(...monitoringObjects(c, ctx, out))
-  out.push(...rolloutObjects(c, ctx))
+  out.push(...rolloutObjects(c, ctx, out))
   // After everything that makes workloads, so each one is evaluated and reported.
   out.push(...kyvernoObjects(c, ctx, out))
   out.push(...gatekeeperObjects(c, ctx, out))

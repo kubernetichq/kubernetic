@@ -104,7 +104,15 @@ function RefAnchor({ column, at, target, text }: { column: Column; at: ClusterOb
 
 /** What a column's `ref` names: one reference, or a list of them, each linked by its name. */
 function RefLink({ column, obj, at, text }: { column: Column; obj: K8sObject; at: ClusterObject; text: string }) {
-  const refs = refAt(obj, column.ref)
+  const apart = getPath(obj, column.refType?.namespace || undefined)
+  const namespace = column.refType?.namespace && typeof apart === "string" ? apart : undefined
+  // A name alone is a reference too, to the column's `refType`.
+  const reference = (r: unknown) => {
+    const ref = typeof r === "string" ? { name: r } : (r as ObjectReference | undefined)
+    return ref && namespace && !ref.namespace ? { ...ref, namespace } : ref
+  }
+  const found = refAt(obj, column.ref)
+  const refs = Array.isArray(found) ? found.map(reference) : reference(found)
   if (!Array.isArray(refs)) {
     return (
       <TruncatedText text={text}>

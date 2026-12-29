@@ -27,7 +27,7 @@ export function DetailWidget({ widget }: { widget: DetailWidgetSpec }) {
       ) : widget.rows ? (
         <ItemsTable owner={obj} items={getPath(obj, widget.rows)} current={widget.current ? Number(getPath(obj, widget.current) ?? NaN) : undefined} fields={widget.fields} search={widget.search} />
       ) : (
-        <KeyValueList items={widget.fields.map((f) => ({ label: f.header, value: <CellValue column={f} obj={obj} type={type} /> }))} />
+        <KeyValueList items={widget.fields.filter((f) => !f.hideWhenEmpty || columnText(f, obj)).map((f) => ({ label: f.header, value: <CellValue column={f} obj={obj} type={type} /> }))} />
       )}
     </WidgetFrame>
   )
@@ -50,7 +50,10 @@ function withProgress(rows: K8sObject[], current: number): K8sObject[] {
 
 /** `owner`: the object the items are of, whose cluster and namespace their references are in. `current`: see `DetailWidget.current`. */
 function ItemsTable({ owner, items, current, fields, search }: { owner: ClusterObject; items: unknown; current?: number; fields: Column[]; search?: boolean }) {
-  const rows = useMemo(() => (current === undefined ? itemRows(items) : withProgress(itemRows(items), current)), [items, current])
+  const rows = useMemo(() => {
+    const own = itemRows(items).map((row) => (row && typeof row === "object" ? ({ ...row, $object: owner } as K8sObject) : row))
+    return current === undefined ? own : withProgress(own, current)
+  }, [items, current, owner])
   const columns: DataColumn<K8sObject>[] = fields.map((f, i) => ({
     id: String(i),
     header: f.header,

@@ -735,7 +735,12 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   is a template), and so may a column's `cases` say one. A `related` object only
   its name can tell (a Rollout's stable ReplicaSet, by its hash) is `named`, a
   template. A `detail` widget whose rows are steps says which is reached
-  (`current`), and each row reads `$progress` (Done, Current, Next).
+  (`current`), and each row reads `$progress` (Done, Current, Next), and the
+  object it is of as `$object` (a step's weight is of the traffic only where the
+  Rollout has a router, else of the pods). With no `rows`, its fields may be
+  `hideWhenEmpty`, and the card with them: how one card says what each of many
+  kinds of a thing has (a Rollout's routers). A `ref` may be a name alone, of
+  the `refType`, whose `namespace` is a path where that is written apart.
 - Of two Forms for one type (a Rollout's canary and blue-green), one has the
   `target`, for "New …", and each `edits` those it can say (a `where`); an
   object none can is edited as YAML.
