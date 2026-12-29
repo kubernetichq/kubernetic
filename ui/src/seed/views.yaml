@@ -1311,7 +1311,7 @@ spec:
       key: "p"
       label: Promote
       icon: play
-      confirm: "It goes on from its pause: to the canary's next step, or by sending everything to the new version. Paused by hand as well, that ends too."
+      confirm: "It goes on from its pause: to the canary's next step, or by sending everything to the new version."
       when:
         - { path: status.pauseConditions, op: exists }
         - { path: status.canary.currentStepAnalysisRunStatus.status, op: neq, value: Inconclusive }
@@ -1322,7 +1322,7 @@ spec:
       key: "p"
       label: Promote
       icon: play
-      confirm: "Its analysis was inconclusive. It goes on to the next step all the same. Paused by hand as well, that ends too."
+      confirm: "Its analysis was inconclusive. It goes on to the next step all the same."
       when:
         - { path: status.pauseConditions, op: exists }
         - { path: status.canary.currentStepAnalysisRunStatus.status, op: eq, value: Inconclusive }
