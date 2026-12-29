@@ -22,6 +22,8 @@ const BESIDE = 460
  * a value per line there, each as the cell shows it (its link) with its own
  * copy button. All of it shows beside the text, or beneath it where neither
  * side has the room; `beneath`: always there, and wider, for sentences.
+ * It is 28rem wide at most, for a table's sake, whose columns are as wide as
+ * their content; what gives it a width of its own sets `--text-max`.
  */
 export function TruncatedText({ text, className, children, items, beneath }: { text: string; className?: string; children?: ReactElement; items?: TruncatedItem[]; beneath?: boolean }) {
   const ref = useRef<HTMLElement>(null)
@@ -43,7 +45,7 @@ export function TruncatedText({ text, className, children, items, beneath }: { t
   return (
     <Tooltip hoverable open={open} onOpenChange={onOpenChange}>
       {/* The trigger renders the child, not a button: any element measures the same. */}
-      <TooltipTrigger asChild ref={ref as Ref<HTMLButtonElement>} className={cn("inline-block max-w-[min(28rem,100%)] truncate align-bottom", className)}>
+      <TooltipTrigger asChild ref={ref as Ref<HTMLButtonElement>} className={cn("inline-block max-w-[min(var(--text-max,28rem),100%)] truncate align-bottom", className)}>
         {children ?? <span>{text}</span>}
       </TooltipTrigger>
       {items ? (

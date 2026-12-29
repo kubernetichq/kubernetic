@@ -58,6 +58,8 @@ export interface WorkloadSeed {
   track?: string
   /** More pod labels, e.g. those a controller stamps on what it runs. */
   labels?: Record<string, string>
+  /** Its pods' annotations: what asks a webhook for something. */
+  annotations?: Record<string, string>
   /** Containers beside the app's, after it; the app stays the default for exec and logs. */
   sidecars?: { name: string; image: string }[]
   /** The SecretProviderClass its app mounts secrets from, as files (see `secretsstore.ts`). */
@@ -82,7 +84,7 @@ export function podTemplate(ns: string, w: WorkloadSeed, team?: string) {
     metadata: {
       labels: workloadLabels(ns, w, team),
       // What `kubectl exec` and `kubectl logs` pick without `-c`.
-      ...(w.sidecars?.length ? { annotations: { "kubectl.kubernetes.io/default-container": app } } : {}),
+      ...(w.sidecars?.length || w.annotations ? { annotations: { ...(w.sidecars?.length ? { "kubectl.kubernetes.io/default-container": app } : {}), ...w.annotations } } : {}),
     },
     spec: {
       containers: [

@@ -116,6 +116,13 @@ export const ArgoRolloutPaused: Story = { args: { objRef: { cluster: "prod-eu-we
 export const ArgoRolloutAborted: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "argoproj.io", version: "v1alpha1", resource: "rollouts", namespace: "storefront", name: "recommendations" } } }
 export const ArgoRolloutBlueGreen: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "argoproj.io", version: "v1alpha1", resource: "rollouts", namespace: "payments", name: "fraud-check" } } }
 export const ArgoExperiment: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "argoproj.io", version: "v1alpha1", resource: "experiments", namespace: "storefront", name: "recommendations-ranking" } } }
+/** Its traces go to a Tempo that isn't there: Metrics shows what was lost, Logs why. */
+export const OpenTelemetryCollector: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "opentelemetry.io", version: "v1beta1", resource: "opentelemetrycollectors", namespace: "observability", name: "node-agent" } } }
+/** Applied by the operator, and yet it never starts: its logs say why. */
+export const OpenTelemetryCollectorBroken: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "opentelemetry.io", version: "v1beta1", resource: "opentelemetrycollectors", namespace: "observability", name: "logs-to-kafka" } } }
+/** It runs in the pods that ask for it. */
+export const OpenTelemetryCollectorSidecar: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "opentelemetry.io", version: "v1beta1", resource: "opentelemetrycollectors", namespace: "payments", name: "sidecar" } } }
+export const OpenTelemetryInstrumentation: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "opentelemetry.io", version: "v1alpha1", resource: "instrumentations", namespace: "storefront", name: "default" } } }
 export const SealedSecret: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "bitnami.com", version: "v1alpha1", resource: "sealedsecrets", namespace: "storefront", name: "razorpay" } } }
 export const SealedSecretNotUnsealed: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "bitnami.com", version: "v1alpha1", resource: "sealedsecrets", namespace: "storefront", name: "cdn-purge-token" } } }
 export const KarpenterNodePool: Story = { args: { objRef: { cluster: "prod-us-east-1", group: "karpenter.sh", version: "v1", resource: "nodepools", name: "general" } } }

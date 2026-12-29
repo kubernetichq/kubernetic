@@ -2332,3 +2332,125 @@ spec:
           objects: "{{values.objects}}"
           secrets: "{{values.gcpSecrets}}"
         secretObjects: "{{values.secrets}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: opentelemetry-collector
+spec:
+  title: OpenTelemetry collector
+  description: "Takes in traces, metrics and logs, and sends them on. The OpenTelemetry Operator runs it, with a Service for the ports its receivers listen on."
+  icon: telescope
+  category: Monitoring
+  target: { group: opentelemetry.io, resource: opentelemetrycollectors }
+  cluster: "{{values.cluster}}"
+  steps:
+    - { name: placement, title: Placement, description: "Where it runs, and how." }
+    - { name: configuration, title: Configuration, description: "The collector's own: what it receives, does and sends." }
+    - { name: running, title: Running it, description: "What its pods get, and whether Prometheus scrapes them." }
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, step: placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, step: placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: gateway, pattern: "^[a-z]([-a-z0-9]{0,40}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes; at most 42 characters.", help: "Applications send to the Service <name>-collector.", autofocus: true, step: placement }
+    - { name: mode, label: Mode, type: select, required: true, options: [deployment, daemonset, statefulset, sidecar], default: deployment, help: "deployment is sent to by others, daemonset runs on every node, statefulset keeps its pods' names, sidecar runs in the pods that ask for it. The operator refuses to change it later.", path: spec.mode, step: placement }
+    - { name: replicas, label: Replicas, type: number, min: 0, max: 50, default: 1, help: "Of a deployment or a statefulset.", path: spec.replicas, step: placement }
+    - name: config
+      label: Configuration
+      type: textarea
+      format: yaml
+      required: true
+      default: |
+        receivers:
+          otlp:
+            protocols:
+              grpc:
+                endpoint: 0.0.0.0:4317
+              http:
+                endpoint: 0.0.0.0:4318
+        processors:
+          memory_limiter:
+            check_interval: 1s
+            limit_percentage: 75
+          batch: {}
+        exporters:
+          debug: {}
+        service:
+          pipelines:
+            traces:
+              receivers: [otlp]
+              processors: [memory_limiter, batch]
+              exporters: [debug]
+            metrics:
+              receivers: [otlp]
+              processors: [memory_limiter, batch]
+              exporters: [debug]
+            logs:
+              receivers: [otlp]
+              processors: [memory_limiter, batch]
+              exporters: [debug]
+      help: "debug only writes to the collector's log: replace it with where the telemetry goes. Everyone who may read the collector reads this, so take tokens from a Secret, by the environment (${env:TOKEN})."
+      path: spec.config
+      step: configuration
+    - { name: cpu, label: CPU request, type: text, default: 100m, placeholder: 100m, path: spec.resources.requests.cpu, step: running }
+    - { name: memory, label: Memory, type: text, default: 256Mi, placeholder: 256Mi, help: "Used as both request and limit. memory_limiter's percentages are of it.", path: spec.resources.limits.memory, step: running }
+    - { name: serviceAccount, label: Service account, type: text, placeholder: "empty: one the operator makes", help: "For receivers and processors that read the Kubernetes API. It must exist.", path: spec.serviceAccount, step: running }
+    - { name: metrics, label: Prometheus scrapes its own metrics, type: boolean, default: true, help: "The operator makes it a ServiceMonitor (a PodMonitor for a sidecar), where the Prometheus Operator is installed.", path: spec.observability.metrics.enableMetrics, step: running }
+    - { name: monitorLabels, label: Labels Prometheus selects by, type: keyvalue, help: "On its ServiceMonitor: release and prometheus, say, if your Prometheus picks only those.", path: spec.observability.metrics.extraLabels, step: running }
+  resources:
+    - apiVersion: opentelemetry.io/v1beta1
+      kind: OpenTelemetryCollector
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        mode: "{{values.mode}}"
+        replicas: "{{values.replicas}}"
+        serviceAccount: "{{values.serviceAccount}}"
+        resources:
+          requests: { cpu: "{{values.cpu}}", memory: "{{values.memory}}" }
+          limits: { memory: "{{values.memory}}" }
+        observability:
+          metrics:
+            enableMetrics: "{{values.metrics}}"
+            extraLabels: "{{values.monitorLabels}}"
+        config: "{{values.config}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: opentelemetry-instrumentation
+spec:
+  title: OpenTelemetry instrumentation
+  description: "How the OpenTelemetry Operator sets up applications to send traces, metrics and logs with no change to them. A pod asks for it by an annotation, such as instrumentation.opentelemetry.io/inject-java: \"true\"."
+  icon: syringe
+  category: Monitoring
+  target: { group: opentelemetry.io, resource: instrumentations }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Instrumentation }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "That of the applications, so that their pods can ask for it by \"true\".", section: Instrumentation }
+    - { name: name, label: Name, type: text, required: true, default: default, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Instrumentation }
+    - { name: endpoint, label: Endpoint, type: text, required: true, placeholder: "http://gateway-collector.observability:4318", pattern: "^https?://.+", patternMessage: "An http or https address.", help: "The collector they send to. Most agents send OTLP over HTTP, to port 4318.", path: spec.exporter.endpoint, section: Instrumentation }
+    - { name: sampler, label: Sampler, type: select, options: [always_on, always_off, traceidratio, parentbased_always_on, parentbased_always_off, parentbased_traceidratio, jaeger_remote, xray], default: parentbased_traceidratio, help: "Which traces are kept. A parentbased one keeps those the calling service did.", path: spec.sampler.type, section: Traces }
+    - { name: argument, label: Sampler's argument, type: text, default: "1", placeholder: "0.25", help: "For a traceidratio one, the share kept: 0.25 is a quarter. Empty for those that take none.", path: spec.sampler.argument, section: Traces }
+    - name: propagators
+      label: Propagators
+      type: list
+      itemLabel: propagator
+      default: [{ name: tracecontext }, { name: baggage }]
+      help: "How a trace's context goes from one service to the next. All of them must agree on one."
+      section: Traces
+      fields:
+        - { name: name, label: Propagator, type: select, required: true, options: [tracecontext, baggage, b3, b3multi, jaeger, xray, ottrace, none] }
+    - { name: attributes, label: Resource attributes, type: keyvalue, help: "On everything they send: deployment.environment and staging, say.", path: spec.resource.resourceAttributes, section: What is sent }
+  resources:
+    - apiVersion: opentelemetry.io/v1alpha1
+      kind: Instrumentation
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        exporter: { endpoint: "{{values.endpoint}}" }
+        propagators: "{{values.propagators[*].name}}"
+        sampler: { type: "{{values.sampler}}", argument: "{{values.argument}}" }
+        resource: { resourceAttributes: "{{values.attributes}}" }

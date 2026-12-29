@@ -9480,3 +9480,334 @@ spec:
       fields:
         - { header: File, path: id, format: mono }
         - { header: Version, path: version, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: opentelemetrycollectors
+spec:
+  target: { group: opentelemetry.io, resource: opentelemetrycollectors }
+  icon: telescope
+  extraColumns:
+    - { header: Status, description: "Whether its pods are ready. Ready is all a sidecar can say, whose pods are the applications'; Unmanaged, that the operator leaves it alone.", path: $status, format: status }
+    - { header: Receivers, description: "What it takes telemetry in by.", path: spec.config.receivers.$keys, format: mono }
+    - { header: Exporters, description: "Where it sends it.", path: spec.config.exporters.$keys, format: mono }
+    - { header: CPU, path: $usage.cpu, pods: "{{status.scale.selector ?? ''}}" }
+    - { header: Memory, path: $usage.memory, pods: "{{status.scale.selector ?? ''}}" }
+    - { header: Image, path: status.image, format: mono, priority: 1 }
+    - { header: Management, description: "Whether the operator applies it.", path: spec.managementState, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Mode, path: spec.mode }
+    # The operator names it after the collector. A sidecar has none: it runs in the pods that ask for it.
+    - header: Runs as
+      format: link
+      link: "/r/{{$cluster}}/apps/v1/{{spec.mode}}s/{{metadata.namespace}}/{{metadata.name}}-collector"
+      hideWhenEmpty: true
+      cases:
+        - { when: [{ path: spec.mode, op: eq, value: deployment }], value: Deployment }
+        - { when: [{ path: spec.mode, op: eq, value: daemonset }], value: DaemonSet }
+        - { when: [{ path: spec.mode, op: eq, value: statefulset }], value: StatefulSet }
+    - { header: Pods ready, path: status.scale.statusReplicas, hideWhenEmpty: true }
+    - { header: Autoscaled up to, path: spec.autoscaler.maxReplicas, hideWhenEmpty: true }
+    - { header: Version, path: status.version, format: mono, hideWhenEmpty: true }
+    - { header: Image, path: status.image, format: mono, hideWhenEmpty: true }
+    - { header: Operator, path: "status.conditions[type=Ready].message", hideWhenEmpty: true }
+  overview:
+    # Its own pods, or a sidecar's: the applications' it was put in. Only one of the two ever has any.
+    - id: pods
+      type: table
+      title: Pods
+      colSpan: 12
+      pageSize: 8
+      rowClick: details
+      hideWhenEmpty: true
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.status.scale.selector}}", group: "", version: v1, resource: pods }
+    - id: injected
+      type: table
+      title: Pods
+      colSpan: 12
+      pageSize: 8
+      rowClick: details
+      hideWhenEmpty: true
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "sidecar.opentelemetry.io/injected={{object.metadata.namespace}}.{{object.metadata.name}}", group: "", version: v1, resource: pods }
+    - id: pipelines
+      type: detail
+      title: Pipelines
+      description: What it does with each signal, from left to right.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.config.service.pipelines
+      emptyText: Its configuration has no pipelines, so it does nothing.
+      fields:
+        - { header: Pipeline, path: key, format: mono }
+        - { header: Receivers, path: value.receivers, format: mono }
+        - { header: Processors, description: "In the order they run.", path: value.processors, format: mono }
+        - { header: Exporters, path: value.exporters, format: mono }
+    # Names and addresses alone: what else is set may be a token.
+    - id: exporters
+      type: detail
+      title: Exporters
+      description: Where it sends telemetry. One no pipeline names does nothing.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.config.exporters
+      fields:
+        - { header: Exporter, path: key, format: mono }
+        - { header: Endpoint, template: "{{value.endpoint ?? value.traces_endpoint ?? value.metrics_endpoint ?? value.logs_endpoint ?? ''}}", format: mono }
+  # The operator owns what it makes: what isn't listed for every object is named here.
+  topology:
+    selects: "sidecar.opentelemetry.io/injected={{object.metadata.namespace}}.{{object.metadata.name}}"
+    children:
+      - { group: opentelemetry.io, resource: targetallocators }
+      - { group: monitoring.coreos.com, resource: servicemonitors }
+      - { group: monitoring.coreos.com, resource: podmonitors }
+  actions:
+    - name: scale
+      key: "s"
+      label: Scale
+      icon: scaling
+      when: [{ path: spec.mode, op: in, value: [deployment, statefulset] }, { path: spec.autoscaler, op: missing }, { path: spec.managementState, op: neq, value: unmanaged }]
+      inputs:
+        - { name: replicas, label: Replicas, type: number, min: 0, max: 50, required: true, default: "{{spec.replicas ?? 1}}" }
+      patch:
+        spec:
+          replicas: "{{inputs.replicas}}"
+    - name: unmanage
+      key: "z"
+      label: Stop managing
+      icon: pause
+      confirm: "The operator leaves it alone: what it made keeps running, by hand from now on, and changes here do nothing until it is managed again."
+      when: [{ path: spec.managementState, op: neq, value: unmanaged }]
+      patch: { spec: { managementState: unmanaged } }
+    - name: manage
+      key: "z"
+      label: Manage again
+      icon: play
+      confirm: "The operator applies it again: what was changed by hand on what it made is undone."
+      when: [{ path: spec.managementState, op: eq, value: unmanaged }]
+      patch: { spec: { managementState: managed } }
+  tabs:
+    # The collector's own metrics, there once Prometheus scrapes them (spec.observability.metrics.enableMetrics).
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: received
+          type: timeseries
+          title: Received
+          description: What each receiver took in, a second
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          series:
+            - query: >-
+                sum by (receiver) (rate({__name__=~"otelcol_receiver_accepted_spans(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
+              legend: "{{metric.receiver}} · spans"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
+            - query: >-
+                sum by (receiver) (rate({__name__=~"otelcol_receiver_accepted_metric_points(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
+              legend: "{{metric.receiver}} · metric points"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
+            - query: >-
+                sum by (receiver) (rate({__name__=~"otelcol_receiver_accepted_log_records(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
+              legend: "{{metric.receiver}} · log records"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
+        - id: refused
+          type: timeseries
+          title: Refused
+          description: What each receiver turned away, a second. The memory limiter does, or a full queue; who sent it may try again.
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          series:
+            - query: >-
+                sum by (receiver) (rate({__name__=~"otelcol_receiver_refused_spans(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
+              legend: "{{metric.receiver}} · spans"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
+            - query: >-
+                sum by (receiver) (rate({__name__=~"otelcol_receiver_refused_metric_points(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
+              legend: "{{metric.receiver}} · metric points"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
+            - query: >-
+                sum by (receiver) (rate({__name__=~"otelcol_receiver_refused_log_records(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
+              legend: "{{metric.receiver}} · log records"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
+        - id: sent
+          type: timeseries
+          title: Sent
+          description: What each exporter delivered, a second
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          series:
+            - query: >-
+                sum by (exporter) (rate({__name__=~"otelcol_exporter_sent_spans(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
+              legend: "{{metric.exporter}} · spans"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
+            - query: >-
+                sum by (exporter) (rate({__name__=~"otelcol_exporter_sent_metric_points(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
+              legend: "{{metric.exporter}} · metric points"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
+            - query: >-
+                sum by (exporter) (rate({__name__=~"otelcol_exporter_sent_log_records(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
+              legend: "{{metric.exporter}} · log records"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
+        - id: failed
+          type: timeseries
+          title: Not delivered
+          description: What each exporter gave up sending, a second. It is lost.
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          series:
+            - query: >-
+                sum by (exporter) (rate({__name__=~"otelcol_exporter_send_failed_spans(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}])) or 0 * sum by (exporter) (rate({__name__=~"otelcol_exporter_sent_spans(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
+              legend: "{{metric.exporter}} · spans"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
+            - query: >-
+                sum by (exporter) (rate({__name__=~"otelcol_exporter_send_failed_metric_points(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}])) or 0 * sum by (exporter) (rate({__name__=~"otelcol_exporter_sent_metric_points(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
+              legend: "{{metric.exporter}} · metric points"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
+            - query: >-
+                sum by (exporter) (rate({__name__=~"otelcol_exporter_send_failed_log_records(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}])) or 0 * sum by (exporter) (rate({__name__=~"otelcol_exporter_sent_log_records(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
+              legend: "{{metric.exporter}} · log records"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
+        - id: queues
+          type: timeseries
+          title: Export queues
+          description: How full each exporter's queue is, the fullest of its pods
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: ratio
+          series:
+            - query: >-
+                max by (exporter) (otelcol_exporter_queue_size{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"} / otelcol_exporter_queue_capacity{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"})
+              legend: "{{metric.exporter}}"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
+        - id: cpu
+          type: timeseries
+          title: CPU
+          description: Cores used, per pod
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: cpu
+          series:
+            - query: >-
+                sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+",container!="",container!="POD"}[{{range.rate}}]))
+              legend: "{{metric.pod}}"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
+          references:
+            - { label: requests per pod, path: object.spec.resources.requests.cpu }
+            - { label: limits per pod, path: object.spec.resources.limits.cpu }
+        - id: memory
+          type: timeseries
+          title: Memory
+          description: Working set, per pod
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          series:
+            - query: >-
+                sum by (pod) (container_memory_working_set_bytes{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+",container!="",container!="POD"})
+              legend: "{{metric.pod}}"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
+          references:
+            - { label: requests per pod, path: object.spec.resources.requests.memory }
+            - { label: limits per pod, path: object.spec.resources.limits.memory }
+        # A sidecar's: its container in the applications' pods. The operator has nothing scrape what goes through it.
+        - id: sidecar-cpu
+          type: timeseries
+          title: CPU
+          description: Cores used, per pod
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: cpu
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "sidecar.opentelemetry.io/injected={{object.metadata.namespace}}.{{object.metadata.name}}", group: "", version: v1, resource: pods }
+          series:
+            - query: >-
+                sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container="otc-container"}[{{range.rate}}]))
+              legend: "{{metric.pod}}"
+              when: [{ path: object.spec.mode, op: eq, value: sidecar }]
+          references:
+            - { label: requests per pod, path: object.spec.resources.requests.cpu }
+            - { label: limits per pod, path: object.spec.resources.limits.cpu }
+        - id: sidecar-memory
+          type: timeseries
+          title: Memory
+          description: Working set, per pod
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "sidecar.opentelemetry.io/injected={{object.metadata.namespace}}.{{object.metadata.name}}", group: "", version: v1, resource: pods }
+          series:
+            - query: >-
+                sum by (pod) (container_memory_working_set_bytes{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container="otc-container"})
+              legend: "{{metric.pod}}"
+              when: [{ path: object.spec.mode, op: eq, value: sidecar }]
+          references:
+            - { label: requests per pod, path: object.spec.resources.requests.memory }
+            - { label: limits per pod, path: object.spec.resources.limits.memory }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: instrumentations
+spec:
+  target: { group: opentelemetry.io, resource: instrumentations }
+  icon: syringe
+  extraColumns:
+    - { header: Propagators, description: "How a trace's context goes from one service to the next.", path: spec.propagators, format: mono }
+  summary:
+    - { header: Endpoint, description: "Where the applications send their telemetry.", path: spec.exporter.endpoint, format: mono }
+    - { header: Sampler, template: "{{spec.sampler.type}} {{spec.sampler.argument ?? ''}}", format: mono, hideWhenEmpty: true }
+    - { header: Propagators, path: spec.propagators, format: mono, hideWhenEmpty: true }
+    - { header: Resource attributes, path: spec.resource.resourceAttributes, format: labels, hideWhenEmpty: true }
+  overview:
+    - id: use
+      type: markdown
+      title: How to use it
+      colSpan: 12
+      content: |
+        A pod asks for it by an annotation on its template, or its namespace does for all of them, naming the language: `java`, `nodejs`, `python`, `dotnet`, `go`, `php`, `ruby`, `apache-httpd`, `nginx`, or `sdk` for the settings alone.
+
+        ```yaml
+        instrumentation.opentelemetry.io/inject-java: "{{object.metadata.namespace}}/{{object.metadata.name}}"
+        ```
+
+        `"true"` takes the one Instrumentation of the pod's namespace. Only pods created from then on get it.
+    # Told by the volume the operator adds for each language's agent. Nothing on a pod says which Instrumentation it took.
+    - id: instrumented
+      type: table
+      title: Instrumented pods in its namespace
+      description: Those the operator added a language's agent to. A pod doesn't say which Instrumentation it took, if the namespace has several, and Go's agent isn't told apart.
+      colSpan: 12
+      pageSize: 6
+      search: false
+      rowClick: details
+      emptyText: The operator added an agent to no pod here.
+      query:
+        cluster: "{{object.$cluster}}"
+        namespace: "{{object.metadata.namespace}}"
+        group: ""
+        version: v1
+        resource: pods
+        where: [{ path: "spec.volumes[*].name", op: in, value: [opentelemetry-auto-instrumentation-java, opentelemetry-auto-instrumentation-nodejs, opentelemetry-auto-instrumentation-python, opentelemetry-auto-instrumentation-dotnet, opentelemetry-auto-instrumentation-php, opentelemetry-auto-instrumentation-ruby, otel-apache-agent, otel-nginx-agent] }]
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Status, path: $status, format: status }
+        - { header: Init containers, description: "What runs before its own, the agents' copies among them.", path: "spec.initContainers[*].name", format: mono }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    # The operator fills in every language's image, asked for or not.
+    - id: agents
+      type: detail
+      title: Agents
+      description: The image each language's agent comes from.
+      colSpan: 12
+      source: "{{object}}"
+      fields:
+        - { header: Java, path: spec.java.image, format: mono }
+        - { header: Node.js, path: spec.nodejs.image, format: mono }
+        - { header: Python, path: spec.python.image, format: mono }
+        - { header: .NET, path: spec.dotnet.image, format: mono }
+        - { header: Go, path: spec.go.image, format: mono }
+        - { header: PHP, path: spec.php.image, format: mono }
+        - { header: Ruby, path: spec.ruby.image, format: mono }
+        - { header: Apache, path: spec.apacheHttpd.image, format: mono }
+        - { header: Nginx, path: spec.nginx.image, format: mono }

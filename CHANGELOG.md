@@ -146,6 +146,14 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   templates that query Prometheus.
 - A View's action can patch an object's status, or take a field from another
   object that is picked, and a Form can say which objects it edits.
+- **OpenTelemetry**: a page with the collectors the OpenTelemetry Operator
+  runs, which of them don't start, what they receive, send and lose over time,
+  and the pods it instrumented. A collector shows its pods, its pipelines, its
+  logs and its own metrics.
+- Create and edit a collector or an Instrumentation with a form, and scale a
+  collector or have the operator leave it alone from its menu.
+- A form's YAML field says when a key has no value (`batch:`), which the
+  cluster would have left out without a word.
 
 ### Changed
 
@@ -154,6 +162,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Fixed
 
+- A long value in a card of fields uses the room there is before it is cut
+  short.
 - The Argo CD page shows the applications of the clusters and namespaces you
   chose, and its form creates them in the cluster you choose. Both were tied to
   one cluster's name, so in the desktop app they said that "the local store

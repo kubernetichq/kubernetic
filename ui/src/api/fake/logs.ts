@@ -3,6 +3,7 @@ import { argoLogLine } from "./argoLogs"
 import { fluxController, fluxLogLine } from "./fluxLogs"
 import { rng, type Rng } from "./rand"
 import { gatekeeperLogLine } from "./seed/gatekeeper"
+import { collectorCrashLines, collectorLogLine, isCollectorImage } from "./seed/opentelemetry"
 import { karpenterLogLine } from "./seed/karpenter"
 import { rolloutsLogLine } from "./seed/rollouts"
 import { sealedSecretsLogLine } from "./seed/sealedSecrets"
@@ -27,6 +28,8 @@ export function fakeLogs(pod: K8sObject, container: string, reconciled: K8sObjec
 
   if (waiting === "ImagePullBackOff" || waiting === "ContainerCreating") return []
   if (waiting === "CrashLoopBackOff") {
+    const why = isCollectorImage(image) && collectorCrashLines(pod, reconciled, ts(0))
+    if (why) return why
     return [
       `${ts(0)} {"level":"info","msg":"starting ${container}","version":"${image.split(":")[1]}"}`,
       `${ts(1)} {"level":"info","msg":"loading configuration","source":"env"}`,
@@ -53,6 +56,7 @@ export function logLine(pod: K8sObject, container: string, image: string, r: Rng
   if (isVeleroServer(container, image)) return veleroLogLine(reconciled, r, at)
   if (container === "karpenter") return karpenterLogLine(reconciled, r, at)
   if (image.includes("sealed-secrets")) return sealedSecretsLogLine(reconciled, r, at)
+  if (isCollectorImage(image)) return collectorLogLine(pod, reconciled, r, at)
   if (container === "gatekeeper-audit") return gatekeeperLogLine(reconciled, r, at)
   if (container === "argo-rollouts") return rolloutsLogLine(reconciled, r, at)
   if (container === "argocd-application-controller") return argoLogLine(reconciled, r, at)

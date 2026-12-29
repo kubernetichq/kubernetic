@@ -136,11 +136,24 @@ function yamlValue(text: unknown): unknown {
   }
 }
 
+/** Where YAML has a key with nothing after it (`batch:`), a null, which the API drops: the key goes, not only its value. */
+function emptyAt(v: unknown, path = ""): string | undefined {
+  if (v === null) return path
+  if (typeof v !== "object") return undefined
+  const at = (k: string) => (Array.isArray(v) ? `${path}[${k}]` : path ? `${path}.${k}` : k)
+  for (const [k, x] of Object.entries(v)) {
+    const found = emptyAt(x, at(k))
+    if (found) return found
+  }
+}
+
 /** Why text isn't the fields a `format: yaml` field takes, if it isn't. */
 export function yamlError(text: string): string | undefined {
   try {
     const v = parse(text) as unknown
-    return v == null || (typeof v === "object" && !Array.isArray(v)) ? undefined : "Must be fields, a `key: value` a line."
+    if (v != null && (typeof v !== "object" || Array.isArray(v))) return "Must be fields, a `key: value` a line."
+    const empty = v == null ? undefined : emptyAt(v)
+    return empty && `${empty} has no value, so it would be left out: write {} for one with no settings.`
   } catch (e) {
     return (e as Error).message.split("\n")[0].replace(/:$/, "")
   }

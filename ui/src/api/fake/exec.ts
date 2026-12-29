@@ -6,6 +6,7 @@ const SHELL_LESS = [
   /^ghcr\.io\/fluxcd\//,
   /^quay\.io\/jetstack\//,
   /^ghcr\.io\/kyverno\//,
+  /^ghcr\.io\/open-telemetry\//,
   /^openpolicyagent\/gatekeeper/,
   /^quay\.io\/argoproj\/argo-rollouts/,
   /^ghcr\.io\/external-secrets\//,

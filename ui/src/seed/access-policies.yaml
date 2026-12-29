@@ -81,12 +81,12 @@ spec:
   rules:
     - clusters: ["dev-*", "staging-*"]
       namespaces: [payments, "payments-pr-*"]
-      apiGroups: ["", apps, argoproj.io, batch, autoscaling, autoscaling.k8s.io, keda.sh, eventing.keda.sh, http.keda.sh, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, postgresql.cnpg.io, external-secrets.io, secrets-store.csi.x-k8s.io, bitnami.com, kyverno.io, wgpolicyk8s.io, templates.gatekeeper.sh, constraints.gatekeeper.sh]
+      apiGroups: ["", apps, argoproj.io, batch, autoscaling, autoscaling.k8s.io, keda.sh, eventing.keda.sh, http.keda.sh, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, opentelemetry.io, postgresql.cnpg.io, external-secrets.io, secrets-store.csi.x-k8s.io, bitnami.com, kyverno.io, wgpolicyk8s.io, templates.gatekeeper.sh, constraints.gatekeeper.sh]
       resources: ["*"]
       verbs: ["*"]
     - clusters: ["prod-*"]
       namespaces: [payments]
-      apiGroups: ["", apps, argoproj.io, batch, autoscaling, autoscaling.k8s.io, keda.sh, eventing.keda.sh, http.keda.sh, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, postgresql.cnpg.io, external-secrets.io, secrets-store.csi.x-k8s.io, bitnami.com, kyverno.io, wgpolicyk8s.io, templates.gatekeeper.sh, constraints.gatekeeper.sh]
+      apiGroups: ["", apps, argoproj.io, batch, autoscaling, autoscaling.k8s.io, keda.sh, eventing.keda.sh, http.keda.sh, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, opentelemetry.io, postgresql.cnpg.io, external-secrets.io, secrets-store.csi.x-k8s.io, bitnami.com, kyverno.io, wgpolicyk8s.io, templates.gatekeeper.sh, constraints.gatekeeper.sh]
       resources: ["*"]
       verbs: [get, list, watch]
     # Production databases are read-only too, but the team can take a backup before a migration.
@@ -112,7 +112,7 @@ spec:
       resources: ["*"]
       verbs: [get, list, watch]
   ui:
-    pages: [payments, workloads, argo-rollouts, autoscaling, keda, events, monitoring, cnpg, secrets-store, sealed-secrets, kyverno, gatekeeper, crossplane]
+    pages: [payments, workloads, argo-rollouts, autoscaling, keda, events, monitoring, opentelemetry, cnpg, secrets-store, sealed-secrets, kyverno, gatekeeper, crossplane]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy
@@ -183,6 +183,11 @@ spec:
       apiGroups: [monitoring.coreos.com]
       resources: [prometheuses, alertmanagers]
       verbs: [patch]
+    # OpenTelemetry: scaling a collector that can't keep up, and keeping the operator off one during a manual fix.
+    - clusters: ["*"]
+      apiGroups: [opentelemetry.io]
+      resources: [opentelemetrycollectors]
+      verbs: [patch]
     # KEDA: hold a workload at a count during an incident, and let it scale again.
     - clusters: ["*"]
       apiGroups: [keda.sh]
@@ -199,7 +204,7 @@ spec:
       resources: ["*"]
       verbs: [patch]
   ui:
-    pages: [home, workloads, events, monitoring, nodes, autoscaling, keda, karpenter, storage, snapshots, velero, gateway, traefik, istio, calico, cilium, certificates, secrets-store, sealed-secrets, argocd, argo-rollouts, flux, cnpg, crunchy-postgres, kyverno, gatekeeper, crossplane, payments, access]
+    pages: [home, workloads, events, monitoring, opentelemetry, nodes, autoscaling, keda, karpenter, storage, snapshots, velero, gateway, traefik, istio, calico, cilium, certificates, secrets-store, sealed-secrets, argocd, argo-rollouts, flux, cnpg, crunchy-postgres, kyverno, gatekeeper, crossplane, payments, access]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy
