@@ -148,8 +148,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   object that is picked, and a Form can say which objects it edits.
 - **OpenTelemetry**: a page with the collectors the OpenTelemetry Operator
   runs, which of them don't start, what they receive, send and lose over time,
-  and the pods it instrumented. A collector shows its pipelines, its logs and
-  its own metrics.
+  and the pods it instrumented. A collector shows its pods, its pipelines, its
+  logs and its own metrics.
 - Create and edit a collector or an Instrumentation with a form, and scale a
   collector or have the operator leave it alone from its menu.
 - A form's YAML field says when a key has no value (`batch:`), which the

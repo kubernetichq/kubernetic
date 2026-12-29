@@ -9514,6 +9514,31 @@ spec:
     - { header: Image, path: status.image, format: mono, hideWhenEmpty: true }
     - { header: Operator, path: "status.conditions[type=Ready].message", hideWhenEmpty: true }
   overview:
+    # By the selector the operator says. A sidecar has none, and lists those it was put in instead.
+    - id: pods
+      type: table
+      title: Pods
+      colSpan: 12
+      pageSize: 8
+      rowClick: details
+      hideWhenEmpty: true
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.status.scale.selector}}", group: "", version: v1, resource: pods }
+    - id: injected
+      type: table
+      title: Pods it runs in
+      description: Those in its namespace that asked for it as a sidecar, by the annotation sidecar.opentelemetry.io/inject. Its container there is otc-container.
+      colSpan: 12
+      pageSize: 6
+      search: false
+      rowClick: details
+      hideWhenEmpty: true
+      query:
+        cluster: "{{object.$cluster}}"
+        namespace: "{{object.metadata.namespace}}"
+        labelSelector: "sidecar.opentelemetry.io/injected={{object.metadata.namespace}}.{{object.metadata.name}}"
+        group: ""
+        version: v1
+        resource: pods
     - id: pipelines
       type: detail
       title: Pipelines
@@ -9538,22 +9563,6 @@ spec:
       fields:
         - { header: Exporter, path: key, format: mono }
         - { header: Endpoint, template: "{{value.endpoint ?? value.traces_endpoint ?? value.metrics_endpoint ?? value.logs_endpoint ?? ''}}", format: mono }
-    - id: injected
-      type: table
-      title: Pods it runs in
-      description: Those in its namespace that asked for it as a sidecar, by the annotation sidecar.opentelemetry.io/inject. Its container there is otc-container.
-      colSpan: 12
-      pageSize: 6
-      search: false
-      rowClick: details
-      hideWhenEmpty: true
-      query:
-        cluster: "{{object.$cluster}}"
-        namespace: "{{object.metadata.namespace}}"
-        labelSelector: "sidecar.opentelemetry.io/injected={{object.metadata.namespace}}.{{object.metadata.name}}"
-        group: ""
-        version: v1
-        resource: pods
   # The operator owns what it makes: what isn't listed for every object is named here.
   topology:
     selects: "sidecar.opentelemetry.io/injected={{object.metadata.namespace}}.{{object.metadata.name}}"
