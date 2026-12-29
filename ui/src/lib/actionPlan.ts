@@ -1,6 +1,7 @@
 import { creatable, forbiddenCreate, type ActionSpec } from "@/api/idp"
 import type { ClusterObject, K8sObject, ObjectRef, ResourceType } from "@/api/types"
 import { mergePatchOf } from "./formEdit"
+import { dropSwitchedOff } from "./formValues"
 import { parseApiVersion, typeOfObject } from "./k8s"
 import { getPath, pathKeys } from "./path"
 import { renderDeep } from "./template"
@@ -18,7 +19,7 @@ export interface PlannedPatch {
 
 /**
  * What running an action sends, rendered against its object: merge patches
- * of the object, of its `status` then of the rest (`body`), either or both,
+ * of the object (`body`) then of its `status`, either or both,
  * after those of what it annotates `before`, or an object to
  * create beside it. Shown before it runs, and what runs, so the two never
  * differ. An action is written by whoever edits views and runs as whoever
@@ -27,6 +28,12 @@ export interface PlannedPatch {
 export type ActionPlan =
   | { op: "patch"; status?: Record<string, unknown>; body?: Record<string, unknown>; before: PlannedPatch[]; refusal?: string }
   | { op: "create"; manifest: K8sObject; refusal?: string }
+
+/** The action's `patch`, rendered: none when its `$when` is off, nor any part of it whose own is. */
+const patchOf = (action: ActionSpec, ctx: Record<string, unknown>) => dropSwitchedOff({ patch: action.patch && renderDeep(action.patch, ctx) }).patch
+
+/** Whether running it changes the object beside its status, which RBAC grants apart. */
+export const changesObject = (action: ActionSpec, ctx: Record<string, unknown>) => !action.status || !!action.replace || !!patchOf(action, ctx)
 
 /** A kind as kubectl names a type: Job.batch, or Secret for the core group. */
 const kindLabel = (group: string, kind: string) => (group ? `${kind}.${group}` : kind)
@@ -40,7 +47,7 @@ export function planAction(action: ActionSpec, obj: ClusterObject, cluster: stri
   if (!action.create) {
     const { before, refusal } = planBefore(action, obj, cluster, ctx, types)
     const status = action.status && renderDeep(action.status, ctx)
-    const patch = action.patch && renderDeep(action.patch, ctx)
+    const patch = patchOf(action, ctx)
     if (!action.replace) return { op: "patch", status, body: patch ?? (status ? undefined : {}), before, refusal }
     const replaced = planReplace(action.replace, obj, ctx)
     return { op: "patch", status, body: { ...patch, ...replaced.body }, before, refusal: refusal ?? replaced.refusal }
@@ -77,7 +84,8 @@ function planReplace(spec: NonNullable<ActionSpec["replace"]>, obj: ClusterObjec
     if (last && holder && typeof holder === "object") delete (holder as Record<string, unknown>)[last]
   }
   const patch = mergePatchOf(getPath(obj, spec.path) ?? {}, next)
-  if (!patch) return { refusal: `Its ${spec.path} is that already: there is nothing to change.` }
+  // That already: what was asked for holds, so it goes through, changing nothing.
+  if (!patch) return {}
   return { body: keys.reduceRight<Record<string, unknown>>((inner, k) => ({ [k]: inner }), patch) }
 }
 

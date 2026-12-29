@@ -1306,11 +1306,15 @@ only enforcer; the IDP never decides on its own whether a user may do something.
   action run without its confirmation, nor take its limits from the hub.
 - An action's `status` patches the object's `status` subresource (a PATCH with
   `?subresource=status`), for controllers that take their orders there (Argo
-  Rollouts' promote, abort, retry), before its `patch`. RBAC grants it apart
+  Rollouts' promote, abort, retry), after its `patch` (told to go on while
+  `spec.paused`, Argo Rollouts starts the same pause again). RBAC grants it apart
   (`rollouts/status`), and the backend takes `status` alone, never of the
   portal's own objects. Its `replace` makes a field what an object picked in
   its `inputs` has (`{{picked.<input>…}}`: undo, from a ReplicaSet's template),
   sent as a merge patch of what differs. Both are in "Show changes", as all else.
+  A `patch` with a `$when` goes only when that renders to something (a promote
+  ends a pause by hand too, `spec.paused`), and only then takes `patch` on the
+  object itself, not its status alone.
 - No shared informer cache filtered per user: list/watch calls run as each user.
   Size the multi-cluster fan-out for that.
 - Tokens (ID and refresh) live in an encrypted server-side session, never in

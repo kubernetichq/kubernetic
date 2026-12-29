@@ -910,13 +910,16 @@ export interface ActionSpec {
   confirm?: string
   /** Inputs collected before running; available as `inputs.<name>`. */
   inputs?: FieldSpec[]
-  /** A JSON merge patch template applied to the object. */
+  /**
+   * A JSON merge patch template applied to the object. With a `$when`, at its
+   * top or in a part of it, that is sent only when it renders to something.
+   */
   patch?: Record<string, unknown>
   /**
    * A JSON merge patch template of its status, through the type's status
    * subresource: for a controller that is told what to do there (Argo
    * Rollouts' promote is `pauseConditions: null`). With `patch`, it goes
-   * first. It needs `patch` on `<type>/status`, not on the type.
+   * after it. It needs `patch` on `<type>/status`, not on the type.
    */
   status?: Record<string, unknown>
   /**

@@ -1311,20 +1311,23 @@ spec:
       key: "p"
       label: Promote
       icon: play
-      confirm: "It goes on from its pause: to the canary's next step, or by sending everything to the new version."
+      confirm: "It goes on from its pause: to the canary's next step, or by sending everything to the new version. Paused by hand as well, that ends too."
       when:
         - { path: status.pauseConditions, op: exists }
         - { path: status.canary.currentStepAnalysisRunStatus.status, op: neq, value: Inconclusive }
       status: { pauseConditions: null }
+      # Paused by hand as well, that ends first: until it does, its controller only starts the same pause again.
+      patch: { $when: "{{spec.paused ?? ''}}", spec: { paused: false } }
     - name: promote-inconclusive
       key: "p"
       label: Promote
       icon: play
-      confirm: "Its analysis was inconclusive. It goes on to the next step all the same."
+      confirm: "Its analysis was inconclusive. It goes on to the next step all the same. Paused by hand as well, that ends too."
       when:
         - { path: status.pauseConditions, op: exists }
         - { path: status.canary.currentStepAnalysisRunStatus.status, op: eq, value: Inconclusive }
       status: { pauseConditions: null, controllerPause: false, currentStepIndex: "{{status.currentStepIndex + 1}}" }
+      patch: { $when: "{{spec.paused ?? ''}}", spec: { paused: false } }
     - name: skip-step
       label: Skip step
       icon: play

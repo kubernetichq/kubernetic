@@ -19,7 +19,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { can } from "@/lib/access"
 import { portalContainer } from "@/lib/frame"
-import { planAction, type ActionPlan } from "@/lib/actionPlan"
+import { type ActionPlan, changesObject, planAction } from "@/lib/actionPlan"
 import { useKeyShortcuts, type KeyShortcut } from "@/lib/useKeyShortcut"
 import { builtInReason, customizedReason, displayStatus, isBuiltIn, isCustomized, parseApiVersion, refOf, typeOfObject } from "@/lib/k8s"
 import { objectOptions, optionsQuery } from "@/lib/options"
@@ -119,8 +119,8 @@ function ActionChanges({ plan }: { plan: ActionPlan }) {
       ? [yaml(plan.manifest)]
       : [
           ...first.map((p) => `# ${p.label}\n${yaml(p.body)}`),
-          ...(plan.status ? [`# ${first.length ? "Then this object's status" : "Its status"}\n${yaml({ status: plan.status })}`] : []),
-          ...(plan.body ? [`${plan.status ? "# Then the rest of it\n" : first.length ? "# Then this object\n" : ""}${yaml(plan.body)}`] : []),
+          ...(plan.body ? [`${first.length ? "# Then this object\n" : plan.status ? "# This object\n" : ""}${Object.keys(plan.body).length ? "" : "# Nothing to change: it is that already\n"}${yaml(plan.body)}`] : []),
+          ...(plan.status ? [`# ${plan.body ? "Then its status" : first.length ? "Then this object's status" : "Its status"}\n${yaml({ status: plan.status })}`] : []),
         ]
   const text = parts.join("---\n")
   return (
@@ -249,10 +249,10 @@ export function ResourceActions({
         })
         if (displayStatus(after) === "Suspended") suspended.push(p.label)
       }
-      if (plan.status) await patch.mutateAsync({ ref, patch: plan.status, status: true })
-      if (plan.body) {
-        await patch.mutateAsync({ ref, patch: plan.body }).catch((err) => {
-          throw plan.status ? new Error(`Its status was changed, but not the rest: ${describeError(err)}`) : err
+      if (plan.body) await patch.mutateAsync({ ref, patch: plan.body })
+      if (plan.status) {
+        await patch.mutateAsync({ ref, patch: plan.status, status: true }).catch((err) => {
+          throw plan.body ? new Error(`It was changed, but not its status: ${describeError(err)}`) : err
         })
       }
       toast.success(`${action.label}: ${obj.metadata.name}`, {
@@ -295,7 +295,7 @@ export function ResourceActions({
   const canPatch = canWrite("patch")
   // The status is a subresource, which RBAC grants apart.
   const canPatchStatus = can(access, "patch", { cluster: ref.cluster, group: target.group, resource: `${target.resource}/status`, namespace: ref.namespace, namespaced: target.namespaced })
-  const canPatchFor = (a: ActionSpec) => (!a.status || canPatchStatus) && ((!!a.status && !a.patch && !a.replace) || canPatch)
+  const canPatchFor = (a: ActionSpec) => (!a.status || canPatchStatus) && (canPatch || !changesObject(a, ctx()))
   // One that creates needs `create` on what it creates, and the portal's config to allow it there; one
   // that annotates others first, `patch` on each of them too.
   const refusalOf = (a: ActionSpec) => (a.create || a.before?.length ? planOf(a).refusal : undefined)
