@@ -5,7 +5,7 @@ import {
   Settings, Shield, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, TriangleAlert, Waypoints, Bell, Package, Send, Webhook, Workflow,
   Archive, UserRound, FileKey, ClipboardList, ShieldEllipsis, Vault, KeySquare, CloudUpload, ScrollText, FileCheck, ShieldOff, Blocks, SquareFunction, Cylinder,
   Flame, Siren, Radar, BellRing, Route, Gauge, ChartLine, SquareTerminal, MemoryStick, Star,
-  Camera, Hexagon, Sailboat, ListOrdered, BrickWall, Split, IdCard, Plug, Zap, CloudDownload, GitCommitHorizontal, Trash2, LockKeyhole, LockKeyholeOpen, Syringe, Telescope, type LucideIcon,
+  Camera, Hexagon, Sailboat, ListOrdered, BrickWall, Split, IdCard, Plug, Zap, CloudDownload, GitCommitHorizontal, Trash2, LockKeyhole, LockKeyholeOpen, Syringe, Telescope, RadioTower, type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -27,7 +27,7 @@ export const ICONS: Record<string, LucideIcon> = {
   "bell-ring": BellRing, route: Route, gauge: Gauge, "chart-line": ChartLine, "square-terminal": SquareTerminal, "memory-stick": MemoryStick, star: Star,
   camera: Camera, hexagon: Hexagon, sailboat: Sailboat, "list-ordered": ListOrdered, "brick-wall": BrickWall, split: Split, "id-card": IdCard, plug: Plug,
   zap: Zap, "cloud-download": CloudDownload, "git-commit-horizontal": GitCommitHorizontal, trash: Trash2, "lock-keyhole": LockKeyhole, "lock-keyhole-open": LockKeyholeOpen,
-  syringe: Syringe, telescope: Telescope,
+  syringe: Syringe, telescope: Telescope, "radio-tower": RadioTower,
   // Cluster providers
   gke: Cloud, eks: Cloud, aks: Cloud, kind: Container, k3s: Cpu,
 }
@@ -70,7 +70,8 @@ const KIND_ICONS: Record<string, string> = {
   CloudEventSource: "send", ClusterCloudEventSource: "send", HTTPScaledObject: "globe", InterceptorRoute: "route",
   HorizontalPodAutoscaler: "scaling",
   OpenTelemetryCollector: "telescope", TargetAllocator: "split", OpAMPBridge: "plug", Instrumentation: "syringe",
-  GlobalNetworkPolicy: "brick-wall", Tier: "list-ordered", NetworkSet: "network", GlobalNetworkSet: "network", IPPool: "network",
+  GlobalNetworkPolicy: "brick-wall", Tier: "list-ordered", NetworkSet: "network", GlobalNetworkSet: "network", IPPool: "network", IPAddressPool: "network",
+  L2Advertisement: "radio-tower", BGPAdvertisement: "radio-tower", ServiceL2Status: "radio-tower", ServiceBGPStatus: "radio-tower", BGPSessionState: "waypoints",
   BGPPeer: "waypoints", HostEndpoint: "server", TigeraStatus: "activity",
   CiliumNetworkPolicy: "brick-wall", CiliumClusterwideNetworkPolicy: "brick-wall", CiliumEndpoint: "plug", CiliumNode: "server",
   CiliumIdentity: "id-card", CiliumLoadBalancerIPPool: "network",

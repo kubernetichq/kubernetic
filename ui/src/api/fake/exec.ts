@@ -9,6 +9,7 @@ const SHELL_LESS = [
   /^ghcr\.io\/open-telemetry\//,
   /^openpolicyagent\/gatekeeper/,
   /^quay\.io\/argoproj\/argo-rollouts/,
+  /^quay\.io\/metallb\/(controller|speaker):/,
   /^ghcr\.io\/external-secrets\//,
   /^ghcr\.io\/cloudnative-pg\/cloudnative-pg:/,
   /^ghcr\.io\/kubernetic\//,

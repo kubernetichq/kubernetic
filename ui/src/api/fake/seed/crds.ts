@@ -704,6 +704,69 @@ const reportColumns: PrinterColumn[] = [
   age,
 ]
 
+/** MetalLB's own, and those of FRR-K8s, which runs its BGP sessions. */
+export const METALLB_CRDS = [
+  crd("metallb.io", "v1beta1", "IPAddressPool", "ipaddresspools", "Namespaced", {
+    columns: [
+      { name: "Auto Assign", type: "boolean", jsonPath: ".spec.autoAssign" },
+      { name: "Avoid Buggy IPs", type: "boolean", jsonPath: ".spec.avoidBuggyIPs" },
+      { name: "Addresses", type: "string", jsonPath: ".spec.addresses" },
+    ],
+  }),
+  crd("metallb.io", "v1beta1", "L2Advertisement", "l2advertisements", "Namespaced", {
+    columns: [
+      { name: "IPAddressPools", type: "string", jsonPath: ".spec.ipAddressPools" },
+      { name: "IPAddressPool Selectors", type: "string", jsonPath: ".spec.ipAddressPoolSelectors" },
+      { name: "Interfaces", type: "string", jsonPath: ".spec.interfaces" },
+      { name: "Node Selectors", type: "string", jsonPath: ".spec.nodeSelectors", priority: 10 },
+    ],
+  }),
+  crd("metallb.io", "v1beta1", "BGPAdvertisement", "bgpadvertisements", "Namespaced", {
+    columns: [
+      { name: "IPAddressPools", type: "string", jsonPath: ".spec.ipAddressPools" },
+      { name: "IPAddressPool Selectors", type: "string", jsonPath: ".spec.ipAddressPoolSelectors" },
+      { name: "Peers", type: "string", jsonPath: ".spec.peers" },
+      { name: "Node Selectors", type: "string", jsonPath: ".spec.nodeSelectors", priority: 10 },
+    ],
+  }),
+  crd("metallb.io", "v1beta2", "BGPPeer", "bgppeers", "Namespaced", {
+    columns: [
+      { name: "Address", type: "string", jsonPath: ".spec.peerAddress" },
+      { name: "ASN", type: "string", jsonPath: ".spec.peerASN" },
+      { name: "BFD Profile", type: "string", jsonPath: ".spec.bfdProfile" },
+      { name: "Multi Hops", type: "string", jsonPath: ".spec.ebgpMultiHop" },
+    ],
+  }),
+  crd("metallb.io", "v1beta1", "BFDProfile", "bfdprofiles", "Namespaced"),
+  crd("metallb.io", "v1beta1", "Community", "communities", "Namespaced"),
+  crd("metallb.io", "v1beta1", "ServiceL2Status", "servicel2statuses", "Namespaced", {
+    columns: [
+      { name: "Allocated Node", type: "string", jsonPath: ".status.node" },
+      { name: "Service Name", type: "string", jsonPath: ".status.serviceName" },
+      { name: "Service Namespace", type: "string", jsonPath: ".status.serviceNamespace" },
+    ],
+  }),
+  crd("metallb.io", "v1beta1", "ServiceBGPStatus", "servicebgpstatuses", "Namespaced", {
+    columns: [
+      { name: "Node", type: "string", jsonPath: ".status.node" },
+      { name: "Service Name", type: "string", jsonPath: ".status.serviceName" },
+      { name: "Service Namespace", type: "string", jsonPath: ".status.serviceNamespace" },
+    ],
+  }),
+  crd("metallb.io", "v1beta1", "ConfigurationState", "configurationstates", "Namespaced", {
+    columns: [{ name: "Result", type: "string", jsonPath: ".status.result" }, { name: "ErrorSummary", type: "string", jsonPath: ".status.errorSummary" }, age],
+  }),
+  crd("frrk8s.metallb.io", "v1beta1", "BGPSessionState", "bgpsessionstates", "Namespaced", {
+    columns: [
+      { name: "Node", type: "string", jsonPath: ".status.node" },
+      { name: "Peer", type: "string", jsonPath: ".status.peer" },
+      { name: "VRF", type: "string", jsonPath: ".status.vrf" },
+      { name: "BGP", type: "string", jsonPath: ".status.bgpStatus" },
+      { name: "BFD", type: "string", jsonPath: ".status.bfdStatus" },
+    ],
+  }),
+]
+
 /** Gatekeeper's own; each template then makes its constraint's (see `gatekeeper.ts`). */
 export const GATEKEEPER_CRDS = [crd("templates.gatekeeper.sh", "v1", "ConstraintTemplate", "constrainttemplates", "Cluster", { columns: [age] })]
 

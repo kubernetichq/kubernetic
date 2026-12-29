@@ -52,9 +52,10 @@ export function formatCores(cores: number): string {
   return `${Number(cores.toFixed(cores >= 100 ? 0 : 2))} cores`
 }
 
-export type QuantityUnit = "cpu" | "bytes"
+/** `number` is a plain count. */
+export type QuantityUnit = "cpu" | "bytes" | "number"
 
-export const formatQuantity = (value: number, unit: QuantityUnit) => (unit === "bytes" ? formatBytes(value) : formatCores(value))
+export const formatQuantity = (value: number, unit: QuantityUnit) => (unit === "bytes" ? formatBytes(value) : unit === "cpu" ? formatCores(value) : String(value))
 
 /**
  * The values at `path` in `obj`. `[*]` expands a list:

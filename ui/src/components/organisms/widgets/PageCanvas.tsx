@@ -218,8 +218,10 @@ export function PageCanvas({
                   <WidgetRenderer widget={w} />
                 </div>
               )
-              if (query) return <UnlessForbidden key={w.id} query={query}>{cell}</UnlessForbidden>
-              if (w.type === "table" && w.hideWhenEmpty) return <UnlessNothingListed key={w.id} query={w.query}>{cell}</UnlessNothingListed>
+              // A table may ask for both: refused or empty, it isn't there.
+              const listed = w.type === "table" && w.hideWhenEmpty ? <UnlessNothingListed key={w.id} query={w.query}>{cell}</UnlessNothingListed> : undefined
+              if (query) return <UnlessForbidden key={w.id} query={query}>{listed ?? cell}</UnlessForbidden>
+              if (listed) return listed
               if (w.type === "timeseries" && w.series.every((s) => s.when?.length)) return <UnlessNothingAsked key={w.id} widget={w}>{cell}</UnlessNothingAsked>
               if (w.type === "timeseries" && w.hideWhenUnmonitored) return <UnlessUnmonitored key={w.id} widget={w}>{cell}</UnlessUnmonitored>
               return w.type === "detail" && w.hideWhenEmpty ? <UnlessNoDetail key={w.id} widget={w}>{cell}</UnlessNoDetail> : cell

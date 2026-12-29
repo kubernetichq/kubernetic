@@ -216,11 +216,13 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
       return href ? <TruncatedText text={text}>{linkTo(href, text)}</TruncatedText> : <TruncatedText text={text} />
     }
     case "bytes":
-    case "cpu": {
+    case "cpu":
+    case "number": {
       // A list (a `[*]` path, e.g. every container's request) reads as its sum.
       const q = Array.isArray(value) ? quantityOf(value) : value
-      const [part, whole] = column.of ? [quantityOf(value), quantityOf(getPath(obj, column.of))] : []
+      const [part, whole] = column.of ? [quantityOf(value), quantityOf([column.of].flat().map((p) => getPath(obj, p)))] : []
       if (part !== undefined && whole) return <UsedOfCell used={part} total={whole} exact={String(q)} unit={column.format} sortsBy="used" align={column.align ?? "left"} />
+      if (column.format === "number") return empty || typeof q === "object" ? <span className="text-muted-foreground">—</span> : <TruncatedText text={String(q)} />
       return q === undefined || q === null || q === "" || typeof q === "object" ? <span className="text-muted-foreground">—</span> : <Quantity value={q as string | number} unit={column.format} />
     }
     case "mono": {

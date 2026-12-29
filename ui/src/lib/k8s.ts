@@ -358,6 +358,12 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
       // 0/0 is of one that wants pods and can't create any.
       return !ready ? "Unavailable" : ready >= wanted ? "Available" : "Progressing"
     }
+    case "IPAddressPool": {
+      if (parseApiVersion(obj.apiVersion).group !== "metallb.io" || !obj.status) break
+      // Full when either family it has addresses of has none left.
+      const family = (f: string) => ({ used: Number(obj.status?.[`assigned${f}`] ?? 0), free: Number(obj.status?.[`available${f}`] ?? 0) })
+      return [family("IPv4"), family("IPv6")].some((f) => f.used > 0 && f.free === 0) ? "Full" : "Available"
+    }
     case "ConstraintTemplate":
       if (parseApiVersion(obj.apiVersion).group !== "templates.gatekeeper.sh") break
       // Each of Gatekeeper's pods compiles it: one that couldn't says why, though its kind may be there from before.

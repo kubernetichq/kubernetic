@@ -4571,6 +4571,195 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
 metadata:
+  name: metallb
+spec:
+  title: MetalLB
+  description: The addresses MetalLB gives LoadBalancer Services where no cloud does, how the network learns of them, and the Services still waiting for one.
+  icon: radio-tower
+  requires:
+    - { group: metallb.io, resource: ipaddresspools }
+  widgets:
+    - id: waiting
+      type: stat
+      title: Services waiting
+      description: LoadBalancer Services with no address yet, in the clusters MetalLB runs on.
+      colSpan: 3
+      icon: hourglass
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: services, servedWith: { group: metallb.io, resource: ipaddresspools } }
+      where: [{ path: spec.type, op: eq, value: LoadBalancer }, { path: "status.loadBalancer.ingress[*]", op: missing }]
+    - id: full
+      type: stat
+      title: Pools full
+      description: They have no address left to give.
+      colSpan: 3
+      icon: network
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta1, resource: ipaddresspools }
+      where: [{ path: $status, op: eq, value: Full }]
+    - id: sessions-down
+      type: stat
+      title: BGP sessions down
+      description: A node's session with a router that isn't established, so the router learns no address from that node.
+      colSpan: 3
+      icon: waypoints
+      intentWhenNonZero: critical
+      requires: [{ group: frrk8s.metallb.io, resource: bgpsessionstates }]
+      query: { cluster: "{{scope.cluster}}", group: frrk8s.metallb.io, version: v1beta1, resource: bgpsessionstates }
+      where: [{ path: status.bgpStatus, op: neq, value: Established }]
+      trend:
+        query: "sum(1 - frrk8s_bgp_session_up)"
+    - id: invalid
+      type: stat
+      title: Configuration refused
+      description: Where the controller or a node's speaker found something wrong with MetalLB's resources, and goes on with the last ones that were right.
+      colSpan: 3
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      requires: [{ group: metallb.io, resource: configurationstates }]
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta1, resource: configurationstates }
+      where: [{ path: status.result, op: eq, value: Invalid }]
+    - id: pools
+      type: table
+      title: Address pools
+      description: The addresses it may give.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 6
+      actions: [edit, delete]
+      emptyText: No pools, so MetalLB has no address to give.
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta1, resource: ipaddresspools }
+    - id: services
+      type: table
+      title: LoadBalancer Services
+      description: In the clusters MetalLB runs on, with the address and pool each has.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      emptyText: No LoadBalancer Services.
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: services
+        servedWith: { group: metallb.io, resource: ipaddresspools }
+        where: [{ path: spec.type, op: eq, value: LoadBalancer }]
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
+        - { header: Status, description: "Waiting while no pool has given it an address.", path: "status.loadBalancer.ingress[0].ip", cases: [{ when: [{ path: "status.loadBalancer.ingress[0].ip", op: exists }], value: Assigned }, { when: [], value: Waiting }], format: status, intents: { Assigned: good, Waiting: critical } }
+        - { header: Address, path: "status.loadBalancer.ingress[*].ip", format: mono }
+        - { header: Pool, path: 'metadata.annotations["metallb.io/ip-allocated-from-pool"]', format: link, link: "/r/{{$cluster}}/metallb.io/v1beta1/ipaddresspools/metallb-system/{{$value}}" }
+        - { header: Asks for, description: "The pool it asks for by name. One that doesn't assign by itself is given only so.", path: 'metadata.annotations["metallb.io/address-pool"]', priority: 1 }
+        - { header: Ports, path: "spec.ports[*].port", format: mono }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: failures
+      type: table
+      title: Failed allocations
+      description: Why the controller had no address to give. One stays here until Kubernetes drops the event, though the Service may have an address by now.
+      colSpan: 12
+      pageSize: 6
+      hideWhenEmpty: true
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: events
+        where: [{ path: source.component, op: eq, value: metallb-controller }, { path: reason, op: eq, value: AllocationFailed }]
+    - id: announce-heading
+      type: markdown
+      colSpan: 12
+      content: "### Announcing\nHow the network learns where an address is: one node answers for it on the local network (L2), or the nodes tell the routers (BGP). A pool nothing announces gives addresses nobody reaches."
+    - id: l2advertisements
+      type: table
+      title: L2 advertisements
+      colSpan: 12
+      rowClick: details
+      create: true
+      pageSize: 5
+      actions: [edit, delete]
+      emptyText: None, so no address is announced on the local network.
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta1, resource: l2advertisements }
+    - id: bgpadvertisements
+      type: table
+      title: BGP advertisements
+      colSpan: 12
+      rowClick: details
+      create: true
+      pageSize: 5
+      actions: [edit, delete]
+      emptyText: None, so no address is announced to routers.
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta1, resource: bgpadvertisements }
+    - id: peers
+      type: table
+      title: BGP peers
+      description: The routers the nodes announce addresses to.
+      colSpan: 12
+      rowClick: details
+      create: true
+      pageSize: 5
+      actions: [edit, delete]
+      emptyText: No routers.
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta2, resource: bgppeers }
+    - id: sessions
+      type: table
+      title: BGP sessions
+      description: Each node's with each router.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      emptyText: No sessions.
+      requires: [{ group: frrk8s.metallb.io, resource: bgpsessionstates }]
+      query: { cluster: "{{scope.cluster}}", group: frrk8s.metallb.io, version: v1beta1, resource: bgpsessionstates }
+    - id: how-full
+      type: timeseries
+      title: How full the pools are
+      description: The share of each pool's IPv4 addresses given to Services.
+      colSpan: 6
+      unit: ratio
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'max by (pool) (metallb_allocator_ipv4_addresses_in_use_total) / (max by (pool) (metallb_allocator_ipv4_addresses_total) > 0)'
+          legend: "{{metric.pool}} · {{metric.$cluster}}"
+    - id: announced
+      type: timeseries
+      title: Services announced
+      description: Those whose address a node announces, by how.
+      colSpan: 6
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'count by (protocol) (count by (protocol, service) (metallb_speaker_announced))'
+          legend: "{{metric.protocol}} · {{metric.$cluster}}"
+    - id: configuration
+      type: table
+      title: Configuration
+      description: Whether the controller and each node's speaker took MetalLB's resources as they are now.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      requires: [{ group: metallb.io, resource: configurationstates }]
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta1, resource: configurationstates }
+    - id: pods
+      type: table
+      title: MetalLB's pods
+      description: The controller gives addresses; a speaker on each node announces them, with FRR for BGP.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      emptyText: No pods in metallb-system, where its chart, manifests and operator install it.
+      query: { cluster: "{{scope.cluster}}", namespace: metallb-system, group: "", version: v1, resource: pods }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
   name: istio
 spec:
   title: Istio

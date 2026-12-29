@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react"
 import { arrayMove } from "@dnd-kit/sortable"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useResourceList } from "@/api/hooks"
 import type { ClusterEnvironment, FieldSpec } from "@/api/idp"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
@@ -107,7 +107,9 @@ const newKey = () => `item-${++lastKey}`
  * A repeatable group of fields. Items reorder by dragging their handle, or
  * with the arrows; empty values are dropped so optional fields stay unset.
  */
-function ListControl({ id, field, value, onChange, disabled, showErrors }: { id: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean; showErrors: boolean }) {
+function ListControl({ id, field, value, onChange, disabled, showErrors, values }: { id: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean; showErrors: boolean; values?: Record<string, unknown> }) {
+  // An item's select reads the form's values (`optionsFrom`), as one outside a list does.
+  const options = useMemo(() => ({ values }), [values])
   const items = Array.isArray(value) ? (value as Item[]) : []
   // Stable keys, so an item's controls move with it rather than staying at its old index.
   const [storedKeys, setKeys] = useState<string[]>(() => items.map(newKey))
@@ -157,7 +159,7 @@ function ListControl({ id, field, value, onChange, disabled, showErrors }: { id:
                     <div className={cn("flex items-start gap-1 rounded-md transition-shadow", dragging && "bg-card dark:bg-background shadow-lg ring-1 ring-border")}>
                       <div className="flex h-8 items-center">{handle}</div>
                       <div className="min-w-0 flex-1">
-                        <FieldControl field={f} idPrefix={`${id}-${keys[i]}`} hideLabel value={itemValue(item, f)} onChange={(v) => setItem(i, f, v)} error={showErrors ? validateField(f, itemValue(item, f)) : undefined} disabled={disabled} />
+                        <FieldControl field={f} idPrefix={`${id}-${keys[i]}`} hideLabel value={itemValue(item, f)} onChange={(v) => setItem(i, f, v)} error={showErrors ? validateField(f, itemValue(item, f)) : undefined} options={options} disabled={disabled} />
                       </div>
                       <div className="flex h-8 items-center">{rowButtons(i)}</div>
                     </div>
@@ -183,6 +185,7 @@ function ListControl({ id, field, value, onChange, disabled, showErrors }: { id:
                             value={itemValue(item, f)}
                             onChange={(v) => setItem(i, f, v)}
                             error={showErrors ? validateField(f, itemValue(item, f)) : undefined}
+                            options={options}
                             disabled={disabled}
                           />
                         </div>
@@ -295,7 +298,7 @@ export function FieldControl({
       )
       break
     case "list":
-      control = <ListControl id={id} field={field} value={value} onChange={onChange} disabled={disabled} showErrors={!!error} />
+      control = <ListControl id={id} field={field} value={value} onChange={onChange} disabled={disabled} showErrors={!!error} values={options?.values} />
       break
     case "sealed":
       control = <SealedControl id={id} value={(value as SealedValue | undefined) ?? emptySealedValue()} onChange={onChange} disabled={disabled} sealing={options?.sealing} />

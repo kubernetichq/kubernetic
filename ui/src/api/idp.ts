@@ -202,12 +202,13 @@ export interface Column {
    */
   used?: ColumnMetric
   /**
-   * With the `cpu` and `bytes` formats: the path of what the value is a share
-   * of, on the object itself (a NodePool's `status.resources.cpu` of its
-   * `spec.limits.cpu`). The value shows over a meter of that share, which it
-   * says on hover; alone where the object sets none.
+   * With the `cpu`, `bytes` and `number` formats: the path of what the value is
+   * a share of, on the object itself (a NodePool's `status.resources.cpu` of its
+   * `spec.limits.cpu`), or several that add up to it (an address pool's
+   * assigned and available). The value shows over a meter of that share, which
+   * it says on hover; alone where the object sets none.
    */
-  of?: string
+  of?: string | string[]
   /**
    * In a summary, or a `detail` widget with no `rows`: left out where the object has no value, for what only some
    * of the type have (the Karpenter NodePool of a Node).
@@ -278,6 +279,13 @@ export interface Query {
   where?: Where[]
   /** Only the objects no other object covers: the namespaces no backup schedule includes. */
   uncoveredBy?: Coverage
+  /**
+   * Only those of the clusters that serve this type too, for objects of
+   * Kubernetes' own that say something about a tool only where it runs: the
+   * LoadBalancer Services of the clusters with MetalLB. In a widget's query,
+   * not a select's options.
+   */
+  servedWith?: TypeRequirement
 }
 
 /**

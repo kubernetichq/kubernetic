@@ -49,6 +49,7 @@ spec:
         - page: istio
         - page: calico
         - page: cilium
+        - page: metallb
         - page: crossplane
         - page: cnpg
         - page: crunchy-postgres
