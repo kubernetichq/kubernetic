@@ -16,7 +16,7 @@ import { useWidthSteps } from "@/lib/widthSteps"
 import { columnText } from "../CellValue"
 import { DetailsPanelProvider } from "../detailsPanel"
 import { itemRows } from "./DetailWidget"
-import { PageStateProvider, useBound, useBoundQuery, type WidgetState } from "./pageState"
+import { PageStateProvider, useBound, useBoundQuery, useTemplateContext, type WidgetState } from "./pageState"
 import { useMonitored } from "./TimeseriesWidget"
 import { WidgetRenderer } from "./WidgetRenderer"
 
@@ -152,6 +152,12 @@ function UnlessUnmonitored({ widget, children }: { widget: TimeseriesWidget; chi
   return useMonitored(String(useBound(widget.cluster).value ?? ""), widget.source).targets.length ? children : null
 }
 
+/** A chart's place on the page: nothing where each of its queries has a `when` and none matches, so it has nothing to ask. */
+function UnlessNothingAsked({ widget, children }: { widget: TimeseriesWidget; children: ReactNode }) {
+  const ctx = useTemplateContext()
+  return widget.series.some((s) => matchesWhere(ctx, s.when)) ? children : null
+}
+
 /**
  * Lays out a Page's widgets on a 12-column grid and wires their shared state.
  * With `editing`, widgets become selectable and sortable (the Studio canvas);
@@ -214,6 +220,7 @@ export function PageCanvas({
               )
               if (query) return <UnlessForbidden key={w.id} query={query}>{cell}</UnlessForbidden>
               if (w.type === "table" && w.hideWhenEmpty) return <UnlessNothingListed key={w.id} query={w.query}>{cell}</UnlessNothingListed>
+              if (w.type === "timeseries" && w.series.every((s) => s.when?.length)) return <UnlessNothingAsked key={w.id} widget={w}>{cell}</UnlessNothingAsked>
               if (w.type === "timeseries" && w.hideWhenUnmonitored) return <UnlessUnmonitored key={w.id} widget={w}>{cell}</UnlessUnmonitored>
               return w.type === "detail" && w.hideWhenEmpty ? <UnlessNoDetail key={w.id} widget={w}>{cell}</UnlessNoDetail> : cell
             })}

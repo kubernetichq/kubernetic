@@ -9603,12 +9603,15 @@ spec:
             - query: >-
                 sum by (receiver) (rate({__name__=~"otelcol_receiver_accepted_spans(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
               legend: "{{metric.receiver}} · spans"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
             - query: >-
                 sum by (receiver) (rate({__name__=~"otelcol_receiver_accepted_metric_points(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
               legend: "{{metric.receiver}} · metric points"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
             - query: >-
                 sum by (receiver) (rate({__name__=~"otelcol_receiver_accepted_log_records(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
               legend: "{{metric.receiver}} · log records"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
         - id: refused
           type: timeseries
           title: Refused
@@ -9619,12 +9622,15 @@ spec:
             - query: >-
                 sum by (receiver) (rate({__name__=~"otelcol_receiver_refused_spans(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
               legend: "{{metric.receiver}} · spans"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
             - query: >-
                 sum by (receiver) (rate({__name__=~"otelcol_receiver_refused_metric_points(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
               legend: "{{metric.receiver}} · metric points"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
             - query: >-
                 sum by (receiver) (rate({__name__=~"otelcol_receiver_refused_log_records(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
               legend: "{{metric.receiver}} · log records"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
         - id: sent
           type: timeseries
           title: Sent
@@ -9635,12 +9641,15 @@ spec:
             - query: >-
                 sum by (exporter) (rate({__name__=~"otelcol_exporter_sent_spans(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
               legend: "{{metric.exporter}} · spans"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
             - query: >-
                 sum by (exporter) (rate({__name__=~"otelcol_exporter_sent_metric_points(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
               legend: "{{metric.exporter}} · metric points"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
             - query: >-
                 sum by (exporter) (rate({__name__=~"otelcol_exporter_sent_log_records(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
               legend: "{{metric.exporter}} · log records"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
         - id: failed
           type: timeseries
           title: Not delivered
@@ -9651,12 +9660,15 @@ spec:
             - query: >-
                 sum by (exporter) (rate({__name__=~"otelcol_exporter_send_failed_spans(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}])) or 0 * sum by (exporter) (rate({__name__=~"otelcol_exporter_sent_spans(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
               legend: "{{metric.exporter}} · spans"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
             - query: >-
                 sum by (exporter) (rate({__name__=~"otelcol_exporter_send_failed_metric_points(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}])) or 0 * sum by (exporter) (rate({__name__=~"otelcol_exporter_sent_metric_points(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
               legend: "{{metric.exporter}} · metric points"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
             - query: >-
                 sum by (exporter) (rate({__name__=~"otelcol_exporter_send_failed_log_records(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}])) or 0 * sum by (exporter) (rate({__name__=~"otelcol_exporter_sent_log_records(_total)?",namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"}[{{range.rate}}]))
               legend: "{{metric.exporter}} · log records"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
         - id: queues
           type: timeseries
           title: Export queues
@@ -9668,6 +9680,7 @@ spec:
             - query: >-
                 max by (exporter) (otelcol_exporter_queue_size{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"} / otelcol_exporter_queue_capacity{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+"})
               legend: "{{metric.exporter}}"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
         - id: cpu
           type: timeseries
           title: CPU
@@ -9679,6 +9692,7 @@ spec:
             - query: >-
                 sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+",container!="",container!="POD"}[{{range.rate}}]))
               legend: "{{metric.pod}}"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
           references:
             - { label: requests per pod, path: object.spec.resources.requests.cpu }
             - { label: limits per pod, path: object.spec.resources.limits.cpu }
@@ -9693,6 +9707,40 @@ spec:
             - query: >-
                 sum by (pod) (container_memory_working_set_bytes{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-collector-.+",container!="",container!="POD"})
               legend: "{{metric.pod}}"
+              when: [{ path: object.spec.mode, op: neq, value: sidecar }]
+          references:
+            - { label: requests per pod, path: object.spec.resources.requests.memory }
+            - { label: limits per pod, path: object.spec.resources.limits.memory }
+        # A sidecar's: its container in the applications' pods. The operator has nothing scrape what goes through it.
+        - id: sidecar-cpu
+          type: timeseries
+          title: CPU
+          description: Cores used, per pod
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: cpu
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "sidecar.opentelemetry.io/injected={{object.metadata.namespace}}.{{object.metadata.name}}", group: "", version: v1, resource: pods }
+          series:
+            - query: >-
+                sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container="otc-container"}[{{range.rate}}]))
+              legend: "{{metric.pod}}"
+              when: [{ path: object.spec.mode, op: eq, value: sidecar }]
+          references:
+            - { label: requests per pod, path: object.spec.resources.requests.cpu }
+            - { label: limits per pod, path: object.spec.resources.limits.cpu }
+        - id: sidecar-memory
+          type: timeseries
+          title: Memory
+          description: Working set, per pod
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "sidecar.opentelemetry.io/injected={{object.metadata.namespace}}.{{object.metadata.name}}", group: "", version: v1, resource: pods }
+          series:
+            - query: >-
+                sum by (pod) (container_memory_working_set_bytes{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container="otc-container"})
+              legend: "{{metric.pod}}"
+              when: [{ path: object.spec.mode, op: eq, value: sidecar }]
           references:
             - { label: requests per pod, path: object.spec.resources.requests.memory }
             - { label: limits per pod, path: object.spec.resources.limits.memory }

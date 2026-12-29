@@ -463,7 +463,8 @@ export interface TimeseriesQuery {
   /**
    * Asked only where the page's context matches, its paths read off that
    * (`object.status.scaleTargetKind`): where what is charted has another
-   * metric for each kind it may be, a query for each.
+   * metric for each kind it may be, a query for each. A chart none of whose
+   * queries match is left out of the page.
    */
   when?: Where[]
 }

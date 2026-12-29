@@ -3531,6 +3531,9 @@ function fakeMetricOf(query: string): "cpu" | "memory" | "throttled" | "received
 
 type ContainerSpec = { name: string; resources?: { requests?: { cpu?: string; memory?: string }; limits?: { cpu?: string; memory?: string } } }
 
+/** The containers that run as long as the pod does: its own, and its sidecars, which are init containers that restart. */
+const runningContainers = (p: K8sObject): (ContainerSpec & { restartPolicy?: string })[] => [...(p.spec?.containers ?? []), ...(p.spec?.initContainers ?? []).filter((c: { restartPolicy?: string }) => c.restartPolicy === "Always")]
+
 /**
  * What a container uses in `minute` (since the epoch): what it asked for,
  * drifting minute by minute, a little CPU when it asked for none. The same
@@ -3560,7 +3563,7 @@ function metrics(cluster: string): { pods: K8sObject[]; nodes: K8sObject[] } {
     const node = pod.spec?.nodeName
     if (!node || !ready.has(node) || pod.status?.phase !== "Running") continue
     const key = `${cluster}/${pod.metadata.namespace}/${pod.metadata.name}`
-    const containers = (pod.spec.containers ?? []).map((c: ContainerSpec) => {
+    const containers = runningContainers(pod).map((c) => {
       const { cpu, memory } = containerUsage(key, c, minute)
       const n = perNode.get(node) ?? { cpu: 0, memory: 0 }
       perNode.set(node, { cpu: n.cpu + cpu, memory: n.memory + memory })
@@ -3890,6 +3893,7 @@ export const fakeServer = {
       const matches = (p: K8sObject) =>
         (nodeName === undefined || p.spec?.nodeName === nodeName) &&
         (podName !== undefined ? p.metadata.name === podName : podRe !== undefined ? new RegExp(`^(?:${podRe})$`).test(p.metadata.name) : true)
+      const container = /[{,]container="([^"]+)"/.exec(q.query)?.[1]
       // The label a `sum by (…)` keeps: a series each.
       const groupBy = /sum by \((container|pod|namespace)\)/.exec(q.query)?.[1]
       // Pods that ran and are gone too, until they went, as Prometheus keeps them.
@@ -3914,7 +3918,8 @@ export const fakeServer = {
             sums.set(k, (sums.get(k) ?? 0) + v)
             continue
           }
-          for (const c of (p.spec?.containers ?? []) as (ContainerSpec & { resources?: { limits?: { cpu?: string } } })[]) {
+          for (const c of runningContainers(p)) {
+            if (container !== undefined && c.name !== container) continue
             const u = containerUsage(key, c, minute)
             let v: number
             if (field === "throttled") {
