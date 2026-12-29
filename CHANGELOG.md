@@ -162,6 +162,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Fixed
 
+- A long value in a card of fields uses the room there is before it is cut
+  short.
 - The Argo CD page shows the applications of the clusters and namespaces you
   chose, and its form creates them in the cluster you choose. Both were tied to
   one cluster's name, so in the desktop app they said that "the local store
