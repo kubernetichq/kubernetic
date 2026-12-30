@@ -515,6 +515,12 @@ export interface TimeseriesWidget extends WidgetBase {
   height?: number
   /** Left out of the page while no cluster it asks has monitoring, rather than say so: for a page that says enough without it. */
   hideWhenUnmonitored?: boolean
+  /**
+   * Left out of the page until one of its queries returns a series over the
+   * time range: for a metric only some installations export (a config its
+   * project maintains, that its install leaves out).
+   */
+  hideWhenEmpty?: boolean
 }
 
 export interface TableWidget extends WidgetBase {

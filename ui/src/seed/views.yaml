@@ -11748,6 +11748,31 @@ spec:
           series:
             - query: 'min(capi_cluster_cache_connection_up{cluster_namespace="{{object.metadata.namespace}}",cluster_name="{{object.metadata.name}}"})'
               legend: Connected
+        # Only where kube-state-metrics has the config Cluster API maintains for it (core/config/metrics), which clusterctl doesn't install.
+        - id: control-plane-machines
+          type: timeseries
+          title: Control plane machines
+          description: "Of its KubeadmControlPlane: those available, of those asked for"
+          colSpan: 6
+          hideWhenEmpty: true
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum(max by (name) (capi_kubeadmcontrolplane_status_replicas_available{namespace="{{object.metadata.namespace}}",cluster_name="{{object.metadata.name}}"}))'
+              legend: "Available"
+            - query: 'sum(max by (name) (capi_kubeadmcontrolplane_spec_replicas{namespace="{{object.metadata.namespace}}",cluster_name="{{object.metadata.name}}"}))'
+              legend: "Asked for"
+        - id: worker-machines
+          type: timeseries
+          title: Worker machines
+          description: "Those available, by MachineDeployment"
+          colSpan: 6
+          hideWhenEmpty: true
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'max by (name) (capi_machinedeployment_status_replicas_available{namespace="{{object.metadata.namespace}}",cluster_name="{{object.metadata.name}}"})'
+              legend: "{{metric.name}}"
   actions:
     - name: pause
       key: "z"
@@ -11818,6 +11843,20 @@ spec:
       order: [{ path: $status, first: [Failed, Unhealthy, NotReady, Pending, Provisioning, Provisioned, Deleting, Terminating] }]
       emptyText: None.
       query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines, labelSelector: "{{object.spec.selector.matchLabels}}" }
+    # Only where kube-state-metrics has the config Cluster API maintains for it.
+    - id: machine-count
+      type: timeseries
+      title: Machines over time
+      description: "Those available, of those asked for"
+      colSpan: 12
+      hideWhenEmpty: true
+      cluster: "{{object.$cluster}}"
+      unit: number
+      series:
+        - query: 'max(capi_machinedeployment_status_replicas_available{namespace="{{object.metadata.namespace}}",name="{{object.metadata.name}}"})'
+          legend: "Available"
+        - query: 'max(capi_machinedeployment_spec_replicas{namespace="{{object.metadata.namespace}}",name="{{object.metadata.name}}"})'
+          legend: "Asked for"
   actions:
     # A ClusterClass puts back the number its Cluster says. Its label is empty, which `exists` takes as none.
     - name: scale
@@ -11970,6 +12009,20 @@ spec:
       pageSize: 7
       emptyText: None yet.
       query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines, labelSelector: "{{object.status.selector}}" }
+    # Only where kube-state-metrics has the config Cluster API maintains for it.
+    - id: machine-count
+      type: timeseries
+      title: Machines over time
+      description: "Those available, of those asked for"
+      colSpan: 12
+      hideWhenEmpty: true
+      cluster: "{{object.$cluster}}"
+      unit: number
+      series:
+        - query: 'max(capi_kubeadmcontrolplane_status_replicas_available{namespace="{{object.metadata.namespace}}",name="{{object.metadata.name}}"})'
+          legend: "Available"
+        - query: 'max(capi_kubeadmcontrolplane_spec_replicas{namespace="{{object.metadata.namespace}}",name="{{object.metadata.name}}"})'
+          legend: "Asked for"
   actions:
     - name: scale
       key: "k"

@@ -1893,6 +1893,22 @@ function fakeClusterApi(cluster: string, q: RangeQuery): PromMatrix {
     const stuck = all(cluster, "Machine").filter((m) => isClusterApi(m) && m.status?.phase !== "Running")
     return { resultType: "matrix", result: stuck.length ? seriesOf(q, { controller: "machine" }, (t) => (t < Date.parse(stuck[0].metadata.creationTimestamp!) / 1000 ? undefined : 1 + Math.round(3 * noise(`capi/${Math.floor(t / 300)}`)))) : [] }
   }
+  // kube-state-metrics' of the sets of machines, under the config Cluster API maintains for it.
+  const count = /capi_(kubeadmcontrolplane|machinedeployment)_(spec_replicas|status_replicas_available)\b/.exec(q.query)
+  if (count) {
+    const ns = labelMatcher(q.query, "namespace") ?? (() => true)
+    const named = labelMatcher(q.query, "name") ?? (() => true)
+    const of = labelMatcher(q.query, "cluster_name") ?? (() => true)
+    const clusterOf = (o: K8sObject) => o.spec?.clusterName ?? o.metadata.labels?.["cluster.x-k8s.io/cluster-name"] ?? ""
+    const sets = all(cluster, count[1] === "machinedeployment" ? "MachineDeployment" : "KubeadmControlPlane").filter((o) => ns(o.metadata.namespace!) && named(o.metadata.name) && of(clusterOf(o)))
+    const counted = (o: K8sObject) => Number((count[2] === "spec_replicas" ? o.spec?.replicas : o.status?.availableReplicas) ?? 0)
+    // A set is as it is now, and had its machines a few minutes after it was made.
+    const at = (o: K8sObject, t: number) => {
+      const age = t - Date.parse(o.metadata.creationTimestamp!) / 1000
+      return age < 0 ? undefined : count[2] === "spec_replicas" || age > 240 ? counted(o) : 0
+    }
+    return { resultType: "matrix", result: sets.flatMap((o) => seriesOf(q, q.query.startsWith("max by (name)") ? { name: o.metadata.name } : {}, (t) => at(o, t))) }
+  }
   const down = (c: K8sObject) => c.status?.conditions?.some((x: { type: string; status: string }) => x.type === "RemoteConnectionProbe" && x.status === "False")
   const inNamespace = labelMatcher(q.query, "cluster_namespace") ?? (() => true)
   const named = labelMatcher(q.query, "cluster_name") ?? (() => true)

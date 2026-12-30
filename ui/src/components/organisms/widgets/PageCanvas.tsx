@@ -17,7 +17,7 @@ import { columnText } from "../CellValue"
 import { DetailsPanelProvider } from "../detailsPanel"
 import { itemRows } from "./DetailWidget"
 import { PageStateProvider, useBound, useBoundQuery, useTemplateContext, type WidgetState } from "./pageState"
-import { useMonitored } from "./TimeseriesWidget"
+import { useHasSeries, useMonitored } from "./TimeseriesWidget"
 import { WidgetRenderer } from "./WidgetRenderer"
 
 export interface CanvasEditing {
@@ -152,6 +152,11 @@ function UnlessUnmonitored({ widget, children }: { widget: TimeseriesWidget; chi
   return useMonitored(String(useBound(widget.cluster).value ?? ""), widget.source).targets.length ? children : null
 }
 
+/** A `hideWhenEmpty` chart's place on the page: nothing until one of its queries returns a series. */
+function UnlessNoSeries({ widget, children }: { widget: TimeseriesWidget; children: ReactNode }) {
+  return useHasSeries(widget) ? children : null
+}
+
 /** A chart's place on the page: nothing where each of its queries has a `when` and none matches, so it has nothing to ask. */
 function UnlessNothingAsked({ widget, children }: { widget: TimeseriesWidget; children: ReactNode }) {
   const ctx = useTemplateContext()
@@ -222,6 +227,7 @@ export function PageCanvas({
               const listed = w.type === "table" && w.hideWhenEmpty ? <UnlessNothingListed key={w.id} query={w.query}>{cell}</UnlessNothingListed> : undefined
               if (query) return <UnlessForbidden key={w.id} query={query}>{listed ?? cell}</UnlessForbidden>
               if (listed) return listed
+              if (w.type === "timeseries" && w.hideWhenEmpty) return <UnlessNoSeries key={w.id} widget={w}>{cell}</UnlessNoSeries>
               if (w.type === "timeseries" && w.series.every((s) => s.when?.length)) return <UnlessNothingAsked key={w.id} widget={w}>{cell}</UnlessNothingAsked>
               if (w.type === "timeseries" && w.hideWhenUnmonitored) return <UnlessUnmonitored key={w.id} widget={w}>{cell}</UnlessUnmonitored>
               return w.type === "detail" && w.hideWhenEmpty ? <UnlessNoDetail key={w.id} widget={w}>{cell}</UnlessNoDetail> : cell

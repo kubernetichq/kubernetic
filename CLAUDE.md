@@ -1203,6 +1203,11 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   Built-ins read only what a standard install exports (an operator's own
   exporter, kube-state-metrics' defaults), never a custom config's metric,
   and no fallback between sources: less information beats a broken chart.
+  The one exception is a config the project itself maintains but its install
+  leaves out (Cluster API's for kube-state-metrics, `core/config/metrics`):
+  charts of its metrics are `hideWhenEmpty`, so they are there only where it
+  is. One on a type of its own goes on the `overview`, not in a Metrics tab
+  that would be empty without it.
   A stat's or a chart's `trend` draws its history behind the card
   (`widgets/trend.ts`): a stat's summed into one (its `legend`, when set,
   splits only its full chart: each database's uptime under "Postgres

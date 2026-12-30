@@ -388,6 +388,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
         <Section title="Time series">
           <TextField label="Cluster" value={widget.cluster} onChange={(cluster) => set({ cluster })} mono hint="Whose Prometheus answers, e.g. {{object.$cluster}} on a detail tab." />
           <SwitchField label="Hide the card while no cluster it asks has monitoring" checked={widget.hideWhenUnmonitored} onChange={(v) => set({ hideWhenUnmonitored: v || undefined })} />
+          <SwitchField label="Hide the card while its queries return nothing" checked={widget.hideWhenEmpty} onChange={(v) => set({ hideWhenEmpty: v || undefined })} />
           <MetricsSourceField value={widget.source} onChange={(source) => set({ source })} />
           <SelectField
             label="Unit"

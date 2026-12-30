@@ -186,9 +186,12 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   the clusters it can't connect to and what it fails to reconcile. A cluster's
   status says whether its machines work, where its phase stays Provisioned, and
   its topology leads down to each machine and what the provider made for it.
+  Where kube-state-metrics has the config Cluster API maintains for it, charts
+  show how many machines each control plane and MachineDeployment had.
 - Pause and resume a Cluster API cluster, scale its control plane and workers,
   and replace their machines. A form makes a cluster from a ClusterClass, and
   edits one made so.
+- A chart of a Page or a View can be left out while its queries return nothing.
 - **Knative**: a page with the services Knative Serving runs, the revisions
   their traffic goes to and which have scaled to zero, and Eventing's brokers
   and triggers, with what each trigger passes on and the deliveries that failed.
