@@ -612,7 +612,8 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   its pods are listed once, as its Pods screen does, sharing that list),
   `selects` (pods it sends to without managing them: a Service's, beneath
   it on dashed edges, on its own topology only, so never drawn twice),
-  `sendsTo` (what its rules name as backends: an HTTPRoute's Services,
+  `sendsTo` (what its rules name as backends: an HTTPRoute's Services, a
+  Knative Trigger's one subscriber, by `group` or `apiVersion`,
   labelled with the paths, each with what it selects beneath; one that
   isn't there says "Not found"; dashed edges are traffic, flowing from the
   sender, still where motion is reduced),
@@ -748,6 +749,10 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   object none can is edited as YAML.
 - Two projects may share an API group (Argo CD and Argo Rollouts,
   `argoproj.io`): a Page `requires` a resource of its own, never the group.
+  And two types may share a kind and a plural (Knative's Service and
+  Kubernetes' own): a type is its group with its kind everywhere, never the
+  kind alone (statuses, icons, `ref`s, events by `involvedObject.apiVersion`,
+  the fake's `coreServices`), and a form that names one asks its apiVersion.
 - What an object's page shows of another object it names goes through its
   View's `related` (`useRelated`): each `{name, ref, refType}` is read and
   watched as the user, and the summary, the overview and the tabs read it as
@@ -1338,7 +1343,10 @@ only enforcer; the IDP never decides on its own whether a user may do something.
   Rollouts' promote, abort, retry), after its `patch` (told to go on while
   `spec.paused`, Argo Rollouts starts the same pause again). RBAC grants it apart
   (`rollouts/status`), and the backend takes `status` alone, never of the
-  portal's own objects. Its `replace` makes a field what an object picked in
+  portal's own objects. Its `share` divides a whole among a list's items (a
+  Knative Service's traffic, in percent): `give` to the one `to` names, the
+  rest shared as it was (`lib/actionPlan.ts`, `planShare`), sent as a merge
+  patch of the list. Its `replace` makes a field what an object picked in
   its `inputs` has (`{{picked.<input>…}}`: undo, from a ReplicaSet's template),
   sent as a merge patch of what differs. Both are in "Show changes", as all else.
   A `patch` with a `$when` goes only when that renders to something (a promote

@@ -99,6 +99,7 @@ import {
 import { FLEET } from "./seed/fleet"
 import { checkTarget, claimBackup, claimVolume, finishBackup, isLonghorn, LONGHORN_CLASS, LONGHORN_NS, longhornDenial, makeBackupVolume, makeVolume, noteBackups, settleNodes, settleVolume, takeSnapshot } from "./seed/longhorn"
 import { CAPI_NS, clusterApiDenial, isClusterApi, settleWorkloadCluster } from "./seed/clusterapi"
+import { brokerStatus, defaultKnative, generationOf, isBroker, isKnative, isKnativeService, isMissingImage, isOfTemplate, isRevision, isTrigger, knativeDenial, knativeServiceStatus, makeRevision, partsOf, revisionDeployment, revisionsOf, revisionStatus, triggerStatus } from "./seed/knative"
 import { addressPoolStatus, allocate, applyAllocation, FROM_POOL, isAddressPool, isMetallb, METALLB_NS, metallbDenial, poolSize, serviceStatuses, sessionStates } from "./seed/metallb"
 import { AUDIT_MS, auditStatus, constraintCrd, gatekeeperDenial, gatekeeperPods, isConstraint, isConstraintTemplate, templateStatus } from "./seed/gatekeeper"
 import { cancelTask, endTask, isOver, isPipelineRun, isTaskRun, isTekton, missingTask, nextOf, noteTasks, refuse, running, setRun, startTask } from "./seed/tekton"
@@ -291,6 +292,9 @@ function drop(cluster: string, obj: K8sObject) {
 function all(cluster: string, kind?: string, ns?: string): K8sObject[] {
   return [...(getDb().stores.get(cluster)?.values() ?? [])].filter((o) => (!kind || o.kind === kind) && (!ns || o.metadata.namespace === ns))
 }
+
+/** Kubernetes' own Services: Knative has a kind of that name too. */
+const coreServices = (cluster: string, ns?: string) => all(cluster, "Service", ns).filter((o) => o.apiVersion === "v1")
 
 // ------------------------------------------------------------------ access
 
@@ -690,7 +694,7 @@ const instanceNumber = (pod: K8sObject) => Number(pod.metadata.name.split("-").p
 function reconcileCnpgCluster(cluster: string, c: K8sObject) {
   const ctx = ctxFor(cluster)
   const ns = c.metadata.namespace!
-  if (!all(cluster, "Service", ns).some((s) => s.metadata.name === `${c.metadata.name}-rw`)) {
+  if (!coreServices(cluster, ns).some((s) => s.metadata.name === `${c.metadata.name}-rw`)) {
     for (const o of clusterServices(ctx, c, 0)) put(cluster, o)
   }
   c.status ??= {}
@@ -883,7 +887,7 @@ function reconcilePostgresCluster(cluster: string, pg: K8sObject) {
   const ctx = ctxFor(cluster)
   const ns = pg.metadata.namespace!
   const name = pg.metadata.name
-  if (!all(cluster, "Service", ns).some((s) => s.metadata.name === `${name}-primary`)) for (const o of pgoServices(ctx, pg, 0)) put(cluster, o)
+  if (!coreServices(cluster, ns).some((s) => s.metadata.name === `${name}-primary`)) for (const o of pgoServices(ctx, pg, 0)) put(cluster, o)
   pg.status ??= {}
   const sets = (pg.spec.instances ?? []) as { name: string; replicas?: number }[]
   const setOf = (s: K8sObject) => s.metadata.labels?.[pgoLabel("instance-set")]
@@ -929,7 +933,7 @@ function reconcilePostgresCluster(cluster: string, pg: K8sObject) {
   const bouncer = ownedBy(cluster, "Deployment", pg).find((d) => d.metadata.name === `${name}-pgbouncer`)
   if (pg.spec.proxy?.pgBouncer && !bouncer) {
     for (const o of pgoPgbouncer(ctx, pg, 0)) put(cluster, o)
-    if (!all(cluster, "Service", ns).some((s) => s.metadata.name === `${name}-pgbouncer`)) {
+    if (!coreServices(cluster, ns).some((s) => s.metadata.name === `${name}-pgbouncer`)) {
       for (const o of pgoServices(ctx, pg, 0).filter((x) => x.metadata.name === `${name}-pgbouncer`)) put(cluster, o)
     }
   } else if (bouncer) {
@@ -1691,7 +1695,7 @@ function syncMetallb(cluster: string) {
     if (a.error && !all(cluster, "Event", a.svc.metadata.namespace).some((e) => e.involvedObject?.uid === a.svc.metadata.uid && e.message === a.error)) event("Warning", "AllocationFailed", a.error)
   }
   // One that no longer is a LoadBalancer gives its address back.
-  for (const svc of all(cluster, "Service")) if (svc.spec?.type !== "LoadBalancer" && svc.metadata.annotations?.[FROM_POOL] && applyAllocation({ svc })) bump(svc)
+  for (const svc of coreServices(cluster)) if (svc.spec?.type !== "LoadBalancer" && svc.metadata.annotations?.[FROM_POOL] && applyAllocation({ svc })) bump(svc)
   for (const pool of all(cluster, "IPAddressPool").filter(isAddressPool)) {
     const status = addressPoolStatus(pool, allocations)
     if (JSON.stringify(status) === JSON.stringify(pool.status)) continue
@@ -1718,7 +1722,7 @@ function fakeMetallb(cluster: string, q: RangeQuery): PromMatrix {
     const used = q.query.includes("_in_use_total")
     return matrix(
       all(cluster, "IPAddressPool").filter((p) => isAddressPool(p) && takes(p.metadata.name)).flatMap((p) => {
-        const services = all(cluster, "Service").filter((s) => s.metadata.annotations?.[FROM_POOL] === p.metadata.name)
+        const services = coreServices(cluster).filter((s) => s.metadata.annotations?.[FROM_POOL] === p.metadata.name)
         const size = poolSize(p)
         return seriesOf(q, { pool: p.metadata.name }, (t) => (t < created(p) || (share && !size) ? undefined : share ? since(services, t) / size : used ? since(services, t) : size))
       }),
@@ -1898,13 +1902,140 @@ function fakeClusterApi(cluster: string, q: RangeQuery): PromMatrix {
   return { resultType: "matrix", result: clusters.flatMap((c) => seriesOf(q, {}, (t) => (there(c, t) ? (down(c) ? 0 : 1) : undefined))) }
 }
 
+// ------------------------------------------------------------------ Knative
+
+/** Sets a status, telling watchers only when it says something new. */
+function setKnativeStatus(o: K8sObject, change: () => void) {
+  const before = JSON.stringify([o.status, o.metadata.labels])
+  change()
+  if (JSON.stringify([o.status, o.metadata.labels]) !== before) bump(o)
+}
+
+/** Serving's controllers: a revision for each new template, its Deployment, and the traffic between them. */
+function reconcileKnativeService(cluster: string, svc: K8sObject) {
+  const ctx = ctxFor(cluster)
+  const now = new Date().toISOString()
+  defaultKnative(svc)
+  let [configuration] = ownedBy(cluster, "Configuration", svc)
+  let [route] = ownedBy(cluster, "Route", svc)
+  if (!configuration || !route) {
+    ;({ configuration, route } = partsOf(ctx, svc, 0))
+    put(cluster, configuration)
+    put(cluster, route)
+  }
+  if (JSON.stringify(route.spec.traffic) !== JSON.stringify(svc.spec.traffic)) {
+    route.spec.traffic = structuredClone(svc.spec.traffic)
+    route.metadata.generation = (route.metadata.generation ?? 1) + 1
+    bump(route)
+  }
+  const [newest] = revisionsOf(svc, all(cluster))
+  if (!isOfTemplate(newest, svc)) {
+    configuration.spec.template = structuredClone(svc.spec.template)
+    const rev = makeRevision(ctx, svc, configuration, newest ? generationOf(newest) + 1 : 1, 0)
+    configuration.metadata.generation = generationOf(rev)
+    bump(configuration)
+    rev.status = revisionStatus(rev, undefined, now)
+    put(cluster, rev)
+    put(cluster, makeEvent(ctx, configuration, "Normal", "Created", `Created Revision "${rev.metadata.name}"`, { ageMs: 0, source: "configuration-controller" }))
+    if (!isMissingImage(rev.spec.containers[0].image)) {
+      const deploy = revisionDeployment(ctx, rev, Math.max(1, Number(rev.metadata.annotations?.["autoscaling.knative.dev/min-scale"] ?? 0)), 0)
+      put(cluster, deploy)
+      reconcileDeployment(cluster, deploy)
+      // Up once its pods are, which take a few seconds.
+      schedule(5000, () => {
+        const [live, live_] = [liveOf(cluster, svc), liveOf(cluster, rev)]
+        if (!live || !live_) return
+        setKnativeStatus(live_, () => (live_.status = revisionStatus(live_, Number(deploy.spec.replicas), new Date().toISOString())))
+        reconcileKnativeService(cluster, live)
+      })
+    }
+  }
+  const revisions = revisionsOf(svc, all(cluster))
+  const before = new Map([svc, configuration, route, ...revisions].map((o) => [o, JSON.stringify([o.status, o.metadata.labels])]))
+  knativeServiceStatus(svc, configuration, route, revisions, now)
+  for (const [o, was] of before) if (JSON.stringify([o.status, o.metadata.labels]) !== was) bump(o)
+}
+
+/** Eventing's controllers look again at every broker, then at every trigger: what one sends to may have come or gone. */
+function syncEventing(cluster: string) {
+  const now = new Date().toISOString()
+  for (const o of [...all(cluster, "Broker").filter(isBroker), ...all(cluster, "Trigger").filter(isTrigger)]) {
+    defaultKnative(o)
+    setKnativeStatus(o, () => (o.status = isBroker(o) ? brokerStatus(o, all(cluster), now) : triggerStatus(o, all(cluster), now)))
+  }
+}
+
+/** Has Knative, where it runs, look again at what changed: its own objects, and what a broker or a trigger names. */
+function noteKnative(cluster: string, obj: K8sObject) {
+  if (!isKnative(obj) && obj.kind !== "Service" && obj.kind !== "ConfigMap") return
+  if (all(cluster, "Broker").some(isBroker)) schedule(1200, () => syncEventing(cluster))
+}
+
+/** Knative's autoscaler's and brokers' metrics, summed by the labels the query names. */
+function fakeKnative(cluster: string, q: RangeQuery): PromMatrix {
+  const raw: { labels: Record<string, string>; at: (t: number) => number | undefined }[] = []
+  const created = (o: K8sObject) => Date.parse(o.metadata.creationTimestamp ?? "") / 1000 || -Infinity
+  /** Busier by day than by night, each in its own time, from 0 to 1. */
+  const load = (key: string, t: number) => 0.5 + 0.5 * Math.sin(((t + rng(key).int(0, 6 * 3600)) / 86_400) * 2 * Math.PI) * (0.8 + 0.2 * Math.sin(t / 900))
+  if (q.query.includes("kn_revision_")) {
+    for (const rev of all(cluster, "Revision").filter(isRevision)) {
+      const pods = Number(rev.status?.actualReplicas ?? NaN)
+      if (Number.isNaN(pods)) continue
+      const { name, namespace = "", labels = {} } = rev.metadata
+      const max = Number(rev.metadata.annotations?.["autoscaling.knative.dev/max-scale"] ?? 5)
+      const min = Number(rev.metadata.annotations?.["autoscaling.knative.dev/min-scale"] ?? 0)
+      const routed = labels["serving.knative.dev/routingState"] === "active"
+      // As it is now at the end; before, by its load, scaled to zero while that is low.
+      const at = (t: number) => (t < created(rev) ? undefined : t > Date.now() / 1000 - 300 ? pods : !routed ? min : Math.max(min, Math.floor(load(name, t) * Math.min(max, pods + 2))))
+      raw.push({
+        labels: { k8s_namespace_name: namespace, kn_service_name: labels["serving.knative.dev/service"], kn_configuration_name: labels["serving.knative.dev/configuration"], kn_revision_name: name },
+        at: q.query.includes("_concurrency_target") ? (t) => (at(t) === undefined ? undefined : 70) : q.query.includes("_concurrency_stable") ? (t) => ((n) => n && Math.round(70 * load(`${name}/c`, t) * 10) / 10)(at(t)) : at,
+      })
+    }
+  } else {
+    const delivery = (o: K8sObject, code: string, type: string, to: string, rate: number) => {
+      const slow = q.query.includes("_duration_seconds_sum")
+      raw.push({
+        labels: { kn_broker_namespace: o.metadata.namespace!, kn_broker_name: o.spec.broker, cloudevents_type: type, messaging_destination_name: to, http_response_status_code: code },
+        at: (t) => (t < created(o) ? undefined : rate * (0.2 + load(type, t)) * (slow ? 0.04 + 0.03 * load(to, t) : 1)),
+      })
+    }
+    const events = { "io.acme.order.paid": 0.6, "io.acme.product.updated": 2.4, "io.acme.basket.changed": 5 }
+    const ready = (o: K8sObject) => conditionOf(o, "Ready") === "True"
+    for (const tr of all(cluster, "Trigger").filter((o) => isTrigger(o) && ready(o))) {
+      const only = tr.spec.filter?.attributes?.type
+      for (const [type, rate] of Object.entries(events)) {
+        if (only && only !== type) continue
+        const to = `trigger:${tr.metadata.name}.${tr.metadata.namespace}`
+        delivery(tr, "200", type, to, rate)
+        // A subscriber that turns some away, as the one starting from zero does.
+        if (tr.spec.subscriber?.ref?.name === "receipts") delivery(tr, "503", type, to, rate * 0.06)
+      }
+    }
+  }
+  const asked = [...new Set(raw.flatMap((s) => Object.keys(s.labels)))].flatMap((label) => ((takes) => (takes ? [{ label, takes }] : []))(labelMatcher(q.query, label)))
+  const kept = raw.filter((s) => asked.every(({ label, takes }) => takes(s.labels[label] ?? "")))
+  const by = /\bby \(([^)]*)\)/.exec(q.query)?.[1].split(",").map((l) => l.trim()) ?? []
+  const groups = new Map<string, typeof raw>()
+  for (const s of kept) ((k) => groups.set(k, [...(groups.get(k) ?? []), s]))(JSON.stringify(by.map((l) => s.labels[l] ?? "")))
+  const average = q.query.includes("_duration_seconds_sum")
+  const rates = average ? fakeKnative(cluster, { ...q, query: q.query.split(" / ")[1] }).result : []
+  return {
+    resultType: "matrix",
+    result: [...groups.values()].flatMap((of, i) => {
+      const count = new Map(rates[i]?.values)
+      return seriesOf(q, Object.fromEntries(by.map((l) => [l, of[0].labels[l] ?? ""])), (t) => ((v) => (average && v !== undefined ? v / Number(count.get(t) ?? NaN) : v))(sumAt(of, (s) => s.at(t))))
+    }),
+  }
+}
+
 // ------------------------------------------------------------------ Gatekeeper
 
 const constraintsOf = (cluster: string) => all(cluster).filter(isConstraint)
 
-/** Its webhook: what a constraint in `deny` turns away. And MetalLB's, Longhorn's and Cluster API's, for their own types. */
+/** Its webhook: what a constraint in `deny` turns away. And MetalLB's, Longhorn's, Knative's and Cluster API's, for their own types. */
 function admitGatekeeper(cluster: string, obj: K8sObject) {
-  const refused = metallbDenial(obj, all(cluster)) ?? longhornDenial(obj, all(cluster)) ?? clusterApiDenial(obj, all(cluster))
+  const refused = metallbDenial(obj, all(cluster)) ?? longhornDenial(obj, all(cluster)) ?? knativeDenial(obj, liveOf(cluster, obj)) ?? clusterApiDenial(obj, all(cluster))
   if (refused) throw new ApiError(403, "Forbidden", refused)
   const why = gatekeeperDenial(obj, constraintsOf(cluster))
   if (why) throw new ApiError(403, "Forbidden", why)
@@ -2167,7 +2298,7 @@ function advance(cluster: string, ro: K8sObject) {
 
 /** A blue-green Service sends to one version, by its pods' hash. */
 function pointService(cluster: string, ro: K8sObject, name: string, hash: string) {
-  const svc = all(cluster, "Service", ro.metadata.namespace).find((o) => o.metadata.name === name)
+  const svc = coreServices(cluster, ro.metadata.namespace).find((o) => o.metadata.name === name)
   if (!svc || svc.spec.selector?.[HASH_LABEL] === hash) return
   svc.spec.selector = { ...svc.spec.selector, [HASH_LABEL]: hash }
   bump(svc)
@@ -2777,6 +2908,9 @@ function reconcile(cluster: string, obj: K8sObject) {
   if (isMetallb(obj)) return
   if (isLonghorn(obj)) return reconcileLonghorn(cluster, obj)
   if (isClusterApi(obj)) return syncClusterApi(cluster)
+  noteKnative(cluster, obj)
+  if (isKnativeService(obj)) return reconcileKnativeService(cluster, obj)
+  if (isKnative(obj)) return
   if (isVelero(obj)) return reconcileVelero(cluster, obj)
   if (isEso(obj)) return reconcileEso(cluster, obj)
   if (reconcileCrossplane(cluster, obj)) return
@@ -2857,8 +2991,11 @@ function onCreate(cluster: string, obj: K8sObject) {
       if (obj.apiVersion === "batch/v1") return runJob(cluster, obj)
       break
     case "Service":
+      // Knative's has the same name.
+      if (obj.apiVersion !== "v1") break
       obj.spec.clusterIP ??=`10.96.${ctx.r.int(0, 255)}.${ctx.r.int(2, 254)}`
       obj.spec.type ??= "ClusterIP"
+      noteKnative(cluster, obj)
       return noteMetallb(cluster, obj)
   }
   reconcile(cluster, obj)
@@ -2875,6 +3012,7 @@ function cascadeDelete(cluster: string, obj: K8sObject) {
   noteMetallb(cluster, obj)
   if (isLonghorn(obj)) syncLonghorn(cluster)
   if (isClusterApi(obj)) syncClusterApi(cluster)
+  noteKnative(cluster, obj)
   // A backup is what is in the storage: its object alone deleted, Velero makes it again.
   if (isVelero(obj) && obj.kind === "Backup" && obj.status?.completionTimestamp) {
     schedule(VELERO_SYNC_MS, () => put(cluster, { ...obj, metadata: { ...obj.metadata, uid: uid(getDb().r), creationTimestamp: new Date().toISOString() } }))
@@ -4238,6 +4376,7 @@ export const fakeServer = {
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)
       if (q.query.includes("tekton_pipelines_controller_")) return fakeTekton(cluster, q)
       if (/\b(rollout_info|analysis_run_info)/.test(q.query)) return fakeRollouts(cluster, q)
+      if (/\bkn_(revision|eventing)_/.test(q.query)) return fakeKnative(cluster, q)
       if (/\b(metallb|frrk8s)_/.test(q.query)) return fakeMetallb(cluster, q)
       if (/\blonghorn_/.test(q.query)) return fakeLonghorn(cluster, q)
       if (/\bcapi_/.test(q.query)) return fakeClusterApi(cluster, q)
@@ -4329,7 +4468,7 @@ export const fakeServer = {
       const services = typeOf(cluster, "", "services")
       store(cluster)
       authorize(a, "list", cluster, services)
-      const found = metricsCandidates(all(cluster, "Service"))
+      const found = metricsCandidates(coreServices(cluster))
       // OpenShift's querier by its Route, in place of its Services: the Route and the router's CA read as the user, as far as AccessPolicies tell.
       const openshift: MetricsCandidate[] = []
       if (isOpenShiftMonitoring(found)) {
@@ -4362,7 +4501,7 @@ export const fakeServer = {
       const services = typeOf(cluster, "", "services")
       store(cluster)
       authorize(a, "list", cluster, services)
-      return all(cluster, "Service")
+      return coreServices(cluster)
         .filter((s) => s.metadata.labels?.["app.kubernetes.io/name"] === "sealed-secrets")
         .map((s) => {
           const at = { namespace: s.metadata.namespace!, name: s.metadata.name }

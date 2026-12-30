@@ -112,6 +112,8 @@ const CRITICAL = new Set([
   // KEDA: nothing scales it, a CloudEventSource that can't deliver, and the HTTP add-on's routes
   "scaledobjectcheckfailed", "scaledjobcheckfailed", "triggererror", "errorscalingtarget", "errorgettingcurrentreplicas",
   "kedajobcreatefailed", "cloudeventsourcefailed", "createerror",
+  // Knative: a revision that never came up, a service left with an older one or none, a broker or trigger that takes or delivers nothing
+  "containermissing", "revisionfailed", "revisionmissing", "progressdeadlineexceeded", "channeltemplatefailed", "brokerdoesnotexist", "unable to get the subscriber's uri",
 ])
 
 /** Maps a status word to an intent. Unknown words are neutral. */

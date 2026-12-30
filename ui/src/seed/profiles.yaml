@@ -53,6 +53,7 @@ spec:
         - page: calico
         - page: cilium
         - page: metallb
+        - page: knative
         - page: crossplane
         - page: cnpg
         - page: crunchy-postgres

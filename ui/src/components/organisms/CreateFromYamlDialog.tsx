@@ -12,7 +12,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { glob } from "@/lib/access"
-import { apiVersionOf } from "@/lib/k8s"
+import { apiVersionOf, parseApiVersion } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 
 function skeleton(t: ResourceType, namespace?: string): string {
@@ -109,7 +109,7 @@ function CreateFromYaml({ listCluster, type, namespace, close }: { listCluster: 
                   close()
                   toast.success(`Created ${created.length} object${created.length > 1 ? "s" : ""} in ${cluster}`)
                   const first = created[0]
-                  if (created.length === 1 && first.kind === type.kind) navigate(paths.object({ cluster, group: type.group, version: type.version, resource: type.resource, namespace: first.metadata.namespace, name: first.metadata.name }))
+                  if (created.length === 1 && first.kind === type.kind && parseApiVersion(first.apiVersion).group === type.group) navigate(paths.object({ cluster, group: type.group, version: type.version, resource: type.resource, namespace: first.metadata.namespace, name: first.metadata.name }))
                 },
               },
             )

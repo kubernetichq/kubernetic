@@ -11256,6 +11256,392 @@ spec:
           colSpan: 12
           query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, labelSelector: "recurring-job.longhorn.io={{object.metadata.name}}" }
 ---
+# Knative Serving: a Service makes a Configuration, which keeps a Revision for
+# each template it has had, and a Route, which shares the traffic between them.
+# Its autoscaler scales a revision to zero while no request comes. Its Service
+# has the name of Kubernetes' own, which it also makes one of: a type is always
+# its group and its kind. What Knative makes for itself (PodAutoscalers,
+# ServerlessServices, Ingresses, image caches, a broker's channel and
+# subscriptions) is left out of these topologies; a Namespace's has it all.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: knative-services
+spec:
+  target: { group: serving.knative.dev, resource: services }
+  icon: zap
+  topology:
+    children:
+      - { group: serving.knative.dev, resource: configurations }
+      - { group: serving.knative.dev, resource: routes }
+  extraColumns:
+    - { header: URL, path: status.url, format: link, link: "{{$value}}" }
+    - { header: LatestCreated, path: status.latestCreatedRevisionName, format: link, link: "/r/{{$cluster}}/serving.knative.dev/v1/revisions/{{metadata.namespace}}/{{$value}}" }
+    - { header: LatestReady, description: "The newest revision that came up. While it isn't the one last created, that one is starting or has failed.", path: status.latestReadyRevisionName, format: link, link: "/r/{{$cluster}}/serving.knative.dev/v1/revisions/{{metadata.namespace}}/{{$value}}" }
+    - { header: Traffic to, description: "The revisions its requests go to.", path: "status.traffic[*].revisionName", format: link, link: "/r/{{$cluster}}/serving.knative.dev/v1/revisions/{{metadata.namespace}}/{{$value}}" }
+    - { header: Traffic %, description: "The share of its requests each of those gets, in the same order. One at 0 is kept for its tag, which has a URL of its own.", path: "status.traffic[*].percent" }
+    - { header: Image, path: "spec.template.spec.containers[*].image", format: mono, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: URL, path: status.url, format: link, link: "{{$value}}" }
+    - { header: In the cluster, description: "Its address for what runs beside it.", path: status.address.url, format: mono }
+    - { header: Latest ready, description: "The newest revision that came up: what traffic to the latest goes to.", path: status.latestReadyRevisionName, format: link, link: "/r/{{$cluster}}/serving.knative.dev/v1/revisions/{{metadata.namespace}}/{{$value}}" }
+    - { header: Latest created, path: status.latestCreatedRevisionName, format: link, link: "/r/{{$cluster}}/serving.knative.dev/v1/revisions/{{metadata.namespace}}/{{$value}}" }
+    - { header: Image, path: "spec.template.spec.containers[*].image", format: mono }
+    - { header: Pods, description: "The fewest and the most each revision scales to. With no fewest it scales to zero, unless the cluster's settings say otherwise.", template: "{{spec.template.metadata.annotations[\"autoscaling.knative.dev/min-scale\"] ?? 0}} to {{spec.template.metadata.annotations[\"autoscaling.knative.dev/max-scale\"] ?? 'any number'}}" }
+    - { header: Requests at once, description: "How many a pod is given at a time, at most.", path: spec.template.spec.containerConcurrency, cases: [{ when: [{ path: spec.template.spec.containerConcurrency, op: notin, value: ["", "0"] }], value: "{{spec.template.spec.containerConcurrency}}" }, { value: No limit }] }
+    - { header: Message, path: "status.conditions[type=Ready].message", hideWhenEmpty: true }
+  overview:
+    - id: traffic
+      type: detail
+      title: Traffic
+      description: "Which revisions its requests go to. Move traffic shares it out anew."
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.traffic
+      emptyText: No revision is ready to take any.
+      fields:
+        - { header: Revision, path: revisionName, format: link, link: "/r/{{$object.$cluster}}/serving.knative.dev/v1/revisions/{{$object.metadata.namespace}}/{{$value}}" }
+        - { header: "%", path: percent, format: number }
+        - { header: Follows, description: "The latest: a new revision takes its place once it is ready. This one: it stays on it.", cases: [{ when: [{ path: latestRevision, op: eq, value: "true" }], value: The latest }, { value: This one }] }
+        - { header: Tag, path: tag, format: mono }
+        - { header: URL, description: "Where the tag alone is reached, whatever its share.", path: url, format: link, link: "{{$value}}" }
+    - id: revisions
+      type: table
+      title: Revisions
+      description: One for each change of its template, the newest first.
+      colSpan: 12
+      pageSize: 8
+      order: [{ path: 'metadata.labels["serving.knative.dev/configurationGeneration"]', descending: true }]
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "serving.knative.dev/service={{object.metadata.name}}", group: serving.knative.dev, version: v1, resource: revisions }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: pods
+          type: timeseries
+          title: Pods
+          description: What each revision runs; none while it is scaled to zero
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'max by (kn_revision_name) (kn_revision_pods_count{k8s_namespace_name="{{object.metadata.namespace}}",kn_service_name="{{object.metadata.name}}"})'
+              legend: "{{metric.kn_revision_name}}"
+        - id: concurrency
+          type: timeseries
+          title: Requests at once
+          description: What a pod of each revision has in hand, on average over the last minute
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'max by (kn_revision_name) (kn_revision_concurrency_stable{k8s_namespace_name="{{object.metadata.namespace}}",kn_service_name="{{object.metadata.name}}"})'
+              legend: "{{metric.kn_revision_name}}"
+  actions:
+    - name: move-traffic
+      key: "m"
+      label: Move traffic
+      icon: split
+      when:
+        - { path: "status.traffic[0]", op: exists }
+        - { path: status.observedGeneration, op: eq, value: "{{metadata.generation}}" }
+      inputs:
+        - name: revision
+          label: To
+          type: select
+          required: true
+          help: "To roll back, give an earlier revision all of it. What applies this Service from git may put its own traffic back."
+          optionsFrom:
+            query:
+              cluster: "{{object.$cluster}}"
+              namespace: "{{object.metadata.namespace}}"
+              group: serving.knative.dev
+              version: v1
+              resource: revisions
+              labelSelector: "serving.knative.dev/service={{object.metadata.name}}"
+              where: [{ path: "status.conditions[type=Ready].status", op: eq, value: "True" }]
+            value: metadata.name
+            label: "{{spec.containers[0].image}}"
+            order: [{ path: 'metadata.labels["serving.knative.dev/configurationGeneration"]', descending: true }]
+        - { name: percent, label: Share of the traffic (%), type: number, min: 0, max: 100, required: true, default: 100, help: "The others share the rest as they do now. A tag keeps its URL, at 0." }
+      # Read off the status, which names the revision that is the latest: what follows the latest goes on doing so.
+      share:
+        path: spec.traffic
+        from: status.traffic
+        amount: percent
+        to: { revisionName: "{{inputs.revision}}" }
+        give: "{{inputs.percent}}"
+        keep: tag
+        without: [{ field: url }, { field: revisionName, when: [{ path: latestRevision, op: eq, value: "true" }] }]
+    - name: follow-latest
+      label: Send all to the latest
+      icon: play
+      confirm: "All its traffic goes to the newest revision that is ready, and to each new one once it is."
+      when:
+        - { path: "status.traffic[0]", op: exists }
+        - { path: status.observedGeneration, op: eq, value: "{{metadata.generation}}" }
+        - { path: "status.traffic[latestRevision=true].percent", op: neq, value: "100" }
+      share:
+        path: spec.traffic
+        from: status.traffic
+        amount: percent
+        to: { latestRevision: true }
+        give: 100
+        keep: tag
+        without: [{ field: url }, { field: revisionName, when: [{ path: latestRevision, op: eq, value: "true" }] }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: knative-configurations
+spec:
+  target: { group: serving.knative.dev, resource: configurations }
+  icon: settings
+  topology:
+    # It says what its Service does: a revision's topology starts at that.
+    passthrough: true
+    children:
+      - { group: serving.knative.dev, resource: revisions }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: knative-revisions
+spec:
+  target: { group: serving.knative.dev, resource: revisions }
+  icon: git-commit-horizontal
+  topology:
+    # One no route sends to is history: stacked behind those in use.
+    history: [{ path: 'metadata.labels["serving.knative.dev/routingState"]', op: eq, value: reserve }]
+    order: [{ path: 'metadata.labels["serving.knative.dev/configurationGeneration"]', descending: true }]
+  extraColumns:
+    - { header: Status, description: "ScaledToZero: it is ready and runs nothing, for no request came for a while. The next one starts it.", path: $status, format: status }
+    - { header: Routing, description: "Active while a route sends to it, by its share or a tag, and for the newest. In reserve, it is only kept to go back to.", path: 'metadata.labels["serving.knative.dev/routingState"]', format: status, intents: { active: good, reserve: neutral, pending: info } }
+    - { header: CPU, path: $usage.cpu, pods: "serving.knative.dev/revision={{metadata.name}}" }
+    - { header: Memory, path: $usage.memory, pods: "serving.knative.dev/revision={{metadata.name}}" }
+    - { header: Image, path: "spec.containers[*].image", format: mono, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Service, path: 'metadata.labels["serving.knative.dev/service"]', format: link, link: "/r/{{$cluster}}/serving.knative.dev/v1/services/{{metadata.namespace}}/{{$value}}", hideWhenEmpty: true }
+    - { header: Replicas, description: "What it runs of what its autoscaler asks for.", template: "{{status.actualReplicas ?? 0}} of {{status.desiredReplicas ?? 0}}" }
+    - { header: Routing, path: 'metadata.labels["serving.knative.dev/routingState"]', format: status, intents: { active: good, reserve: neutral, pending: info } }
+    - { header: Image, path: "spec.containers[*].image", format: mono }
+    - { header: Scales, template: "{{metadata.annotations[\"autoscaling.knative.dev/min-scale\"] ?? 0}} to {{metadata.annotations[\"autoscaling.knative.dev/max-scale\"] ?? 'any number'}}" }
+    - { header: Not running, description: "Why it runs nothing.", path: "status.conditions[type=Active].message", hideWhenEmpty: true }
+    - { header: Message, path: "status.conditions[type=Ready].message", hideWhenEmpty: true }
+  overview:
+    - id: pods
+      type: table
+      title: Pods
+      colSpan: 12
+      pageSize: 8
+      rowClick: details
+      emptyText: None. It starts them when a request comes.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "serving.knative.dev/revision={{object.metadata.name}}", group: "", version: v1, resource: pods }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: pods
+          type: timeseries
+          title: Pods
+          description: What it runs, and what its autoscaler asks for
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'max(kn_revision_pods_count{k8s_namespace_name="{{object.metadata.namespace}}",kn_revision_name="{{object.metadata.name}}"})'
+              legend: Running
+            - query: 'max(kn_revision_pods_desired{k8s_namespace_name="{{object.metadata.namespace}}",kn_revision_name="{{object.metadata.name}}"})'
+              legend: Asked for
+        - id: concurrency
+          type: timeseries
+          title: Requests at once
+          description: What a pod has in hand on average, and what its autoscaler aims at
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'max(kn_revision_concurrency_stable{k8s_namespace_name="{{object.metadata.namespace}}",kn_revision_name="{{object.metadata.name}}"})'
+              legend: A pod's
+            - query: 'max(kn_revision_concurrency_target{k8s_namespace_name="{{object.metadata.namespace}}",kn_revision_name="{{object.metadata.name}}"})'
+              legend: Target
+        - id: cpu
+          type: timeseries
+          title: CPU
+          description: Cores used, per pod
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: cpu
+          series:
+            - query: 'sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-deployment-.+",container!="",container!="POD"}[{{range.rate}}]))'
+              legend: "{{metric.pod}}"
+        - id: memory
+          type: timeseries
+          title: Memory
+          description: Working set, per pod
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          series:
+            - query: 'sum by (pod) (container_memory_working_set_bytes{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-deployment-.+",container!="",container!="POD"})'
+              legend: "{{metric.pod}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: knative-routes
+spec:
+  target: { group: serving.knative.dev, resource: routes }
+  icon: route
+  extraColumns:
+    - { header: URL, path: status.url, format: link, link: "{{$value}}" }
+    - { header: Traffic to, path: "status.traffic[*].revisionName", format: link, link: "/r/{{$cluster}}/serving.knative.dev/v1/revisions/{{metadata.namespace}}/{{$value}}" }
+    - { header: Traffic %, description: "The share each of those gets, in the same order.", path: "status.traffic[*].percent" }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: URL, path: status.url, format: link, link: "{{$value}}" }
+    - { header: In the cluster, path: status.address.url, format: mono }
+    - { header: Service, description: "What wrote it, and where its traffic is changed.", path: 'metadata.labels["serving.knative.dev/service"]', format: link, link: "/r/{{$cluster}}/serving.knative.dev/v1/services/{{metadata.namespace}}/{{$value}}", hideWhenEmpty: true }
+    - { header: Message, path: "status.conditions[type=Ready].message", hideWhenEmpty: true }
+  overview:
+    - id: traffic
+      type: detail
+      title: Traffic
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.traffic
+      emptyText: No revision is ready to take any.
+      fields:
+        - { header: Revision, path: revisionName, format: link, link: "/r/{{$object.$cluster}}/serving.knative.dev/v1/revisions/{{$object.metadata.namespace}}/{{$value}}" }
+        - { header: "%", path: percent, format: number }
+        - { header: Tag, path: tag, format: mono }
+        - { header: URL, path: url, format: link, link: "{{$value}}" }
+---
+# Knative Eventing: a Broker takes events in, and each Trigger passes on those
+# its filter matches. Both say Ready while a subscriber answers with errors:
+# only their metrics tell.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: knative-brokers
+spec:
+  target: { group: eventing.knative.dev, resource: brokers }
+  icon: inbox
+  topology:
+    children:
+      - { group: eventing.knative.dev, resource: triggers, by: spec.broker }
+  extraColumns:
+    - { header: Dead letters to, description: "Where an event goes once its deliveries have all failed. With none it is dropped.", path: status.deadLetterSinkUri, format: mono, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Takes events at, path: status.address.url, format: mono }
+    - { header: Class, description: "What runs it.", path: 'metadata.annotations["eventing.knative.dev/broker.class"]', format: mono }
+    - { header: Settings, path: spec.config.name, format: link, ref: spec.config }
+    - { header: Retries, description: "How often it tries again to deliver an event, unless its trigger says otherwise.", path: spec.delivery.retry }
+    - { header: Dead letters to, path: status.deadLetterSinkUri, format: mono, hideWhenEmpty: true }
+    - { header: Message, path: "status.conditions[type=Ready].message", hideWhenEmpty: true }
+  overview:
+    - id: triggers
+      type: table
+      title: Triggers
+      description: Who gets its events, and which.
+      colSpan: 12
+      pageSize: 8
+      create: true
+      emptyText: None, so its events go nowhere.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: eventing.knative.dev, version: v1, resource: triggers, where: [{ path: spec.broker, op: eq, value: "{{object.metadata.name}}" }] }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        # What a broker takes in isn't charted: its ingress's dispatch metric leaves out
+        # the events a subscriber failed, and its HTTP one counts each request twice (1.24).
+        - id: by-trigger
+          type: timeseries
+          title: Deliveries by trigger
+          description: A second, retries included, whatever its subscriber answered
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum by (messaging_destination_name) (rate(kn_eventing_dispatch_duration_seconds_count{kn_broker_namespace="{{object.metadata.namespace}}",kn_broker_name="{{object.metadata.name}}",messaging_destination_name=~"trigger:.+"}[{{range.rate}}]))'
+              legend: "{{metric.messaging_destination_name}}"
+        - id: delivered
+          type: timeseries
+          title: Deliveries by answer
+          description: A second, retries included, by the status the subscribers answered with
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum by (http_response_status_code) (rate(kn_eventing_dispatch_duration_seconds_count{kn_broker_namespace="{{object.metadata.namespace}}",kn_broker_name="{{object.metadata.name}}",messaging_destination_name=~"trigger:.+"}[{{range.rate}}]))'
+              legend: "{{metric.http_response_status_code}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: knative-triggers
+spec:
+  target: { group: eventing.knative.dev, resource: triggers }
+  icon: funnel
+  topology:
+    sendsTo:
+      rules: spec
+      refs: subscriber.ref
+      label: { path: filter.attributes.type }
+  extraColumns:
+    - { header: Broker, path: spec.broker, format: link, link: "/r/{{$cluster}}/eventing.knative.dev/v1/brokers/{{metadata.namespace}}/{{$value}}" }
+    - header: Events
+      description: "Which it passes on: by their type, where its filter names one."
+      path: spec.filter.attributes.type
+      cases:
+        - { when: [{ path: "spec.filters[0]", op: exists }], value: By expressions }
+        - { when: [{ path: spec.filter.attributes.type, op: exists }], value: "{{spec.filter.attributes.type}}" }
+        - { when: [{ path: "spec.filter.attributes.$keys[0]", op: exists }], value: By other attributes }
+        - { value: All }
+    - { header: Subscriber, description: "What gets them. One named by its address alone is under Subscriber_URI.", path: spec.subscriber.ref.name, format: link, ref: spec.subscriber.ref }
+    - { header: Subscriber kind, path: spec.subscriber.ref.apiVersion, format: mono, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Broker, path: spec.broker, format: link, link: "/r/{{$cluster}}/eventing.knative.dev/v1/brokers/{{metadata.namespace}}/{{$value}}" }
+    - { header: Subscriber, path: spec.subscriber.ref.name, format: link, ref: spec.subscriber.ref, hideWhenEmpty: true }
+    - { header: Delivers to, path: status.subscriberUri, format: mono }
+    - { header: Only events with, description: "The attributes an event must have, all of them. Every event when there are none.", path: spec.filter.attributes, format: labels, hideWhenEmpty: true }
+    - { header: Expressions, description: "They take the place of the attributes.", path: spec.filters, format: mono, hideWhenEmpty: true }
+    - { header: Retries, description: "Its broker's when it says none.", path: spec.delivery.retry, hideWhenEmpty: true }
+    - { header: Dead letters to, path: status.deadLetterSinkUri, format: mono, hideWhenEmpty: true }
+    - { header: Message, path: "status.conditions[type=Ready].message", hideWhenEmpty: true }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: deliveries
+          type: timeseries
+          title: Deliveries
+          description: A second, retries included, by the status its subscriber answered with
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum by (http_response_status_code) (rate(kn_eventing_dispatch_duration_seconds_count{kn_broker_namespace="{{object.metadata.namespace}}",messaging_destination_name="trigger:{{object.metadata.name}}.{{object.metadata.namespace}}"}[{{range.rate}}]))'
+              legend: "{{metric.http_response_status_code}}"
+        - id: duration
+          type: timeseries
+          title: Time to answer
+          description: How long its subscriber takes, on average
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: seconds
+          series:
+            - query: 'sum(rate(kn_eventing_dispatch_duration_seconds_sum{kn_broker_namespace="{{object.metadata.namespace}}",messaging_destination_name="trigger:{{object.metadata.name}}.{{object.metadata.namespace}}"}[{{range.rate}}])) / sum(rate(kn_eventing_dispatch_duration_seconds_count{kn_broker_namespace="{{object.metadata.namespace}}",messaging_destination_name="trigger:{{object.metadata.name}}.{{object.metadata.namespace}}"}[{{range.rate}}]))'
+              legend: Average
+---
 # Cluster API, on a management cluster: "Cluster" beside a row is the one it
 # is read from, "Workload cluster" the one it makes. Its Cluster prints a phase
 # that stays Provisioned whatever happens to its machines, so the status is

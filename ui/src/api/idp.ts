@@ -922,6 +922,24 @@ export interface FieldSpec {
   path?: string
 }
 
+/** How an action shares 100 out among a list's items: see `ActionSpec.share`. */
+export interface ActionShare {
+  /** The list it sets, by dotted keys: `spec.traffic`. */
+  path: string
+  /** Where the list is as it stands, when its controller says more there: `status.traffic`, which names the revision that is the latest. Default `path`. */
+  from?: string
+  /** The field of an item that holds its share: `percent`. */
+  amount: string
+  /** The item given a share, by its fields, templates: `{ revisionName: "{{inputs.revision}}" }`. Added where the list has none like it. */
+  to: Record<string, unknown>
+  /** What it is given, 0 to 100, a template: `{{inputs.percent}}`. */
+  give: string | number
+  /** An item left with nothing goes, but for one with this field, which stays at 0: a `tag`, which has a URL of its own. */
+  keep?: string
+  /** Fields of the list at `from` left out of what is sent, all or only of the items that match `when`: what only its controller writes. */
+  without?: { field: string; when?: Where[] }[]
+}
+
 /** Annotations an action writes on an object its own refers to: see `ActionSpec.before`. */
 export interface ActionAnnotate {
   /**
@@ -978,6 +996,13 @@ export interface ActionSpec {
     /** Paths in it left out: labels its controller wrote there. */
     without?: string[]
   }
+  /**
+   * Shares 100 out anew among a list's items (the revisions a Knative Service
+   * sends its traffic to): one gets what is asked, and the others what is
+   * left, in the proportion they have now. What is sent, and shown, is the
+   * whole list, as a merge patch replaces one.
+   */
+  share?: ActionShare
   /**
    * With `patch`: other objects to annotate first, in this order, each only
    * once the one before took it: what a controller is asked by annotation to
@@ -1194,7 +1219,7 @@ export interface TopologySpec {
   sendsTo?: {
     /** Path to its rules: `spec.rules`; one object is one rule (a TraefikService's `spec.weighted`). */
     rules: string
-    /** Path in a rule to what it sends to, references `{group, kind, namespace, name}`: `backendRefs`. */
+    /** Path in a rule to what it sends to, a reference `{group, kind, namespace, name}` or a list of them, `apiVersion` standing for `group`: `backendRefs`, a Knative Trigger's `subscriber.ref`. */
     refs: string
     /** The kind of a reference that names none (Gateway API's default: `Service`). */
     kind?: string

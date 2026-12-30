@@ -116,6 +116,11 @@ export const LonghornClaim: Story = { args: { objRef: { cluster: "edge-ap-south-
 /** How full it is, the Services with an address from it, and beneath it what announces it. */
 export const MetalLBAddressPool: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "metallb.io", version: "v1beta1", resource: "ipaddresspools", namespace: "metallb-system", name: "shop-floor" } } }
 export const MetalLBPeerDown: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "metallb.io", version: "v1beta2", resource: "bgppeers", namespace: "metallb-system", name: "switch-b" } } }
+export const KnativeServiceSplit: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "serving.knative.dev", version: "v1", resource: "services", namespace: "shop-events", name: "thumbnails" } } }
+export const KnativeServiceFailed: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "serving.knative.dev", version: "v1", resource: "services", namespace: "shop-events", name: "newsletter" } } }
+export const KnativeRevisionAtZero: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "serving.knative.dev", version: "v1", resource: "revisions", namespace: "shop-events", name: "receipts-00002" } } }
+export const KnativeBroker: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "eventing.knative.dev", version: "v1", resource: "brokers", namespace: "shop-events", name: "default" } } }
+export const KnativeTrigger: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "eventing.knative.dev", version: "v1", resource: "triggers", namespace: "shop-events", name: "send-receipt" } } }
 export const GatekeeperTemplateInError: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "templates.gatekeeper.sh", version: "v1", resource: "constrainttemplates", name: "k8simagedigests" } } }
 /** Part way: its steps say which is done and which holds it, and the summary both versions. */
 export const ArgoRolloutPaused: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "argoproj.io", version: "v1alpha1", resource: "rollouts", namespace: "storefront", name: "recommendations" } } }

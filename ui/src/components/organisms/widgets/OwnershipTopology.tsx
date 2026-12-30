@@ -186,10 +186,10 @@ function targetsOf(obj: ClusterObject, spec: TopologySpec | undefined): Target[]
   if (!s) return []
   // A name with `@` is another provider's (Traefik's `redirect@file`), not an object.
   const hops = (refs: unknown, defaultKind: string | undefined): Hop[] =>
-    ((Array.isArray(refs) ? refs : []) as { group?: string; kind?: string; namespace?: string; name?: string }[]).flatMap((r) => {
+    ((Array.isArray(refs) ? refs : [refs]) as ({ apiVersion?: string; group?: string; kind?: string; namespace?: string; name?: string } | undefined)[]).flatMap((r) => {
       const kind = r?.kind ?? defaultKind
       if (!r?.name || !kind || r.name.includes("@")) return []
-      return [{ group: r.group ?? s.groups?.[kind] ?? "", kind, namespace: r.namespace ?? obj.metadata.namespace, name: r.name }]
+      return [{ group: r.group ?? (r.apiVersion ? parseApiVersion(r.apiVersion).group : s.groups?.[kind]) ?? "", kind, namespace: r.namespace ?? obj.metadata.namespace, name: r.name }]
     })
   const out = new Map<string, Target>()
   const rules = getPath(obj, s.rules)

@@ -222,6 +222,31 @@ const gatekeeper = (webhooks: number): NamespaceSeed => ({
   ).map((w) => ({ ...w, kind: "Deployment", image: "openpolicyagent/gatekeeper:v3.24.0", port: 8443, cpu: "100m", memory: "512Mi", labels: { ...w.labels, "gatekeeper.sh/system": "yes", "app.kubernetes.io/name": "gatekeeper" } })),
 })
 
+/** Knative: Serving with Kourier in front of it, Eventing with its in-memory channel, and the storefront's namespace that uses both (see `knative.ts`). */
+const knative: NamespaceSeed[] = [
+  ...(
+    [
+      ["knative-serving", "1.24.2", "serving", ["activator", "autoscaler", "controller", "webhook", "net-kourier-controller"]],
+      ["knative-eventing", "1.24.1", "eventing", ["eventing-controller", "eventing-webhook", "imc-controller", "imc-dispatcher", "mt-broker-controller", "mt-broker-filter", "mt-broker-ingress"]],
+    ] as [string, string, string, string[]][]
+  ).map(([name, version, project, deployments]): NamespaceSeed => ({
+    name,
+    team: "platform",
+    workloads: deployments.map((d) => ({
+      name: d,
+      kind: "Deployment",
+      image: `gcr.io/knative-releases/knative.dev/${d.startsWith("net-") ? "net-kourier" : project}/cmd/${d}:v${version}`,
+      replicas: 1,
+      port: 9090,
+      cpu: "100m",
+      memory: "100Mi",
+      labels: { "app.kubernetes.io/name": name, "app.kubernetes.io/component": d, "app.kubernetes.io/version": version },
+    })),
+  })),
+  { name: "kourier-system", team: "platform", workloads: [{ name: "3scale-kourier-gateway", kind: "Deployment", image: "docker.io/envoyproxy/envoy:v1.36-latest", replicas: 1, port: 8080, cpu: "200m", memory: "200Mi" }] },
+  { name: "shop-events", team: "team-storefront", workloads: [{ name: "order-log", kind: "Deployment", image: "ghcr.io/acme/order-log:1.2.0", replicas: 1, port: 8080, cpu: "50m", memory: "64Mi" }] },
+]
+
 /** The OpenTelemetry Operator, labelled as its chart does; the collectors it runs are in `observability` (see `opentelemetry.ts`). */
 const opentelemetry: NamespaceSeed[] = [
   {
@@ -534,6 +559,7 @@ export const FLEET: ClusterSeed[] = [
       argoRollouts(1),
       tekton,
       ...opentelemetry,
+      ...knative,
     ],
   },
   {

@@ -297,6 +297,8 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
     case "PersistentVolume":
       return obj.status?.phase
     case "Service":
+      // Knative's has the same name, and conditions.
+      if (parseApiVersion(obj.apiVersion).group !== "") break
       return obj.spec?.type
     case "Event":
       return obj.type
@@ -481,6 +483,11 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
       const family = (f: string) => ({ used: Number(obj.status?.[`assigned${f}`] ?? 0), free: Number(obj.status?.[`available${f}`] ?? 0) })
       return [family("IPv4"), family("IPv6")].some((f) => f.used > 0 && f.free === 0) ? "Full" : "Available"
     }
+    case "Revision":
+      // Knative's: ready with nothing running is one no request has come to for a while, or none is sent to.
+      if (parseApiVersion(obj.apiVersion).group !== "serving.knative.dev") break
+      if (condition(obj, "Ready")?.status === "True" && condition(obj, "Active")?.status === "False") return "ScaledToZero"
+      break
     case "ConstraintTemplate":
       if (parseApiVersion(obj.apiVersion).group !== "templates.gatekeeper.sh") break
       // Each of Gatekeeper's pods compiles it: one that couldn't says why, though its kind may be there from before.
@@ -526,6 +533,8 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
     if (failing?.reason === "UnhealthyDependents") return failing.type.replace(/Ready$/, "NotReady")
     return failing?.reason ?? "NotReady"
   }
+  // Knative: neither yet, while it works on it.
+  if (ready?.status === "Unknown" && parseApiVersion(obj.apiVersion).group.endsWith("knative.dev")) return "Progressing"
   if (ready?.reason === "ReconcilingDependents" || ready?.reason === "AwaitingReconciliation") return "Pending"
   if (ready) return ready.status === "True" ? "Ready" : (ready.reason ?? "NotReady")
   // Crossplane packages report Installed and Healthy; XRDs and CRDs, Established.

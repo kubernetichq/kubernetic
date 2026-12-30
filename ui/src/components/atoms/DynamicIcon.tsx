@@ -5,7 +5,7 @@ import {
   Settings, Shield, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, TriangleAlert, Waypoints, Bell, Package, Send, Webhook, Workflow,
   Archive, UserRound, FileKey, ClipboardList, ShieldEllipsis, Vault, KeySquare, CloudUpload, ScrollText, FileCheck, ShieldOff, Blocks, SquareFunction, Cylinder,
   Flame, Siren, Radar, BellRing, Route, Gauge, ChartLine, SquareTerminal, MemoryStick, Star,
-  Camera, Hexagon, Sailboat, ListOrdered, BrickWall, Split, IdCard, Plug, Zap, CloudDownload, GitCommitHorizontal, Trash2, LockKeyhole, LockKeyholeOpen, Syringe, Telescope, RadioTower, Stethoscope, type LucideIcon,
+  Camera, Hexagon, Sailboat, ListOrdered, BrickWall, Split, IdCard, Plug, Zap, CloudDownload, GitCommitHorizontal, Trash2, LockKeyhole, LockKeyholeOpen, Syringe, Telescope, RadioTower, Stethoscope, Funnel, Inbox, type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -27,7 +27,7 @@ export const ICONS: Record<string, LucideIcon> = {
   "bell-ring": BellRing, route: Route, gauge: Gauge, "chart-line": ChartLine, "square-terminal": SquareTerminal, "memory-stick": MemoryStick, star: Star,
   camera: Camera, hexagon: Hexagon, sailboat: Sailboat, "list-ordered": ListOrdered, "brick-wall": BrickWall, split: Split, "id-card": IdCard, plug: Plug,
   zap: Zap, "cloud-download": CloudDownload, "git-commit-horizontal": GitCommitHorizontal, trash: Trash2, "lock-keyhole": LockKeyhole, "lock-keyhole-open": LockKeyholeOpen,
-  syringe: Syringe, telescope: Telescope, "radio-tower": RadioTower, stethoscope: Stethoscope,
+  syringe: Syringe, telescope: Telescope, "radio-tower": RadioTower, stethoscope: Stethoscope, funnel: Funnel, inbox: Inbox,
   // Cluster providers
   gke: Cloud, eks: Cloud, aks: Cloud, kind: Container, k3s: Cpu,
 }
@@ -79,6 +79,7 @@ const KIND_ICONS: Record<string, string> = {
   Pipeline: "workflow", PipelineRun: "play", Task: "clipboard-list", TaskRun: "square-terminal", StepAction: "square-function", CustomRun: "play",
   Machine: "server", MachineSet: "layers", MachineDeployment: "layers", MachinePool: "boxes", MachineHealthCheck: "stethoscope", MachineDrainRule: "list-ordered",
   ClusterClass: "clipboard-list", KubeadmControlPlane: "server-cog", KubeadmConfig: "file-code",
+  Revision: "git-commit-horizontal", Broker: "inbox", Trigger: "funnel",
   AuthorizationPolicy: "shield", RequestAuthentication: "key-square", Telemetry: "activity",
 }
 
@@ -105,6 +106,9 @@ const GROUP_KIND_ICONS: Record<string, string> = {
   "longhorn.io/BackupTarget": "cylinder",
   "longhorn.io/RecurringJob": "clock",
   "longhorn.io/Setting": "settings",
+  "serving.knative.dev/Service": "zap",
+  "serving.knative.dev/Configuration": "settings",
+  "serving.knative.dev/Route": "route",
 }
 
 /** For groups whose kinds aren't known beforehand. */

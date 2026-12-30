@@ -224,6 +224,12 @@ function ActionEditor({ action, onChange }: { action: ActionSpec; onChange: (a: 
         hint={'A field set whole to that of an object an input picks: { path: spec.template, with: "{{picked.<input>.spec.template}}", without: [paths left out] }.'}
       />
       <YamlField
+        label="Share"
+        value={action.share}
+        onChange={(share) => set({ share: share as ActionSpec["share"] })}
+        hint={'100 shared out anew among a list, the others keeping their proportion: { path: spec.traffic, amount: percent, to: { revisionName: "{{inputs.revision}}" }, give: "{{inputs.percent}}" }.'}
+      />
+      <YamlField
         label="Before"
         value={action.before}
         onChange={(before) => set({ before: before as ActionSpec["before"] })}

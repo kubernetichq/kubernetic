@@ -5473,6 +5473,152 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
 metadata:
+  name: knative
+spec:
+  title: Knative
+  description: Services that run only while something asks for them, the revisions their traffic goes to, and the brokers and triggers that pass events on.
+  icon: zap
+  requires:
+    # By its group: Kubernetes has Services of its own.
+    - { group: serving.knative.dev, resource: services }
+  widgets:
+    - id: services-failing
+      type: stat
+      title: Services not ready
+      description: Their last change didn't come up. The revision before may still serve.
+      colSpan: 3
+      icon: zap
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: serving.knative.dev, version: v1, resource: services }
+      where: [{ path: $status, op: notin, value: [Ready, Progressing] }]
+    - id: scaled-to-zero
+      type: stat
+      title: Scaled to zero
+      description: Revisions that get traffic and run nothing, for none has come for a while. The next request starts them.
+      colSpan: 3
+      icon: pause
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: serving.knative.dev, version: v1, resource: revisions }
+      where: [{ path: $status, op: eq, value: ScaledToZero }, { path: 'metadata.labels["serving.knative.dev/routingState"]', op: eq, value: active }]
+    - id: brokers-failing
+      type: stat
+      title: Brokers not ready
+      description: They take no events.
+      colSpan: 3
+      icon: inbox
+      intentWhenNonZero: critical
+      requires: [{ group: eventing.knative.dev, resource: brokers }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: eventing.knative.dev, version: v1, resource: brokers }
+      where: [{ path: $status, op: notin, value: [Ready, Progressing] }]
+    - id: triggers-failing
+      type: stat
+      title: Triggers not ready
+      description: They pass nothing on. Their broker or subscriber isn't there, or isn't ready.
+      colSpan: 3
+      icon: funnel
+      intentWhenNonZero: critical
+      requires: [{ group: eventing.knative.dev, resource: triggers }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: eventing.knative.dev, version: v1, resource: triggers }
+      where: [{ path: $status, op: notin, value: [Ready, Progressing] }]
+    - id: services
+      type: table
+      title: Services
+      description: With the revisions their traffic goes to, and the share of each.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 8
+      actions: [move-traffic, follow-latest, edit, delete]
+      emptyText: No Knative Services here.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: serving.knative.dev, version: v1, resource: services }
+    - id: revisions
+      type: table
+      title: Revisions
+      description: By their Service, the newest first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      groupBy: metadata.labels["serving.knative.dev/service"]
+      order: [{ path: 'metadata.labels["serving.knative.dev/configurationGeneration"]', descending: true }]
+      emptyText: No revisions here.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: serving.knative.dev, version: v1, resource: revisions }
+    - id: pods-over-time
+      type: timeseries
+      title: Pods of each Service
+      description: Of all its revisions; none while it is scaled to zero.
+      colSpan: 12
+      unit: number
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (k8s_namespace_name, kn_service_name) (max by (k8s_namespace_name, kn_service_name, kn_revision_name) (kn_revision_pods_count{k8s_namespace_name=~"{{scope.namespace ?? ''.+''}}"}))'
+          legend: "{{metric.k8s_namespace_name}}/{{metric.kn_service_name}} · {{metric.$cluster}}"
+    - id: eventing-heading
+      type: markdown
+      colSpan: 12
+      requires: [{ group: eventing.knative.dev, resource: brokers }]
+      content: "### Eventing\nA broker takes events in, and each of its triggers passes on those it is for."
+    - id: brokers
+      type: table
+      title: Brokers
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      requires: [{ group: eventing.knative.dev, resource: brokers }]
+      emptyText: No brokers here.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: eventing.knative.dev, version: v1, resource: brokers }
+    - id: triggers
+      type: table
+      title: Triggers
+      description: By their broker.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 8
+      groupBy: spec.broker
+      actions: [edit, delete]
+      requires: [{ group: eventing.knative.dev, resource: triggers }]
+      emptyText: No triggers, so no event is passed on.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: eventing.knative.dev, version: v1, resource: triggers }
+    - id: deliveries
+      type: timeseries
+      title: Deliveries by trigger
+      description: A second, retries included, whatever its subscriber answered.
+      colSpan: 6
+      unit: number
+      hideWhenUnmonitored: true
+      requires: [{ group: eventing.knative.dev, resource: triggers }]
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (messaging_destination_name) (rate(kn_eventing_dispatch_duration_seconds_count{kn_broker_namespace=~"{{scope.namespace ?? ''.+''}}",messaging_destination_name=~"trigger:.+"}[{{range.rate}}]))'
+          legend: "{{metric.messaging_destination_name}} · {{metric.$cluster}}"
+    - id: deliveries-failed
+      type: timeseries
+      title: Deliveries that failed
+      description: "By trigger, a second: its subscriber answered with an error, or not at all. A trigger says Ready all the same."
+      colSpan: 6
+      unit: number
+      hideWhenUnmonitored: true
+      requires: [{ group: eventing.knative.dev, resource: triggers }]
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (messaging_destination_name) (rate(kn_eventing_dispatch_duration_seconds_count{kn_broker_namespace=~"{{scope.namespace ?? ''.+''}}",messaging_destination_name=~"trigger:.+",http_response_status_code!~"2.."}[{{range.rate}}]))'
+          legend: "{{metric.messaging_destination_name}} · {{metric.$cluster}}"
+    - id: pods
+      type: table
+      title: Knative's pods
+      description: Serving's and Eventing's own.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      emptyText: No pods in knative-serving or knative-eventing, where its manifests and operator install it.
+      query: { cluster: "{{scope.cluster}}", namespace: knative-serving|knative-eventing, group: "", version: v1, resource: pods }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
   name: cluster-api
 spec:
   title: Cluster API
