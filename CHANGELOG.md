@@ -218,6 +218,7 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Fixed
 
+- Values in a monospaced font sit level with the rest of their row.
 - A long value in a card of fields uses the room there is before it is cut
   short.
 - The Argo CD page shows the applications of the clusters and namespaces you

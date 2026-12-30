@@ -244,7 +244,13 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
       const list = Array.isArray(value) ? value.filter((v) => v != null && v !== "").map(String) : undefined
       const text = list ? list.join(", ") : empty ? "" : String(value)
       const items = list?.map((v) => ({ text: v, content: <span className="font-mono">{v}</span> }))
-      return text ? <TruncatedText text={text} items={items} className="font-mono text-xs" /> : <span className="text-muted-foreground">—</span>
+      if (!text) return <span className="text-muted-foreground">—</span>
+      return (
+        // What truncates has no baseline: this gives it the one of its text, which is smaller than the text beside it.
+        <span className="inline-flex max-w-full align-baseline">
+          <TruncatedText text={text} items={items} className="min-w-0 font-mono text-xs" />
+        </span>
+      )
     }
     default: {
       // A `[*]` path yields a hole for each item without the field: they aren't values.
