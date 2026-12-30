@@ -37,6 +37,8 @@ export const PageViewTekton: Story = { render: () => <PageViewPage />, parameter
 export const PageViewArgoRollouts: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/argo-rollouts" } }
 /** Collectors on prod-eu and staging, where one names an exporter its image doesn't have and the agents' traces go nowhere. */
 export const PageViewOpenTelemetry: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/opentelemetry" } }
+/** Longhorn on the edge: a volume with a replica nowhere to go, a backup that failed and a target that doesn't answer. */
+export const PageViewLonghorn: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/longhorn" } }
 /** MetalLB on the edge: a full pool, a Service waiting for an address, and a switch that doesn't answer. */
 export const PageViewMetalLB: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/metallb" } }
 export const PageViewSealedSecrets: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/sealed-secrets" } }

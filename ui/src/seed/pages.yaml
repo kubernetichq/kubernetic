@@ -3893,6 +3893,191 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
 metadata:
+  name: longhorn
+spec:
+  title: Longhorn
+  description: Volumes kept in replicas on the nodes' own disks, those missing some first, the room each node has left, and the snapshots and backups to go back to.
+  icon: hard-drive
+  requires:
+    - { group: longhorn.io, resource: volumes }
+  # Its objects are all in its own namespace: the scope's is that of the volumes' claims.
+  widgets:
+    - id: healthy
+      type: stat
+      title: Volumes healthy
+      description: Of those whose replicas say how they are. A detached one says nothing of them until it is attached again.
+      colSpan: 4
+      icon: hard-drive
+      showTotal: true
+      selectable: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: volumes, where: [{ path: $status, op: in, value: [healthy, degraded, faulted] }, { path: status.kubernetesStatus.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }] }
+      where: [{ path: $status, op: eq, value: healthy }]
+      trend:
+        query: 'sum(longhorn_volume_robustness{state="healthy",pvc_namespace=~"{{scope.namespace ?? ''.*''}}"})'
+    - id: degraded
+      type: stat
+      title: Volumes degraded
+      description: They work, with fewer good replicas than they ask for.
+      colSpan: 4
+      icon: triangle-alert
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: volumes, where: [{ path: status.kubernetesStatus.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }] }
+      where: [{ path: $status, op: eq, value: degraded }]
+      trend:
+        query: 'sum(longhorn_volume_robustness{state="degraded",pvc_namespace=~"{{scope.namespace ?? ''.*''}}"})'
+    - id: faulted
+      type: stat
+      title: Volumes faulted
+      description: No good replica is left, so no pod can use them. Longhorn's own UI can salvage one from what remains.
+      colSpan: 4
+      icon: heart-crack
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: volumes, where: [{ path: status.kubernetesStatus.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }] }
+      where: [{ path: $status, op: eq, value: faulted }]
+      trend:
+        query: 'sum(longhorn_volume_robustness{state="faulted",pvc_namespace=~"{{scope.namespace ?? ''.*''}}"})'
+    - id: no-backup
+      type: stat
+      title: Volumes never backed up
+      description: Their data is in this cluster alone.
+      colSpan: 3
+      icon: shield-off
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: volumes, where: [{ path: status.kubernetesStatus.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }] }
+      where: [{ path: status.lastBackup, op: missing }]
+    - id: backups-failed
+      type: stat
+      title: Backups failed
+      colSpan: 3
+      icon: archive
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: backups }
+      where: [{ path: $status, op: in, value: [Error, Unknown] }]
+    - id: targets-down
+      type: stat
+      title: Backup targets unavailable
+      description: Longhorn can't reach them, so no backup is made or restored.
+      colSpan: 3
+      icon: cylinder
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: backuptargets }
+      where: [{ path: $status, op: eq, value: Unavailable }]
+      trend:
+        query: 'sum(max by (backup_target) (longhorn_backup_target_status{condition="unavailable"}))'
+    - id: nodes-off
+      type: stat
+      title: Nodes taking no replicas
+      description: Not ready, out of room, or told to take none.
+      colSpan: 3
+      icon: server
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: nodes }
+      where: [{ path: $status, op: neq, value: Ready }]
+    - id: volumes
+      type: table
+      title: Volumes
+      description: Those with something wrong first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      actions: [snapshot, replicas]
+      filterBy: [healthy, degraded, faulted, no-backup]
+      order: [{ path: $status, first: [faulted, degraded] }]
+      emptyText: No volumes. A claim of a StorageClass whose provisioner is driver.longhorn.io makes one.
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: volumes, where: [{ path: status.kubernetesStatus.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }] }
+    - id: nodes
+      type: table
+      title: Nodes
+      description: How full the disks of each are, and how much of them is promised to replicas.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      actions: [disable-scheduling, enable-scheduling, evict]
+      filterBy: [nodes-off]
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: nodes }
+    - id: node-storage
+      type: timeseries
+      title: How full the nodes are
+      description: Of the disks Longhorn uses, by anything on them.
+      colSpan: 6
+      unit: ratio
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'max by (node) (longhorn_node_storage_usage_bytes) / (max by (node) (longhorn_node_storage_capacity_bytes) > 0)'
+          legend: "{{metric.node}} · {{metric.$cluster}}"
+    - id: throughput
+      type: timeseries
+      title: Read and written
+      description: By pods, across the volumes.
+      colSpan: 6
+      unit: bytesPerSecond
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum(longhorn_volume_read_throughput{pvc_namespace=~"{{scope.namespace ?? ''.*''}}"})'
+          legend: Read
+        - query: 'sum(longhorn_volume_write_throughput{pvc_namespace=~"{{scope.namespace ?? ''.*''}}"})'
+          legend: Written
+    - id: backup-heading
+      type: markdown
+      colSpan: 12
+      content: "### Backups\nA snapshot is in the volume's own replicas and goes with them. A backup is a copy in a backup target, outside the cluster."
+    - id: backups
+      type: table
+      title: Backups
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      actions: [delete]
+      filterBy: [backups-failed]
+      emptyText: None. A recurring job makes them, or Back up on a snapshot.
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: backups }
+    - id: targets
+      type: table
+      title: Backup targets
+      description: Where backups are kept.
+      colSpan: 12
+      rowClick: details
+      create: true
+      pageSize: 5
+      actions: [check, edit, delete]
+      filterBy: [targets-down]
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: backuptargets }
+    - id: jobs
+      type: table
+      title: Recurring jobs
+      description: What Longhorn does on a schedule, for the volumes of each one's groups.
+      colSpan: 12
+      rowClick: details
+      create: true
+      pageSize: 5
+      actions: [edit, delete]
+      emptyText: None, so no snapshot or backup is taken on a schedule.
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: recurringjobs }
+    - id: pods
+      type: table
+      title: Longhorn's pods
+      description: A manager on each node, the instance managers its engines and replicas run in, and the CSI driver.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      emptyText: No pods in longhorn-system, where Longhorn installs.
+      query: { cluster: "{{scope.cluster}}", namespace: longhorn-system, group: "", version: v1, resource: pods }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
   name: velero
 spec:
   title: Velero

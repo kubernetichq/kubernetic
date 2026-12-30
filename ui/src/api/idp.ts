@@ -68,6 +68,8 @@ export let CREATE_KINDS: GroupKind[] = [
   { group: "velero.io", kind: "DownloadRequest" },
   { group: "tekton.dev", kind: "PipelineRun" },
   { group: "tekton.dev", kind: "TaskRun" },
+  { group: "longhorn.io", kind: "Snapshot" },
+  { group: "longhorn.io", kind: "Backup" },
 ]
 
 /** The portal's version, from `/api/config`: what the user menu shows. Empty in the fake. */
@@ -145,7 +147,7 @@ export interface Column {
    */
   description?: string
   /**
-   * Path into the object: `spec.replicas`, `status.conditions[type=Ready].status`, `$status`, `$cluster`, `data.$keys` (a map's keys, not its values); `[*]` reads a list (`spec.containers[*].image`), summed by the `bytes` and `cpu` formats.
+   * Path into the object: `spec.replicas`, `status.conditions[type=Ready].status`, `$status`, `$cluster`, `data.$keys` (a map's keys, not its values); `[*]` reads a list (`spec.containers[*].image`) or a map's values (`status.diskStatus[*].storageMaximum`), summed by the `bytes`, `cpu` and `number` formats.
    * In a table, `$usage.cpu` and `$usage.memory` are what the row's running pods use now, from metrics-server (`kubectl top`): a Pod's own, a Service's or a workload's by their pod selector, else those `pods` picks; a Node's own (NodeMetrics). A Pod's shows as a share of its containers' requests, a workload's of its running pods' (by its template), a Node's of its allocatable.
    */
   path?: string
@@ -208,7 +210,7 @@ export interface Column {
    * With the `cpu`, `bytes` and `number` formats: the path of what the value is
    * a share of, on the object itself (a NodePool's `status.resources.cpu` of its
    * `spec.limits.cpu`), or several that add up to it (an address pool's
-   * assigned and available). The value shows over a meter of that share, which
+   * assigned and available, a node's disks: `status.diskStatus[*].storageMaximum`). The value shows over a meter of that share, which
    * it says on hover; alone where the object sets none.
    */
   of?: string | string[]

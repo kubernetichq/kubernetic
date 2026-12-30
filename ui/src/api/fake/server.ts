@@ -97,6 +97,7 @@ import {
   xrdStatus,
 } from "./seed/crossplane"
 import { FLEET } from "./seed/fleet"
+import { checkTarget, claimBackup, claimVolume, finishBackup, isLonghorn, LONGHORN_CLASS, LONGHORN_NS, longhornDenial, makeBackupVolume, makeVolume, noteBackups, settleNodes, settleVolume, takeSnapshot } from "./seed/longhorn"
 import { addressPoolStatus, allocate, applyAllocation, FROM_POOL, isAddressPool, isMetallb, METALLB_NS, metallbDenial, poolSize, serviceStatuses, sessionStates } from "./seed/metallb"
 import { AUDIT_MS, auditStatus, constraintCrd, gatekeeperDenial, gatekeeperPods, isConstraint, isConstraintTemplate, templateStatus } from "./seed/gatekeeper"
 import { cancelTask, endTask, isOver, isPipelineRun, isTaskRun, isTekton, missingTask, nextOf, noteTasks, refuse, running, setRun, startTask } from "./seed/tekton"
@@ -558,6 +559,7 @@ function reconcileStatefulSet(cluster: string, s: K8sObject) {
       const { pvc, pv } = makePvc(ctx, s.metadata.namespace!, `data-${name}`, size, { app: s.metadata.name }, 0, true)
       put(cluster, pvc)
       if (pv) put(cluster, pv)
+      if (pv && pvc.spec.storageClassName === LONGHORN_CLASS) provisionLonghorn(cluster, pvc, pv)
     }
     const tpl = {
       ...s.spec.template,
@@ -1742,13 +1744,129 @@ function fakeMetallb(cluster: string, q: RangeQuery): PromMatrix {
   return matrix([...new Set(sessions.map(by.of))].flatMap((v) => seriesOf(q, { [by.label]: v }, (t) => since(sessions.filter((s) => by.of(s) === v && up(s)), t))))
 }
 
+// ------------------------------------------------------------------ Longhorn
+
+const longhornOf = (cluster: string, kind: string) => all(cluster, kind, LONGHORN_NS).filter(isLonghorn)
+const longhornNamed = (cluster: string, kind: string, name: unknown) => longhornOf(cluster, kind).find((o) => o.metadata.name === name)
+
+/** Its schedulers, once a volume or a node changed: replicas go where there is a node for them. */
+function syncLonghorn(cluster: string) {
+  if (!all(cluster, "DaemonSet", LONGHORN_NS).length) return
+  schedule(1500, () => {
+    const ctx = ctxFor(cluster)
+    for (const volume of longhornOf(cluster, "Volume")) {
+      const before = JSON.stringify([volume.status.robustness, longhornOf(cluster, "Replica").filter((r) => r.spec.volumeName === volume.metadata.name).map((r) => r.spec.nodeID)])
+      const { add, remove } = settleVolume(ctx, volume, all(cluster))
+      for (const r of remove) drop(cluster, r)
+      for (const r of add) put(cluster, r)
+      const replicas = longhornOf(cluster, "Replica").filter((r) => r.spec.volumeName === volume.metadata.name)
+      if (JSON.stringify([volume.status.robustness, replicas.map((r) => r.spec.nodeID)]) !== before || add.length || remove.length) for (const o of [volume, ...replicas]) bump(o)
+    }
+    for (const node of settleNodes(all(cluster))) bump(node)
+  })
+}
+
+/** A volume for a claim of its class that has just been bound. */
+function provisionLonghorn(cluster: string, pvc: K8sObject, pv: K8sObject) {
+  const ctx = ctxFor(cluster)
+  claimVolume(pv)
+  const node = ctx.r.pick(ctx.nodes)
+  for (const o of makeVolume(ctx, pvc, pv.metadata.name, { replicas: 2, node, ageMs: 0, pods: [] })) put(cluster, o)
+  syncLonghorn(cluster)
+}
+
+function reconcileLonghorn(cluster: string, obj: K8sObject) {
+  switch (obj.kind) {
+    case "Volume":
+    case "Node":
+      return syncLonghorn(cluster)
+    case "BackupTarget":
+      return schedule(1500, () => {
+        checkTarget(obj)
+        bump(obj)
+      })
+    case "Snapshot":
+      if (obj.status) return
+      return schedule(1500, () => {
+        const volume = longhornNamed(cluster, "Volume", obj.spec.volume)
+        if (volume?.status.state === "attached") takeSnapshot(obj, volume)
+        else obj.status = { readyToUse: false, error: `cannot take snapshot because the volume engine ${obj.spec.volume}-e-0 is not running` }
+        bump(obj)
+      })
+    case "Backup":
+      return obj.status ? undefined : runLonghornBackup(cluster, obj)
+  }
+}
+
+/** A Backup copies its snapshot to the volume's target, where it can be reached. */
+function runLonghornBackup(cluster: string, backup: K8sObject) {
+  const snapshot = longhornNamed(cluster, "Snapshot", backup.spec.snapshotName)
+  const volume = longhornNamed(cluster, "Volume", snapshot?.spec.volume)
+  const target = longhornNamed(cluster, "BackupTarget", volume?.spec.backupTargetName)
+  if (!snapshot || !volume || !target) return
+  let holder = longhornOf(cluster, "BackupVolume").find((b) => b.spec.volumeName === volume.metadata.name)
+  if (!holder) put(cluster, (holder = makeBackupVolume(ctxFor(cluster), volume, target, 0)))
+  claimBackup(backup, volume, holder)
+  schedule(1000, () => {
+    backup.status = { state: "InProgress", progress: 40, volumeName: volume.metadata.name, backupTargetName: target.metadata.name, snapshotName: snapshot.metadata.name, snapshotCreatedAt: snapshot.status?.creationTime }
+    bump(backup)
+  })
+  schedule(4000, () => {
+    finishBackup(backup, volume, snapshot, target.spec.backupTargetURL, 0, target.status?.available ? "" : `backup target ${target.metadata.name} is not available`)
+    noteBackups(volume, holder, all(cluster))
+    for (const o of [backup, volume, holder]) bump(o)
+  })
+}
+
+/** Its managers' metrics: volumes by how they are, what they read and write, the nodes' disks and the targets. */
+function fakeLonghorn(cluster: string, q: RangeQuery): PromMatrix {
+  const asks = (metric: string) => q.query.includes(metric)
+  const created = (o: K8sObject) => Date.parse(o.metadata.creationTimestamp ?? "") / 1000 || -Infinity
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  if (asks("longhorn_backup_target_status")) {
+    const down = longhornOf(cluster, "BackupTarget").filter((t) => t.spec.backupTargetURL && !t.status?.available)
+    return countSeries(q, (t) => down.filter((x) => t >= created(x)).length)
+  }
+  if (asks("longhorn_node_storage_")) {
+    const takes = labelMatcher(q.query, "node") ?? (() => true)
+    return matrix(
+      longhornOf(cluster, "Node").filter((n) => takes(n.metadata.name)).flatMap((n) => {
+        const disk = Object.values(n.status.diskStatus as Record<string, { storageMaximum: number; storageAvailable: number; storageScheduled: number }>)[0]
+        // It fills slowly, up to what it holds now.
+        const used = (t: number) => (disk.storageMaximum - disk.storageAvailable) * (1 - 0.01 * ((Date.now() / 1000 - t) / 86_400) - 0.004 * noise(`${n.metadata.name}/${Math.floor(t / 900)}`))
+        const value = asks("_capacity_bytes")
+          ? (t: number) => used(t) / disk.storageMaximum
+          : asks("_scheduled_bytes") ? () => disk.storageScheduled : asks("_reservation_bytes") ? () => 16 * 2 ** 30 : used
+        return seriesOf(q, { node: n.metadata.name }, (t) => (t < created(n) ? undefined : value(t)))
+      }),
+    )
+  }
+  const inNamespace = labelMatcher(q.query, "pvc_namespace") ?? (() => true)
+  const named = labelMatcher(q.query, "volume") ?? (() => true)
+  const volumes = longhornOf(cluster, "Volume").filter((v) => named(v.metadata.name) && inNamespace(String(v.status.kubernetesStatus?.namespace ?? "")))
+  if (asks("longhorn_volume_robustness")) {
+    const takes = labelMatcher(q.query, "state") ?? (() => true)
+    // Healthy until it was degraded.
+    const was = (v: K8sObject, t: number) => (v.status.robustness === "degraded" && t < Date.parse(v.status.lastDegradedAt) / 1000 ? "healthy" : v.status.robustness)
+    return countSeries(q, (t) => volumes.filter((v) => t >= created(v) && takes(was(v, t))).length)
+  }
+  if (!volumes.length) return matrix([])
+  if (asks("longhorn_volume_actual_size_bytes")) {
+    return matrix(seriesOf(q, {}, (t) => sumAt(volumes, (v) => (t < created(v) ? undefined : v.status.actualSize * Math.max(0.2, 1 - 0.02 * ((Date.now() / 1000 - t) / 86_400))))))
+  }
+  const writes = asks("_write_")
+  const base = asks("_iops") ? (writes ? 42 : 12) : asks("_latency") ? (writes ? 0.0031 : 0.0009) : writes ? 900_000 : 260_000
+  const load = (v: K8sObject, t: number) => (t < created(v) || v.status.state !== "attached" ? undefined : base * (0.6 + 0.8 * noise(`${v.metadata.name}/${writes}/${base}/${Math.floor(t / 120)}`)))
+  return matrix(seriesOf(q, {}, (t) => sumAt(volumes, (v) => load(v, t))))
+}
+
 // ------------------------------------------------------------------ Gatekeeper
 
 const constraintsOf = (cluster: string) => all(cluster).filter(isConstraint)
 
-/** Its webhook: what a constraint in `deny` turns away. And MetalLB's, for its own types. */
+/** Its webhook: what a constraint in `deny` turns away. And MetalLB's and Longhorn's, for their own types. */
 function admitGatekeeper(cluster: string, obj: K8sObject) {
-  const refused = metallbDenial(obj, all(cluster))
+  const refused = metallbDenial(obj, all(cluster)) ?? longhornDenial(obj, all(cluster))
   if (refused) throw new ApiError(403, "Forbidden", refused)
   const why = gatekeeperDenial(obj, constraintsOf(cluster))
   if (why) throw new ApiError(403, "Forbidden", why)
@@ -2426,7 +2544,7 @@ function notifyMonitoring(cluster: string, obj: K8sObject) {
 }
 
 /** What controllers write about in their logs (see `fakeLogs`). */
-const isLogged = (o: K8sObject) => isFlux(o) || isVelero(o) || isArgo(o) || isKarpenter(o) || isSealedSecret(o) || isConstraint(o) || isArgoRollouts(o) || isPipelineRun(o) || isTaskRun(o) || isCollector(o)
+const isLogged = (o: K8sObject) => isFlux(o) || isLonghorn(o) || isVelero(o) || isArgo(o) || isKarpenter(o) || isSealedSecret(o) || isConstraint(o) || isArgoRollouts(o) || isPipelineRun(o) || isTaskRun(o) || isCollector(o)
 
 const veleroObjectsOf = (cluster: string, kind: string, ns?: string) => all(cluster, kind, ns).filter(isVelero)
 
@@ -2619,6 +2737,7 @@ function onCreateVelero(cluster: string, obj: K8sObject) {
 function reconcile(cluster: string, obj: K8sObject) {
   noteMetallb(cluster, obj)
   if (isMetallb(obj)) return
+  if (isLonghorn(obj)) return reconcileLonghorn(cluster, obj)
   if (isVelero(obj)) return reconcileVelero(cluster, obj)
   if (isEso(obj)) return reconcileEso(cluster, obj)
   if (reconcileCrossplane(cluster, obj)) return
@@ -2680,6 +2799,11 @@ function onCreate(cluster: string, obj: K8sObject) {
       schedule(2500, () => {
         obj.status = { phase: "Bound", accessModes: obj.spec.accessModes, capacity: { storage: obj.spec.resources?.requests?.storage } }
         obj.spec.volumeName = `pvc-${uid(ctx.r)}`
+        if (obj.spec.storageClassName !== LONGHORN_CLASS) return
+        const pv = makePvc(ctx, obj.metadata.namespace!, obj.metadata.name, obj.spec.resources?.requests?.storage, {}, 0, true).pv!
+        pv.metadata.name = obj.spec.volumeName
+        put(cluster, pv)
+        provisionLonghorn(cluster, obj, pv)
       })
       return
     case "Application":
@@ -2710,6 +2834,7 @@ function cascadeDelete(cluster: string, obj: K8sObject) {
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) rescanKyverno(cluster)
   notifyMonitoring(cluster, obj)
   noteMetallb(cluster, obj)
+  if (isLonghorn(obj)) syncLonghorn(cluster)
   // A backup is what is in the storage: its object alone deleted, Velero makes it again.
   if (isVelero(obj) && obj.kind === "Backup" && obj.status?.completionTimestamp) {
     schedule(VELERO_SYNC_MS, () => put(cluster, { ...obj, metadata: { ...obj.metadata, uid: uid(getDb().r), creationTimestamp: new Date().toISOString() } }))
@@ -4074,6 +4199,7 @@ export const fakeServer = {
       if (q.query.includes("tekton_pipelines_controller_")) return fakeTekton(cluster, q)
       if (/\b(rollout_info|analysis_run_info)/.test(q.query)) return fakeRollouts(cluster, q)
       if (/\b(metallb|frrk8s)_/.test(q.query)) return fakeMetallb(cluster, q)
+      if (/\blonghorn_/.test(q.query)) return fakeLonghorn(cluster, q)
       if (q.query.includes("gatekeeper_")) return fakeGatekeeper(cluster, q)
       if (q.query.includes("otelcol_")) return fakeCollectors(cluster, q)
       if (q.query.includes("sealed_secrets_controller_")) return fakeSealedSecrets(cluster, q)

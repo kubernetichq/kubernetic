@@ -142,6 +142,43 @@ const FROM_CELLS_BY_KIND: Record<string, (cells: Record<string, unknown>) => str
   "tekton.dev/TaskRun": tektonRun,
 }
 
+/** Longhorn's: a volume by its replicas while it is attached, a node by what keeps replicas off it. Nothing for a kind that says none. */
+function longhornStatus(obj: K8sObject): string | undefined {
+  const { spec, status } = obj
+  switch (obj.kind) {
+    case "Volume":
+      // A detached one's robustness is unknown, unless it has no replica left to attach.
+      return status?.robustness === "faulted" || status?.state === "attached" ? status.robustness : status?.state || "Pending"
+    case "Replica":
+      if (spec?.failedAt) return "failed"
+      return spec?.nodeID ? status?.currentState || "Pending" : "unscheduled"
+    case "Engine":
+    case "InstanceManager":
+      return status?.currentState || "Pending"
+    case "Node": {
+      const ready = condition(obj, "Ready")
+      if (ready?.status !== "True") return ready?.reason || "NotReady"
+      if (spec?.evictionRequested) return "Evicting"
+      if (spec?.allowScheduling === false) return "SchedulingDisabled"
+      const schedulable = condition(obj, "Schedulable")
+      if (schedulable?.status === "False") return schedulable.reason || "Unschedulable"
+      // Its disks have conditions of their own: any that takes no replica.
+      const disks = Object.values((status?.diskStatus ?? {}) as Record<string, { conditions?: { type: string; status: string; reason?: string }[] }>)
+      const refusing = disks.flatMap((d) => d.conditions ?? []).find((c) => (c.type === "Ready" || c.type === "Schedulable") && c.status === "False")
+      return refusing ? refusing.reason || "DiskUnschedulable" : "Ready"
+    }
+    case "Snapshot":
+      if (status?.readyToUse) return "Ready"
+      return status?.markRemoved ? "Removed" : status?.error ? "Error" : "Pending"
+    case "Backup":
+      return status?.state || "Pending"
+    case "BackupTarget":
+      if (!spec?.backupTargetURL) return "NotSet"
+      if (status?.available) return "Available"
+      return condition(obj, "Unavailable")?.status === "True" ? "Unavailable" : "Pending"
+  }
+}
+
 /** Whether any of Gatekeeper's pods says it couldn't take this template or constraint. */
 const gatekeeperErrors = (obj: K8sObject): boolean => !!obj.status?.byPod?.some((p: { errors?: unknown[] }) => p.errors?.length)
 
@@ -157,6 +194,11 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
   if (isPartial(obj)) {
     const fromCells = FROM_CELLS_BY_KIND[`${parseApiVersion(obj.apiVersion).group}/${obj.kind}`]
     return fromCells?.((obj as K8sObject & { $cells: Record<string, unknown> }).$cells)
+  }
+  // Longhorn's kinds share names with others' (Node, Backup), and say how they are in words of their own.
+  if (parseApiVersion(obj.apiVersion).group === "longhorn.io") {
+    const status = longhornStatus(obj)
+    if (status) return status
   }
   switch (obj.kind) {
     case "Pod": {

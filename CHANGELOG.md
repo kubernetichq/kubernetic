@@ -172,6 +172,15 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - A View's action can open a Form with fields filled in from the object, a
   Form's list can be made of what another object lists, and a View's columns
   can read the newest object of another type (a pipeline's last run).
+- **Longhorn**: a page with the volumes that are degraded or faulted first, how
+  full each node's disks are, and the backups, their targets and what runs on a
+  schedule. A volume leads to its claim, the pods using it and where each
+  replica lives, and a claim leads back to its volume.
+- Take a snapshot of a Longhorn volume, back one up, change how many replicas a
+  volume has, and have a node take no replicas or move those it has. Forms for
+  recurring jobs and backup targets.
+- A column can read every value of a map (`status.diskStatus[*].storageMaximum`),
+  as it reads a list's.
 
 ### Changed
 

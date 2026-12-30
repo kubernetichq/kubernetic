@@ -64,6 +64,8 @@ const WARNING = new Set([
   "pipelinerunstopping", "cancelledrunningfinally", "stoppedrunningfinally", "pipelineruntimeoutrunningfinally", "exceedednoderesources", "exceededresourcequota",
   // Argo Rollouts: an analysis that could say neither yes nor no
   "inconclusive",
+  // Longhorn: a volume on its way, and a node or a disk told to take no replica
+  "attaching", "detaching", "evicting", "schedulingdisabled", "kubernetesnodecordoned",
 ])
 const CRITICAL = new Set([
   // Tekton: a run it couldn't start as it is, one that took too long, a step that failed
@@ -100,6 +102,9 @@ const CRITICAL = new Set([
   "configunsupported", "not-ready", "disconnected", "conflict",
   // Velero: a backup, restore or schedule it won't run as it is
   "failedvalidation",
+  // Longhorn: a volume with no replica left, a replica with no disk to live on, and what keeps replicas off a node or a disk
+  "faulted", "unscheduled", "unschedulable", "managerpoddown", "managerpodmissing", "kubernetesnodegone", "kubernetesnodenotready",
+  "kubernetesnodepressure", "nodenotready", "diskunschedulable", "diskpressure", "disknotready", "diskfilesystemchanged", "nodiskinfo", "diskserviceunreachable",
   // KEDA: nothing scales it, a CloudEventSource that can't deliver, and the HTTP add-on's routes
   "scaledobjectcheckfailed", "scaledjobcheckfailed", "triggererror", "errorscalingtarget", "errorgettingcurrentreplicas",
   "kedajobcreatefailed", "cloudeventsourcefailed", "createerror",

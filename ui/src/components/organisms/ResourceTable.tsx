@@ -351,7 +351,7 @@ export function ResourceTable({
         const used = c.used ? usedFor(c, o) : undefined
         const total = used !== undefined ? quantityOf(columnValue(c, o)) : undefined
         const type = any ? { ...typeOfRow(query, discovery.data, o), cluster: o.$cluster } : query
-        if (used !== undefined && total) return <UsedOfCell used={used} total={total} exact={String(columnValue(c, o))} />
+        if (used !== undefined && total) return <UsedOfCell used={used} total={total} exact={String([columnValue(c, o)].flat().length > 1 ? total : columnValue(c, o))} />
         // Bold as beside a figure used, so the column reads alike either way.
         return c.used ? <span className="font-semibold"><CellValue column={c} obj={o} type={type} objectHref={objectHref} /></span> : <CellValue column={c} obj={o} type={type} objectHref={objectHref} />
       },
