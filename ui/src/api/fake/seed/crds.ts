@@ -822,6 +822,156 @@ export const LONGHORN_CRDS = [
   }),
 ]
 
+/** Cluster API 1.15's own that somebody looks at, and vSphere's behind them. */
+export const CAPI_CRDS = [
+  crd("cluster.x-k8s.io", "v1beta2", "Cluster", "clusters", "Namespaced", {
+    shortNames: ["cl"],
+    categories: ["cluster-api"],
+    columns: [
+      { name: "ClusterClass", type: "string", jsonPath: ".spec.topology.classRef.name" },
+      { name: "Available", type: "string", jsonPath: ".status.conditions[?(@.type==\"Available\")].status" },
+      { name: "CP Desired", type: "integer", jsonPath: ".status.controlPlane.desiredReplicas" },
+      { name: "CP Current", type: "integer", jsonPath: ".status.controlPlane.replicas", priority: 10 },
+      { name: "CP Ready", type: "integer", jsonPath: ".status.controlPlane.readyReplicas", priority: 10 },
+      { name: "CP Available", type: "integer", jsonPath: ".status.controlPlane.availableReplicas" },
+      { name: "CP Up-to-date", type: "integer", jsonPath: ".status.controlPlane.upToDateReplicas" },
+      { name: "W Desired", type: "integer", jsonPath: ".status.workers.desiredReplicas" },
+      { name: "W Current", type: "integer", jsonPath: ".status.workers.replicas", priority: 10 },
+      { name: "W Ready", type: "integer", jsonPath: ".status.workers.readyReplicas", priority: 10 },
+      { name: "W Available", type: "integer", jsonPath: ".status.workers.availableReplicas" },
+      { name: "W Up-to-date", type: "integer", jsonPath: ".status.workers.upToDateReplicas" },
+      { name: "Paused", type: "string", jsonPath: ".status.conditions[?(@.type==\"Paused\")].status", priority: 10 },
+      { name: "Phase", type: "string", jsonPath: ".status.phase" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+      { name: "Version", type: "string", jsonPath: ".spec.topology.version" },
+    ],
+  }),
+  crd("cluster.x-k8s.io", "v1beta2", "ClusterClass", "clusterclasses", "Namespaced", {
+    shortNames: ["cc"],
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Paused", type: "string", jsonPath: ".status.conditions[?(@.type==\"Paused\")].status", priority: 10 },
+      { name: "Variables Ready", type: "string", jsonPath: ".status.conditions[?(@.type==\"VariablesReady\")].status" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+  crd("cluster.x-k8s.io", "v1beta2", "MachineDeployment", "machinedeployments", "Namespaced", {
+    shortNames: ["md"],
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Cluster", type: "string", jsonPath: ".spec.clusterName" },
+      { name: "Available", type: "string", jsonPath: ".status.conditions[?(@.type==\"Available\")].status" },
+      { name: "Desired", type: "integer", jsonPath: ".spec.replicas" },
+      { name: "Current", type: "integer", jsonPath: ".status.replicas" },
+      { name: "Ready", type: "integer", jsonPath: ".status.readyReplicas" },
+      { name: "Available", type: "integer", jsonPath: ".status.availableReplicas" },
+      { name: "Up-to-date", type: "integer", jsonPath: ".status.upToDateReplicas" },
+      { name: "Paused", type: "string", jsonPath: ".status.conditions[?(@.type==\"Paused\")].status", priority: 10 },
+      { name: "Phase", type: "string", jsonPath: ".status.phase" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+      { name: "Version", type: "string", jsonPath: ".spec.template.spec.version" },
+    ],
+  }),
+  crd("cluster.x-k8s.io", "v1beta2", "MachineSet", "machinesets", "Namespaced", {
+    shortNames: ["ms"],
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Cluster", type: "string", jsonPath: ".spec.clusterName" },
+      { name: "Desired", type: "integer", jsonPath: ".spec.replicas" },
+      { name: "Current", type: "integer", jsonPath: ".status.replicas" },
+      { name: "Ready", type: "integer", jsonPath: ".status.readyReplicas" },
+      { name: "Available", type: "integer", jsonPath: ".status.availableReplicas" },
+      { name: "Up-to-date", type: "integer", jsonPath: ".status.upToDateReplicas" },
+      { name: "Paused", type: "string", jsonPath: ".status.conditions[?(@.type==\"Paused\")].status", priority: 10 },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+      { name: "Version", type: "string", jsonPath: ".spec.template.spec.version" },
+    ],
+  }),
+  crd("cluster.x-k8s.io", "v1beta2", "MachinePool", "machinepools", "Namespaced", {
+    shortNames: ["mp"],
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Cluster", type: "string", jsonPath: ".spec.clusterName" },
+      { name: "Desired", type: "integer", jsonPath: ".spec.replicas" },
+      { name: "Current", type: "integer", jsonPath: ".status.replicas" },
+      { name: "Ready", type: "integer", jsonPath: ".status.readyReplicas" },
+      { name: "Available", type: "integer", jsonPath: ".status.availableReplicas" },
+      { name: "Up-to-date", type: "integer", jsonPath: ".status.upToDateReplicas" },
+      { name: "Paused", type: "string", jsonPath: ".status.conditions[?(@.type==\"Paused\")].status", priority: 10 },
+      { name: "Phase", type: "string", jsonPath: ".status.phase" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+      { name: "Version", type: "string", jsonPath: ".spec.template.spec.version" },
+    ],
+  }),
+  crd("cluster.x-k8s.io", "v1beta2", "Machine", "machines", "Namespaced", {
+    shortNames: ["ma"],
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Cluster", type: "string", jsonPath: ".spec.clusterName" },
+      { name: "Node Name", type: "string", jsonPath: ".status.nodeRef.name" },
+      { name: "Provider ID", type: "string", jsonPath: ".spec.providerID", priority: 10 },
+      { name: "Failure domain", type: "string", jsonPath: ".status.failureDomain" },
+      { name: "Ready", type: "string", jsonPath: ".status.conditions[?(@.type==\"Ready\")].status" },
+      { name: "Available", type: "string", jsonPath: ".status.conditions[?(@.type==\"Available\")].status" },
+      { name: "Up-to-date", type: "string", jsonPath: ".status.conditions[?(@.type==\"UpToDate\")].status" },
+      { name: "Paused", type: "string", jsonPath: ".status.conditions[?(@.type==\"Paused\")].status", priority: 10 },
+      { name: "Phase", type: "string", jsonPath: ".status.phase" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+      { name: "Version", type: "string", jsonPath: ".spec.version" },
+    ],
+  }),
+  crd("cluster.x-k8s.io", "v1beta2", "MachineHealthCheck", "machinehealthchecks", "Namespaced", {
+    shortNames: ["mhc", "mhcs"],
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Cluster", type: "string", jsonPath: ".spec.clusterName" },
+      { name: "Replicas", type: "integer", jsonPath: ".status.expectedMachines" },
+      { name: "Healthy", type: "integer", jsonPath: ".status.currentHealthy" },
+      { name: "Paused", type: "string", jsonPath: ".status.conditions[?(@.type==\"Paused\")].status", priority: 10 },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+  crd("controlplane.cluster.x-k8s.io", "v1beta2", "KubeadmControlPlane", "kubeadmcontrolplanes", "Namespaced", {
+    shortNames: ["kcp"],
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Cluster", type: "string", jsonPath: ".metadata.labels.cluster\\.x-k8s\\.io/cluster-name" },
+      { name: "Available", type: "string", jsonPath: ".status.conditions[?(@.type==\"Available\")].status" },
+      { name: "Desired", type: "integer", jsonPath: ".spec.replicas" },
+      { name: "Current", type: "integer", jsonPath: ".status.replicas" },
+      { name: "Ready", type: "integer", jsonPath: ".status.readyReplicas" },
+      { name: "Available", type: "integer", jsonPath: ".status.availableReplicas" },
+      { name: "Up-to-date", type: "integer", jsonPath: ".status.upToDateReplicas" },
+      { name: "Paused", type: "string", jsonPath: ".status.conditions[?(@.type==\"Paused\")].status", priority: 10 },
+      { name: "Initialized", type: "boolean", jsonPath: ".status.initialization.controlPlaneInitialized" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+      { name: "Version", type: "string", jsonPath: ".spec.version" },
+    ],
+  }),
+  crd("infrastructure.cluster.x-k8s.io", "v1beta1", "VSphereCluster", "vsphereclusters", "Namespaced", {
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Ready", type: "string", jsonPath: ".status.ready" },
+      { name: "Server", type: "string", jsonPath: ".spec.server" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+  crd("infrastructure.cluster.x-k8s.io", "v1beta1", "VSphereMachine", "vspheremachines", "Namespaced", {
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Ready", type: "string", jsonPath: ".status.ready" },
+      { name: "ProviderID", type: "string", jsonPath: ".spec.providerID" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+  crd("infrastructure.cluster.x-k8s.io", "v1beta1", "VSphereMachineTemplate", "vspheremachinetemplates", "Namespaced", {
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+]
+
 /** MetalLB's own, and those of FRR-K8s, which runs its BGP sessions. */
 export const METALLB_CRDS = [
   crd("metallb.io", "v1beta1", "IPAddressPool", "ipaddresspools", "Namespaced", {

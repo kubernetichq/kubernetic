@@ -181,6 +181,14 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   recurring jobs and backup targets.
 - A column can read every value of a map (`status.diskStatus[*].storageMaximum`),
   as it reads a list's.
+- **Cluster API**: a page with the clusters a management cluster runs, those with
+  something wrong first, their machines and why one isn't running, and charts of
+  the clusters it can't connect to and what it fails to reconcile. A cluster's
+  status says whether its machines work, where its phase stays Provisioned, and
+  its topology leads down to each machine and what the provider made for it.
+- Pause and resume a Cluster API cluster, scale its control plane and workers,
+  and replace their machines. A form makes a cluster from a ClusterClass, and
+  edits one made so.
 
 ### Changed
 

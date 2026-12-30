@@ -39,6 +39,8 @@ export const PageViewArgoRollouts: Story = { render: () => <PageViewPage />, par
 export const PageViewOpenTelemetry: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/opentelemetry" } }
 /** Longhorn on the edge: a volume with a replica nowhere to go, a backup that failed and a target that doesn't answer. */
 export const PageViewLonghorn: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/longhorn" } }
+/** Cluster API on the hub: two stores' clusters, one paused, and one missing a GPU machine. */
+export const PageViewClusterAPI: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/cluster-api" } }
 /** MetalLB on the edge: a full pool, a Service waiting for an address, and a switch that doesn't answer. */
 export const PageViewMetalLB: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/metallb" } }
 export const PageViewSealedSecrets: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/sealed-secrets" } }

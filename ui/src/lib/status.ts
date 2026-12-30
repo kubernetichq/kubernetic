@@ -66,6 +66,8 @@ const WARNING = new Set([
   "inconclusive",
   // Longhorn: a volume on its way, and a node or a disk told to take no replica
   "attaching", "detaching", "evicting", "schedulingdisabled", "kubernetesnodecordoned",
+  // Cluster API: a cluster or a machine on its way, machines being replaced, added or removed
+  "provisioning", "rollingout", "scalingup", "scalingdown", "updating",
 ])
 const CRITICAL = new Set([
   // Tekton: a run it couldn't start as it is, one that took too long, a step that failed
@@ -105,6 +107,8 @@ const CRITICAL = new Set([
   // Longhorn: a volume with no replica left, a replica with no disk to live on, and what keeps replicas off a node or a disk
   "faulted", "unscheduled", "unschedulable", "managerpoddown", "managerpodmissing", "kubernetesnodegone", "kubernetesnodenotready",
   "kubernetesnodepressure", "nodenotready", "diskunschedulable", "diskpressure", "disknotready", "diskfilesystemchanged", "nodiskinfo", "diskserviceunreachable",
+  // Cluster API: a machine its health check gave up on, too many of them to replace any, a class that can't be used
+  "unhealthy", "remediationstopped", "refversionsnotuptodate", "variablediscoveryfailed",
   // KEDA: nothing scales it, a CloudEventSource that can't deliver, and the HTTP add-on's routes
   "scaledobjectcheckfailed", "scaledjobcheckfailed", "triggererror", "errorscalingtarget", "errorgettingcurrentreplicas",
   "kedajobcreatefailed", "cloudeventsourcefailed", "createerror",

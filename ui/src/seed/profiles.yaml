@@ -42,6 +42,7 @@ spec:
         - page: autoscaling
         - page: keda
         - page: karpenter
+        - page: cluster-api
         - page: storage
         - page: snapshots
         - page: velero

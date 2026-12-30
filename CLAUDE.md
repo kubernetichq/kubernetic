@@ -619,7 +619,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   `scales` (a path to the workload it scales without managing it: a
   ScaledObject's, beneath it on a dashed edge that stays still, with what
   that runs, on its own topology only),
-  `resources`/`entries` (what it lists as managed: Flux's inventory) and
+  `resources`/`entries` (what it lists as managed: Flux's inventory; or the one
+  a reference names, a Machine's `spec.infrastructureRef`, whose type depends
+  on the provider) and
   `labels` (what names it on what it applies, its parent where no
   `ownerReference` is: Flux's Kustomizations and HelmReleases), or
   `annotation` (the same by an annotation, read by a pattern: Argo CD's
@@ -795,8 +797,8 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   (an address pool's assigned and available, `format: number`): the value over a
   meter, from the object alone. `used` is for what only Prometheus knows. A summary field only some of
   a type have (a Node's Karpenter pool) is `hideWhenEmpty`, never a "—" on all
-  the others. A `ref` names its type by `apiVersion`, or by `group` as a
-  `nodeClassRef` does.
+  the others. A `ref` names its type by `apiVersion`, or by its group alone, as `group` (a
+  `nodeClassRef`) or `apiGroup` (Cluster API's `infrastructureRef`).
 - A `table` widget names a type, not its columns: leaving out `columns` takes
   the type's own as its list screen shows them (its View's `columns`
   or `extraColumns`, `used` capacity and `$usage` included), so it follows that view. Set `columns` only when the
