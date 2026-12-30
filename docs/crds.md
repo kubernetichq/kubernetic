@@ -41,7 +41,7 @@ it).
 | 9 | Istio | `networking.istio.io`, `security.istio.io`, `telemetry.istio.io` | VirtualService, DestinationRule, Gateway, ServiceEntry, Sidecar, PeerAuthentication, AuthorizationPolicy, RequestAuthentication | OpenShift Service Mesh; GKE (Cloud Service Mesh); Helm | **Covered** (`istio` Page) |
 | 10 | External Secrets | `external-secrets.io` | ExternalSecret, SecretStore, ClusterSecretStore, ClusterExternalSecret, PushSecret | Helm; OpenShift operator | Covered (`external-secrets`) |
 | 11 | Operator Lifecycle Manager | `operators.coreos.com` | Subscription, ClusterServiceVersion, InstallPlan, CatalogSource, OperatorGroup | Every OpenShift and OKD; operatorhub.io | Next |
-| 12 | OpenShift platform | `config.openshift.io`, `route.openshift.io`¹, `machine.openshift.io`, `machineconfiguration.openshift.io` | ClusterVersion, ClusterOperator, Route, MachineSet, Machine, MachineConfigPool | Every OpenShift | Next |
+| 12 | OpenShift platform | `config.openshift.io`, `route.openshift.io`¹, `machine.openshift.io`, `machineconfiguration.openshift.io` | ClusterVersion, ClusterOperator, Route, MachineSet, Machine, MachineConfigPool | Every OpenShift | **Covered** (`openshift` Page; Routes on `networking`) |
 | 13 | KEDA | `keda.sh`, `eventing.keda.sh`, `http.keda.sh` | ScaledObject, ScaledJob, TriggerAuthentication, ClusterTriggerAuthentication, CloudEventSource, ClusterCloudEventSource, HTTPScaledObject, InterceptorRoute | AKS add-on; OpenShift Custom Metrics Autoscaler; Helm | **Covered** (`keda` Page) |
 | 14 | Flux | `*.toolkit.fluxcd.io` | Kustomization, HelmRelease, GitRepository, OCIRepository, HelmRepository, HelmChart, Bucket, ImageRepository, ImagePolicy, ImageUpdateAutomation, Alert, Provider, Receiver; `source.extensions.fluxcd.io` ArtifactGenerator | Helm, `flux bootstrap`; AKS GitOps extension | **Covered** (`flux` Page) |
 | 15 | Velero / OADP | `velero.io` | Backup, Restore, Schedule, BackupStorageLocation, VolumeSnapshotLocation, PodVolumeBackup, PodVolumeRestore, DataUpload, DataDownload, BackupRepository | OpenShift API for Data Protection; Helm | Covered (`velero`) |
@@ -57,7 +57,7 @@ it).
 | 25 | Gatekeeper | `templates.gatekeeper.sh`, `constraints.gatekeeper.sh` | ConstraintTemplate, constraints | AKS Azure Policy; GKE Policy Controller | **Covered** (`gatekeeper` Page) |
 | 26 | CloudNativePG | `postgresql.cnpg.io` | Cluster, Backup, ScheduledBackup, Pooler, Database | Helm | Covered (`cnpg`) |
 | 27 | Crossplane | `*.crossplane.io` | CompositeResourceDefinition, Composition, Provider, Function | Helm | Covered (`crossplane`) |
-| 28 | Grafana Operator | `grafana.integreatly.org` | Grafana, GrafanaDashboard, GrafanaDatasource, GrafanaFolder | Helm; OperatorHub | Covered (`monitoring`) |
+| 28 | Grafana Operator | `grafana.integreatly.org` | Grafana, GrafanaDashboard, GrafanaDatasource, GrafanaFolder | Helm; OperatorHub | Covered (`monitoring`); not yet GrafanaFolder |
 | 29 | Strimzi | `kafka.strimzi.io` | Kafka, KafkaTopic, KafkaUser, KafkaConnect | AMQ Streams on OpenShift; Helm | **Covered** (`strimzi` Page) |
 | 30 | Knative | `serving.knative.dev`, `eventing.knative.dev` | Service, Configuration, Revision, Route, Broker, Trigger | OpenShift Serverless | **Covered** (`knative` Page) |
 | 31 | Cluster API | `cluster.x-k8s.io` | Cluster, MachineDeployment, Machine | Management clusters; Rancher Turtles | **Covered** (`cluster-api` Page) |
@@ -90,5 +90,4 @@ The first five that had no Views were added together:
   service entries for what is outside the mesh, and the mTLS and
   authorization policies.
 
-The next are OLM and OpenShift's own APIs, which the fake fleet would need an
-OpenShift cluster to show.
+The next is OLM, which the fake fleet's OpenShift cluster can show.

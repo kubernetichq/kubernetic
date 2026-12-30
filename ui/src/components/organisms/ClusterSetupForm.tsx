@@ -13,7 +13,7 @@ import { metricsSourcesProblem } from "@/lib/metricsSource"
 import { MonitoringDiscovery } from "./MonitoringDiscovery"
 
 const ENVIRONMENTS: ClusterEnvironment[] = ["management", "production", "staging", "development"]
-const PROVIDERS: ClusterSpec["provider"][] = ["gke", "eks", "aks", "kind", "k3s"]
+const PROVIDERS: ClusterSpec["provider"][] = ["gke", "eks", "aks", "kind", "k3s", "openshift"]
 
 interface Draft {
   displayName: string

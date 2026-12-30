@@ -257,6 +257,44 @@ function clusterApiStatus(obj: K8sObject): string | undefined {
   }
 }
 
+/** OpenShift's, by group: some share their kinds with others' (Knative's Route, Cluster API's Machine). */
+function openshiftStatus(group: string, obj: K8sObject): string | undefined {
+  const { spec, status } = obj
+  const is = (type: string, value = "True") => condition(obj, type)?.status === value
+  switch (`${group}/${obj.kind}`) {
+    case "config.openshift.io/ClusterVersion":
+      if (is("Failing")) return "Failing"
+      if (is("Progressing")) return "Updating"
+      return is("Available") ? "Available" : status?.conditions ? "Unavailable" : "Pending"
+    case "config.openshift.io/ClusterOperator":
+      // The worst it says of itself. One that says nothing yet is being installed.
+      if (is("Available", "False")) return "Unavailable"
+      if (is("Degraded")) return "Degraded"
+      if (is("Progressing")) return "Progressing"
+      return is("Available") ? "Available" : "Pending"
+    case "machineconfiguration.openshift.io/MachineConfigPool":
+      if (is("Degraded")) return "Degraded"
+      if (spec?.paused) return "Paused"
+      return is("Updated") ? "Updated" : is("Updating") ? "Updating" : "Pending"
+    case "machine.openshift.io/MachineSet": {
+      const wanted = spec?.replicas ?? 1
+      const available = status?.availableReplicas ?? 0
+      if (!wanted && !status?.replicas) return "ScaledDown"
+      // More than it wants are on their way out.
+      return available === wanted && (status?.replicas ?? 0) === wanted ? "Available" : available ? "Progressing" : "Unavailable"
+    }
+    case "machine.openshift.io/Machine":
+      return status?.phase || "Pending"
+    case "route.openshift.io/Route": {
+      // Each router says whether it took it: one that did is enough to be reached by.
+      const admitted = ((status?.ingress ?? []) as { conditions?: { type: string; status: string; reason?: string }[] }[]).flatMap((i) => i.conditions ?? []).filter((c) => c.type === "Admitted")
+      if (admitted.some((c) => c.status === "True")) return "Admitted"
+      const refused = admitted.find((c) => c.status === "False")
+      return refused ? refused.reason || "Rejected" : "Pending"
+    }
+  }
+}
+
 /** Whether any of Gatekeeper's pods says it couldn't take this template or constraint. */
 const gatekeeperErrors = (obj: K8sObject): boolean => !!obj.status?.byPod?.some((p: { errors?: unknown[] }) => p.errors?.length)
 
@@ -284,6 +322,8 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
     const status = clusterApiStatus(obj)
     if (status) return status
   }
+  const openshift = openshiftStatus(parseApiVersion(obj.apiVersion).group, obj)
+  if (openshift) return openshift
   switch (obj.kind) {
     case "Pod": {
       const waiting = obj.status?.containerStatuses?.find((c: { state?: { waiting?: unknown } }) => c.state?.waiting)

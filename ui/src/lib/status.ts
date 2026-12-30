@@ -23,6 +23,8 @@ const GOOD = new Set([
   "provided",
   // Velero's schedules
   "enabled",
+  // OpenShift: a route its router took, nodes on the configuration they are to have
+  "admitted", "updated",
 ])
 // Ran and finished: blue, so a pod that is done never reads as one still running.
 const INFO = new Set(["succeeded", "completed", "complete", "successful"])
@@ -66,7 +68,7 @@ const WARNING = new Set([
   "inconclusive",
   // Longhorn: a volume on its way, and a node or a disk told to take no replica
   "attaching", "detaching", "evicting", "schedulingdisabled", "kubernetesnodecordoned",
-  // Cluster API: a cluster or a machine on its way, machines being replaced, added or removed
+  // Cluster API and OpenShift: a cluster or a machine on its way, machines being replaced, added or removed
   "provisioning", "rollingout", "scalingup", "scalingdown", "updating",
   // Strimzi: a connector's task no worker has taken yet
   "unassigned",
@@ -111,6 +113,8 @@ const CRITICAL = new Set([
   "kubernetesnodepressure", "nodenotready", "diskunschedulable", "diskpressure", "disknotready", "diskfilesystemchanged", "nodiskinfo", "diskserviceunreachable",
   // Cluster API: a machine its health check gave up on, too many of them to replace any, a class that can't be used
   "unhealthy", "remediationstopped", "refversionsnotuptodate", "variablediscoveryfailed",
+  // OpenShift: an update that can't go on, and why a router refuses a route
+  "failing", "hostalreadyclaimed", "nohostvalue", "invalidhost", "extendedvalidationfailed",
   // KEDA: nothing scales it, a CloudEventSource that can't deliver, and the HTTP add-on's routes
   "scaledobjectcheckfailed", "scaledjobcheckfailed", "triggererror", "errorscalingtarget", "errorgettingcurrentreplicas",
   "kedajobcreatefailed", "cloudeventsourcefailed", "createerror",

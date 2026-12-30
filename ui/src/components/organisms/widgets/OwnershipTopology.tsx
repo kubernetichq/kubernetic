@@ -198,7 +198,7 @@ function targetsOf(obj: ClusterObject, spec: TopologySpec | undefined): Target[]
     // `/` matches everything: on the edge it would say nothing.
     const labels = s.label && Array.isArray(items) ? items.map((i) => getPath(i, s.label!.path)).filter((v): v is string => typeof v === "string" && !!v && v !== "/") : []
     const through = s.through ? hops(getPath(rule, s.through.refs), s.through.kind) : []
-    for (const t of hops(getPath(rule, s.refs), s.kind)) {
+    for (const t of [s.refs].flat().flatMap((path) => hops(getPath(rule, path), s.kind))) {
       const key = keyFor(t.group, t.kind, t.namespace, t.name)
       const known = out.get(key) ?? { ...t, labels: [], through }
       for (const l of labels) if (!known.labels.includes(l)) known.labels.push(l)

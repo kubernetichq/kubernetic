@@ -124,6 +124,15 @@ export const KnativeServiceFailed: Story = { args: { objRef: { cluster: "staging
 export const KnativeRevisionAtZero: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "serving.knative.dev", version: "v1", resource: "revisions", namespace: "shop-events", name: "receipts-00002" } } }
 export const KnativeBroker: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "eventing.knative.dev", version: "v1", resource: "brokers", namespace: "shop-events", name: "default" } } }
 export const KnativeTrigger: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "eventing.knative.dev", version: "v1", resource: "triggers", namespace: "shop-events", name: "send-receipt" } } }
+/** OpenShift in the middle of an update: the version, an operator that is degraded, and the workers, restarted one at a time. */
+export const OpenShiftClusterVersion: Story = { args: { objRef: { cluster: "ocp-eu-central-1", group: "config.openshift.io", version: "v1", resource: "clusterversions", name: "version" } } }
+export const OpenShiftOperatorDegraded: Story = { args: { objRef: { cluster: "ocp-eu-central-1", group: "config.openshift.io", version: "v1", resource: "clusteroperators", name: "insights" } } }
+export const OpenShiftMachineConfigPool: Story = { args: { objRef: { cluster: "ocp-eu-central-1", group: "machineconfiguration.openshift.io", version: "v1", resource: "machineconfigpools", name: "worker" } } }
+/** Its one machine asks for an instance the zone doesn't have. */
+export const OpenShiftMachineSetFailing: Story = { args: { objRef: { cluster: "ocp-eu-central-1", group: "machine.openshift.io", version: "v1beta1", resource: "machinesets", namespace: "openshift-machine-api", name: "ocp-eu-x7k2p-gpu-eu-central-1c" } } }
+/** One sends a tenth of its traffic to a canary, the other asks for a hostname that is taken. */
+export const OpenShiftRouteSplit: Story = { args: { objRef: { cluster: "ocp-eu-central-1", group: "route.openshift.io", version: "v1", resource: "routes", namespace: "storefront", name: "storefront-api" } } }
+export const OpenShiftRouteRefused: Story = { args: { objRef: { cluster: "ocp-eu-central-1", group: "route.openshift.io", version: "v1", resource: "routes", namespace: "storefront", name: "storefront-relaunch" } } }
 export const GatekeeperTemplateInError: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "templates.gatekeeper.sh", version: "v1", resource: "constrainttemplates", name: "k8simagedigests" } } }
 /** Part way: its steps say which is done and which holds it, and the summary both versions. */
 export const ArgoRolloutPaused: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "argoproj.io", version: "v1alpha1", resource: "rollouts", namespace: "storefront", name: "recommendations" } } }

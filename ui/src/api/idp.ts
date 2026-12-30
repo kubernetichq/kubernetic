@@ -1226,8 +1226,8 @@ export interface TopologySpec {
   sendsTo?: {
     /** Path to its rules: `spec.rules`; one object is one rule (a TraefikService's `spec.weighted`). */
     rules: string
-    /** Path in a rule to what it sends to, a reference `{group, kind, namespace, name}` or a list of them, `apiVersion` standing for `group`: `backendRefs`, a Knative Trigger's `subscriber.ref`. */
-    refs: string
+    /** Path in a rule to what it sends to, a reference `{group, kind, namespace, name}` or a list of them, `apiVersion` standing for `group`: `backendRefs`, a Knative Trigger's `subscriber.ref`. Several paths where it names them apart: an OpenShift Route's `[to, alternateBackends]`. */
+    refs: string | string[]
     /** The kind of a reference that names none (Gateway API's default: `Service`). */
     kind?: string
     /** The group of a reference's kind when it names none, by kind: a Traefik route's `TraefikService: traefik.io`. */
@@ -1285,7 +1285,8 @@ export interface TopologySpec {
    * `status.inventory.entries`, Argo CD's `status.resources`; or to the one
    * it names (a Cluster API Machine's `spec.infrastructureRef`). Where it lists
    * none (a HelmRelease of a Flux that kept no inventory yet), what `labels`
-   * finds stands in.
+   * finds stands in. Or to the one it names (an OpenShift Machine's
+   * `status.nodeRef`).
    */
   resources?: string
   /** How `resources` names each object: see `TreeWidget.entries`. */
@@ -1498,7 +1499,7 @@ export type ClusterEnvironment = "production" | "staging" | "development" | "man
 
 export interface ClusterSpec {
   displayName: string
-  provider: "gke" | "eks" | "aks" | "kind" | "k3s"
+  provider: "gke" | "eks" | "aks" | "kind" | "k3s" | "openshift"
   region: string
   environment: ClusterEnvironment
   /** The API server's URL: where oidc mode reaches it (the hub excepted, reached in-cluster). */

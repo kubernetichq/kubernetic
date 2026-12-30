@@ -102,6 +102,7 @@ import { checkTarget, claimBackup, claimVolume, finishBackup, isLonghorn, LONGHO
 import { CAPI_NS, clusterApiDenial, isClusterApi, settleWorkloadCluster } from "./seed/clusterapi"
 import { brokerStatus, defaultKnative, generationOf, isBroker, isKnative, isKnativeService, isMissingImage, isOfTemplate, isRevision, isTrigger, knativeDenial, knativeServiceStatus, makeRevision, partsOf, revisionDeployment, revisionsOf, revisionStatus, triggerStatus } from "./seed/knative"
 import { addressPoolStatus, allocate, applyAllocation, FROM_POOL, isAddressPool, isMetallb, METALLB_NS, metallbDenial, poolSize, serviceStatuses, sessionStates } from "./seed/metallb"
+import { defaultRoute, isMachine, isMachineConfigPool, isMachineSet, isOpenShiftRoute, join, machineConfigPoolStatus, MACHINE_NS, machineSetStatus, machinesOf, makeMachine, nodeOfMachine, provision, routeStatus } from "./seed/openshift"
 import { AUDIT_MS, auditStatus, constraintCrd, gatekeeperDenial, gatekeeperPods, isConstraint, isConstraintTemplate, templateStatus } from "./seed/gatekeeper"
 import { cancelTask, endTask, isOver, isPipelineRun, isTaskRun, isTekton, missingTask, nextOf, noteTasks, refuse, running, setRun, startTask } from "./seed/tekton"
 import { abortMessage, analysisRun, countReplicas, finishAnalysis, HASH_LABEL, GATEWAY_PLUGIN, hashOf, isAnalysisRun, isArgoRollouts, isExperiment, isRollout, REVISION, rolloutReplicaSet, weighRoute, weightAt } from "./seed/rollouts"
@@ -1451,7 +1452,11 @@ function reconcileKarpenter(cluster: string, obj: K8sObject) {
 
 /** The node a NodeClaim made goes with it: its pods are evicted first, and run elsewhere. */
 function drainNodeOf(cluster: string, claim: K8sObject) {
-  const node = claim.status?.nodeName
+  drainNode(cluster, claim.status?.nodeName)
+}
+
+/** Takes a node away: its pods are evicted first, and run elsewhere. */
+function drainNode(cluster: string, node: string | undefined) {
   if (!node) return
   const live = all(cluster, "Node").find((n) => n.metadata.name === node)
   if (live) drop(cluster, live)
@@ -1490,6 +1495,129 @@ function fakeKarpenter(cluster: string, q: RangeQuery): PromMatrix {
     return matrix(["empty", "underutilized"].flatMap((reason) => series((p, t) => (why(t) === reason ? Math.max(0, -change(p, t)) : 0), { reason })))
   }
   return matrix([])
+}
+
+// ---------------------------------------------------------------- OpenShift
+
+const machinesIn = (cluster: string) => all(cluster, "Machine", MACHINE_NS).filter(isMachine)
+const poolNamed = (cluster: string, name: string) => all(cluster, "MachineConfigPool").find((p) => isMachineConfigPool(p) && p.metadata.name === name)
+
+/** Looks again at what the sets count of their machines, the pools of their nodes, and the router of its routes. */
+function refreshOpenShift(cluster: string) {
+  const at = new Date().toISOString()
+  const settle = (o: K8sObject, status: K8sObject["status"]) => {
+    if (JSON.stringify(status) === JSON.stringify(o.status)) return
+    o.status = status
+    bump(o)
+  }
+  for (const s of all(cluster, "MachineSet").filter(isMachineSet)) settle(s, machineSetStatus(s, machinesIn(cluster)))
+  for (const p of all(cluster, "MachineConfigPool").filter(isMachineConfigPool)) settle(p, machineConfigPoolStatus(p, all(cluster, "Node"), at))
+  const routes = all(cluster, "Route").filter(isOpenShiftRoute)
+  for (const r of routes) settle(r, routeStatus(cluster, r, routes, at))
+}
+
+/** A set makes the machines it lacks, each an instance that then joins as a node, and takes down the newest of those it has too many of. */
+function reconcileMachineSet(cluster: string, set: K8sObject) {
+  schedule(1000, () => {
+    const live = liveOf(cluster, set)
+    if (!live) return
+    const ctx = ctxFor(cluster)
+    const own = machinesOf(live, machinesIn(cluster)).sort((a, b) => Date.parse(b.metadata.creationTimestamp!) - Date.parse(a.metadata.creationTimestamp!))
+    const wanted = live.spec.replicas ?? 1
+    for (const m of own.slice(0, Math.max(0, own.length - wanted))) {
+      drop(cluster, m)
+      drainNode(cluster, m.status?.nodeRef?.name)
+    }
+    for (let i = own.length; i < wanted; i++) {
+      const m = makeMachine(ctx, live, 0)
+      // As the one there is: its zone has no such instance.
+      const refused = own.find((o) => o.status?.phase === "Failed")
+      if (refused) m.status = { ...structuredClone(refused.status), lastUpdated: new Date().toISOString() }
+      put(cluster, m)
+      if (refused) continue
+      schedule(3000, () => {
+        if (!liveOf(cluster, m)) return
+        provision(m, ctx.r, new Date().toISOString())
+        bump(m)
+      })
+      schedule(8000, () => {
+        if (!liveOf(cluster, m)) return
+        const node = nodeOfMachine(ctx, m, poolNamed(cluster, "worker"), FLEET.find((c) => c.name === cluster)?.version ?? "")
+        put(cluster, node)
+        join(m, node, new Date().toISOString())
+        bump(m)
+        refreshOpenShift(cluster)
+      })
+    }
+    refreshOpenShift(cluster)
+  })
+}
+
+/** Has OpenShift's controllers look again at one of theirs that changed. Whether it is one. */
+function reconcileOpenShift(cluster: string, obj: K8sObject): boolean {
+  if (isMachineSet(obj)) reconcileMachineSet(cluster, obj)
+  else if (isOpenShiftRoute(obj)) {
+    defaultRoute(cluster, obj)
+    schedule(600, () => refreshOpenShift(cluster))
+  } else if (isMachineConfigPool(obj)) schedule(600, () => refreshOpenShift(cluster))
+  else return isMachine(obj)
+  return true
+}
+
+/**
+ * What the cluster version operator, the machine config and machine API
+ * controllers and the router count, summed: as things are now since each
+ * object was made, but for the update, which each says when it began.
+ */
+function fakeOpenShift(cluster: string, q: RangeQuery): PromMatrix {
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  const seconds = (iso: string | undefined) => Date.parse(iso ?? "") / 1000 || -Infinity
+  const named = (label: string, objs: K8sObject[]) => ((takes) => objs.filter((o) => !takes || takes(o.metadata.name)))(labelMatcher(q.query, label))
+  if (q.query.includes("cluster_operator_")) {
+    const operators = all(cluster, "ClusterOperator")
+    if (!operators.length) return matrix([])
+    const wrong = operators.flatMap((o) => o.status.conditions.filter((c: { type: string; status: string }) => (c.type === "Degraded" && c.status === "True") || (c.type === "Available" && c.status === "False")))
+    return countSeries(q, (t) => wrong.filter((c) => t >= seconds(c.lastTransitionTime)).length)
+  }
+  if (q.query.includes("mco_")) {
+    const field = /mco_(updated_|degraded_|unavailable_)?machine_count/.exec(q.query)?.[1] ?? ""
+    const pools = named("pool", all(cluster, "MachineConfigPool").filter(isMachineConfigPool))
+    return matrix(
+      pools.flatMap((p) => {
+        const { status } = p
+        const began = seconds(status.conditions.find((c: { type: string }) => c.type === "Updated")?.lastTransitionTime)
+        // Before the update every node was on the configuration of then, and each took its turn since.
+        const step = (t: number) => Math.min(1, Math.max(0, (t - began) / Math.max(1, Date.now() / 1000 - began)))
+        return seriesOf(q, {}, (t) =>
+          t < seconds(p.metadata.creationTimestamp) ? undefined
+          : field === "" ? status.machineCount
+          : field === "updated_" ? (t < began ? status.machineCount : Math.floor(status.updatedMachineCount * Math.min(1, step(t) * 1.5) + 1e-6))
+          : field === "degraded_" ? status.degradedMachineCount
+          : t < began ? 0 : status.unavailableMachineCount,
+        )
+      }),
+    )
+  }
+  if (q.query.includes("mapi_machine_set_status_")) {
+    const running = /_(available|ready)\b/.test(q.query)
+    return matrix(
+      named("name", all(cluster, "MachineSet").filter(isMachineSet)).flatMap((s) => {
+        const own = machinesOf(s, machinesIn(cluster)).filter((m) => !running || m.status?.phase === "Running")
+        return seriesOf(q, {}, (t) => (t < seconds(s.metadata.creationTimestamp) ? undefined : own.filter((m) => t >= seconds(m.metadata.creationTimestamp)).length))
+      }),
+    )
+  }
+  // The router's, by route: what a passthrough one carries it can't read, so it counts no answers of it.
+  const inNs = labelMatcher(q.query, "exported_namespace") ?? (() => true)
+  const responses = q.query.includes("_http_responses_total")
+  return matrix(
+    named("route", all(cluster, "Route").filter((r) => isOpenShiftRoute(r) && inNs(r.metadata.namespace!) && displayStatus(r) === "Admitted" && !(responses && r.spec.tls?.termination === "passthrough"))).flatMap((r) => {
+      const load = (t: number) => (t < seconds(r.metadata.creationTimestamp) ? undefined : (6 + 5 * Math.sin((t / 86_400) * 2 * Math.PI)) * (0.8 + 0.4 * noise(`route/${r.metadata.uid}/${Math.floor(t / 300)}`)))
+      const of = (metric: Record<string, string>, share: number) => seriesOf(q, metric, (t) => ((v) => (v === undefined ? undefined : v * share))(load(t)))
+      if (!responses) return of({}, q.query.includes("bytes_in") ? 900 : 24_000)
+      return [["2xx", 0.94], ["3xx", 0.03], ["4xx", 0.025], ["5xx", 0.005]].flatMap(([code, share]) => of({ code: String(code) }, Number(share)))
+    }),
+  )
 }
 
 /** What a ScaledObject's CRD schema and KEDA's admission webhook reject. */
@@ -2981,6 +3109,7 @@ function reconcile(cluster: string, obj: K8sObject) {
   if (isStrimzi(obj)) return reconcileStrimzi(cluster, obj)
   if (isLonghorn(obj)) return reconcileLonghorn(cluster, obj)
   if (isClusterApi(obj)) return syncClusterApi(cluster)
+  if (reconcileOpenShift(cluster, obj)) return
   noteKnative(cluster, obj)
   if (isKnativeService(obj)) return reconcileKnativeService(cluster, obj)
   if (isKnative(obj)) return
@@ -3093,6 +3222,13 @@ function cascadeDelete(cluster: string, obj: K8sObject) {
   }
   if (isKeda(obj)) refreshTriggerAuths(cluster)
   if (isNodeClaim(obj)) drainNodeOf(cluster, obj)
+  if (isMachine(obj)) {
+    drainNode(cluster, obj.status?.nodeRef?.name)
+    // The set it was of makes another in its place.
+    const set = all(cluster, "MachineSet").find((s) => isMachineSet(s) && obj.metadata.ownerReferences?.some((r) => r.uid === s.metadata.uid))
+    if (set) reconcileMachineSet(cluster, set)
+  }
+  if (isMachine(obj) || isOpenShiftRoute(obj)) schedule(600, () => refreshOpenShift(cluster))
   // Its constraints go with their kind, which Gatekeeper takes away with the template.
   if (isConstraintTemplate(obj)) for (const o of constraintsOf(cluster)) if (o.kind.toLowerCase() === obj.metadata.name) drop(cluster, o)
   const dependents = all(cluster).filter((o) => o.metadata.ownerReferences?.some((r) => r.uid === obj.metadata.uid))
@@ -4455,6 +4591,7 @@ export const fakeServer = {
       if (/\b(kafka|strimzi)_/.test(q.query)) return fakeStrimzi(cluster, q)
       if (/\blonghorn_/.test(q.query)) return fakeLonghorn(cluster, q)
       if (/\bcapi_/.test(q.query)) return fakeClusterApi(cluster, q)
+      if (/\b(cluster_operator|mco|mapi|haproxy)_/.test(q.query)) return fakeOpenShift(cluster, q)
       if (q.query.includes("gatekeeper_")) return fakeGatekeeper(cluster, q)
       if (q.query.includes("otelcol_")) return fakeCollectors(cluster, q)
       if (q.query.includes("sealed_secrets_controller_")) return fakeSealedSecrets(cluster, q)

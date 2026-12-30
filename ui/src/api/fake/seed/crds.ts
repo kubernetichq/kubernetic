@@ -1247,6 +1247,68 @@ export const IDP_CRDS = [
 const instanceLabel = (name: string, key: string): PrinterColumn => ({ name, type: "string", jsonPath: `.metadata.labels.${key.replace(/\./g, "\\.")}` })
 const conditionColumn = (name: string, priority?: number): PrinterColumn => ({ name, type: "string", jsonPath: `.status.conditions[?(@.type=="${name}")].status`, ...(priority ? { priority } : {}) })
 
+/**
+ * OpenShift's own. Its Route is no CRD but served by its own API server,
+ * printed by `printers.ts` as that does.
+ */
+export const OPENSHIFT_CRDS = [
+  crd("config.openshift.io", "v1", "ClusterVersion", "clusterversions", "Cluster", {
+    columns: [
+      { name: "Version", type: "string", jsonPath: '.status.history[?(@.state=="Completed")].version' },
+      conditionColumn("Available"),
+      conditionColumn("Progressing"),
+      { name: "Since", type: "date", jsonPath: '.status.conditions[?(@.type=="Progressing")].lastTransitionTime' },
+      { name: "Status", type: "string", jsonPath: '.status.conditions[?(@.type=="Progressing")].message' },
+    ],
+  }),
+  crd("config.openshift.io", "v1", "ClusterOperator", "clusteroperators", "Cluster", {
+    shortNames: ["co"],
+    columns: [
+      { name: "Version", type: "string", jsonPath: '.status.versions[?(@.name=="operator")].version' },
+      conditionColumn("Available"),
+      conditionColumn("Progressing"),
+      conditionColumn("Degraded"),
+      { name: "Since", type: "date", jsonPath: '.status.conditions[?(@.type=="Available")].lastTransitionTime' },
+    ],
+  }),
+  crd("route.openshift.io", "v1", "Route", "routes", "Namespaced", { categories: ["all"] }),
+  crd("machine.openshift.io", "v1beta1", "Machine", "machines", "Namespaced", {
+    columns: [
+      { name: "Phase", type: "string", jsonPath: ".status.phase" },
+      instanceLabel("Type", "machine.openshift.io/instance-type"),
+      instanceLabel("Region", "machine.openshift.io/region"),
+      instanceLabel("Zone", "machine.openshift.io/zone"),
+      age,
+      { name: "Node", type: "string", jsonPath: ".status.nodeRef.name", priority: 1 },
+      { name: "ProviderID", type: "string", jsonPath: ".spec.providerID", priority: 1 },
+      { name: "State", type: "string", jsonPath: ".metadata.annotations.machine\\.openshift\\.io/instance-state", priority: 1 },
+    ],
+  }),
+  crd("machine.openshift.io", "v1beta1", "MachineSet", "machinesets", "Namespaced", {
+    columns: [
+      { name: "Desired", type: "integer", jsonPath: ".spec.replicas" },
+      { name: "Current", type: "integer", jsonPath: ".status.replicas" },
+      { name: "Ready", type: "integer", jsonPath: ".status.readyReplicas" },
+      { name: "Available", type: "string", jsonPath: ".status.availableReplicas" },
+      age,
+    ],
+  }),
+  crd("machineconfiguration.openshift.io", "v1", "MachineConfigPool", "machineconfigpools", "Cluster", {
+    shortNames: ["mcp"],
+    columns: [
+      { name: "Config", type: "string", jsonPath: ".status.configuration.name" },
+      conditionColumn("Updated"),
+      conditionColumn("Updating"),
+      conditionColumn("Degraded"),
+      { name: "MachineCount", type: "number", jsonPath: ".status.machineCount" },
+      { name: "ReadyMachineCount", type: "number", jsonPath: ".status.readyMachineCount" },
+      { name: "UpdatedMachineCount", type: "number", jsonPath: ".status.updatedMachineCount" },
+      { name: "DegradedMachineCount", type: "number", jsonPath: ".status.degradedMachineCount" },
+      age,
+    ],
+  }),
+]
+
 /** Karpenter's, from its charts: the pools and the nodes they launch, and AWS' node class. */
 export const KARPENTER_CRDS = [
   crd("karpenter.sh", "v1", "NodePool", "nodepools", "Cluster", {
