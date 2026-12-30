@@ -357,7 +357,9 @@ export function OwnershipTopology({ widget, source }: { widget: TreeWidgetSpec; 
   const topo = useTopologies(source.$cluster)
   // Owners are in their object's namespace, or cluster-scoped.
   const refOf = (up: Up | undefined): ObjectRef | null => {
-    const type = up && topo.types?.find((t) => t.group === up.group && t.kind === up.kind)
+    // An owner's kind is as its controller wrote it (OpenShift's ingress operator: `daemonset`): the uid tells whether it is the one.
+    const isKind = (kind: string) => (up?.via === "owner" ? kind.toLowerCase() === up.kind.toLowerCase() : kind === up?.kind)
+    const type = up && topo.types?.find((t) => t.group === up.group && isKind(t.kind))
     return type && up ? { cluster: source.$cluster, group: type.group, version: type.version, resource: type.resource, ...(type.namespaced ? { namespace: up.namespace } : {}), name: up.name } : null
   }
   // What manages it may not be readable (no access, gone, a type the cluster doesn't serve).

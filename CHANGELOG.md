@@ -262,6 +262,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   own) no longer shows the other's events, nor its status.
 - A custom resource's column read from a label or annotation whose name has
   dots showed nothing where the CRD wrote it in quotes.
+- Topology said an object's owner could not be read where its controller wrote
+  the owner's kind in lower case, as some of OpenShift's do.
 - A custom resource's column that counts what is ready is shown as a number, no
   longer as a status.
 
