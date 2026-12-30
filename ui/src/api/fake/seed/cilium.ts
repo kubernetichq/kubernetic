@@ -152,7 +152,7 @@ export function ciliumObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]):
   }
 
   // Load balancer addresses from Cilium's own IPAM.
-  const lbServices = objs.filter((o) => o.kind === "Service" && o.spec?.type === "LoadBalancer").length
+  const lbServices = objs.filter((o) => o.kind === "Service" && o.apiVersion === "v1" && o.spec?.type === "LoadBalancer").length
   const pool = c.spec.provider === "kind" ? { name: "kind", blocks: [{ start: "172.18.255.200", stop: "172.18.255.250" }], total: 51 } : { name: "public", blocks: [{ cidr: "34.140.80.0/28" }], total: 16 }
   const poolAge = Math.max(2, c.ageDays - 2) * DAY
   out.push({

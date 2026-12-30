@@ -7,6 +7,8 @@ export function jsonPathToPath(jsonPath: string): string {
     .replace(/^\{?\.?/, "")
     .replace(/\}$/, "")
     .replace(/\[\?\(@\.([\w-]+)\s*==\s*["']([^"']+)["']\)\]/g, "[$1=$2]")
+    // A quoted key, its dots escaped (`.metadata.labels['serving\.knative\.dev/service']`).
+    .replace(/\[(["'])((?:(?!\1).)+)\1\]/g, (_, _quote: string, key: string) => `["${key.replace(/\\\./g, ".")}"]`)
     // A key with dots escaped (`.metadata.labels.io\.kubernetes\.pod\.namespace`) is one key.
     .replace(/(^|\.)((?:[\w/-]+\\\.)+[\w/-]+)/g, (_, _dot: string, key: string) => `["${key.replace(/\\\./g, ".")}"]`)
 }

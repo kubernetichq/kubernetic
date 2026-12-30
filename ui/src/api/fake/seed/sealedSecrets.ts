@@ -165,7 +165,7 @@ export function sealedSecretsObjects(c: ClusterSeed, clusterCtx: BuildCtx, objs:
   }
 
   // Its chart's Service carries the chart's labels; the workload's are the fake's.
-  const service = objs.find((o) => o.kind === "Service" && o.metadata.namespace === NS && o.metadata.name === SEALED_SECRETS)
+  const service = objs.find((o) => o.kind === "Service" && o.apiVersion === "v1" && o.metadata.namespace === NS && o.metadata.name === SEALED_SECRETS)
   if (service) service.metadata.labels = { ...service.metadata.labels, "app.kubernetes.io/name": "sealed-secrets", "app.kubernetes.io/instance": "sealed-secrets" }
   return out
 }

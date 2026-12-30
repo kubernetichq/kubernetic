@@ -80,7 +80,7 @@ function withItemValue(item: Item, f: FieldSpec, value: unknown): Item {
 
 /**
  * Picks a select's only choice while nothing is picked: there is nothing to
- * decide. Not while `choices` is still loading (undefined) or the field is locked.
+ * decide. Not where it may be left empty, which says something of its own, nor while `choices` is still loading (undefined) or the field is locked.
  */
 function usePickSole(choices: string[] | undefined, value: unknown, onChange: (v: unknown) => void, disabled?: boolean) {
   const sole = choices?.length === 1 ? choices[0] : undefined
@@ -293,7 +293,7 @@ export function FieldControl({
   const describedBy = error ? `${id}-error` : field.help ? `${id}-help` : undefined
   const choices =
     field.type === "select" && !field.optionsFrom
-      ? field.options
+      ? field.required ? field.options : undefined
       : field.type === "cluster" && !options?.loading
         ? options?.clusters?.filter((c) => !c.disabled).map((c) => c.name)
         : field.type === "namespace" && !options?.loading

@@ -383,7 +383,7 @@ export function ResourceActions({
               ))}
             </form>
             {/* Until something is picked to take it from, there is nothing to show. */}
-            {(!pending.action.replace || picking.every((f) => picked[f.name])) && <ActionChanges plan={planOf(pending.action, inputs, pending.now)} />}
+            {(!pending.action.replace || picking.every((f) => picked[f.name])) && (!pending.action.share || pending.action.inputs.every((f) => !validateField(f, inputs[f.name]))) && <ActionChanges plan={planOf(pending.action, inputs, pending.now)} />}
             <DialogFooter>
               <Button variant="outline" onClick={() => setPending(undefined)}>
                 Cancel

@@ -244,7 +244,7 @@ export function metallbObjects(c: ClusterSeed, shared: BuildCtx, objs: K8sObject
   ]
 
   // Traefik is how the shop reaches the cluster; the rest are Services of the storefront's own.
-  const traefik = objs.find((o) => o.kind === "Service" && o.metadata.namespace === "traefik" && o.metadata.name === "traefik")
+  const traefik = objs.find((o) => o.kind === "Service" && o.apiVersion === "v1" && o.metadata.namespace === "traefik" && o.metadata.name === "traefik")
   if (traefik) {
     traefik.spec.type = "LoadBalancer"
     traefik.spec.ports = [
