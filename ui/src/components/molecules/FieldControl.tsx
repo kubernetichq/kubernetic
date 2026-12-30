@@ -97,6 +97,8 @@ function QuerySelect({ id, describedBy, field, value, onChange, disabled, values
   const waiting = missing.length > 0
   const list = useResourceList(waiting ? null : query)
   const options: { value: string; label: string }[] = objectOptions(from, list.data?.items ?? [], query)
+  // Nothing to pick says where it was looked for: another namespace may have some.
+  const none = list.data && !options.length ? (query.namespace ? `None in ${query.namespace}` : "None there") : undefined
   // One that may be left empty stays so: empty says something of its own (the default storage location).
   usePickSole(list.data && field.required ? options.map((o) => o.value) : undefined, value, onChange, disabled)
   // A value the list no longer has (deleted, or not visible to this user) stays selectable, so it isn't silently lost.
@@ -107,7 +109,7 @@ function QuerySelect({ id, describedBy, field, value, onChange, disabled, values
       describedBy={describedBy}
       value={value as string | undefined}
       disabled={disabled || list.isPending}
-      placeholder={waiting ? "Fill in the fields before it" : list.isPending ? "Loading…" : "Select…"}
+      placeholder={waiting ? "Fill in the fields before it" : list.isPending ? "Loading…" : (none ?? "Select…")}
       options={options.map((o) => ({ value: o.value, keywords: [o.label], label: o.label === o.value ? o.value : <span className="flex items-baseline gap-2">{o.label}<span className="font-mono text-[11px] text-muted-foreground">{o.value}</span></span> }))}
       onChange={onChange}
     />

@@ -2987,7 +2987,7 @@ spec:
       label: ClusterClass
       type: select
       required: true
-      help: "What it is made of. Those in its namespace. Variables the class requires go in the YAML, under spec.topology.variables."
+      help: "What it is made of: one in the namespace above. Variables the class requires go in the YAML, under spec.topology.variables."
       path: spec.topology.classRef.name
       section: Cluster
       optionsFrom:
