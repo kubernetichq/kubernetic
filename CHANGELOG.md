@@ -179,6 +179,16 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - Take a snapshot of a Longhorn volume, back one up, change how many replicas a
   volume has, and have a node take no replicas or move those it has. Forms for
   recurring jobs and backup targets.
+- **Kafka, run by Strimzi**: a page with every Kafka cluster, its topics, users
+  and node pools, and the Connect clusters and connectors moving data in and out,
+  those with something wrong first. Where Prometheus has them: the messages coming
+  in, how far behind consumers are, and when a cluster's certificates expire.
+- Pause and resume Strimzi's reconciliation, restart a connector or only the
+  tasks of it that failed, pause, stop and start one, restart the pods of a Kafka
+  or Connect cluster one at a time, and set how many brokers or workers there
+  are. Forms for Kafka clusters, topics and users.
+- The logs of an operator that writes `Kind(namespace/name)` in its lines, as
+  Strimzi's does, can be shown for one object.
 - A column can read every value of a map (`status.diskStatus[*].storageMaximum`),
   as it reads a list's.
 - **Cluster API**: a page with the clusters a management cluster runs, those with

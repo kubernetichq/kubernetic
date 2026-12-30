@@ -17,13 +17,13 @@ const DOING = new Set(["RollingOut", "ScalingUp", "ScalingDown", "Remediating", 
 
 /**
  * How a condition's status reads, where True isn't good news: a node under
- * pressure, an Argo CD error, or KEDA running on a fallback or paused,
- * or something under way. A KEDA trigger with no
+ * pressure, an Argo CD error, KEDA running on a fallback or paused, what
+ * Strimzi says isn't ready, or something under way. A KEDA trigger with no
  * work now is no fault either, nor is a Karpenter node that can't be consolidated.
  */
 function intentsOf(c: Condition): Record<string, Intent> | undefined {
-  if (c.type.endsWith("Pressure") || c.type === "ComparisonError" || c.type === "ErrorOccurred") return { True: "critical", False: "good" }
-  if (c.type === "Fallback" || c.type === "Paused") return { True: "warning", False: "neutral" }
+  if (c.type.endsWith("Pressure") || c.type === "NotReady" || c.type === "ComparisonError" || c.type === "ErrorOccurred") return { True: "critical", False: "good" }
+  if (c.type === "Fallback" || c.type === "Paused" || c.type === "ReconciliationPaused" || c.type === "Warning" || c.type === "Unmanaged") return { True: "warning", False: "neutral" }
   if (DOING.has(c.type)) return { True: "warning", False: "neutral" }
   if (c.type === "Drifted") return { True: "warning", False: "neutral" }
   if (c.type === "Consolidatable") return { True: "neutral", False: "neutral" }
@@ -35,7 +35,8 @@ export function ConditionsTable({ conditions }: { conditions: Condition[] | unde
   return (
     <DataTable
       rows={conditions ?? []}
-      getRowId={(c) => c.type}
+      // Strimzi writes a Warning for each thing it warns of.
+      getRowId={(c) => (c.type === "Warning" ? `${c.type}/${c.reason}/${c.message}` : c.type)}
       pageSize={20}
       searchText={(c) => [c.type, c.status, c.reason, c.message].filter(Boolean).join(" ")}
       empty={<p className="py-6 text-center text-sm text-muted-foreground">This object reports no conditions.</p>}

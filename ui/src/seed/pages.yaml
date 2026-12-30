@@ -5772,3 +5772,192 @@ spec:
       series:
         - query: 'round(sum by (controller) (increase(capi_reconcile_total{result="error"}[{{range.rate}}]))) and sum by (controller) (capi_reconcile_total{result="error"}) > 0'
           legend: "{{metric.controller}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: strimzi
+spec:
+  title: Kafka
+  description: Every Kafka cluster Strimzi runs, with its topics and users, and the Connect clusters moving data in and out of them.
+  icon: waypoints
+  requires:
+    - { group: kafka.strimzi.io, resource: kafkas }
+  widgets:
+    - id: ready
+      type: stat
+      title: Kafka clusters ready
+      description: Those the operator brought to what their spec says.
+      colSpan: 4
+      icon: waypoints
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkas }
+      where: [{ path: $status, op: eq, value: Ready }]
+    - id: topics-failed
+      type: stat
+      title: Topics not ready
+      description: "Their Kafka refused what they ask for: more copies than it has brokers, fewer partitions than before."
+      colSpan: 4
+      icon: list-ordered
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkatopics }
+      where: [{ path: $status, op: eq, value: NotReady }]
+    - id: users-failed
+      type: stat
+      title: Users not ready
+      description: "Not created, or not as they are now asked for."
+      colSpan: 4
+      icon: user
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkausers }
+      where: [{ path: $status, op: eq, value: NotReady }]
+    - id: connectors-failed
+      type: stat
+      title: Connectors not ready
+      description: "One of their tasks failed, or their Connect cluster can't run them."
+      colSpan: 4
+      icon: puzzle
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkaconnectors }
+      where: [{ path: $status, op: eq, value: NotReady }]
+    - id: connectors-held
+      type: stat
+      title: Connectors held
+      description: "Paused or stopped on purpose, so they move no data."
+      colSpan: 4
+      icon: pause
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkaconnectors }
+      where: [{ path: spec.state, op: in, value: [paused, stopped] }]
+    - id: topics-paused
+      type: stat
+      title: Topics left alone
+      description: "Their reconciliation is paused, or Strimzi doesn't manage them: what changes in their spec isn't applied."
+      colSpan: 4
+      icon: ban
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkatopics }
+      where: [{ path: $status, op: in, value: [Paused, Unmanaged] }]
+    - id: clusters
+      type: table
+      title: Kafka clusters
+      description: Those with something wrong first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      create: true
+      actions: [pause, resume, edit]
+      filterBy: [ready]
+      order: [{ path: $status, first: [NotReady, Pending, Paused] }]
+      emptyText: None yet. New Kafka cluster makes one, with its nodes.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkas }
+    - id: messages
+      type: timeseries
+      title: Messages in
+      description: "A second, by namespace, where a cluster runs Extra Metrics or the Kafka Exporter"
+      colSpan: 4
+      unit: number
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (namespace) (max by (namespace, topic, partition) (rate(kafka_topic_partition_current_offset{namespace=~"{{scope.namespace ?? ''.+''}}",topic!~"__.+"}[{{range.rate}}])))'
+          legend: "{{metric.namespace}}"
+    - id: lag
+      type: timeseries
+      title: Consumer lag
+      description: "Messages groups have yet to read, by namespace"
+      colSpan: 4
+      unit: number
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (namespace) (max by (namespace, consumergroup, topic, partition) (kafka_consumergroup_lag{namespace=~"{{scope.namespace ?? ''.+''}}"}))'
+          legend: "{{metric.namespace}}"
+    - id: ca
+      type: timeseries
+      title: Days until a CA expires
+      description: "Strimzi renews its own 30 days ahead"
+      colSpan: 4
+      unit: number
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'min by (resource_namespace, cluster) (strimzi_certificate_expiration_timestamp_ms{resource_namespace=~"{{scope.namespace ?? ''.+''}}"} / 1000 - time()) / 86400'
+          legend: "{{metric.resource_namespace}}/{{metric.cluster}}"
+    - id: topics
+      type: table
+      title: Topics
+      description: Those with something wrong first. One an application made by itself has no KafkaTopic, so it isn't here.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      create: true
+      actions: [pause, resume, edit, delete]
+      filterBy: [topics-failed, topics-paused]
+      order: [{ path: $status, first: [NotReady, Pending, Paused] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkatopics }
+    - id: users
+      type: table
+      title: Users
+      description: Who may connect, and with what.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      create: true
+      actions: [edit, delete]
+      filterBy: [users-failed]
+      order: [{ path: $status, first: [NotReady, Pending, Paused] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkausers }
+    - id: connects
+      type: table
+      title: Connect clusters
+      description: Workers that run connectors.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 5
+      actions: [pause, resume]
+      order: [{ path: $status, first: [NotReady, Pending, Paused] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkaconnects }
+    - id: connectors
+      type: table
+      title: Connectors
+      description: Each brings data into Kafka, or takes it out.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      actions: [restart, restart-failed, pause-connector, start]
+      filterBy: [connectors-failed, connectors-held]
+      order: [{ path: $status, first: [NotReady, Pending, Paused, Stopped] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkaconnectors }
+    - id: pools
+      type: table
+      title: Node pools
+      description: The brokers and controllers of each cluster.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      actions: [scale]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkanodepools }
+    - id: operator
+      type: table
+      title: Operator
+      description: Open its pod for its logs.
+      colSpan: 12
+      rowClick: details
+      pageSize: 3
+      search: false
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: pods, labelSelector: strimzi.io/kind=cluster-operator }

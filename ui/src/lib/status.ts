@@ -68,6 +68,8 @@ const WARNING = new Set([
   "attaching", "detaching", "evicting", "schedulingdisabled", "kubernetesnodecordoned",
   // Cluster API: a cluster or a machine on its way, machines being replaced, added or removed
   "provisioning", "rollingout", "scalingup", "scalingdown", "updating",
+  // Strimzi: a connector's task no worker has taken yet
+  "unassigned",
 ])
 const CRITICAL = new Set([
   // Tekton: a run it couldn't start as it is, one that took too long, a step that failed

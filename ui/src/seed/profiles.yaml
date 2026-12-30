@@ -57,6 +57,7 @@ spec:
         - page: crossplane
         - page: cnpg
         - page: crunchy-postgres
+        - page: strimzi
     - title: Security
       items:
         - page: certificates

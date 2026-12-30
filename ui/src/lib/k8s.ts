@@ -142,6 +142,30 @@ const FROM_CELLS_BY_KIND: Record<string, (cells: Record<string, unknown>) => str
   "tekton.dev/TaskRun": tektonRun,
 }
 
+/** Strimzi's: what it couldn't do is a condition of type NotReady, beside no Ready at all, but for a topic, whose Ready is False. */
+function strimziStatus(obj: K8sObject): string | undefined {
+  const { status } = obj
+  const is = (type: string) => condition(obj, type)?.status === "True"
+  if (is("ReconciliationPaused")) return "Paused"
+  if (is("NotReady") || condition(obj, "Ready")?.status === "False") return "NotReady"
+  if (is("Unmanaged")) return "Unmanaged"
+  // A connector can be ready and yet move nothing, as it was told.
+  const state = { PAUSED: "Paused", STOPPED: "Stopped", UNASSIGNED: "Pending" }[status?.connectorStatus?.connector?.state as string]
+  if (is("Ready")) return state ?? "Ready"
+  switch (obj.kind) {
+    case "KafkaNodePool":
+      // It has no condition of its own: its Kafka says how its nodes are.
+      return undefined
+    case "KafkaRebalance":
+      // Its state is the type of its condition: PendingProposal, ProposalReady, Rebalancing…
+      return status?.conditions?.find((c: { status: string }) => c.status === "True")?.type ?? "Pending"
+    case "StrimziPodSet":
+      if (!status) return "Pending"
+      return (status.readyPods ?? 0) >= (status.pods ?? 0) ? "Ready" : "Progressing"
+  }
+  return "Pending"
+}
+
 /** Longhorn's: a volume by its replicas while it is attached, a node by what keeps replicas off it. Nothing for a kind that says none. */
 function longhornStatus(obj: K8sObject): string | undefined {
   const { spec, status } = obj
@@ -249,6 +273,7 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
     const fromCells = FROM_CELLS_BY_KIND[`${parseApiVersion(obj.apiVersion).group}/${obj.kind}`]
     return fromCells?.((obj as K8sObject & { $cells: Record<string, unknown> }).$cells)
   }
+  if (/^(kafka|core)\.strimzi\.io$/.test(parseApiVersion(obj.apiVersion).group)) return strimziStatus(obj)
   // Longhorn's kinds share names with others' (Node, Backup), and say how they are in words of their own.
   if (parseApiVersion(obj.apiVersion).group === "longhorn.io") {
     const status = longhornStatus(obj)

@@ -3025,3 +3025,172 @@ spec:
           version: "{{values.version}}"
           controlPlane: { replicas: "{{values.controlPlane}}" }
           workers: { machineDeployments: "{{values.workers}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: strimzi-kafka
+spec:
+  title: Kafka cluster
+  description: A Kafka cluster run by Strimzi, with the nodes it runs on and the operators that look after its topics and users.
+  icon: waypoints
+  category: Kafka
+  target: { group: kafka.strimzi.io, resource: kafkas }
+  # Its nodes are another object, which only the form that made it knows by name: any other is edited as YAML.
+  edits: [{ path: 'metadata.annotations["portal.kubernetic.com/form"]', op: eq, value: strimzi-kafka }]
+  cluster: "{{values.cluster}}"
+  steps:
+    - { name: cluster, title: Cluster, description: "Where it is, and what it is called there." }
+    - { name: nodes, title: Nodes, description: "Each both keeps messages and takes part in running the cluster. More pools can be added later, as KafkaNodePools." }
+    - { name: access, title: Access, description: "How clients reach it, and what they may do." }
+    - { name: data, title: Data, description: "What a topic that doesn't say gets." }
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, step: cluster }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "One the operator watches.", step: cluster }
+    - { name: name, label: Name, type: text, required: true, placeholder: events, pattern: "^[a-z0-9]([-a-z0-9]{0,30}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes, 32 at most.", autofocus: true, step: cluster }
+    - { name: version, label: Kafka version, type: text, placeholder: "4.4.0", pattern: "^[0-9]+\\.[0-9]+\\.[0-9]+$", patternMessage: "Such as 4.4.0.", help: "One the operator knows. Empty for its own, which then moves on as the operator is upgraded.", path: spec.kafka.version, step: cluster }
+    - { name: replicas, label: Nodes, type: number, required: true, min: 1, default: 3, help: "3 to go on without one, 5 without two. It isn't changed later: brokers are added as another pool.", step: nodes }
+    - { name: size, label: Disk of each, type: text, required: true, default: 100Gi, pattern: "^[0-9]+(\\.[0-9]+)?[KMGTP]i?$", patternMessage: "A quantity, such as 100Gi.", help: "It can grow where its storage class allows, never shrink.", step: nodes }
+    - { name: storageClass, label: Storage class, type: select, optionsFrom: { query: { cluster: "{{values.cluster}}", group: storage.k8s.io, version: v1, resource: storageclasses }, value: metadata.name }, help: "Empty for the cluster's default.", step: nodes }
+    - { name: cpu, label: CPU, type: text, default: 500m, pattern: "^[0-9]+(\\.[0-9]+)?m?$", patternMessage: "Cores, such as 2 or 500m.", help: "Requested, for each.", step: nodes }
+    - { name: memory, label: Memory, type: text, default: 2Gi, pattern: "^[0-9]+(\\.[0-9]+)?[KMGTP]i?$", patternMessage: "A quantity, such as 2Gi.", help: "Requested, and the most each may take. Half of it goes to the JVM's heap.", step: nodes }
+    - name: listeners
+      label: Listeners
+      type: list
+      itemLabel: listener
+      itemTitle: name
+      required: true
+      default: [{ name: tls, port: 9093, type: internal, tls: true, authentication: { type: tls } }]
+      help: "Each a port of its own."
+      path: spec.kafka.listeners
+      step: access
+      fields:
+        - { name: name, label: Name, type: text, required: true, placeholder: tls, pattern: "^[a-z0-9]{1,11}$", patternMessage: "Lowercase letters and digits, 11 at most." }
+        - { name: port, label: Port, type: number, required: true, default: 9092, min: 9092, max: 65535, help: "9404 and 9999 are Strimzi's own." }
+        - { name: type, label: Reached from, type: select, required: true, default: internal, options: [internal, cluster-ip, nodeport, loadbalancer, route], help: "internal and cluster-ip from this cluster alone. route is OpenShift's." }
+        - { name: tls, label: TLS, type: boolean, default: true }
+        - { name: authentication, label: Authentication, type: select, options: [tls, scram-sha-512], path: authentication.type, help: "tls is a client certificate, and needs TLS on. Empty lets anyone who reaches it in." }
+    - { name: acls, label: Check ACLs, type: boolean, default: true, help: "A user may then do only what its KafkaUser says. Off, anyone who connects may do anything.", path: spec.kafka.authorization, step: access }
+    - { name: copies, label: Copies of each partition, type: number, required: true, min: 1, default: 3, help: "Each on a node of its own, so no more than there are nodes.", path: 'spec.kafka.config["default.replication.factor"]', step: data }
+    - { name: inSync, label: Copies in sync to write, type: number, required: true, min: 1, default: 2, help: "Fewer than the copies, or losing a node stops producers.", path: 'spec.kafka.config["min.insync.replicas"]', step: data }
+    - { name: lag, label: Export consumer lag, type: boolean, default: false, help: "Runs Strimzi's Extra Metrics (Strimzi 1.4 and newer): messages and lag, by topic and group, for Prometheus to scrape.", path: spec.extraMetrics, step: data }
+  resources:
+    - apiVersion: kafka.strimzi.io/v1
+      kind: Kafka
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        kafka:
+          version: "{{values.version}}"
+          listeners: "{{values.listeners}}"
+          authorization: { $when: "{{values.acls}}", type: simple }
+          config:
+            default.replication.factor: "{{values.copies}}"
+            min.insync.replicas: "{{values.inSync}}"
+            offsets.topic.replication.factor: "{{values.copies}}"
+            transaction.state.log.replication.factor: "{{values.copies}}"
+            transaction.state.log.min.isr: "{{values.inSync}}"
+        entityOperator:
+          topicOperator: {}
+          userOperator: {}
+        extraMetrics: { $when: "{{values.lag}}", topicRegex: ".*", groupRegex: ".*", prometheusEndpoint: {} }
+    # Its name is its own in the namespace, whatever its Kafka.
+    - apiVersion: kafka.strimzi.io/v1
+      kind: KafkaNodePool
+      metadata:
+        name: "{{values.name}}-nodes"
+        namespace: "{{values.namespace}}"
+        labels:
+          strimzi.io/cluster: "{{values.name}}"
+      spec:
+        replicas: "{{values.replicas}}"
+        roles: [controller, broker]
+        resources:
+          requests: { cpu: "{{values.cpu}}", memory: "{{values.memory}}" }
+          limits: { $when: "{{values.memory ?? ''}}", memory: "{{values.memory}}" }
+        storage:
+          type: jbod
+          volumes:
+            - { id: 0, type: persistent-claim, size: "{{values.size}}", class: "{{values.storageClass}}", deleteClaim: false, kraftMetadata: shared }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: strimzi-topic
+spec:
+  title: Kafka topic
+  description: A topic of a Kafka cluster Strimzi runs.
+  icon: list-ordered
+  category: Kafka
+  target: { group: kafka.strimzi.io, resource: kafkatopics }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Topic }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "Its Kafka cluster's.", section: Topic }
+    - { name: kafka, label: Kafka cluster, type: select, required: true, optionsFrom: { query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: kafka.strimzi.io, version: v1, resource: kafkas }, value: metadata.name }, section: Topic }
+    - { name: name, label: Name, type: text, required: true, placeholder: orders, pattern: "^[a-z0-9]([-a-z0-9.]{0,247}[a-z0-9])?$", patternMessage: "Lowercase letters, digits, dashes and dots.", autofocus: true, section: Topic }
+    - { name: topicName, label: Name in Kafka, type: text, pattern: "^[a-zA-Z0-9._-]{1,249}$", patternMessage: "Letters, digits, dots, underscores and dashes.", help: "Only where it can't be the name above: with capitals or underscores. It can't be changed later.", path: spec.topicName, section: Topic }
+    - { name: partitions, label: Partitions, type: number, required: true, min: 1, default: 3, help: "The most consumers of a group that can share it. They can be added, never taken away, and adding some changes which one a key goes to.", path: spec.partitions, section: Size }
+    - { name: replicas, label: Copies of each, type: number, required: true, min: 1, max: 32767, default: 3, help: "No more than the cluster has brokers. Changing it later takes Cruise Control.", path: spec.replicas, section: Size }
+    - { name: config, label: Settings, type: keyvalue, help: "Kafka's own. retention.ms: 604800000 keeps messages a week, cleanup.policy: compact the last of each key. What isn't here is the cluster's.", path: spec.config, section: Settings }
+  resources:
+    - apiVersion: kafka.strimzi.io/v1
+      kind: KafkaTopic
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+        labels:
+          strimzi.io/cluster: "{{values.kafka}}"
+      spec:
+        topicName: "{{values.topicName}}"
+        partitions: "{{values.partitions}}"
+        replicas: "{{values.replicas}}"
+        config: "{{values.config}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: strimzi-user
+spec:
+  title: Kafka user
+  description: Who an application is to a Kafka cluster, and what it may do there. Strimzi puts its credentials in a Secret of its name.
+  icon: user
+  category: Kafka
+  target: { group: kafka.strimzi.io, resource: kafkausers }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: User }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "Its Kafka cluster's.", section: User }
+    - { name: kafka, label: Kafka cluster, type: select, required: true, optionsFrom: { query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: kafka.strimzi.io, version: v1, resource: kafkas }, value: metadata.name }, section: User }
+    - { name: name, label: Name, type: text, required: true, placeholder: orders-api, pattern: "^[a-z0-9]([-a-z0-9]{0,60}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes, 62 at most.", autofocus: true, section: User }
+    - { name: auth, label: Authentication, type: select, default: tls, options: [tls, scram-sha-512, tls-external], help: "As one of the cluster's listeners asks: tls a certificate Strimzi makes, scram-sha-512 a password it makes, tls-external a certificate you bring.", path: spec.authentication.type, section: User }
+    - name: acls
+      label: What it may do
+      type: list
+      itemLabel: rule
+      itemTitle: name
+      default: [{ resource: { type: topic, patternType: literal }, operations: [Describe, Read] }]
+      help: "Where the cluster checks ACLs, nothing else is allowed. A consumer also needs Read on its group."
+      path: spec.authorization.acls
+      section: Access
+      fields:
+        - { name: type, label: "On", type: select, required: true, default: topic, options: [topic, group, transactionalId, cluster], path: resource.type }
+        - { name: name, label: Name, type: text, required: true, placeholder: orders, path: resource.name, when: [{ path: resource.type, op: neq, value: cluster }], help: "* for all." }
+        - { name: match, label: Match, type: select, required: true, default: literal, options: [literal, prefix], path: resource.patternType, when: [{ path: resource.type, op: neq, value: cluster }], help: "prefix is every one that starts with it." }
+        - { name: operations, label: Operations, type: list, itemLabel: operation, path: "operations[*]", fields: [{ name: operation, label: Operation, type: select, required: true, default: Read, options: [Read, Write, Create, Delete, Alter, Describe, DescribeConfigs, AlterConfigs, ClusterAction, IdempotentWrite, All] }] }
+        - { name: rule, label: Rule, type: select, options: [allow, deny], path: type, help: "Empty for allow. A deny wins over any allow." }
+    - { name: produce, label: Sends at most, type: number, min: 0, placeholder: "1048576", help: "Bytes a second, to each broker. Empty for no limit.", path: spec.quotas.producerByteRate, section: Limits }
+    - { name: consume, label: Reads at most, type: number, min: 0, placeholder: "2097152", help: "Bytes a second, from each broker. Empty for no limit.", path: spec.quotas.consumerByteRate, section: Limits }
+  resources:
+    - apiVersion: kafka.strimzi.io/v1
+      kind: KafkaUser
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+        labels:
+          strimzi.io/cluster: "{{values.kafka}}"
+      spec:
+        authentication: { $when: "{{values.auth ?? ''}}", type: "{{values.auth}}" }
+        authorization: { $when: "{{values.acls[*].resource.type ?? ''}}", type: simple, acls: "{{values.acls}}" }
+        quotas: { $when: "{{values.produce ?? values.consume ?? ''}}", producerByteRate: "{{values.produce}}", consumerByteRate: "{{values.consume}}" }

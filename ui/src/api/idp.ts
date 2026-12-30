@@ -694,7 +694,8 @@ export interface LogsWidget extends WidgetBase {
    * Only the lines matching these conditions, read of the fields each line
    * has, as a JSON object or in logfmt (`backup=velero/nightly`):
    * `{ path: controllerKind, op: eq, value: Kustomization }`. A line that is
-   * neither matches none. They are looked for in the lines the
+   * neither has only the `object` it names, where it writes one as
+   * `Kafka(streaming/events)`; one with no field matches none. They are looked for in the lines the
    * viewer holds, the last thousand of each pod.
    */
   lines?: Where[]
