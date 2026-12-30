@@ -102,6 +102,20 @@ function RefAnchor({ column, at, target, text }: { column: Column; at: ClusterOb
   )
 }
 
+/** A status that is another object's (a Pipeline's last run's), opening it: the plain badge while the cluster serves no such kind. */
+function StatusLink({ column, obj, at, value }: { column: Column; obj: K8sObject; at: ClusterObject; value: string }) {
+  const discovery = useDiscovery(at.$cluster)
+  const found = refAt(obj, column.ref)
+  const ref = resolveReference(discovery.data, at, typeof found === "string" ? { name: found } : (found as ObjectReference | undefined), column.refType)
+  const badge = <StatusBadge value={value} intents={column.intents} />
+  if (!ref) return badge
+  return (
+    <Link to={paths.object(ref)} title={`Open ${ref.name}`} className="inline-flex max-w-full rounded-full align-middle ring-foreground/25 hover:ring-1 focus-visible:ring-2">
+      {badge}
+    </Link>
+  )
+}
+
 /** What a column's `ref` names: one reference, or a list of them, each linked by its name. */
 function RefLink({ column, obj, at, text }: { column: Column; obj: K8sObject; at: ClusterObject; text: string }) {
   const apart = getPath(obj, column.refType?.namespace || undefined)
@@ -175,6 +189,7 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
   const empty = value === undefined || value === null || value === ""
   switch (column.format) {
     case "status":
+      if (column.ref && !empty) return <StatusLink column={column} obj={obj} at={owner ?? (obj as ClusterObject)} value={String(value)} />
       return <StatusBadge value={empty ? undefined : String(value)} intents={column.intents} />
     case "duration":
       return empty ? <span className="text-muted-foreground">—</span> : <span className="tabular-nums whitespace-nowrap">{formatDuration(Number(value) * 1000)}</span>

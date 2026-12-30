@@ -178,6 +178,7 @@ export interface Column {
    * the first that holds one, as in a template: `spec.chartRef ?? spec.chart.spec.sourceRef`.
    * `.` is the row itself, where a `detail`'s `rows` are references (a constraint's violations).
    * What is there may be a name alone, or a list of them (an nginx canary's `stableIngress`): `refType` says of what.
+   * With `status` format, the one object whose status it is (a Pipeline's last run), which the badge opens.
    */
   ref?: string
   /**

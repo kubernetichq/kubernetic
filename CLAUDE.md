@@ -778,7 +778,8 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   its View's `newest`, read as `$newest.<name>` by columns, tables' `order` and
   the summary. It is one list for every row, by its metadata and cells alone,
   so name only `metadata`, `$cells` and a `$status` its cells say; for showing
-  only, as `$related` is.
+  only, as `$related` is. A status that is another object's opens it: its
+  `status` column says whose with `ref`, as a link's does.
 - The Logs tab groups the pods beneath an object by what runs them where that is
   of the object's own API group (a PipelineRun's TaskRuns), and opens on the
   container that ended in an error.

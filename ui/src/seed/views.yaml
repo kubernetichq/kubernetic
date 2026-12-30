@@ -2260,14 +2260,14 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace, format: namespace }
-    - { header: Last run, description: "How its newest run is going, or went.", path: $newest.run.$status, format: status }
+    - { header: Last run, description: "How its newest run is going, or went.", path: $newest.run.$status, format: status, ref: $newest.run.metadata, refType: { group: tekton.dev, kind: PipelineRun } }
     - { header: Started, description: "When its newest run was created.", path: $newest.run.metadata.creationTimestamp, format: age }
     - { header: Run, description: "Its newest run.", path: $newest.run.metadata.name, format: link, ref: $newest.run.metadata, refType: { group: tekton.dev, kind: PipelineRun }, priority: 1 }
     - { header: Tasks, path: "spec.tasks[*].name", format: mono }
     - { header: Description, path: spec.description, priority: 1 }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
-    - { header: Last run, path: $newest.run.$status, format: status }
+    - { header: Last run, path: $newest.run.$status, format: status, ref: $newest.run.metadata, refType: { group: tekton.dev, kind: PipelineRun } }
     - { header: Run, path: $newest.run.metadata.name, format: link, ref: $newest.run.metadata, refType: { group: tekton.dev, kind: PipelineRun }, hideWhenEmpty: true }
     - { header: Started, path: $newest.run.metadata.creationTimestamp, format: age, hideWhenEmpty: true }
     - { header: Description, path: spec.description, hideWhenEmpty: true }
@@ -2605,14 +2605,14 @@ spec:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace, format: namespace }
-    - { header: Last run, description: "How its newest run is going, or went, in a pipeline or by itself.", path: $newest.run.$status, format: status }
+    - { header: Last run, description: "How its newest run is going, or went, in a pipeline or by itself.", path: $newest.run.$status, format: status, ref: $newest.run.metadata, refType: { group: tekton.dev, kind: TaskRun } }
     - { header: Started, description: "When its newest run was created.", path: $newest.run.metadata.creationTimestamp, format: age }
     - { header: Steps, path: "spec.steps[*].name", format: mono }
     - { header: Images, path: "spec.steps[*].image", format: mono, priority: 1 }
     - { header: Description, path: spec.description }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
-    - { header: Last run, path: $newest.run.$status, format: status }
+    - { header: Last run, path: $newest.run.$status, format: status, ref: $newest.run.metadata, refType: { group: tekton.dev, kind: TaskRun } }
     - { header: Run, path: $newest.run.metadata.name, format: link, ref: $newest.run.metadata, refType: { group: tekton.dev, kind: TaskRun }, hideWhenEmpty: true }
     - { header: Description, path: spec.description, hideWhenEmpty: true }
   overview:
