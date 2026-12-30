@@ -13035,15 +13035,24 @@ spec:
   extraColumns:
     - { header: Status, description: "Admitted once a router serves it, else why the router refused it.", path: $status, format: status }
     - header: Host/Port
-      description: "The hostname it is asked for by. Opens it, encrypted where its traffic is."
-      path: spec.host
+      description: "Where it is asked for: its own hostname, else the one its router gave it."
+      cases:
+        - { when: [{ path: "status.ingress[*].host", op: missing }, { path: spec.host, op: missing }], value: "" }
+        - { when: [{ path: spec.tls.termination, op: exists }], value: "https://{{spec.host ?? status.ingress[0].host ?? ''}}{{spec.path ?? ''}}" }
+        - { value: "http://{{spec.host ?? status.ingress[0].host ?? ''}}{{spec.path ?? ''}}" }
       format: link
-      link: "https://{{$value}}{{spec.path ?? ''}}"
+      link: "{{$value}}"
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Why, path: "status.ingress[*].conditions[*].message", hideWhenEmpty: true }
-    - { header: Host, path: spec.host, format: link, link: "https://{{$value}}{{spec.path ?? ''}}" }
-    - { header: Path, path: spec.path, format: mono, hideWhenEmpty: true }
+    - header: URL
+      description: "Its own hostname, else the one its router gave it."
+      cases:
+        - { when: [{ path: "status.ingress[*].host", op: missing }, { path: spec.host, op: missing }], value: "" }
+        - { when: [{ path: spec.tls.termination, op: exists }], value: "https://{{spec.host ?? status.ingress[0].host ?? ''}}{{spec.path ?? ''}}" }
+        - { value: "http://{{spec.host ?? status.ingress[0].host ?? ''}}{{spec.path ?? ''}}" }
+      format: link
+      link: "{{$value}}"
     - { header: Service, path: spec.to.name, format: link, link: "/r/{{$cluster}}/core/v1/services/{{metadata.namespace}}/{{$value}}" }
     - { header: Weight, description: "The Service's, beside those of the others it shares its traffic with.", path: spec.to.weight, hideWhenEmpty: true }
     - { header: Port, path: spec.port.targetPort, format: mono }
@@ -13181,11 +13190,10 @@ spec:
   icon: boxes
   extraColumns:
     - { header: Status, description: "Updated once every node has its configuration. Paused, its nodes stay on the one they have.", path: $status, format: status }
-    - { header: UpdatedMachineCount, description: "How many of its nodes have the configuration they are to have. The bar is of them all.", path: status.updatedMachineCount, format: number, align: right, of: status.machineCount }
+    - { header: UpdatedMachineCount, description: "How many of its nodes have the configuration they are to have.", path: status.updatedMachineCount, format: number, align: right }
   summary:
     - { header: Status, path: $status, format: status }
-    - { header: Nodes updated, path: status.updatedMachineCount, format: number, of: status.machineCount }
-    - { header: Nodes, path: status.machineCount }
+    - { header: Nodes updated, template: "{{status.updatedMachineCount ?? 0}} of {{status.machineCount ?? 0}}" }
     - { header: Ready, description: "Updated, and taking pods.", path: status.readyMachineCount }
     - { header: Unavailable, path: status.unavailableMachineCount }
     - { header: Degraded, path: status.degradedMachineCount }
@@ -13200,9 +13208,20 @@ spec:
       title: Nodes
       description: "Each is drained, given its new configuration and restarted in its turn."
       colSpan: 12
+      emptyText: "None. A control plane node that takes pods too is in the control plane's pool."
       search: true
       pageSize: 10
-      query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: nodes, labelSelector: "{{object.spec.nodeSelector.matchLabels}}" }
+      query:
+        cluster: "{{object.$cluster}}"
+        group: ""
+        version: v1
+        resource: nodes
+        labelSelector: "{{object.spec.nodeSelector.matchLabels}}"
+        # A node of two roles is in one pool: that whose configuration it is given.
+        where:
+          - path: 'metadata.annotations["machineconfiguration.openshift.io/desiredConfig"]'
+            op: in
+            value: ["{{object.spec.configuration.name ?? '-'}}", "{{object.status.configuration.name ?? '-'}}"]
       columns:
         - { header: Node, path: metadata.name, format: link, link: $detail }
         - { header: Status, path: $status, format: status }
