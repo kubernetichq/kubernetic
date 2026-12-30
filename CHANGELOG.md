@@ -217,6 +217,9 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **OpenShift: Routes**, on the Networking page beside Ingresses: the hostname,
   the encryption and the Services each goes to, and why the router refused one.
 - **OpenShift: scale a machine set, pause and resume a machine config pool.**
+- **A Service's Topology shows what sends it traffic**: the OpenShift Routes,
+  Gateway API and Traefik routes and Knative triggers of its namespace that
+  name it, beside what manages it.
 
 ### Changed
 

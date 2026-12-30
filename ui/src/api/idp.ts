@@ -1221,7 +1221,9 @@ export interface TopologySpec {
   /**
    * What it sends traffic to, named in its rules (an HTTPRoute's backends):
    * on its own topology they're beneath it, linked dashed and labelled, each
-   * with what it `selects` (a Service's pods) beneath in turn.
+   * with what it `selects` (a Service's pods) beneath in turn. On theirs, it
+   * is beside what manages them, its traffic flowing to them, where it is in
+   * their namespace.
    */
   sendsTo?: {
     /** Path to its rules: `spec.rules`; one object is one rule (a TraefikService's `spec.weighted`). */

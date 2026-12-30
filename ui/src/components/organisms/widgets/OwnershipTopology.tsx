@@ -208,6 +208,9 @@ function targetsOf(obj: ClusterObject, spec: TopologySpec | undefined): Target[]
   return [...out.values()]
 }
 
+/** Whether a type's `sendsTo` may name an object of `kind`: where it says no kind of its own (a Knative Trigger's), a Service. */
+const maySendTo = (s: TopologySpec["sendsTo"], kind: string) => !!s && ((s.kind ?? "Service") === kind || !!s.groups?.[kind])
+
 /** The workload an object scales (`topology.scales`), a Deployment when it says no kind. */
 function scaledBy(obj: ClusterObject, spec: TopologySpec | undefined): Hop | undefined {
   const r = spec?.scales ? (getPath(obj, spec.scales) as { apiVersion?: string; kind?: string; name?: string } | undefined) : undefined
@@ -513,6 +516,16 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
   // The cluster it stands for (a portal Cluster's), whose Nodes are beneath it.
   const nodesIn = rendered(own?.nodesIn, current)
   const nodeList = useResourceList(nodesIn ? { cluster: nodesIn, group: "", version: "v1", resource: "nodes" } : null)
+  // What may send it traffic (a Service's routes): of each type that names such an object as its backend, those in its namespace.
+  const senderQueries = useMemo<ListQuery[]>(() => {
+    const { namespace } = current.metadata
+    if (!namespace) return []
+    return homeTopo.all.flatMap((t) => {
+      const type = t.namespaced && maySendTo(t.sendsTo, current.kind) && !hidden.has(t.kind) ? homeTopo.types?.find((x) => x.group === t.group && x.kind === t.kind) : undefined
+      return type ? [{ cluster: home, group: type.group, version: type.version, resource: type.resource, namespace }] : []
+    })
+  }, [current, homeTopo, hidden, home])
+  const senderLists = useResourceLists(senderQueries)
   // The types and namespaces read in full: what isn't in one of them isn't there.
   const read = new Set(base.flatMap((q, i) => (!q.labelSelector && baseLists[i]?.data && !baseLists[i].error ? [`${q.group}/${q.resource}/${q.namespace ?? ""}`] : [])))
 
@@ -763,6 +776,29 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
     [first, podQueries, podLists.map((l) => l.dataUpdatedAt).join()],
   )
 
+  const senders = useMemo(() => {
+    const drawn = new Set<string>()
+    const walk = (n: GraphNode) => {
+      drawn.add(n.id)
+      n.children?.forEach(walk)
+    }
+    walk(root)
+    return senderLists
+      .flatMap((l) => l.data?.items ?? [])
+      .flatMap((o): GraphNode[] => {
+        const { group, version } = parseApiVersion(o.apiVersion)
+        const id = nodeId(home, keyOf(o))
+        const target = drawn.has(id) ? undefined : targetsOf(o, homeTopo.of(group, o.kind)).find((t) => keyFor(t.group, t.kind, t.namespace, t.name) === keyOf(current))
+        const type = homeTopo.types?.find((t) => t.group === group && t.kind === o.kind)
+        if (!target || !type) return []
+        const { namespace, name } = o.metadata
+        return [{ id, kind: o.kind, name, icon: iconForKind(o.kind, group), badges: liveBadge(o), href: hrefOf({ cluster: home, group, version, resource: type.resource, namespace, name }), relation: "sends", edgeLabel: target.labels.join(", ") || undefined }]
+      })
+      .sort(byKindThenName)
+    // `senderLists` changes identity every render; its data only when a list refetches with changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [senderLists.map((l) => l.dataUpdatedAt).join(), root, current, homeTopo, home])
+
   // An unreachable cluster fails every list the same way; say it once. In the namespace it holds, a type the
   // user may not list is one they don't see, not a gap: it's listed only because the cluster serves it.
   const holds = rendered(own?.contains, current)
@@ -774,6 +810,8 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
         const errs = [...(l.error ? [{ status: (l.error as ApiError).status, message: (l.error as Error).message }] : []), ...(l.data?.errors ?? [])]
         return errs.filter((e) => !(optional && e.status === 403)).map((e) => e.message)
       }),
+      // Nor is a type that might send it traffic, which the user may not list.
+      ...senderLists.flatMap((l) => [...(l.error ? [{ status: (l.error as ApiError).status, message: (l.error as Error).message }] : []), ...(l.data?.errors ?? [])].filter((e) => e.status !== 403).map((e) => e.message)),
       // Where nothing could be asked what it serves (an unreachable destination, or one not registered here), nothing was listed.
       ...(topo.error ? [topo.error.message] : []),
       // The Nodes are another cluster's: say which.
@@ -781,7 +819,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
     ]),
   ]
 
-  const loading = lists.some((l) => l.isPending) || (!!nodesIn && nodeList.isPending)
+  const loading = lists.some((l) => l.isPending) || senderLists.some((l) => l.isPending) || (!!nodesIn && nodeList.isPending)
   const currentId = nodeId(home, keyOf(current))
   // A node switches to its object, on this tab, the node where it was clicked: so the graph is walked
   // object by object, its parent's node a level up. Inside the details panel nodes are plain links.
@@ -807,7 +845,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
           </Alert>
         )}
         {/* Past the bottom of the screen it scrolls inside; `fill` reaches it however small the tree. */}
-        <ResourceGraph ref={graphRef} root={root} currentId={currentId} anchor={anchor} onOpen={onOpen} style={widget.fill ? { height: toBottom } : { maxHeight: toBottom ?? 420 }} />
+        <ResourceGraph ref={graphRef} root={root} senders={senders} currentId={currentId} anchor={anchor} onOpen={onOpen} style={widget.fill ? { height: toBottom } : { maxHeight: toBottom ?? 420 }} />
         {unread && (
           <p className="text-xs text-muted-foreground">
             {current.kind} {current.metadata.name} {unread.via === "owner" ? "is owned by" : unread.via === "labels" ? "is managed, as its labels say, by" : unread.via === "annotation" ? "is managed, as its annotations say, by" : "names"}{" "}
@@ -818,7 +856,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
           </p>
         )}
         {/* Only once all is read: until then it isn't known, and it would come and go under the graph. */}
-        {!loading && !above.length && !root.children?.length && !unread && (
+        {!loading && !above.length && !senders.length && !root.children?.length && !unread && (
           <p className="text-xs text-muted-foreground">{widget.emptyText ?? (own?.contains || own?.hosts?.length || own?.nodesIn || (own?.children.length && own.children.every((c) => c.holds)) ? `${current.kind} ${current.metadata.name} holds nothing.` : `Nothing manages ${current.kind} ${current.metadata.name}, and it ${own?.pods ? "runs no pods" : "manages nothing"}.`)}</p>
         )}
       </div>

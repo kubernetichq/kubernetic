@@ -619,7 +619,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   Knative Trigger's one subscriber, by `group` or `apiVersion`,
   labelled with the paths, each with what it selects beneath; one that
   isn't there says "Not found"; dashed edges are traffic, flowing from the
-  sender, still where motion is reduced),
+  sender, still where motion is reduced; read the other way too: on a
+  Service's own topology what names it as a backend, in its namespace, is
+  beside what manages it, `ResourceGraph`'s `senders`),
   `scales` (a path to the workload it scales without managing it: a
   ScaledObject's, beneath it on a dashed edge that stays still, with what
   that runs, on its own topology only),
