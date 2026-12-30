@@ -191,6 +191,9 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   them, and removes the one you remove.
 - Flux alerts and notification providers show on clusters whose Flux serves an
   older version of them, instead of "Not installed".
+- A Secret created with `kubectl apply` no longer shows its values in its
+  annotations: kubectl keeps a copy of them there
+  (`last-applied-configuration`), which only the YAML tab and an edit now read.
 
 ## [5.1.1] - 2026-12-25
 

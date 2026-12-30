@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
@@ -88,9 +90,13 @@ func (t table) objects(cols []domain.TableColumn, each func(*unstructured.Unstru
 
 // stripped is u cut to its metadata, as an object of the kind m names: a
 // row's PartialObjectMetadata as what it stands for, and whatever more a
-// server sent left behind.
+// server sent left behind. A Secret's comes without the copy of the whole
+// object `kubectl apply` keeps in an annotation: its values are in it.
 func stripped(u *unstructured.Unstructured, m *meta.RESTMapping) *unstructured.Unstructured {
 	md, _ := u.Object["metadata"].(map[string]any)
+	if m.GroupVersionKind.GroupKind() == (schema.GroupKind{Kind: "Secret"}) {
+		unstructured.RemoveNestedField(md, "annotations", corev1.LastAppliedConfigAnnotation)
+	}
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": m.GroupVersionKind.GroupVersion().String(),
 		"kind":       m.GroupVersionKind.Kind,

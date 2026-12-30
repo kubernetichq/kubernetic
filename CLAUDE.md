@@ -1234,7 +1234,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   the object's other tabs, every table, stat, chart and template. So the
   printed Type and Data (how many keys) are there, never the keys or
   values: read them as `$cells.Type` and `$cells.Data`, never `type` or
-  `data`. Those two places ask for the object whole (`wholeRef`, which sets
+  `data`. Nor is `kubectl apply`'s annotation of what it applied
+  (`last-applied-configuration`), which holds the values: the backend leaves
+  it out (`stripped` in `adapters/kube/tables.go`). Those two places ask for the object whole (`wholeRef`, which sets
   the symbol `WHOLE` in `api/types.ts`: a symbol, so a Page's or Form's
   query, which is YAML passed on as written, can never carry it; a list is
   never whole, whatever it carries: `listMetadataOnly`). That is a cache

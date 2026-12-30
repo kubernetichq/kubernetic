@@ -3681,7 +3681,13 @@ function findObject(ref: ObjectRef): { t: ResourceType; obj: K8sObject } {
 
 /** `obj` as a metadata-only answer has it: its metadata and its row's cells, nothing else. */
 function metadataRow(cluster: string, t: ResourceType, obj: K8sObject): ClusterObject {
-  const out = tagged(cluster, { apiVersion: obj.apiVersion, kind: obj.kind, metadata: obj.metadata } as K8sObject)
+  const out = tagged(cluster, { apiVersion: obj.apiVersion, kind: obj.kind, metadata: { ...obj.metadata } } as K8sObject)
+  // As the backend does: a Secret's values are in the copy `kubectl apply` keeps.
+  if (t.group === "" && t.kind === "Secret" && obj.metadata.annotations) {
+    const { "kubectl.kubernetes.io/last-applied-configuration": _applied, ...annotations } = obj.metadata.annotations
+    void _applied
+    out.metadata.annotations = annotations
+  }
   const cells = tableCells(t, obj)
   if (cells) out.$cells = cells
   return out
