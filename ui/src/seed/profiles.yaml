@@ -33,6 +33,7 @@ spec:
       items:
         - page: argocd
         - page: argo-rollouts
+        - page: tekton
         - page: flux
         - page: github
     - title: Infrastructure
@@ -103,3 +104,4 @@ spec:
       items:
         - page: argocd
         - page: argo-rollouts
+        - page: tekton

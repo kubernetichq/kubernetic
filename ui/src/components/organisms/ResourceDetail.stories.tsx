@@ -184,3 +184,5 @@ export const ServiceTerminal: Story = { decorators: withTerminalDock, args: { ob
 export const TerminalWithoutShell: Story = { decorators: withTerminalDock, args: { objRef: { cluster: "prod-eu-west-1", group: "apps", version: "v1", resource: "deployments", namespace: "flux-system", name: "source-controller" } } }
 /** On-call reads pods but may not `create pods/exec`: Terminal is disabled and says why. */
 export const TerminalNotAllowed: Story = { parameters: { persona: "jordan" }, args: { objRef: { cluster: "prod-eu-west-1", group: "apps", version: "v1", resource: "deployments", namespace: "payments", name: "payments-api" } } }
+/** The last run of each is a pipeline's to say: its tasks in order, and its runs. */
+export const TektonPipeline: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "tekton.dev", version: "v1", resource: "pipelines", namespace: "payments", name: "payments-build" } } }

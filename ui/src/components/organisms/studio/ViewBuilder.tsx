@@ -23,6 +23,7 @@ import { ResourceTable } from "../ResourceTable"
 import { TOPOLOGY_TAB_ID } from "../widgets/OwnershipTopology"
 import { nameFrom, newNameError, OutlineEntry, Section } from "./fields"
 import { useStudioSave } from "./useStudioSave"
+import { readsNewest, useNewest } from "../useNewest"
 import { ListDesign, ObjectDesign, ownColumns, shownWidgets, withOwnColumns, withShownWidgets, type Selection, type ShownTab } from "./ViewCanvas"
 import { ActionInspector, ColumnInspector, newTab, OverviewInspector, TabInspector, TopologyInspector, TypeColumnInspector, ViewSettings } from "./ViewInspectors"
 import { WidgetInspector } from "./WidgetInspector"
@@ -102,6 +103,7 @@ export function ViewBuilder({ view, onCreated }: { view: ClusterObject<View>; on
   const listQuery = type ? { cluster, group, version: type.version, resource, namespace: namespaced ? scope.namespace || undefined : undefined } : null
   const list = useAnyResourceList(listQuery)
   const objects = useMemo(() => (list.data?.items ?? []) as ClusterObject[], [list.data])
+  const rows = useNewest(objects, listQuery ?? { cluster }, readsNewest(draft.columns, draft.extraColumns) ? draft.newest : undefined) ?? objects
   const table = (list.data as ListResult | undefined)?.columns
   const sample = objects.find((o) => objectKey(o) === sampleKey) ?? objects[0]
   const typeRef = type ? { cluster, group, version: type.version, resource } : undefined
@@ -336,7 +338,7 @@ export function ViewBuilder({ view, onCreated }: { view: ClusterObject<View>; on
     canvas = (
       <div className="flex flex-col gap-8">
         {type ? (
-          <ListDesign spec={draft} onChange={setDraft} type={type} table={table} objects={objects} typeRef={typeRef} loading={list.isPending} selection={selection} onSelect={setSelection} />
+          <ListDesign spec={draft} onChange={setDraft} type={type} table={table} objects={rows} typeRef={typeRef} loading={list.isPending} selection={selection} onSelect={setSelection} />
         ) : (
           noSample
         )}

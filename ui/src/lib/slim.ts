@@ -11,8 +11,8 @@ import { USAGE_FROM_METADATA } from "./usage"
 
 type TypeKey = { group: string; resource: string }
 
-/** What an object read by its metadata and cells still has: its kind, metadata, cluster and cells. */
-const SLIM_ROOTS = new Set(["apiVersion", "kind", "metadata", "$cluster", "$cells"])
+/** What an object read by its metadata and cells still has: its kind, metadata, cluster and cells, and what is listed beside it (`$newest`). */
+const SLIM_ROOTS = new Set(["apiVersion", "kind", "metadata", "$cluster", "$cells", "$newest"])
 
 /**
  * Whether `path` reads only what a metadata-only object has. `$status` does

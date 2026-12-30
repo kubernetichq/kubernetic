@@ -40,6 +40,13 @@ export function ViewSettings({
         rows={3}
         hint="Objects its page reads beside it, each {name, ref, refType}: name one target at spec.scaleTargetRef, and its fields read $related.target.status.replicas, its widgets {{object.$related.target…}}. Or by its name, {name, named, refType}: a template such as {{metadata.name}}-{{status.stableRS}}."
       />
+      <YamlField
+        label="Newest of another type"
+        value={spec.newest}
+        onChange={(newest) => onChange({ ...spec, newest: newest as ViewSpec["newest"] })}
+        rows={3}
+        hint="The newest object that names each of this type's, each {name, group, version, resource, by}: name one run by metadata.labels[&quot;tekton.dev/pipeline&quot;], and columns read $newest.run.$status."
+      />
     </Section>
   )
 }
@@ -223,6 +230,7 @@ function ActionEditor({ action, onChange }: { action: ActionSpec; onChange: (a: 
         hint="Other objects to annotate first, in order, each { ref: { group, kind, namespace, name }, annotations, when }: templated as the patch is."
       />
       <YamlField label="Create" value={action.create} onChange={(create) => set({ create: create as ActionSpec["create"] })} hint="Or an object to create beside it, in its namespace: of a kind config's actions.create allows." />
+      <YamlField label="Form" value={action.form} onChange={(form) => set({ form: form as ActionSpec["form"] })} hint="Or a Form to open, {name, values}, its fields filled in from the object: values are templates of it." />
       {(action.create || action.open) && (
         <TextField label="Open link at" value={action.open} onChange={(open) => set({ open: open || undefined })} mono placeholder="e.g. status.downloadURL" hint="Where a controller answers with a link, on what Create made: offered to open once it is there." />
       )}

@@ -59,10 +59,19 @@ const WARNING = new Set([
   "launching", "registering", "initializing", "drifted", "nodesnotjoining", "startuptaintsexist", "knownephemeraltaintsexist", "resourcenotregistered",
   // KEDA: a trigger can't be read, so the fallback's replicas run, or the other triggers decide alone
   "fallback", "partialtriggererror", "hpametricsunavailable", "failedgetexternalmetric", "failedgetresourcemetric",
+  // Tekton: a run on its way, held, or being stopped
+  "pipelinerunpending", "taskrunpending", "resolvingpipelineref", "resolvingtaskref", "resolvingstepactionref", "toberetried",
+  "pipelinerunstopping", "cancelledrunningfinally", "stoppedrunningfinally", "pipelineruntimeoutrunningfinally", "exceedednoderesources", "exceededresourcequota",
   // Argo Rollouts: an analysis that could say neither yes nor no
   "inconclusive",
 ])
 const CRITICAL = new Set([
+  // Tekton: a run it couldn't start as it is, one that took too long, a step that failed
+  "couldntgetpipeline", "couldntgettask", "couldntgetpipelineresult", "parametermissing", "parametertypemismatch", "paramarrayindexinginvalid", "objectparameterkeysmissing",
+  "invalidparamvalue", "invalidworkspacebindings", "invalidtaskrunspecs", "invalidtaskresultreference", "invalidmatrixparametertypes", "invalidpipelineresourcebindings", "pipelinevalidationfailed",
+  "pipelineinvalidgraph", "createrunfailed", "requiredworkspacemarkedoptional", "resourceverificationfailed", "pipelineruntimeout", "taskruntimeout",
+  "pipelineruncouldntcancel", "pipelineruncouldnttimeout", "taskrunimagepullfailed", "createcontainerconfigerror", "podcreationfailed", "podadmissionfailed",
+  "taskrunresolutionfailed", "taskrunvalidationfailed", "taskrunstoppedsidecarfailed", "taskrunresultlargerthanallowedlimit", "podevicted", "stepoom", "stepfailed", "sidecaroom", "sidecarfailed", "initcontainerfailed", "initcontaineroom",
   // Sealed Secrets: no key of the controller's opens it, a Secret of its name is someone else's, or its Secret couldn't be written
   "unsealfailed", "secretnotmanaged", "updatefailed",
   // Karpenter: what keeps a pool or a node class from launching, and a node from coming up

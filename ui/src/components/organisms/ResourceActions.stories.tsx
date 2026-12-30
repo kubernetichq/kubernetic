@@ -95,3 +95,15 @@ export const ArgoRolloutUndo: Story = {
     await waitFor(() => expect(canvasElement.ownerDocument.querySelector("[role=dialog] .cm-content")?.textContent ?? "").toContain("recommendations:1.8.0"))
   },
 }
+/** An action's `form`: Start opens the Form that asks for the pipeline's own parameters, filled in from it. */
+export const TektonPipelineStart: Story = {
+  args: { objRef: { cluster: "staging-eu-west-1", group: "tekton.dev", version: "v1", resource: "pipelines", namespace: "storefront", name: "storefront-build" } },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole("button", { name: /^More actions/ }))
+    // Disabled until discovery says what the Form creates.
+    await waitFor(() => expect(body.getByRole("menuitem", { name: /^Start/ })).not.toHaveAttribute("aria-disabled"))
+    await userEvent.click(body.getByRole("menuitem", { name: /^Start/ }))
+    await waitFor(() => expect(body.getByRole("dialog")).toHaveTextContent("The branch, tag or commit to build."))
+  },
+}

@@ -99,6 +99,7 @@ import {
 import { FLEET } from "./seed/fleet"
 import { addressPoolStatus, allocate, applyAllocation, FROM_POOL, isAddressPool, isMetallb, METALLB_NS, metallbDenial, poolSize, serviceStatuses, sessionStates } from "./seed/metallb"
 import { AUDIT_MS, auditStatus, constraintCrd, gatekeeperDenial, gatekeeperPods, isConstraint, isConstraintTemplate, templateStatus } from "./seed/gatekeeper"
+import { cancelTask, endTask, isOver, isPipelineRun, isTaskRun, isTekton, missingTask, nextOf, noteTasks, refuse, running, setRun, startTask } from "./seed/tekton"
 import { abortMessage, analysisRun, countReplicas, finishAnalysis, HASH_LABEL, GATEWAY_PLUGIN, hashOf, isAnalysisRun, isArgoRollouts, isExperiment, isRollout, REVISION, rolloutReplicaSet, weighRoute, weightAt } from "./seed/rollouts"
 import { blockedEvent, evaluate, EVALUATED_KINDS, isKyvernoPolicy, KYVERNO_NS, policyReport, policyStatus, violationEvent } from "./seed/kyverno"
 import { generateFleet } from "./seed/generate"
@@ -2056,6 +2057,133 @@ function fakeRollouts(cluster: string, q: RangeQuery): PromMatrix {
   return matrix(phases.flatMap((phase) => seriesOf(q, { phase }, (t) => count((p) => p === phase)(t) || undefined)))
 }
 
+// ------------------------------------------------------------------ Tekton
+
+const tektonOf = (cluster: string, kind: string, ns: string | undefined, name: string) => all(cluster, kind, ns).find((o) => isTekton(o) && o.metadata.name === name)
+const taskRunsOf = (cluster: string, run: K8sObject) => ownedBy(cluster, "TaskRun", run)
+
+function tektonEvent(cluster: string, obj: K8sObject, type: "Normal" | "Warning", reason: string, message: string) {
+  put(cluster, makeEvent(ctxFor(cluster), obj, type, reason, message, { ageMs: 0, source: `${obj.kind}` }))
+}
+
+/** Its controller, for a run made, cancelled or let start. */
+function reconcileTekton(cluster: string, obj: K8sObject) {
+  const now = new Date().toISOString()
+  if (isPipelineRun(obj)) {
+    obj.spec = { taskRunTemplate: { serviceAccountName: "default" }, timeouts: { pipeline: "1h0m0s" }, ...obj.spec }
+    if (obj.spec.pipelineRef?.name) obj.metadata.labels = { ...obj.metadata.labels, "tekton.dev/pipeline": obj.spec.pipelineRef.name }
+    schedule(400, () => advanceRun(cluster, obj))
+  } else if (isTaskRun(obj)) {
+    if (isOver(obj)) return
+    if (obj.spec.status === "TaskRunCancelled" && obj.status) return schedule(600, () => stopTask(cluster, obj, false))
+    if (obj.status) return
+    const task = tektonOf(cluster, "Task", obj.metadata.namespace, obj.spec.taskRef?.name ?? "")
+    if (!task) return refuse(obj, now, "TaskRunResolutionFailed", `failed to get task: tasks.tekton.dev "${obj.spec.taskRef?.name}" not found`)
+    runTask(cluster, undefined, obj, { name: task.metadata.name, task, member: "" })
+  }
+}
+
+/** Starts a task, which ends well after a few seconds: nothing the demo starts is made to fail. */
+function runTask(cluster: string, owner: K8sObject | undefined, given: K8sObject | undefined, t: { name: string; task: K8sObject; member: string }) {
+  const { taskRun, pod } = startTask(ctxFor(cluster), owner, given, t, 0)
+  put(cluster, taskRun)
+  put(cluster, pod)
+  tektonEvent(cluster, taskRun, "Normal", "Started", "")
+  schedule(4000 + 2500 * t.task.spec.steps.length, () => {
+    const live = liveOf(cluster, taskRun)
+    const p = liveOf(cluster, pod)
+    if (!live || !p || isOver(live)) return
+    endTask(live, p, new Date().toISOString())
+    bump(live)
+    bump(p)
+    tektonEvent(cluster, live, "Normal", "Succeeded", "All Steps have completed executing")
+    const run = owner && liveOf(cluster, owner)
+    if (run) advanceRun(cluster, run)
+  })
+}
+
+/** Cancels a task that runs: its pod is deleted, as its controller does. */
+function stopTask(cluster: string, taskRun: K8sObject, byRun: boolean) {
+  const live = liveOf(cluster, taskRun)
+  if (!live || isOver(live)) return
+  cancelTask(live, new Date().toISOString(), byRun)
+  bump(live)
+  for (const p of ownedBy(cluster, "Pod", live)) cascadeDelete(cluster, p)
+  const run = byRun ? undefined : controllerOf(cluster, live)
+  if (run) advanceRun(cluster, run)
+}
+
+/** Takes a run a step on: what `nextOf` says is next. */
+function advanceRun(cluster: string, obj: K8sObject) {
+  const run = liveOf(cluster, obj)
+  if (!run || isOver(run)) return
+  const now = new Date().toISOString()
+  const told = run.spec.status
+  if (told === "PipelineRunPending") {
+    if (!run.status) (setRun(run, "Unknown", "PipelineRunPending", `PipelineRun "${run.metadata.name}" is pending`, now), bump(run))
+    return
+  }
+  const ns = run.metadata.namespace
+  const name = run.spec.pipelineRef?.name ?? run.metadata.name
+  const pipeline = run.spec.pipelineSpec ? { ...run, kind: "Pipeline", spec: run.spec.pipelineSpec } : tektonOf(cluster, "Pipeline", ns, name)
+  const end = (type: "Normal" | "Warning") => (bump(run), tektonEvent(cluster, run, type, type === "Normal" ? "Succeeded" : "Failed", String(run.status!.conditions[0].message)))
+  if (!pipeline) return refuse(run, now, "CouldntGetPipeline", `Error retrieving pipeline for pipelinerun ${ns}/${run.metadata.name}: error when listing pipelines for pipelineRun ${run.metadata.name}: pipelines.tekton.dev "${name}" not found`), end("Warning")
+  const wanted = [...pipeline.spec.tasks, ...(pipeline.spec.finally ?? [])] as { name: string; taskRef?: { name: string } }[]
+  const taskOf = (t: { taskRef?: { name: string } }) => tektonOf(cluster, "Task", ns, t.taskRef?.name ?? "")
+  const missing = wanted.find((t) => !taskOf(t))
+  if (missing) return refuse(run, now, "CouldntGetTask", missingTask(run, name, missing.taskRef?.name ?? missing.name)), end("Warning")
+  const given = (run.spec.params ?? []) as { name: string }[]
+  const lacking = ((pipeline.spec.params ?? []) as { name: string; default?: unknown }[]).filter((p) => p.default === undefined && !given.some((g) => g.name === p.name)).map((p) => p.name)
+  if (lacking.length) return refuse(run, now, "ParameterMissing", `PipelineRun ${ns}/${run.metadata.name} parameters is missing some parameters required by Pipeline ${name}'s parameters: pipelineRun missing parameters: [${lacking.join(" ")}]`), end("Warning")
+
+  run.status = { startTime: now, ...run.status }
+  if (told === "Cancelled" || told === "CancelledRunFinally") {
+    for (const t of taskRunsOf(cluster, run)) if (!isOver(t) && t.metadata.labels?.["tekton.dev/memberOf"] !== "finally") stopTask(cluster, t, true)
+  }
+  const next = nextOf(run, pipeline, taskRunsOf(cluster, run))
+  for (const t of next.start) runTask(cluster, run, undefined, { name: t.name, task: taskOf(t)!, member: next.finally ? "finally" : "tasks" })
+  const taskRuns = taskRunsOf(cluster, run)
+  if (next.over) setRun(run, next.over.status, next.over.reason, next.over.message, now)
+  else running(run, now, taskRuns, pipeline)
+  noteTasks(run, pipeline, taskRuns, next.over ? next.skipped : [])
+  if (next.over) end(next.over.status === "True" ? "Normal" : "Warning")
+  else bump(run)
+}
+
+/** What its controller counts: the runs of each pipeline that ended, and how long they took. */
+function fakeTekton(cluster: string, q: RangeQuery): PromMatrix {
+  const inNs = labelMatcher(q.query, "exported_namespace") ?? (() => true)
+  const named = labelMatcher(q.query, "pipeline") ?? (() => true)
+  const asked = labelMatcher(q.query, "status") ?? (() => true)
+  const pipelines = all(cluster, "Pipeline").filter((o) => isTekton(o) && inNs(o.metadata.namespace ?? "") && named(o.metadata.name))
+  const by = /sum by \((\w+)\)/.exec(q.query)?.[1]
+  /** A pipeline's that ended in the step before `t` (five minutes at least, as a rate's window is): one every hour or two, one in five of them failing. */
+  const EVERY = 5400
+  const ran = (p: K8sObject, t: number, status: string) => {
+    const from = Math.max(t - Math.max(q.step, 300), Date.parse(p.metadata.creationTimestamp!) / 1000)
+    let n = 0
+    for (let i = Math.floor(from / EVERY); i * EVERY <= t; i++) {
+      const r = rng(`${cluster}/${p.metadata.namespace}/${p.metadata.name}/${i}`)
+      const at = (i + r.next()) * EVERY
+      if (at > from && at <= t && r.next() < 0.2 === (status === "failed")) n++
+    }
+    return n
+  }
+  const count = (status: string) => (t: number) => pipelines.reduce((n, p) => n + ran(p, t, status), 0)
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  if (!pipelines.length) return matrix([])
+  const statuses = ["success", "failed"].filter(asked)
+  if (!q.query.includes("_seconds_sum")) {
+    if (by) return matrix(statuses.flatMap((status) => seriesOf(q, { status }, count(status))))
+    return matrix(seriesOf(q, {}, (t) => statuses.reduce((n, s) => n + count(s)(t), 0)))
+  }
+  const took = (id: string, base: number) => (t: number) => base * (0.9 + rng(`${id}/${Math.floor(t / q.step)}`).next() * 0.2)
+  if (by === "task") return matrix(pipelines.flatMap((p) => [...p.spec.tasks, ...(p.spec.finally ?? [])].flatMap((x: { taskRef: { name: string } }) => seriesOf(q, { task: x.taskRef.name }, took(`${p.metadata.uid}/${x.taskRef.name}`, ({ "git-clone": 9, "go-test": 74, lint: 38, "build-image": 96, notify: 4 } as Record<string, number>)[x.taskRef.name] ?? 60)))))
+  // None in a step no run ended in.
+  if (by === "pipeline") return matrix(pipelines.flatMap((p) => seriesOf(q, { pipeline: p.metadata.name }, (t) => (ran(p, t, "success") ? took(p.metadata.uid!, 185)(t) : undefined))))
+  return matrix(statuses.flatMap((status) => seriesOf(q, { status }, (t) => (count(status)(t) ? took(`${cluster}/${status}`, status === "failed" ? 88 : 185)(t) : undefined))))
+}
+
 // ------------------------------------------------------------------ Crossplane
 
 const xrdsOf = (cluster: string) => all(cluster, "CompositeResourceDefinition")
@@ -2298,7 +2426,7 @@ function notifyMonitoring(cluster: string, obj: K8sObject) {
 }
 
 /** What controllers write about in their logs (see `fakeLogs`). */
-const isLogged = (o: K8sObject) => isFlux(o) || isVelero(o) || isArgo(o) || isKarpenter(o) || isSealedSecret(o) || isConstraint(o) || isArgoRollouts(o) || isCollector(o)
+const isLogged = (o: K8sObject) => isFlux(o) || isVelero(o) || isArgo(o) || isKarpenter(o) || isSealedSecret(o) || isConstraint(o) || isArgoRollouts(o) || isPipelineRun(o) || isTaskRun(o) || isCollector(o)
 
 const veleroObjectsOf = (cluster: string, kind: string, ns?: string) => all(cluster, kind, ns).filter(isVelero)
 
@@ -2500,6 +2628,7 @@ function reconcile(cluster: string, obj: K8sObject) {
   if (isProviderClass(obj)) return retryMounts(cluster, obj)
   if (obj.kind === "Deployment" || obj.kind === "StatefulSet" || obj.kind === "Secret") retryKeda(cluster)
   if (isConstraint(obj) || isConstraintTemplate(obj)) return reconcileGatekeeper(cluster, obj)
+  if (isTekton(obj)) return reconcileTekton(cluster, obj)
   if (isRollout(obj)) reconcileRollout(cluster, obj)
   else if (isAnalysisRun(obj) || isExperiment(obj)) return terminateAnalysis(cluster, obj)
   if (constraintsOf(cluster).length) auditGatekeeper(cluster)
@@ -2526,6 +2655,7 @@ function reconcile(cluster: string, obj: K8sObject) {
 
 function onCreate(cluster: string, obj: K8sObject) {
   if (isCnpg(obj)) return onCreateCnpg(cluster, obj)
+  if (isTekton(obj)) return reconcileTekton(cluster, obj)
   if (isPgo(obj)) return onCreatePgo(cluster, obj)
   if (isVelero(obj)) return onCreateVelero(cluster, obj)
   if (cluster === HUB_CLUSTER && isIdpCluster(obj)) {
@@ -3941,6 +4071,7 @@ export const fakeServer = {
       if (q.query.includes("certmanager_certificate_ready_status")) return fakeConditionCount(cluster, "cert-manager.io", "Certificate", "condition", q)
       if (q.query.includes("externalsecret_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "ExternalSecret", "status", q)
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)
+      if (q.query.includes("tekton_pipelines_controller_")) return fakeTekton(cluster, q)
       if (/\b(rollout_info|analysis_run_info)/.test(q.query)) return fakeRollouts(cluster, q)
       if (/\b(metallb|frrk8s)_/.test(q.query)) return fakeMetallb(cluster, q)
       if (q.query.includes("gatekeeper_")) return fakeGatekeeper(cluster, q)

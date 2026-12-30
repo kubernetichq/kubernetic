@@ -66,6 +66,8 @@ export let CREATE_KINDS: GroupKind[] = [
   { group: "velero.io", kind: "Restore" },
   { group: "velero.io", kind: "DeleteBackupRequest" },
   { group: "velero.io", kind: "DownloadRequest" },
+  { group: "tekton.dev", kind: "PipelineRun" },
+  { group: "tekton.dev", kind: "TaskRun" },
 ]
 
 /** The portal's version, from `/api/config`: what the user menu shows. Empty in the fake. */
@@ -176,6 +178,7 @@ export interface Column {
    * the first that holds one, as in a template: `spec.chartRef ?? spec.chart.spec.sourceRef`.
    * `.` is the row itself, where a `detail`'s `rows` are references (a constraint's violations).
    * What is there may be a name alone, or a list of them (an nginx canary's `stableIngress`): `refType` says of what.
+   * With `status` format, the one object whose status it is (a Pipeline's last run), which the badge opens.
    */
   ref?: string
   /**
@@ -815,6 +818,24 @@ export interface OptionsFrom {
   order?: OrderBy[]
 }
 
+/** What fills a list from another object's own: see `FieldSpec.itemsFrom`. */
+export interface ItemsFrom {
+  /** The object they are read off, templated with `values` as `optionsFrom`'s query is. None while one of them isn't filled in. */
+  object: { cluster: string; group: string; version: string; resource: string; namespace?: string; name: string }
+  /** Path to its list: `spec.params`. */
+  path: string
+  /** Only the entries that match. */
+  where?: Where[]
+  /** What an entry starts as, a template read against it: `{ name: "{{name}}", value: "{{default}}" }`. */
+  item: Record<string, unknown>
+  /**
+   * Path, in an entry, to what says it may be left empty: anything there but
+   * `false`, if only an empty string (a param's `default`, a workspace's
+   * `optional`). Its fields are then not required, nor start at their own defaults.
+   */
+  optional?: string
+}
+
 export interface FieldSpec {
   name: string
   label: string
@@ -863,6 +884,16 @@ export interface FieldSpec {
   optionsFrom?: OptionsFrom
   /** For `list`: the fields of each item. */
   fields?: FieldSpec[]
+  /**
+   * For `list`: its items are another object's own list, one for each entry,
+   * so none is added, removed or moved: the parameters a Pipeline declares,
+   * each asked for its value. Not shown while there are none.
+   */
+  itemsFrom?: ItemsFrom
+  /** For `list`: the item field whose text explains it, under its title. */
+  itemHelp?: string
+  /** Asked only while the values beside it (the form's, or its item's) match. */
+  when?: Where[]
   /** For `list`: what one item is called, for "Add …" and empty states (e.g. `section`). */
   itemLabel?: string
   /** For `list`: the item field whose value titles the item's card. */
@@ -962,6 +993,12 @@ export interface ActionSpec {
    */
   create?: Record<string, unknown>
   /**
+   * Opens a Form instead, some of its fields filled in: `values`, templates of
+   * the object (a Pipeline's "Start" asks for its parameters). What it creates
+   * is the Form's, beside its fields, and needs `create` on its first object's type.
+   */
+  form?: { name: string; values?: Record<string, unknown> }
+  /**
    * With `create`: the path, on the object created, of an http(s) URL that a
    * controller answers it with (Velero's DownloadRequest: `status.downloadURL`).
    * Once it is there, the user is offered to open it.
@@ -1029,6 +1066,14 @@ export interface ViewSpec {
    * widget. A widget that reads one that isn't there says so.
    */
   related?: RelatedObject[]
+  /**
+   * Of another type, the newest object that names each of this one's, in its
+   * cluster and namespace: a Pipeline's last run. Columns, tables' orders and
+   * `summary` read it as `$newest.<name>`. It is one list for every row, by
+   * metadata and cells: only `metadata`, `$cells`, and a `$status` the cells
+   * say, are there to read.
+   */
+  newest?: NewestObject[]
   /** Fields shown on the Overview tab of the detail page. */
   summary?: Column[]
   /**
@@ -1042,6 +1087,17 @@ export interface ViewSpec {
   actions?: ActionSpec[]
   /** How the type's objects relate to others, for every object's Topology tab. */
   topology?: TopologySpec
+}
+
+/** The newest object of a type that names one: see `ViewSpec.newest`. */
+export interface NewestObject {
+  /** What it is read as: `$newest.<name>`. */
+  name: string
+  group: string
+  version: string
+  resource: string
+  /** Path, in its metadata, to the name of the object it is of: `metadata.labels["tekton.dev/pipeline"]`. */
+  by: string
 }
 
 /** An object another names, for its page to read: see `ViewSpec.related`. */

@@ -75,6 +75,123 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
+  name: tekton-pipeline-run
+spec:
+  title: Pipeline run
+  description: Starts a Tekton Pipeline, with the parameters and workspaces it declares.
+  icon: play
+  category: Delivery
+  target: { group: tekton.dev, resource: pipelineruns }
+  # Tekton refuses a change to a run: only what it is told while it runs (its actions).
+  edits: [{ path: metadata.name, op: missing }]
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
+    - name: pipeline
+      label: Pipeline
+      type: select
+      required: true
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: tekton.dev, version: v1, resource: pipelines }
+        value: metadata.name
+    - name: params
+      label: Parameters
+      type: list
+      itemLabel: parameter
+      itemTitle: name
+      itemHelp: description
+      help: "One left empty takes the pipeline's default."
+      # One of type object isn't asked: it takes its default.
+      itemsFrom:
+        object: { cluster: "{{values.cluster}}", group: tekton.dev, version: v1, resource: pipelines, namespace: "{{values.namespace}}", name: "{{values.pipeline}}" }
+        path: spec.params
+        where: [{ path: type, op: neq, value: object }]
+        item: { name: "{{name}}", type: "{{type ?? 'string'}}", description: "{{description}}", value: "{{default}}" }
+        optional: default
+      fields:
+        - { name: value, label: Value, type: text, required: true, when: [{ path: type, op: neq, value: array }] }
+        - name: values
+          label: Values
+          type: list
+          required: true
+          path: "value[*]"
+          itemLabel: value
+          when: [{ path: type, op: eq, value: array }]
+          fields: [{ name: value, label: Value, type: text, required: true }]
+    - name: workspaces
+      label: Workspaces
+      type: list
+      itemLabel: workspace
+      itemTitle: name
+      itemHelp: description
+      help: "What its tasks share files through. An empty directory is each task's own."
+      itemsFrom:
+        object: { cluster: "{{values.cluster}}", group: tekton.dev, version: v1, resource: pipelines, namespace: "{{values.namespace}}", name: "{{values.pipeline}}" }
+        path: spec.workspaces
+        item: { name: "{{name}}", description: "{{description}}" }
+        optional: optional
+      fields:
+        - { name: kind, label: Is, type: select, required: true, default: New volume, options: [New volume, Volume claim, Empty directory, ConfigMap, Secret] }
+        - { name: size, label: Size, type: text, required: true, default: 1Gi, pattern: "^[0-9]+([.][0-9]+)?(Mi|Gi|Ti)$", patternMessage: "512Mi, 1Gi.", help: "Of the cluster's default storage class, deleted with the run.", when: [{ path: kind, op: eq, value: New volume }] }
+        - name: claim
+          label: Claim
+          type: select
+          required: true
+          when: [{ path: kind, op: eq, value: Volume claim }]
+          optionsFrom:
+            query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: "", version: v1, resource: persistentvolumeclaims }
+            value: metadata.name
+        - name: configMap
+          label: ConfigMap
+          type: select
+          required: true
+          when: [{ path: kind, op: eq, value: ConfigMap }]
+          optionsFrom:
+            query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: "", version: v1, resource: configmaps }
+            value: metadata.name
+        - name: secret
+          label: Secret
+          type: select
+          required: true
+          when: [{ path: kind, op: eq, value: Secret }]
+          optionsFrom:
+            query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: "", version: v1, resource: secrets }
+            value: metadata.name
+    - { name: serviceAccount, label: Service account, type: text, placeholder: default, help: "What its pods run as.", section: More }
+    - { name: timeout, label: Timeout, type: text, placeholder: 1h0m0s, pattern: "^([0-9]+h)?([0-9]+m)?([0-9]+s)?$", patternMessage: "30m, 1h30m.", help: "The whole run's. 0s for none.", section: More }
+  resources:
+    - apiVersion: tekton.dev/v1
+      kind: PipelineRun
+      metadata:
+        generateName: "{{values.pipeline}}-"
+        namespace: "{{values.namespace}}"
+      spec:
+        pipelineRef: { name: "{{values.pipeline}}" }
+        params:
+          - $each: "{{values.params}}"
+            $when: [{ path: "item.value", op: exists }]
+            name: "{{item.name}}"
+            value: "{{item.value}}"
+        workspaces:
+          - $each: "{{values.workspaces}}"
+            $when: [{ path: item.kind, op: exists }]
+            name: "{{item.name}}"
+            volumeClaimTemplate:
+              $when: [{ path: item.kind, op: eq, value: New volume }]
+              spec:
+                accessModes: [ReadWriteOnce]
+                resources: { requests: { storage: "{{item.size}}" } }
+            persistentVolumeClaim: { $when: [{ path: item.kind, op: eq, value: Volume claim }], claimName: "{{item.claim}}" }
+            emptyDir: { $when: [{ path: item.kind, op: eq, value: Empty directory }] }
+            configMap: { $when: [{ path: item.kind, op: eq, value: ConfigMap }], name: "{{item.configMap}}" }
+            secret: { $when: [{ path: item.kind, op: eq, value: Secret }], secretName: "{{item.secret}}" }
+        taskRunTemplate: { $when: "{{values.serviceAccount ?? ''}}", serviceAccountName: "{{values.serviceAccount}}" }
+        timeouts: { $when: "{{values.timeout ?? ''}}", pipeline: "{{values.timeout}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
   name: argo-rollout-canary
 spec:
   title: Canary rollout

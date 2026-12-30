@@ -59,6 +59,8 @@ export type ClusterObject<T extends K8sObject = K8sObject> = T & {
    * `kubectl get`, each cell by its column's name (see `TableColumn`).
    */
   $cells?: Record<string, unknown>
+  /** Where a view's `newest` is read: the newest object of another type that names it, by name (`useNewest`). */
+  $newest?: Record<string, ClusterObject | undefined>
   /** On an object's page only: the objects its view's `related` names, by name (`useRelated`). */
   $related?: Record<string, ClusterObject>
 }

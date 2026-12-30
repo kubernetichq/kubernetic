@@ -102,6 +102,14 @@ const FROM_CELLS: Record<string, (cells: Record<string, unknown>) => string | un
   "/persistentvolumes": (c) => (c.Status as string | undefined) || undefined,
   "/services": (c) => (c.Type as string | undefined) || undefined,
   "/events": (c) => (c.Type as string | undefined) || undefined,
+  "tekton.dev/pipelineruns": tektonRun,
+  "tekton.dev/taskruns": tektonRun,
+}
+
+/** A Tekton run's word: the reason of its one condition, `Succeeded`, which its CRD prints. None before its controller saw it. */
+function tektonRun(c: Record<string, unknown>): string {
+  if (c.Reason) return String(c.Reason)
+  return c.Succeeded === "True" ? "Succeeded" : c.Succeeded === "False" ? "Failed" : "Pending"
 }
 
 /** As `displayStatus` says a Deployment or StatefulSet is, from ready of wanted. */
@@ -130,6 +138,8 @@ const FROM_CELLS_BY_KIND: Record<string, (cells: Record<string, unknown>) => str
   "/PersistentVolume": FROM_CELLS["/persistentvolumes"],
   "/Service": FROM_CELLS["/services"],
   "/Event": FROM_CELLS["/events"],
+  "tekton.dev/PipelineRun": tektonRun,
+  "tekton.dev/TaskRun": tektonRun,
 }
 
 /** Whether any of Gatekeeper's pods says it couldn't take this template or constraint. */
@@ -317,6 +327,12 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
       if (parseApiVersion(obj.apiVersion).group !== "source.extensions.fluxcd.io") break
       if (obj.metadata?.annotations?.["source.extensions.fluxcd.io/reconcile"]?.toLowerCase() === "disabled") return "Suspended"
       break
+    case "PipelineRun":
+    case "TaskRun": {
+      if (parseApiVersion(obj.apiVersion).group !== "tekton.dev") break
+      const succeeded = condition(obj, "Succeeded")
+      return tektonRun({ Reason: succeeded?.reason, Succeeded: succeeded?.status })
+    }
     case "TigeraStatus":
       // The Tigera operator's components: Degraded says more than Available.
       if (condition(obj, "Degraded")?.status === "True") return "Degraded"

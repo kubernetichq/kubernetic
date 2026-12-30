@@ -765,6 +765,24 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   row needs its type for reads it off the row, never off the query. Such a
   topology child names its parent `by: kind` (its kind, lower-cased). A cell's
   `ref: .` is the row itself, an item that is a reference (a violation).
+- An action's `form` opens a Form in place of a confirmation, its `values`
+  templates of the object (a Tekton Pipeline's "Start"): the Form shows what it
+  creates, and it takes `create` on its first resource's type.
+- A form's `list` may be another object's own (`itemsFrom`: the params and
+  workspaces a Pipeline declares), an item for each entry, none added or
+  removed; `optional` is the path that says one may be left empty. A field's
+  `when` asks it only while the values beside it match. A manifest's list is
+  made of one by `$each` (each entry read as `item`), and a `$when` may be
+  conditions (a `where`), as well as a template: one it turns off is left out.
+- What another type's newest object says of this one (a Pipeline's last run) is
+  its View's `newest`, read as `$newest.<name>` by columns, tables' `order` and
+  the summary. It is one list for every row, by its metadata and cells alone,
+  so name only `metadata`, `$cells` and a `$status` its cells say; for showing
+  only, as `$related` is. A status that is another object's opens it: its
+  `status` column says whose with `ref`, as a link's does.
+- The Logs tab groups the pods beneath an object by what runs them where that is
+  of the object's own API group (a PipelineRun's TaskRuns), and opens on the
+  container that ended in an error.
 - A form's `textarea` with `format: yaml` holds fields whose shape only the
   cluster knows (a constraint's `parameters`): checked as it is typed, and the
   manifests read what it says, never its text. A key with nothing after it (`batch:`)

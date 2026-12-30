@@ -167,6 +167,19 @@ export const ROLLOUTS_CRDS = [
   crd("argoproj.io", "v1alpha1", "Experiment", "experiments", "Namespaced", { shortNames: ["exp"], columns: analysisColumns }),
 ]
 
+const tektonRun: PrinterColumn[] = [
+  { name: "Succeeded", type: "string", jsonPath: '.status.conditions[?(@.type=="Succeeded")].status' },
+  { name: "Reason", type: "string", jsonPath: '.status.conditions[?(@.type=="Succeeded")].reason' },
+  { name: "StartTime", type: "date", jsonPath: ".status.startTime" },
+  { name: "CompletionTime", type: "date", jsonPath: ".status.completionTime" },
+]
+export const TEKTON_CRDS = [
+  crd("tekton.dev", "v1", "Pipeline", "pipelines", "Namespaced", { categories: ["tekton", "tekton-pipelines"] }),
+  crd("tekton.dev", "v1", "PipelineRun", "pipelineruns", "Namespaced", { shortNames: ["pr", "prs"], categories: ["tekton", "tekton-pipelines"], columns: tektonRun }),
+  crd("tekton.dev", "v1", "Task", "tasks", "Namespaced", { categories: ["tekton", "tekton-pipelines"] }),
+  crd("tekton.dev", "v1", "TaskRun", "taskruns", "Namespaced", { shortNames: ["tr", "trs"], categories: ["tekton", "tekton-pipelines"], columns: tektonRun }),
+]
+
 const fluxReady: PrinterColumn[] = [
   { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
   { name: "Status", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].message', priority: 10 },

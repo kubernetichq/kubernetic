@@ -44,6 +44,7 @@ import { FormRunner } from "./FormRunner"
 import { ResourceTable } from "./ResourceTable"
 import { useClusterEnvironments } from "./useClusterEnvironments"
 import { useNamespacePods, usePodSets, type PodSets } from "./usePodSets"
+import { readsNewest, useNewest } from "./useNewest"
 import { useRelated } from "./useRelated"
 import { DrillProvider } from "./widgets/drill"
 import { TOPOLOGY_TAB_ID } from "./widgets/OwnershipTopology"
@@ -237,9 +238,12 @@ const OVERVIEW_LINK = "font-medium text-foreground underline-offset-4 hover:text
 
 function OverviewTab({ obj: own, view, objRef }: { obj: ClusterObject; view: View | undefined; objRef: ObjectRef }) {
   // With what the view reads beside it (the workload a ScaledObject scales).
-  const obj = useRelated(own, view?.spec.related)
+  const related = useRelated(own, view?.spec.related)
   const envs = useClusterEnvironments()
   const summary = view?.spec.summary ?? []
+  // And with the newest of what names it, as its row in a list has.
+  const alone = useMemo(() => [related], [related])
+  const obj = useNewest(alone, { cluster: own.$cluster, namespace: own.metadata.namespace }, readsNewest(summary) ? view?.spec.newest : undefined)![0]
   const context = useMemo(() => ({ object: obj }), [obj])
   return (
     <div className="flex flex-col gap-6">

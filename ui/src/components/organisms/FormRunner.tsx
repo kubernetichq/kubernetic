@@ -23,8 +23,10 @@ import { emptySealedValue, sealedOutput, type SealedValue } from "@/lib/seal"
 import { singleNamespace } from "@/lib/names"
 import { paths } from "@/lib/routing"
 import { renderDeep, renderString } from "@/lib/template"
+import { useItemsFrom } from "./useItemsFrom"
 import { useSealing } from "./useSealing"
 import { cn } from "@/lib/utils"
+import { matchesWhere } from "@/lib/where"
 import { randomUUID } from "@/lib/uuid"
 
 type Values = Record<string, unknown>
@@ -150,6 +152,9 @@ export function FormRunner({
   const sealing = useSealing(form, values, user)
   const rendered = useMemo(() => parsedValues(form, sealing.rendered), [form, sealing.rendered])
   const ctx = { values: rendered, user }
+  useItemsFrom(form.spec.fields, rendered, (filled) => setValues((s) => ({ ...s, ...filled })))
+  // Asked now: its `when` holds, and a list of another object's entries has some.
+  const isAsked = (f: FieldSpec) => matchesWhere(rendered, f.when) && (!f.itemsFrom || (Array.isArray(values[f.name]) && (values[f.name] as unknown[]).length > 0))
   const targetCluster = String(renderString(form.spec.cluster, ctx) ?? "")
   const discovery = useDiscovery(targetCluster || undefined)
   // Editing: each template rendered now and as the form opened, against the objects it created.
@@ -179,7 +184,7 @@ export function FormRunner({
     return t ? [{ cluster: targetCluster, group: t.group, version: t.version, resource: t.resource, namespace: t.namespaced ? o.metadata.namespace : undefined, name: o.metadata.name }] : []
   })
 
-  const errors = Object.fromEntries(form.spec.fields.map((f) => [f.name, validateField(f, values[f.name]) ?? (f.type === "sealed" ? sealing.problem : undefined)]))
+  const errors = Object.fromEntries(form.spec.fields.map((f) => [f.name, !isAsked(f) ? undefined : validateField(f, values[f.name]) ?? (f.type === "sealed" ? sealing.problem : undefined)]))
   const invalid = custom ? !!custom.error || !custom.objects.length : Object.values(errors).some(Boolean)
   // Hand-edited YAML locks the fields, so then no step holds anything back.
   const unsealed = !custom && sealing.pending
@@ -247,7 +252,8 @@ export function FormRunner({
     )
   }
 
-  const sections = [...new Set(current.fields.map((f) => f.section ?? ""))]
+  const askedNow = current.fields.filter(isAsked)
+  const sections = [...new Set(askedNow.map((f) => f.section ?? ""))]
   const yamlText = customYaml ?? manifests.map((m) => stringify(m, { lineWidth: 0 })).join("---\n")
   // Only an edit's manifest takes typing; the Studio's preview shows what the form renders.
   const onYamlChange = edit && !preview ? (v: string) => (setCustomYaml(v), setCreated(undefined)) : undefined
@@ -311,7 +317,7 @@ export function FormRunner({
         <fieldset key={s} className="flex flex-col gap-3">
           {s && layout === "full" && <legend className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{s}</legend>}
           <div className={cn("grid gap-3", layout === "full" && "sm:grid-cols-2")}>
-            {current.fields
+            {askedNow
               .filter((f) => (f.section ?? "") === s)
               .map((f) => (
                 <div key={f.name} className={cn(WIDE.has(f.type) && "sm:col-span-2")}>

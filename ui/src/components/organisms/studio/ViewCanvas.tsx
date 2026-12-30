@@ -14,6 +14,7 @@ import { typeColumns } from "@/lib/columns"
 import { displayStatus } from "@/lib/k8s"
 import { cn } from "@/lib/utils"
 import { CellValue } from "../CellValue"
+import { readsNewest, useNewest } from "../useNewest"
 import { useRelated } from "../useRelated"
 import { TOPOLOGY_TAB } from "../ResourceDetail"
 import { TOPOLOGY_TAB_ID } from "../widgets/OwnershipTopology"
@@ -346,7 +347,9 @@ export function ObjectDesign({
   noSample: ReactNode
 }) {
   // With what the view reads beside it, as its page shows it.
-  const shownObject = useRelated(sample, spec.related)
+  const related = useRelated(sample, spec.related)
+  const alone = useMemo(() => (related ? [related] : undefined), [related])
+  const shownObject = useNewest(alone, { cluster: sample?.$cluster ?? "", namespace: sample?.metadata.namespace }, readsNewest(spec.summary) ? spec.newest : undefined)?.[0]
   const context = useMemo(() => ({ object: shownObject }), [shownObject])
   const widgets = shownWidgets(spec, shown)
   return (
