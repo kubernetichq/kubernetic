@@ -2,7 +2,7 @@ import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, searchForWorkspaceRoot } from "vite";
-import { thirdPartyNotices } from "./vite.notices";
+import { thirdPartyNotices } from "./vite.notices.ts";
 
 // The backend `pnpm dev` proxies to: `make run` serves it here.
 const backend = process.env.IDP_BACKEND ?? "http://127.0.0.1:8080";
