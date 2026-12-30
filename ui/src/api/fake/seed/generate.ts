@@ -23,7 +23,7 @@ import { certManagerObjects } from "./certmanager"
 import { cnpgObjects, isCnpg } from "./cnpg"
 import { pgoObjects } from "./crunchy"
 import { crossplaneObjects, isManaged } from "./crossplane"
-import { ARGO_CRDS, CALICO_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEKEEPER_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KARPENTER_CRDS, KEDA_CRDS, KEDA_HTTP_CRDS, KYVERNO_CRDS, LONGHORN_CRDS, METALLB_CRDS, MONITORING_CRDS, PGO_CRDS, ROLLOUTS_CRDS, SEALED_SECRETS_CRDS, SECRETS_STORE_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, TEKTON_CRDS, TRAEFIK_CRDS, VELERO_CRDS, VPA_CRDS } from "./crds"
+import { ARGO_CRDS, CALICO_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEKEEPER_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KARPENTER_CRDS, KEDA_CRDS, KEDA_HTTP_CRDS, KNATIVE_CRDS, KYVERNO_CRDS, LONGHORN_CRDS, METALLB_CRDS, MONITORING_CRDS, PGO_CRDS, ROLLOUTS_CRDS, SEALED_SECRETS_CRDS, SECRETS_STORE_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, TEKTON_CRDS, TRAEFIK_CRDS, VELERO_CRDS, VPA_CRDS } from "./crds"
 import { CALICO_NS, calicoObjects } from "./calico"
 import { ciliumObjects, hasCilium } from "./cilium"
 import { ISTIO_NS, istioObjects } from "./istio"
@@ -47,6 +47,7 @@ import { hasTekton, tektonObjects, TEKTON_NS } from "./tekton"
 import { hasRollouts, rolloutObjects, ROLLOUTS_NS } from "./rollouts"
 import { hasLonghorn, LONGHORN_CLASS, LONGHORN_DRIVER, LONGHORN_NS, longhornObjects } from "./longhorn"
 import { hasMetallb, metallbObjects, METALLB_NS } from "./metallb"
+import { hasKnative, knativeObjects, KNATIVE_APPS_NS, KNATIVE_EVENTING_NS, KNATIVE_SERVING_NS, KOURIER_NS } from "./knative"
 import { monitoringObjects } from "./monitoring"
 
 const STORAGE_CLASS: Record<string, string> = { gke: "standard-rwo", eks: "gp3", kind: "standard", k3s: "local-path", aks: "managed-csi" }
@@ -131,6 +132,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (hasOtel(c)) out.push(...structuredClone(OTEL_CRDS))
   if (hasMetallb(c)) out.push(...structuredClone(METALLB_CRDS))
   if (hasLonghorn(c)) out.push(...structuredClone(LONGHORN_CRDS))
+  if (hasKnative(c)) out.push(...structuredClone(KNATIVE_CRDS))
   if (hasKeda(c)) out.push(...structuredClone(KEDA_CRDS))
   if (hasKedaHttp(c)) out.push(...structuredClone(KEDA_HTTP_CRDS))
   if (hasSealedSecrets(c)) out.push(...structuredClone(SEALED_SECRETS_CRDS))
@@ -343,6 +345,8 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   out.push(...metallbObjects(c, ctx, out))
   // On its own random stream, after the claims it keeps and the pods that mount them.
   out.push(...longhornObjects(c, ctx, out))
+  // On its own random stream, after the Services its triggers send to.
+  out.push(...knativeObjects(c, ctx, out))
   // After ESO and CloudNativePG: it resolves their Secrets and monitors their clusters.
   out.push(...monitoringObjects(c, ctx, out))
   out.push(...rolloutObjects(c, ctx, out))
@@ -525,7 +529,7 @@ function clusterObjects(generated: Map<string, K8sObject[]>, unreachable: Readon
         labels: { "portal.kubernetic.com/environment": c.spec.environment, "portal.kubernetic.com/provider": c.spec.provider, "topology.kubernetes.io/region": c.spec.region },
       },
       // Where monitoring is, set up as onboarding would: kube-prometheus' Prometheus.
-      spec: objs.some((o) => o.kind === "Service" && o.metadata.namespace === "monitoring" && o.metadata.name === "prometheus-k8s")
+      spec: objs.some((o) => o.kind === "Service" && o.apiVersion === "v1" && o.metadata.namespace === "monitoring" && o.metadata.name === "prometheus-k8s")
         ? { ...c.spec, metrics: [{ name: "monitoring/prometheus-k8s", kind: "prometheus", default: true, service: { namespace: "monitoring", name: "prometheus-k8s", port: "http", scheme: "http" } }] }
         : c.spec,
       status: unreachable.has(c.name)
@@ -675,7 +679,7 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
   for (const c of FLEET) {
     const short = shortName(c.name)
     for (const ns of c.namespaces) {
-      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", GATEKEEPER_NS, ROLLOUTS_NS, TEKTON_NS, OTEL_OPERATOR_NS, OTEL_NS, METALLB_NS, LONGHORN_NS, "crossplane-system", "keda", VELERO_NS].includes(ns.name)) continue
+      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", GATEKEEPER_NS, ROLLOUTS_NS, TEKTON_NS, OTEL_OPERATOR_NS, OTEL_NS, METALLB_NS, LONGHORN_NS, KNATIVE_SERVING_NS, KNATIVE_EVENTING_NS, KOURIER_NS, KNATIVE_APPS_NS, "crossplane-system", "keda", VELERO_NS].includes(ns.name)) continue
       if (ns.name === "kubernetic-system") add("kubernetic", c.name, ns.name, "platform/kubernetic")
       // Each team's composite resources, from its folder in the deploy repo.
       else if (ns.name.startsWith("infra-")) add(ns.name, c.name, ns.name, `infra/${ns.name.slice("infra-".length)}`)

@@ -41,6 +41,8 @@ export const PageViewOpenTelemetry: Story = { render: () => <PageViewPage />, pa
 export const PageViewLonghorn: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/longhorn" } }
 /** MetalLB on the edge: a full pool, a Service waiting for an address, and a switch that doesn't answer. */
 export const PageViewMetalLB: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/metallb" } }
+/** Knative on staging: a service trying a new revision, one scaled to zero, one whose last revision failed, and a trigger to a Service that isn't there. */
+export const PageViewKnative: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/knative" } }
 export const PageViewSealedSecrets: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/sealed-secrets" } }
 export const PageViewKarpenter: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/karpenter" } }
 /** Secrets mounted from AWS and Vault, and a pod on staging whose role Vault refuses. */

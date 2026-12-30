@@ -885,6 +885,41 @@ export const METALLB_CRDS = [
   }),
 ]
 
+const knReady: PrinterColumn[] = [
+  { name: "Ready", type: "string", jsonPath: ".status.conditions[?(@.type=='Ready')].status" },
+  { name: "Reason", type: "string", jsonPath: ".status.conditions[?(@.type=='Ready')].reason" },
+]
+const knLatest: PrinterColumn[] = [
+  { name: "LatestCreated", type: "string", jsonPath: ".status.latestCreatedRevisionName" },
+  { name: "LatestReady", type: "string", jsonPath: ".status.latestReadyRevisionName" },
+]
+
+/** Knative Serving's and Eventing's. Serving's Service shares its kind, and its plural, with Kubernetes' own. */
+export const KNATIVE_CRDS = [
+  crd("serving.knative.dev", "v1", "Service", "services", "Namespaced", { shortNames: ["kservice", "ksvc"], categories: ["all", "knative", "serving"], columns: [{ name: "URL", type: "string", jsonPath: ".status.url" }, ...knLatest, ...knReady] }),
+  crd("serving.knative.dev", "v1", "Configuration", "configurations", "Namespaced", { shortNames: ["config", "cfg"], categories: ["all", "knative", "serving"], columns: [...knLatest, ...knReady] }),
+  crd("serving.knative.dev", "v1", "Revision", "revisions", "Namespaced", {
+    shortNames: ["rev"],
+    categories: ["all", "knative", "serving"],
+    columns: [
+      { name: "Config Name", type: "string", jsonPath: ".metadata.labels['serving\\.knative\\.dev/configuration']" },
+      { name: "Generation", type: "string", jsonPath: ".metadata.labels['serving\\.knative\\.dev/configurationGeneration']" },
+      ...knReady,
+      { name: "Actual Replicas", type: "integer", jsonPath: ".status.actualReplicas" },
+      { name: "Desired Replicas", type: "integer", jsonPath: ".status.desiredReplicas" },
+    ],
+  }),
+  crd("serving.knative.dev", "v1", "Route", "routes", "Namespaced", { shortNames: ["rt"], categories: ["all", "knative", "serving"], columns: [{ name: "URL", type: "string", jsonPath: ".status.url" }, ...knReady] }),
+  crd("eventing.knative.dev", "v1", "Broker", "brokers", "Namespaced", {
+    categories: ["all", "knative", "eventing"],
+    columns: [{ name: "URL", type: "string", jsonPath: ".status.address.url" }, age, ...knReady, { name: "Class", type: "string", jsonPath: ".metadata.annotations.eventing\\.knative\\.dev/broker\\.class", priority: 1 }],
+  }),
+  crd("eventing.knative.dev", "v1", "Trigger", "triggers", "Namespaced", {
+    categories: ["all", "knative", "eventing"],
+    columns: [{ name: "Broker", type: "string", jsonPath: ".spec.broker" }, { name: "Subscriber_URI", type: "string", jsonPath: ".status.subscriberUri" }, age, ...knReady],
+  }),
+]
+
 /** Gatekeeper's own; each template then makes its constraint's (see `gatekeeper.ts`). */
 export const GATEKEEPER_CRDS = [crd("templates.gatekeeper.sh", "v1", "ConstraintTemplate", "constrainttemplates", "Cluster", { columns: [age] })]
 

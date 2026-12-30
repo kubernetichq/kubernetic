@@ -2864,3 +2864,103 @@ spec:
         backupTargetURL: "{{values.url}}"
         credentialSecret: "{{values.secret}}"
         pollInterval: "{{values.poll}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: knative-service
+spec:
+  title: Knative Service
+  description: Runs a container that answers HTTP, with a URL of its own, on as many pods as its requests need, down to none. Each change is a new revision, which gets the traffic once it is up.
+  icon: zap
+  category: Applications
+  target: { group: serving.knative.dev, resource: services }
+  # A revision named by hand needs a new name at each change, and containers
+  # named otherwise or beside another aren't these fields': edited as YAML.
+  edits: [{ path: spec.template.metadata.name, op: missing }, { path: "spec.template.spec.containers[0].name", op: eq, value: user-container }, { path: "spec.template.spec.containers[1]", op: missing }]
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, section: Placement }
+    - { name: name, label: Name, type: text, required: true, autofocus: true, placeholder: thumbnails, pattern: "^[a-z]([-a-z0-9]{0,55}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes; must start with a letter.", help: "Kubernetes gets a Service of this name too, so none may have it already.", section: Placement }
+    - { name: visibility, label: Visibility, type: select, options: [cluster-local], help: "cluster-local: reached from inside the cluster alone. Empty: at its URL too.", section: Placement }
+    - { name: image, label: Container image, type: text, required: true, placeholder: "ghcr.io/acme/thumbnails:1.0.0", section: Container }
+    - { name: port, label: Container port, type: number, default: 8080, min: 1, max: 65535, help: "The container reads it as $PORT.", section: Container }
+    - name: env
+      label: Environment
+      type: list
+      itemLabel: variable
+      itemTitle: name
+      default: []
+      section: Container
+      path: "spec.template.spec.containers[0].env"
+      fields:
+        - { name: name, label: Name, type: text, required: true, placeholder: LOG_LEVEL }
+        - { name: value, label: Value, type: text }
+    - { name: cpu, label: CPU request, type: text, default: 100m, pattern: "^[0-9]+([.][0-9]+)?m?$", patternMessage: "Cores: 250m, 1.", section: Container }
+    - { name: memory, label: Memory, type: text, default: 256Mi, pattern: "^[0-9]+([.][0-9]+)?(Ki|Mi|Gi)?$", patternMessage: "256Mi, 1Gi.", help: "Used as both request and limit.", section: Container }
+    - { name: minScale, label: Fewest pods, type: text, placeholder: "0", pattern: "^[0-9]+$", patternMessage: "A whole number.", help: "0 when empty: it scales to zero, and the next request waits for a pod to start.", section: Scaling }
+    - { name: maxScale, label: Most pods, type: text, placeholder: "10", pattern: "^[0-9]+$", patternMessage: "A whole number.", help: "No limit when empty.", section: Scaling }
+    - { name: concurrency, label: Requests at once, type: number, min: 0, max: 1000, default: 0, help: "How many a pod is given at a time, at most. 0 for no limit.", path: spec.template.spec.containerConcurrency, section: Scaling }
+  resources:
+    - apiVersion: serving.knative.dev/v1
+      kind: Service
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+        labels: { app: "{{values.name}}", app.kubernetes.io/managed-by: kubernetic, networking.knative.dev/visibility: "{{values.visibility}}" }
+      spec:
+        template:
+          metadata:
+            annotations: { autoscaling.knative.dev/min-scale: "{{values.minScale}}", autoscaling.knative.dev/max-scale: "{{values.maxScale}}" }
+          spec:
+            containerConcurrency: "{{values.concurrency}}"
+            containers:
+              - name: user-container
+                image: "{{values.image}}"
+                ports: [{ containerPort: "{{values.port}}" }]
+                env: "{{values.env}}"
+                resources:
+                  requests: { cpu: "{{values.cpu}}", memory: "{{values.memory}}" }
+                  limits: { memory: "{{values.memory}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: knative-trigger
+spec:
+  title: Trigger
+  description: Passes a broker's events on to a Service, all of them or only those with the attributes you name.
+  icon: funnel
+  category: Applications
+  target: { group: eventing.knative.dev, resource: triggers }
+  # One to an address, another kind, or with filter expressions is edited as YAML.
+  edits: [{ path: spec.subscriber.uri, op: missing }, { path: spec.subscriber.ref.kind, op: eq, value: Service }, { path: "spec.filters[0]", op: missing }]
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "Its broker's.", section: Placement }
+    - { name: name, label: Name, type: text, required: true, autofocus: true, placeholder: send-receipt, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", section: Placement }
+    - name: broker
+      label: Broker
+      type: select
+      required: true
+      help: "It can't be changed later."
+      section: Events
+      optionsFrom: { query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: eventing.knative.dev, version: v1, resource: brokers }, value: metadata.name }
+    - { name: attributes, label: Only events with, type: keyvalue, help: "The attributes an event must have, all of them, exactly: type and io.acme.order.paid, say. Every event when there is none.", path: spec.filter.attributes, section: Events }
+    # Two kinds have the name Service: which one is asked, never guessed.
+    - { name: api, label: Sends them to, type: select, required: true, options: [serving.knative.dev/v1, v1], default: serving.knative.dev/v1, help: "serving.knative.dev/v1: a Knative Service, started when an event comes. v1: a Service of Kubernetes' own.", path: spec.subscriber.ref.apiVersion, section: Subscriber }
+    - { name: service, label: Service, type: text, required: true, placeholder: receipts, path: spec.subscriber.ref.name, section: Subscriber }
+    - { name: serviceNamespace, label: Its namespace, type: text, help: "The trigger's own when empty.", path: spec.subscriber.ref.namespace, section: Subscriber }
+  resources:
+    - apiVersion: eventing.knative.dev/v1
+      kind: Trigger
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        broker: "{{values.broker}}"
+        filter: { attributes: "{{values.attributes}}" }
+        subscriber:
+          ref: { apiVersion: "{{values.api}}", kind: Service, name: "{{values.service}}", namespace: "{{values.serviceNamespace}}" }

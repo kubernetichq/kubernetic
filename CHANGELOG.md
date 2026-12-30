@@ -181,6 +181,14 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   recurring jobs and backup targets.
 - A column can read every value of a map (`status.diskStatus[*].storageMaximum`),
   as it reads a list's.
+- **Knative**: a page with the services Knative Serving runs, the revisions
+  their traffic goes to and which have scaled to zero, and Eventing's brokers
+  and triggers, with what each trigger passes on and the deliveries that failed.
+- **Move traffic between a Knative service's revisions**, all of it or a share:
+  a trial of a new revision, or the way back to an earlier one. The
+  confirmation shows how it is shared out, and "Send all to the latest" follows
+  new revisions again.
+- **Forms for Knative** services and triggers.
 
 ### Changed
 
@@ -213,6 +221,10 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - A Secret created with `kubectl apply` no longer shows its values in its
   annotations: kubectl keeps a copy of them there
   (`last-applied-configuration`), which only the YAML tab and an edit now read.
+- A type that shares its name with another (Knative's Service and Kubernetes'
+  own) no longer shows the other's events, nor its status.
+- A custom resource's column read from a label or annotation whose name has
+  dots showed nothing where the CRD wrote it in quotes.
 
 ## [5.1.1] - 2026-12-25
 
