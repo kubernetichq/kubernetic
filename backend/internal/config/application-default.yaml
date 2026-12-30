@@ -84,6 +84,8 @@ actions:
     - { group: velero.io, kind: Restore }               # a Velero Backup's Restore
     - { group: velero.io, kind: DeleteBackupRequest }   # its Delete with its data
     - { group: velero.io, kind: DownloadRequest }       # its Download log
+    - { group: tekton.dev, kind: PipelineRun }          # a Tekton PipelineRun's Run again
+    - { group: tekton.dev, kind: TaskRun }              # a TaskRun's Run again
 # Whether the portal checks for a newer version of itself, at start and once a
 # day: it asks https://www.kubernetic.com/desktop/latest.json, saying only its
 # version, edition and platform (no identifier), and the UI says when one is

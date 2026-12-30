@@ -76,6 +76,7 @@ const KIND_ICONS: Record<string, string> = {
   CiliumNetworkPolicy: "brick-wall", CiliumClusterwideNetworkPolicy: "brick-wall", CiliumEndpoint: "plug", CiliumNode: "server",
   CiliumIdentity: "id-card", CiliumLoadBalancerIPPool: "network",
   VirtualService: "route", DestinationRule: "split", ServiceEntry: "globe", Sidecar: "box", PeerAuthentication: "shield-check",
+  Pipeline: "workflow", PipelineRun: "play", Task: "clipboard-list", TaskRun: "square-terminal", StepAction: "square-function", CustomRun: "play",
   AuthorizationPolicy: "shield", RequestAuthentication: "key-square", Telemetry: "activity",
 }
 

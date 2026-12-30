@@ -18,6 +18,7 @@ import { getPath } from "@/lib/path"
 import { cronError } from "@/lib/cron"
 import { emptySealedValue, sealedError, type SealedValue } from "@/lib/seal"
 import { cn } from "@/lib/utils"
+import { matchesWhere } from "@/lib/where"
 import { SealedControl, type SealingInfo } from "./SealedControl"
 import { SelectField } from "./SelectField"
 import { SortableItem, SortableList } from "./SortableList"
@@ -38,6 +39,19 @@ export interface FieldOptions {
 }
 
 type Item = Record<string, unknown>
+
+/** Set on an item of an `itemsFrom` list that may be left empty. */
+export const OPTIONAL_ITEM = "$optional"
+
+/** An item's fields as they are asked: those whose `when` its values match, none required where it may be left empty. */
+function askedFields(field: FieldSpec, item: Item | undefined): FieldSpec[] {
+  const shown = (field.fields ?? []).filter((f) => matchesWhere(item, f.when))
+  return item?.[OPTIONAL_ITEM] ? shown.map((f) => (f.required ? { ...f, required: false } : f)) : shown
+}
+
+/** An item as it starts: each of its fields at its default, nested lists empty rather than absent, so it has the shape its object expects. */
+export const blankItem = (fields: FieldSpec[], from: Item = {}): Item =>
+  fields.reduce<Item>((item, f) => (itemValue(item, f) !== undefined ? item : f.default !== undefined ? withItemValue(item, f, structuredClone(f.default)) : f.type === "list" && !f.when ? withItemValue(item, f, []) : item), from)
 
 /** For a list of plain values in a list's item (`path: values[*]`): the field each of them is. */
 const plainField = (f: FieldSpec) => (f.type === "list" && f.path?.endsWith("[*]") ? f.fields?.[0]?.name : undefined)
@@ -131,11 +145,9 @@ function ListControl({ id, field, value, onChange, disabled, showErrors, values 
     onChange(items.filter((_, j) => j !== i))
   }
   const setItem = (i: number, f: FieldSpec, v: unknown) => onChange(items.map((x, j) => (j === i ? withItemValue(x, f, v) : x)))
-  // Nested lists start empty rather than absent, so the item has the shape its object expects.
-  const blank = () => sub.reduce<Item>((item, f) => (f.default !== undefined ? withItemValue(item, f, structuredClone(f.default)) : f.type === "list" ? withItemValue(item, f, []) : item), {})
   const add = () => {
     setKeys([...keys, newKey()])
-    onChange([...items, blank()])
+    onChange([...items, blankItem(sub)])
   }
   // Items of a single plain field are rows of just that control, without a card or repeated label.
   const compact = sub.length === 1 && sub[0].type !== "list"
@@ -146,6 +158,46 @@ function ListControl({ id, field, value, onChange, disabled, showErrors, values 
       <Button type="button" variant="ghost" size="icon-xs" aria-label={`Remove ${noun}`} disabled={disabled} onClick={() => remove(i)}><X /></Button>
     </>
   )
+  // Another object's list (`itemsFrom`): each entry as it is there, asked for what it lacks.
+  if (field.itemsFrom) {
+    return (
+      <div className="flex flex-col gap-2">
+        {items.map((item, i) => {
+          const asked = askedFields(field, item)
+          const title = String(item[field.itemTitle ?? "name"] ?? `${noun} ${i + 1}`)
+          const help = field.itemHelp ? item[field.itemHelp] : undefined
+          return (
+            <div key={title} role="group" aria-label={title} className="flex flex-col gap-2 rounded-lg border bg-muted/20 p-2.5">
+              <div className="flex flex-col gap-0.5">
+                <span className="font-mono text-xs font-medium">
+                  {title}
+                  {!item[OPTIONAL_ITEM] && <span className="text-status-critical" aria-hidden>*</span>}
+                </span>
+                {!!help && <span className="text-xs text-muted-foreground">{String(help)}</span>}
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {asked.map((f) => (
+                  <div key={f.name} className={cn((asked.length === 1 || WIDE.has(f.type)) && "sm:col-span-2")}>
+                    <FieldControl
+                      field={f}
+                      idPrefix={`${id}-${i}`}
+                      hideLabel={asked.length === 1}
+                      value={itemValue(item, f)}
+                      onChange={(v) => setItem(i, f, v)}
+                      error={showErrors ? validateField(f, itemValue(item, f)) : undefined}
+                      options={options}
+                      disabled={disabled}
+                      clearable={!!item[OPTIONAL_ITEM]}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
   return (
     <div className="flex flex-col gap-2">
       <SortableList ids={keys} onMove={move}>
@@ -177,7 +229,7 @@ function ListControl({ id, field, value, onChange, disabled, showErrors, values 
                       {rowButtons(i)}
                     </div>
                     <div className="grid grid-cols-1 gap-3 p-2.5 sm:grid-cols-2">
-                      {sub.map((f) => (
+                      {askedFields(field, item).map((f) => (
                         <div key={f.name} className={cn(WIDE.has(f.type) && "sm:col-span-2")}>
                           <FieldControl
                             field={f}
@@ -220,6 +272,7 @@ export function FieldControl({
   idPrefix = "field",
   hideLabel,
   autoFocus,
+  clearable,
 }: {
   field: FieldSpec
   value: unknown
@@ -231,6 +284,8 @@ export function FieldControl({
   idPrefix?: string
   /** Leaves the label to assistive tech, for rows where it would repeat (one-field list items). */
   hideLabel?: boolean
+  /** A select offers "None", which leaves it empty. */
+  clearable?: boolean
   /** Focuses a text, number or textarea field when it mounts. */
   autoFocus?: boolean
 }) {
@@ -281,7 +336,7 @@ export function FieldControl({
       control = field.optionsFrom ? (
         <QuerySelect id={id} describedBy={describedBy} field={field} value={value} onChange={onChange} disabled={disabled} values={options?.values} object={options?.object} />
       ) : (
-        <SelectField id={id} describedBy={describedBy} value={value as string | undefined} disabled={disabled} options={(field.options ?? []).map((o) => ({ value: o, label: o }))} onChange={onChange} />
+        <SelectField id={id} describedBy={describedBy} value={value as string | undefined} disabled={disabled} options={[...(clearable ? [{ value: "", label: <span className="text-muted-foreground">None</span> }] : []), ...(field.options ?? []).map((o) => ({ value: o, label: o }))]} onChange={onChange} />
       )
       break
     case "icon":
@@ -403,9 +458,9 @@ export function validateField(field: FieldSpec, value: unknown): string | undefi
     const items = Array.isArray(value) ? (value as Item[]) : []
     if (field.required && !items.length) return `Add at least one ${field.itemLabel ?? "item"}.`
     for (const [i, item] of items.entries()) {
-      for (const f of field.fields ?? []) {
+      for (const f of askedFields(field, item)) {
         const err = validateField(f, itemValue(item, f))
-        if (err) return `${field.itemLabel ?? "Item"} ${i + 1}: ${err}`
+        if (err) return `${field.itemsFrom ? item[field.itemTitle ?? "name"] : `${field.itemLabel ?? "Item"} ${i + 1}`}: ${err}`
       }
     }
   }

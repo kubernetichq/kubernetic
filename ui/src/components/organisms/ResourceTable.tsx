@@ -38,6 +38,7 @@ import { matchesWhere } from "@/lib/where"
 import { CellValue, columnText, columnValue, type ObjectHref } from "./CellValue"
 import { ResourceActions } from "./ResourceActions"
 import { ResourceDetailSheet } from "./ResourceDetailSheet"
+import { readsNewest, useNewest, withoutNewest } from "./useNewest"
 import { usePodMetrics } from "./usePodMetrics"
 
 /** By its kind too: a list of every type of a group (`resource: "*"`) may hold two of one name. */
@@ -197,11 +198,14 @@ export function ResourceTable({
     if (partial && list.data && !allCols.every((c) => slimColumn(c, query))) setWholeType(typeId)
   }, [partial, list.data, allCols, query, typeId])
 
+  // With the newest of what names each row (its view's `newest`), where anything shown reads it.
+  const newest = view?.spec.newest
+  const listed = useNewest(list.data?.items, query, newest && readsNewest(cols, where, order, groupBy) ? newest : undefined)
   // What the table holds, and what the page's filters leave of it.
   const all = useMemo(() => {
-    const items = (list.data?.items ?? []).filter((o) => matchesWhere(o, where))
+    const items = (listed ?? []).filter((o) => matchesWhere(o, where))
     return order?.length ? items.sort(compareBy(order)) : items
-  }, [list.data, where, order])
+  }, [listed, where, order])
   const matched = useMemo(() => (filterWhere?.length ? all.filter((o) => matchesWhere(o, filterWhere)) : all), [all, filterWhere])
 
   // The labels and annotations to add as columns: the keys the rows hold.
@@ -419,7 +423,7 @@ export function ResourceTable({
     const types = any ? discovery.data : undefined
     const only = actions === "all" ? undefined : (actions ?? [])
     return (o: ClusterObject) => (
-      <ResourceActions target={{ ...target, ...typeOfRow(query, types, o), cluster: o.$cluster }} obj={o} partial={partial} actions={actionSpecs} only={only} allowDelete={allowDelete} allowEdit={allowEdit} />
+      <ResourceActions target={{ ...target, ...typeOfRow(query, types, o), cluster: o.$cluster }} obj={withoutNewest(o)} partial={partial} actions={actionSpecs} only={only} allowDelete={allowDelete} allowEdit={allowEdit} />
     )
   }, [withActions, query, any, any && discovery.data, namespaced, actions, partial, actionSpecs, allowDelete, allowEdit])
 
@@ -519,7 +523,7 @@ export function ResourceTable({
         group={grouping}
         searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.filter((c) => !usageField(c.path)).map((c) => columnText(c, o))].join(" ") : undefined}
         selectedId={details ? (opened && rowKey(opened)) : selectedKey}
-        onSelect={details ? select : selectable ? onSelect : undefined}
+        onSelect={details ? select : selectable && onSelect ? (o, reason) => onSelect(o && withoutNewest(o), reason) : undefined}
         onRowsChange={rowsChanged}
         onListedChange={onListed}
         defaultSort={defaultSort}

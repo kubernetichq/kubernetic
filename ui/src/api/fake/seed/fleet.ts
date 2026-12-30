@@ -194,6 +194,22 @@ const argoRollouts = (replicas: number): NamespaceSeed => ({
   ],
 })
 
+/** Tekton Pipelines (see `tekton.ts`), labelled as its manifests do. */
+const tekton: NamespaceSeed = {
+  name: "tekton-pipelines",
+  team: "platform",
+  workloads: (["controller", "webhook", "events"] as const).map((component) => ({
+    name: component === "events" ? "tekton-events-controller" : `tekton-pipelines-${component}`,
+    kind: "Deployment",
+    image: `ghcr.io/tektoncd/pipeline/${component}:v1.20.0`,
+    replicas: 1,
+    port: component === "webhook" ? 8443 : 9090,
+    cpu: "100m",
+    memory: "100Mi",
+    labels: { "app.kubernetes.io/name": component, "app.kubernetes.io/component": component, "app.kubernetes.io/part-of": "tekton-pipelines" },
+  })),
+}
+
 /** OPA Gatekeeper: its webhook and its audit (see `gatekeeper.ts`), labelled as its chart does. */
 const gatekeeper = (webhooks: number): NamespaceSeed => ({
   name: "gatekeeper-system",
@@ -489,6 +505,7 @@ export const FLEET: ClusterSeed[] = [
       velero,
       gatekeeper(1),
       argoRollouts(1),
+      tekton,
       ...opentelemetry,
     ],
   },
@@ -498,7 +515,7 @@ export const FLEET: ClusterSeed[] = [
     version: "v1.34.0",
     ageDays: 12,
     pools: [{ name: "control-plane", count: 1, instanceType: "kind", cpu: 12, memoryGi: 24 }],
-    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.34.0", [...cilium(1), sealedSecrets]), fluxSystem, cnpgSystem, payments(1, { badImage: true })],
+    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.34.0", [...cilium(1), sealedSecrets]), fluxSystem, cnpgSystem, payments(1, { badImage: true }), tekton],
   },
   {
     name: "edge-ap-south-1",

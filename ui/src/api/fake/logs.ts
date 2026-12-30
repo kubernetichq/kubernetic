@@ -7,6 +7,7 @@ import { collectorCrashLines, collectorLogLine, isCollectorImage } from "./seed/
 import { karpenterLogLine } from "./seed/karpenter"
 import { rolloutsLogLine } from "./seed/rollouts"
 import { sealedSecretsLogLine } from "./seed/sealedSecrets"
+import { stepLogLine, stepLogs, tektonLogLine } from "./seed/tekton"
 import { isVeleroServer, veleroLogLine } from "./seed/velero"
 
 const PATHS = ["/", "/api/cart", "/api/products?page=2", "/api/checkout", "/healthz", "/static/app.3f9a1c.js", "/api/payments/intents", "/api/search?q=shoes"]
@@ -26,6 +27,7 @@ export function fakeLogs(pod: K8sObject, container: string, reconciled: K8sObjec
   const times = Array.from({ length: n }, (_, i) => new Date(now - (n - i) * step - r.int(0, step - 1)).toISOString())
   const ts = (i: number) => times[i]
 
+  if (pod.metadata.labels?.["tekton.dev/taskRun"]) return stepLogs(pod, container)
   if (waiting === "ImagePullBackOff" || waiting === "ContainerCreating") return []
   if (waiting === "CrashLoopBackOff") {
     const why = isCollectorImage(image) && collectorCrashLines(pod, reconciled, ts(0))
@@ -54,6 +56,8 @@ export function logLine(pod: K8sObject, container: string, image: string, r: Rng
   const controller = fluxController(image)
   if (controller) return fluxLogLine(controller, reconciled, r, at)
   if (isVeleroServer(container, image)) return veleroLogLine(reconciled, r, at)
+  if (pod.metadata.labels?.["tekton.dev/taskRun"]) return stepLogLine(container, r, at)
+  if (container === "tekton-pipelines-controller") return tektonLogLine(reconciled, r, at)
   if (container === "karpenter") return karpenterLogLine(reconciled, r, at)
   if (image.includes("sealed-secrets")) return sealedSecretsLogLine(reconciled, r, at)
   if (isCollectorImage(image)) return collectorLogLine(pod, reconciled, r, at)

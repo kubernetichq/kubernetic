@@ -5,6 +5,7 @@
 // Helm upgrade that timed out in prod-us, and a suspended dev cluster.
 
 import { parseApiVersion } from "@/lib/k8s"
+import { TEKTON_NS } from "./tekton"
 import { isAnalysisTemplate, ROLLOUTS_NS } from "./rollouts"
 import { GATEKEEPER_NS, isConstraint, isConstraintTemplate } from "./gatekeeper"
 import { isCollector, OTEL_NS, OTEL_OPERATOR_NS } from "./opentelemetry"
@@ -18,7 +19,7 @@ const NS = "flux-system"
 const REPO = "ssh://git@github.com/acme/fleet"
 
 /** Objects nothing else creates, so no GitOps tool applied them. */
-const NOT_APPLIED = new Set(["Event", "Pod", "ReplicaSet", "PersistentVolumeClaim", "ServiceAccount", "Namespace", "EndpointSlice", "Backup", "Experiment"])
+const NOT_APPLIED = new Set(["Event", "Pod", "ReplicaSet", "PersistentVolumeClaim", "ServiceAccount", "Namespace", "EndpointSlice", "Backup", "Experiment", "PipelineRun", "TaskRun"])
 
 /** The top-level objects in a namespace that a GitOps tool would have applied. */
 export function appliedIn(objs: K8sObject[], ns: string): K8sObject[] {
@@ -401,6 +402,7 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
   const kyverno = namespace("kyverno")
   const gatekeeper = namespace(GATEKEEPER_NS)
   const rollouts = namespace(ROLLOUTS_NS)
+  const tekton = namespace(TEKTON_NS)
   const otel = namespace(OTEL_OPERATOR_NS)
   const observability = namespace(OTEL_NS)
   const keda = namespace("keda")
@@ -420,6 +422,8 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
           ...(kyverno ? [kyverno, ...appliedIn(objs, "kyverno"), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && ["kyverno.io", "wgpolicyk8s.io"].includes(o.spec.group)) || o.kind === "ClusterPolicy")] : []),
           // Gatekeeper, its templates and their constraints; the constraints' CRDs it makes itself.
           ...(gatekeeper ? [gatekeeper, ...appliedIn(objs, GATEKEEPER_NS), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && o.spec.group === "templates.gatekeeper.sh") || isConstraintTemplate(o) || isConstraint(o))] : []),
+          // Tekton; the teams' Pipelines and Tasks are their apps'.
+          ...(tekton ? [tekton, ...appliedIn(objs, TEKTON_NS), ...objs.filter((o) => o.kind === "CustomResourceDefinition" && o.spec.group === "tekton.dev")] : []),
           // Argo Rollouts, and the templates any team may use; the teams' Rollouts are their apps'.
           ...(rollouts ? [rollouts, ...appliedIn(objs, ROLLOUTS_NS), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && o.spec.group === "argoproj.io" && !/^app/.test(o.spec.names.plural)) || (isAnalysisTemplate(o) && !o.metadata.namespace))] : []),
           // The OpenTelemetry Operator and the platform's collectors; what it makes of them is its own.

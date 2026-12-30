@@ -53,7 +53,7 @@ it).
 | 21 | Argo Rollouts | `argoproj.io` | Rollout, AnalysisTemplate, ClusterAnalysisTemplate, AnalysisRun, Experiment | Helm | **Covered** (`argo-rollouts` Page) |
 | 22 | MetalLB | `metallb.io` | IPAddressPool, L2Advertisement, BGPPeer, BGPAdvertisement | Bare metal; OpenShift operator | **Covered** (`metallb` Page) |
 | 23 | OpenTelemetry Operator | `opentelemetry.io` | OpenTelemetryCollector, Instrumentation | Helm; OpenShift Red Hat build of OpenTelemetry | **Covered** (`opentelemetry` Page) |
-| 24 | Tekton | `tekton.dev` | Pipeline, Task, PipelineRun, TaskRun | OpenShift Pipelines | Not yet |
+| 24 | Tekton | `tekton.dev` | Pipeline, Task, PipelineRun, TaskRun | OpenShift Pipelines | **Covered** (`tekton` Page) |
 | 25 | Gatekeeper | `templates.gatekeeper.sh`, `constraints.gatekeeper.sh` | ConstraintTemplate, constraints | AKS Azure Policy; GKE Policy Controller | **Covered** (`gatekeeper` Page) |
 | 26 | CloudNativePG | `postgresql.cnpg.io` | Cluster, Backup, ScheduledBackup, Pooler, Database | Helm | Covered (`cnpg`) |
 | 27 | Crossplane | `*.crossplane.io` | CompositeResourceDefinition, Composition, Provider, Function | Helm | Covered (`crossplane`) |

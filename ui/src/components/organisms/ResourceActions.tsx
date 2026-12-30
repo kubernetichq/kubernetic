@@ -3,7 +3,7 @@ import { Fragment, useRef, useState, type ReactNode, type RefObject } from "reac
 import { toast } from "sonner"
 import { stringify } from "yaml"
 import { useAccess, useCreateResources, useDeleteResource, useDiscovery, usePatchResource, useResource, useResourceLists, useWhoami } from "@/api/hooks"
-import { useFormOf } from "@/api/idpHooks"
+import { useFormOf, useForms } from "@/api/idpHooks"
 import { LOCAL_MODE, onTheHub, type ActionSpec, type Verb } from "@/api/idp"
 import type { ClusterObject, TypeRef } from "@/api/types"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
@@ -201,6 +201,9 @@ export function ResourceActions({
   // What reads or writes more than the row has waits for the object whole.
   const loading = !!partial && !whole.data
   const form = useFormOf(obj)
+  const { forms } = useForms()
+  // The Form an action opens (`form`): one the user can't read, or that is gone, offers nothing.
+  const formOfAction = (a: ActionSpec) => (a.form ? forms.find((f) => f.metadata.name === a.form!.name) : undefined)
   // The port is on the user's machine: only the portal run locally forwards one.
   const forwardable = LOCAL_MODE ? forwardableOf(obj) : null
   const [forwarding, setForwarding] = useState(false)
@@ -211,9 +214,9 @@ export function ResourceActions({
   const allowed = (verb: Verb) => can(access, verb, { cluster: ref.cluster, group: target.group, resource: target.resource, namespace: ref.namespace, namespaced: target.namespaced })
   const ctx = (extra: Record<string, unknown> = {}) => ({ ...obj, user, now: new Date().toISOString(), ...extra })
   // An action's `when` reads the object whole: until it is here, every action the row may offer, disabled.
-  const visible = (actions ?? []).filter((a) => (!only || only.includes(a.name)) && (loading || matchesWhere(obj, renderDeep(a.when, obj))))
+  const visible = (actions ?? []).filter((a) => (!only || only.includes(a.name)) && (!a.form || formOfAction(a)) && (loading || matchesWhere(obj, renderDeep(a.when, obj))))
   // What an action creates, or annotates first, discovery says the type of: whether it is namespaced, and what RBAC calls it.
-  const types = useDiscovery(visible.some((a) => a.create || a.before?.length) ? ref.cluster : undefined).data
+  const types = useDiscovery(visible.some((a) => a.create || a.form || a.before?.length) ? ref.cluster : undefined).data
   // The objects behind what an action's inputs pick, for one that takes something off them.
   const picking = pending?.kind === "action" && pending.action.replace ? (pending.action.inputs ?? []).filter((f) => f.optionsFrom) : []
   const asked = picking.map((f) => ({ field: f, ...optionsQuery(f.optionsFrom!, { values: inputs, object: obj }) })).filter((a) => !a.missing.length)
@@ -300,6 +303,10 @@ export function ResourceActions({
   // that annotates others first, `patch` on each of them too.
   const refusalOf = (a: ActionSpec) => (a.create || a.before?.length ? planOf(a).refusal : undefined)
   const canRun = (a: ActionSpec) => {
+    if (a.form) {
+      const t = typeOfObject(types, formOfAction(a)!.spec.resources[0])
+      return !!t && can(access, "create", { cluster: ref.cluster, group: t.group, resource: t.resource, namespace: ref.namespace, namespaced: t.namespaced })
+    }
     if (!a.create && !a.before?.length) return canPatchFor(a)
     const plan = planOf(a)
     if (plan.op === "patch") {
@@ -345,7 +352,10 @@ export function ResourceActions({
       {forwardable && <PortForwardDialog target={forwardable.target} open={forwarding} onOpenChange={setForwarding} />}
       {allowEdit && form && <FormDialog form={form} edit={obj} editRef={ref} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />}
       {allowEdit && !form && <EditYamlDialog obj={obj} objRef={ref} open={pending?.kind === "edit"} onOpenChange={(o) => !o && setPending(undefined)} />}
-      {pending?.kind === "action" && pending.action.inputs?.length ? (
+      {pending?.kind === "action" && pending.action.form && (
+        <FormDialog form={formOfAction(pending.action)!} initialValues={renderDeep(pending.action.form.values ?? {}, ctx())} open onOpenChange={(o) => !o && setPending(undefined)} />
+      )}
+      {pending?.kind === "action" && !pending.action.form && pending.action.inputs?.length ? (
         <Dialog open onOpenChange={(o) => !o && setPending(undefined)}>
           <DialogContent className="sm:max-w-md" showCloseButton={false}>
             <DialogHeader>
@@ -386,7 +396,7 @@ export function ResourceActions({
         </Dialog>
       ) : null}
       <ConfirmDialog
-        open={pending?.kind === "action" && !pending.action.inputs?.length}
+        open={pending?.kind === "action" && !pending.action.form && !pending.action.inputs?.length}
         className="data-[size=default]:max-w-[calc(100%-2rem)] data-[size=default]:sm:max-w-md"
         onOpenChange={(o) => !o && setPending(undefined)}
         title={pending?.kind === "action" ? <ActionTitle label={pending.action.label} obj={obj} cluster={ref.cluster} /> : ""}
@@ -398,7 +408,7 @@ export function ResourceActions({
           setPending(undefined)
         }}
       >
-        {pending?.kind === "action" && !pending.action.inputs?.length && <ActionChanges plan={planOf(pending.action, {}, pending.now)} />}
+        {pending?.kind === "action" && !pending.action.form && !pending.action.inputs?.length && <ActionChanges plan={planOf(pending.action, {}, pending.now)} />}
       </ConfirmDialog>
       <ConfirmDialog
         open={pending?.kind === "delete"}

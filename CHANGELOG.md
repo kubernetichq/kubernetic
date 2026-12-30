@@ -162,6 +162,16 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   peers.
 - A Page's list can be only of the clusters that serve another type
   (`servedWith`), and a column's meter a share of several fields together.
+- **Tekton**: a page with the pipeline runs in progress, the latest failures
+  and why, each pipeline with how its last run went, and how many runs a day
+  succeed and fail. A run shows its tasks, their pods, and the logs of each
+  step, opening on the one that failed.
+- **Tekton: start, run again, cancel.** Start a pipeline with a form that asks
+  for its own parameters and workspaces, run one again as it was, or cancel a
+  run, letting its `finally` tasks run or not.
+- A View's action can open a Form with fields filled in from the object, a
+  Form's list can be made of what another object lists, and a View's columns
+  can read the newest object of another type (a pipeline's last run).
 
 ### Changed
 

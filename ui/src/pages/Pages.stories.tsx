@@ -33,6 +33,7 @@ export const PageViewExternalSecrets: Story = { render: () => <PageViewPage />, 
 /** What Karpenter launches on prod-us: a node that never joined, one that drifted, and a pool whose class finds no image. */
 /** Constraints of every kind in one table, on the edge and on staging, and a template there that doesn't compile. */
 export const PageViewGatekeeper: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/gatekeeper" } }
+export const PageViewTekton: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/tekton" } }
 export const PageViewArgoRollouts: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/argo-rollouts" } }
 /** Collectors on prod-eu and staging, where one names an exporter its image doesn't have and the agents' traces go nowhere. */
 export const PageViewOpenTelemetry: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/opentelemetry" } }

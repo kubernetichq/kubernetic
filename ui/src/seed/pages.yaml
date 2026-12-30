@@ -2243,6 +2243,149 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
 metadata:
+  name: tekton
+spec:
+  title: Tekton
+  description: The pipelines running now, those that failed last, and how each pipeline's last run went.
+  icon: workflow
+  requires:
+    - { group: tekton.dev, resource: pipelineruns }
+  widgets:
+    - id: running
+      type: stat
+      title: In progress
+      description: Running now, or waiting to.
+      colSpan: 4
+      icon: play
+      selectable: true
+      intentWhenNonZero: info
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelineruns }
+      where: [{ path: "status.conditions[type=Succeeded].status", op: notin, value: ["True", "False"] }]
+    - id: failed
+      type: stat
+      title: Failed
+      description: Of the runs Tekton still has, those that ended in an error or took too long. Not those someone cancelled.
+      colSpan: 4
+      icon: triangle-alert
+      selectable: true
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelineruns }
+      where: [{ path: "status.conditions[type=Succeeded].status", op: eq, value: "False" }, { path: "status.conditions[type=Succeeded].reason", op: neq, value: Cancelled }]
+      trend:
+        title: Failed runs over time
+        query: "round(sum(increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{status=\"failed\",exported_namespace=~\"{{scope.namespace ?? '.+'}}\"}[{{range.rate}}])) or sum(increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{status=\"failed\",exported_namespace=\"\",namespace=~\"{{scope.namespace ?? '.+'}}\"}[{{range.rate}}])))"
+    - id: succeeded
+      type: stat
+      title: Succeeded
+      description: Of the runs Tekton still has.
+      colSpan: 4
+      icon: circle-check
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelineruns }
+      where: [{ path: "status.conditions[type=Succeeded].status", op: eq, value: "True" }]
+      trend:
+        title: Successful runs over time
+        query: "round(sum(increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{status=\"success\",exported_namespace=~\"{{scope.namespace ?? '.+'}}\"}[{{range.rate}}])) or sum(increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{status=\"success\",exported_namespace=\"\",namespace=~\"{{scope.namespace ?? '.+'}}\"}[{{range.rate}}])))"
+    - id: in-progress
+      type: table
+      title: Runs in progress
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      actions: [cancel, cancel-run-finally, stop-run-finally, release]
+      emptyText: No pipeline is running.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelineruns, where: [{ path: "status.conditions[type=Succeeded].status", op: notin, value: ["True", "False"] }] }
+    - id: failures
+      type: table
+      title: Latest failures
+      description: The newest first, with what Tekton says of each.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      actions: [rerun, delete]
+      emptyText: No run failed.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelineruns, where: [{ path: "status.conditions[type=Succeeded].status", op: eq, value: "False" }, { path: "status.conditions[type=Succeeded].reason", op: neq, value: Cancelled }] }
+    - id: pipelines
+      type: table
+      title: Pipelines
+      description: Each with how its last run went, the ones that ran last first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      actions: [start, edit, delete]
+      emptyText: No pipelines here.
+      order: [{ path: $newest.run.metadata.creationTimestamp, descending: true }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelines }
+    - id: runs
+      type: table
+      title: Runs
+      description: Every run Tekton still has, the newest first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 8
+      actions: [rerun, cancel, cancel-run-finally, stop-run-finally, release, delete]
+      filterBy: [running, failed, succeeded]
+      emptyText: No pipeline has run here.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelineruns }
+    - id: runs-over-time
+      type: timeseries
+      title: Runs that ended
+      description: By how they ended.
+      colSpan: 6
+      unit: number
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'round(sum by (status) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{exported_namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])) or sum by (status) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{exported_namespace="",namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])))'
+          legend: "{{metric.status}} · {{metric.$cluster}}"
+    - id: duration-over-time
+      type: timeseries
+      title: Duration
+      description: "How long a run of each pipeline took, on average."
+      colSpan: 6
+      unit: seconds
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (pipeline) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_sum{exported_namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])) / sum by (pipeline) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{exported_namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])) or sum by (pipeline) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_sum{exported_namespace="",namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])) / sum by (pipeline) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{exported_namespace="",namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}]))'
+          legend: "{{metric.pipeline}} · {{metric.$cluster}}"
+    - id: tasks
+      type: table
+      title: Tasks
+      description: What pipelines are made of.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      actions: [edit, delete]
+      emptyText: No tasks here.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: tasks }
+    - id: task-runs
+      type: table
+      title: Tasks run by themselves
+      description: Outside any pipeline.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      hideWhenEmpty: true
+      actions: [rerun, cancel, delete]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: taskruns, where: [{ path: 'metadata.labels["tekton.dev/pipelineRun"]', op: missing }] }
+    - id: pods
+      type: table
+      title: Tekton's pods
+      description: Its controller, which starts the runs, and its webhook, which checks what is created.
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      emptyText: No pods labelled app.kubernetes.io/part-of=tekton-pipelines, as its manifests label them.
+      query: { cluster: "{{scope.cluster}}", labelSelector: app.kubernetes.io/part-of=tekton-pipelines, group: "", version: v1, resource: pods }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
   name: flux
 spec:
   title: Flux

@@ -150,9 +150,12 @@ function FieldInspector({ field, fields, steps, onChange, onRemove }: { field: F
               <TextField label="Item called" value={field.itemLabel} onChange={(itemLabel) => set({ itemLabel })} placeholder="item" />
               <TextField label="Titled by" value={field.itemTitle} onChange={(itemTitle) => set({ itemTitle })} mono placeholder="field" />
             </div>
+            <TextField label="Explained by" value={field.itemHelp} onChange={(itemHelp) => set({ itemHelp })} mono placeholder="field" />
+            <YamlField label="Items from an object" value={field.itemsFrom} onChange={(itemsFrom) => set({ itemsFrom: itemsFrom as FieldSpec["itemsFrom"] })} rows={6} hint="An item for each entry of another object's list, {object, path, where, item, optional}, in place of adding them." />
             <YamlField label="Item fields" value={field.fields} onChange={(f) => set({ fields: f as FieldSpec[] | undefined })} rows={8} hint="Each item's fields, as this form's are." />
           </>
         )}
+        <WhereEditor label="Asked only when" where={field.when} onChange={(when) => set({ when })} />
         <TextField label="Path" value={field.path} onChange={(path) => set({ path })} mono placeholder="inferred" hint="Where an edit reads it back in the object: inferred from the manifests when unset." />
       </Section>
     </div>
