@@ -12489,7 +12489,7 @@ spec:
     - { header: Ready, description: "Ready, or not with why in Message. Paused while the operator is told to leave it alone.", path: $status, format: status }
     - { header: Kafka, description: "The Kafka cluster it is of.", path: 'metadata.labels["strimzi.io/cluster"]', format: link, link: "/r/{{$cluster}}/kafka.strimzi.io/v1/kafkas/{{metadata.namespace}}/{{$value}}" }
     - { header: Partitions, path: spec.partitions, align: right }
-    - { header: Replication factor, description: "How many brokers keep each partition.", path: spec.replicas, align: right }
+    - { header: Replication factor, description: "How many brokers keep each partition. None: as its cluster does by default.", path: spec.replicas, align: right }
     - { header: Message, description: "Why it isn't ready.", template: "{{status.conditions[type=Ready].message ?? ''}}" }
     - { header: Keeps for, description: "retention.ms, in milliseconds. Empty for the cluster's own.", path: 'spec.config["retention.ms"]', align: right, priority: 1 }
     - { header: Clean-up, description: "delete drops the oldest, compact keeps the last of each key. Empty for the cluster's own.", path: 'spec.config["cleanup.policy"]', priority: 1 }
@@ -12501,7 +12501,7 @@ spec:
     - { header: Kafka, description: "The Kafka cluster it is of.", path: 'metadata.labels["strimzi.io/cluster"]', format: link, link: "/r/{{$cluster}}/kafka.strimzi.io/v1/kafkas/{{metadata.namespace}}/{{$value}}" }
     - { header: Name in Kafka, path: status.topicName, format: mono }
     - { header: Partitions, description: "They can be added, never taken away.", path: spec.partitions }
-    - { header: Replication factor, description: "How many brokers keep each partition.", path: spec.replicas }
+    - { header: Replication factor, description: "How many brokers keep each partition. None: as its cluster does by default.", path: spec.replicas }
     - { header: Changing copies, path: status.replicasChange.state, hideWhenEmpty: true }
     - { header: To, path: status.replicasChange.targetReplicas, hideWhenEmpty: true }
     - { header: Change says, path: status.replicasChange.message, hideWhenEmpty: true }

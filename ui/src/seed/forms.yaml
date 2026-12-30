@@ -3132,7 +3132,7 @@ spec:
     - { name: name, label: Name, type: text, required: true, placeholder: orders, pattern: "^[a-z0-9]([-a-z0-9.]{0,247}[a-z0-9])?$", patternMessage: "Lowercase letters, digits, dashes and dots.", autofocus: true, section: Topic }
     - { name: topicName, label: Name in Kafka, type: text, pattern: "^[a-zA-Z0-9._-]{1,249}$", patternMessage: "Letters, digits, dots, underscores and dashes.", help: "Only where it can't be the name above: with capitals or underscores. It can't be changed later.", path: spec.topicName, section: Topic }
     - { name: partitions, label: Partitions, type: number, required: true, min: 1, default: 3, help: "The most consumers of a group that can share it. They can be added, never taken away, and adding some changes which one a key goes to.", path: spec.partitions, section: Size }
-    - { name: replicas, label: Copies of each, type: number, required: true, min: 1, max: 32767, default: 3, help: "No more than the cluster has brokers. Changing it later takes Cruise Control.", path: spec.replicas, section: Size }
+    - { name: replicas, label: Copies of each, type: number, min: 1, max: 32767, help: "Empty for the cluster's default. No more than it has brokers, and changing it later takes Cruise Control.", path: spec.replicas, section: Size }
     - { name: config, label: Settings, type: keyvalue, help: "Kafka's own. retention.ms: 604800000 keeps messages a week, cleanup.policy: compact the last of each key. What isn't here is the cluster's.", path: spec.config, section: Settings }
   resources:
     - apiVersion: kafka.strimzi.io/v1
