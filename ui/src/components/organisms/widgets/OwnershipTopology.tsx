@@ -367,29 +367,40 @@ export function OwnershipTopology({ widget, source }: { widget: TreeWidgetSpec; 
   const parentQuery = useResource(ref)
   const read = readable(up, parentQuery.data)
   const parent = read && annotated.up && !annotated.isIt(read) ? undefined : read
-  // A parent that says little by itself (a ReplicaSet: `topology.passthrough`) has its own above it too.
-  const through = parent && topo.of(parseApiVersion(parent.apiVersion).group, parent.kind)?.passthrough
-  const up2 = through && parent ? upOf(parent, topo.all) : undefined
+  // A parent that says little by itself (a Knative Configuration: `topology.passthrough`) has its own above it
+  // too, which stands in for one that isn't drawn (a ReplicaSet: `topology.skipped`).
+  const parentSpec = parent && topo.of(parseApiVersion(parent.apiVersion).group, parent.kind)
+  const up2 = parent && (parentSpec?.passthrough || parentSpec?.skipped) ? upOf(parent, topo.all) : undefined
   const ref2 = up2 && keyFor(up2.group, up2.kind, up2.namespace, up2.name) !== keyOf(source) ? refOf(up2) : null
   const grandQuery = useResource(ref2)
   const grand = readable(up2, grandQuery.data)
+  const skipParent = !!grand && !!parentSpec?.skipped
   const above = useMemo(
-    () => [{ object: grand, ref: ref2 }, { object: parent, ref }].filter((a): a is Above => !!a.object && !!a.ref),
+    () => [{ object: grand, ref: ref2 }, { object: skipParent ? undefined : parent, ref }].filter((a): a is Above => !!a.object && !!a.ref),
     // The refs are made each render, of what the objects are.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [grand, parent],
+    [grand, parent, skipParent],
   )
 
   if (!topo.ready || annotated.isPending || (ref && parentQuery.isPending) || (ref2 && grandQuery.isPending)) {
-    return (
-      <WidgetFrame title={widget.title} description={widget.description}>
+    return <FindingAbove widget={widget} source={source} />
+  }
+  return <OwnershipTree key={above.map((a) => keyOf(a.object)).join()} widget={widget} current={source} above={above} unread={parent ? undefined : up} anchor={anchor} />
+}
+
+/** While what manages it is read: a card as tall as the graph's will be, so nothing moves when it comes. */
+function FindingAbove({ widget, source }: { widget: TreeWidgetSpec; source: ClusterObject }) {
+  const [ref, toBottom] = useFillHeight<HTMLDivElement>({ gap: 45 })
+  return (
+    <WidgetFrame title={widget.title} description={widget.description}>
+      {/* The graph's own margin and padding: see `ResourceGraph`. */}
+      <div ref={ref} className="-m-1 p-1" style={widget.fill ? { height: toBottom } : undefined}>
         <p className="py-8 text-center text-sm text-muted-foreground">
           Finding what manages {source.kind} {source.metadata.name}…
         </p>
-      </WidgetFrame>
-    )
-  }
-  return <OwnershipTree key={above.map((a) => keyOf(a.object)).join()} widget={widget} current={source} above={above} unread={parent ? undefined : up} anchor={anchor} />
+      </div>
+    </WidgetFrame>
+  )
 }
 
 /**
@@ -588,7 +599,13 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
           n.badges = [...(n.badges ?? []), ...viewBadges(e, spec.resourceBadges)]
         }
       }
-      for (const o of (obj?.metadata.uid && owned.get(obj.metadata.uid)) || owned.get(key) || []) if (!nearer(o)) visit(o)
+      for (const o of (obj?.metadata.uid && owned.get(obj.metadata.uid)) || owned.get(key) || []) {
+        if (nearer(o)) continue
+        const { group: g, version: v } = parseApiVersion(o.apiVersion)
+        // One not drawn beneath its owner (a Deployment's ReplicaSet): what it manages takes its place.
+        if (topo.of(g, o.kind)?.skipped && !seen.has(nodeId(cluster, keyOf(o)))) children.push(...(node(g, v, o.kind, o.metadata.namespace, o.metadata.name, o, listed).children ?? []))
+        else visit(o)
+      }
       for (const o of labeled.get(key) ?? []) visit(o)
       for (const o of named.get(key) ?? []) if (!nearer(o)) visit(o)
       // What it keeps without managing (a storage location's backups), each by itself: its own topology has the rest.
@@ -764,6 +781,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
     ]),
   ]
 
+  const loading = lists.some((l) => l.isPending) || (!!nodesIn && nodeList.isPending)
   const currentId = nodeId(home, keyOf(current))
   // A node switches to its object, on this tab, the node where it was clicked: so the graph is walked
   // object by object, its parent's node a level up. Inside the details panel nodes are plain links.
@@ -799,8 +817,9 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
             , which could not be read.
           </p>
         )}
-        {!above.length && !root.children?.length && !unread && (
-          <p className="text-xs text-muted-foreground">{widget.emptyText ?? (own?.contains || own?.hosts?.length || own?.nodesIn || (own?.children.length && own.children.every((c) => c.holds)) ? `${current.kind} ${current.metadata.name} holds nothing.` : `Nothing manages ${current.kind} ${current.metadata.name}, and it manages nothing.`)}</p>
+        {/* Only once all is read: until then it isn't known, and it would come and go under the graph. */}
+        {!loading && !above.length && !root.children?.length && !unread && (
+          <p className="text-xs text-muted-foreground">{widget.emptyText ?? (own?.contains || own?.hosts?.length || own?.nodesIn || (own?.children.length && own.children.every((c) => c.holds)) ? `${current.kind} ${current.metadata.name} holds nothing.` : `Nothing manages ${current.kind} ${current.metadata.name}, and it ${own?.pods ? "runs no pods" : "manages nothing"}.`)}</p>
         )}
       </div>
     </WidgetFrame>

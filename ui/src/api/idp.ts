@@ -726,7 +726,7 @@ export interface TreeWidget extends WidgetBase {
   /**
    * Draw the source's topology instead of a list it holds: what manages it,
    * one level up, with only it beneath, and everything it manages in turn,
-   * the source marked (a Pod: its ReplicaSet; a ReplicaSet: its Deployment
+   * the source marked (a Pod: its Deployment; a Deployment: what applied it
    * and its pods; a Kustomization: the one that applied it and its
    * inventory). What relates each type to others is its View's
    * `topology`, beside `ownerReferences`. Every object's page (but the
@@ -1253,13 +1253,19 @@ export interface TopologySpec {
    */
   badges?: TopologyBadge[]
   /**
-   * It says little by itself (a ReplicaSet): an object beneath it shows what
-   * is above it too, so a pod's topology starts at its Deployment.
+   * It says little by itself (a Knative Configuration): an object beneath it
+   * shows what is above it too, so a revision's topology starts at its Service.
    */
   passthrough?: boolean
   /**
+   * It isn't drawn between its owner and what it manages (a ReplicaSet): its
+   * pods are beneath its Deployment, and the Deployment above them. One with
+   * no owner is drawn, as is the one whose topology it is.
+   */
+  skipped?: boolean
+  /**
    * When an object of it is history, replaced by a sibling of the same kind
-   * (a ReplicaSet a rollout scaled down: `spec.replicas` is 0): stacked behind
+   * (a Knative Revision no route sends to): stacked behind
    * the active one, a layered card a `+` unfolds, so it takes no room.
    */
   history?: Where[]
@@ -1328,7 +1334,7 @@ export interface TopologySpec {
    * The namespace it holds, templated as `pods` is: a Namespace's
    * `{{object.metadata.name}}`. Everything there that nothing in it manages
    * is beneath it, each with what it manages in turn (a Deployment, its
-   * ReplicaSets, their pods), listed for every namespaced type the cluster
+   * pods), listed for every namespaced type the cluster
    * serves but `NAMESPACE_SKIPPED`.
    */
   contains?: string

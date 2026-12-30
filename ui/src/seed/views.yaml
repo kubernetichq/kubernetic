@@ -202,10 +202,8 @@ spec:
   icon: layers
   topology:
     pods: "{{object.spec.selector.matchLabels}}"
-    # A ReplicaSet says little by itself: a pod's topology starts at its Deployment.
-    passthrough: true
-    # One a rollout scaled down is history: stacked behind the active one.
-    history: [{ path: spec.replicas, op: eq, value: "0" }]
+    # A ReplicaSet says little by itself: a Deployment's topology goes straight to its pods.
+    skipped: true
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: View

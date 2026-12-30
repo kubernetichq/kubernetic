@@ -47,6 +47,7 @@ import { useNamespacePods, usePodSets, type PodSets } from "./usePodSets"
 import { readsNewest, useNewest } from "./useNewest"
 import { useRelated } from "./useRelated"
 import { DrillProvider } from "./widgets/drill"
+import { useFillHeight } from "@/hooks/use-fill-height"
 import { TOPOLOGY_TAB_ID } from "./widgets/OwnershipTopology"
 import { PageCanvas } from "./widgets/PageCanvas"
 
@@ -419,6 +420,28 @@ function WhereRow({ label, value, mono }: { label: string; value: string; mono?:
   )
 }
 
+/** The object on its way: its header, tabs and card where they will be. `fill`: a card down to the bottom of the screen, as the Topology's. */
+function DetailSkeleton({ fill }: { fill: boolean }) {
+  const [ref, toBottom] = useFillHeight<HTMLDivElement>()
+  return (
+    <div className="flex flex-col gap-5">
+      {/* The Kind, the name and the status, as tall as the header's lines. */}
+      <div className="flex h-17 items-start gap-4">
+        <Skeleton className="size-11 rounded-xl" />
+        <div className="flex flex-col gap-1.5">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-6 w-56" />
+          <Skeleton className="h-5 w-24 rounded-full" />
+        </div>
+      </div>
+      <div className="flex flex-col gap-4">
+        <Skeleton className="h-8 w-96 rounded-lg" />
+        {fill ? <div ref={ref} className="rounded-xl border bg-card" style={{ height: toBottom }} /> : <Skeleton className="h-64 rounded-xl" />}
+      </div>
+    </div>
+  )
+}
+
 /** Everything about one object, in any cluster: overview, topology, YAML, events, logs. */
 /**
  * `onDeleted` replaces the default of navigating back to the list, e.g. to close a sheet.
@@ -454,15 +477,7 @@ export function ResourceDetail({
   // What it is and where, on hover, stays open while ↑/↓ step to the next object.
   const typeTip = useCarriedOpen("object-type")
 
-  if (q.isPending) {
-    return (
-      <div className="flex flex-col gap-4">
-        <Skeleton className="h-10 w-80" />
-        <Skeleton className="h-8 w-96" />
-        <Skeleton className="h-64" />
-      </div>
-    )
-  }
+  if (q.isPending) return <DetailSkeleton fill={(tab ?? ownTab) === TOPOLOGY_TAB.id} />
   if (q.isError) return <ErrorState error={q.error} action={<Button variant="outline" size="sm" asChild><Link to={paths.list(objRef)}>Back to {objRef.resource}</Link></Button>} />
 
   const obj = q.data
@@ -545,7 +560,8 @@ export function ResourceDetail({
               obj.metadata.name
             )}
           </h1>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {/* As tall with nothing in it, so what is under it stays put as usage comes and from one object to the next. */}
+          <div className="mt-1 flex min-h-5 flex-wrap items-center gap-2 text-xs text-muted-foreground">
             {/* A type with no status (a ConfigMap) shows none, not a dash. */}
             {displayStatus(obj) && <StatusBadge value={displayStatus(obj)} />}
             <BuiltInBadge obj={obj} />

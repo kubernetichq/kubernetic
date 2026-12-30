@@ -277,6 +277,7 @@ export function TopologyInspector({ topology = {}, onChange }: { topology: Topol
         <TextField label="Pods it sends to" value={topology.selects} onChange={(selects) => set({ selects: text(selects) })} mono placeholder="e.g. {{object.spec.selector}}" hint="Without managing them, as a Service: beneath it on dashed edges." />
         <TextField label="What it scales" value={topology.scales} onChange={(scales) => set({ scales: text(scales) })} mono placeholder="e.g. spec.scaleTargetRef" hint="A path to the workload it names: beneath it on a dashed edge, with what that runs." />
         <SwitchField label="Passthrough: what's beneath shows what's above it" checked={topology.passthrough} onChange={(passthrough) => set({ passthrough })} />
+        <SwitchField label="Skipped: what's beneath goes under its owner instead" checked={topology.skipped} onChange={(skipped) => set({ skipped })} />
         <WhereEditor label="History, stacked behind its active sibling" where={topology.history} onChange={(history) => set({ history: history.length ? history : undefined })} />
         <WhereEditor label="Finished, stacked together" where={topology.finished} onChange={(finished) => set({ finished: finished.length ? finished : undefined })} />
         <YamlField label="Order among siblings" value={topology.order} onChange={(order) => set({ order: order as TopologySpec["order"] })} rows={3} hint="Before their names, each {path, first: [values that lead], descending}: a Job's running ones first, then the newest." />
