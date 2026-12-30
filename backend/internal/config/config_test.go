@@ -88,6 +88,8 @@ func TestParseDefaultCreatableKinds(t *testing.T) {
 		{Group: "velero.io", Kind: "DownloadRequest"},
 		{Group: "tekton.dev", Kind: "PipelineRun"},
 		{Group: "tekton.dev", Kind: "TaskRun"},
+		{Group: "longhorn.io", Kind: "Snapshot"},
+		{Group: "longhorn.io", Kind: "Backup"},
 	}
 	if !reflect.DeepEqual(c.Actions.Create, want) {
 		t.Fatalf("got %+v, want %+v", c.Actions.Create, want)

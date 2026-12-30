@@ -109,6 +109,8 @@ export const GrafanaAlertRuleGroup: Story = { args: { objRef: { cluster: "prod-e
 /** Most of its CPU limit is used, and Metrics shows how much of its nodes the pods request. */
 /** What breaks it, each a link; its View is that of every kind of its group. */
 export const GatekeeperConstraint: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "constraints.gatekeeper.sh", version: "v1beta1", resource: "k8sallowedrepos", name: "approved-registries" } } }
+export const LonghornBackupTargetDown: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "longhorn.io", version: "v1beta2", resource: "backuptargets", namespace: "longhorn-system", name: "head-office" } } }
+export const LonghornClaim: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "", version: "v1", resource: "persistentvolumeclaims", namespace: "storefront", name: "data-storefront-cache-0" } } }
 /** How full it is, the Services with an address from it, and beneath it what announces it. */
 export const MetalLBAddressPool: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "metallb.io", version: "v1beta1", resource: "ipaddresspools", namespace: "metallb-system", name: "shop-floor" } } }
 export const MetalLBPeerDown: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "metallb.io", version: "v1beta2", resource: "bgppeers", namespace: "metallb-system", name: "switch-b" } } }

@@ -61,7 +61,7 @@ it).
 | 29 | Strimzi | `kafka.strimzi.io` | Kafka, KafkaTopic, KafkaUser, KafkaConnect | AMQ Streams on OpenShift; Helm | Not yet |
 | 30 | Knative | `serving.knative.dev`, `eventing.knative.dev` | Service, Revision, Route, Broker, Trigger | OpenShift Serverless | Not yet |
 | 31 | Cluster API | `cluster.x-k8s.io` | Cluster, MachineDeployment, Machine | Management clusters; Rancher Turtles | Not yet |
-| 32 | Longhorn | `longhorn.io` | Volume, Replica, Engine, BackupTarget | Rancher, Harvester | Not yet |
+| 32 | Longhorn | `longhorn.io` | Volume, Replica, Engine, BackupTarget | Rancher, Harvester | **Covered** (`longhorn` Page) |
 | 33 | Rook Ceph | `ceph.rook.io` | CephCluster, CephBlockPool, CephFilesystem, CephObjectStore | OpenShift Data Foundation; Helm | Not yet |
 | 34 | KubeVirt | `kubevirt.io`, `cdi.kubevirt.io` | VirtualMachine, VirtualMachineInstance, DataVolume | OpenShift Virtualization; Harvester | Not yet |
 | 35 | Trivy Operator | `aquasecurity.github.io` | VulnerabilityReport, ConfigAuditReport, ExposedSecretReport | Helm | Not yet |

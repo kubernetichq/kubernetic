@@ -717,6 +717,111 @@ const reportColumns: PrinterColumn[] = [
   age,
 ]
 
+/** Longhorn 1.13's own: the rest (settings, images, managers' bookkeeping) aren't in the demo. */
+export const LONGHORN_CRDS = [
+  crd("longhorn.io", "v1beta2", "Volume", "volumes", "Namespaced", {
+    shortNames: ["lhv"],
+    columns: [
+      { name: "Data Engine", type: "string", jsonPath: ".spec.dataEngine" },
+      { name: "State", type: "string", jsonPath: ".status.state" },
+      { name: "Robustness", type: "string", jsonPath: ".status.robustness" },
+      { name: "Scheduled", type: "string", jsonPath: ".status.conditions[?(@.type=='Schedulable')].status" },
+      { name: "Size", type: "string", jsonPath: ".spec.size" },
+      { name: "Node", type: "string", jsonPath: ".status.currentNodeID" },
+      { name: "Switchover", type: "string", jsonPath: ".status.switchoverState" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+  crd("longhorn.io", "v1beta2", "Replica", "replicas", "Namespaced", {
+    shortNames: ["lhr"],
+    columns: [
+      { name: "Data Engine", type: "string", jsonPath: ".spec.dataEngine" },
+      { name: "State", type: "string", jsonPath: ".status.currentState" },
+      { name: "Node", type: "string", jsonPath: ".spec.nodeID" },
+      { name: "Disk", type: "string", jsonPath: ".spec.diskID" },
+      { name: "InstanceManager", type: "string", jsonPath: ".status.instanceManagerName" },
+      { name: "Image", type: "string", jsonPath: ".status.currentImage" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+  crd("longhorn.io", "v1beta2", "Engine", "engines", "Namespaced", {
+    shortNames: ["lhe"],
+    columns: [
+      { name: "Data Engine", type: "string", jsonPath: ".spec.dataEngine" },
+      { name: "State", type: "string", jsonPath: ".status.currentState" },
+      { name: "Node", type: "string", jsonPath: ".spec.nodeID" },
+      { name: "InstanceManager", type: "string", jsonPath: ".status.instanceManagerName" },
+      { name: "Image", type: "string", jsonPath: ".status.currentImage" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+  crd("longhorn.io", "v1beta2", "Node", "nodes", "Namespaced", {
+    shortNames: ["lhn"],
+    columns: [
+      { name: "Ready", type: "string", jsonPath: ".status.conditions[?(@.type=='Ready')].status" },
+      { name: "AllowScheduling", type: "boolean", jsonPath: ".spec.allowScheduling" },
+      { name: "Schedulable", type: "string", jsonPath: ".status.conditions[?(@.type=='Schedulable')].status" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+  crd("longhorn.io", "v1beta2", "Snapshot", "snapshots", "Namespaced", {
+    shortNames: ["lhsnap"],
+    columns: [
+      { name: "Volume", type: "string", jsonPath: ".spec.volume" },
+      { name: "CreationTime", type: "string", jsonPath: ".status.creationTime" },
+      { name: "ReadyToUse", type: "boolean", jsonPath: ".status.readyToUse" },
+      { name: "RestoreSize", type: "string", jsonPath: ".status.restoreSize" },
+      { name: "Size", type: "string", jsonPath: ".status.size" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+  crd("longhorn.io", "v1beta2", "Backup", "backups", "Namespaced", {
+    shortNames: ["lhb"],
+    columns: [
+      { name: "SnapshotName", type: "string", jsonPath: ".status.snapshotName" },
+      { name: "SnapshotSize", type: "string", jsonPath: ".status.size" },
+      { name: "SnapshotCreatedAt", type: "string", jsonPath: ".status.snapshotCreatedAt" },
+      { name: "BackupTarget", type: "string", jsonPath: ".status.backupTargetName" },
+      { name: "State", type: "string", jsonPath: ".status.state" },
+      { name: "LastSyncedAt", type: "string", jsonPath: ".status.lastSyncedAt" },
+    ],
+  }),
+  crd("longhorn.io", "v1beta2", "BackupVolume", "backupvolumes", "Namespaced", {
+    shortNames: ["lhbv"],
+    columns: [
+      { name: "BackupTarget", type: "string", jsonPath: ".spec.backupTargetName" },
+      { name: "CreatedAt", type: "string", jsonPath: ".status.createdAt" },
+      { name: "LastBackupName", type: "string", jsonPath: ".status.lastBackupName" },
+      { name: "LastBackupAt", type: "string", jsonPath: ".status.lastBackupAt" },
+      { name: "LastSyncedAt", type: "string", jsonPath: ".status.lastSyncedAt" },
+    ],
+  }),
+  crd("longhorn.io", "v1beta2", "BackupTarget", "backuptargets", "Namespaced", {
+    shortNames: ["lhbt"],
+    columns: [
+      { name: "URL", type: "string", jsonPath: ".spec.backupTargetURL" },
+      { name: "Credential", type: "string", jsonPath: ".spec.credentialSecret" },
+      { name: "LastBackupAt", type: "string", jsonPath: ".spec.pollInterval" },
+      { name: "Available", type: "boolean", jsonPath: ".status.available" },
+      { name: "LastSyncedAt", type: "string", jsonPath: ".status.lastSyncedAt" },
+    ],
+  }),
+  crd("longhorn.io", "v1beta2", "RecurringJob", "recurringjobs", "Namespaced", {
+    shortNames: ["lhrj"],
+    columns: [
+      { name: "Groups", type: "string", jsonPath: ".spec.groups" },
+      { name: "Task", type: "string", jsonPath: ".spec.task" },
+      { name: "Cron", type: "string", jsonPath: ".spec.cron" },
+      { name: "RetentionPolicy", type: "string", jsonPath: ".spec.retentionPolicy" },
+      { name: "RetainCount", type: "integer", jsonPath: ".spec.retain" },
+      { name: "RetainAge", type: "string", jsonPath: ".spec.retainAge" },
+      { name: "Concurrency", type: "integer", jsonPath: ".spec.concurrency" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+      { name: "Labels", type: "string", jsonPath: ".spec.labels" },
+    ],
+  }),
+]
+
 /** MetalLB's own, and those of FRR-K8s, which runs its BGP sessions. */
 export const METALLB_CRDS = [
   crd("metallb.io", "v1beta1", "IPAddressPool", "ipaddresspools", "Namespaced", {

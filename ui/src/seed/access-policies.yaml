@@ -209,7 +209,7 @@ spec:
       resources: ["*"]
       verbs: [patch]
   ui:
-    pages: [home, workloads, events, monitoring, opentelemetry, nodes, autoscaling, keda, karpenter, storage, snapshots, velero, gateway, traefik, istio, calico, cilium, metallb, certificates, secrets-store, sealed-secrets, argocd, argo-rollouts, tekton, flux, cnpg, crunchy-postgres, kyverno, gatekeeper, crossplane, payments, access]
+    pages: [home, workloads, events, monitoring, opentelemetry, nodes, autoscaling, keda, karpenter, storage, snapshots, velero, longhorn, gateway, traefik, istio, calico, cilium, metallb, certificates, secrets-store, sealed-secrets, argocd, argo-rollouts, tekton, flux, cnpg, crunchy-postgres, kyverno, gatekeeper, crossplane, payments, access]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy

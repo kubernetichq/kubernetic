@@ -257,6 +257,21 @@ const metallb: NamespaceSeed = {
   ],
 }
 
+/** Longhorn, as its chart installs it: a manager and a CSI plugin on each node, and the instance manager its engines and replicas run in (see `longhorn.ts`). */
+const longhorn: NamespaceSeed = {
+  name: "longhorn-system",
+  team: "platform",
+  workloads: [
+    { name: "longhorn-manager", kind: "DaemonSet", image: "docker.io/longhornio/longhorn-manager:v1.13.1", cpu: "100m", memory: "256Mi" },
+    { name: "instance-manager", kind: "DaemonSet", image: "docker.io/longhornio/longhorn-instance-manager:v1.13.1", cpu: "250m", memory: "256Mi" },
+    { name: "longhorn-csi-plugin", kind: "DaemonSet", image: "docker.io/longhornio/longhorn-manager:v1.13.1", cpu: "50m", memory: "64Mi" },
+    { name: "longhorn-driver-deployer", kind: "Deployment", image: "docker.io/longhornio/longhorn-manager:v1.13.1", replicas: 1, cpu: "50m", memory: "64Mi" },
+    { name: "longhorn-ui", kind: "Deployment", image: "docker.io/longhornio/longhorn-ui:v1.13.1", replicas: 1, cpu: "50m", memory: "64Mi" },
+    { name: "csi-attacher", kind: "Deployment", image: "docker.io/longhornio/csi-attacher:v4.10.0", replicas: 1, cpu: "10m", memory: "32Mi" },
+    { name: "csi-provisioner", kind: "Deployment", image: "docker.io/longhornio/csi-provisioner:v5.3.0", replicas: 1, cpu: "10m", memory: "32Mi" },
+  ],
+}
+
 /** Kyverno: admission and background policy checks, reported per resource (see `kyverno.ts`). */
 const kyverno = (admissionReplicas: number): NamespaceSeed => ({
   name: "kyverno",
@@ -523,7 +538,7 @@ export const FLEET: ClusterSeed[] = [
     version: "v1.33.3+k3s1",
     ageDays: 64,
     pools: [{ name: "edge", count: 2, instanceType: "c6g.xlarge", cpu: 4, memoryGi: 8 }],
-    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.33.3", [sealedSecrets]), fluxSystem, storefront(1, { host: "in.shop.acme.io" }), traefik, certManager, gatekeeper(1), metallb, monitoring(1, "20Gi")],
+    namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.33.3", [sealedSecrets]), fluxSystem, storefront(1, { host: "in.shop.acme.io" }), traefik, certManager, gatekeeper(1), metallb, monitoring(1, "20Gi"), longhorn],
   },
 ]
 

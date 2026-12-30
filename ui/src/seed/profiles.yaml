@@ -45,6 +45,7 @@ spec:
         - page: storage
         - page: snapshots
         - page: velero
+        - page: longhorn
         - page: gateway
         - page: traefik
         - page: istio

@@ -2791,3 +2791,76 @@ spec:
         localPref: "{{values.localPref}}"
         aggregationLength: "{{values.length}}"
         nodeSelectors: "{{values.nodes}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: longhorn-recurring-job
+spec:
+  title: Recurring job
+  description: "Has Longhorn take snapshots or backups on a schedule, and drop the oldest."
+  icon: clock
+  category: Longhorn
+  target: { group: longhorn.io, resource: recurringjobs }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Job }
+    - { name: name, label: Name, type: text, required: true, placeholder: nightly-backup, pattern: "^[a-z0-9]([-a-z0-9]{0,38}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes, 40 at most.", autofocus: true, section: Job }
+    - { name: namespace, label: Namespace, type: text, required: true, default: longhorn-system, help: "Longhorn's own: it takes its resources from no other.", section: Job }
+    - { name: task, label: Task, type: select, required: true, default: backup, options: [snapshot, backup, snapshot-force-create, backup-force-create, snapshot-cleanup, snapshot-delete, filesystem-trim], help: "A snapshot is kept in the volume's replicas; a backup is one copied to its backup target. The -force-create ones go on even if the old ones couldn't be dropped.", path: spec.task, section: Job }
+    - { name: cron, label: When, type: text, format: cron, required: true, default: "0 2 * * *", help: "Minute, hour, day, month and weekday, in UTC.", path: spec.cron, section: Job }
+    - name: groups
+      label: Groups of volumes
+      type: list
+      itemLabel: group
+      default: [{ name: default }]
+      help: "default is every volume with no job or group of its own. A volume joins another by its label recurring-job-group.longhorn.io/<group>: enabled."
+      section: Volumes
+      fields:
+        - { name: name, label: Group, type: text, required: true, placeholder: default }
+    - { name: concurrency, label: Volumes at a time, type: number, required: true, min: 1, default: 2, path: spec.concurrency, section: Volumes }
+    - { name: retain, label: Keep, type: number, required: true, min: 0, max: 250, default: 7, help: "Of each volume, the newest. Longhorn makes it 0 for the snapshot-cleanup and filesystem-trim tasks, which keep nothing, and at least 1 for the rest.", path: spec.retain, section: Keeping }
+    - { name: labels, label: Labels, type: keyvalue, help: "Written on each snapshot or backup.", path: spec.labels, section: Keeping }
+  resources:
+    - apiVersion: longhorn.io/v1beta2
+      kind: RecurringJob
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        name: "{{values.name}}"
+        task: "{{values.task}}"
+        cron: "{{values.cron}}"
+        groups: "{{values.groups[*].name}}"
+        concurrency: "{{values.concurrency}}"
+        retain: "{{values.retain}}"
+        labels: "{{values.labels}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: longhorn-backup-target
+spec:
+  title: Backup target
+  description: "Where Longhorn keeps backups, outside the cluster. Volumes go to the one called default unless they name another."
+  icon: cylinder
+  category: Longhorn
+  target: { group: longhorn.io, resource: backuptargets }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Target }
+    - { name: name, label: Name, type: text, required: true, placeholder: offsite, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Target }
+    - { name: namespace, label: Namespace, type: text, required: true, default: longhorn-system, help: "Longhorn's own: it takes its resources from no other.", section: Target }
+    - { name: url, label: Address, type: text, required: true, placeholder: "s3://backups@eu-west-1/", pattern: "^(s3|nfs|cifs|azblob)://.+$", patternMessage: "Starts with s3://, nfs://, cifs:// or azblob://.", help: "s3://bucket@region/path, nfs://server:/path, cifs://server/share or azblob://container@core.windows.net/.", path: spec.backupTargetURL, section: Storage }
+    - { name: secret, label: Credentials Secret, type: text, placeholder: offsite-credentials, help: "A Secret in the same namespace, with keys such as AWS_ACCESS_KEY_ID. Create it first: the keys are never asked here.", path: spec.credentialSecret, section: Storage }
+    - { name: poll, label: Look in it every, type: text, required: true, default: 5m0s, pattern: "^([0-9]+(s|m|h))+$", patternMessage: "A duration: 5m, 1h.", help: "For backups another cluster left there. 0s never looks.", path: spec.pollInterval, section: Storage }
+  resources:
+    - apiVersion: longhorn.io/v1beta2
+      kind: BackupTarget
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        backupTargetURL: "{{values.url}}"
+        credentialSecret: "{{values.secret}}"
+        pollInterval: "{{values.poll}}"

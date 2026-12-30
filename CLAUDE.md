@@ -1122,7 +1122,8 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   Never read past `metadata` and `$cells` of a list made metadata-only:
   teach its decision the path instead, or ask for that row whole when it is
   looked at, as a row's menu and a usage cell's tooltip do.
-- A `[*]` in a path reads a list: a column's and a template's values, a
+- A `[*]` in a path reads a list, or a map's values whatever their keys (a
+  Longhorn Node's `status.diskStatus[*].storageMaximum`): a column's and a template's values, a
   `where`'s (`eq`, `in` and `exists` hold when any of them does; `neq`, `notin`
   and `missing` when none does) and a topology's `children[].by` (the pods whose
   `spec.volumes[*]` name a SecretProviderClass).

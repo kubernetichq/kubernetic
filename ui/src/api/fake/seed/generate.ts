@@ -23,7 +23,7 @@ import { certManagerObjects } from "./certmanager"
 import { cnpgObjects, isCnpg } from "./cnpg"
 import { pgoObjects } from "./crunchy"
 import { crossplaneObjects, isManaged } from "./crossplane"
-import { ARGO_CRDS, CALICO_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEKEEPER_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KARPENTER_CRDS, KEDA_CRDS, KEDA_HTTP_CRDS, KYVERNO_CRDS, METALLB_CRDS, MONITORING_CRDS, PGO_CRDS, ROLLOUTS_CRDS, SEALED_SECRETS_CRDS, SECRETS_STORE_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, TEKTON_CRDS, TRAEFIK_CRDS, VELERO_CRDS, VPA_CRDS } from "./crds"
+import { ARGO_CRDS, CALICO_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEKEEPER_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KARPENTER_CRDS, KEDA_CRDS, KEDA_HTTP_CRDS, KYVERNO_CRDS, LONGHORN_CRDS, METALLB_CRDS, MONITORING_CRDS, PGO_CRDS, ROLLOUTS_CRDS, SEALED_SECRETS_CRDS, SECRETS_STORE_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, TEKTON_CRDS, TRAEFIK_CRDS, VELERO_CRDS, VPA_CRDS } from "./crds"
 import { CALICO_NS, calicoObjects } from "./calico"
 import { ciliumObjects, hasCilium } from "./cilium"
 import { ISTIO_NS, istioObjects } from "./istio"
@@ -45,6 +45,7 @@ import { gatekeeperObjects, GATEKEEPER_NS } from "./gatekeeper"
 import { kyvernoObjects } from "./kyverno"
 import { hasTekton, tektonObjects, TEKTON_NS } from "./tekton"
 import { hasRollouts, rolloutObjects, ROLLOUTS_NS } from "./rollouts"
+import { hasLonghorn, LONGHORN_CLASS, LONGHORN_DRIVER, LONGHORN_NS, longhornObjects } from "./longhorn"
 import { hasMetallb, metallbObjects, METALLB_NS } from "./metallb"
 import { monitoringObjects } from "./monitoring"
 
@@ -78,7 +79,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   const r = rng(c.name)
   const out: K8sObject[] = []
   const clusterAge = c.ageDays * DAY
-  const ctx: BuildCtx = { cluster: c.name, r, nodes: [], storageClass: STORAGE_CLASS[c.spec.provider] }
+  const ctx: BuildCtx = { cluster: c.name, r, nodes: [], storageClass: hasLonghorn(c) ? LONGHORN_CLASS : STORAGE_CLASS[c.spec.provider] }
 
   // Nodes
   let notReady = c.notReadyNodes ?? 0
@@ -129,6 +130,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (hasTekton(c)) out.push(...structuredClone(TEKTON_CRDS))
   if (hasOtel(c)) out.push(...structuredClone(OTEL_CRDS))
   if (hasMetallb(c)) out.push(...structuredClone(METALLB_CRDS))
+  if (hasLonghorn(c)) out.push(...structuredClone(LONGHORN_CRDS))
   if (hasKeda(c)) out.push(...structuredClone(KEDA_CRDS))
   if (hasKedaHttp(c)) out.push(...structuredClone(KEDA_HTTP_CRDS))
   if (hasSealedSecrets(c)) out.push(...structuredClone(SEALED_SECRETS_CRDS))
@@ -147,9 +149,10 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
     apiVersion: "storage.k8s.io/v1",
     kind: "StorageClass",
     metadata: meta(ctx, ctx.storageClass, undefined, clusterAge, { annotations: { "storageclass.kubernetes.io/is-default-class": "true" } }),
-    provisioner: { gke: "pd.csi.storage.gke.io", eks: "ebs.csi.aws.com", kind: "rancher.io/local-path", k3s: "rancher.io/local-path", aks: "disk.csi.azure.com" }[c.spec.provider],
+    provisioner: hasLonghorn(c) ? LONGHORN_DRIVER : { gke: "pd.csi.storage.gke.io", eks: "ebs.csi.aws.com", kind: "rancher.io/local-path", k3s: "rancher.io/local-path", aks: "disk.csi.azure.com" }[c.spec.provider],
     reclaimPolicy: "Delete",
-    volumeBindingMode: "WaitForFirstConsumer",
+    volumeBindingMode: hasLonghorn(c) ? "Immediate" : "WaitForFirstConsumer",
+    ...(hasLonghorn(c) ? { allowVolumeExpansion: true, parameters: { numberOfReplicas: "2", staleReplicaTimeout: "2880", fsType: "ext4" } } : {}),
   })
 
   for (const ns of [{ name: "default", workloads: [] as ClusterSeed["namespaces"][number]["workloads"], team: undefined }, ...c.namespaces]) {
@@ -338,6 +341,8 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   out.push(...otelObjects(c, ctx, out))
   // On its own random stream, after the pods its Services send to.
   out.push(...metallbObjects(c, ctx, out))
+  // On its own random stream, after the claims it keeps and the pods that mount them.
+  out.push(...longhornObjects(c, ctx, out))
   // After ESO and CloudNativePG: it resolves their Secrets and monitors their clusters.
   out.push(...monitoringObjects(c, ctx, out))
   out.push(...rolloutObjects(c, ctx, out))
@@ -670,7 +675,7 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
   for (const c of FLEET) {
     const short = shortName(c.name)
     for (const ns of c.namespaces) {
-      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", GATEKEEPER_NS, ROLLOUTS_NS, TEKTON_NS, OTEL_OPERATOR_NS, OTEL_NS, METALLB_NS, "crossplane-system", "keda", VELERO_NS].includes(ns.name)) continue
+      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", GATEKEEPER_NS, ROLLOUTS_NS, TEKTON_NS, OTEL_OPERATOR_NS, OTEL_NS, METALLB_NS, LONGHORN_NS, "crossplane-system", "keda", VELERO_NS].includes(ns.name)) continue
       if (ns.name === "kubernetic-system") add("kubernetic", c.name, ns.name, "platform/kubernetic")
       // Each team's composite resources, from its folder in the deploy repo.
       else if (ns.name.startsWith("infra-")) add(ns.name, c.name, ns.name, `infra/${ns.name.slice("infra-".length)}`)

@@ -95,6 +95,14 @@ const GROUP_KIND_ICONS: Record<string, string> = {
   "platform.acme.io/Bucket": "cylinder",
   "projectcalico.org/NetworkPolicy": "brick-wall",
   "networking.istio.io/Gateway": "sailboat",
+  "longhorn.io/Volume": "hard-drive",
+  "longhorn.io/Replica": "database",
+  "longhorn.io/Engine": "cpu",
+  "longhorn.io/Snapshot": "camera",
+  "longhorn.io/BackupVolume": "package",
+  "longhorn.io/BackupTarget": "cylinder",
+  "longhorn.io/RecurringJob": "clock",
+  "longhorn.io/Setting": "settings",
 }
 
 /** For groups whose kinds aren't known beforehand. */
