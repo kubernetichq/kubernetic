@@ -148,10 +148,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # A tag with a suffix (v1.2.0-rc.1) is a prerelease.
+          # A tag with a suffix (v1.2.0-rc.1) is a prerelease. None is made the
+          # latest: `make desktop-publish` does that once the desktop apps are on
+          # it, so downloads stay on the version before until then.
           prerelease=; [[ "$GITHUB_REF_NAME" == *-* ]] && prerelease=--prerelease
           gh release create "$GITHUB_REF_NAME" bin/dist/* \
-            --verify-tag --notes-file bin/release-notes.md --title "$GITHUB_REF_NAME" $prerelease
+            --verify-tag --notes-file bin/release-notes.md --title "$GITHUB_REF_NAME" --latest=false $prerelease
 
   demo-package:
     needs: test

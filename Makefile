@@ -159,12 +159,15 @@ desktop-dist: desktop-version ## Build every desktop app for VERSION into bin/di
 # your Mac. One the Release has already is kept, never replaced: delete it
 # from the Release first to replace it.
 #
-# latest.json goes last, as installs act on it the moment the Release is the
-# latest: only once each app it names is on the Release, as built here. An app
-# kept from an earlier run (built again since, so signed anew) isn't: delete
-# it from the Release and run this again.
+# latest.json goes on after them, only once each app it names is on the Release,
+# as built here. An app kept from an earlier run (built again since, so signed
+# anew) isn't: delete it from the Release and run this again.
+#
+# Only then is the Release made GitHub's latest, which the website's downloads
+# and every install follow: until then they stay on the version before. One
+# older than the latest is left as it is.
 .PHONY: desktop-publish
-desktop-publish: desktop-version ## Attach the desktop apps desktop-dist made, then latest.json, to its version's GitHub Release
+desktop-publish: desktop-version ## Attach the desktop apps desktop-dist made, then latest.json, to its version's GitHub Release, and make it the latest
 	@for f in $(DESKTOP_APPS) $(DESKTOP_SUMS) $(DESKTOP_LATEST); do \
 		[ -f "$$f" ] || { echo "desktop-publish: no $$f: run make desktop-dist" >&2; exit 1; }; \
 	done
@@ -182,6 +185,12 @@ desktop-publish: desktop-version ## Attach the desktop apps desktop-dist made, t
 		echo "$(VERSION) has latest.json already: kept"; \
 	else \
 		gh release upload "$(VERSION)" $(DESKTOP_LATEST) || exit 1; \
+	fi; \
+	latest=$$(gh release list --limit 100 --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName') || exit 1; \
+	if [ "$$(printf '%s\n' "$$latest" "$(VERSION)" | sort -V | tail -n 1)" = "$(VERSION)" ]; then \
+		gh release edit "$(VERSION)" --latest || exit 1; \
+	else \
+		echo "$(VERSION) is older than $$latest, which stays the latest"; \
 	fi
 
 # Wails reaches Windows' webview (WebView2) from pure Go, so this needs no CGO

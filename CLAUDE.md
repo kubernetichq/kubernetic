@@ -33,7 +33,10 @@ certificate, the Windows one `az`'s sign-in to Azure Artifact Signing), waits fo
 (`desktop-publish`, keeping what the Release has), then `latest.json`
 (`backend/latest`: what every install reads, through
 www.kubernetic.com/desktop/latest.json, to learn of a newer version), only once
-each app it names is the Release's. Rerun it after a failure.
+each app it names is the Release's, and last makes it GitHub's latest (CI
+creates it with `--latest=false`, so the website's downloads and
+`releases/latest` stay on the version before until every app is there). Rerun
+it after a failure.
 **`CHANGELOG.md` is the one source of release notes** (Keep a Changelog;
 `backend/changelog`, whose test checks the file): a pull request users will
 notice adds its line under "Unreleased", in their words, never a dependency
