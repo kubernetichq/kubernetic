@@ -33,6 +33,7 @@ export function ViewSettings({
       <TextField label="Resource" value={spec.target.resource} onChange={(resource) => onChange({ ...spec, target: { ...spec.target, resource } })} mono hint={spec.target.resource === "*" && kind ? "Every type of the group with no view of its own." : kind ? `Lists and opens ${kind} objects.` : "No cluster in scope serves this type."} />
       {rename && <NameField value={rename.name} onChange={rename.onChange} error={rename.error} />}
       <SelectField label="Icon" value={spec.icon ?? ""} options={ICONS} onChange={(icon) => onChange({ ...spec, icon: icon || undefined })} />
+      <TextField label="Lists only" value={spec.labelSelector} onChange={(labelSelector) => onChange({ ...spec, labelSelector: labelSelector || undefined })} mono placeholder="e.g. !olm.copiedFrom" hint="A label selector its list screen asks the API server for. Empty for all." />
       <YamlField
         label="Related objects"
         value={spec.related}
@@ -302,7 +303,7 @@ export function TopologyInspector({ topology = {}, onChange }: { topology: Topol
         </div>
         <YamlField label="Annotation naming it" value={topology.annotation} onChange={(annotation) => set({ annotation: annotation as TopologySpec["annotation"] })} rows={3} hint="Where no label does, {key, pattern, namespace}: a regular expression with the groups name and, where it says them, namespace, ofKind and ofName; namespace, where it is otherwise." />
         <TextField label="Where it applies them" value={topology.namespace} onChange={(namespace) => set({ namespace: text(namespace) })} mono placeholder="e.g. {{object.spec.targetNamespace ?? object.metadata.namespace}}" />
-        <YamlField label="Its own types beneath it" value={topology.children} onChange={(children) => set({ children: children as TopologySpec["children"] })} rows={4} hint="Custom resources, each {group, resource}: by their owner, or by, the path in them to its name; newest, the path to when one began, stacks the older; holds, kept but not managed." />
+        <YamlField label="Its own types beneath it" value={topology.children} onChange={(children) => set({ children: children as TopologySpec["children"] })} rows={4} hint="Custom resources, each {group, resource}: by their owner, or by, the path in them to its name; named, the path in it to theirs; newest, the path to when one began, stacks the older; holds, kept but not managed." />
         <TextField label="Namespace it holds" value={topology.contains} onChange={(contains) => set({ contains: text(contains) })} mono placeholder="e.g. {{object.metadata.name}}" hint="As a Namespace: everything there that nothing there manages is beneath it." />
         <WhereEditor label="Pods it hosts, of every pod in its cluster" where={topology.hosts} onChange={(hosts) => set({ hosts: hosts.length ? hosts : undefined })} />
         <TextField label="Cluster it stands for" value={topology.nodesIn} onChange={(nodesIn) => set({ nodesIn: text(nodesIn) })} mono placeholder="e.g. {{object.metadata.name}}" hint="As a portal Cluster: that cluster's Nodes are beneath it." />

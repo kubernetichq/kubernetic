@@ -1092,6 +1092,13 @@ export interface ViewSpec {
    */
   sort?: { column: string; descending?: boolean }
   /**
+   * What the type's list screen lists, a label selector the API server reads:
+   * `!olm.copiedFrom` leaves out the copies OLM makes of a
+   * ClusterServiceVersion in every namespace its operator watches. A
+   * Namespace's Topology leaves out the same. A Page's query says its own.
+   */
+  labelSelector?: string
+  /**
    * Other objects its page reads, which its objects name: the workload a
    * ScaledObject scales. Each is read and watched as the user, on the page
    * alone (never for a list's rows), and `summary`, `overview` and `tabs`
@@ -1171,6 +1178,13 @@ export interface TopologyChild {
    * ConstraintTemplate, with `resource: "*"`, every type of the group.
    */
   by?: string
+  /**
+   * The other way round: path, in the object they are beneath, to the name of
+   * the one of them it names without its being owned: a Subscription's
+   * `status.installedCSV`. In its namespace; its parent on its own topology
+   * too, unless it has another.
+   */
+  named?: string
   /**
    * Path to when one began, where each replaces the one before (a schedule's
    * backups): the newest few show, the older stacked behind them. One

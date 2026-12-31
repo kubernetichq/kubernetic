@@ -1,6 +1,7 @@
 import { useMemo } from "react"
 import { Navigate, useNavigate, useParams, useSearchParams } from "react-router"
 import { useDiscovery, useResourceList } from "@/api/hooks"
+import { useView } from "@/api/idpHooks"
 import { useScreenScope } from "@/app/scope"
 import { EXPLORE_ICON } from "@/components/atoms/DynamicIcon"
 import { PageHeader } from "@/components/molecules/PageHeader"
@@ -84,6 +85,7 @@ export function ResourceDetailPage() {
 function useSiblings(ref: RowRef & { group: string; version: string; resource: string }): { siblings: RowRef[]; place?: ListPlace } {
   const remembered = rememberedListRows(typeKey(ref))
   const among = remembered?.rows.some((r) => sameRow(r, ref)) ? remembered : undefined
-  const list = useResourceList(among ? null : { cluster: ref.cluster, group: ref.group, version: ref.version, resource: ref.resource, namespace: ref.namespace })
+  const labelSelector = useView(ref.group, ref.resource)?.spec.labelSelector
+  const list = useResourceList(among ? null : { cluster: ref.cluster, group: ref.group, version: ref.version, resource: ref.resource, namespace: ref.namespace, ...(labelSelector ? { labelSelector } : {}) })
   return useMemo(() => (among ? { siblings: among.rows, place: among.place } : { siblings: (list.data?.items ?? []).map((o) => rowRefOf(o)) }), [among, list.data])
 }

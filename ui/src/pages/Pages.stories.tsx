@@ -47,6 +47,8 @@ export const PageViewClusterAPI: Story = { render: () => <PageViewPage />, param
 export const PageViewMetalLB: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/metallb" } }
 /** Knative on staging: a service trying a new revision, one scaled to zero, one whose last revision failed, and a trigger to a Service that isn't there. */
 export const PageViewKnative: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/knative" } }
+/** Operator Lifecycle Manager: an upgrade and a first install waiting for approval, a package no catalog has, an operator that can't watch one namespace, and a catalog that doesn't answer. */
+export const PageViewOperators: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/olm" } }
 /** An OpenShift cluster halfway through an update: its operators done but for one, its nodes restarting in turn, and a machine its cloud refused. */
 export const PageViewOpenShift: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/openshift" } }
 export const PageViewSealedSecrets: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/sealed-secrets" } }

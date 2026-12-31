@@ -286,7 +286,8 @@ function OverviewTab({ obj: own, view, objRef }: { obj: ClusterObject; view: Vie
       </section>
       {/* The view's own (a Node's pods) before what every object has. */}
       {!!view?.spec.overview?.length && <PageCanvas widgets={view.spec.overview} context={context} />}
-      {Array.isArray(obj.status?.conditions) && (
+      {/* Some have no type (a ClusterServiceVersion's, the phases it went through): no conditions, which its view shows as what they are. */}
+      {Array.isArray(obj.status?.conditions) && (!obj.status.conditions.length || obj.status.conditions.some((c: { type?: string }) => c.type)) && (
         <ConditionsSection conditions={obj.status.conditions} />
       )}
     </div>
