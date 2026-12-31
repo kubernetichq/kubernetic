@@ -3,7 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import type { AtRule, Node, Plugin as PostcssPlugin, Rule } from "postcss";
 import { defineConfig, type Plugin } from "vite";
-import { thirdPartyNotices } from "./vite.notices";
+import { thirdPartyNotices } from "./vite.notices.ts";
 
 /**
  * The demo as a package (`src/embed.tsx`, published from `embed/`): one ES

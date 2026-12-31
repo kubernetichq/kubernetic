@@ -213,12 +213,17 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Changed
 
+- Topology goes straight from a Deployment, or anything else that runs its pods
+  through ReplicaSets, to the pods, without drawing the ReplicaSets between. For
+  your own types, a View's `topology` takes `skipped`.
 - "How to upgrade", shown in the Portal edition when a newer version is out,
   opens the upgrade steps in the [docs](https://docs.kubernetic.com/portal/upgrading).
 
 ### Fixed
 
 - Values in a monospaced font sit level with the rest of their row.
+- An object's Topology stays where it is while it loads, and from one object to the
+  next, instead of its card moving and changing height.
 - A long value in a card of fields uses the room there is before it is cut
   short.
 - The Argo CD page shows the applications of the clusters and namespaces you

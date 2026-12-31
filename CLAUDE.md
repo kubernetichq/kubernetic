@@ -593,10 +593,13 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   `ResourceDetail`, the `tree` widget's `owners` mode,
   `OwnershipTopology.tsx`): what manages it, one level up, with only it
   beneath (never its siblings), and all it manages in turn, the object
-  marked and in view. A parent whose view says `passthrough` (a ReplicaSet,
-  which says little by itself) brings its own parent too: a pod's starts at
-  its Deployment. Objects a view's `history` matches (a ReplicaSet a rollout
-  scaled down) stack behind their active sibling of the same kind, a layered
+  marked and in view. A type whose view says `skipped` (a ReplicaSet,
+  which says little by itself) isn't drawn between its owner and what it
+  manages: a Deployment's pods are right beneath it, and a pod's topology
+  starts at its Deployment; one with no owner is drawn, and so is it on its
+  own topology. A parent whose view says `passthrough` (a Knative
+  Configuration) is drawn and brings its own parent too. Objects a view's
+  `history` matches (a Knative Revision no route sends to) stack behind their active sibling of the same kind, a layered
   card a `+` beneath unfolds (`ResourceGraph`'s `history`), never hiding the
   object or the path to it. Siblings of a kind are by name unless its view's
   `order` says otherwise (Jobs: the running ones, then the newest). Those its
