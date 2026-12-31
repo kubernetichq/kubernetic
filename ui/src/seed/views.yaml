@@ -13085,8 +13085,8 @@ spec:
       widgets:
         - id: responses
           type: timeseries
-          title: Responses
-          description: A second, by status. The router reads none of a passthrough route's, so it has none.
+          title: Responses per second
+          description: By status. The router reads none of a passthrough route's, so it has none.
           colSpan: 12
           cluster: "{{object.$cluster}}"
           unit: number
