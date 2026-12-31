@@ -13,6 +13,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { typeColumns } from "@/lib/columns"
 import { displayStatus } from "@/lib/k8s"
 import { cn } from "@/lib/utils"
+import { VERBATIM } from "@/lib/verbatim"
 import { CellValue } from "../CellValue"
 import { readsNewest, useNewest } from "../useNewest"
 import { useRelated } from "../useRelated"
@@ -475,6 +476,7 @@ function TabStrip({ spec, onChange, shown, onShow, selection, onSelect, onAdd }:
     const label =
       renaming === i ? (
         <input
+          {...VERBATIM}
           autoFocus
           defaultValue={t.label}
           aria-label="Tab label"

@@ -4,9 +4,6 @@ import { Kbd } from "@/components/atoms/Kbd"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 
-/** What is searched for is names and output, not prose: the browser, or macOS, never corrects, completes or underlines it. */
-const VERBATIM = { autoComplete: "off", autoCorrect: "off", autoCapitalize: "none", spellCheck: false, writingsuggestions: "false" }
-
 export function SearchInput({
   value,
   onChange,
@@ -34,7 +31,6 @@ export function SearchInput({
         className="h-8 pr-7 pl-8 text-[13px]"
         aria-label={placeholder}
         aria-keyshortcuts={shortcut}
-        {...VERBATIM}
       />
       {value ? (
         <button type="button" aria-label="Clear search" onClick={() => onChange("")} className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
