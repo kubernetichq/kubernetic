@@ -18,7 +18,7 @@ import { keepTopSteady } from "@/lib/scrollHold"
 import { setSidebarOpen, useSidebarHere, useSidebarOpen } from "@/lib/sidebarOpen"
 import { useKeyShortcut } from "@/lib/useKeyShortcut"
 import { isMainWindow } from "@/lib/tabs"
-import { whatsNewOnStart } from "@/lib/whatsNew"
+import { whatsNewClosed, whatsNewOnStart } from "@/lib/whatsNew"
 import { APP_VERSION } from "@/api/idp"
 import { cn } from "@/lib/utils"
 
@@ -83,7 +83,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (since) setWhatsNew({ open: true, since })
   }, [])
   // Kept while it closes, so its notes don't change as it fades.
-  const showWhatsNew = (open: boolean) => setWhatsNew((w) => (open ? { open } : { ...w, open }))
+  const showWhatsNew = (open: boolean) => {
+    if (!open) whatsNewClosed(APP_VERSION)
+    setWhatsNew((w) => (open ? { open } : { ...w, open }))
+  }
   // Out or hidden, as the window bar's button, [ and the rail set it.
   const sidebarOpen = useSidebarOpen()
   useSidebarHere()

@@ -6,6 +6,11 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ## [Unreleased]
 
+### Fixed
+
+- "What's new" stays closed once you close it: it opened again on leaving the
+  Studio.
+
 ## [5.2.0] - 2026-12-31
 
 ### Added
