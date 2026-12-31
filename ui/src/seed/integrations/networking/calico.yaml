@@ -1,0 +1,423 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: calico
+spec:
+  title: Calico
+  description: Network policy in Calico's tiers, from the platform's global policies to each namespace's, the network sets they name, and the pools and hosts beneath.
+  icon: brick-wall
+  requires:
+    - { group: projectcalico.org, resource: networkpolicies }
+  widgets:
+    - id: global-count
+      type: stat
+      title: Global policies
+      colSpan: 3
+      icon: brick-wall
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: projectcalico.org, version: v3, resource: globalnetworkpolicies }
+    - id: namespaced-count
+      type: stat
+      title: Namespaced policies
+      colSpan: 3
+      icon: brick-wall
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: projectcalico.org, version: v3, resource: networkpolicies }
+    - id: hosts
+      type: stat
+      title: Host endpoints
+      description: Hosts that policy covers too.
+      colSpan: 3
+      icon: server
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: projectcalico.org, version: v3, resource: hostendpoints }
+    - id: degraded
+      type: stat
+      title: Components degraded
+      description: Calico's components as the Tigera operator finds them.
+      colSpan: 3
+      icon: activity
+      intentWhenNonZero: critical
+      hideWhenForbidden: true
+      requires: [{ group: operator.tigera.io, resource: tigerastatuses }]
+      query: { cluster: "{{scope.cluster}}", group: operator.tigera.io, version: v1, resource: tigerastatuses }
+      where: [{ path: $status, op: neq, value: Available }]
+    - id: tiers
+      type: table
+      title: Tiers
+      description: Evaluated lowest order first. Within a tier the first rule that matches decides; Pass goes on to the next tier.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: projectcalico.org, version: v3, resource: tiers }
+    - id: globalnetworkpolicies
+      type: table
+      title: Global policies
+      description: Across every namespace, and on hosts.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: projectcalico.org, version: v3, resource: globalnetworkpolicies }
+    - id: networkpolicies
+      type: table
+      title: Namespaced policies
+      description: Calico's own. Kubernetes' NetworkPolicies are evaluated in the default tier beside them.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: projectcalico.org, version: v3, resource: networkpolicies }
+    - id: networksets
+      type: table
+      title: Network sets
+      description: Addresses outside the cluster that namespaced policies select by labels.
+      colSpan: 6
+      rowClick: details
+      pageSize: 4
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: projectcalico.org, version: v3, resource: networksets }
+    - id: globalnetworksets
+      type: table
+      title: Global network sets
+      description: Addresses any policy selects by labels, such as threat feeds.
+      colSpan: 6
+      rowClick: details
+      pageSize: 4
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: projectcalico.org, version: v3, resource: globalnetworksets }
+    - id: network-heading
+      type: markdown
+      colSpan: 12
+      content: "### Network\nWhere pods get their addresses, how traffic crosses nodes, and the hosts policy covers."
+    - id: ippools
+      type: table
+      title: IP pools
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: projectcalico.org, version: v3, resource: ippools }
+    - id: bgppeers
+      type: table
+      title: BGP peers
+      description: The routers Calico's nodes announce routes to, where it routes without encapsulation.
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: projectcalico.org, version: v3, resource: bgppeers }
+    - id: hostendpoints
+      type: table
+      title: Host endpoints
+      colSpan: 6
+      rowClick: details
+      search: true
+      pageSize: 6
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: projectcalico.org, version: v3, resource: hostendpoints }
+    - id: tigerastatuses
+      type: table
+      title: Components
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      hideWhenForbidden: true
+      requires: [{ group: operator.tigera.io, resource: tigerastatuses }]
+      query: { cluster: "{{scope.cluster}}", group: operator.tigera.io, version: v1, resource: tigerastatuses }
+---
+# Calico: its API (projectcalico.org/v3, served by calico-apiserver) prints
+# names alone, so each view sets its columns. Policies are ordered within
+# tiers: a tier's policies that select an endpoint are evaluated by `order`,
+# and the first rule that matches decides; Pass goes on to the next tier.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: calico-networkpolicies
+spec:
+  target: { group: projectcalico.org, resource: networkpolicies }
+  icon: brick-wall
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Tier, description: "The tier it is evaluated in; default when none is named.", template: "{{spec.tier ?? 'default'}}" }
+    - { header: Order, description: "Lower goes first within its tier; none goes last.", path: spec.order, align: right }
+    - { header: Selector, description: "The endpoints in its namespace it applies to, in Calico's selector syntax.", path: spec.selector, format: mono }
+    - { header: Types, description: "Whether it governs traffic in, out, or both.", path: spec.types }
+    - { header: Rules, description: "Ingress rules, then egress.", template: "{{spec.ingress.length ?? 0}} in, {{spec.egress.length ?? 0}} out", priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Tier, template: "{{spec.tier ?? 'default'}}" }
+    - { header: Order, path: spec.order }
+    - { header: Selector, path: spec.selector, format: mono }
+    - { header: Service account selector, path: spec.serviceAccountSelector, format: mono }
+    - { header: Types, path: spec.types }
+    - { header: Performance hints, path: spec.performanceHints }
+  overview:
+    - id: ingress
+      type: detail
+      title: Ingress rules
+      description: In order; the first that matches decides.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.ingress
+      emptyText: No ingress rules. Selected endpoints take nothing this policy allows.
+      fields:
+        - { header: Action, path: action, format: status, intents: { Allow: good, Deny: critical, Pass: neutral, Log: neutral } }
+        - { header: Protocol, path: protocol }
+        - { header: From, path: source.selector, format: mono }
+        - { header: From namespaces, path: source.namespaceSelector, format: mono }
+        - { header: From nets, path: source.nets, format: mono }
+        - { header: From accounts, path: source.serviceAccounts.names }
+        - { header: To ports, path: destination.ports }
+        - { header: HTTP methods, path: http.methods }
+    - id: egress
+      type: detail
+      title: Egress rules
+      description: In order; the first that matches decides.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.egress
+      emptyText: No egress rules.
+      fields:
+        - { header: Action, path: action, format: status, intents: { Allow: good, Deny: critical, Pass: neutral, Log: neutral } }
+        - { header: Protocol, path: protocol }
+        - { header: To, path: destination.selector, format: mono }
+        - { header: To namespaces, path: destination.namespaceSelector, format: mono }
+        - { header: To nets, path: destination.nets, format: mono }
+        - { header: To domains, path: destination.domains, format: mono }
+        - { header: To ports, path: destination.ports }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: calico-globalnetworkpolicies
+spec:
+  target: { group: projectcalico.org, resource: globalnetworkpolicies }
+  icon: brick-wall
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Tier, description: "The tier it is evaluated in; default when none is named.", template: "{{spec.tier ?? 'default'}}" }
+    - { header: Order, description: "Lower goes first within its tier; none goes last.", path: spec.order, align: right }
+    - { header: Selector, description: "The endpoints it applies to, in any namespace and on hosts.", path: spec.selector, format: mono }
+    - { header: Namespaces, description: "The namespaces whose endpoints it applies to, when it is narrowed to some.", path: spec.namespaceSelector, format: mono }
+    - { header: Types, description: "Whether it governs traffic in, out, or both.", path: spec.types }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Tier, template: "{{spec.tier ?? 'default'}}" }
+    - { header: Order, path: spec.order }
+    - { header: Selector, path: spec.selector, format: mono }
+    - { header: Namespace selector, path: spec.namespaceSelector, format: mono }
+    - { header: Service account selector, path: spec.serviceAccountSelector, format: mono }
+    - { header: Types, path: spec.types }
+    - { header: Apply on forward, path: spec.applyOnForward }
+    - { header: Pre-DNAT, path: spec.preDNAT }
+    - { header: Do not track, path: spec.doNotTrack }
+  overview:
+    - id: ingress
+      type: detail
+      title: Ingress rules
+      description: In order; the first that matches decides.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.ingress
+      emptyText: No ingress rules.
+      fields:
+        - { header: Action, path: action, format: status, intents: { Allow: good, Deny: critical, Pass: neutral, Log: neutral } }
+        - { header: Protocol, path: protocol }
+        - { header: From, path: source.selector, format: mono }
+        - { header: From namespaces, path: source.namespaceSelector, format: mono }
+        - { header: From nets, path: source.nets, format: mono }
+        - { header: To ports, path: destination.ports }
+    - id: egress
+      type: detail
+      title: Egress rules
+      description: In order; the first that matches decides.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.egress
+      emptyText: No egress rules.
+      fields:
+        - { header: Action, path: action, format: status, intents: { Allow: good, Deny: critical, Pass: neutral, Log: neutral } }
+        - { header: Protocol, path: protocol }
+        - { header: To, path: destination.selector, format: mono }
+        - { header: To namespaces, path: destination.namespaceSelector, format: mono }
+        - { header: To nets, path: destination.nets, format: mono }
+        - { header: To domains, path: destination.domains, format: mono }
+        - { header: To ports, path: destination.ports }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: calico-tiers
+spec:
+  target: { group: projectcalico.org, resource: tiers }
+  icon: list-ordered
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Order, description: "Tiers are evaluated lowest first; the default tier comes after those with an order.", path: spec.order, align: right }
+    - { header: Default action, description: "What happens to traffic of an endpoint its policies select when no rule matches: Deny, or Pass to the next tier.", path: spec.defaultAction, format: status, intents: { Deny: critical, Pass: neutral } }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Order, path: spec.order }
+    - { header: Default action, path: spec.defaultAction }
+  tabs:
+    - id: policies
+      label: Policies
+      placement: afterOverview
+      widgets:
+        - id: global
+          type: table
+          title: Global policies
+          colSpan: 12
+          rowClick: details
+          query:
+            cluster: "{{object.$cluster}}"
+            group: projectcalico.org
+            version: v3
+            resource: globalnetworkpolicies
+            where: [{ path: spec.tier, op: eq, value: "{{object.metadata.name}}" }]
+        - id: namespaced
+          type: table
+          title: Namespaced policies
+          colSpan: 12
+          rowClick: details
+          search: true
+          query:
+            cluster: "{{object.$cluster}}"
+            group: projectcalico.org
+            version: v3
+            resource: networkpolicies
+            where: [{ path: spec.tier, op: eq, value: "{{object.metadata.name}}" }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: calico-networksets
+spec:
+  target: { group: projectcalico.org, resource: networksets }
+  icon: network
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Nets, description: "The addresses it names, which policies in its namespace select by its labels.", path: spec.nets, format: mono }
+    - { header: Domains, path: spec.allowedEgressDomains, format: mono, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Labels, path: metadata.labels, format: labels }
+    - { header: Nets, path: spec.nets, format: mono }
+    - { header: Domains, path: spec.allowedEgressDomains, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: calico-globalnetworksets
+spec:
+  target: { group: projectcalico.org, resource: globalnetworksets }
+  icon: network
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Nets, description: "The addresses it names, which policies anywhere select by its labels.", path: spec.nets, format: mono }
+    - { header: Domains, path: spec.allowedEgressDomains, format: mono, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Labels, path: metadata.labels, format: labels }
+    - { header: Nets, path: spec.nets, format: mono }
+    - { header: Domains, path: spec.allowedEgressDomains, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: calico-ippools
+spec:
+  target: { group: projectcalico.org, resource: ippools }
+  icon: network
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Status, description: "A disabled pool hands out no new addresses; pods keep theirs.", path: $status, format: status }
+    - { header: CIDR, path: spec.cidr, format: mono }
+    - { header: Block, description: "The size of the blocks each node takes from it.", template: "/{{spec.blockSize}}", align: right }
+    - { header: VXLAN, description: "Whether pod traffic crosses nodes in VXLAN: Always, CrossSubnet only, or Never.", template: "{{spec.vxlanMode ?? 'Never'}}" }
+    - { header: IP-in-IP, description: "Whether pod traffic crosses nodes in IP-in-IP: Always, CrossSubnet only, or Never.", template: "{{spec.ipipMode ?? 'Never'}}" }
+    - { header: NAT out, description: "Whether traffic leaving the pool for outside it is masqueraded.", path: spec.natOutgoing }
+    - { header: Nodes, path: spec.nodeSelector, format: mono, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: CIDR, path: spec.cidr, format: mono }
+    - { header: Block size, path: spec.blockSize }
+    - { header: VXLAN, path: spec.vxlanMode }
+    - { header: IP-in-IP, path: spec.ipipMode }
+    - { header: NAT outgoing, path: spec.natOutgoing }
+    - { header: Disabled, path: spec.disabled }
+    - { header: Node selector, path: spec.nodeSelector, format: mono }
+    - { header: Used for, path: spec.allowedUses }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: calico-bgppeers
+spec:
+  target: { group: projectcalico.org, resource: bgppeers }
+  icon: waypoints
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Peer, description: "The router, or the Calico nodes, it peers with.", template: "{{spec.peerIP ?? spec.peerSelector}}", format: mono }
+    - { header: AS, path: spec.asNumber, align: right }
+    - { header: Nodes, description: "The nodes that peer with it: one by name, those a selector picks, or every node.", template: "{{spec.node ?? spec.nodeSelector ?? 'all()'}}", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Peer IP, path: spec.peerIP, format: mono }
+    - { header: Peer selector, path: spec.peerSelector, format: mono }
+    - { header: AS number, path: spec.asNumber }
+    - { header: Node, path: spec.node, format: mono }
+    - { header: Node selector, path: spec.nodeSelector, format: mono }
+    - { header: Keep original next hop, path: spec.keepOriginalNextHop }
+    - { header: Password secret, path: spec.password.secretKeyRef.name, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: calico-hostendpoints
+spec:
+  target: { group: projectcalico.org, resource: hostendpoints }
+  icon: server
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Node, path: spec.node, format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
+    - { header: Interface, description: "The host's interface it covers; * is all of them.", path: spec.interfaceName, format: mono }
+    - { header: Addresses, path: spec.expectedIPs, format: mono }
+    - { header: Automatic, description: "Made for the node by calico-kube-controllers.", path: 'metadata.labels["projectcalico.org/created-by"]', priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Node, path: spec.node, format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
+    - { header: Interface, path: spec.interfaceName, format: mono }
+    - { header: Expected IPs, path: spec.expectedIPs, format: mono }
+    - { header: Profiles, path: spec.profiles }
+    - { header: Ports, path: "spec.ports[*].name" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: tigerastatuses
+spec:
+  target: { group: operator.tigera.io, resource: tigerastatuses }
+  icon: activity
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Status, description: "How the Tigera operator finds this component: Degraded when it fails, Progressing while it rolls out.", path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Degraded].message" }
+    - { header: Since, path: "status.conditions[type=Available].lastTransitionTime", format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Available, path: "status.conditions[type=Available].message" }
+    - { header: Progressing, path: "status.conditions[type=Progressing].message" }
+    - { header: Degraded, path: "status.conditions[type=Degraded].message" }

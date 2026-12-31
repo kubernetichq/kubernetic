@@ -1,9 +1,10 @@
 // Package manifests embeds the IDP's CRDs and its seed: the built-ins it
 // serves itself, and the AccessPolicies `kubernetic install` creates.
 //
-// crds/ lives here. seed/ is copied from ui/src/seed at build
-// time (make seed), so the seed the UI's fake backend runs on and the one the
-// IDP serves and installs are the same files.
+// crds/ lives here. seed/ is copied from ui/src/seed at build time (make
+// seed), its folders included (integrations/<category>/ has a file for each), so the seed
+// the UI's fake backend runs on and the one the IDP serves and installs are the
+// same files.
 package manifests
 
 import (
@@ -13,7 +14,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"path"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -57,30 +57,28 @@ func Load(hub string) (app.Bundle, error) {
 	return b, nil
 }
 
+// load reads every embedded YAML file under dir, in its folders too.
 func load(dir, hub string) ([]domain.Object, error) {
-	entries, err := fs.ReadDir(files, dir)
-	if err != nil {
-		return nil, err
-	}
 	var out []domain.Object
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yaml") {
-			continue
+	err := fs.WalkDir(files, dir, func(name string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() || !strings.HasSuffix(name, ".yaml") {
+			return err
 		}
-		raw, err := files.ReadFile(path.Join(dir, e.Name()))
+		raw, err := files.ReadFile(name)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if hub != "" {
 			raw = bytes.ReplaceAll(raw, []byte(SeedHub), []byte(hub))
 		}
 		objs, err := parse(raw)
 		if err != nil {
-			return nil, fmt.Errorf("%s/%s: %w", dir, e.Name(), err)
+			return fmt.Errorf("%s: %w", name, err)
 		}
 		out = append(out, objs...)
-	}
-	return out, nil
+		return nil
+	})
+	return out, err
 }
 
 // parse reads a multi-document YAML stream, skipping empty documents.

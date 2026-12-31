@@ -1,0 +1,540 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: karpenter
+spec:
+  title: Karpenter
+  description: The nodes Karpenter launches for pods that find no room, the pools it launches them in, and what keeps one from joining.
+  icon: server-cog
+  requires:
+    - { group: karpenter.sh, resource: nodepools }
+  widgets:
+    - id: not-joined
+      type: stat
+      title: Nodes on their way
+      description: "Launched, and not ready yet. Karpenter gives a machine 15 minutes to join, then tries another."
+      colSpan: 3
+      icon: hourglass
+      selectable: true
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: karpenter.sh, version: v1, resource: nodeclaims }
+      where: [{ path: $status, op: notin, value: [Ready, Drifted, Terminating] }]
+    - id: pools-not-ready
+      type: stat
+      title: Pools not ready
+      description: They launch nothing until they are.
+      colSpan: 3
+      icon: triangle-alert
+      selectable: true
+      showTotal: true
+      meter: [{ atLeast: 1, intent: critical }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", group: karpenter.sh, version: v1, resource: nodepools }
+      where: [{ path: $status, op: neq, value: Ready }]
+    - id: drifted
+      type: stat
+      title: Drifted
+      description: Nodes whose pool or class changed since, or whose image is out of date. Karpenter replaces them as its budgets allow.
+      colSpan: 3
+      icon: refresh-cw
+      selectable: true
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: karpenter.sh, version: v1, resource: nodeclaims }
+      where: [{ path: "status.conditions[type=Drifted].status", op: eq, value: "True" }]
+    - id: nodes-count
+      type: stat
+      title: Nodes
+      description: Those Karpenter launched. A node group's aren't counted.
+      colSpan: 3
+      icon: server
+      query: { cluster: "{{scope.cluster}}", labelSelector: karpenter.sh/nodepool, group: "", version: v1, resource: nodes }
+      trend:
+        query: 'sum(karpenter_nodepools_usage{resource_type="nodes"})'
+    - id: by-pool
+      type: chart
+      title: Nodes by pool
+      description: Click a pool to filter the nodes.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: 'metadata.labels["karpenter.sh/nodepool"]'
+      query: { cluster: "{{scope.cluster}}", labelSelector: karpenter.sh/nodepool, group: "", version: v1, resource: nodes }
+      trend:
+        query: 'sum by (nodepool) (karpenter_nodepools_usage{resource_type="nodes"})'
+        legend: "{{metric.nodepool}}"
+    - id: by-type
+      type: chart
+      title: Nodes by instance type
+      description: What Karpenter picked. Click one to filter the nodes.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: 'metadata.labels["node.kubernetes.io/instance-type"]'
+      query: { cluster: "{{scope.cluster}}", labelSelector: karpenter.sh/nodepool, group: "", version: v1, resource: nodes }
+    - id: nodepools
+      type: table
+      title: NodePools
+      description: What nodes may be launched, and up to how much. Of those that suit a pod, the one of the most weight is tried first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      create: true
+      filterBy: [pools-not-ready]
+      actions: [cpu-limit, scale, edit]
+      query: { cluster: "{{scope.cluster}}", group: karpenter.sh, version: v1, resource: nodepools }
+    - id: nodeclaims
+      type: table
+      title: NodeClaims
+      description: Each asks for one node. Deleting one drains its node and takes it down.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      filterBy: [not-joined, drifted]
+      actions: [delete]
+      query: { cluster: "{{scope.cluster}}", group: karpenter.sh, version: v1, resource: nodeclaims }
+    - id: nodes
+      type: table
+      title: Nodes
+      description: Those that joined, by the pool that made them.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      groupBy: 'metadata.labels["karpenter.sh/nodepool"]'
+      filterBy: [by-pool, by-type]
+      actions: [cordon, uncordon, block-disruption, allow-disruption]
+      query: { cluster: "{{scope.cluster}}", labelSelector: karpenter.sh/nodepool, group: "", version: v1, resource: nodes }
+    - id: ec2nodeclasses
+      type: table
+      title: EC2 node classes
+      description: What nodes on AWS are made from, which pools name.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      create: true
+      actions: [edit]
+      requires: [{ group: karpenter.k8s.aws, resource: ec2nodeclasses }]
+      query: { cluster: "{{scope.cluster}}", group: karpenter.k8s.aws, version: v1, resource: ec2nodeclasses }
+    # EKS Auto Mode runs it out of sight.
+    - id: controllers
+      type: table
+      title: Karpenter itself
+      description: Open it for its logs.
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      hideWhenEmpty: true
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: apps, version: v1, resource: deployments, labelSelector: app.kubernetes.io/name=karpenter }
+    - id: events
+      type: table
+      title: Events
+      description: What it last did, and what kept it from more, on its own objects, nodes and pods.
+      colSpan: 12
+      search: true
+      pageSize: 10
+      query:
+        cluster: "{{scope.cluster}}"
+        group: ""
+        version: v1
+        resource: events
+        where: [{ path: source.component, op: eq, value: karpenter }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: karpenter-nodepools
+spec:
+  target: { group: karpenter.sh, resource: nodepools }
+  icon: boxes
+  topology:
+    children: [{ group: karpenter.sh, resource: nodeclaims }]
+  extraColumns:
+    - { header: NodeClass, description: "What its nodes are made from: image, network, role.", path: spec.template.spec.nodeClassRef.name, format: link, ref: spec.template.spec.nodeClassRef }
+    - { header: CPU, description: "Of all its nodes together. The bar is how much of its limit that is, where it has one.", path: status.resources.cpu, format: cpu, align: right, of: spec.limits.cpu }
+    - { header: Memory, description: "Of all its nodes together. The bar is how much of its limit that is, where it has one.", path: status.resources.memory, format: bytes, align: right, of: spec.limits.memory }
+    - { header: Consolidation, description: "When Karpenter may take a node down to save on it.", path: spec.disruption.consolidationPolicy, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Node class, path: spec.template.spec.nodeClassRef.name, format: link, ref: spec.template.spec.nodeClassRef }
+    - { header: Nodes, path: status.nodes }
+    - { header: Nodes asked for, path: spec.replicas, hideWhenEmpty: true }
+    - { header: CPU, path: status.resources.cpu, format: cpu, of: spec.limits.cpu }
+    - { header: CPU limit, path: spec.limits.cpu, format: cpu }
+    - { header: Memory, path: status.resources.memory, format: bytes, of: spec.limits.memory }
+    - { header: Memory limit, path: spec.limits.memory, format: bytes }
+    - { header: Weight, path: spec.weight }
+    - { header: Consolidation, path: spec.disruption.consolidationPolicy }
+    - { header: Consolidates after, path: spec.disruption.consolidateAfter }
+    - { header: Nodes expire after, path: spec.template.spec.expireAfter }
+  overview:
+    - id: nodeclaims
+      type: table
+      title: NodeClaims
+      description: Each asks for one node.
+      colSpan: 12
+      search: true
+      pageSize: 10
+      query: { cluster: "{{object.$cluster}}", group: karpenter.sh, version: v1, resource: nodeclaims, labelSelector: "karpenter.sh/nodepool={{object.metadata.name}}" }
+    - id: requirements
+      type: detail
+      title: Requirements
+      description: What a node of it may be. Karpenter picks among what is left, the cheapest that fits.
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.template.spec.requirements
+      emptyText: Any node its class can make.
+      fields:
+        - { header: Label, path: key, format: mono }
+        - { header: Operator, path: operator }
+        - { header: Values, path: values }
+    - id: budgets
+      type: detail
+      title: Disruption budgets
+      description: How many of its nodes Karpenter may take down at a time. Where several apply, the smallest counts.
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.disruption.budgets
+      emptyText: "None set: 10% of its nodes."
+      fields:
+        - { header: Nodes, path: nodes }
+        - { header: For, path: reasons }
+        - { header: From, path: schedule, format: cron }
+        - { header: Lasts, path: duration }
+    - id: taints
+      type: detail
+      title: Taints
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.template.spec.taints
+      hideWhenEmpty: true
+      fields:
+        - { header: Key, path: key, format: mono }
+        - { header: Value, path: value }
+        - { header: Effect, path: effect }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      # Karpenter's own, by the pool's name.
+      widgets:
+        - id: cpu
+          type: timeseries
+          title: CPU
+          description: What its nodes have, and what the pods on them request
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: cpu
+          series:
+            - { query: 'max(karpenter_nodepools_usage{nodepool="{{object.metadata.name}}",resource_type="cpu"})', legend: nodes }
+            - { query: 'sum(karpenter_nodes_total_pod_requests{nodepool="{{object.metadata.name}}",resource_type="cpu"})', legend: requested }
+          references:
+            - { label: limit, path: "object.spec.limits.cpu" }
+        - id: memory
+          type: timeseries
+          title: Memory
+          description: What its nodes have, and what the pods on them request
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          series:
+            - { query: 'max(karpenter_nodepools_usage{nodepool="{{object.metadata.name}}",resource_type="memory"})', legend: nodes }
+            - { query: 'sum(karpenter_nodes_total_pod_requests{nodepool="{{object.metadata.name}}",resource_type="memory"})', legend: requested }
+          references:
+            - { label: limit, path: "object.spec.limits.memory" }
+        - id: nodes
+          type: timeseries
+          title: Nodes
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          series:
+            - { query: 'max(karpenter_nodepools_usage{nodepool="{{object.metadata.name}}",resource_type="nodes"})', legend: nodes }
+        - id: disrupted
+          type: timeseries
+          title: Nodes taken down
+          description: By why Karpenter did
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          series:
+            - { query: 'round(sum by (reason) (increase(karpenter_nodeclaims_disrupted_total{nodepool="{{object.metadata.name}}"}[{{range.rate}}])))', legend: "{{metric.reason}}" }
+    - id: logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          # Wherever it was installed: kube-system by its guide, a namespace of its own for many.
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: app.kubernetes.io/name=karpenter }
+          lines: [{ path: NodePool.name, op: eq, value: "{{object.metadata.name}}" }]
+  actions:
+    - name: cpu-limit
+      key: "l"
+      label: Set CPU limit
+      icon: gauge
+      when: [{ path: spec.limits.cpu, op: exists }]
+      inputs:
+        - { name: cpu, label: CPU limit, type: text, required: true, default: "{{spec.limits.cpu}}", pattern: "^[0-9]+(\\.[0-9]+)?[mk]?$", patternMessage: "A number of cores, such as 64.", help: "Cores of all its nodes together. A lower one takes no node down: it only launches no more." }
+      patch:
+        spec:
+          limits: { cpu: "{{inputs.cpu}}" }
+    # A pool with a count of its own keeps that many nodes, whether pods need them or not.
+    - name: scale
+      key: "r"
+      label: Set node count
+      icon: scaling
+      when: [{ path: spec.replicas, op: exists }]
+      inputs:
+        - { name: replicas, label: Nodes, type: number, min: 0, max: 1000, required: true, default: "{{spec.replicas}}" }
+      patch:
+        spec:
+          replicas: "{{inputs.replicas}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: karpenter-nodeclaims
+spec:
+  target: { group: karpenter.sh, resource: nodeclaims }
+  icon: server
+  topology:
+    # Its one node, which starts at the pool.
+    passthrough: true
+    children: [{ group: "", resource: nodes }]
+  extraColumns:
+    - { header: Node, path: status.nodeName, format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
+    - { header: NodePool, path: 'metadata.labels["karpenter.sh/nodepool"]', format: link, link: "/r/{{$cluster}}/karpenter.sh/v1/nodepools/_/{{$value}}" }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Node pool, path: 'metadata.labels["karpenter.sh/nodepool"]', format: link, link: "/r/{{$cluster}}/karpenter.sh/v1/nodepools/_/{{$value}}" }
+    - { header: Node class, path: spec.nodeClassRef.name, format: link, ref: spec.nodeClassRef }
+    - { header: Node, path: status.nodeName, format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
+    - { header: Instance type, path: 'metadata.labels["node.kubernetes.io/instance-type"]', format: mono }
+    - { header: Capacity type, path: 'metadata.labels["karpenter.sh/capacity-type"]' }
+    - { header: Zone, path: 'metadata.labels["topology.kubernetes.io/zone"]' }
+    - { header: CPU, path: status.capacity.cpu, format: cpu }
+    - { header: Memory, path: status.capacity.memory, format: bytes }
+    - { header: Drifted, description: "Why it no longer matches its pool or class.", path: "status.conditions[type=Drifted].reason", hideWhenEmpty: true }
+    - { header: Expires after, path: spec.expireAfter }
+    - { header: Image, path: status.imageID, format: mono }
+    - { header: Provider ID, path: status.providerID, format: mono }
+  overview:
+    - id: requirements
+      type: detail
+      title: Requirements
+      description: What the node could be when Karpenter asked for it.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.requirements
+      fields:
+        - { header: Label, path: key, format: mono }
+        - { header: Operator, path: operator }
+        - { header: Values, path: values }
+  tabs:
+    - id: logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: app.kubernetes.io/name=karpenter }
+          lines: [{ path: NodeClaim.name, op: eq, value: "{{object.metadata.name}}" }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: karpenter-ec2nodeclasses
+spec:
+  target: { group: karpenter.k8s.aws, resource: ec2nodeclasses }
+  icon: settings
+  topology:
+    # The pools that make their nodes from it, which it doesn't manage.
+    children: [{ group: karpenter.sh, resource: nodepools, by: spec.template.spec.nodeClassRef.name, holds: true }]
+  extraColumns:
+    - { header: Images, description: "What it asks for: by alias, id, name or parameter.", template: "{{spec.amiSelectorTerms[0].alias ?? spec.amiSelectorTerms[0].id ?? spec.amiSelectorTerms[0].name ?? spec.amiSelectorTerms[0].ssmParameter ?? ''}}", format: mono }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Images, template: "{{spec.amiSelectorTerms[0].alias ?? spec.amiSelectorTerms[0].id ?? spec.amiSelectorTerms[0].name ?? spec.amiSelectorTerms[0].ssmParameter ?? ''}}", format: mono }
+    - { header: Image family, path: spec.amiFamily, hideWhenEmpty: true }
+    - { header: Role, path: spec.role, format: mono, hideWhenEmpty: true }
+    - { header: Instance profile, path: status.instanceProfile, format: mono }
+    - { header: Volumes, path: "spec.blockDeviceMappings[*].ebs.volumeSize", hideWhenEmpty: true }
+    - { header: Instance metadata, description: "Whether IMDSv2's tokens are required.", path: spec.metadataOptions.httpTokens }
+  overview:
+    - id: nodepools
+      type: table
+      title: NodePools
+      description: Those that make their nodes from it.
+      colSpan: 12
+      pageSize: 6
+      query: { cluster: "{{object.$cluster}}", group: karpenter.sh, version: v1, resource: nodepools }
+      where: [{ path: spec.template.spec.nodeClassRef.name, op: eq, value: "{{object.metadata.name}}" }, { path: spec.template.spec.nodeClassRef.kind, op: eq, value: EC2NodeClass }]
+    - id: amis
+      type: detail
+      title: Images found
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.amis
+      emptyText: "None: its pools launch nothing until one is."
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: ID, path: id, format: mono }
+        - { header: Deprecated, path: deprecated }
+    - id: subnets
+      type: detail
+      title: Subnets found
+      colSpan: 6
+      source: "{{object}}"
+      rows: status.subnets
+      emptyText: None match its selector.
+      fields:
+        - { header: ID, path: id, format: mono }
+        - { header: Zone, path: zone }
+    - id: security-groups
+      type: detail
+      title: Security groups found
+      colSpan: 6
+      source: "{{object}}"
+      rows: status.securityGroups
+      emptyText: None match its selector.
+      fields:
+        - { header: ID, path: id, format: mono }
+        - { header: Name, path: name }
+  tabs:
+    - id: logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: app.kubernetes.io/name=karpenter }
+          lines: [{ path: EC2NodeClass.name, op: eq, value: "{{object.metadata.name}}" }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: karpenter-node-pool
+spec:
+  title: Node pool
+  description: "What nodes Karpenter may launch for the pods that find no room, up to how much, and when it may take them down again."
+  icon: boxes
+  category: Karpenter
+  target: { group: karpenter.sh, resource: nodepools }
+  cluster: "{{values.cluster}}"
+  steps:
+    - { name: pool, title: Pool, description: "Where it is, and what its nodes are made from." }
+    - { name: nodes, title: Nodes, description: "What a node may be. The wider the choice, the cheaper and the likelier Karpenter finds one." }
+    - { name: limits, title: Limits, description: "What all its nodes together may come to. At a limit it launches no more." }
+    - { name: disruption, title: Disruption, description: "When Karpenter may drain a node and take it down." }
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, step: pool }
+    - { name: name, label: Name, type: text, required: true, placeholder: general, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, step: pool }
+    - { name: nodeClass, label: EC2 node class, type: select, required: true, optionsFrom: { query: { cluster: "{{values.cluster}}", group: karpenter.k8s.aws, version: v1, resource: ec2nodeclasses }, value: metadata.name }, help: "The image, network and role of its nodes.", path: spec.template.spec.nodeClassRef.name, step: pool }
+    - { name: weight, label: Weight, type: number, min: 1, max: 100, placeholder: "10", help: "Of the pools that suit a pod, the one of the most weight is tried first.", path: spec.weight, step: pool }
+    - name: requirements
+      label: Requirements
+      type: list
+      itemLabel: requirement
+      itemTitle: key
+      default:
+        - { key: karpenter.sh/capacity-type, operator: In, values: [on-demand] }
+        - { key: kubernetes.io/arch, operator: In, values: [amd64] }
+        - { key: karpenter.k8s.aws/instance-category, operator: In, values: [c, m, r] }
+        - { key: karpenter.k8s.aws/instance-generation, operator: Gt, values: ["4"] }
+      help: "All of them hold. Add spot to the capacity types for nodes that cost less and may be taken back."
+      step: nodes
+      path: spec.template.spec.requirements
+      fields:
+        - { name: key, label: Label, type: text, required: true, placeholder: node.kubernetes.io/instance-type, help: "Such as topology.kubernetes.io/zone or karpenter.k8s.aws/instance-family." }
+        - { name: operator, label: Operator, type: select, required: true, default: In, options: [In, NotIn, Exists, DoesNotExist, Gt, Lt, Gte, Lte], help: "Exists and DoesNotExist take no value; Gt, Lt, Gte and Lte one number." }
+        - { name: values, label: Values, type: list, itemLabel: value, path: "values[*]", fields: [{ name: value, label: Value, type: text, required: true }] }
+    - { name: labels, label: Labels, type: keyvalue, help: "Put on its nodes, for pods to ask for.", path: spec.template.metadata.labels, step: nodes }
+    - name: taints
+      label: Taints
+      type: list
+      itemLabel: taint
+      itemTitle: key
+      default: []
+      help: "Only pods that tolerate them run on its nodes."
+      step: nodes
+      path: spec.template.spec.taints
+      fields:
+        - { name: key, label: Key, type: text, required: true, placeholder: nvidia.com/gpu }
+        - { name: value, label: Value, type: text }
+        - { name: effect, label: Effect, type: select, required: true, default: NoSchedule, options: [NoSchedule, PreferNoSchedule, NoExecute] }
+    - { name: cpu, label: CPU limit, type: text, default: "64", pattern: "^[0-9]+(\\.[0-9]+)?[mk]?$", patternMessage: "A number of cores, such as 64.", help: "Cores. Empty for none: a mistake then launches nodes without end.", path: spec.limits.cpu, step: limits }
+    - { name: memory, label: Memory limit, type: text, default: 256Gi, pattern: "^[0-9]+(\\.[0-9]+)?([KMGTP]i?|k)?$", patternMessage: "A quantity, such as 256Gi.", help: "Empty for none.", path: spec.limits.memory, step: limits }
+    - { name: policy, label: Consolidate, type: select, options: [WhenEmptyOrUnderutilized, WhenEmpty], default: WhenEmptyOrUnderutilized, required: true, help: "WhenEmpty takes down only nodes nothing runs on. The other also moves pods to fewer or cheaper nodes.", path: spec.disruption.consolidationPolicy, step: disruption }
+    - { name: after, label: Consolidate after, type: text, default: 1m, required: true, pattern: "^(([0-9]+(s|m|h))+|Never)$", patternMessage: "Such as 30s, 5m or 1h30m, or Never.", help: "Since a pod last came to the node or left it.", path: spec.disruption.consolidateAfter, step: disruption }
+    - { name: expire, label: Nodes expire after, type: text, default: 720h, required: true, pattern: "^(([0-9]+(s|m|h))+|Never)$", patternMessage: "Such as 720h, or Never.", help: "However busy: budgets don't hold it back. 720h is 30 days.", path: spec.template.spec.expireAfter, step: disruption }
+    - name: budgets
+      label: Budgets
+      type: list
+      itemLabel: budget
+      itemTitle: nodes
+      default: [{ nodes: 10% }]
+      help: "How many nodes at a time. Where several apply, the smallest counts."
+      step: disruption
+      path: spec.disruption.budgets
+      fields:
+        - { name: nodes, label: Nodes, type: text, required: true, default: 10%, pattern: "^((100|[0-9]{1,2})%|[0-9]+)$", patternMessage: "A count or a percentage: 0, 5 or 10%.", help: "0 for none at all." }
+        - { name: reasons, label: For, type: list, itemLabel: reason, path: "reasons[*]", help: "Empty for all.", fields: [{ name: reason, label: Reason, type: select, required: true, default: Drifted, options: [Drifted, Underutilized, Empty] }] }
+        - { name: schedule, label: From, type: text, format: cron, placeholder: "0 9 * * mon-fri", help: "In UTC. Empty for always." }
+        - { name: duration, label: Lasts, type: text, placeholder: 8h, pattern: "^([0-9]+(m|h))+$", patternMessage: "Such as 8h or 90m.", help: "With a start." }
+  resources:
+    - apiVersion: karpenter.sh/v1
+      kind: NodePool
+      metadata:
+        name: "{{values.name}}"
+      spec:
+        weight: "{{values.weight}}"
+        limits: { $when: "{{values.cpu ?? values.memory ?? ''}}", cpu: "{{values.cpu}}", memory: "{{values.memory}}" }
+        disruption:
+          consolidationPolicy: "{{values.policy}}"
+          consolidateAfter: "{{values.after}}"
+          budgets: "{{values.budgets}}"
+        template:
+          metadata: { $when: "{{values.labels ?? ''}}", labels: "{{values.labels}}" }
+          spec:
+            nodeClassRef: { group: karpenter.k8s.aws, kind: EC2NodeClass, name: "{{values.nodeClass}}" }
+            expireAfter: "{{values.expire}}"
+            requirements: "{{values.requirements}}"
+            taints: "{{values.taints}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: karpenter-ec2-node-class
+spec:
+  title: EC2 node class
+  description: "What Karpenter makes nodes on AWS from: their image, network and role. Node pools name it."
+  icon: settings
+  category: Karpenter
+  target: { group: karpenter.k8s.aws, resource: ec2nodeclasses }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Node class }
+    - { name: name, label: Name, type: text, required: true, placeholder: default, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Node class }
+    - { name: role, label: IAM role, type: text, required: true, placeholder: KarpenterNodeRole-prod, help: "The role its nodes act as: a name, not an ARN.", path: spec.role, section: Node class }
+    - { name: alias, label: Image, type: text, required: true, default: al2023@latest, placeholder: "al2023@v20261210", pattern: "^[a-zA-Z0-9]+@.+$", patternMessage: "A family and a version, such as al2023@latest.", help: "al2023, al2, bottlerocket, windows2022 or windows2025, and its version. With latest, every release AWS makes replaces the nodes: pin one in production.", path: "spec.amiSelectorTerms[0].alias", section: Node class }
+    - { name: subnets, label: Subnets, type: text, required: true, placeholder: my-cluster, help: "Those whose tag karpenter.sh/discovery is this, usually the cluster's name.", section: Network }
+    - { name: securityGroups, label: Security groups, type: text, required: true, placeholder: my-cluster, help: "By the same tag.", section: Network }
+    - { name: tags, label: Tags, type: keyvalue, help: "Put on the instances, their volumes and network interfaces.", path: spec.tags, section: AWS }
+  resources:
+    - apiVersion: karpenter.k8s.aws/v1
+      kind: EC2NodeClass
+      metadata:
+        name: "{{values.name}}"
+      spec:
+        role: "{{values.role}}"
+        amiSelectorTerms: [{ alias: "{{values.alias}}" }]
+        subnetSelectorTerms: [{ tags: { karpenter.sh/discovery: "{{values.subnets}}" } }]
+        securityGroupSelectorTerms: [{ tags: { karpenter.sh/discovery: "{{values.securityGroups}}" } }]
+        tags: "{{values.tags}}"

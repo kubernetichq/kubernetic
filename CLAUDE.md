@@ -693,7 +693,17 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   its namespace's as listed. A new screen of one object gets the same.
 - The only coded screens are generic (page renderer, any-type list/detail, form
   runner, cluster explorer, Studio). New screens are Page CRs in
-  `ui/src/seed/pages.yaml`.
+  the seed.
+- **An integration is one file**,
+  `ui/src/seed/integrations/<category>/<name>.yaml`: the Pages, Views and Forms
+  it adds, together. The category (`autoscaling`, `data`, `delivery`,
+  `networking`, `observability`, `platform`, `security`, `storage`) only sorts the files. Every YAML file under the seed is
+  read (the fake's glob, `make seed`, `manifests.Load`), so a new one is listed
+  nowhere, and built-ins are in order of name, whatever file they are in. The
+  seed's `pages.yaml`, `views.yaml` and `forms.yaml` hold only what is about
+  Kubernetes' own types and the portal's (`TestIntegrationsApart`). A role's
+  sidebar and what it may see stay in `profiles.yaml` and
+  `access-policies.yaml`, whose entries' order means something.
 - The Studio edits Pages (`/studio/<page>`, `PageBuilder`), Views
   (`/studio/views/<view>`, `ViewBuilder`) and Forms (`/studio/forms/<form>`,
   `FormBuilder`: its fields, what it creates, and `FormRunner`'s `preview`

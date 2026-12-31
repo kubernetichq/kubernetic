@@ -1,0 +1,1126 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: strimzi
+spec:
+  title: Kafka
+  description: Every Kafka cluster Strimzi runs, with its topics and users, and the Connect clusters moving data in and out of them.
+  icon: waypoints
+  requires:
+    - { group: kafka.strimzi.io, resource: kafkas }
+  widgets:
+    - id: ready
+      type: stat
+      title: Kafka clusters ready
+      description: Those the operator brought to what their spec says.
+      colSpan: 4
+      icon: waypoints
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkas }
+      where: [{ path: $status, op: eq, value: Ready }]
+    - id: topics-failed
+      type: stat
+      title: Topics not ready
+      description: "Their Kafka refused what they ask for: more copies than it has brokers, fewer partitions than before."
+      colSpan: 4
+      icon: list-ordered
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkatopics }
+      where: [{ path: $status, op: eq, value: NotReady }]
+    - id: users-failed
+      type: stat
+      title: Users not ready
+      description: "Not created, or not as they are now asked for."
+      colSpan: 4
+      icon: user
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkausers }
+      where: [{ path: $status, op: eq, value: NotReady }]
+    - id: connectors-failed
+      type: stat
+      title: Connectors not ready
+      description: "One of their tasks failed, or their Connect cluster can't run them."
+      colSpan: 4
+      icon: puzzle
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkaconnectors }
+      where: [{ path: $status, op: eq, value: NotReady }]
+    - id: connectors-held
+      type: stat
+      title: Connectors held
+      description: "Paused or stopped on purpose, so they move no data."
+      colSpan: 4
+      icon: pause
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkaconnectors }
+      where: [{ path: spec.state, op: in, value: [paused, stopped] }]
+    - id: topics-paused
+      type: stat
+      title: Topics left alone
+      description: "Their reconciliation is paused, or Strimzi doesn't manage them: what changes in their spec isn't applied."
+      colSpan: 4
+      icon: ban
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkatopics }
+      where: [{ path: $status, op: in, value: [Paused, Unmanaged] }]
+    - id: clusters
+      type: table
+      title: Kafka clusters
+      description: Those with something wrong first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      create: true
+      actions: [pause, resume, edit]
+      filterBy: [ready]
+      order: [{ path: $status, first: [NotReady, Pending, Paused] }]
+      emptyText: None yet. New Kafka cluster makes one, with its nodes.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkas }
+    - id: messages
+      type: timeseries
+      title: Messages in
+      description: "A second, by namespace, where a cluster runs Extra Metrics or the Kafka Exporter"
+      colSpan: 4
+      unit: number
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (namespace) (max by (namespace, topic, partition) (rate(kafka_topic_partition_current_offset{namespace=~"{{scope.namespace ?? ''.+''}}",topic!~"__.+"}[{{range.rate}}])))'
+          legend: "{{metric.namespace}}"
+    - id: lag
+      type: timeseries
+      title: Consumer lag
+      description: "Messages groups have yet to read, by namespace"
+      colSpan: 4
+      unit: number
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (namespace) (max by (namespace, consumergroup, topic, partition) (kafka_consumergroup_lag{namespace=~"{{scope.namespace ?? ''.+''}}"}))'
+          legend: "{{metric.namespace}}"
+    - id: ca
+      type: timeseries
+      title: Days until a CA expires
+      description: "Strimzi renews its own 30 days ahead"
+      colSpan: 4
+      unit: number
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'min by (resource_namespace, cluster) (strimzi_certificate_expiration_timestamp_ms{resource_namespace=~"{{scope.namespace ?? ''.+''}}"} / 1000 - time()) / 86400'
+          legend: "{{metric.resource_namespace}}/{{metric.cluster}}"
+    - id: topics
+      type: table
+      title: Topics
+      description: Those with something wrong first. One an application made by itself has no KafkaTopic, so it isn't here.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      create: true
+      actions: [pause, resume, edit, delete]
+      filterBy: [topics-failed, topics-paused]
+      order: [{ path: $status, first: [NotReady, Pending, Paused] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkatopics }
+    - id: users
+      type: table
+      title: Users
+      description: Who may connect, and with what.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      create: true
+      actions: [edit, delete]
+      filterBy: [users-failed]
+      order: [{ path: $status, first: [NotReady, Pending, Paused] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkausers }
+    - id: connects
+      type: table
+      title: Connect clusters
+      description: Workers that run connectors.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 5
+      actions: [pause, resume]
+      order: [{ path: $status, first: [NotReady, Pending, Paused] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkaconnects }
+    - id: connectors
+      type: table
+      title: Connectors
+      description: Each brings data into Kafka, or takes it out.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      actions: [restart, restart-failed, pause-connector, start]
+      filterBy: [connectors-failed, connectors-held]
+      order: [{ path: $status, first: [NotReady, Pending, Paused, Stopped] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkaconnectors }
+    - id: pools
+      type: table
+      title: Node pools
+      description: The brokers and controllers of each cluster.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      actions: [scale]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkanodepools }
+    - id: operator
+      type: table
+      title: Operator
+      description: Open its pod for its logs.
+      colSpan: 12
+      rowClick: details
+      pageSize: 3
+      search: false
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: pods, labelSelector: strimzi.io/kind=cluster-operator }
+---
+# Strimzi. A failure is a condition of type NotReady, not a Ready that is False,
+# so the Ready column its CRDs print is empty then: $status says it instead.
+# Everything of a Kafka cluster names it by the label strimzi.io/cluster, as the
+# connectors of a Connect cluster name theirs.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: strimzi-kafkas
+spec:
+  target: { group: kafka.strimzi.io, resource: kafkas }
+  icon: waypoints
+  topology:
+    pods: "strimzi.io/cluster={{object.metadata.name}},strimzi.io/kind=Kafka"
+    children:
+      - { group: kafka.strimzi.io, resource: kafkanodepools, by: 'metadata.labels["strimzi.io/cluster"]' }
+      # Data in it, rather than what it runs.
+      - { group: kafka.strimzi.io, resource: kafkatopics, by: 'metadata.labels["strimzi.io/cluster"]', holds: true }
+      - { group: kafka.strimzi.io, resource: kafkausers, by: 'metadata.labels["strimzi.io/cluster"]', holds: true }
+  extraColumns:
+    - { header: Ready, description: "Ready, or not with why in Message. Paused while the operator is told to leave it alone.", path: $status, format: status }
+    - { header: Warnings, path: "status.conditions[type=Warning].status", priority: 1 }
+    - { header: Metadata version, path: status.kafkaMetadataVersion, priority: 1 }
+    - { header: Node pools, description: "What its brokers and controllers run in.", path: "status.kafkaNodePools[*].name" }
+    - { header: Listeners, description: "How clients reach it.", path: "spec.kafka.listeners[*].name" }
+    - { header: Message, description: "Why it isn't ready.", template: "{{status.conditions[type=NotReady].message ?? ''}}" }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, description: "Why it isn't ready.", path: "status.conditions[type=NotReady].message", hideWhenEmpty: true }
+    - { header: Warning, description: "What the operator would have you change.", path: "status.conditions[type=Warning].message", hideWhenEmpty: true }
+    - { header: Kafka version, path: status.kafkaVersion }
+    - { header: Metadata version, description: "Of its KRaft metadata: raised after the brokers, and never lowered.", path: status.kafkaMetadataVersion }
+    - { header: Node pools, path: "status.kafkaNodePools[*].name" }
+    - { header: Authorization, description: "What checks its users' ACLs. Without one, anyone who connects may do anything.", template: "{{spec.kafka.authorization.type ?? 'none'}}" }
+    - { header: Copies of a partition, description: "For a topic that doesn't say how many.", path: 'spec.kafka.config["default.replication.factor"]', hideWhenEmpty: true }
+    - { header: In sync to write, description: "How many copies must have a message before a producer that asks for all is told it is kept.", path: 'spec.kafka.config["min.insync.replicas"]', hideWhenEmpty: true }
+    - { header: Operator, description: "The version of Strimzi that last reconciled it.", path: status.operatorLastSuccessfulVersion, hideWhenEmpty: true }
+    - { header: Cluster ID, path: status.clusterId, format: mono }
+  overview:
+    - id: listeners
+      type: detail
+      title: Listeners
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.kafka.listeners
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Port, path: port }
+        - { header: Type, description: "internal is reached from this cluster alone.", path: type }
+        - { header: TLS, template: "{{tls ?? false}}" }
+        - { header: Authentication, template: "{{authentication.type ?? 'none'}}" }
+    - id: addresses
+      type: detail
+      title: Addresses
+      description: What a client is given to start from.
+      colSpan: 6
+      source: "{{object}}"
+      rows: status.listeners
+      emptyText: None yet.
+      fields:
+        - { header: Listener, path: name, format: mono }
+        - { header: Bootstrap servers, path: bootstrapServers, format: mono }
+    - id: pools
+      type: table
+      title: Node pools
+      description: Its brokers and controllers, a pool for each kind of node.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      emptyText: None, so nothing runs. A Kafka needs a pool whose label strimzi.io/cluster names it.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "kafka.strimzi.io", version: v1, resource: kafkanodepools, labelSelector: "strimzi.io/cluster={{object.metadata.name}}" }
+    - id: topics
+      type: table
+      title: Topics
+      description: Those with a KafkaTopic. One an application made by itself has none.
+      colSpan: 12
+      rowClick: details
+      pageSize: 8
+      actions: [edit]
+      search: true
+      create: true
+      emptyText: None.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "kafka.strimzi.io", version: v1, resource: kafkatopics, labelSelector: "strimzi.io/cluster={{object.metadata.name}}" }
+    - id: users
+      type: table
+      title: Users
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      actions: [edit]
+      search: true
+      create: true
+      emptyText: None.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "kafka.strimzi.io", version: v1, resource: kafkausers, labelSelector: "strimzi.io/cluster={{object.metadata.name}}" }
+  tabs:
+    # By topic and by group: what Strimzi's Extra Metrics says, or the Kafka
+    # Exporter it replaces, whichever the cluster runs. The brokers' own metrics
+    # are named by a file each installation writes, so none is read.
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: messages
+          type: timeseries
+          title: Messages in
+          description: "A second, by topic"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum by (topic) (max by (topic, partition) (rate(kafka_topic_partition_current_offset{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-extra-metrics-.+",topic!~"__.+"}[{{range.rate}}])))'
+              legend: "{{metric.topic}}"
+              when: [{ path: object.spec.extraMetrics, op: exists }]
+            - query: 'sum by (topic) (max by (topic, partition) (rate(kafka_topic_partition_current_offset{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-kafka-exporter-.+",topic!~"__.+"}[{{range.rate}}])))'
+              legend: "{{metric.topic}}"
+              when: [{ path: object.spec.kafkaExporter, op: exists }]
+        - id: lag
+          type: timeseries
+          title: Consumer lag
+          description: "Messages a group has yet to read, over its topics"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum by (consumergroup) (max by (consumergroup, topic, partition) (kafka_consumergroup_lag{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-extra-metrics-.+"}))'
+              legend: "{{metric.consumergroup}}"
+              when: [{ path: object.spec.extraMetrics, op: exists }]
+            - query: 'sum by (consumergroup) (max by (consumergroup, topic, partition) (kafka_consumergroup_lag{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-kafka-exporter-.+"}))'
+              legend: "{{metric.consumergroup}}"
+              when: [{ path: object.spec.kafkaExporter, op: exists }]
+        - id: under-replicated
+          type: timeseries
+          title: Partitions short of a copy
+          description: "Under-replicated: another broker lost may lose data"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum(max by (topic, partition) (kafka_topic_partition_under_replicated_partition{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-extra-metrics-.+"}))'
+              legend: "Under-replicated"
+              when: [{ path: object.spec.extraMetrics, op: exists }]
+            - query: 'sum(max by (topic, partition) (kafka_topic_partition_under_replicated_partition{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.name}}-kafka-exporter-.+"}))'
+              legend: "Under-replicated"
+              when: [{ path: object.spec.kafkaExporter, op: exists }]
+        - id: ca
+          type: timeseries
+          title: Days until its CAs expire
+          description: "Strimzi renews its own 30 days ahead, and restarts the brokers to do it"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'min by (type) (strimzi_certificate_expiration_timestamp_ms{cluster="{{object.metadata.name}}",resource_namespace="{{object.metadata.namespace}}"} / 1000 - time()) / 86400'
+              legend: "{{metric.type}}"
+        - id: cpu
+          type: timeseries
+          title: CPU
+          description: "Cores used, by pod"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: cpu
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, labelSelector: "strimzi.io/name={{object.metadata.name}}-kafka" }
+          series:
+            - query: 'sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"}[{{range.rate}}]))'
+              legend: "{{metric.pod}}"
+        - id: memory
+          type: timeseries
+          title: Memory
+          description: "Working set, by pod: what the OOM killer counts"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, labelSelector: "strimzi.io/name={{object.metadata.name}}-kafka" }
+          series:
+            - query: 'sum by (pod) (container_memory_working_set_bytes{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"})'
+              legend: "{{metric.pod}}"
+        - id: disk
+          type: timeseries
+          title: Disk used
+          description: "By each node's volume. A broker whose disk is full stops."
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, labelSelector: "strimzi.io/name={{object.metadata.name}}-kafka" }
+          series:
+            - query: 'max by (persistentvolumeclaim) (kubelet_volume_stats_used_bytes{namespace="{{object.metadata.namespace}}",persistentvolumeclaim=~"data-([0-9]+-)?({{pods}})"})'
+              legend: "{{metric.persistentvolumeclaim}}"
+    - id: operator-logs
+      label: Operator logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: "strimzi.io/kind=cluster-operator" }
+          lines: [{ path: object, op: eq, value: "Kafka({{object.metadata.namespace}}/{{object.metadata.name}})" }]
+  actions:
+    - name: pause
+      key: "z"
+      label: Pause reconciliation
+      icon: pause
+      confirm: "The operator leaves its brokers as they are: no change to its spec is applied, and no certificate renewed. It keeps running, and its topics and users are still looked after."
+      when: [{ path: 'metadata.annotations["strimzi.io/pause-reconciliation"]', op: neq, value: "true" }]
+      patch: { metadata: { annotations: { strimzi.io/pause-reconciliation: "true" } } }
+    - name: resume
+      key: "z"
+      label: Resume reconciliation
+      icon: play
+      confirm: "The operator brings it to what its spec says, with every change made since it was paused."
+      when: [{ path: 'metadata.annotations["strimzi.io/pause-reconciliation"]', op: eq, value: "true" }]
+      patch: { metadata: { annotations: { strimzi.io/pause-reconciliation: null } } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: strimzi-nodepools
+spec:
+  target: { group: kafka.strimzi.io, resource: kafkanodepools }
+  icon: server
+  topology:
+    pods: "strimzi.io/kind=Kafka,strimzi.io/pool-name={{object.metadata.name}}"
+    children:
+      - { group: core.strimzi.io, resource: strimzipodsets }
+      # They stay when it goes, unless told otherwise.
+      - { group: "", resource: persistentvolumeclaims, by: 'metadata.labels["strimzi.io/pool-name"]', holds: true }
+  extraColumns:
+    - { header: Kafka, description: "The Kafka cluster it is of.", path: 'metadata.labels["strimzi.io/cluster"]', format: link, link: "/r/{{$cluster}}/kafka.strimzi.io/v1/kafkas/{{metadata.namespace}}/{{$value}}" }
+    - { header: Storage, description: "Of each node, by volume.", path: "spec.storage.volumes[*].size" }
+    - { header: NodeIds, description: "Each node's ID in the Kafka cluster.", path: "status.nodeIds[*]" }
+  summary:
+    - { header: Kafka, description: "The Kafka cluster it is of.", path: 'metadata.labels["strimzi.io/cluster"]', format: link, link: "/r/{{$cluster}}/kafka.strimzi.io/v1/kafkas/{{metadata.namespace}}/{{$value}}" }
+    - { header: Roles, description: "broker keeps the messages, controller the cluster's metadata.", path: "spec.roles[*]" }
+    - { header: Nodes, path: spec.replicas }
+    - { header: Node IDs, path: "status.nodeIds[*]" }
+    - { header: Storage, path: "spec.storage.volumes[*].size" }
+    - { header: Storage type, template: "{{spec.storage.type}}" }
+    - { header: Storage class, path: "spec.storage.volumes[*].class", hideWhenEmpty: true }
+    - { header: CPU, path: spec.resources.requests.cpu, hideWhenEmpty: true }
+    - { header: Memory, path: spec.resources.requests.memory, hideWhenEmpty: true }
+  overview:
+    - id: pods
+      type: table
+      title: Pods
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      emptyText: None runs.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, labelSelector: "strimzi.io/kind=Kafka,strimzi.io/pool-name={{object.metadata.name}}" }
+    - id: claims
+      type: table
+      title: Volumes
+      description: Each node's own. They outlive it unless its storage says deleteClaim.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      emptyText: None. Its nodes keep their data in the pod, and lose it with it.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: persistentvolumeclaims, labelSelector: "strimzi.io/kind=Kafka,strimzi.io/pool-name={{object.metadata.name}}" }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: cpu
+          type: timeseries
+          title: CPU
+          description: "Cores used, by pod"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: cpu
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, labelSelector: "strimzi.io/kind=Kafka,strimzi.io/pool-name={{object.metadata.name}}" }
+          series:
+            - query: 'sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"}[{{range.rate}}]))'
+              legend: "{{metric.pod}}"
+          references:
+            - { label: request each, path: object.spec.resources.requests.cpu }
+            - { label: limit each, path: object.spec.resources.limits.cpu }
+        - id: memory
+          type: timeseries
+          title: Memory
+          description: "Working set, by pod: what the OOM killer counts"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, labelSelector: "strimzi.io/kind=Kafka,strimzi.io/pool-name={{object.metadata.name}}" }
+          series:
+            - query: 'sum by (pod) (container_memory_working_set_bytes{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"})'
+              legend: "{{metric.pod}}"
+          references:
+            - { label: request each, path: object.spec.resources.requests.memory }
+            - { label: limit each, path: object.spec.resources.limits.memory }
+        - id: disk
+          type: timeseries
+          title: Disk used
+          description: "By each node's volume. A broker whose disk is full stops."
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, labelSelector: "strimzi.io/kind=Kafka,strimzi.io/pool-name={{object.metadata.name}}" }
+          series:
+            - query: 'max by (persistentvolumeclaim) (kubelet_volume_stats_used_bytes{namespace="{{object.metadata.namespace}}",persistentvolumeclaim=~"data-([0-9]+-)?({{pods}})"})'
+              legend: "{{metric.persistentvolumeclaim}}"
+  actions:
+    # Strimzi changes the number of brokers, never that of the controllers.
+    - name: scale
+      key: "r"
+      label: Set nodes
+      icon: scaling
+      confirm: "A new broker gets no partition by itself: move some there with a KafkaRebalance. One that still holds partitions isn't removed: the operator puts the number back."
+      when: [{ path: "spec.roles[*]", op: neq, value: controller }]
+      inputs:
+        - { name: replicas, label: Nodes, type: number, required: true, min: 1, default: "{{spec.replicas}}" }
+      patch: { spec: { replicas: "{{inputs.replicas}}" } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: strimzi-podsets
+spec:
+  target: { group: core.strimzi.io, resource: strimzipodsets }
+  icon: boxes
+  topology:
+    pods: "{{object.spec.selector.matchLabels}}"
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Pods, description: "Ready, of those it runs.", template: "{{status.readyPods ?? 0}}/{{status.pods ?? 0}}" }
+    - { header: Up to date, description: "On what its spec says now. The rest are restarted, one at a time.", template: "{{status.currentPods ?? 0}}/{{status.pods ?? 0}}" }
+    - { header: Of, path: "metadata.ownerReferences[0].name", format: link, ref: "metadata.ownerReferences[0]" }
+  actions:
+    - name: restart
+      key: "r"
+      label: Restart
+      icon: rotate-ccw
+      confirm: "The operator restarts its pods one at a time, a broker only once the rest can do without it. It starts at its next look, every two minutes unless set otherwise."
+      patch: { metadata: { annotations: { strimzi.io/manual-rolling-update: "true" } } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: strimzi-topics
+spec:
+  target: { group: kafka.strimzi.io, resource: kafkatopics }
+  icon: list-ordered
+  related:
+    - { name: kafka, named: '{{metadata.labels["strimzi.io/cluster"]}}', refType: { group: kafka.strimzi.io, kind: Kafka } }
+  # Its own Cluster is the Kafka cluster, a name the portal's column has: so all of them are said here.
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Ready, description: "Ready, or not with why in Message. Paused while the operator is told to leave it alone.", path: $status, format: status }
+    - { header: Kafka, description: "The Kafka cluster it is of.", path: 'metadata.labels["strimzi.io/cluster"]', format: link, link: "/r/{{$cluster}}/kafka.strimzi.io/v1/kafkas/{{metadata.namespace}}/{{$value}}" }
+    - { header: Partitions, path: spec.partitions, align: right }
+    - { header: Replication factor, description: "How many brokers keep each partition. None: as its cluster does by default.", path: spec.replicas, align: right }
+    - { header: Message, description: "Why it isn't ready.", template: "{{status.conditions[type=Ready].message ?? ''}}" }
+    - { header: Keeps for, description: "retention.ms, in milliseconds. Empty for the cluster's own.", path: 'spec.config["retention.ms"]', align: right, priority: 1 }
+    - { header: Clean-up, description: "delete drops the oldest, compact keeps the last of each key. Empty for the cluster's own.", path: 'spec.config["cleanup.policy"]', priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, description: "Why it isn't ready.", path: "status.conditions[type=Ready].message", hideWhenEmpty: true }
+    - { header: Warning, description: "What the operator would have you change.", path: "status.conditions[type=Warning].message", hideWhenEmpty: true }
+    - { header: Kafka, description: "The Kafka cluster it is of.", path: 'metadata.labels["strimzi.io/cluster"]', format: link, link: "/r/{{$cluster}}/kafka.strimzi.io/v1/kafkas/{{metadata.namespace}}/{{$value}}" }
+    - { header: Name in Kafka, path: status.topicName, format: mono }
+    - { header: Partitions, description: "They can be added, never taken away.", path: spec.partitions }
+    - { header: Replication factor, description: "How many brokers keep each partition. None: as its cluster does by default.", path: spec.replicas }
+    - { header: Changing copies, path: status.replicasChange.state, hideWhenEmpty: true }
+    - { header: To, path: status.replicasChange.targetReplicas, hideWhenEmpty: true }
+    - { header: Change says, path: status.replicasChange.message, hideWhenEmpty: true }
+    - { header: Topic ID, path: status.topicId, format: mono, hideWhenEmpty: true }
+  overview:
+    - id: config
+      type: detail
+      title: Settings
+      description: Those it sets for itself. The rest are its cluster's.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.config
+      hideWhenEmpty: true
+      fields:
+        - { header: Setting, path: key, format: mono }
+        - { header: Value, path: value, format: mono }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: messages
+          type: timeseries
+          title: Messages in
+          description: "A second"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum(max by (partition) (rate(kafka_topic_partition_current_offset{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.labels["strimzi.io/cluster"]}}-extra-metrics-.+",topic="{{object.status.topicName ?? object.metadata.name}}"}[{{range.rate}}])))'
+              legend: "In"
+              when: [{ path: object.$related.kafka.spec.extraMetrics, op: exists }]
+            - query: 'sum(max by (partition) (rate(kafka_topic_partition_current_offset{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.labels["strimzi.io/cluster"]}}-kafka-exporter-.+",topic="{{object.status.topicName ?? object.metadata.name}}"}[{{range.rate}}])))'
+              legend: "In"
+              when: [{ path: object.$related.kafka.spec.kafkaExporter, op: exists }]
+        - id: kept
+          type: timeseries
+          title: Messages kept
+          description: "Between the oldest and the newest"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum(max by (partition) (kafka_topic_partition_current_offset{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.labels["strimzi.io/cluster"]}}-extra-metrics-.+",topic="{{object.status.topicName ?? object.metadata.name}}"}) - max by (partition) (kafka_topic_partition_oldest_offset{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.labels["strimzi.io/cluster"]}}-extra-metrics-.+",topic="{{object.status.topicName ?? object.metadata.name}}"}))'
+              legend: "Kept"
+              when: [{ path: object.$related.kafka.spec.extraMetrics, op: exists }]
+            - query: 'sum(max by (partition) (kafka_topic_partition_current_offset{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.labels["strimzi.io/cluster"]}}-kafka-exporter-.+",topic="{{object.status.topicName ?? object.metadata.name}}"}) - max by (partition) (kafka_topic_partition_oldest_offset{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.labels["strimzi.io/cluster"]}}-kafka-exporter-.+",topic="{{object.status.topicName ?? object.metadata.name}}"}))'
+              legend: "Kept"
+              when: [{ path: object.$related.kafka.spec.kafkaExporter, op: exists }]
+        - id: lag
+          type: timeseries
+          title: Consumer lag
+          description: "Messages each group has yet to read"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum by (consumergroup) (max by (consumergroup, partition) (kafka_consumergroup_lag{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.labels["strimzi.io/cluster"]}}-extra-metrics-.+",topic="{{object.status.topicName ?? object.metadata.name}}"}))'
+              legend: "{{metric.consumergroup}}"
+              when: [{ path: object.$related.kafka.spec.extraMetrics, op: exists }]
+            - query: 'sum by (consumergroup) (max by (consumergroup, partition) (kafka_consumergroup_lag{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.labels["strimzi.io/cluster"]}}-kafka-exporter-.+",topic="{{object.status.topicName ?? object.metadata.name}}"}))'
+              legend: "{{metric.consumergroup}}"
+              when: [{ path: object.$related.kafka.spec.kafkaExporter, op: exists }]
+        - id: in-sync
+          type: timeseries
+          title: Copies in sync
+          description: "Of all its partitions"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum(max by (partition) (kafka_topic_partition_in_sync_replica{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.labels["strimzi.io/cluster"]}}-extra-metrics-.+",topic="{{object.status.topicName ?? object.metadata.name}}"}))'
+              legend: "In sync"
+              when: [{ path: object.$related.kafka.spec.extraMetrics, op: exists }]
+            - query: 'sum(max by (partition) (kafka_topic_partition_in_sync_replica{namespace="{{object.metadata.namespace}}",pod=~"{{object.metadata.labels["strimzi.io/cluster"]}}-kafka-exporter-.+",topic="{{object.status.topicName ?? object.metadata.name}}"}))'
+              legend: "In sync"
+              when: [{ path: object.$related.kafka.spec.kafkaExporter, op: exists }]
+    - id: operator-logs
+      label: Operator logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          container: topic-operator
+          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, labelSelector: "strimzi.io/name={{object.metadata.labels[\"strimzi.io/cluster\"]}}-entity-operator" }
+          lines: [{ path: object, op: eq, value: "KafkaTopic({{object.metadata.namespace}}/{{object.metadata.name}})" }]
+  actions:
+    - name: pause
+      key: "z"
+      label: Pause reconciliation
+      icon: pause
+      confirm: "The operator leaves the topic as it is: no change to its spec is applied, and none made in Kafka undone."
+      when: [{ path: 'metadata.annotations["strimzi.io/pause-reconciliation"]', op: neq, value: "true" }]
+      patch: { metadata: { annotations: { strimzi.io/pause-reconciliation: "true" } } }
+    - name: resume
+      key: "z"
+      label: Resume reconciliation
+      icon: play
+      confirm: "The operator brings it to what its spec says, with every change made since it was paused."
+      when: [{ path: 'metadata.annotations["strimzi.io/pause-reconciliation"]', op: eq, value: "true" }]
+      patch: { metadata: { annotations: { strimzi.io/pause-reconciliation: null } } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: strimzi-users
+spec:
+  target: { group: kafka.strimzi.io, resource: kafkausers }
+  icon: user
+  # As with topics: its own Cluster is the Kafka cluster.
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Ready, description: "Ready, or not with why in Message. Paused while the operator is told to leave it alone.", path: $status, format: status }
+    - { header: Kafka, description: "The Kafka cluster it is of.", path: 'metadata.labels["strimzi.io/cluster"]', format: link, link: "/r/{{$cluster}}/kafka.strimzi.io/v1/kafkas/{{metadata.namespace}}/{{$value}}" }
+    - { header: Authentication, description: "How it proves who it is. Empty for a user that only has quotas or ACLs.", path: spec.authentication.type }
+    - { header: Authorization, path: spec.authorization.type }
+    - { header: Message, description: "Why it isn't ready.", template: "{{status.conditions[type=NotReady].message ?? ''}}" }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, description: "Why it isn't ready.", path: "status.conditions[type=NotReady].message", hideWhenEmpty: true }
+    - { header: Warning, description: "What the operator would have you change.", path: "status.conditions[type=Warning].message", hideWhenEmpty: true }
+    - { header: Kafka, description: "The Kafka cluster it is of.", path: 'metadata.labels["strimzi.io/cluster"]', format: link, link: "/r/{{$cluster}}/kafka.strimzi.io/v1/kafkas/{{metadata.namespace}}/{{$value}}" }
+    - { header: Authentication, template: "{{spec.authentication.type ?? 'none'}}" }
+    - { header: Name in Kafka, description: "As its ACLs know it: the subject of its certificate, or its name.", path: status.username, format: mono }
+    - { header: Credentials, description: "The Secret its application reads: its certificate and key, or its password.", path: status.secret, format: link, link: "/r/{{$cluster}}/core/v1/secrets/{{metadata.namespace}}/{{$value}}" }
+    - { header: Sends at most, description: "Bytes a second, to each broker.", path: spec.quotas.producerByteRate, format: bytes, hideWhenEmpty: true }
+    - { header: Reads at most, description: "Bytes a second, from each broker.", path: spec.quotas.consumerByteRate, format: bytes, hideWhenEmpty: true }
+    - { header: Broker time at most, description: "Percent of a broker's threads.", path: spec.quotas.requestPercentage, hideWhenEmpty: true }
+  overview:
+    - id: acls
+      type: detail
+      title: What it may do
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.authorization.acls
+      emptyText: "Nothing is said. Where its Kafka checks ACLs, it may do nothing."
+      fields:
+        - { header: Rule, template: "{{type ?? 'allow'}}" }
+        - { header: "On", path: resource.type }
+        - { header: Name, path: resource.name, format: mono }
+        - { header: Match, description: "literal is that name alone, or all with *; prefix every one that starts with it.", template: "{{resource.patternType ?? 'literal'}}" }
+        - { header: Operations, path: "operations[*]" }
+        - { header: From, template: "{{host ?? '*'}}", format: mono }
+  tabs:
+    - id: operator-logs
+      label: Operator logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          container: user-operator
+          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, labelSelector: "strimzi.io/name={{object.metadata.labels[\"strimzi.io/cluster\"]}}-entity-operator" }
+          lines: [{ path: object, op: eq, value: "KafkaUser({{object.metadata.namespace}}/{{object.metadata.name}})" }]
+  actions:
+    - name: pause
+      key: "z"
+      label: Pause reconciliation
+      icon: pause
+      confirm: "The operator leaves the user as it is: no change to its ACLs or quotas is applied, and its certificate isn't renewed."
+      when: [{ path: 'metadata.annotations["strimzi.io/pause-reconciliation"]', op: neq, value: "true" }]
+      patch: { metadata: { annotations: { strimzi.io/pause-reconciliation: "true" } } }
+    - name: resume
+      key: "z"
+      label: Resume reconciliation
+      icon: play
+      confirm: "The operator brings it to what its spec says, with every change made since it was paused."
+      when: [{ path: 'metadata.annotations["strimzi.io/pause-reconciliation"]', op: eq, value: "true" }]
+      patch: { metadata: { annotations: { strimzi.io/pause-reconciliation: null } } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: strimzi-connects
+spec:
+  target: { group: kafka.strimzi.io, resource: kafkaconnects }
+  icon: plug
+  topology:
+    pods: "strimzi.io/cluster={{object.metadata.name}},strimzi.io/kind=KafkaConnect"
+    children:
+      - { group: core.strimzi.io, resource: strimzipodsets }
+      - { group: kafka.strimzi.io, resource: kafkaconnectors, by: 'metadata.labels["strimzi.io/cluster"]' }
+  extraColumns:
+    - { header: Ready, description: "Ready, or not with why in Message. Paused while the operator is told to leave it alone.", path: $status, format: status }
+    - { header: Bootstrap servers, description: "The Kafka cluster it moves data in and out of.", path: spec.bootstrapServers, format: mono }
+    - { header: Version, description: "Of Kafka. Empty for the operator's own.", path: spec.version, priority: 1 }
+    - { header: Message, description: "Why it isn't ready.", template: "{{status.conditions[type=NotReady].message ?? ''}}" }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, description: "Why it isn't ready.", path: "status.conditions[type=NotReady].message", hideWhenEmpty: true }
+    - { header: Warning, description: "What the operator would have you change.", path: "status.conditions[type=Warning].message", hideWhenEmpty: true }
+    - { header: Workers, path: spec.replicas }
+    - { header: Bootstrap servers, path: spec.bootstrapServers, format: mono }
+    - { header: Group, description: "What makes its workers one cluster.", path: spec.groupId, format: mono }
+    - { header: Authentication, template: "{{spec.authentication.type ?? 'none'}}" }
+    - { header: KafkaConnectors, description: "Whether it runs those that name it. Without, connectors are made through its REST API, and none shows here.", template: '{{metadata.annotations["strimzi.io/use-connector-resources"] ?? false}}' }
+    - { header: REST API, description: "Inside the cluster.", path: status.url, format: mono }
+  overview:
+    - id: connectors
+      type: table
+      title: Connectors
+      colSpan: 12
+      rowClick: details
+      pageSize: 8
+      actions: [restart, restart-failed]
+      emptyText: None. A KafkaConnector whose label strimzi.io/cluster names it is one.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "kafka.strimzi.io", version: v1, resource: kafkaconnectors, labelSelector: "strimzi.io/cluster={{object.metadata.name}}" }
+    - id: plugins
+      type: detail
+      title: Plugins
+      description: The connectors its image can run.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.connectorPlugins
+      search: true
+      hideWhenEmpty: true
+      fields:
+        - { header: Class, path: class, format: mono }
+        - { header: Type, path: type }
+        - { header: Version, path: version }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: cpu
+          type: timeseries
+          title: CPU
+          description: "Cores used, by pod"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: cpu
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, labelSelector: "strimzi.io/kind=KafkaConnect,strimzi.io/cluster={{object.metadata.name}}" }
+          series:
+            - query: 'sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"}[{{range.rate}}]))'
+              legend: "{{metric.pod}}"
+          references:
+            - { label: request each, path: object.spec.resources.requests.cpu }
+            - { label: limit each, path: object.spec.resources.limits.cpu }
+        - id: memory
+          type: timeseries
+          title: Memory
+          description: "Working set, by pod: what the OOM killer counts"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, labelSelector: "strimzi.io/kind=KafkaConnect,strimzi.io/cluster={{object.metadata.name}}" }
+          series:
+            - query: 'sum by (pod) (container_memory_working_set_bytes{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"})'
+              legend: "{{metric.pod}}"
+          references:
+            - { label: request each, path: object.spec.resources.requests.memory }
+            - { label: limit each, path: object.spec.resources.limits.memory }
+    - id: operator-logs
+      label: Operator logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: "strimzi.io/kind=cluster-operator" }
+          lines: [{ path: object, op: eq, value: "KafkaConnect({{object.metadata.namespace}}/{{object.metadata.name}})" }]
+  actions:
+    - name: pause
+      key: "z"
+      label: Pause reconciliation
+      icon: pause
+      confirm: "The operator leaves its workers and connectors as they are: no change to either is applied. They keep running."
+      when: [{ path: 'metadata.annotations["strimzi.io/pause-reconciliation"]', op: neq, value: "true" }]
+      patch: { metadata: { annotations: { strimzi.io/pause-reconciliation: "true" } } }
+    - name: resume
+      key: "z"
+      label: Resume reconciliation
+      icon: play
+      confirm: "The operator brings it to what its spec says, with every change made since it was paused."
+      when: [{ path: 'metadata.annotations["strimzi.io/pause-reconciliation"]', op: eq, value: "true" }]
+      patch: { metadata: { annotations: { strimzi.io/pause-reconciliation: null } } }
+    - name: scale
+      key: "r"
+      label: Set workers
+      icon: scaling
+      confirm: "Its connectors' tasks are shared out again among them, and stop for a moment."
+      inputs:
+        - { name: replicas, label: Workers, type: number, required: true, min: 0, default: "{{spec.replicas}}" }
+      patch: { spec: { replicas: "{{inputs.replicas}}" } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: strimzi-connectors
+spec:
+  target: { group: kafka.strimzi.io, resource: kafkaconnectors }
+  icon: puzzle
+  # As with topics: its own Cluster is the Connect cluster.
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Running, or paused or stopped as told. Not ready when it, or a task of it, failed.", path: $status, format: status }
+    - { header: Connect, description: "The Connect cluster that runs it.", path: 'metadata.labels["strimzi.io/cluster"]', format: link, link: "/r/{{$cluster}}/kafka.strimzi.io/v1/kafkaconnects/{{metadata.namespace}}/{{$value}}" }
+    - { header: Direction, description: "source brings data into Kafka, sink takes it out.", path: status.connectorStatus.type }
+    - { header: Connector class, path: spec.class, format: mono }
+    - { header: Tasks, description: "How each of them is.", path: "status.connectorStatus.tasks[*].state" }
+    - { header: Max Tasks, path: spec.tasksMax, align: right, priority: 1 }
+    - { header: Restarts, description: "The operator's own, since it last ran well.", path: status.autoRestart.count, align: right, priority: 1 }
+    - { header: Message, description: "Why it isn't ready.", template: "{{status.conditions[type=NotReady].message ?? ''}}" }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, description: "Why it isn't ready.", path: "status.conditions[type=NotReady].message", hideWhenEmpty: true }
+    - { header: Warning, description: "What the operator would have you change.", path: "status.conditions[type=Warning].message", hideWhenEmpty: true }
+    - { header: Connect, description: "The Connect cluster that runs it.", path: 'metadata.labels["strimzi.io/cluster"]', format: link, link: "/r/{{$cluster}}/kafka.strimzi.io/v1/kafkaconnects/{{metadata.namespace}}/{{$value}}" }
+    - { header: Connector class, path: spec.class, format: mono }
+    - { header: Direction, description: "source brings data into Kafka, sink takes it out.", path: status.connectorStatus.type }
+    - { header: Told to be, path: spec.state, hideWhenEmpty: true }
+    - { header: Topics, path: "status.topics[*]" }
+    - { header: Tasks at most, path: spec.tasksMax }
+    - { header: Restarts itself, description: "Whether the operator restarts what failed, waiting longer each time.", template: "{{spec.autoRestart.enabled ?? false}}" }
+    - { header: Restarts, path: status.autoRestart.count, hideWhenEmpty: true }
+    - { header: Last restart, path: status.autoRestart.lastRestartTimestamp, format: age, hideWhenEmpty: true }
+  overview:
+    - id: tasks
+      type: detail
+      title: Tasks
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.connectorStatus.tasks
+      emptyText: None runs.
+      fields:
+        - { header: Task, path: id }
+        - { header: State, path: state, format: status }
+        - { header: Worker, path: worker_id, format: mono }
+        - { header: Error, path: trace }
+    # Credentials belong in a Secret its config refers to, but may be written in it: the YAML has it, not this page.
+  tabs:
+    - id: operator-logs
+      label: Operator logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: "strimzi.io/kind=cluster-operator" }
+          # The operator says what it does with a connector as of its Connect cluster.
+          lines: [{ path: object, op: eq, value: "KafkaConnect({{object.metadata.namespace}}/{{object.metadata.labels[\"strimzi.io/cluster\"]}})" }]
+  actions:
+    - name: restart
+      key: "r"
+      label: Restart
+      icon: rotate-ccw
+      confirm: "The connector and all its tasks start again, from where they had got to."
+      when: [{ path: 'metadata.annotations["strimzi.io/pause-reconciliation"]', op: neq, value: "true" }, { path: status.connectorStatus.connector.state, op: exists }]
+      patch: { metadata: { annotations: { strimzi.io/restart: includeTasks } } }
+    - name: restart-failed
+      key: "l"
+      label: Restart failed tasks
+      icon: refresh-cw
+      confirm: "Only what failed starts again. What runs is left alone."
+      when: [{ path: 'metadata.annotations["strimzi.io/pause-reconciliation"]', op: neq, value: "true" }, { path: "status.connectorStatus.tasks[*].state", op: eq, value: FAILED }]
+      patch: { metadata: { annotations: { strimzi.io/restart: "includeTasks,onlyFailed" } } }
+    - name: pause-connector
+      key: "u"
+      label: Pause connector
+      icon: pause
+      confirm: "It moves no data until started. Its tasks stay in place, holding what they hold."
+      when: [{ path: 'metadata.annotations["strimzi.io/pause-reconciliation"]', op: neq, value: "true" }, { path: spec.state, op: notin, value: [paused, stopped] }]
+      patch: { spec: { state: paused } }
+    - name: stop
+      key: "x"
+      label: Stop connector
+      icon: ban
+      confirm: "Its tasks are shut down, and where it had got to is kept: it goes on from there when started."
+      when: [{ path: 'metadata.annotations["strimzi.io/pause-reconciliation"]', op: neq, value: "true" }, { path: spec.state, op: neq, value: stopped }]
+      patch: { spec: { state: stopped } }
+    - name: start
+      key: "u"
+      label: Start connector
+      icon: circle-play
+      confirm: "It goes on from where it had got to."
+      when: [{ path: 'metadata.annotations["strimzi.io/pause-reconciliation"]', op: neq, value: "true" }, { path: spec.state, op: in, value: [paused, stopped] }]
+      patch: { spec: { state: running } }
+    - name: pause
+      key: "z"
+      label: Pause reconciliation
+      icon: pause
+      confirm: "The operator leaves it as it is: no change to it is applied, and it isn't restarted. It keeps moving data: to stop that, pause the connector."
+      when: [{ path: 'metadata.annotations["strimzi.io/pause-reconciliation"]', op: neq, value: "true" }]
+      patch: { metadata: { annotations: { strimzi.io/pause-reconciliation: "true" } } }
+    - name: resume
+      key: "z"
+      label: Resume reconciliation
+      icon: play
+      confirm: "The operator brings it to what its spec says, with every change made since it was paused."
+      when: [{ path: 'metadata.annotations["strimzi.io/pause-reconciliation"]', op: eq, value: "true" }]
+      patch: { metadata: { annotations: { strimzi.io/pause-reconciliation: null } } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: strimzi-kafka
+spec:
+  title: Kafka cluster
+  description: A Kafka cluster run by Strimzi, with the nodes it runs on and the operators that look after its topics and users.
+  icon: waypoints
+  category: Kafka
+  target: { group: kafka.strimzi.io, resource: kafkas }
+  # Its nodes are another object, which only the form that made it knows by name: any other is edited as YAML.
+  edits: [{ path: 'metadata.annotations["portal.kubernetic.com/form"]', op: eq, value: strimzi-kafka }]
+  cluster: "{{values.cluster}}"
+  steps:
+    - { name: cluster, title: Cluster, description: "Where it is, and what it is called there." }
+    - { name: nodes, title: Nodes, description: "Each both keeps messages and takes part in running the cluster. More pools can be added later, as KafkaNodePools." }
+    - { name: access, title: Access, description: "How clients reach it, and what they may do." }
+    - { name: data, title: Data, description: "What a topic that doesn't say gets." }
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, step: cluster }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "One the operator watches.", step: cluster }
+    - { name: name, label: Name, type: text, required: true, placeholder: events, pattern: "^[a-z0-9]([-a-z0-9]{0,30}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes, 32 at most.", autofocus: true, step: cluster }
+    - { name: version, label: Kafka version, type: text, placeholder: "4.4.0", pattern: "^[0-9]+\\.[0-9]+\\.[0-9]+$", patternMessage: "Such as 4.4.0.", help: "One the operator knows. Empty for its own, which then moves on as the operator is upgraded.", path: spec.kafka.version, step: cluster }
+    - { name: replicas, label: Nodes, type: number, required: true, min: 1, default: 3, help: "3 to go on without one, 5 without two. It isn't changed later: brokers are added as another pool.", step: nodes }
+    - { name: size, label: Disk of each, type: text, required: true, default: 100Gi, pattern: "^[0-9]+(\\.[0-9]+)?[KMGTP]i?$", patternMessage: "A quantity, such as 100Gi.", help: "It can grow where its storage class allows, never shrink.", step: nodes }
+    - { name: storageClass, label: Storage class, type: select, optionsFrom: { query: { cluster: "{{values.cluster}}", group: storage.k8s.io, version: v1, resource: storageclasses }, value: metadata.name }, help: "Empty for the cluster's default.", step: nodes }
+    - { name: cpu, label: CPU, type: text, default: 500m, pattern: "^[0-9]+(\\.[0-9]+)?m?$", patternMessage: "Cores, such as 2 or 500m.", help: "Requested, for each.", step: nodes }
+    - { name: memory, label: Memory, type: text, default: 2Gi, pattern: "^[0-9]+(\\.[0-9]+)?[KMGTP]i?$", patternMessage: "A quantity, such as 2Gi.", help: "Requested, and the most each may take. Half of it goes to the JVM's heap.", step: nodes }
+    - name: listeners
+      label: Listeners
+      type: list
+      itemLabel: listener
+      itemTitle: name
+      required: true
+      default: [{ name: tls, port: 9093, type: internal, tls: true, authentication: { type: tls } }]
+      help: "Each a port of its own."
+      path: spec.kafka.listeners
+      step: access
+      fields:
+        - { name: name, label: Name, type: text, required: true, placeholder: tls, pattern: "^[a-z0-9]{1,11}$", patternMessage: "Lowercase letters and digits, 11 at most." }
+        - { name: port, label: Port, type: number, required: true, default: 9092, min: 9092, max: 65535, help: "9404 and 9999 are Strimzi's own." }
+        - { name: type, label: Reached from, type: select, required: true, default: internal, options: [internal, cluster-ip, nodeport, loadbalancer, route], help: "internal and cluster-ip from this cluster alone. route is OpenShift's." }
+        - { name: tls, label: TLS, type: boolean, default: true }
+        - { name: authentication, label: Authentication, type: select, options: [tls, scram-sha-512], path: authentication.type, help: "tls is a client certificate, and needs TLS on. Empty lets anyone who reaches it in." }
+    - { name: acls, label: Check ACLs, type: boolean, default: true, help: "A user may then do only what its KafkaUser says. Off, anyone who connects may do anything.", path: spec.kafka.authorization, step: access }
+    - { name: copies, label: Copies of each partition, type: number, required: true, min: 1, default: 3, help: "Each on a node of its own, so no more than there are nodes.", path: 'spec.kafka.config["default.replication.factor"]', step: data }
+    - { name: inSync, label: Copies in sync to write, type: number, required: true, min: 1, default: 2, help: "Fewer than the copies, or losing a node stops producers.", path: 'spec.kafka.config["min.insync.replicas"]', step: data }
+    - { name: lag, label: Export consumer lag, type: boolean, default: false, help: "Runs Strimzi's Extra Metrics (Strimzi 1.4 and newer): messages and lag, by topic and group, for Prometheus to scrape.", path: spec.extraMetrics, step: data }
+  resources:
+    - apiVersion: kafka.strimzi.io/v1
+      kind: Kafka
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        kafka:
+          version: "{{values.version}}"
+          listeners: "{{values.listeners}}"
+          authorization: { $when: "{{values.acls}}", type: simple }
+          config:
+            default.replication.factor: "{{values.copies}}"
+            min.insync.replicas: "{{values.inSync}}"
+            offsets.topic.replication.factor: "{{values.copies}}"
+            transaction.state.log.replication.factor: "{{values.copies}}"
+            transaction.state.log.min.isr: "{{values.inSync}}"
+        entityOperator:
+          topicOperator: {}
+          userOperator: {}
+        extraMetrics: { $when: "{{values.lag}}", topicRegex: ".*", groupRegex: ".*", prometheusEndpoint: {} }
+    # Its name is its own in the namespace, whatever its Kafka.
+    - apiVersion: kafka.strimzi.io/v1
+      kind: KafkaNodePool
+      metadata:
+        name: "{{values.name}}-nodes"
+        namespace: "{{values.namespace}}"
+        labels:
+          strimzi.io/cluster: "{{values.name}}"
+      spec:
+        replicas: "{{values.replicas}}"
+        roles: [controller, broker]
+        resources:
+          requests: { cpu: "{{values.cpu}}", memory: "{{values.memory}}" }
+          limits: { $when: "{{values.memory ?? ''}}", memory: "{{values.memory}}" }
+        storage:
+          type: jbod
+          volumes:
+            - { id: 0, type: persistent-claim, size: "{{values.size}}", class: "{{values.storageClass}}", deleteClaim: false, kraftMetadata: shared }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: strimzi-topic
+spec:
+  title: Kafka topic
+  description: A topic of a Kafka cluster Strimzi runs.
+  icon: list-ordered
+  category: Kafka
+  target: { group: kafka.strimzi.io, resource: kafkatopics }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Topic }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "Its Kafka cluster's.", section: Topic }
+    - { name: kafka, label: Kafka cluster, type: select, required: true, optionsFrom: { query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: kafka.strimzi.io, version: v1, resource: kafkas }, value: metadata.name }, section: Topic }
+    - { name: name, label: Name, type: text, required: true, placeholder: orders, pattern: "^[a-z0-9]([-a-z0-9.]{0,247}[a-z0-9])?$", patternMessage: "Lowercase letters, digits, dashes and dots.", autofocus: true, section: Topic }
+    - { name: topicName, label: Name in Kafka, type: text, pattern: "^[a-zA-Z0-9._-]{1,249}$", patternMessage: "Letters, digits, dots, underscores and dashes.", help: "Only where it can't be the name above: with capitals or underscores. It can't be changed later.", path: spec.topicName, section: Topic }
+    - { name: partitions, label: Partitions, type: number, required: true, min: 1, default: 3, help: "The most consumers of a group that can share it. They can be added, never taken away, and adding some changes which one a key goes to.", path: spec.partitions, section: Size }
+    - { name: replicas, label: Copies of each, type: number, min: 1, max: 32767, help: "Empty for the cluster's default. No more than it has brokers, and changing it later takes Cruise Control.", path: spec.replicas, section: Size }
+    - { name: config, label: Settings, type: keyvalue, help: "Kafka's own. retention.ms: 604800000 keeps messages a week, cleanup.policy: compact the last of each key. What isn't here is the cluster's.", path: spec.config, section: Settings }
+  resources:
+    - apiVersion: kafka.strimzi.io/v1
+      kind: KafkaTopic
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+        labels:
+          strimzi.io/cluster: "{{values.kafka}}"
+      spec:
+        topicName: "{{values.topicName}}"
+        partitions: "{{values.partitions}}"
+        replicas: "{{values.replicas}}"
+        config: "{{values.config}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: strimzi-user
+spec:
+  title: Kafka user
+  description: Who an application is to a Kafka cluster, and what it may do there. Strimzi puts its credentials in a Secret of its name.
+  icon: user
+  category: Kafka
+  target: { group: kafka.strimzi.io, resource: kafkausers }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: User }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "Its Kafka cluster's.", section: User }
+    - { name: kafka, label: Kafka cluster, type: select, required: true, optionsFrom: { query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: kafka.strimzi.io, version: v1, resource: kafkas }, value: metadata.name }, section: User }
+    - { name: name, label: Name, type: text, required: true, placeholder: orders-api, pattern: "^[a-z0-9]([-a-z0-9]{0,60}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes, 62 at most.", autofocus: true, section: User }
+    - { name: auth, label: Authentication, type: select, default: tls, options: [tls, scram-sha-512, tls-external], help: "As one of the cluster's listeners asks: tls a certificate Strimzi makes, scram-sha-512 a password it makes, tls-external a certificate you bring.", path: spec.authentication.type, section: User }
+    - name: acls
+      label: What it may do
+      type: list
+      itemLabel: rule
+      itemTitle: name
+      default: [{ resource: { type: topic, patternType: literal }, operations: [Describe, Read] }]
+      help: "Where the cluster checks ACLs, nothing else is allowed. A consumer also needs Read on its group."
+      path: spec.authorization.acls
+      section: Access
+      fields:
+        - { name: type, label: "On", type: select, required: true, default: topic, options: [topic, group, transactionalId, cluster], path: resource.type }
+        - { name: name, label: Name, type: text, required: true, placeholder: orders, path: resource.name, when: [{ path: resource.type, op: neq, value: cluster }], help: "* for all." }
+        - { name: match, label: Match, type: select, required: true, default: literal, options: [literal, prefix], path: resource.patternType, when: [{ path: resource.type, op: neq, value: cluster }], help: "prefix is every one that starts with it." }
+        - { name: operations, label: Operations, type: list, itemLabel: operation, path: "operations[*]", fields: [{ name: operation, label: Operation, type: select, required: true, default: Read, options: [Read, Write, Create, Delete, Alter, Describe, DescribeConfigs, AlterConfigs, ClusterAction, IdempotentWrite, All] }] }
+        - { name: rule, label: Rule, type: select, options: [allow, deny], path: type, help: "Empty for allow. A deny wins over any allow." }
+    - { name: produce, label: Sends at most, type: number, min: 0, placeholder: "1048576", help: "Bytes a second, to each broker. Empty for no limit.", path: spec.quotas.producerByteRate, section: Limits }
+    - { name: consume, label: Reads at most, type: number, min: 0, placeholder: "2097152", help: "Bytes a second, from each broker. Empty for no limit.", path: spec.quotas.consumerByteRate, section: Limits }
+  resources:
+    - apiVersion: kafka.strimzi.io/v1
+      kind: KafkaUser
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+        labels:
+          strimzi.io/cluster: "{{values.kafka}}"
+      spec:
+        authentication: { $when: "{{values.auth ?? ''}}", type: "{{values.auth}}" }
+        authorization: { $when: "{{values.acls[*].resource.type ?? ''}}", type: simple, acls: "{{values.acls}}" }
+        quotas: { $when: "{{values.produce ?? values.consume ?? ''}}", producerByteRate: "{{values.produce}}", consumerByteRate: "{{values.consume}}" }

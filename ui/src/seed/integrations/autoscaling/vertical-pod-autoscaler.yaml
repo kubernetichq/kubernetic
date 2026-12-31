@@ -1,0 +1,65 @@
+# The Vertical Pod Autoscaler: what each container should ask for, from what
+# its pods have used, and whether the updater applies it.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: verticalpodautoscalers
+spec:
+  target: { group: autoscaling.k8s.io, resource: verticalpodautoscalers }
+  icon: scaling
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Target, description: "The workload whose pods it sizes.", path: spec.targetRef.name, format: link, ref: spec.targetRef }
+    - { header: Kind, path: spec.targetRef.kind, priority: 1 }
+    - { header: Mode, description: "Off only recommends; Initial sets requests when pods are created; Recreate evicts pods to resize them; InPlaceOrRecreate resizes them in place where it can.", path: spec.updatePolicy.updateMode }
+    - { header: Status, description: "Provided once the recommender has a recommendation; LowConfidence while it has under a day of samples.", path: $status, format: status }
+    - { header: CPU, description: "What it recommends the first container ask for.", path: "status.recommendation.containerRecommendations[0].target.cpu", format: cpu, align: right }
+    - { header: Memory, description: "What it recommends the first container ask for.", path: "status.recommendation.containerRecommendations[0].target.memory", format: bytes, align: right }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Target, path: spec.targetRef.name, format: link, ref: spec.targetRef }
+    - { header: Target kind, path: spec.targetRef.kind }
+    - { header: Mode, path: spec.updatePolicy.updateMode }
+    - { header: Min replicas, description: "The updater evicts only while at least this many pods are alive.", path: spec.updatePolicy.minReplicas, align: right }
+    - { header: Recommenders, path: "spec.recommenders[*].name" }
+    - { header: Controlled, description: "What it sizes, of every container it doesn't leave alone.", path: "spec.resourcePolicy.containerPolicies[0].controlledResources" }
+    - { header: Message, path: "status.conditions[type=RecommendationProvided].message" }
+  overview:
+    - id: recommendations
+      type: detail
+      title: Recommendations
+      description: Per container, the request it recommends, and the range the updater leaves alone. Uncapped is what it would recommend without the policy's bounds.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.recommendation.containerRecommendations
+      emptyText: No recommendation yet. The recommender needs samples of the pods' usage first.
+      fields:
+        - { header: Container, path: containerName, format: mono }
+        - { header: CPU, path: target.cpu, format: cpu }
+        - { header: Memory, path: target.memory, format: bytes }
+        - { header: CPU from, path: lowerBound.cpu, format: cpu }
+        - { header: CPU to, path: upperBound.cpu, format: cpu }
+        - { header: Memory from, path: lowerBound.memory, format: bytes }
+        - { header: Memory to, path: upperBound.memory, format: bytes }
+        - { header: Uncapped CPU, path: uncappedTarget.cpu, format: cpu }
+        - { header: Uncapped memory, path: uncappedTarget.memory, format: bytes }
+    - id: policies
+      type: detail
+      title: Container policies
+      description: "What it may set per container: `*` is every one not named."
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.resourcePolicy.containerPolicies
+      emptyText: Every container, with no bounds.
+      fields:
+        - { header: Container, path: containerName, format: mono }
+        - { header: Mode, template: "{{mode ?? 'Auto'}}" }
+        - { header: Controls, path: controlledResources }
+        - { header: Values, template: "{{controlledValues ?? 'RequestsAndLimits'}}" }
+        - { header: Min CPU, path: minAllowed.cpu, format: cpu }
+        - { header: Min memory, path: minAllowed.memory, format: bytes }
+        - { header: Max CPU, path: maxAllowed.cpu, format: cpu }
+        - { header: Max memory, path: maxAllowed.memory, format: bytes }

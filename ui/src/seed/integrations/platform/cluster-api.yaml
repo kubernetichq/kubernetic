@@ -1,0 +1,712 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: cluster-api
+spec:
+  title: Cluster API
+  description: The clusters a management cluster runs, their machines and those that aren't healthy, and what keeps each from being as asked.
+  icon: globe
+  requires:
+    - { group: cluster.x-k8s.io, resource: clusters }
+  # The scope's cluster is the management cluster, and its namespace where the workload clusters' objects are.
+  widgets:
+    - id: available
+      type: stat
+      title: Clusters available
+      description: Their control plane and every set of workers have the machines they need.
+      colSpan: 3
+      icon: globe
+      showTotal: true
+      selectable: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: clusters }
+      where: [{ path: $status, op: in, value: [Available, RollingOut] }]
+    - id: unreachable
+      type: stat
+      title: Clusters down
+      description: Their control plane isn't available, or Cluster API can't connect to it.
+      colSpan: 3
+      icon: server-crash
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: clusters }
+      where: [{ path: $status, op: in, value: [Unreachable, Unavailable, Failed] }]
+      trend:
+        title: Clusters Cluster API can't connect to, over time
+        query: 'count(min by (cluster_namespace, cluster_name) (capi_cluster_cache_connection_up{cluster_namespace=~"{{scope.namespace ?? ''.*''}}"}) == 0) or 0 * count(capi_cluster_cache_connection_up)'
+    - id: unhealthy
+      type: stat
+      title: Machines not running
+      description: On their way, failed, or running with something of them not ready.
+      colSpan: 3
+      icon: heart-crack
+      showTotal: true
+      meter: [{ atLeast: 1, intent: warning }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines }
+      where: [{ path: $status, op: neq, value: Running }]
+    - id: paused
+      type: stat
+      title: Clusters paused
+      description: Nothing of theirs is scaled, upgraded or replaced until they are resumed.
+      colSpan: 3
+      icon: pause
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: clusters }
+      where: [{ path: spec.paused, op: eq, value: "true" }]
+    - id: clusters
+      type: table
+      title: Clusters
+      description: Those with something wrong first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 10
+      actions: [pause, resume, edit]
+      filterBy: [available, unreachable, paused]
+      order: [{ path: $status, first: [Failed, Unreachable, Unavailable, Degraded, Paused] }]
+      emptyText: No workload clusters.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: clusters }
+    - id: by-version
+      type: chart
+      title: Machines by Kubernetes version
+      description: Click one to filter the machines.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: spec.version
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines }
+    - id: by-cluster
+      type: chart
+      title: Machines by cluster
+      description: Click one to filter the machines.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: spec.clusterName
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines }
+    - id: machines
+      type: table
+      title: Machines
+      description: Each a node of a workload cluster, those not running first. Deleting one drains its node, and whatever made it makes another.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      actions: [delete]
+      filterBy: [unhealthy, by-version, by-cluster]
+      order: [{ path: $status, first: [Failed, Unhealthy, NotReady, Pending, Provisioning, Provisioned, Deleting, Terminating] }]
+      emptyText: None.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines }
+    - id: machinedeployments
+      type: table
+      title: Workers
+      description: Sets of machines alike. Those of a cluster made from a ClusterClass are scaled in the cluster itself.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      actions: [scale, rollout]
+      order: [{ path: $status, first: [Unavailable, Degraded] }]
+      emptyText: No MachineDeployments.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: machinedeployments }
+    - id: control-planes
+      type: table
+      title: Control planes
+      description: Those kubeadm makes. A cloud's own have no machines here.
+      colSpan: 12
+      rowClick: details
+      pageSize: 8
+      actions: [scale, rollout]
+      requires: [{ group: controlplane.cluster.x-k8s.io, resource: kubeadmcontrolplanes }]
+      order: [{ path: $status, first: [Unavailable, Degraded] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: controlplane.cluster.x-k8s.io, version: v1beta2, resource: kubeadmcontrolplanes }
+    - id: health-checks
+      type: table
+      title: Health checks
+      description: They replace a machine that stays unhealthy. One not covered by any stays as it is.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      emptyText: None, so no unhealthy machine is replaced by itself.
+      order: [{ path: $status, first: [RemediationStopped, Unhealthy] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: machinehealthchecks }
+    - id: classes
+      type: table
+      title: Cluster classes
+      description: What a cluster can be made from, by name, version and size.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      emptyText: "None. New Cluster needs one."
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: clusterclasses }
+    - id: errors
+      type: timeseries
+      title: Reconcile errors
+      description: By what Cluster API's controllers were reconciling. A few pass by themselves; those that go on have something in the way.
+      colSpan: 12
+      unit: number
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'round(sum by (controller) (increase(capi_reconcile_total{result="error"}[{{range.rate}}]))) and sum by (controller) (capi_reconcile_total{result="error"}) > 0'
+          legend: "{{metric.controller}}"
+---
+# Cluster API, on a management cluster: "Cluster" beside a row is the one it
+# is read from, "Workload cluster" the one it makes. Its Cluster prints a phase
+# that stays Provisioned whatever happens to its machines, so the status is
+# read from its conditions (`clusterApiStatus`).
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: capi-clusters
+spec:
+  target: { group: cluster.x-k8s.io, resource: clusters }
+  icon: globe
+  topology:
+    # What the provider makes for it, named rather than listed: which type that is depends on the provider.
+    resources: spec.infrastructureRef
+    # Its control plane is of whatever type the control plane provider has: kubeadm's, or a cloud's own.
+    children:
+      - { group: controlplane.cluster.x-k8s.io, resource: "*" }
+      - { group: cluster.x-k8s.io, resource: machinedeployments }
+      - { group: cluster.x-k8s.io, resource: machinepools }
+      - { group: cluster.x-k8s.io, resource: machinehealthchecks }
+  extraColumns:
+    - { header: Status, description: "Degraded: some of its workers aren't available. Unavailable: its control plane isn't. Unreachable: Cluster API can't connect to it.", path: $status, format: status }
+    - header: Version
+      description: "Of Kubernetes. Several while machines are being replaced."
+      cases:
+        - { when: [{ path: "status.controlPlane.versions[*].version", op: exists }], value: "{{status.controlPlane.versions[*].version}}" }
+        - { value: "{{spec.topology.version ?? ''}}" }
+    - { header: Control plane, description: "Its machines available, of those asked for.", template: "{{status.controlPlane.availableReplicas ?? '?'}}/{{status.controlPlane.desiredReplicas ?? '?'}}", align: right }
+    - { header: Workers, description: "Its machines available, of those asked for.", template: "{{status.workers.availableReplicas ?? '?'}}/{{status.workers.desiredReplicas ?? '?'}}", align: right }
+    - { header: Infrastructure, description: "The type its provider makes it as.", path: spec.infrastructureRef.kind }
+    - { header: ClusterClass, path: spec.topology.classRef.name, format: link, link: "/r/{{$cluster}}/cluster.x-k8s.io/v1beta2/clusterclasses/{{spec.topology.classRef.namespace ?? metadata.namespace}}/{{$value}}" }
+    - { header: Phase, path: status.phase, priority: 1 }
+    - { header: Available, path: "status.conditions[type=Available].status", priority: 1 }
+    - { header: CP Desired, path: status.controlPlane.desiredReplicas, format: number, priority: 1 }
+    - { header: CP Available, path: status.controlPlane.availableReplicas, format: number, priority: 1 }
+    - { header: CP Up-to-date, path: status.controlPlane.upToDateReplicas, format: number, priority: 1 }
+    - { header: W Desired, path: status.workers.desiredReplicas, format: number, priority: 1 }
+    - { header: W Available, path: status.workers.availableReplicas, format: number, priority: 1 }
+    - { header: W Up-to-date, path: status.workers.upToDateReplicas, format: number, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Why not available, cases: [{ when: [{ path: "status.conditions[type=Available].status", op: neq, value: "True" }], value: "{{status.conditions[type=Available].message ?? ''}}" }], hideWhenEmpty: true }
+    - { header: Phase, path: status.phase }
+    - header: Kubernetes
+      cases:
+        - { when: [{ path: "status.controlPlane.versions[*].version", op: exists }], value: "{{status.controlPlane.versions[*].version}}" }
+        - { value: "{{spec.topology.version ?? ''}}" }
+    - { header: Version asked for, path: spec.topology.version, hideWhenEmpty: true }
+    - { header: Control plane, description: "Its machines available, of those asked for.", template: "{{status.controlPlane.availableReplicas ?? '?'}}/{{status.controlPlane.desiredReplicas ?? '?'}}" }
+    - { header: Workers, description: "Its machines available, of those asked for.", template: "{{status.workers.availableReplicas ?? '?'}}/{{status.workers.desiredReplicas ?? '?'}}" }
+    - { header: Infrastructure ready, path: "status.conditions[type=InfrastructureReady].status", format: status }
+    - { header: Control plane ready, path: "status.conditions[type=ControlPlaneAvailable].status", format: status }
+    - { header: Reachable, description: "Whether Cluster API can connect to its API server.", path: "status.conditions[type=RemoteConnectionProbe].status", format: status }
+    - { header: API server, template: "{{spec.controlPlaneEndpoint.host ?? ''}}:{{spec.controlPlaneEndpoint.port ?? ''}}", format: mono }
+    - { header: Control plane object, path: spec.controlPlaneRef.name, format: link, ref: spec.controlPlaneRef }
+    - { header: Infrastructure object, path: spec.infrastructureRef.name, format: link, ref: spec.infrastructureRef }
+    - { header: ClusterClass, path: spec.topology.classRef.name, format: link, link: "/r/{{$cluster}}/cluster.x-k8s.io/v1beta2/clusterclasses/{{spec.topology.classRef.namespace ?? metadata.namespace}}/{{$value}}", hideWhenEmpty: true }
+    - { header: Pods, path: "spec.clusterNetwork.pods.cidrBlocks", format: mono }
+    - { header: Services, path: "spec.clusterNetwork.services.cidrBlocks", format: mono }
+  overview:
+    - id: control-plane
+      type: table
+      title: Control plane
+      description: The machines its API server and etcd run on, replaced one at a time.
+      colSpan: 12
+      rowClick: details
+      hideWhenEmpty: true
+      requires: [{ group: controlplane.cluster.x-k8s.io, resource: kubeadmcontrolplanes }]
+      actions: [scale, rollout]
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: controlplane.cluster.x-k8s.io, version: v1beta2, resource: kubeadmcontrolplanes, labelSelector: "cluster.x-k8s.io/cluster-name={{object.metadata.name}}" }
+    - id: machinedeployments
+      type: table
+      title: Workers
+      description: Each a set of machines alike.
+      colSpan: 12
+      rowClick: details
+      pageSize: 8
+      actions: [scale, rollout]
+      emptyText: No MachineDeployment, so it has no workers of its own.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: cluster.x-k8s.io, version: v1beta2, resource: machinedeployments, labelSelector: "cluster.x-k8s.io/cluster-name={{object.metadata.name}}" }
+    - id: machines
+      type: table
+      title: Machines
+      description: Those not running first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      order: [{ path: $status, first: [Failed, Unhealthy, NotReady, Pending, Provisioning, Provisioned, Deleting, Terminating] }]
+      emptyText: None yet.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines, labelSelector: "cluster.x-k8s.io/cluster-name={{object.metadata.name}}" }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: connection
+          type: timeseries
+          title: Reachable
+          description: "Whether Cluster API is connected to its API server: 1 while every one of its controllers is"
+          colSpan: 12
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'min(capi_cluster_cache_connection_up{cluster_namespace="{{object.metadata.namespace}}",cluster_name="{{object.metadata.name}}"})'
+              legend: Connected
+        # Only where kube-state-metrics has the config Cluster API maintains for it (core/config/metrics), which clusterctl doesn't install.
+        - id: control-plane-machines
+          type: timeseries
+          title: Control plane machines
+          description: "Of its KubeadmControlPlane: those available, of those asked for"
+          colSpan: 6
+          hideWhenEmpty: true
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum(max by (name) (capi_kubeadmcontrolplane_status_replicas_available{namespace="{{object.metadata.namespace}}",cluster_name="{{object.metadata.name}}"}))'
+              legend: "Available"
+            - query: 'sum(max by (name) (capi_kubeadmcontrolplane_spec_replicas{namespace="{{object.metadata.namespace}}",cluster_name="{{object.metadata.name}}"}))'
+              legend: "Asked for"
+        - id: worker-machines
+          type: timeseries
+          title: Worker machines
+          description: "Those available, by MachineDeployment"
+          colSpan: 6
+          hideWhenEmpty: true
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'max by (name) (capi_machinedeployment_status_replicas_available{namespace="{{object.metadata.namespace}}",cluster_name="{{object.metadata.name}}"})'
+              legend: "{{metric.name}}"
+  actions:
+    - name: pause
+      key: "z"
+      label: Pause
+      icon: pause
+      confirm: "Cluster API stops acting on this cluster and all that is of it: nothing is scaled, upgraded or replaced, not even a machine that fails. The cluster itself goes on running."
+      when: [{ path: spec.paused, op: neq, value: "true" }]
+      patch: { spec: { paused: true } }
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      confirm: "Cluster API acts on this cluster again, starting with whatever changed while it was paused."
+      when: [{ path: spec.paused, op: eq, value: "true" }]
+      patch: { spec: { paused: false } }
+---
+# This type and the ones below print a Cluster of their own (and a
+# MachineDeployment two columns called Available), so they say their columns.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: capi-machinedeployments
+spec:
+  target: { group: cluster.x-k8s.io, resource: machinedeployments }
+  icon: layers
+  topology:
+    children:
+      - { group: cluster.x-k8s.io, resource: machinesets }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Workload cluster, path: spec.clusterName, format: link, link: "/r/{{$cluster}}/cluster.x-k8s.io/v1beta2/clusters/{{metadata.namespace}}/{{$value}}" }
+    - { header: Status, path: $status, format: status }
+    - { header: Available, description: "Machines whose node is ready, of those asked for.", template: "{{status.availableReplicas ?? 0}}/{{spec.replicas ?? 1}}", align: right }
+    - { header: Up-to-date, description: "Machines made as it now says.", path: status.upToDateReplicas, align: right }
+    - { header: Version, path: spec.template.spec.version }
+    - { header: Infrastructure, path: spec.template.spec.infrastructureRef.kind, priority: 1 }
+    - { header: Managed by, description: "A cluster made from a ClusterClass says how many machines each of its sets has.", cases: [{ when: [{ path: 'metadata.labels["topology.cluster.x-k8s.io/owned"]', op: eq, value: "" }], value: ClusterClass }], priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Why not available, cases: [{ when: [{ path: "status.conditions[type=Available].status", op: neq, value: "True" }], value: "{{status.conditions[type=Available].message ?? ''}}" }], hideWhenEmpty: true }
+    - { header: Machines not ready, cases: [{ when: [{ path: "status.conditions[type=MachinesReady].status", op: neq, value: "True" }], value: "{{status.conditions[type=MachinesReady].message ?? ''}}" }], hideWhenEmpty: true }
+    - { header: Workload cluster, path: spec.clusterName, format: link, link: "/r/{{$cluster}}/cluster.x-k8s.io/v1beta2/clusters/{{metadata.namespace}}/{{$value}}" }
+    - { header: Replicas asked for, path: spec.replicas }
+    - header: Scaled in
+      description: "Its Cluster is made from a ClusterClass, which undoes a number changed here."
+      hideWhenEmpty: true
+      cases: [{ when: [{ path: 'metadata.labels["topology.cluster.x-k8s.io/owned"]', op: eq, value: "" }], value: "The Cluster {{spec.clusterName}}, under spec.topology.workers, as {{metadata.labels[\"topology.cluster.x-k8s.io/deployment-name\"]}}" }]
+    - { header: Available, path: status.availableReplicas }
+    - { header: Ready, path: status.readyReplicas }
+    - { header: Up-to-date, path: status.upToDateReplicas }
+    - { header: Version, path: spec.template.spec.version, format: mono }
+    - { header: Machine template, path: spec.template.spec.infrastructureRef.name, format: link, ref: spec.template.spec.infrastructureRef }
+    - { header: Bootstrap template, path: spec.template.spec.bootstrap.configRef.name, format: link, ref: spec.template.spec.bootstrap.configRef }
+    - { header: Strategy, path: spec.rollout.strategy.type }
+    - { header: Rolled out by hand, path: spec.rollout.after, format: age, hideWhenEmpty: true }
+  overview:
+    - id: machines
+      type: table
+      title: Machines
+      description: Those not running first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      order: [{ path: $status, first: [Failed, Unhealthy, NotReady, Pending, Provisioning, Provisioned, Deleting, Terminating] }]
+      emptyText: None.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines, labelSelector: "{{object.spec.selector.matchLabels}}" }
+    # Only where kube-state-metrics has the config Cluster API maintains for it.
+    - id: machine-count
+      type: timeseries
+      title: Machines over time
+      description: "Those available, of those asked for"
+      colSpan: 12
+      hideWhenEmpty: true
+      cluster: "{{object.$cluster}}"
+      unit: number
+      series:
+        - query: 'max(capi_machinedeployment_status_replicas_available{namespace="{{object.metadata.namespace}}",name="{{object.metadata.name}}"})'
+          legend: "Available"
+        - query: 'max(capi_machinedeployment_spec_replicas{namespace="{{object.metadata.namespace}}",name="{{object.metadata.name}}"})'
+          legend: "Asked for"
+  actions:
+    # A ClusterClass puts back the number its Cluster says. Its label is empty, which `exists` takes as none.
+    - name: scale
+      key: "k"
+      label: Scale
+      icon: scaling
+      confirm: "Machines are made or deleted until there are as many. One that goes has its node drained first."
+      inputs:
+        - { name: replicas, label: Machines, type: number, min: 0, required: true, default: "{{spec.replicas ?? 1}}" }
+      when: [{ path: 'metadata.labels["topology.cluster.x-k8s.io/owned"]', op: neq, value: "" }]
+      patch: { spec: { replicas: "{{inputs.replicas}}" } }
+    - name: rollout
+      key: "r"
+      label: Replace machines
+      icon: rotate-ccw
+      confirm: "Each machine is replaced by a new one alike, as its rollout strategy says, and its node drained before it goes."
+      patch: { spec: { rollout: { after: "{{now}}" } } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: capi-machinesets
+spec:
+  target: { group: cluster.x-k8s.io, resource: machinesets }
+  icon: layers
+  topology:
+    passthrough: true
+    history: [{ path: spec.replicas, op: eq, value: "0" }]
+    children:
+      - { group: cluster.x-k8s.io, resource: machines }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Workload cluster, path: spec.clusterName, format: link, link: "/r/{{$cluster}}/cluster.x-k8s.io/v1beta2/clusters/{{metadata.namespace}}/{{$value}}" }
+    - { header: Status, path: $status, format: status, intents: { ScaledDown: neutral } }
+    - { header: Available, template: "{{status.availableReplicas ?? 0}}/{{spec.replicas ?? 1}}", align: right }
+    - { header: Version, path: spec.template.spec.version }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status, intents: { ScaledDown: neutral } }
+    - { header: Machines not ready, cases: [{ when: [{ path: "status.conditions[type=MachinesReady].status", op: neq, value: "True" }], value: "{{status.conditions[type=MachinesReady].message ?? ''}}" }], hideWhenEmpty: true }
+    - { header: Workload cluster, path: spec.clusterName, format: link, link: "/r/{{$cluster}}/cluster.x-k8s.io/v1beta2/clusters/{{metadata.namespace}}/{{$value}}" }
+    - { header: Replicas asked for, path: spec.replicas }
+    - { header: Available, path: status.availableReplicas }
+    - { header: Version, path: spec.template.spec.version, format: mono }
+    - { header: Machine template, path: spec.template.spec.infrastructureRef.name, format: link, ref: spec.template.spec.infrastructureRef }
+  overview:
+    - id: machines
+      type: table
+      title: Machines
+      colSpan: 12
+      rowClick: details
+      pageSize: 10
+      emptyText: None.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines, labelSelector: "{{object.spec.selector.matchLabels}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: capi-machines
+spec:
+  target: { group: cluster.x-k8s.io, resource: machines }
+  icon: server
+  topology:
+    resources: spec.infrastructureRef
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Workload cluster, path: spec.clusterName, format: link, link: "/r/{{$cluster}}/cluster.x-k8s.io/v1beta2/clusters/{{metadata.namespace}}/{{$value}}" }
+    - { header: Status, description: "NotReady: it runs, and something of it doesn't. Unhealthy: its health check gave up on it.", path: $status, format: status }
+    - header: Role
+      cases:
+        - { when: [{ path: 'metadata.labels["cluster.x-k8s.io/control-plane"]', op: eq, value: "" }], value: Control plane }
+        - { value: Worker }
+    - { header: Node, description: "In the workload cluster, once it joined.", path: status.nodeRef.name, format: mono }
+    - { header: Version, path: spec.version }
+    - { header: Up-to-date, description: "Whether it is as what made it now says. One that isn't gets replaced.", path: "status.conditions[type=UpToDate].status", format: status, intents: { "False": warning }, priority: 1 }
+    - { header: Failure domain, path: status.failureDomain, priority: 1 }
+    - { header: Provider ID, path: spec.providerID, format: mono, priority: 1 }
+    - { header: Internal IP, path: "status.addresses[type=InternalIP].address", format: mono, priority: 1 }
+    - { header: External IP, path: "status.addresses[type=ExternalIP].address", format: mono, priority: 1 }
+    - { header: OS image, path: status.nodeInfo.osImage, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Why not ready, cases: [{ when: [{ path: "status.conditions[type=Ready].status", op: neq, value: "True" }], value: "{{status.conditions[type=Ready].message ?? ''}}" }], hideWhenEmpty: true }
+    - { header: Health check, cases: [{ when: [{ path: "status.conditions[type=HealthCheckSucceeded].status", op: eq, value: "False" }], value: "{{status.conditions[type=HealthCheckSucceeded].message}}" }], hideWhenEmpty: true }
+    - { header: Phase, path: status.phase }
+    - { header: Workload cluster, path: spec.clusterName, format: link, link: "/r/{{$cluster}}/cluster.x-k8s.io/v1beta2/clusters/{{metadata.namespace}}/{{$value}}" }
+    - header: Role
+      cases:
+        - { when: [{ path: 'metadata.labels["cluster.x-k8s.io/control-plane"]', op: eq, value: "" }], value: Control plane }
+        - { value: Worker }
+    - { header: Node, description: "In the workload cluster, once it joined.", path: status.nodeRef.name, format: mono }
+    - { header: Provider ID, path: spec.providerID, format: mono }
+    - { header: Version, path: spec.version, format: mono }
+    - { header: Infrastructure ready, path: "status.conditions[type=InfrastructureReady].status", format: status }
+    - { header: Bootstrap ready, description: "Whether what makes it join is written.", path: "status.conditions[type=BootstrapConfigReady].status", format: status }
+    - { header: Infrastructure object, path: spec.infrastructureRef.name, format: link, ref: spec.infrastructureRef }
+    - { header: Bootstrap object, path: spec.bootstrap.configRef.name, format: link, ref: spec.bootstrap.configRef }
+    - { header: Failure domain, path: status.failureDomain, hideWhenEmpty: true }
+    - { header: Addresses, path: "status.addresses[*].address", format: mono, hideWhenEmpty: true }
+    - { header: OS image, path: status.nodeInfo.osImage, hideWhenEmpty: true }
+    - { header: Container runtime, path: status.nodeInfo.containerRuntimeVersion, format: mono, hideWhenEmpty: true }
+    - { header: Certificates expire, path: status.certificatesExpiryDate, format: age, hideWhenEmpty: true }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: capi-kubeadmcontrolplanes
+spec:
+  target: { group: controlplane.cluster.x-k8s.io, resource: kubeadmcontrolplanes }
+  icon: server-cog
+  topology:
+    children:
+      - { group: cluster.x-k8s.io, resource: machines }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Workload cluster, path: 'metadata.labels["cluster.x-k8s.io/cluster-name"]', format: link, link: "/r/{{$cluster}}/cluster.x-k8s.io/v1beta2/clusters/{{metadata.namespace}}/{{$value}}" }
+    - { header: Status, path: $status, format: status }
+    - { header: Available, template: "{{status.availableReplicas ?? 0}}/{{spec.replicas ?? 1}}", align: right }
+    - { header: Up-to-date, path: status.upToDateReplicas, align: right }
+    - { header: Etcd, description: "Whether every member of its etcd is healthy.", path: "status.conditions[type=EtcdClusterHealthy].status", format: status }
+    - { header: Version, path: spec.version }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Why not available, cases: [{ when: [{ path: "status.conditions[type=Available].status", op: neq, value: "True" }], value: "{{status.conditions[type=Available].message ?? ''}}" }], hideWhenEmpty: true }
+    - { header: Machines not ready, cases: [{ when: [{ path: "status.conditions[type=MachinesReady].status", op: neq, value: "True" }], value: "{{status.conditions[type=MachinesReady].message ?? ''}}" }], hideWhenEmpty: true }
+    - { header: Workload cluster, path: 'metadata.labels["cluster.x-k8s.io/cluster-name"]', format: link, link: "/r/{{$cluster}}/cluster.x-k8s.io/v1beta2/clusters/{{metadata.namespace}}/{{$value}}" }
+    - { header: Replicas asked for, path: spec.replicas }
+    - { header: Available, path: status.availableReplicas }
+    - { header: Up-to-date, path: status.upToDateReplicas }
+    - { header: Version, path: spec.version, format: mono }
+    - { header: Etcd healthy, path: "status.conditions[type=EtcdClusterHealthy].status", format: status }
+    - { header: Components healthy, description: "Its API servers, controller managers and schedulers.", path: "status.conditions[type=ControlPlaneComponentsHealthy].status", format: status }
+    - { header: Certificates, path: "status.conditions[type=CertificatesAvailable].status", format: status }
+    - { header: Machine template, path: spec.machineTemplate.spec.infrastructureRef.name, format: link, ref: spec.machineTemplate.spec.infrastructureRef }
+    - { header: Rolled out by hand, path: spec.rollout.after, format: age, hideWhenEmpty: true }
+  overview:
+    - id: machines
+      type: table
+      title: Machines
+      colSpan: 12
+      rowClick: details
+      pageSize: 7
+      emptyText: None yet.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines, labelSelector: "{{object.status.selector}}" }
+    # Only where kube-state-metrics has the config Cluster API maintains for it.
+    - id: machine-count
+      type: timeseries
+      title: Machines over time
+      description: "Those available, of those asked for"
+      colSpan: 12
+      hideWhenEmpty: true
+      cluster: "{{object.$cluster}}"
+      unit: number
+      series:
+        - query: 'max(capi_kubeadmcontrolplane_status_replicas_available{namespace="{{object.metadata.namespace}}",name="{{object.metadata.name}}"})'
+          legend: "Available"
+        - query: 'max(capi_kubeadmcontrolplane_spec_replicas{namespace="{{object.metadata.namespace}}",name="{{object.metadata.name}}"})'
+          legend: "Asked for"
+  actions:
+    - name: scale
+      key: "k"
+      label: Scale
+      icon: scaling
+      confirm: "Machines are added or removed one at a time, etcd's members with them."
+      inputs:
+        - { name: replicas, label: Machines, type: number, min: 1, max: 9, required: true, default: "{{spec.replicas ?? 1}}", help: "An odd number, unless etcd runs elsewhere: Cluster API refuses an even one. Three go on through the loss of one." }
+      when: [{ path: 'metadata.labels["topology.cluster.x-k8s.io/owned"]', op: neq, value: "" }]
+      patch: { spec: { replicas: "{{inputs.replicas}}" } }
+    - name: rollout
+      key: "r"
+      label: Replace machines
+      icon: rotate-ccw
+      confirm: "Each control plane machine is replaced by a new one alike, one at a time. With a single one, a second is made before it goes."
+      patch: { spec: { rollout: { after: "{{now}}" } } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: capi-machinehealthchecks
+spec:
+  target: { group: cluster.x-k8s.io, resource: machinehealthchecks }
+  icon: stethoscope
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Workload cluster, path: spec.clusterName, format: link, link: "/r/{{$cluster}}/cluster.x-k8s.io/v1beta2/clusters/{{metadata.namespace}}/{{$value}}" }
+    - { header: Status, description: "RemediationStopped: too many of its machines are unhealthy for it to replace any.", path: $status, format: status }
+    - { header: Healthy, template: "{{status.currentHealthy ?? 0}}/{{status.expectedMachines ?? 0}}", align: right }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Why not replacing, cases: [{ when: [{ path: "status.conditions[type=RemediationAllowed].status", op: eq, value: "False" }], value: "{{status.conditions[type=RemediationAllowed].message}}" }], hideWhenEmpty: true }
+    - { header: Workload cluster, path: spec.clusterName, format: link, link: "/r/{{$cluster}}/cluster.x-k8s.io/v1beta2/clusters/{{metadata.namespace}}/{{$value}}" }
+    - { header: Healthy, template: "{{status.currentHealthy ?? 0}}/{{status.expectedMachines ?? 0}}" }
+    - { header: May replace now, path: status.remediationsAllowed }
+    - { header: Machines it watches, path: spec.selector.matchLabels, format: labels }
+    - { header: Time to join, description: "In seconds. A machine whose node isn't there by then is replaced.", path: spec.checks.nodeStartupTimeoutSeconds }
+  overview:
+    - id: conditions
+      type: detail
+      title: Unhealthy when
+      description: A node of these conditions, for as long, has its machine replaced.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.checks.unhealthyNodeConditions
+      hideWhenEmpty: true
+      fields:
+        - { header: Condition, path: type }
+        - { header: Is, path: status }
+        - { header: For (seconds), path: timeoutSeconds, align: right }
+    - id: machines
+      type: table
+      title: Machines it watches
+      colSpan: 12
+      rowClick: details
+      pageSize: 10
+      emptyText: None match its selector.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines, labelSelector: "{{object.spec.selector.matchLabels}}", where: [{ path: spec.clusterName, op: eq, value: "{{object.spec.clusterName}}" }] }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: capi-clusterclasses
+spec:
+  target: { group: cluster.x-k8s.io, resource: clusterclasses }
+  icon: clipboard-list
+  extraColumns:
+    - { header: Variables Ready, path: "status.conditions[type=VariablesReady].status", priority: 1 }
+    - { header: Status, path: $status, format: status }
+    - { header: Infrastructure, path: spec.infrastructure.templateRef.kind }
+    - { header: Workers, description: "The kinds of workers a cluster of it may have.", path: "spec.workers.machineDeployments[*].class" }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Infrastructure, path: spec.infrastructure.templateRef.name, format: link, ref: spec.infrastructure.templateRef }
+    - { header: Control plane, path: spec.controlPlane.templateRef.name, format: link, ref: spec.controlPlane.templateRef }
+    - { header: Control plane machines, path: spec.controlPlane.machineInfrastructure.templateRef.name, format: link, ref: spec.controlPlane.machineInfrastructure.templateRef }
+  overview:
+    - id: workers
+      type: detail
+      title: Workers
+      description: "What a set of workers names as its class."
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.workers.machineDeployments
+      emptyText: None, so its clusters have no workers.
+      fields:
+        - { header: Class, path: class, format: mono }
+        - { header: Machine template, path: infrastructure.templateRef.name, format: mono }
+    - id: variables
+      type: detail
+      title: Variables
+      description: "What a cluster of it may set, under spec.topology.variables."
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.variables
+      emptyText: None.
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Required, path: required }
+        - { header: Type, path: schema.openAPIV3Schema.type }
+        - { header: Default, path: schema.openAPIV3Schema.default, format: mono }
+    - id: clusters
+      type: table
+      title: Clusters
+      description: Made from it, in this namespace.
+      colSpan: 12
+      rowClick: details
+      pageSize: 8
+      emptyText: None.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: cluster.x-k8s.io, version: v1beta2, resource: clusters, where: [{ path: spec.topology.classRef.name, op: eq, value: "{{object.metadata.name}}" }] }
+---
+# A Cluster made from a ClusterClass says all it needs in one object, whatever
+# the infrastructure provider: one without needs several, of the provider's own types.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: capi-cluster
+spec:
+  title: Cluster
+  description: "Has Cluster API make a Kubernetes cluster from a ClusterClass, and keep it as this says."
+  icon: globe
+  category: Cluster API
+  target: { group: cluster.x-k8s.io, resource: clusters }
+  edits: [{ path: spec.topology.classRef.name, op: exists }]
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Management cluster, type: cluster, required: true, help: "The one Cluster API runs on, not the one it makes.", section: Cluster }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, section: Cluster }
+    - { name: name, label: Name, type: text, required: true, placeholder: stores-madrid, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Cluster }
+    - name: class
+      label: ClusterClass
+      type: select
+      required: true
+      help: "What it is made of: one in the namespace above. Variables the class requires go in the YAML, under spec.topology.variables."
+      path: spec.topology.classRef.name
+      section: Cluster
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: cluster.x-k8s.io, version: v1beta2, resource: clusterclasses }
+        value: metadata.name
+    - { name: version, label: Kubernetes version, type: text, required: true, placeholder: v1.36.4, pattern: "^v[0-9]+[.][0-9]+[.][0-9]+([-+].+)?$", patternMessage: "As in v1.36.4.", help: "One the provider has an image for. A newer one upgrades it, a minor version at a time.", path: spec.topology.version, section: Cluster }
+    - { name: controlPlane, label: Control plane machines, type: number, required: true, min: 1, max: 9, default: 1, help: "An odd number. Three go on through the loss of one.", path: spec.topology.controlPlane.replicas, section: Machines }
+    - name: workers
+      label: Workers
+      type: list
+      itemLabel: worker set
+      itemTitle: name
+      help: "Each a set of machines alike, a MachineDeployment."
+      default: [{ name: md-0, class: default-worker, replicas: 1 }]
+      path: spec.topology.workers.machineDeployments
+      section: Machines
+      fields:
+        - { name: name, label: Name, type: text, required: true, placeholder: md-0, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes." }
+        - { name: class, label: Class, type: text, required: true, placeholder: default-worker, help: "One of the ClusterClass's workers." }
+        - { name: replicas, label: Machines, type: number, required: true, min: 0, default: 1 }
+    - { name: pods, label: Pod addresses, type: text, required: true, default: 192.168.0.0/16, pattern: "^[0-9a-fA-F.:]+/[0-9]+$", patternMessage: "A range, as in 192.168.0.0/16.", help: "Can't be changed later.", path: "spec.clusterNetwork.pods.cidrBlocks[0]", section: Network }
+    - { name: services, label: Service addresses, type: text, required: true, default: 10.128.0.0/12, pattern: "^[0-9a-fA-F.:]+/[0-9]+$", patternMessage: "A range, as in 10.128.0.0/12.", help: "Can't be changed later.", path: "spec.clusterNetwork.services.cidrBlocks[0]", section: Network }
+  resources:
+    - apiVersion: cluster.x-k8s.io/v1beta2
+      kind: Cluster
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        clusterNetwork:
+          pods: { cidrBlocks: ["{{values.pods}}"] }
+          services: { cidrBlocks: ["{{values.services}}"] }
+        topology:
+          classRef: { name: "{{values.class}}" }
+          version: "{{values.version}}"
+          controlPlane: { replicas: "{{values.controlPlane}}" }
+          workers: { machineDeployments: "{{values.workers}}" }

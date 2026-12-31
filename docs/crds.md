@@ -2,8 +2,8 @@
 
 The custom resources a portal user is most likely to meet, ordered by how
 many clusters have them installed, and how far Kubernetic covers each.
-"Covered" means built-in Views (`ui/src/seed/views.yaml`) and, for most, a
-Page (`ui/src/seed/pages.yaml`); every other type is still listed and opened
+"Covered" means built-in Views and, for most, a Page, in the integration's own
+file (`ui/src/seed/integrations/`); every other type is still listed and opened
 as `kubectl get` prints it, just without a View of its own.
 
 ## How it is ordered

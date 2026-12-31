@@ -1,0 +1,1296 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: velero
+spec:
+  title: Velero
+  description: Backups of each cluster's objects and volumes, the schedules that take them, where they are kept, and what was restored from them.
+  icon: archive
+  requires:
+    - { group: velero.io, resource: backups }
+  # Velero keeps all it has in its own namespace, whatever it backs up: the
+  # queries leave the scope's namespace out.
+  widgets:
+    - id: completed
+      type: stat
+      title: Backups completed
+      colSpan: 4
+      icon: archive
+      showTotal: true
+      selectable: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backups }
+      where: [{ path: $status, op: eq, value: Completed }]
+      trend:
+        title: Backups completed a day
+        query: 'round(sum(increase(velero_backup_success_total[1d])))'
+    - id: failed
+      type: stat
+      title: Backups failed
+      description: In whole or in part. Each counts its errors; Velero's log says what they were.
+      colSpan: 4
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backups }
+      where: [{ path: $status, op: in, value: [Failed, PartiallyFailed, FailedValidation, WaitingForPluginOperationsPartiallyFailed, FinalizingPartiallyFailed] }]
+      # A counter Velero hasn't counted on yet isn't there: velero_backup_total, which always is, stands for its zero.
+      # Rounded, as increase() estimates fractions of a series it has just begun to scrape.
+      trend:
+        title: Backups failed a day
+        query: >-
+          round(
+            sum(increase(velero_backup_failure_total[1d]) or 0 * velero_backup_total)
+            + sum(increase(velero_backup_partial_failure_total[1d]) or 0 * velero_backup_total)
+            + sum(increase(velero_backup_validation_failure_total[1d]) or 0 * velero_backup_total)
+          )
+    - id: uncovered
+      type: stat
+      title: Namespaces no schedule covers
+      description: No running schedule includes them. Kubernetes' own (kube-*), OpenShift's and Velero's aren't counted.
+      colSpan: 4
+      icon: folder
+      intentWhenNonZero: warning
+      hideWhenForbidden: true
+      query:
+        cluster: "{{scope.cluster}}"
+        group: ""
+        version: v1
+        resource: namespaces
+        uncoveredBy:
+          group: velero.io
+          version: v1
+          resource: schedules
+          where: [{ path: $status, op: notin, value: [Paused, FailedValidation] }]
+          includes: spec.template.includedNamespaces
+          excludes: spec.template.excludedNamespaces
+          ignore: [kube-*, openshift, openshift-*, velero]
+    - id: idle
+      type: stat
+      title: Schedules not running
+      description: Paused, or not valid. They take no backups.
+      colSpan: 4
+      icon: pause
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: schedules }
+      where: [{ path: $status, op: in, value: [Paused, FailedValidation] }]
+    - id: restores-failed
+      type: stat
+      title: Restores failed
+      description: In whole or in part. Each counts its errors, and its log says what they were.
+      colSpan: 4
+      icon: rotate-ccw
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: restores }
+      where: [{ path: $status, op: in, value: [Failed, PartiallyFailed, FailedValidation, WaitingForPluginOperationsPartiallyFailed, FinalizingPartiallyFailed] }]
+      trend:
+        title: Restores failed a day
+        query: >-
+          round(
+            sum(increase(velero_restore_failed_total[1d]) or 0 * velero_restore_total)
+            + sum(increase(velero_restore_partial_failure_total[1d]) or 0 * velero_restore_total)
+            + sum(increase(velero_restore_validation_failed_total[1d]) or 0 * velero_restore_total)
+          )
+    - id: available
+      type: stat
+      title: Storage available
+      description: Locations Velero can reach. Backups to any other fail.
+      colSpan: 4
+      icon: cylinder
+      showTotal: true
+      selectable: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backupstoragelocations }
+      where: [{ path: $status, op: eq, value: Available }]
+      trend:
+        query: 'sum(max by (namespace, backup_location_name) (velero_backup_location_status_gauge))'
+    # Velero goes on reporting a deleted schedule's last good backup, but not its attempts.
+    - id: since-good
+      type: timeseries
+      title: Time since the last good backup
+      description: Of each schedule. It falls each time a backup completes, so a line that only climbs is a schedule that stopped working.
+      colSpan: 12
+      height: 140
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      unit: seconds
+      series:
+        - query: 'time() - (max by (schedule) (velero_backup_last_successful_timestamp{schedule!=""}) and max by (schedule) (velero_backup_attempt_total))'
+          legend: "{{metric.schedule}} · {{metric.$cluster}}"
+    - id: backups
+      type: table
+      title: Backups
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 10
+      actions: [restore, log, results, delete-data]
+      filterBy: [completed, failed]
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backups }
+    - id: schedules
+      type: table
+      title: Schedules
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 6
+      actions: [backup, restore-latest, pause, resume, edit, delete]
+      filterBy: [idle]
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: schedules }
+    - id: restores
+      type: table
+      title: Restores
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 6
+      actions: [log, results, delete]
+      filterBy: [restores-failed]
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: restores }
+    - id: locations
+      type: table
+      title: Storage locations
+      description: The buckets backups are kept in, which Velero checks every minute.
+      colSpan: 12
+      rowClick: details
+      create: true
+      pageSize: 4
+      actions: [make-read-only, make-writable, edit, delete]
+      filterBy: [available]
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backupstoragelocations }
+    - id: velero-heading
+      type: markdown
+      colSpan: 12
+      content: "### Velero itself\nThe server that takes backups, and the agents on each node that copy volumes. Open one for its logs."
+    # By the names and labels its chart, its CLI and OADP all give them.
+    - id: server
+      type: table
+      title: Server
+      colSpan: 6
+      rowClick: details
+      pageSize: 4
+      search: false
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: apps, version: v1, resource: deployments, labelSelector: component=velero }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Image, description: "Its tag is Velero's version.", path: $cells.Images, format: mono }
+    - id: node-agents
+      type: table
+      title: Node agents
+      colSpan: 6
+      rowClick: details
+      pageSize: 4
+      search: false
+      emptyText: No node agents, so no volume's files or snapshot data can be copied.
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: apps, version: v1, resource: daemonsets, where: [{ path: metadata.name, op: eq, value: node-agent }] }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Image, description: "Its tag is Velero's version.", path: $cells.Images, format: mono }
+---
+# Velero: backups of a cluster's objects and volumes, kept in object storage.
+# Its server only counts errors and warnings on an object: what they were is
+# in its log, which each type's "Controller logs" shows while it holds them,
+# and in the storage, where "Download log" gets it from. Its pod's labels are
+# the installer's (Helm, the CLI, OADP), its container's name always velero.
+# All it keeps is in its own namespace, whatever it backs up: so that column
+# is optional.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: velero-backups
+spec:
+  target: { group: velero.io, resource: backups }
+  icon: archive
+  topology:
+    # The volumes it copied, what was restored from it (deleted with it), and what is asked to delete it.
+    children:
+      - { group: velero.io, resource: podvolumebackups, by: 'metadata.labels["velero.io/backup-name"]' }
+      - { group: velero.io, resource: datauploads, by: 'metadata.labels["velero.io/backup-name"]' }
+      - { group: velero.io, resource: restores, by: spec.backupName, newest: status.startTimestamp }
+      - { group: velero.io, resource: deletebackuprequests, by: 'metadata.labels["velero.io/backup-name"]' }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Status, description: "PartiallyFailed kept what it could: its errors say how much it missed.", path: $status, format: status }
+    - { header: Errors, description: "What it couldn't back up.", path: status.errors, align: right }
+    - { header: Warnings, path: status.warnings, align: right }
+    - { header: Includes, description: "The namespaces it backs up: * is every one.", path: spec.includedNamespaces }
+    - { header: Schedule, description: "The schedule that made it; none for one asked for by hand.", path: 'metadata.labels["velero.io/schedule-name"]', format: link, link: "/r/{{$cluster}}/velero.io/v1/schedules/{{metadata.namespace}}/{{$value}}" }
+    - { header: Location, description: "The storage location that keeps it.", path: spec.storageLocation, format: link, link: "/r/{{$cluster}}/velero.io/v1/backupstoragelocations/{{metadata.namespace}}/{{$value}}" }
+    - { header: Started, description: "When it started, or was asked for until it does.", template: "{{status.startTimestamp ?? metadata.creationTimestamp}}", format: age }
+    - { header: Took, template: "{{status.startTimestamp}}/{{status.completionTimestamp}}", format: duration, priority: 1 }
+    - { header: Expires, description: "When Velero deletes it, with its data.", path: status.expiration, format: age }
+  sort: { column: Started, descending: true }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Reason, description: "Why it failed as a whole, or won't be run. What single errors were is in the logs.", template: "{{status.failureReason ?? status.validationErrors}}" }
+    - { header: Errors, template: "{{status.errors ?? 0}}" }
+    - { header: Warnings, template: "{{status.warnings ?? 0}}" }
+    - { header: Items, description: "Objects backed up, of those found.", template: "{{status.progress.itemsBackedUp ?? 0}}/{{status.progress.totalItems ?? 0}}" }
+    - { header: Volume snapshots, template: "{{status.volumeSnapshotsCompleted ?? status.csiVolumeSnapshotsCompleted ?? 0}}/{{status.volumeSnapshotsAttempted ?? status.csiVolumeSnapshotsAttempted ?? 0}}" }
+    - { header: File-system backup, description: "Whether it copies the files of every volume. If not, one that pods don't ask for by annotation and whose storage takes no snapshots is left out, and comes back empty.", path: spec.defaultVolumesToFsBackup }
+    - { header: Includes, path: spec.includedNamespaces }
+    - { header: Excludes, path: spec.excludedNamespaces }
+    - { header: Kinds, description: "The only ones it takes; none is all.", path: spec.includedResources }
+    - { header: Kinds left out, path: spec.excludedResources }
+    - { header: Labels, description: "It takes only what has them all.", path: spec.labelSelector.matchLabels, format: labels }
+    - { header: Schedule, path: 'metadata.labels["velero.io/schedule-name"]', format: link, link: "/r/{{$cluster}}/velero.io/v1/schedules/{{metadata.namespace}}/{{$value}}" }
+    - { header: Location, path: spec.storageLocation, format: link, link: "/r/{{$cluster}}/velero.io/v1/backupstoragelocations/{{metadata.namespace}}/{{$value}}" }
+    - { header: Started, path: status.startTimestamp, format: age }
+    - { header: Took, template: "{{status.startTimestamp}}/{{status.completionTimestamp}}", format: duration }
+    - { header: Expires, path: status.expiration, format: age }
+  overview:
+    - id: volumes
+      type: table
+      title: Volume files
+      description: Volumes whose files it copied to the storage.
+      colSpan: 12
+      search: false
+      emptyText: "No volume's files were copied. One that wasn't snapshotted either comes back empty."
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: velero.io, version: v1, resource: podvolumebackups, labelSelector: "velero.io/backup-name={{object.metadata.name}}" }
+    - id: snapshot-data
+      type: table
+      title: Snapshot data
+      description: "Volume snapshots whose data it moves to the storage, so it outlives the cluster and its disks."
+      colSpan: 12
+      hideWhenEmpty: true
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: velero.io, version: v2alpha1, resource: datauploads, labelSelector: "velero.io/backup-name={{object.metadata.name}}" }
+    - id: restores
+      type: table
+      title: Restores
+      description: Made from this backup.
+      colSpan: 12
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: velero.io, version: v1, resource: restores, where: [{ path: spec.backupName, op: eq, value: "{{object.metadata.name}}" }] }
+  tabs:
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, where: [{ path: "spec.containers[0].name", op: eq, value: velero }] }
+          lines: [{ path: backup, op: eq, value: "{{object.metadata.namespace}}/{{object.metadata.name}}" }]
+          emptyText: "Not among the server's last lines. Its whole log is in the storage: Download log, among its actions, gets it."
+  actions:
+    - name: restore
+      key: "r"
+      label: Restore
+      icon: rotate-ccw
+      confirm: "Brings back all it holds, where it was. What is still there stays as it is, volumes and their files too: only what is missing is created. To restore some of it, or into another namespace, create a Restore instead."
+      when: [{ path: status.phase, op: in, value: [Completed, PartiallyFailed] }]
+      create:
+        apiVersion: velero.io/v1
+        kind: Restore
+        metadata:
+          generateName: "{{metadata.name}}-"
+        spec:
+          backupName: "{{metadata.name}}"
+    - name: log
+      label: Download log
+      icon: cloud-download
+      confirm: "Velero signs a link to it in the storage, good for ten minutes, for you to open. Your browser has to reach that storage: one known only inside the cluster needs a publicUrl among its location's settings."
+      when: [{ path: status.phase, op: in, value: [Completed, PartiallyFailed, Failed] }]
+      create:
+        apiVersion: velero.io/v1
+        kind: DownloadRequest
+        metadata:
+          generateName: "{{metadata.name}}-"
+        spec:
+          target: { kind: BackupLog, name: "{{metadata.name}}" }
+      open: status.downloadURL
+    - name: results
+      label: Download errors and warnings
+      icon: triangle-alert
+      confirm: "Velero signs a link to it in the storage, good for ten minutes, for you to open. Your browser has to reach that storage: one known only inside the cluster needs a publicUrl among its location's settings."
+      when: [{ path: status.phase, op: in, value: [Completed, PartiallyFailed, Failed] }]
+      create:
+        apiVersion: velero.io/v1
+        kind: DownloadRequest
+        metadata:
+          generateName: "{{metadata.name}}-"
+        spec:
+          target: { kind: BackupResults, name: "{{metadata.name}}" }
+      open: status.downloadURL
+    # Deleting the Backup alone doesn't last: Velero finds it in the storage and makes it again.
+    - name: delete-data
+      label: Delete with its data
+      icon: trash
+      destructive: true
+      confirm: "Velero deletes the backup for good: its data in the storage, its volume snapshots and the record of its restores. What was restored stays."
+      when: [{ path: status.phase, op: notin, value: [New, Queued, ReadyToStart, InProgress, Deleting] }]
+      create:
+        apiVersion: velero.io/v1
+        kind: DeleteBackupRequest
+        metadata:
+          generateName: "{{metadata.name}}-"
+        spec:
+          backupName: "{{metadata.name}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: velero-schedules
+spec:
+  target: { group: velero.io, resource: schedules }
+  icon: clock
+  topology:
+    # Its backups say so by a label: they only have it as owner where it sets useOwnerReferencesInBackup.
+    children:
+      - { group: velero.io, resource: backups, by: 'metadata.labels["velero.io/schedule-name"]', newest: status.startTimestamp }
+  extraColumns:
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    # Velero leaves a paused one Enabled.
+    - { header: Status, description: "Whether it takes backups: Enabled, Paused, or FailedValidation when Velero can't read it.", path: $status, format: status }
+    - { header: Schedule, path: spec.schedule, format: cron }
+    - { header: Next, description: "When it next takes one. In UTC, which Velero runs in unless told otherwise.", path: spec.schedule, format: nextRun }
+    - { header: Paused, path: spec.paused, priority: 1 }
+    - { header: Includes, description: "The namespaces it backs up: * is every one.", template: "{{spec.template.includedNamespaces ?? '*'}}" }
+    - { header: Location, description: "The storage location that keeps its backups; none is the default one.", path: spec.template.storageLocation, format: link, link: "/r/{{$cluster}}/velero.io/v1/backupstoragelocations/{{metadata.namespace}}/{{$value}}", priority: 1 }
+    - { header: Kept for, description: "How long each backup is kept.", template: "{{spec.template.ttl ?? '720h'}}" }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Reason, description: "Why Velero won't run it.", path: status.validationErrors }
+    - { header: Schedule, path: spec.schedule, format: cron }
+    - { header: Next backup, description: "In UTC, which Velero runs in unless told otherwise.", path: spec.schedule, format: nextRun }
+    - { header: Last backup, path: status.lastBackup, format: age }
+    - { header: Includes, template: "{{spec.template.includedNamespaces ?? '*'}}" }
+    - { header: Excludes, path: spec.template.excludedNamespaces }
+    - { header: Kinds, description: "The only ones it takes; none is all.", path: spec.template.includedResources }
+    - { header: Kinds left out, path: spec.template.excludedResources }
+    - { header: Labels, description: "It takes only what has them all.", path: spec.template.labelSelector.matchLabels, format: labels }
+    - { header: Location, path: spec.template.storageLocation, format: link, link: "/r/{{$cluster}}/velero.io/v1/backupstoragelocations/{{metadata.namespace}}/{{$value}}" }
+    - { header: Kept for, template: "{{spec.template.ttl ?? '720h'}}" }
+    - { header: File-system backup, description: "Whether its backups copy the files of every volume. Where it doesn't say, Velero's own default decides.", path: spec.template.defaultVolumesToFsBackup }
+  overview:
+    - id: backups
+      type: table
+      title: Backups
+      description: Made by this schedule, and kept when it is deleted.
+      colSpan: 12
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: velero.io, version: v1, resource: backups, labelSelector: "velero.io/schedule-name={{object.metadata.name}}" }
+  tabs:
+    # What Velero's server exports about each schedule, by its name.
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: since-good
+          type: timeseries
+          title: Time since the last good backup
+          description: "What would be lost: it falls each time a backup completes, and climbs past the schedule when one doesn't."
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: seconds
+          series:
+            - query: 'time() - max(velero_backup_last_successful_timestamp{schedule="{{object.metadata.name}}"})'
+              legend: Since the last good one
+        - id: results
+          type: timeseries
+          title: Backups a day
+          description: How the backups of the day before each point ended
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'round(sum(increase(velero_backup_success_total{schedule="{{object.metadata.name}}"}[1d])))'
+              legend: Completed
+            - query: 'round(sum(increase(velero_backup_partial_failure_total{schedule="{{object.metadata.name}}"}[1d])))'
+              legend: Partially failed
+            - query: 'round(sum(increase(velero_backup_failure_total{schedule="{{object.metadata.name}}"}[1d])))'
+              legend: Failed
+            - query: 'round(sum(increase(velero_backup_validation_failure_total{schedule="{{object.metadata.name}}"}[1d])))'
+              legend: Refused
+        - id: duration
+          type: timeseries
+          title: Duration
+          description: How long a backup took, on average over the day before each point
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: seconds
+          series:
+            - query: 'sum(increase(velero_backup_duration_seconds_sum{schedule="{{object.metadata.name}}"}[1d])) / sum(increase(velero_backup_duration_seconds_count{schedule="{{object.metadata.name}}"}[1d]))'
+              legend: Average
+        - id: size
+          type: timeseries
+          title: Size of the last backup
+          description: Of its objects, compressed. Its volumes are kept apart, and aren't in it.
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          series:
+            - query: 'max(velero_backup_tarball_size_bytes{schedule="{{object.metadata.name}}"})'
+              legend: Objects
+        - id: items
+          type: timeseries
+          title: Items in the last backup
+          description: "The objects in it. A sudden drop is a backup that misses some, even one that completed."
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            # Zero is a server that restarted, and has taken none since.
+            - query: 'max(velero_backup_items_total{schedule="{{object.metadata.name}}"} > 0)'
+              legend: Items
+        - id: snapshots
+          type: timeseries
+          title: Volume snapshots a day
+          description: Those the backups of the day before each point took. Volumes copied by their files aren't among them.
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            # Of CSI snapshots each backup has a series of its own, which starts at how many it took: the day's are those that weren't there the day before.
+            - query: >-
+                round(sum(increase(velero_volume_snapshot_success_total{schedule="{{object.metadata.name}}"}[1d])))
+                + (sum(max_over_time(velero_csi_snapshot_success_total{schedule="{{object.metadata.name}}"}[1d]) unless velero_csi_snapshot_success_total{schedule="{{object.metadata.name}}"} offset 1d) or vector(0))
+              legend: Taken
+            - query: >-
+                round(sum(increase(velero_volume_snapshot_failure_total{schedule="{{object.metadata.name}}"}[1d])))
+                + (sum(max_over_time(velero_csi_snapshot_failure_total{schedule="{{object.metadata.name}}"}[1d]) unless velero_csi_snapshot_failure_total{schedule="{{object.metadata.name}}"} offset 1d) or vector(0))
+              legend: Failed
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, where: [{ path: "spec.containers[0].name", op: eq, value: velero }] }
+          lines: [{ path: schedule, op: eq, value: "{{object.metadata.namespace}}/{{object.metadata.name}}" }]
+  actions:
+    # As `velero backup create --from-schedule`: its template and labels, counted among its backups.
+    - name: backup
+      key: "b"
+      label: Back up now
+      icon: archive
+      when: [{ path: status.phase, op: neq, value: FailedValidation }]
+      create:
+        apiVersion: velero.io/v1
+        kind: Backup
+        metadata:
+          generateName: "{{metadata.name}}-"
+          labels:
+            "...": "{{spec.template.metadata.labels ?? metadata.labels}}"
+            velero.io/schedule-name: "{{metadata.name}}"
+        spec: "{{spec.template}}"
+    - name: restore-latest
+      key: "r"
+      label: Restore the last backup
+      icon: rotate-ccw
+      confirm: "Brings back all its last completed backup holds, where it was. What is still there stays as it is, volumes and their files too: only what is missing is created."
+      when: [{ path: status.lastBackup, op: exists }]
+      create:
+        apiVersion: velero.io/v1
+        kind: Restore
+        metadata:
+          generateName: "{{metadata.name}}-"
+        spec:
+          scheduleName: "{{metadata.name}}"
+    - name: pause
+      key: "z"
+      label: Pause
+      icon: pause
+      confirm: "It takes no backups until it is resumed. Those it took are kept until they expire."
+      when: [{ path: spec.paused, op: neq, value: "true" }]
+      patch: { spec: { paused: true } }
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      confirm: "It takes backups on schedule again, one at once if any was due meanwhile."
+      when: [{ path: spec.paused, op: eq, value: "true" }]
+      patch: { spec: { paused: false } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: velero-restores
+spec:
+  target: { group: velero.io, resource: restores }
+  icon: rotate-ccw
+  topology:
+    children:
+      - { group: velero.io, resource: podvolumerestores, by: 'metadata.labels["velero.io/restore-name"]' }
+      - { group: velero.io, resource: datadownloads, by: 'metadata.labels["velero.io/restore-name"]' }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Status, description: "PartiallyFailed brought back what it could: its errors say how much it missed.", path: $status, format: status }
+    - { header: Errors, description: "What it couldn't bring back.", path: status.errors, align: right }
+    - { header: Warnings, description: "Often what was there already, differing from the backup, and was left as it is.", path: status.warnings, align: right }
+    - { header: Backup, description: "What it restores from.", path: spec.backupName, format: link, link: "/r/{{$cluster}}/velero.io/v1/backups/{{metadata.namespace}}/{{$value}}" }
+    - { header: Includes, description: "The namespaces it brings back: * is every one the backup holds.", template: "{{spec.includedNamespaces ?? '*'}}" }
+    - { header: Started, description: "When it started, or was asked for until it does.", template: "{{status.startTimestamp ?? metadata.creationTimestamp}}", format: age }
+    - { header: Took, template: "{{status.startTimestamp}}/{{status.completionTimestamp}}", format: duration }
+  sort: { column: Started, descending: true }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Reason, description: "Why it failed as a whole, or won't be run. What single errors were is in the logs.", template: "{{status.failureReason ?? status.validationErrors}}" }
+    - { header: Errors, template: "{{status.errors ?? 0}}" }
+    - { header: Warnings, template: "{{status.warnings ?? 0}}" }
+    - { header: Items, description: "Objects restored, of those the backup holds of what was asked for.", template: "{{status.progress.itemsRestored ?? 0}}/{{status.progress.totalItems ?? 0}}" }
+    - { header: Backup, path: spec.backupName, format: link, link: "/r/{{$cluster}}/velero.io/v1/backups/{{metadata.namespace}}/{{$value}}" }
+    - { header: Latest of, description: "The schedule whose last backup it restores.", path: spec.scheduleName, format: link, link: "/r/{{$cluster}}/velero.io/v1/schedules/{{metadata.namespace}}/{{$value}}" }
+    - { header: Includes, template: "{{spec.includedNamespaces ?? '*'}}" }
+    - { header: Kinds, description: "The only ones it takes; none is all.", path: spec.includedResources }
+    - { header: Labels, description: "It takes only what has them all.", path: spec.labelSelector.matchLabels, format: labels }
+    - { header: Restored as, description: "Namespaces it brings back under another name.", path: spec.namespaceMapping, format: labels }
+    - { header: What exists, description: "What it does with an object that is there already: none leaves it, update patches it.", template: "{{spec.existingResourcePolicy ?? 'none'}}" }
+    - { header: Started, path: status.startTimestamp, format: age }
+    - { header: Took, template: "{{status.startTimestamp}}/{{status.completionTimestamp}}", format: duration }
+  overview:
+    - id: volumes
+      type: table
+      title: Volume files
+      description: Volumes whose files it copies back. One whose claim is still there is left as it is.
+      colSpan: 12
+      search: false
+      emptyText: "No volume's files were copied back: its backup holds none, or their claims were still there."
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: velero.io, version: v1, resource: podvolumerestores, labelSelector: "velero.io/restore-name={{object.metadata.name}}" }
+    - id: snapshot-data
+      type: table
+      title: Snapshot data
+      description: Volumes it fills from the snapshot data in the storage.
+      colSpan: 12
+      hideWhenEmpty: true
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: velero.io, version: v2alpha1, resource: datadownloads, labelSelector: "velero.io/restore-name={{object.metadata.name}}" }
+  tabs:
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, where: [{ path: "spec.containers[0].name", op: eq, value: velero }] }
+          lines: [{ path: restore, op: eq, value: "{{object.metadata.namespace}}/{{object.metadata.name}}" }]
+          emptyText: "Not among the server's last lines. Its whole log is in the storage: Download log, among its actions, gets it."
+  actions:
+    - name: log
+      label: Download log
+      icon: cloud-download
+      confirm: "Velero signs a link to it in the storage, good for ten minutes, for you to open. Your browser has to reach that storage: one known only inside the cluster needs a publicUrl among its location's settings."
+      when: [{ path: status.phase, op: in, value: [Completed, PartiallyFailed, Failed] }]
+      create:
+        apiVersion: velero.io/v1
+        kind: DownloadRequest
+        metadata:
+          generateName: "{{metadata.name}}-"
+        spec:
+          target: { kind: RestoreLog, name: "{{metadata.name}}" }
+      open: status.downloadURL
+    - name: results
+      label: Download errors and warnings
+      icon: triangle-alert
+      confirm: "Velero signs a link to it in the storage, good for ten minutes, for you to open. Your browser has to reach that storage: one known only inside the cluster needs a publicUrl among its location's settings."
+      when: [{ path: status.phase, op: in, value: [Completed, PartiallyFailed, Failed] }]
+      create:
+        apiVersion: velero.io/v1
+        kind: DownloadRequest
+        metadata:
+          generateName: "{{metadata.name}}-"
+        spec:
+          target: { kind: RestoreResults, name: "{{metadata.name}}" }
+      open: status.downloadURL
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: velero-backupstoragelocations
+spec:
+  target: { group: velero.io, resource: backupstoragelocations }
+  icon: cylinder
+  topology:
+    children:
+      - { group: velero.io, resource: backuprepositories, by: 'metadata.labels["velero.io/storage-location"]' }
+      - { group: velero.io, resource: backups, by: 'metadata.labels["velero.io/storage-location"]', newest: status.startTimestamp, holds: true }
+  extraColumns:
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Provider, path: spec.provider }
+    - { header: Bucket, path: spec.objectStorage.bucket, format: mono }
+    - { header: Access, description: "ReadOnly takes no new backups, but restores from those it has.", template: "{{spec.accessMode ?? 'ReadWrite'}}" }
+    - { header: Message, description: "Why it is unavailable, if it is.", path: status.message }
+  summary:
+    - { header: Phase, path: $status, format: status }
+    - { header: Message, path: status.message }
+    - { header: Provider, path: spec.provider }
+    - { header: Bucket, path: spec.objectStorage.bucket, format: mono }
+    - { header: Folder, description: "Where in the bucket.", path: spec.objectStorage.prefix, format: mono }
+    - { header: Settings, path: spec.config, format: labels }
+    - { header: Credentials, description: "Its own; none uses those Velero was installed with.", path: spec.credential.name, format: link, link: "/r/{{$cluster}}/core/v1/secrets/{{metadata.namespace}}/{{$value}}" }
+    - { header: Access, template: "{{spec.accessMode ?? 'ReadWrite'}}" }
+    - { header: Default, description: "Where backups that name no location go.", template: "{{spec.default ?? false}}" }
+    - { header: Last validated, path: status.lastValidationTime, format: age }
+    - { header: Last synced, description: "When Velero last looked in it for backups the cluster doesn't list.", path: status.lastSyncedTime, format: age }
+  overview:
+    - id: backups
+      type: table
+      title: Backups
+      description: Kept in this location.
+      colSpan: 12
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: velero.io, version: v1, resource: backups, labelSelector: "velero.io/storage-location={{object.metadata.name}}" }
+    - id: repositories
+      type: table
+      title: Volume repositories
+      description: Where it keeps the data of volumes, one for each namespace they were in.
+      colSpan: 12
+      hideWhenEmpty: true
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: velero.io, version: v1, resource: backuprepositories, labelSelector: "velero.io/storage-location={{object.metadata.name}}" }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: available
+          type: timeseries
+          title: Availability
+          description: Whether Velero could reach it, which it checks every minute. Backups sent to it meanwhile are refused.
+          colSpan: 12
+          cluster: "{{object.$cluster}}"
+          unit: ratio
+          series:
+            - query: 'max(velero_backup_location_status_gauge{backup_location_name="{{object.metadata.name}}"})'
+              legend: Available
+  actions:
+    - name: make-read-only
+      label: Make read-only
+      icon: pause
+      confirm: "It takes no new backups, and deletes none: schedules that send theirs here fail. Those it has can still be restored."
+      when: [{ path: spec.accessMode, op: neq, value: ReadOnly }]
+      patch: { spec: { accessMode: ReadOnly } }
+    - name: make-writable
+      label: Make writable
+      icon: play
+      confirm: "It takes backups again, and deletes those that expired meanwhile."
+      when: [{ path: spec.accessMode, op: eq, value: ReadOnly }]
+      patch: { spec: { accessMode: ReadWrite } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: velero-volumesnapshotlocations
+spec:
+  target: { group: velero.io, resource: volumesnapshotlocations }
+  icon: camera
+  topology:
+    children:
+      - { group: velero.io, resource: backups, by: spec.volumeSnapshotLocations, newest: status.startTimestamp, holds: true }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Provider, description: "The plugin that takes the snapshots. CSI volumes need no location.", path: spec.provider }
+    - { header: Settings, path: spec.config, format: labels }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Provider, path: spec.provider }
+    - { header: Settings, path: spec.config, format: labels }
+    - { header: Credentials, description: "Its own; none uses those Velero was installed with.", path: spec.credential.name, format: link, link: "/r/{{$cluster}}/core/v1/secrets/{{metadata.namespace}}/{{$value}}" }
+---
+# What deletes a backup with its data. Gone once it has; one that stays failed, and says why.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: velero-deletebackuprequests
+spec:
+  target: { group: velero.io, resource: deletebackuprequests }
+  icon: trash
+  extraColumns:
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Error, description: "Why the backup wasn't deleted.", path: status.errors }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Error, path: status.errors }
+    - { header: Backup, path: spec.backupName, format: link, link: "/r/{{$cluster}}/velero.io/v1/backups/{{metadata.namespace}}/{{$value}}" }
+---
+# A volume's data on its way to a backup's storage, and back: its files
+# (PodVolumeBackup, PodVolumeRestore), or its snapshot's (DataUpload,
+# DataDownload), which Velero's node agents copy, one object per volume.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: velero-podvolumebackups
+spec:
+  target: { group: velero.io, resource: podvolumebackups }
+  icon: cloud-upload
+  topology:
+    # The pod that copies it, while it does.
+    pods: "velero.io/pod-volume-backup={{object.metadata.name}}"
+    badges:
+      - { label: Volume, path: 'metadata.annotations["velero.io/pvc-name"]' }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Status, path: $status, format: status }
+    - { header: Volume, description: "Its claim, or its name in the pod without one, after its namespace.", template: "{{spec.pod.namespace}}/{{metadata.annotations[\"velero.io/pvc-name\"] ?? spec.volume}}" }
+    - { header: Copied, path: status.progress.bytesDone, format: bytes, align: right }
+    - { header: Size, path: status.progress.totalBytes, format: bytes, align: right }
+    - { header: Started, description: "When it started, or was asked for until it does.", template: "{{status.startTimestamp ?? metadata.creationTimestamp}}", format: age }
+    - { header: Took, template: "{{status.startTimestamp}}/{{status.completionTimestamp}}", format: duration }
+    - { header: Message, description: "Why it failed, if it did.", path: status.message }
+    - { header: Node, description: "Whose agent copies it.", template: "{{status.node ?? spec.node}}", format: link, link: "/r/{{$cluster}}/core/v1/nodes/{{$value}}", priority: 1 }
+    - { header: Backup, path: 'metadata.labels["velero.io/backup-name"]', format: link, link: "/r/{{$cluster}}/velero.io/v1/backups/{{metadata.namespace}}/{{$value}}", priority: 1 }
+  sort: { column: Started, descending: true }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: status.message }
+    - { header: Volume, template: "{{spec.pod.namespace}}/{{metadata.annotations[\"velero.io/pvc-name\"] ?? spec.volume}}" }
+    - { header: Pod, path: spec.pod.name, format: link, link: "/r/{{$cluster}}/core/v1/pods/{{spec.pod.namespace}}/{{$value}}" }
+    - { header: Copied, path: status.progress.bytesDone, format: bytes }
+    - { header: Size, path: status.progress.totalBytes, format: bytes }
+    - { header: Backup, path: 'metadata.labels["velero.io/backup-name"]', format: link, link: "/r/{{$cluster}}/velero.io/v1/backups/{{metadata.namespace}}/{{$value}}" }
+    - { header: Location, path: spec.backupStorageLocation, format: link, link: "/r/{{$cluster}}/velero.io/v1/backupstoragelocations/{{metadata.namespace}}/{{$value}}" }
+    - { header: Node, template: "{{status.node ?? spec.node}}", format: link, link: "/r/{{$cluster}}/core/v1/nodes/{{$value}}" }
+    - { header: Started, path: status.startTimestamp, format: age }
+    - { header: Took, template: "{{status.startTimestamp}}/{{status.completionTimestamp}}", format: duration }
+  actions:
+    - name: cancel
+      label: Stop copying
+      icon: ban
+      destructive: true
+      confirm: "The volume is left out of the backup, which ends partially failed."
+      when: [{ path: status.phase, op: in, value: [New, Accepted, Prepared, InProgress] }, { path: spec.cancel, op: neq, value: "true" }]
+      patch: { spec: { cancel: true } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: velero-podvolumerestores
+spec:
+  target: { group: velero.io, resource: podvolumerestores }
+  icon: cloud-download
+  topology:
+    # The pod that copies it, while it does.
+    pods: "velero.io/pod-volume-restore={{object.metadata.name}}"
+    badges:
+      - { label: Volume, path: spec.volume }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Status, path: $status, format: status }
+    - { header: Volume, description: "Its claim, or its name in the pod without one, after its namespace.", template: "{{spec.pod.namespace}}/{{spec.volume}}" }
+    - { header: Copied, path: status.progress.bytesDone, format: bytes, align: right }
+    - { header: Size, path: status.progress.totalBytes, format: bytes, align: right }
+    - { header: Started, description: "When it started, or was asked for until it does.", template: "{{status.startTimestamp ?? metadata.creationTimestamp}}", format: age }
+    - { header: Took, template: "{{status.startTimestamp}}/{{status.completionTimestamp}}", format: duration }
+    - { header: Message, description: "Why it failed, if it did.", path: status.message }
+    - { header: Node, description: "Whose agent copies it.", template: "{{status.node ?? spec.node}}", format: link, link: "/r/{{$cluster}}/core/v1/nodes/{{$value}}", priority: 1 }
+    - { header: Restore, path: 'metadata.labels["velero.io/restore-name"]', format: link, link: "/r/{{$cluster}}/velero.io/v1/restores/{{metadata.namespace}}/{{$value}}", priority: 1 }
+  sort: { column: Started, descending: true }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: status.message }
+    - { header: Volume, template: "{{spec.pod.namespace}}/{{spec.volume}}" }
+    - { header: Pod, path: spec.pod.name, format: link, link: "/r/{{$cluster}}/core/v1/pods/{{spec.pod.namespace}}/{{$value}}" }
+    - { header: Copied, path: status.progress.bytesDone, format: bytes }
+    - { header: Size, path: status.progress.totalBytes, format: bytes }
+    - { header: Restore, path: 'metadata.labels["velero.io/restore-name"]', format: link, link: "/r/{{$cluster}}/velero.io/v1/restores/{{metadata.namespace}}/{{$value}}" }
+    - { header: Location, path: spec.backupStorageLocation, format: link, link: "/r/{{$cluster}}/velero.io/v1/backupstoragelocations/{{metadata.namespace}}/{{$value}}" }
+    - { header: Node, template: "{{status.node ?? spec.node}}", format: link, link: "/r/{{$cluster}}/core/v1/nodes/{{$value}}" }
+    - { header: Started, path: status.startTimestamp, format: age }
+    - { header: Took, template: "{{status.startTimestamp}}/{{status.completionTimestamp}}", format: duration }
+  actions:
+    - name: cancel
+      label: Stop copying
+      icon: ban
+      destructive: true
+      confirm: "The volume comes back without all its files, and its pod may never start. The restore ends partially failed."
+      when: [{ path: status.phase, op: in, value: [New, Accepted, Prepared, InProgress] }, { path: spec.cancel, op: neq, value: "true" }]
+      patch: { spec: { cancel: true } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: velero-datauploads
+spec:
+  target: { group: velero.io, resource: datauploads }
+  icon: cloud-upload
+  topology:
+    # The pod that copies it, while it does.
+    pods: "velero.io/data-upload={{object.metadata.name}}"
+    badges:
+      - { label: Volume, path: spec.sourcePVC }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Status, path: $status, format: status }
+    - { header: Volume, description: "Its claim, or its name in the pod without one, after its namespace.", template: "{{spec.sourceNamespace}}/{{spec.sourcePVC}}" }
+    - { header: Moved, path: status.progress.bytesDone, format: bytes, align: right }
+    - { header: Size, path: status.progress.totalBytes, format: bytes, align: right }
+    - { header: Started, description: "When it started, or was asked for until it does.", template: "{{status.startTimestamp ?? metadata.creationTimestamp}}", format: age }
+    - { header: Took, template: "{{status.startTimestamp}}/{{status.completionTimestamp}}", format: duration }
+    - { header: Message, description: "Why it failed, if it did.", path: status.message }
+    - { header: Node, description: "Whose agent copies it.", template: "{{status.node ?? spec.node}}", format: link, link: "/r/{{$cluster}}/core/v1/nodes/{{$value}}", priority: 1 }
+    - { header: Backup, path: 'metadata.labels["velero.io/backup-name"]', format: link, link: "/r/{{$cluster}}/velero.io/v1/backups/{{metadata.namespace}}/{{$value}}", priority: 1 }
+  sort: { column: Started, descending: true }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: status.message }
+    - { header: Volume, template: "{{spec.sourceNamespace}}/{{spec.sourcePVC}}" }
+    - { header: Moved, path: status.progress.bytesDone, format: bytes }
+    - { header: Size, path: status.progress.totalBytes, format: bytes }
+    - { header: Snapshot class, path: spec.csiSnapshot.snapshotClass }
+    - { header: Storage class, path: spec.csiSnapshot.storageClass }
+    - { header: Backup, path: 'metadata.labels["velero.io/backup-name"]', format: link, link: "/r/{{$cluster}}/velero.io/v1/backups/{{metadata.namespace}}/{{$value}}" }
+    - { header: Location, path: spec.backupStorageLocation, format: link, link: "/r/{{$cluster}}/velero.io/v1/backupstoragelocations/{{metadata.namespace}}/{{$value}}" }
+    - { header: Node, template: "{{status.node ?? spec.node}}", format: link, link: "/r/{{$cluster}}/core/v1/nodes/{{$value}}" }
+    - { header: Started, path: status.startTimestamp, format: age }
+    - { header: Took, template: "{{status.startTimestamp}}/{{status.completionTimestamp}}", format: duration }
+  actions:
+    - name: cancel
+      label: Stop copying
+      icon: ban
+      destructive: true
+      confirm: "The volume is left out of the backup, which ends partially failed."
+      when: [{ path: status.phase, op: in, value: [New, Accepted, Prepared, InProgress] }, { path: spec.cancel, op: neq, value: "true" }]
+      patch: { spec: { cancel: true } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: velero-datadownloads
+spec:
+  target: { group: velero.io, resource: datadownloads }
+  icon: cloud-download
+  topology:
+    # The pod that copies it, while it does.
+    pods: "velero.io/data-download={{object.metadata.name}}"
+    badges:
+      - { label: Volume, path: spec.targetVolume.pvc }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Status, path: $status, format: status }
+    - { header: Volume, description: "Its claim, or its name in the pod without one, after its namespace.", template: "{{spec.targetVolume.namespace}}/{{spec.targetVolume.pvc}}" }
+    - { header: Moved, path: status.progress.bytesDone, format: bytes, align: right }
+    - { header: Size, path: status.progress.totalBytes, format: bytes, align: right }
+    - { header: Started, description: "When it started, or was asked for until it does.", template: "{{status.startTimestamp ?? metadata.creationTimestamp}}", format: age }
+    - { header: Took, template: "{{status.startTimestamp}}/{{status.completionTimestamp}}", format: duration }
+    - { header: Message, description: "Why it failed, if it did.", path: status.message }
+    - { header: Node, description: "Whose agent copies it.", template: "{{status.node ?? spec.node}}", format: link, link: "/r/{{$cluster}}/core/v1/nodes/{{$value}}", priority: 1 }
+    - { header: Restore, path: 'metadata.labels["velero.io/restore-name"]', format: link, link: "/r/{{$cluster}}/velero.io/v1/restores/{{metadata.namespace}}/{{$value}}", priority: 1 }
+  sort: { column: Started, descending: true }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: status.message }
+    - { header: Volume, template: "{{spec.targetVolume.namespace}}/{{spec.targetVolume.pvc}}" }
+    - { header: Moved, path: status.progress.bytesDone, format: bytes }
+    - { header: Size, path: status.progress.totalBytes, format: bytes }
+    - { header: Restore, path: 'metadata.labels["velero.io/restore-name"]', format: link, link: "/r/{{$cluster}}/velero.io/v1/restores/{{metadata.namespace}}/{{$value}}" }
+    - { header: Location, path: spec.backupStorageLocation, format: link, link: "/r/{{$cluster}}/velero.io/v1/backupstoragelocations/{{metadata.namespace}}/{{$value}}" }
+    - { header: Node, template: "{{status.node ?? spec.node}}", format: link, link: "/r/{{$cluster}}/core/v1/nodes/{{$value}}" }
+    - { header: Started, path: status.startTimestamp, format: age }
+    - { header: Took, template: "{{status.startTimestamp}}/{{status.completionTimestamp}}", format: duration }
+  actions:
+    - name: cancel
+      label: Stop copying
+      icon: ban
+      destructive: true
+      confirm: "The volume comes back without its data, and what mounts it waits for it. The restore ends partially failed."
+      when: [{ path: status.phase, op: in, value: [New, Accepted, Prepared, InProgress] }, { path: spec.cancel, op: neq, value: "true" }]
+      patch: { spec: { cancel: true } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: velero-backuprepositories
+spec:
+  target: { group: velero.io, resource: backuprepositories }
+  icon: package
+  topology:
+    # The Jobs that maintain it, of which Velero keeps the last three.
+    children:
+      - { group: batch, resource: jobs, by: 'metadata.labels["velero.io/repo-name"]', newest: metadata.creationTimestamp }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Status, path: $status, format: status }
+    - { header: Volumes of, description: "The namespace whose volumes it keeps.", path: spec.volumeNamespace, format: namespace }
+    - { header: Location, path: spec.backupStorageLocation, format: link, link: "/r/{{$cluster}}/velero.io/v1/backupstoragelocations/{{metadata.namespace}}/{{$value}}" }
+    - { header: Last maintained, description: "When it last freed what expired backups kept.", path: status.lastMaintenanceTime, format: age }
+    - { header: Message, path: status.message }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: status.message }
+    - { header: Volumes of, path: spec.volumeNamespace, format: namespace }
+    - { header: Location, path: spec.backupStorageLocation, format: link, link: "/r/{{$cluster}}/velero.io/v1/backupstoragelocations/{{metadata.namespace}}/{{$value}}" }
+    - { header: Type, path: spec.repositoryType }
+    - { header: Maintained every, path: spec.maintenanceFrequency }
+    - { header: Last maintained, path: status.lastMaintenanceTime, format: age }
+  overview:
+    - id: maintenance
+      type: detail
+      title: Recent maintenance
+      description: What frees the space expired backups leave.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.recentMaintenance
+      hideWhenEmpty: true
+      fields:
+        - { header: Result, path: result, format: status }
+        - { header: Started, path: startTimestamp, format: age }
+        - { header: Took, template: "{{startTimestamp}}/{{completeTimestamp}}", format: duration }
+        - { header: Message, path: message }
+---
+# What asks Velero for a link into the storage. It deletes them once the link has expired.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: velero-downloadrequests
+spec:
+  target: { group: velero.io, resource: downloadrequests }
+  icon: cloud-download
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Status, path: $status, format: status }
+    - { header: Asks for, path: spec.target.kind }
+    - { header: Of, path: spec.target.name }
+    - { header: Expires, path: status.expiration, format: age }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Asks for, path: spec.target.kind }
+    - { header: Of, path: spec.target.name }
+    - { header: Expires, path: status.expiration, format: age }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: velero-backup
+spec:
+  title: Backup
+  description: Has Velero back up namespaces now, e.g. before a risky change.
+  icon: archive
+  category: Backups
+  target: { group: velero.io, resource: backups }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - name: namespace
+      label: Velero's namespace
+      type: select
+      required: true
+      help: Where Velero runs. It reads what it is asked there alone.
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", group: velero.io, version: v1, resource: backupstoragelocations }
+        value: metadata.namespace
+      section: Placement
+    - { name: name, label: Name, type: text, required: true, placeholder: payments-before-upgrade, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - name: namespaces
+      label: Namespaces
+      type: list
+      itemLabel: namespace
+      default: [{ name: "*" }]
+      help: "* is every namespace, with the cluster's own objects."
+      section: What to back up
+      fields:
+        - { name: name, label: Namespace, type: text, required: true, placeholder: payments, pattern: "^[a-z0-9*]([-a-z0-9*]{0,61}[a-z0-9*])?$", patternMessage: "A namespace, or * for all." }
+    - name: excluded
+      label: But not these
+      type: list
+      itemLabel: namespace
+      help: "Left out of those above."
+      section: What to back up
+      fields:
+        - { name: name, label: Namespace, type: text, required: true, placeholder: kube-system, pattern: "^[a-z0-9*]([-a-z0-9*]{0,61}[a-z0-9*])?$", patternMessage: "A namespace, or a pattern with *." }
+    - { name: volumeFiles, label: Copy every volume's files, type: boolean, help: "Needs Velero's node agent. Off, a volume whose storage takes no snapshots is left out and comes back empty, unless Velero is set to copy files by default.", path: spec.defaultVolumesToFsBackup, section: Volumes }
+    - { name: moveData, label: Copy the data of volume snapshots, type: boolean, help: "Into the storage location, so it outlives the cluster and its disks. Needs the node agent, and volumes whose storage takes CSI snapshots.", path: spec.snapshotMoveData, section: Volumes }
+    - name: storageLocation
+      label: Storage location
+      type: select
+      help: "Empty for the default one."
+      path: spec.storageLocation
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: velero.io, version: v1, resource: backupstoragelocations }
+        value: metadata.name
+      section: How it is kept
+    - { name: ttl, label: Keep it for, type: text, required: true, default: 720h, pattern: "^([0-9]+([.][0-9]+)?(ms|s|m|h))+$", patternMessage: "A duration: 24h, 720h.", help: "Then Velero deletes it, with its data. 720h is 30 days.", path: spec.ttl, section: How it is kept }
+    - name: resources
+      label: Only these kinds
+      type: list
+      itemLabel: resource
+      help: "Every kind when there is none. As kubectl names them: deployments, certificates.cert-manager.io."
+      section: Only some of it
+      fields:
+        - { name: name, label: Resource, type: text, required: true, placeholder: deployments, pattern: "^[a-z0-9*]([-a-z0-9*.]*[a-z0-9*])?$", patternMessage: "As kubectl names it: deployments, certificates.cert-manager.io." }
+    - name: excludedResources
+      label: Leave out these kinds
+      type: list
+      itemLabel: resource
+      help: "Such as events, which nothing needs back."
+      section: Only some of it
+      fields:
+        - { name: name, label: Resource, type: text, required: true, placeholder: events, pattern: "^[a-z0-9*]([-a-z0-9*.]*[a-z0-9*])?$", patternMessage: "As kubectl names it: deployments, certificates.cert-manager.io." }
+    - { name: labels, label: Only what is labelled, type: keyvalue, help: "All of these labels. Everything when there is none.", path: spec.labelSelector.matchLabels, section: Only some of it }
+  resources:
+    - apiVersion: velero.io/v1
+      kind: Backup
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        includedNamespaces: "{{values.namespaces[*].name}}"
+        excludedNamespaces: "{{values.excluded[*].name}}"
+        includedResources: "{{values.resources[*].name}}"
+        excludedResources: "{{values.excludedResources[*].name}}"
+        labelSelector: { $when: "{{values.labels ?? ''}}", matchLabels: "{{values.labels}}" }
+        defaultVolumesToFsBackup: "{{values.volumeFiles}}"
+        snapshotMoveData: "{{values.moveData}}"
+        storageLocation: "{{values.storageLocation}}"
+        ttl: "{{values.ttl}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: velero-schedule
+spec:
+  title: Backup schedule
+  description: Has Velero back up namespaces on a schedule. Its backups outlive it, until they expire.
+  icon: clock
+  category: Backups
+  target: { group: velero.io, resource: schedules }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - name: namespace
+      label: Velero's namespace
+      type: select
+      required: true
+      help: Where Velero runs. It reads what it is asked there alone.
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", group: velero.io, version: v1, resource: backupstoragelocations }
+        value: metadata.namespace
+      section: Placement
+    - { name: name, label: Name, type: text, required: true, placeholder: nightly, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: schedule, label: When, type: text, format: cron, required: true, default: "0 1 * * *", help: "Minute, hour, day, month and weekday, or @daily, or @every 6h. In Velero's time zone, usually UTC.", path: spec.schedule, section: Placement }
+    - name: namespaces
+      label: Namespaces
+      type: list
+      itemLabel: namespace
+      default: [{ name: "*" }]
+      help: "* is every namespace, with the cluster's own objects."
+      section: What to back up
+      fields:
+        - { name: name, label: Namespace, type: text, required: true, placeholder: payments, pattern: "^[a-z0-9*]([-a-z0-9*]{0,61}[a-z0-9*])?$", patternMessage: "A namespace, or * for all." }
+    - name: excluded
+      label: But not these
+      type: list
+      itemLabel: namespace
+      help: "Left out of those above."
+      section: What to back up
+      fields:
+        - { name: name, label: Namespace, type: text, required: true, placeholder: kube-system, pattern: "^[a-z0-9*]([-a-z0-9*]{0,61}[a-z0-9*])?$", patternMessage: "A namespace, or a pattern with *." }
+    - { name: volumeFiles, label: Copy every volume's files, type: boolean, help: "Needs Velero's node agent. Off, a volume whose storage takes no snapshots is left out and comes back empty, unless Velero is set to copy files by default.", path: spec.template.defaultVolumesToFsBackup, section: Volumes }
+    - { name: moveData, label: Copy the data of volume snapshots, type: boolean, help: "Into the storage location, so it outlives the cluster and its disks. Needs the node agent, and volumes whose storage takes CSI snapshots.", path: spec.template.snapshotMoveData, section: Volumes }
+    - name: storageLocation
+      label: Storage location
+      type: select
+      help: "Empty for the default one."
+      path: spec.template.storageLocation
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: velero.io, version: v1, resource: backupstoragelocations }
+        value: metadata.name
+      section: How it is kept
+    - { name: ttl, label: Keep it for, type: text, required: true, default: 720h, pattern: "^([0-9]+([.][0-9]+)?(ms|s|m|h))+$", patternMessage: "A duration: 24h, 720h.", help: "Then Velero deletes it, with its data. 720h is 30 days.", path: spec.template.ttl, section: How it is kept }
+    - name: resources
+      label: Only these kinds
+      type: list
+      itemLabel: resource
+      help: "Every kind when there is none. As kubectl names them: deployments, certificates.cert-manager.io."
+      section: Only some of it
+      fields:
+        - { name: name, label: Resource, type: text, required: true, placeholder: deployments, pattern: "^[a-z0-9*]([-a-z0-9*.]*[a-z0-9*])?$", patternMessage: "As kubectl names it: deployments, certificates.cert-manager.io." }
+    - name: excludedResources
+      label: Leave out these kinds
+      type: list
+      itemLabel: resource
+      help: "Such as events, which nothing needs back."
+      section: Only some of it
+      fields:
+        - { name: name, label: Resource, type: text, required: true, placeholder: events, pattern: "^[a-z0-9*]([-a-z0-9*.]*[a-z0-9*])?$", patternMessage: "As kubectl names it: deployments, certificates.cert-manager.io." }
+    - { name: labels, label: Only what is labelled, type: keyvalue, help: "All of these labels. Everything when there is none.", path: spec.template.labelSelector.matchLabels, section: Only some of it }
+  resources:
+    - apiVersion: velero.io/v1
+      kind: Schedule
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        schedule: "{{values.schedule}}"
+        template:
+          includedNamespaces: "{{values.namespaces[*].name}}"
+          excludedNamespaces: "{{values.excluded[*].name}}"
+          includedResources: "{{values.resources[*].name}}"
+          excludedResources: "{{values.excludedResources[*].name}}"
+          labelSelector: { $when: "{{values.labels ?? ''}}", matchLabels: "{{values.labels}}" }
+          defaultVolumesToFsBackup: "{{values.volumeFiles}}"
+          snapshotMoveData: "{{values.moveData}}"
+          storageLocation: "{{values.storageLocation}}"
+          ttl: "{{values.ttl}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: velero-restore
+spec:
+  title: Restore
+  description: Brings back what a Velero backup holds, all of it or some namespaces, where it was or under another name.
+  icon: rotate-ccw
+  category: Backups
+  target: { group: velero.io, resource: restores }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - name: namespace
+      label: Velero's namespace
+      type: select
+      required: true
+      help: Where Velero runs. It reads what it is asked there alone.
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", group: velero.io, version: v1, resource: backupstoragelocations }
+        value: metadata.namespace
+      section: Placement
+    - name: backup
+      label: Backup
+      type: select
+      required: true
+      path: spec.backupName
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: velero.io, version: v1, resource: backups, where: [{ path: status.phase, op: in, value: [Completed, PartiallyFailed] }] }
+        value: metadata.name
+      section: Placement
+    - { name: name, label: Name, type: text, required: true, placeholder: payments-rollback, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - name: namespaces
+      label: Namespaces
+      type: list
+      itemLabel: namespace
+      default: [{ name: "*" }]
+      help: "Of those the backup holds: * is all of them."
+      section: What to restore
+      fields:
+        - { name: name, label: Namespace, type: text, required: true, placeholder: payments, pattern: "^[a-z0-9*]([-a-z0-9*]{0,61}[a-z0-9*])?$", patternMessage: "A namespace, or * for all." }
+    - { name: mapping, label: Under another name, type: keyvalue, help: "The namespace it was in, and the one to restore it into: payments, payments-copy.", path: spec.namespaceMapping, section: What to restore }
+    - { name: existing, label: What exists already, type: select, options: [none, update], default: none, help: "none leaves it as it is; update patches it to what the backup holds. A volume whose claim is there keeps its files either way.", path: spec.existingResourcePolicy, section: What to restore }
+    - name: resources
+      label: Only these kinds
+      type: list
+      itemLabel: resource
+      help: "Every kind when there is none. As kubectl names them: deployments, certificates.cert-manager.io."
+      section: Only some of it
+      fields:
+        - { name: name, label: Resource, type: text, required: true, placeholder: deployments, pattern: "^[a-z0-9*]([-a-z0-9*.]*[a-z0-9*])?$", patternMessage: "As kubectl names it: deployments, certificates.cert-manager.io." }
+    - name: excludedResources
+      label: Leave out these kinds
+      type: list
+      itemLabel: resource
+      help: "Such as events, which nothing needs back."
+      section: Only some of it
+      fields:
+        - { name: name, label: Resource, type: text, required: true, placeholder: events, pattern: "^[a-z0-9*]([-a-z0-9*.]*[a-z0-9*])?$", patternMessage: "As kubectl names it: deployments, certificates.cert-manager.io." }
+    - { name: labels, label: Only what is labelled, type: keyvalue, help: "All of these labels. Everything when there is none.", path: spec.labelSelector.matchLabels, section: Only some of it }
+  resources:
+    - apiVersion: velero.io/v1
+      kind: Restore
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        backupName: "{{values.backup}}"
+        includedNamespaces: "{{values.namespaces[*].name}}"
+        includedResources: "{{values.resources[*].name}}"
+        excludedResources: "{{values.excludedResources[*].name}}"
+        labelSelector: { $when: "{{values.labels ?? ''}}", matchLabels: "{{values.labels}}" }
+        namespaceMapping: "{{values.mapping}}"
+        existingResourcePolicy: "{{values.existing}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: velero-storage-location
+spec:
+  title: Backup storage location
+  description: A bucket Velero keeps backups in. Those already in it are listed within a minute, and can be restored here.
+  icon: cylinder
+  category: Backups
+  target: { group: velero.io, resource: backupstoragelocations }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Velero's namespace, type: namespace, clusterField: cluster, required: true, help: "Where Velero runs, often velero. It reads what it is asked there alone.", section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: offsite, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: provider, label: Provider, type: text, required: true, placeholder: aws, help: "The plugin Velero has for it: aws (any S3-compatible store too), gcp, azure.", section: Storage }
+    - { name: bucket, label: Bucket, type: text, required: true, placeholder: acme-backups, help: "It has to exist: Velero doesn't create it.", path: spec.objectStorage.bucket, section: Storage }
+    - { name: prefix, label: Folder, type: text, placeholder: prod-eu, help: "In the bucket. Give each location one of its own: Velero refuses a bucket whose top level it uses and that has other folders.", path: spec.objectStorage.prefix, section: Storage }
+    - { name: config, label: Settings, type: keyvalue, help: "What the plugin takes. For aws: region; for another S3 store also s3Url, s3ForcePathStyle (true), and publicUrl, where your browser reaches it.", path: spec.config, section: Storage }
+    - { name: accessMode, label: Access, type: select, options: [ReadWrite, ReadOnly], default: ReadWrite, help: "ReadOnly restores from it alone: nothing is backed up to it, nor deleted.", path: spec.accessMode, section: Access }
+    - { name: default, label: Default, type: boolean, help: "Keeps the backups that name no location.", path: spec.default, section: Access }
+    - { name: secret, label: Credentials, type: text, placeholder: the name of a Secret, help: "In Velero's namespace. Empty for those Velero was installed with.", path: spec.credential.name, section: Access }
+    - { name: secretKey, label: Key in the Secret, type: text, default: cloud, help: "Which of its keys holds them. Read only when a Secret is named.", path: spec.credential.key, section: Access }
+  resources:
+    - apiVersion: velero.io/v1
+      kind: BackupStorageLocation
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        provider: "{{values.provider}}"
+        objectStorage: { bucket: "{{values.bucket}}", prefix: "{{values.prefix}}" }
+        config: "{{values.config}}"
+        accessMode: "{{values.accessMode}}"
+        default: "{{values.default}}"
+        credential: { $when: "{{values.secret ?? ''}}", name: "{{values.secret}}", key: "{{values.secretKey}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: velero-snapshot-location
+spec:
+  title: Volume snapshot location
+  description: Where a cloud's own volume snapshots are kept. Volumes snapshotted through CSI need none.
+  icon: camera
+  category: Backups
+  target: { group: velero.io, resource: volumesnapshotlocations }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Velero's namespace, type: namespace, clusterField: cluster, required: true, help: "Where Velero runs, often velero. It reads what it is asked there alone.", section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: default, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: provider, label: Provider, type: text, required: true, placeholder: aws, help: "The plugin Velero has for it: aws, gcp, azure.", section: Storage }
+    - { name: config, label: Settings, type: keyvalue, help: "What the plugin takes. For aws: region.", path: spec.config, section: Storage }
+    - { name: secret, label: Credentials, type: text, placeholder: the name of a Secret, help: "In Velero's namespace. Empty for those Velero was installed with.", path: spec.credential.name, section: Access }
+    - { name: secretKey, label: Key in the Secret, type: text, default: cloud, help: "Which of its keys holds them. Read only when a Secret is named.", path: spec.credential.key, section: Access }
+  resources:
+    - apiVersion: velero.io/v1
+      kind: VolumeSnapshotLocation
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        provider: "{{values.provider}}"
+        config: "{{values.config}}"
+        credential: { $when: "{{values.secret ?? ''}}", name: "{{values.secret}}", key: "{{values.secretKey}}" }

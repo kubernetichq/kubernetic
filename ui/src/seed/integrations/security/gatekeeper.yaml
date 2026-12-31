@@ -1,0 +1,368 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: gatekeeper
+spec:
+  title: Gatekeeper
+  description: The policies OPA Gatekeeper checks across the fleet, what its audits find breaking them in what is already running, and the requests it turned away.
+  icon: shield-check
+  requires:
+    - { group: templates.gatekeeper.sh, resource: constrainttemplates }
+  widgets:
+    # Every kind of the group: each ConstraintTemplate makes one of its own.
+    - id: compliant
+      type: stat
+      title: Constraints met
+      description: The last audit found nothing breaking them.
+      colSpan: 4
+      icon: shield-check
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
+      query: { cluster: "{{scope.cluster}}", group: constraints.gatekeeper.sh, version: v1beta1, resource: "*" }
+      where: [{ path: $status, op: eq, value: Compliant }]
+    - id: violated
+      type: stat
+      title: Violations
+      description: Objects already there that break a constraint, as the last audit counted them, one for each constraint an object breaks.
+      colSpan: 4
+      icon: triangle-alert
+      intentWhenNonZero: warning
+      sum: status.totalViolations
+      query: { cluster: "{{scope.cluster}}", group: constraints.gatekeeper.sh, version: v1beta1, resource: "*" }
+      where: [{ path: $status, op: eq, value: Violated }]
+      trend:
+        query: "sum(gatekeeper_violations)"
+    - id: broken
+      type: stat
+      title: Templates in error
+      description: Gatekeeper couldn't compile them, so their constraints check nothing.
+      colSpan: 4
+      icon: shield-alert
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", group: templates.gatekeeper.sh, version: v1, resource: constrainttemplates }
+      where: [{ path: $status, op: eq, value: Error }]
+      # Each of its pods counts them all.
+      trend:
+        query: 'max(gatekeeper_constraint_templates{status="error"})'
+    - id: by-enforcement
+      type: chart
+      title: Constraints by enforcement
+      description: deny turns away what breaks one, warn lets it through with a warning, dryrun only reports it. Click one to filter the constraints.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: spec.enforcementAction
+      intents: { deny: info, warn: warning, dryrun: neutral, scoped: info }
+      query: { cluster: "{{scope.cluster}}", group: constraints.gatekeeper.sh, version: v1beta1, resource: "*" }
+    - id: by-kind
+      type: chart
+      title: Constraints by kind
+      description: A kind is a policy, made by its ConstraintTemplate. Click one to filter the constraints.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: kind
+      query: { cluster: "{{scope.cluster}}", group: constraints.gatekeeper.sh, version: v1beta1, resource: "*" }
+    - id: constraints
+      type: table
+      title: Constraints
+      description: Select one to see what breaks it below.
+      colSpan: 12
+      rowClick: select
+      search: true
+      create: true
+      pageSize: 8
+      actions: [edit, delete]
+      filterBy: [by-enforcement, by-kind]
+      emptyText: No constraints, so Gatekeeper checks nothing.
+      query: { cluster: "{{scope.cluster}}", group: constraints.gatekeeper.sh, version: v1beta1, resource: "*" }
+    - id: violations
+      type: detail
+      title: Violations
+      description: What the last audit found breaking the selected constraint, each a link to the object. Gatekeeper lists the first 20 of each unless it is set otherwise.
+      colSpan: 12
+      source: "{{widgets.constraints.selectedRow}}"
+      rows: status.violations
+      search: true
+      emptyText: Select a constraint to see what breaks it.
+      fields:
+        - { header: Object, path: name, format: link, ref: . }
+        - { header: Kind, path: kind }
+        - { header: Namespace, path: namespace }
+        - { header: Action, description: "What Gatekeeper does with a request that breaks it so.", path: enforcementAction, format: status, intents: { deny: info, warn: warning, dryrun: neutral, scoped: info } }
+        - { header: Message, path: message }
+    - id: templates
+      type: table
+      title: Constraint templates
+      description: The policies, each defining a kind of constraint.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      query: { cluster: "{{scope.cluster}}", group: templates.gatekeeper.sh, version: v1, resource: constrainttemplates }
+    - id: pods
+      type: table
+      title: Gatekeeper's pods
+      description: Those that check requests, and the one that audits what is already there.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      emptyText: No pods labelled gatekeeper.sh/system=yes, as its Helm chart and manifests label them.
+      query: { cluster: "{{scope.cluster}}", labelSelector: gatekeeper.sh/system=yes, group: "", version: v1, resource: pods }
+    - id: violations-over-time
+      type: timeseries
+      title: Violations
+      description: What its audits found, by what the constraint does about it.
+      colSpan: 6
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (enforcement_action) (gatekeeper_violations) > 0'
+          legend: "{{metric.enforcement_action}} · {{metric.$cluster}}"
+    - id: requests
+      type: timeseries
+      title: Requests checked
+      description: What its admission webhook answered. What the API server turns away by itself, by an admission policy Gatekeeper made, isn't counted here.
+      colSpan: 6
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'round(sum(increase(gatekeeper_validation_request_count_total{admission_status="allow"}[{{range.rate}}])))'
+          legend: "allowed · {{metric.$cluster}}"
+        # Its counter appears with the first denial, at one or more: so it starts from a zero of its own.
+        - query: 'round(increase((sum(gatekeeper_validation_request_count_total{admission_status="deny"}) or 0 * sum(gatekeeper_validation_request_count_total))[{{range.rate}}:]))'
+          legend: "denied · {{metric.$cluster}}"
+    - id: latency
+      type: timeseries
+      title: Time to answer
+      description: How long the slowest 1% of requests waited for its webhook, at least.
+      colSpan: 6
+      unit: seconds
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'histogram_quantile(0.99, sum by (le) (rate(gatekeeper_validation_request_duration_seconds_bucket[{{range.rate}}])))'
+          legend: "p99 · {{metric.$cluster}}"
+    - id: audits
+      type: timeseries
+      title: Audit duration
+      description: How long an audit of the whole cluster takes, on average.
+      colSpan: 6
+      unit: seconds
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum(rate(gatekeeper_audit_duration_seconds_sum[{{range.rate}}])) / sum(rate(gatekeeper_audit_duration_seconds_count[{{range.rate}}]))'
+          legend: "{{metric.$cluster}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: gatekeeper-templates
+spec:
+  target: { group: templates.gatekeeper.sh, resource: constrainttemplates }
+  icon: scroll-text
+  extraColumns:
+    - { header: Status, description: "Ready once Gatekeeper compiled it and made its constraint kind, Error where one of its pods couldn't.", path: $status, format: status }
+    - { header: Constraint kind, description: "The kind it defines, whose objects apply the policy.", path: spec.crd.spec.names.kind, format: mono }
+    - { header: Title, path: 'metadata.annotations["metadata.gatekeeper.sh/title"]' }
+    - { header: Error, description: "Why it didn't compile.", path: "status.byPod[0].errors[0].message" }
+    - { header: Engine, description: "What its policy is written in.", template: "{{spec.targets[0].code[*].engine ?? 'Rego'}}", priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Constraint kind, description: "The kind it defines, whose objects apply the policy.", path: spec.crd.spec.names.kind, format: mono }
+    - { header: Title, path: 'metadata.annotations["metadata.gatekeeper.sh/title"]', hideWhenEmpty: true }
+    - { header: Description, path: "metadata.annotations.description", hideWhenEmpty: true }
+    - { header: Engine, description: "What its policy is written in.", template: "{{spec.targets[0].code[*].engine ?? 'Rego'}}" }
+    - { header: Admission policy, description: "Whether Gatekeeper made a ValidatingAdmissionPolicy of it, which the API server enforces by itself.", path: "status.byPod[*].vapGenerationStatus.state", format: status, intents: { generated: good }, hideWhenEmpty: true }
+  overview:
+    - id: errors
+      type: detail
+      title: Errors
+      description: "Why it didn't compile, as one of Gatekeeper's pods says it. Each compiles it for itself."
+      colSpan: 12
+      source: "{{object}}"
+      rows: "status.byPod[0].errors"
+      hideWhenEmpty: true
+      fields:
+        - { header: Code, path: code, format: mono }
+        - { header: Message, path: message }
+    # Its kind is served once it compiled.
+    - id: constraints
+      type: table
+      title: Constraints
+      description: Those of its kind, each applying the policy somewhere.
+      colSpan: 12
+      rowClick: details
+      pageSize: 8
+      emptyText: No constraint of its kind, so it checks nothing.
+      query:
+        cluster: "{{object.$cluster}}"
+        group: constraints.gatekeeper.sh
+        version: v1beta1
+        resource: "*"
+        where: [{ path: kind, op: eq, value: "{{object.spec.crd.spec.names.kind}}" }]
+  # A constraint's template is named by its kind, in lower case: Gatekeeper refuses any other name.
+  topology:
+    children:
+      - { group: constraints.gatekeeper.sh, resource: "*", by: kind }
+      - { group: admissionregistration.k8s.io, resource: validatingadmissionpolicies }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: gatekeeper-constraints
+spec:
+  # Each ConstraintTemplate makes a kind of its own, so this is the View of all of them.
+  target: { group: constraints.gatekeeper.sh, resource: "*" }
+  icon: shield-check
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Kind, description: "The kind its ConstraintTemplate defines.", path: kind, format: mono }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Status, description: "Whether the last audit found anything breaking it. Pending until it was audited.", path: $status, format: status }
+    - { header: Enforcement, description: "What happens to a request that breaks it. deny turns it away, warn lets it through with a warning, dryrun only reports it, scoped says so per enforcement point.", template: "{{spec.enforcementAction ?? 'deny'}}", format: status, intents: { deny: info, warn: warning, dryrun: neutral, scoped: info } }
+    - { header: Violations, description: "What the last audit found breaking it, of what is already there.", path: status.totalViolations, align: right }
+    - { header: Applies to, description: "The kinds it checks.", template: "{{spec.match.kinds[*].kinds[*] ?? 'Everything'}}" }
+    - { header: Last audit, path: status.auditTimestamp, format: age }
+    - { header: Age, path: metadata.creationTimestamp, format: age, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Enforcement, description: "What happens to a request that breaks it. deny turns it away, warn lets it through with a warning, dryrun only reports it, scoped says so per enforcement point.", template: "{{spec.enforcementAction ?? 'deny'}}", format: status, intents: { deny: info, warn: warning, dryrun: neutral, scoped: info } }
+    - { header: Violations, path: status.totalViolations }
+    - { header: Last audit, path: status.auditTimestamp, format: age }
+    - { header: Applies to, template: "{{spec.match.kinds[*].kinds[*] ?? 'Everything'}}" }
+    - { header: Namespaces, template: "{{spec.match.namespaces ?? 'All'}}" }
+    - { header: But not in, path: spec.match.excludedNamespaces, hideWhenEmpty: true }
+    - { header: Objects labelled, path: spec.match.labelSelector.matchLabels, format: labels, hideWhenEmpty: true }
+    - { header: Namespaces labelled, path: spec.match.namespaceSelector.matchLabels, format: labels, hideWhenEmpty: true }
+    - { header: Error, description: "Why Gatekeeper doesn't enforce it.", path: "status.byPod[0].errors[0].message", hideWhenEmpty: true }
+  overview:
+    - id: violations
+      type: detail
+      title: Violations
+      description: What the last audit found breaking it. Gatekeeper lists the first 20 unless it is set otherwise, however many the count above says.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.violations
+      search: true
+      hideWhenEmpty: true
+      fields:
+        - { header: Object, path: name, format: link, ref: . }
+        - { header: Kind, path: kind }
+        - { header: Namespace, path: namespace }
+        - { header: Action, description: "What Gatekeeper does with a request that breaks it so.", path: enforcementAction, format: status, intents: { deny: info, warn: warning, dryrun: neutral, scoped: info } }
+        - { header: Message, path: message }
+    - id: scopes
+      type: detail
+      title: Enforced where
+      description: What happens at each enforcement point.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.scopedEnforcementActions
+      hideWhenEmpty: true
+      fields:
+        - { header: Action, path: action, format: status, intents: { deny: info, warn: warning, dryrun: neutral, scoped: info } }
+        - { header: Enforcement points, path: "enforcementPoints[*].name", format: mono }
+  topology:
+    children:
+      - { group: admissionregistration.k8s.io, resource: validatingadmissionpolicybindings }
+  tabs:
+    # By the label every install gives its audit pod.
+    - id: audit-logs
+      label: Audit logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: control-plane=audit-controller }
+          lines:
+            - { path: constraint_kind, op: eq, value: "{{object.kind}}" }
+            - { path: constraint_name, op: eq, value: "{{object.metadata.name}}" }
+  actions:
+    - name: enforcement
+      key: "o"
+      label: Change enforcement
+      icon: shield-check
+      # A scoped one says it per enforcement point: that goes in its YAML.
+      when: [{ path: spec.enforcementAction, op: neq, value: scoped }]
+      inputs:
+        - { name: action, label: Enforcement, type: select, options: [dryrun, warn, deny], required: true, default: "{{spec.enforcementAction ?? 'deny'}}", help: "deny turns away what breaks it, warn lets it through with a warning, dryrun only reports it. What is already running stays either way." }
+      patch:
+        spec:
+          enforcementAction: "{{inputs.action}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: gatekeeper-constraint
+spec:
+  title: Constraint
+  description: "Applies a Gatekeeper policy: what it checks, where, with what parameters, and what happens to what breaks it."
+  icon: shield-check
+  category: Policy
+  # Each ConstraintTemplate makes a kind of its own: whichever is picked.
+  target: { group: constraints.gatekeeper.sh, resource: "*" }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Policy }
+    - name: kind
+      label: Policy
+      type: select
+      required: true
+      help: "The kind of a ConstraintTemplate that compiled."
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", group: templates.gatekeeper.sh, version: v1, resource: constrainttemplates, where: [{ path: status.created, op: eq, value: true }] }
+        value: spec.crd.spec.names.kind
+      section: Policy
+    - { name: name, label: Name, type: text, required: true, placeholder: must-have-owner, pattern: "^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$", patternMessage: "Lowercase letters, digits, dashes and dots.", autofocus: true, section: Policy }
+    - { name: enforcement, label: Enforcement, type: select, required: true, options: [dryrun, warn, deny], default: dryrun, help: "dryrun only reports what breaks it: see what it finds first. warn lets a request through with a warning, deny turns it away.", path: spec.enforcementAction, section: Policy }
+    - name: parameters
+      label: Parameters
+      type: textarea
+      format: yaml
+      placeholder: "labels:\n  - key: owner"
+      help: "As its template defines them, in YAML."
+      path: spec.parameters
+      section: Policy
+    - name: kinds
+      label: Kinds
+      type: list
+      itemLabel: match
+      default: [{ apiGroups: [""], kinds: [Pod] }]
+      help: "What it checks. None is everything."
+      path: spec.match.kinds
+      section: What it checks
+      fields:
+        - { name: apiGroups, label: API groups, type: list, itemLabel: API group, path: "apiGroups[*]", fields: [{ name: group, label: API group, type: text, placeholder: "empty: Pods, Services, Namespaces…" }], help: "Empty is the core group, such as Pods; * is any." }
+        - { name: kinds, label: Kinds, type: list, itemLabel: kind, path: "kinds[*]", fields: [{ name: kind, label: Kind, type: text, required: true, placeholder: Pod }] }
+    - name: namespaces
+      label: Namespaces
+      type: list
+      itemLabel: namespace
+      help: "None is all of them."
+      section: What it checks
+      fields:
+        - { name: name, label: Namespace, type: text, required: true, placeholder: payments, pattern: "^[a-z0-9*]([-a-z0-9*]{0,61}[a-z0-9*])?$", patternMessage: "A namespace, or a prefix or suffix with *." }
+    - name: excluded
+      label: But not these
+      type: list
+      itemLabel: namespace
+      default: [{ name: kube-system }]
+      section: What it checks
+      fields:
+        - { name: name, label: Namespace, type: text, required: true, placeholder: "kube-*", pattern: "^[a-z0-9*]([-a-z0-9*]{0,61}[a-z0-9*])?$", patternMessage: "A namespace, or a prefix or suffix with *." }
+  resources:
+    - apiVersion: constraints.gatekeeper.sh/v1beta1
+      kind: "{{values.kind}}"
+      metadata:
+        name: "{{values.name}}"
+      spec:
+        enforcementAction: "{{values.enforcement}}"
+        match:
+          kinds: "{{values.kinds}}"
+          namespaces: "{{values.namespaces[*].name}}"
+          excludedNamespaces: "{{values.excluded[*].name}}"
+        parameters: "{{values.parameters}}"

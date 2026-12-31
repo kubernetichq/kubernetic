@@ -22,7 +22,7 @@ COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/ ./
 COPY --from=ui /src/ui/dist/ web/dist/
-COPY ui/src/seed/*.yaml manifests/seed/
+COPY ui/src/seed/ manifests/seed/
 # The license notices the binary embeds, and the same as text for /licenses
 # (make notices): the Go modules of every build, the npm packages the UI bundles.
 COPY LICENSE NOTICE /src/

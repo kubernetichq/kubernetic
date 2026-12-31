@@ -1,0 +1,614 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: metallb
+spec:
+  title: MetalLB
+  description: The addresses MetalLB gives LoadBalancer Services where no cloud does, how the network learns of them, and the Services still waiting for one.
+  icon: radio-tower
+  requires:
+    - { group: metallb.io, resource: ipaddresspools }
+  widgets:
+    - id: waiting
+      type: stat
+      title: Services waiting
+      description: LoadBalancer Services with no address yet, in the clusters MetalLB runs on.
+      colSpan: 3
+      icon: hourglass
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: services, servedWith: { group: metallb.io, resource: ipaddresspools } }
+      where: [{ path: spec.type, op: eq, value: LoadBalancer }, { path: "status.loadBalancer.ingress[*]", op: missing }]
+    - id: full
+      type: stat
+      title: Pools full
+      description: They have no address left to give.
+      colSpan: 3
+      icon: network
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta1, resource: ipaddresspools }
+      where: [{ path: $status, op: eq, value: Full }]
+    - id: sessions-down
+      type: stat
+      title: BGP sessions down
+      description: A node's session with a router that isn't established, so the router learns no address from that node.
+      colSpan: 3
+      icon: waypoints
+      intentWhenNonZero: critical
+      requires: [{ group: frrk8s.metallb.io, resource: bgpsessionstates }]
+      query: { cluster: "{{scope.cluster}}", group: frrk8s.metallb.io, version: v1beta1, resource: bgpsessionstates }
+      where: [{ path: status.bgpStatus, op: neq, value: Established }]
+      trend:
+        query: "sum(1 - frrk8s_bgp_session_up)"
+    - id: invalid
+      type: stat
+      title: Configuration refused
+      description: Where the controller or a node's speaker found something wrong with MetalLB's resources, and goes on with the last ones that were right.
+      colSpan: 3
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      requires: [{ group: metallb.io, resource: configurationstates }]
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta1, resource: configurationstates }
+      where: [{ path: status.result, op: eq, value: Invalid }]
+    - id: pools
+      type: table
+      title: Address pools
+      description: The addresses it may give.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 6
+      actions: [edit, delete]
+      emptyText: No pools, so MetalLB has no address to give.
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta1, resource: ipaddresspools }
+    - id: services
+      type: table
+      title: LoadBalancer Services
+      description: In the clusters MetalLB runs on, with the address and pool each has.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      emptyText: No LoadBalancer Services.
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: services
+        servedWith: { group: metallb.io, resource: ipaddresspools }
+        where: [{ path: spec.type, op: eq, value: LoadBalancer }]
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
+        - { header: Status, description: "Waiting while no pool has given it an address.", path: "status.loadBalancer.ingress[0].ip", cases: [{ when: [{ path: "status.loadBalancer.ingress[0].ip", op: exists }], value: Assigned }, { when: [], value: Waiting }], format: status, intents: { Assigned: good, Waiting: critical } }
+        - { header: Address, path: "status.loadBalancer.ingress[*].ip", format: mono }
+        - { header: Pool, path: 'metadata.annotations["metallb.io/ip-allocated-from-pool"]', format: link, link: "/r/{{$cluster}}/metallb.io/v1beta1/ipaddresspools/metallb-system/{{$value}}" }
+        - { header: Asks for, description: "The pool it asks for by name. One that doesn't assign by itself is given only so.", path: 'metadata.annotations["metallb.io/address-pool"]', priority: 1 }
+        - { header: Ports, path: "spec.ports[*].port", format: mono }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: failures
+      type: table
+      title: Failed allocations
+      description: Why the controller had no address to give. One stays here until Kubernetes drops the event, though the Service may have an address by now.
+      colSpan: 12
+      pageSize: 6
+      hideWhenEmpty: true
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: events
+        where: [{ path: source.component, op: eq, value: metallb-controller }, { path: reason, op: eq, value: AllocationFailed }]
+    - id: announce-heading
+      type: markdown
+      colSpan: 12
+      content: "### Announcing\nHow the network learns where an address is: one node answers for it on the local network (L2), or the nodes tell the routers (BGP). A pool nothing announces gives addresses nobody reaches."
+    - id: l2advertisements
+      type: table
+      title: L2 advertisements
+      colSpan: 12
+      rowClick: details
+      create: true
+      pageSize: 5
+      actions: [edit, delete]
+      emptyText: None, so no address is announced on the local network.
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta1, resource: l2advertisements }
+    - id: bgpadvertisements
+      type: table
+      title: BGP advertisements
+      colSpan: 12
+      rowClick: details
+      create: true
+      pageSize: 5
+      actions: [edit, delete]
+      emptyText: None, so no address is announced to routers.
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta1, resource: bgpadvertisements }
+    - id: peers
+      type: table
+      title: BGP peers
+      description: The routers the nodes announce addresses to.
+      colSpan: 12
+      rowClick: details
+      create: true
+      pageSize: 5
+      actions: [edit, delete]
+      emptyText: No routers.
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta2, resource: bgppeers }
+    - id: sessions
+      type: table
+      title: BGP sessions
+      description: Each node's with each router.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      emptyText: No sessions.
+      requires: [{ group: frrk8s.metallb.io, resource: bgpsessionstates }]
+      query: { cluster: "{{scope.cluster}}", group: frrk8s.metallb.io, version: v1beta1, resource: bgpsessionstates }
+    - id: how-full
+      type: timeseries
+      title: How full the pools are
+      description: The share of each pool's IPv4 addresses given to Services.
+      colSpan: 6
+      unit: ratio
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'max by (pool) (metallb_allocator_ipv4_addresses_in_use_total) / (max by (pool) (metallb_allocator_ipv4_addresses_total) > 0)'
+          legend: "{{metric.pool}} · {{metric.$cluster}}"
+    - id: announced
+      type: timeseries
+      title: Services announced
+      description: Those whose address a node announces, by how.
+      colSpan: 6
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'count by (protocol) (count by (protocol, service) (metallb_speaker_announced))'
+          legend: "{{metric.protocol}} · {{metric.$cluster}}"
+    - id: configuration
+      type: table
+      title: Configuration
+      description: Whether the controller and each node's speaker took MetalLB's resources as they are now.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      requires: [{ group: metallb.io, resource: configurationstates }]
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta1, resource: configurationstates }
+    - id: pods
+      type: table
+      title: MetalLB's pods
+      description: The controller gives addresses; a speaker on each node announces them, with FRR for BGP.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      emptyText: No pods in metallb-system, where its chart, manifests and operator install it.
+      query: { cluster: "{{scope.cluster}}", namespace: metallb-system, group: "", version: v1, resource: pods }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: metallb-ipaddresspools
+spec:
+  target: { group: metallb.io, resource: ipaddresspools }
+  icon: network
+  extraColumns:
+    - { header: Status, description: "Full once it has no address left to give, so the next Service that asks waits.", path: $status, format: status }
+    - { header: In use, description: "IPv4 addresses given to Services, over the share of the pool they are.", path: status.assignedIPv4, of: [status.assignedIPv4, status.availableIPv4], format: number }
+    - { header: Addresses, description: "The ranges it gives addresses from.", path: spec.addresses, format: mono }
+    - { header: IPv6 in use, description: "IPv6 addresses given to Services, over the share of the pool they are.", path: status.assignedIPv6, of: [status.assignedIPv6, status.availableIPv6], format: number, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Addresses, path: spec.addresses, format: mono }
+    - { header: In use, description: "IPv4 addresses given to Services, over the share of the pool they are.", path: status.assignedIPv4, of: [status.assignedIPv4, status.availableIPv4], format: number }
+    - { header: Left, description: "IPv4 addresses it can still give.", path: status.availableIPv4, format: number }
+    - { header: IPv6 left, path: status.availableIPv6, format: number }
+    - { header: Assigns by itself, description: "Whether a Service gets an address from it without asking for it by name, with the annotation metallb.io/address-pool.", path: spec.autoAssign }
+    - { header: "Skips .0 and .255", path: spec.avoidBuggyIPs }
+    - { header: Only for namespaces, path: spec.serviceAllocation.namespaces, hideWhenEmpty: true }
+    - { header: Priority, description: "Of the pools a Service may use, the lowest is tried first.", path: spec.serviceAllocation.priority, hideWhenEmpty: true }
+  overview:
+    - id: services
+      type: table
+      title: Services
+      description: Those with an address from it.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      emptyText: No Service has an address from it.
+      query:
+        cluster: "{{object.$cluster}}"
+        group: ""
+        version: v1
+        resource: services
+        where: [{ path: 'metadata.annotations["metallb.io/ip-allocated-from-pool"]', op: eq, value: "{{object.metadata.name}}" }]
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
+        - { header: Address, path: "status.loadBalancer.ingress[*].ip", format: mono }
+        - { header: Ports, path: "spec.ports[*].port", format: mono }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+  # An advertisement that picks pools by their labels, or takes them all, names none.
+  topology:
+    children:
+      - { group: metallb.io, resource: l2advertisements, by: "spec.ipAddressPools[*]", holds: true }
+      - { group: metallb.io, resource: bgpadvertisements, by: "spec.ipAddressPools[*]", holds: true }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: addresses
+          type: timeseries
+          title: Addresses
+          description: IPv4 addresses given to Services, and how many the pool has.
+          colSpan: 12
+          cluster: "{{object.$cluster}}"
+          series:
+            - query: 'max(metallb_allocator_ipv4_addresses_in_use_total{pool="{{object.metadata.name}}"})'
+              legend: "in use"
+            - query: 'max(metallb_allocator_ipv4_addresses_total{pool="{{object.metadata.name}}"})'
+              legend: "in the pool"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: metallb-l2advertisements
+spec:
+  target: { group: metallb.io, resource: l2advertisements }
+  icon: radio-tower
+  extraColumns:
+    - { header: IPAddressPools, description: "The pools it announces by name. With none, and no selector, every pool.", path: spec.ipAddressPools, format: link, link: "/r/{{$cluster}}/metallb.io/v1beta1/ipaddresspools/{{metadata.namespace}}/{{$value}}" }
+    - { header: IPAddressPool Selectors, description: "The pools it announces by their labels.", path: "spec.ipAddressPoolSelectors[0].matchLabels", format: labels }
+    - { header: Interfaces, description: "The network interfaces it answers on. With none, all of them.", path: spec.interfaces, format: mono }
+  summary:
+    - { header: Pools, description: "The pools it announces by name. With none, and no selector, every pool.", path: spec.ipAddressPools, format: link, link: "/r/{{$cluster}}/metallb.io/v1beta1/ipaddresspools/{{metadata.namespace}}/{{$value}}" }
+    - { header: Pools labelled, description: "The pools it announces by their labels.", path: "spec.ipAddressPoolSelectors[0].matchLabels", format: labels, hideWhenEmpty: true }
+    - { header: Interfaces, description: "The network interfaces it answers on. With none, all of them.", path: spec.interfaces, format: mono }
+    - { header: Nodes labelled, description: "Only these nodes announce. With none, every node may.", path: "spec.nodeSelectors[0].matchLabels", format: labels, hideWhenEmpty: true }
+    - { header: Services labelled, description: "Only these Services' addresses are announced.", path: "spec.serviceSelectors[0].matchLabels", format: labels, hideWhenEmpty: true }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: metallb-bgpadvertisements
+spec:
+  target: { group: metallb.io, resource: bgpadvertisements }
+  icon: radio-tower
+  extraColumns:
+    - { header: IPAddressPools, description: "The pools it announces by name. With none, and no selector, every pool.", path: spec.ipAddressPools, format: link, link: "/r/{{$cluster}}/metallb.io/v1beta1/ipaddresspools/{{metadata.namespace}}/{{$value}}" }
+    - { header: IPAddressPool Selectors, description: "The pools it announces by their labels.", path: "spec.ipAddressPoolSelectors[0].matchLabels", format: labels }
+    - { header: Peers, description: "The routers it announces to. With none, every one.", path: spec.peers, format: link, link: "/r/{{$cluster}}/metallb.io/v1beta2/bgppeers/{{metadata.namespace}}/{{$value}}" }
+    - { header: Communities, path: spec.communities, format: mono, priority: 1 }
+  summary:
+    - { header: Pools, description: "The pools it announces by name. With none, and no selector, every pool.", path: spec.ipAddressPools, format: link, link: "/r/{{$cluster}}/metallb.io/v1beta1/ipaddresspools/{{metadata.namespace}}/{{$value}}" }
+    - { header: Pools labelled, description: "The pools it announces by their labels.", path: "spec.ipAddressPoolSelectors[0].matchLabels", format: labels, hideWhenEmpty: true }
+    - { header: Peers, description: "The routers it announces to. With none, every one.", path: spec.peers, format: link, link: "/r/{{$cluster}}/metallb.io/v1beta2/bgppeers/{{metadata.namespace}}/{{$value}}" }
+    - { header: Communities, path: spec.communities, format: mono, hideWhenEmpty: true }
+    - { header: Local preference, description: "Of several routes to an address, the routers of the same AS take the one of the highest.", path: spec.localPref, hideWhenEmpty: true }
+    - { header: Route length, description: "The addresses are announced in blocks of this prefix length. 32 is one route for each.", path: spec.aggregationLength }
+    - { header: IPv6 route length, path: spec.aggregationLengthV6 }
+    - { header: Nodes labelled, description: "Only these nodes announce. With none, every node may.", path: "spec.nodeSelectors[0].matchLabels", format: labels, hideWhenEmpty: true }
+    - { header: Services labelled, description: "Only these Services' addresses are announced.", path: "spec.serviceSelectors[0].matchLabels", format: labels, hideWhenEmpty: true }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: metallb-bgppeers
+spec:
+  target: { group: metallb.io, resource: bgppeers }
+  icon: waypoints
+  extraColumns:
+    - { header: Address, description: "The router's address, or the interface it is found on.", template: "{{spec.peerAddress ?? spec.interface}}", format: mono }
+    - { header: ASN, description: "The router's AS number.", template: "{{spec.peerASN ?? spec.dynamicASN}}", align: right }
+    - { header: Our ASN, description: "The AS number the nodes say they are.", path: spec.myASN, align: right }
+  summary:
+    - { header: Address, template: "{{spec.peerAddress ?? spec.interface}}", format: mono }
+    - { header: Port, path: spec.peerPort, hideWhenEmpty: true }
+    - { header: ASN, description: "The router's AS number.", template: "{{spec.peerASN ?? spec.dynamicASN}}" }
+    - { header: Our ASN, description: "The AS number the nodes say they are.", path: spec.myASN }
+    - { header: Hold time, description: "Without a word from the router for this long, the session is down.", path: spec.holdTime, hideWhenEmpty: true }
+    - { header: Keepalive, path: spec.keepaliveTime, hideWhenEmpty: true }
+    - { header: BFD profile, path: spec.bfdProfile, format: mono, hideWhenEmpty: true }
+    - { header: Multi hops, description: "Whether the router may be more than one hop away.", path: spec.ebgpMultiHop, hideWhenEmpty: true }
+    - { header: VRF, path: spec.vrf, format: mono, hideWhenEmpty: true }
+    - { header: Password Secret, path: spec.passwordSecret.name, format: mono, hideWhenEmpty: true }
+    - { header: Nodes labelled, description: "Only these nodes peer with it. With none, every node does.", path: "spec.nodeSelectors[0].matchLabels", format: labels, hideWhenEmpty: true }
+  overview:
+    # FRR-K8s says a session's router by its address.
+    - id: sessions
+      type: table
+      title: Sessions
+      description: Each node's with this router. Only over an established one does the router learn the addresses.
+      colSpan: 12
+      rowClick: details
+      pageSize: 8
+      emptyText: No node has a session with it.
+      requires: [{ group: frrk8s.metallb.io, resource: bgpsessionstates }]
+      query:
+        cluster: "{{object.$cluster}}"
+        group: frrk8s.metallb.io
+        version: v1beta1
+        resource: bgpsessionstates
+        where: [{ path: status.peer, op: eq, value: "{{object.spec.peerAddress}}" }]
+  topology:
+    children:
+      - { group: metallb.io, resource: bgpadvertisements, by: "spec.peers[*]", holds: true }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: sessions-up
+          type: timeseries
+          title: Sessions up
+          description: Nodes with an established session with this router.
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          series:
+            - query: 'sum(frrk8s_bgp_session_up{peer="{{object.spec.peerAddress}}"})'
+              legend: "up"
+        - id: prefixes
+          type: timeseries
+          title: Routes announced
+          description: What each node announces to this router.
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          series:
+            - query: 'sum by (pod) (frrk8s_bgp_announced_prefixes_total{peer="{{object.spec.peerAddress}}"})'
+              legend: "{{metric.pod}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: metallb-bgpsessionstates
+spec:
+  target: { group: frrk8s.metallb.io, resource: bgpsessionstates }
+  icon: waypoints
+  extraColumns:
+    - { header: Node, path: status.node, format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
+    - { header: Peer, description: "The router's address.", path: status.peer, format: mono }
+    - { header: BGP, description: "Established is up. Active and Connect are still trying to reach the router.", path: status.bgpStatus, format: status, intents: { Established: good, Idle: critical, Connect: critical, Active: critical, OpenSent: warning, OpenConfirm: warning } }
+  summary:
+    - { header: Node, path: status.node, format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
+    - { header: Peer, path: status.peer, format: mono }
+    - { header: BGP, path: status.bgpStatus, format: status, intents: { Established: good, Idle: critical, Connect: critical, Active: critical, OpenSent: warning, OpenConfirm: warning } }
+    - { header: BFD, path: status.bfdStatus }
+    - { header: VRF, path: status.vrf, format: mono, hideWhenEmpty: true }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: metallb-configurationstates
+spec:
+  target: { group: metallb.io, resource: configurationstates }
+  icon: settings
+  extraColumns:
+    - { header: Result, path: status.result, format: status, intents: { Valid: good, Invalid: critical, Unknown: neutral } }
+    - { header: ErrorSummary, description: "What is wrong with MetalLB's resources, as the controller or a node's speaker says it. It goes on with the last ones that were right.", path: status.errorSummary }
+  summary:
+    - { header: Result, path: status.result, format: status, intents: { Valid: good, Invalid: critical, Unknown: neutral } }
+    - { header: Error, path: status.errorSummary, hideWhenEmpty: true }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: metallb-address-pool
+spec:
+  title: Address pool
+  description: "Addresses MetalLB may give LoadBalancer Services. They must be free on your network: MetalLB takes them as they are. An advertisement then tells the network where they are."
+  icon: network
+  category: MetalLB
+  target: { group: metallb.io, resource: ipaddresspools }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Pool }
+    - { name: name, label: Name, type: text, required: true, placeholder: shop-floor, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Pool }
+    - { name: namespace, label: Namespace, type: text, required: true, default: metallb-system, help: "MetalLB's own: it takes its resources from no other.", section: Pool }
+    - name: addresses
+      label: Addresses
+      type: list
+      itemLabel: range
+      required: true
+      help: "No address of theirs may be in another pool."
+      section: Pool
+      fields:
+        - { name: range, label: Range, type: text, required: true, placeholder: 192.168.1.240-192.168.1.250, pattern: "^[0-9a-fA-F.:]+(/[0-9]{1,3}|\\s*-\\s*[0-9a-fA-F.:]+)$", patternMessage: "First and last, 192.168.1.240-192.168.1.250, or a CIDR, 10.90.0.0/28." }
+    - { name: autoAssign, label: Assign by itself, type: boolean, default: true, help: "Off, only a Service that asks for it by name gets an address from it, with the annotation metallb.io/address-pool.", path: spec.autoAssign, section: Assigning }
+    - { name: avoidBuggy, label: "Skip .0 and .255", type: boolean, default: false, help: "Some old network equipment drops traffic to them.", path: spec.avoidBuggyIPs, section: Assigning }
+    - name: namespaces
+      label: Only for namespaces
+      type: list
+      itemLabel: namespace
+      default: []
+      help: "Empty for all."
+      section: Assigning
+      fields:
+        - { name: name, label: Namespace, type: text, required: true, placeholder: storefront }
+    - { name: priority, label: Priority, type: number, min: 1, placeholder: "10", help: "Of the pools a Service may use, the lowest is tried first, and one without a priority last.", path: spec.serviceAllocation.priority, section: Assigning }
+  resources:
+    - apiVersion: metallb.io/v1beta1
+      kind: IPAddressPool
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        addresses: "{{values.addresses[*].range}}"
+        autoAssign: "{{values.autoAssign}}"
+        avoidBuggyIPs: "{{values.avoidBuggy}}"
+        serviceAllocation:
+          $when: "{{values.namespaces[*].name ?? values.priority ?? ''}}"
+          namespaces: "{{values.namespaces[*].name}}"
+          priority: "{{values.priority}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: metallb-l2-advertisement
+spec:
+  title: L2 advertisement
+  description: "Announces pools on the local network: one node answers for each address, and another takes over if it goes. It needs nothing of the router."
+  icon: radio-tower
+  category: MetalLB
+  target: { group: metallb.io, resource: l2advertisements }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Advertisement }
+    - { name: name, label: Name, type: text, required: true, placeholder: shop-floor, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Advertisement }
+    - { name: namespace, label: Namespace, type: text, required: true, default: metallb-system, help: "MetalLB's own: it takes its resources from no other.", section: Advertisement }
+    - name: pools
+      label: Pools
+      type: list
+      itemLabel: pool
+      default: []
+      help: "Empty for every pool."
+      section: Announce
+      fields:
+        - { name: name, label: Pool, type: select, required: true, optionsFrom: { query: { cluster: "{{values.cluster}}", group: metallb.io, version: v1beta1, resource: ipaddresspools }, value: metadata.name } }
+    - name: interfaces
+      label: Interfaces
+      type: list
+      itemLabel: interface
+      default: []
+      help: "The nodes' network interfaces to answer on. Empty for all."
+      section: Announce
+      fields:
+        - { name: name, label: Interface, type: text, required: true, placeholder: eth0 }
+    - name: nodes
+      label: Nodes
+      type: list
+      itemLabel: selector
+      help: "Only nodes with these labels answer. Empty for every node."
+      section: Announce
+      path: spec.nodeSelectors
+      fields:
+        - { name: labels, label: Labels, type: keyvalue, required: true, path: matchLabels }
+  resources:
+    - apiVersion: metallb.io/v1beta1
+      kind: L2Advertisement
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        ipAddressPools: "{{values.pools[*].name}}"
+        interfaces: "{{values.interfaces[*].name}}"
+        nodeSelectors: "{{values.nodes}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: metallb-bgp-peer
+spec:
+  title: BGP peer
+  description: "A router the nodes announce addresses to by BGP. The router must be set to take their sessions."
+  icon: waypoints
+  category: MetalLB
+  target: { group: metallb.io, resource: bgppeers }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Peer }
+    - { name: name, label: Name, type: text, required: true, placeholder: switch-a, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Peer }
+    - { name: namespace, label: Namespace, type: text, required: true, default: metallb-system, help: "MetalLB's own: it takes its resources from no other.", section: Peer }
+    - { name: address, label: Router address, type: text, required: true, placeholder: 10.20.0.2, pattern: "^[0-9a-fA-F.:]+$", patternMessage: "An IP address.", path: spec.peerAddress, section: Router }
+    - { name: peerASN, label: Router ASN, type: number, required: true, min: 1, max: 4294967295, placeholder: "64501", help: "The AS number the router is.", path: spec.peerASN, section: Router }
+    - { name: myASN, label: Our ASN, type: number, required: true, min: 1, max: 4294967295, placeholder: "64500", help: "The AS number the nodes say they are.", path: spec.myASN, section: Router }
+    - { name: port, label: Port, type: number, min: 1, max: 16384, placeholder: "179", path: spec.peerPort, section: Router }
+    - { name: multiHop, label: More than one hop away, type: boolean, default: false, help: "For a router of another AS that isn't on the nodes' own network.", path: spec.ebgpMultiHop, section: Session }
+    - { name: holdTime, label: Hold time, type: text, placeholder: 90s, pattern: "^([0-9]+(s|m|h))+$", patternMessage: "Such as 90s or 1m30s.", help: "Without a word from the router for this long, the session is down. At least 3s.", path: spec.holdTime, section: Session }
+    - { name: bfdProfile, label: BFD profile, type: select, optionsFrom: { query: { cluster: "{{values.cluster}}", group: metallb.io, version: v1beta1, resource: bfdprofiles }, value: metadata.name }, help: "Finds out in less than a second that the router is gone.", path: spec.bfdProfile, section: Session }
+    - { name: passwordSecret, label: Password Secret, type: text, placeholder: switch-a-password, help: "A Secret of type kubernetes.io/basic-auth in the same namespace. Create it first: the password is never asked here.", path: spec.passwordSecret.name, section: Session }
+    - name: nodes
+      label: Nodes
+      type: list
+      itemLabel: selector
+      help: "Only nodes with these labels peer with it. Empty for every node."
+      section: Nodes
+      path: spec.nodeSelectors
+      fields:
+        - { name: labels, label: Labels, type: keyvalue, required: true, path: matchLabels }
+  resources:
+    - apiVersion: metallb.io/v1beta2
+      kind: BGPPeer
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        myASN: "{{values.myASN}}"
+        peerASN: "{{values.peerASN}}"
+        peerAddress: "{{values.address}}"
+        peerPort: "{{values.port}}"
+        ebgpMultiHop: "{{values.multiHop}}"
+        holdTime: "{{values.holdTime}}"
+        bfdProfile: "{{values.bfdProfile}}"
+        passwordSecret: { $when: "{{values.passwordSecret ?? ''}}", name: "{{values.passwordSecret}}", namespace: "{{values.namespace}}" }
+        nodeSelectors: "{{values.nodes}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: metallb-bgp-advertisement
+spec:
+  title: BGP advertisement
+  description: "Announces pools to routers by BGP, from every node at once. Create the BGP peers too: they are the routers."
+  icon: radio-tower
+  category: MetalLB
+  target: { group: metallb.io, resource: bgpadvertisements }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Advertisement }
+    - { name: name, label: Name, type: text, required: true, placeholder: routed, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Advertisement }
+    - { name: namespace, label: Namespace, type: text, required: true, default: metallb-system, help: "MetalLB's own: it takes its resources from no other.", section: Advertisement }
+    - name: pools
+      label: Pools
+      type: list
+      itemLabel: pool
+      default: []
+      help: "Empty for every pool."
+      section: Announce
+      fields:
+        - { name: name, label: Pool, type: select, required: true, optionsFrom: { query: { cluster: "{{values.cluster}}", group: metallb.io, version: v1beta1, resource: ipaddresspools }, value: metadata.name } }
+    - name: peers
+      label: Peers
+      type: list
+      itemLabel: peer
+      default: []
+      help: "The routers to announce to. Empty for all."
+      section: Announce
+      fields:
+        - { name: name, label: Peer, type: select, required: true, optionsFrom: { query: { cluster: "{{values.cluster}}", group: metallb.io, version: v1beta2, resource: bgppeers }, value: metadata.name } }
+    - name: nodes
+      label: Nodes
+      type: list
+      itemLabel: selector
+      help: "Only nodes with these labels announce. Empty for every node."
+      section: Announce
+      path: spec.nodeSelectors
+      fields:
+        - { name: labels, label: Labels, type: keyvalue, required: true, path: matchLabels }
+    - name: communities
+      label: Communities
+      type: list
+      itemLabel: tag
+      default: []
+      help: "Tags the routers act on."
+      section: Routes
+      fields:
+        - { name: name, label: Community, type: text, required: true, placeholder: "64500:100", help: "A value, or the name of one in a Community." }
+    - { name: localPref, label: Local preference, type: number, min: 0, max: 4294967295, placeholder: "100", help: "Of several routes to an address, routers of the same AS take the one of the highest.", path: spec.localPref, section: Routes }
+    - { name: length, label: Route length, type: number, min: 1, max: 32, placeholder: "32", help: "Announces blocks of this prefix length: 32 is one route for each address. A pool's ranges must be at least as big.", path: spec.aggregationLength, section: Routes }
+  resources:
+    - apiVersion: metallb.io/v1beta1
+      kind: BGPAdvertisement
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        ipAddressPools: "{{values.pools[*].name}}"
+        peers: "{{values.peers[*].name}}"
+        communities: "{{values.communities[*].name}}"
+        localPref: "{{values.localPref}}"
+        aggregationLength: "{{values.length}}"
+        nodeSelectors: "{{values.nodes}}"

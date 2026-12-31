@@ -1,0 +1,1651 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: flux
+spec:
+  title: Flux
+  description: The platform layer Flux reconciles on every cluster from the fleet repository, and every Flux object behind it.
+  icon: workflow
+  requires:
+    - { group: kustomize.toolkit.fluxcd.io, resource: kustomizations }
+  widgets:
+    - id: ks-ready
+      type: stat
+      title: Kustomizations ready
+      colSpan: 3
+      icon: workflow
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
+      query: { cluster: "{{scope.cluster}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
+      where: [{ path: $status, op: eq, value: Ready }]
+    - id: hr-ready
+      type: stat
+      title: Helm releases ready
+      colSpan: 3
+      icon: package
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
+      query: { cluster: "{{scope.cluster}}", group: helm.toolkit.fluxcd.io, version: v2, resource: helmreleases }
+      where: [{ path: $status, op: eq, value: Ready }]
+    - id: suspended
+      type: stat
+      selectable: true
+      title: Kustomizations suspended
+      colSpan: 3
+      icon: pause
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
+      where: [{ path: spec.suspend, op: eq, value: "true" }]
+    - id: hr-suspended
+      type: stat
+      selectable: true
+      title: Helm releases suspended
+      colSpan: 3
+      icon: pause
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: helm.toolkit.fluxcd.io, version: v2, resource: helmreleases }
+      where: [{ path: spec.suspend, op: eq, value: "true" }]
+    - id: ks-status
+      type: chart
+      title: Kustomizations
+      description: Click a status to filter the Kustomizations.
+      colSpan: 6
+      chart: stacked
+      selectable: true
+      groupBy: $status
+      query: { cluster: "{{scope.cluster}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
+    - id: ks-clusters
+      type: chart
+      title: Kustomizations per cluster
+      colSpan: 6
+      chart: bar
+      groupBy: $cluster
+      query: { cluster: "{{scope.cluster}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
+    - id: kustomizations
+      type: table
+      title: Kustomizations
+      description: Select one to see what it applied below.
+      colSpan: 12
+      rowClick: select
+      search: true
+      pageSize: 8
+      actions: [reconcile, reconcile-with-source, suspend, resume]
+      filterBy: [suspended, ks-status]
+      query: { cluster: "{{scope.cluster}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Source, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}", format: link, ref: spec.sourceRef, refType: { group: source.toolkit.fluxcd.io, kind: GitRepository } }
+        - { header: Path, path: spec.path, format: mono }
+        - { header: Revision, path: status.lastAppliedRevision, format: mono }
+        - { header: Reconciled, path: "status.conditions[type=Ready].lastTransitionTime", format: age }
+    - id: ks-detail
+      type: detail
+      title: Kustomization
+      colSpan: 4
+      source: "{{widgets.kustomizations.selectedRow}}"
+      emptyText: Select a Kustomization.
+      fields:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Status, path: $status, format: status }
+        - { header: Message, path: "status.conditions[type=Ready].message" }
+        - { header: Applied, path: status.lastAppliedRevision, format: mono }
+        - { header: Attempted, path: status.lastAttemptedRevision, format: mono }
+        - { header: Interval, path: spec.interval, format: mono }
+        - { header: Depends on, path: "spec.dependsOn[*].name", format: link, ref: spec.dependsOn, refType: { group: kustomize.toolkit.fluxcd.io, kind: Kustomization } }
+        - { header: Target namespace, path: spec.targetNamespace }
+    - id: ks-tree
+      type: tree
+      title: Applied resources
+      description: The selected Kustomization's inventory, with each object's live status.
+      colSpan: 8
+      source: "{{widgets.kustomizations.selectedRow}}"
+      resources: status.inventory.entries
+      entries: flux
+      liveStatus: true
+      hideKinds: [EndpointSlice]
+      rootBadges:
+        - { header: Status, path: $status, format: status }
+    - id: helmreleases
+      type: table
+      title: Helm releases
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      actions: [reconcile, reconcile-with-source, force, reset, suspend, resume]
+      filterBy: [hr-suspended]
+      query: { cluster: "{{scope.cluster}}", group: helm.toolkit.fluxcd.io, version: v2, resource: helmreleases }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Source, template: "{{spec.chartRef.kind ?? spec.chart.spec.sourceRef.kind}}/{{spec.chartRef.name ?? spec.chart.spec.sourceRef.name}}", format: link, ref: "spec.chartRef ?? spec.chart.spec.sourceRef", refType: { group: source.toolkit.fluxcd.io, kind: HelmRepository } }
+        - { header: Chart, template: "{{status.history[0].chartName ?? spec.chart.spec.chart}}@{{status.history[0].chartVersion ?? spec.chart.spec.version}}", format: mono }
+        - { header: Release, template: "{{spec.targetNamespace ?? metadata.namespace}}/{{spec.releaseName ?? metadata.name}}", format: mono }
+        - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { id: sources-heading, type: markdown, colSpan: 12, content: "### Sources\nWhere Flux fetches what it applies. Kustomizations and Helm releases read the artifacts these produce: a Helm release either from a Helm chart Flux builds out of a Helm repository, or straight from an OCI repository holding the chart." }
+    - id: gitrepositories
+      type: table
+      title: Git repositories
+      colSpan: 6
+      rowClick: details
+      pageSize: 5
+      actions: [reconcile, suspend, resume]
+      query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: gitrepositories }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Ref, template: "{{spec.ref.branch ?? spec.ref.tag ?? spec.ref.commit}}", format: mono }
+        - { header: Fetched, path: status.artifact.lastUpdateTime, format: age }
+    - id: ocirepositories
+      type: table
+      title: OCI repositories
+      colSpan: 6
+      rowClick: details
+      pageSize: 5
+      actions: [reconcile, suspend, resume]
+      query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: ocirepositories }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: URL, path: spec.url, format: mono }
+        - { header: Ref, template: "{{spec.ref.tag ?? spec.ref.semver ?? spec.ref.digest}}", format: mono }
+        - { header: Fetched, path: status.artifact.lastUpdateTime, format: age }
+    - id: helmrepositories
+      type: table
+      title: Helm repositories
+      colSpan: 6
+      rowClick: details
+      pageSize: 5
+      description: The chart repositories the Helm charts beside them pull from.
+      actions: [reconcile, suspend, resume]
+      query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: helmrepositories }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Type, template: "{{spec.type ?? 'default'}}" }
+        - { header: URL, path: spec.url, format: mono }
+    - id: helmcharts
+      type: table
+      title: Helm charts
+      colSpan: 6
+      rowClick: details
+      pageSize: 5
+      actions: [reconcile, reconcile-with-source, suspend, resume]
+      query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: helmcharts }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Chart, template: "{{spec.chart}}@{{status.artifact.revision ?? spec.version}}", format: mono }
+    - id: buckets
+      type: table
+      title: Buckets
+      colSpan: 4
+      rowClick: details
+      pageSize: 5
+      actions: [reconcile, suspend, resume]
+      query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: buckets }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Bucket, template: "{{spec.provider ?? 'generic'}}://{{spec.bucketName}}", format: mono }
+    - id: artifactgenerators
+      type: table
+      title: Artifact generators
+      description: Compose and split sources into the external artifacts beside them.
+      colSpan: 4
+      rowClick: details
+      pageSize: 5
+      requires: [{ group: source.extensions.fluxcd.io, resource: artifactgenerators }]
+      actions: [reconcile, suspend, resume]
+      query: { cluster: "{{scope.cluster}}", group: source.extensions.fluxcd.io, version: v1beta1, resource: artifactgenerators }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Sources, path: "spec.sources[*].name", format: link, ref: spec.sources, refType: { group: source.toolkit.fluxcd.io, kind: GitRepository } }
+    - id: externalartifacts
+      type: table
+      title: External artifacts
+      description: Artifacts another controller stores for Flux to apply.
+      colSpan: 4
+      rowClick: details
+      pageSize: 5
+      requires: [{ group: source.toolkit.fluxcd.io, resource: externalartifacts }]
+      query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: externalartifacts }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Producer, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}" }
+    - id: images-heading
+      type: markdown
+      colSpan: 12
+      requires: [{ group: image.toolkit.fluxcd.io, resource: imagepolicies }]
+      content: "### Image automation\nFlux scans each image repository, resolves its policy to the newest allowed tag, and commits that tag to the manifests that mark the policy. The app then rolls out on the next sync."
+    - id: imagepolicies
+      type: table
+      title: Image policies
+      description: A policy that isn't ready stays on the tag it last resolved.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      requires: [{ group: image.toolkit.fluxcd.io, resource: imagepolicies }]
+      actions: [reconcile, suspend, resume]
+      query: { cluster: "{{scope.cluster}}", group: image.toolkit.fluxcd.io, version: v1, resource: imagepolicies, namespace: "{{scope.namespace ?? ''}}" }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Image, path: status.latestRef.name, format: mono }
+        - { header: Latest tag, path: status.latestRef.tag, format: mono }
+        - { header: Previous tag, path: status.observedPreviousRef.tag, format: mono }
+        - { header: Since, path: "status.conditions[type=Ready].lastTransitionTime", format: age }
+    - id: imagerepositories
+      type: table
+      title: Image repositories
+      colSpan: 7
+      rowClick: details
+      pageSize: 6
+      requires: [{ group: image.toolkit.fluxcd.io, resource: imagerepositories }]
+      actions: [reconcile, suspend, resume]
+      query: { cluster: "{{scope.cluster}}", group: image.toolkit.fluxcd.io, version: v1, resource: imagerepositories, namespace: "{{scope.namespace ?? ''}}" }
+    - id: imageupdateautomations
+      type: table
+      title: Update automations
+      colSpan: 5
+      rowClick: details
+      pageSize: 6
+      requires: [{ group: image.toolkit.fluxcd.io, resource: imageupdateautomations }]
+      actions: [reconcile, suspend, resume]
+      query: { cluster: "{{scope.cluster}}", group: image.toolkit.fluxcd.io, version: v1, resource: imageupdateautomations, namespace: "{{scope.namespace ?? ''}}" }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Last push, path: status.lastPushTime, format: age }
+    - { id: notifications-heading, type: markdown, colSpan: 12, content: "### Notifications\nWhere Flux sends its events, and the webhooks that make it reconcile on push." }
+    - id: alerts
+      type: table
+      title: Alerts
+      colSpan: 4
+      rowClick: details
+      pageSize: 5
+      actions: [suspend, resume]
+      query: { cluster: "{{scope.cluster}}", group: notification.toolkit.fluxcd.io, version: v1, resource: alerts }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Provider, path: spec.providerRef.name, format: link, ref: spec.providerRef, refType: { group: notification.toolkit.fluxcd.io, kind: Provider } }
+        - { header: Severity, path: spec.eventSeverity }
+        - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+    - id: providers
+      type: table
+      title: Providers
+      colSpan: 4
+      rowClick: details
+      pageSize: 5
+      actions: [suspend, resume]
+      query: { cluster: "{{scope.cluster}}", group: notification.toolkit.fluxcd.io, version: v1, resource: providers }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Type, path: spec.type }
+        - { header: Channel, path: spec.channel, format: mono }
+        - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+    - id: receivers
+      type: table
+      title: Receivers
+      colSpan: 4
+      rowClick: details
+      pageSize: 5
+      actions: [reconcile, suspend, resume]
+      query: { cluster: "{{scope.cluster}}", group: notification.toolkit.fluxcd.io, version: v1, resource: receivers }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Type, path: spec.type }
+        - { header: Status, path: $status, format: status }
+    # Flux itself: what `flux version`, `flux events` and `flux logs` say.
+    - id: controllers-heading
+      type: markdown
+      colSpan: 12
+      content: "### Flux itself\nThe controllers behind everything above. Open one for its logs; an object's own page has the lines about it alone."
+    - id: controllers
+      type: table
+      title: Controllers
+      colSpan: 12
+      rowClick: details
+      pageSize: 8
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", namespace: flux-system, group: apps, version: v1, resource: deployments, labelSelector: app.kubernetes.io/part-of=flux }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Flux, description: "The release of Flux it came with, where Flux was bootstrapped.", path: 'metadata.labels["app.kubernetes.io/version"]', format: mono }
+        - { header: Image, description: "Its tag is the controller's own version.", path: $cells.Images, format: mono }
+    - id: events
+      type: table
+      title: Events
+      description: What the controllers last did, and what went wrong.
+      colSpan: 12
+      search: true
+      pageSize: 10
+      hideWhenForbidden: true
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: events
+        where: [{ path: source.component, op: in, value: [kustomize-controller, helm-controller, source-controller, source-watcher, notification-controller, image-reflector-controller, image-automation-controller] }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: flux-kustomizations
+spec:
+  target: { group: kustomize.toolkit.fluxcd.io, resource: kustomizations }
+  icon: workflow
+  topology:
+    resources: status.inventory.entries
+    entries: flux
+    labels: { name: kustomize.toolkit.fluxcd.io/name, namespace: kustomize.toolkit.fluxcd.io/namespace }
+    # As `flux trace`: above an object it applied, where that came from.
+    badges:
+      - { label: Source, path: spec.sourceRef.name }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Whether its last reconciliation applied cleanly and what it deployed is healthy.", path: $status, format: status }
+    - { header: Source, description: "The repository it takes its manifests from.", template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}", format: link, ref: spec.sourceRef, refType: { group: source.toolkit.fluxcd.io, kind: GitRepository } }
+    - { header: Path, description: "The directory in the source it applies.", path: spec.path, format: mono }
+    - { header: Revision, description: "The source revision it last applied.", path: status.lastAppliedRevision, format: mono }
+    - { header: Reconciled, description: "When its Ready condition last changed.", path: "status.conditions[type=Ready].lastTransitionTime", format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Source, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}", format: link, ref: spec.sourceRef, refType: { group: source.toolkit.fluxcd.io, kind: GitRepository } }
+    - { header: Path, path: spec.path, format: mono }
+    - { header: Applied revision, path: status.lastAppliedRevision, format: mono }
+    - { header: Attempted revision, path: status.lastAttemptedRevision, format: mono }
+    - { header: Depends on, path: "spec.dependsOn[*].name", format: link, ref: spec.dependsOn, refType: { group: kustomize.toolkit.fluxcd.io, kind: Kustomization } }
+    - { header: Variables from, path: "spec.postBuild.substituteFrom[*].name", format: link, ref: spec.postBuild.substituteFrom, refType: { group: "", kind: ConfigMap } }
+    - { header: Target namespace, path: spec.targetNamespace, format: namespace }
+    - { header: Interval, path: spec.interval, format: mono }
+    - { header: Prune, template: "{{spec.prune ?? false}}", format: status, intents: { "true": good, "false": neutral } }
+    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+  overview:
+    - id: history
+      type: detail
+      title: History
+      description: What it applied, newest first, and how each went.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.history
+      hideWhenEmpty: true
+      fields:
+        - { header: Revision, path: metadata.revision, format: mono }
+        - { header: Result, path: lastReconciledStatus, format: status, intents: { ReconciliationSucceeded: good } }
+        - { header: First, path: firstReconciled, format: age }
+        - { header: Last, path: lastReconciled, format: age }
+        - { header: Took, path: lastReconciledDuration, format: mono }
+        - { header: Times, path: totalReconciliations, align: right }
+  actions:
+    - name: reconcile
+      key: "r"
+      label: Reconcile
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+    # As `flux reconcile --with-source`: what it reads is asked first, and it applies what that finds.
+    - name: reconcile-with-source
+      key: "w"
+      label: Reconcile with source
+      icon: cloud-download
+      confirm: "Flux fetches its source now, then applies what it finds."
+      when: [{ path: spec.suspend, op: neq, value: "true" }, { path: spec.sourceRef.kind, op: neq, value: ExternalArtifact }]
+      before:
+        - ref: { group: source.toolkit.fluxcd.io, kind: "{{spec.sourceRef.kind}}", namespace: "{{spec.sourceRef.namespace ?? metadata.namespace}}", name: "{{spec.sourceRef.name}}" }
+          annotations: { reconcile.fluxcd.io/requestedAt: "{{now}}" }
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+    - name: suspend
+      key: "z"
+      label: Suspend
+      icon: pause
+      confirm: "Flux stops applying it until it is resumed."
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch: { spec: { suspend: true } }
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      when: [{ path: spec.suspend, op: eq, value: "true" }]
+      patch: { spec: { suspend: false } }
+  tabs:
+    # As `flux logs`: what the controller wrote about it, wherever Flux is in its usual namespace.
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", namespace: flux-system, group: "", version: v1, resource: pods, labelSelector: app=kustomize-controller }
+          lines:
+            - { path: controllerKind, op: eq, value: Kustomization }
+            - { path: name, op: eq, value: "{{object.metadata.name}}" }
+            - { path: namespace, op: eq, value: "{{object.metadata.namespace}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: flux-helmreleases
+spec:
+  target: { group: helm.toolkit.fluxcd.io, resource: helmreleases }
+  icon: package
+  topology:
+    resources: status.inventory.entries
+    entries: flux
+    labels: { name: helm.toolkit.fluxcd.io/name, namespace: helm.toolkit.fluxcd.io/namespace }
+    namespace: "{{object.spec.targetNamespace ?? object.metadata.namespace}}"
+    badges:
+      - { label: Version, path: "status.history[0].chartVersion" }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Whether its last install or upgrade succeeded and the release is healthy.", path: $status, format: status }
+    - { header: Chart, description: "The chart and the version installed.", template: "{{status.history[0].chartName ?? spec.chart.spec.chart}}@{{status.history[0].chartVersion ?? spec.chart.spec.version}}", format: mono }
+    - { header: Target, description: "The namespace the chart is installed into.", path: spec.targetNamespace }
+    - { header: Reconciled, description: "When its Ready condition last changed.", path: "status.conditions[type=Ready].lastTransitionTime", format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Chart, template: "{{status.history[0].chartName ?? spec.chart.spec.chart}}", format: mono }
+    - { header: Version constraint, path: spec.chart.spec.version, format: mono }
+    - { header: Deployed version, path: "status.history[0].chartVersion", format: mono }
+    - { header: Release, template: "{{spec.targetNamespace ?? metadata.namespace}}/{{spec.releaseName ?? metadata.name}} v{{status.history[0].version ?? '?'}}", format: mono }
+    - { header: Source, template: "{{spec.chartRef.kind ?? spec.chart.spec.sourceRef.kind}}/{{spec.chartRef.name ?? spec.chart.spec.sourceRef.name}}", format: link, ref: "spec.chartRef ?? spec.chart.spec.sourceRef", refType: { group: source.toolkit.fluxcd.io, kind: HelmRepository } }
+    - { header: Depends on, path: "spec.dependsOn[*].name", format: link, ref: spec.dependsOn, refType: { group: helm.toolkit.fluxcd.io, kind: HelmRelease } }
+    - { header: Values from, path: "spec.valuesFrom[*].name", format: link, ref: spec.valuesFrom, refType: { group: "", kind: ConfigMap } }
+    - { header: Failures, description: "Installs and upgrades that failed since one last succeeded.", path: status.failures }
+    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+  overview:
+    - id: history
+      type: detail
+      title: History
+      description: The Helm releases it made, newest first, as far back as it keeps them.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.history
+      hideWhenEmpty: true
+      fields:
+        - { header: Revision, path: version }
+        - { header: Status, path: status, format: status, intents: { deployed: good, superseded: neutral, failed: critical } }
+        - { header: Chart, template: "{{chartName}}@{{chartVersion}}", format: mono }
+        - { header: App version, path: appVersion, format: mono }
+        - { header: Action, path: action }
+        - { header: Deployed, path: lastDeployed, format: age }
+  actions:
+    - name: reconcile
+      key: "r"
+      label: Reconcile
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+    # As `flux reconcile --with-source`: what it reads is asked first, and it applies what that finds.
+    - name: reconcile-with-source
+      key: "w"
+      label: Reconcile with source
+      icon: cloud-download
+      confirm: "Flux fetches its chart now, then upgrades to what it finds."
+      when: [{ path: spec.suspend, op: neq, value: "true" }, { path: spec.chartRef.kind, op: neq, value: ExternalArtifact }]
+      before:
+        - ref: { group: source.toolkit.fluxcd.io, kind: "{{spec.chartRef.kind}}", namespace: "{{spec.chartRef.namespace ?? metadata.namespace}}", name: "{{spec.chartRef.name}}" }
+          annotations: { reconcile.fluxcd.io/requestedAt: "{{now}}" }
+          when: [{ path: spec.chartRef.name, op: exists }]
+        - ref: { group: source.toolkit.fluxcd.io, kind: "{{spec.chart.spec.sourceRef.kind}}", namespace: "{{spec.chart.spec.sourceRef.namespace ?? metadata.namespace}}", name: "{{spec.chart.spec.sourceRef.name}}" }
+          annotations: { reconcile.fluxcd.io/requestedAt: "{{now}}" }
+          when: [{ path: spec.chart.spec.sourceRef.name, op: exists }]
+        # The HelmChart Flux makes of its `chart`, beside the source it pulls from.
+        - ref: { group: source.toolkit.fluxcd.io, kind: HelmChart, namespace: "{{spec.chart.spec.sourceRef.namespace ?? metadata.namespace}}", name: "{{metadata.namespace}}-{{metadata.name}}" }
+          annotations: { reconcile.fluxcd.io/requestedAt: "{{now}}" }
+          when: [{ path: spec.chart.spec.sourceRef.name, op: exists }, { path: spec.chart.spec.sourceRef.kind, op: neq, value: OCIRepository }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+    # As `flux reconcile helmrelease --force`: Flux takes forceAt only beside a requestedAt of the same value.
+    - name: force
+      label: Force upgrade
+      icon: zap
+      confirm: "Helm installs or upgrades it once more, even if nothing changed since the last time."
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+            reconcile.fluxcd.io/forceAt: "{{now}}"
+    # As `--reset`: a release out of retries is left alone until its failures are forgotten.
+    - name: reset
+      label: Reset failures and retry
+      icon: rotate-ccw
+      confirm: "Its count of failed installs and upgrades starts again from none, so Flux tries it with all its retries."
+      when: [{ path: spec.suspend, op: neq, value: "true" }, { path: status.failures, op: exists }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+            reconcile.fluxcd.io/resetAt: "{{now}}"
+    - name: suspend
+      key: "z"
+      label: Suspend
+      icon: pause
+      confirm: "Flux stops upgrading it until it is resumed."
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch: { spec: { suspend: true } }
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      when: [{ path: spec.suspend, op: eq, value: "true" }]
+      patch: { spec: { suspend: false } }
+  tabs:
+    # As `flux logs`: what the controller wrote about it, wherever Flux is in its usual namespace.
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", namespace: flux-system, group: "", version: v1, resource: pods, labelSelector: app=helm-controller }
+          lines:
+            - { path: controllerKind, op: eq, value: HelmRelease }
+            - { path: name, op: eq, value: "{{object.metadata.name}}" }
+            - { path: namespace, op: eq, value: "{{object.metadata.namespace}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: flux-gitrepositories
+spec:
+  target: { group: source.toolkit.fluxcd.io, resource: gitrepositories }
+  icon: git-branch
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Whether Flux could fetch it on its last try.", path: $status, format: status }
+    - { header: URL, path: spec.url, format: mono }
+    - { header: Ref, description: "The branch, tag, semver range or commit it follows.", template: "{{spec.ref.branch ?? spec.ref.tag ?? spec.ref.semver ?? spec.ref.commit}}", format: mono }
+    - { header: Revision, description: "The commit it last fetched.", path: status.artifact.revision, format: mono }
+    - { header: Fetched, description: "When it last fetched a new revision.", path: status.artifact.lastUpdateTime, format: age }
+    - { header: Size, description: "Of the artifact it stores in the cluster.", path: status.artifact.size, format: bytes, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: URL, path: spec.url, format: mono }
+    - { header: Ref, template: "{{spec.ref.branch ?? spec.ref.tag ?? spec.ref.semver ?? spec.ref.commit}}", format: mono }
+    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Size, path: status.artifact.size, format: bytes }
+    - { header: Interval, path: spec.interval, format: mono }
+  actions:
+    - name: reconcile
+      key: "r"
+      label: Reconcile
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+    - name: suspend
+      key: "z"
+      label: Suspend
+      icon: pause
+      confirm: "Flux stops fetching it until it is resumed. What reads it keeps the last revision fetched."
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch: { spec: { suspend: true } }
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      when: [{ path: spec.suspend, op: eq, value: "true" }]
+      patch: { spec: { suspend: false } }
+  tabs:
+    # As `flux logs`: what the controller wrote about it, wherever Flux is in its usual namespace.
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", namespace: flux-system, group: "", version: v1, resource: pods, labelSelector: app=source-controller }
+          lines:
+            - { path: controllerKind, op: eq, value: GitRepository }
+            - { path: name, op: eq, value: "{{object.metadata.name}}" }
+            - { path: namespace, op: eq, value: "{{object.metadata.namespace}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: flux-ocirepositories
+spec:
+  target: { group: source.toolkit.fluxcd.io, resource: ocirepositories }
+  icon: container
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Whether Flux could fetch it on its last try.", path: $status, format: status }
+    - { header: URL, path: spec.url, format: mono }
+    - { header: Ref, description: "The tag, semver range or digest it follows.", template: "{{spec.ref.tag ?? spec.ref.semver ?? spec.ref.digest}}", format: mono }
+    - { header: Fetched, description: "When it last fetched a new artifact.", path: status.artifact.lastUpdateTime, format: age }
+    - { header: Size, description: "Of the artifact it stores in the cluster.", path: status.artifact.size, format: bytes, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: URL, path: spec.url, format: mono }
+    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Size, path: status.artifact.size, format: bytes }
+    - { header: Interval, path: spec.interval, format: mono }
+  actions:
+    - name: reconcile
+      key: "r"
+      label: Reconcile
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+    - name: suspend
+      key: "z"
+      label: Suspend
+      icon: pause
+      confirm: "Flux stops fetching it until it is resumed. What reads it keeps the last revision fetched."
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch: { spec: { suspend: true } }
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      when: [{ path: spec.suspend, op: eq, value: "true" }]
+      patch: { spec: { suspend: false } }
+  tabs:
+    # As `flux logs`: what the controller wrote about it, wherever Flux is in its usual namespace.
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", namespace: flux-system, group: "", version: v1, resource: pods, labelSelector: app=source-controller }
+          lines:
+            - { path: controllerKind, op: eq, value: OCIRepository }
+            - { path: name, op: eq, value: "{{object.metadata.name}}" }
+            - { path: namespace, op: eq, value: "{{object.metadata.namespace}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: flux-helmrepositories
+spec:
+  target: { group: source.toolkit.fluxcd.io, resource: helmrepositories }
+  icon: package
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Whether Flux could fetch its index on its last try.", path: $status, format: status }
+    - { header: URL, path: spec.url, format: mono }
+    - { header: Fetched, description: "When it last fetched a new index.", path: status.artifact.lastUpdateTime, format: age }
+    - { header: Size, description: "Of the artifact it stores in the cluster.", path: status.artifact.size, format: bytes, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: URL, path: spec.url, format: mono }
+    - { header: Size, path: status.artifact.size, format: bytes }
+    - { header: Interval, path: spec.interval, format: mono }
+  actions:
+    - name: reconcile
+      key: "r"
+      label: Reconcile
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+    - name: suspend
+      key: "z"
+      label: Suspend
+      icon: pause
+      confirm: "Flux stops fetching it until it is resumed. What reads it keeps the last revision fetched."
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch: { spec: { suspend: true } }
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      when: [{ path: spec.suspend, op: eq, value: "true" }]
+      patch: { spec: { suspend: false } }
+  tabs:
+    # As `flux logs`: what the controller wrote about it, wherever Flux is in its usual namespace.
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", namespace: flux-system, group: "", version: v1, resource: pods, labelSelector: app=source-controller }
+          lines:
+            - { path: controllerKind, op: eq, value: HelmRepository }
+            - { path: name, op: eq, value: "{{object.metadata.name}}" }
+            - { path: namespace, op: eq, value: "{{object.metadata.namespace}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: flux-buckets
+spec:
+  target: { group: source.toolkit.fluxcd.io, resource: buckets }
+  icon: archive
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Whether Flux could fetch it on its last try.", path: $status, format: status }
+    - { header: Bucket, description: "The provider and the bucket it fetches from.", template: "{{spec.provider ?? 'generic'}}://{{spec.bucketName}}", format: mono }
+    - { header: Endpoint, path: spec.endpoint, format: mono }
+    - { header: Fetched, description: "When it last fetched a new artifact.", path: status.artifact.lastUpdateTime, format: age }
+    - { header: Size, description: "Of the artifact it stores in the cluster.", path: status.artifact.size, format: bytes, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Bucket, template: "{{spec.provider ?? 'generic'}}://{{spec.bucketName}}", format: mono }
+    - { header: Endpoint, path: spec.endpoint, format: mono }
+    - { header: Prefix, path: spec.prefix, format: mono }
+    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Size, path: status.artifact.size, format: bytes }
+    - { header: Interval, path: spec.interval, format: mono }
+  actions:
+    - name: reconcile
+      key: "r"
+      label: Reconcile
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+    - name: suspend
+      key: "z"
+      label: Suspend
+      icon: pause
+      confirm: "Flux stops fetching it until it is resumed. What reads it keeps the last revision fetched."
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch: { spec: { suspend: true } }
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      when: [{ path: spec.suspend, op: eq, value: "true" }]
+      patch: { spec: { suspend: false } }
+  tabs:
+    # As `flux logs`: what the controller wrote about it, wherever Flux is in its usual namespace.
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", namespace: flux-system, group: "", version: v1, resource: pods, labelSelector: app=source-controller }
+          lines:
+            - { path: controllerKind, op: eq, value: Bucket }
+            - { path: name, op: eq, value: "{{object.metadata.name}}" }
+            - { path: namespace, op: eq, value: "{{object.metadata.namespace}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: flux-artifactgenerators
+spec:
+  target: { group: source.extensions.fluxcd.io, resource: artifactgenerators }
+  icon: split
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Whether it built every artifact from its sources on its last try.", path: $status, format: status }
+    - { header: Sources, description: "The sources it reads.", path: "spec.sources[*].name", format: link, ref: spec.sources, refType: { group: source.toolkit.fluxcd.io, kind: GitRepository } }
+    - { header: Artifacts, description: "The external artifacts it produces.", path: "spec.artifacts[*].name", format: link, ref: spec.artifacts, refType: { group: source.toolkit.fluxcd.io, kind: ExternalArtifact } }
+    - { header: Reconciled, description: "When its Ready condition last changed.", path: "status.conditions[type=Ready].lastTransitionTime", format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Sources, path: "spec.sources[*].name", format: link, ref: spec.sources, refType: { group: source.toolkit.fluxcd.io, kind: GitRepository } }
+    - { header: Artifacts, path: "spec.artifacts[*].name", format: link, ref: spec.artifacts, refType: { group: source.toolkit.fluxcd.io, kind: ExternalArtifact } }
+  actions:
+    - name: reconcile
+      key: "r"
+      label: Reconcile
+      icon: refresh-cw
+      when: [{ path: $status, op: neq, value: Suspended }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+    # It has no `spec.suspend`: `flux suspend artifact generator` sets this annotation, and resuming removes it.
+    - name: suspend
+      key: "z"
+      label: Suspend
+      icon: pause
+      confirm: "Flux stops building its artifacts until it is resumed. What reads them keeps the last ones built."
+      when: [{ path: $status, op: neq, value: Suspended }]
+      patch: { metadata: { annotations: { source.extensions.fluxcd.io/reconcile: Disabled } } }
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      when: [{ path: $status, op: eq, value: Suspended }]
+      patch:
+        metadata:
+          annotations:
+            source.extensions.fluxcd.io/reconcile: null
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+  tabs:
+    # As `flux logs`: what the controller wrote about it, wherever Flux is in its usual namespace.
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", namespace: flux-system, group: "", version: v1, resource: pods, labelSelector: app=source-watcher }
+          lines:
+            - { path: controllerKind, op: eq, value: ArtifactGenerator }
+            - { path: name, op: eq, value: "{{object.metadata.name}}" }
+            - { path: namespace, op: eq, value: "{{object.metadata.namespace}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: flux-externalartifacts
+spec:
+  target: { group: source.toolkit.fluxcd.io, resource: externalartifacts }
+  icon: box
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Whether its producer stored the artifact.", path: $status, format: status }
+    - { header: Producer, description: "The object that generates it.", template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}", format: link, ref: spec.sourceRef }
+    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Updated, description: "When its producer last stored a new artifact.", path: status.artifact.lastUpdateTime, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Producer, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}", format: link, ref: spec.sourceRef }
+    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Digest, path: status.artifact.digest, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: flux-helmcharts
+spec:
+  target: { group: source.toolkit.fluxcd.io, resource: helmcharts }
+  icon: package
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Chart, path: spec.chart, format: mono }
+    - { header: Version constraint, path: spec.version, format: mono }
+    - { header: Pulled version, path: status.artifact.revision, format: mono }
+    - { header: Source, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}", format: link, ref: spec.sourceRef, refType: { group: source.toolkit.fluxcd.io, kind: HelmRepository } }
+    - { header: Size, path: status.artifact.size, format: bytes }
+    - { header: Interval, path: spec.interval, format: mono }
+  actions:
+    - name: reconcile
+      key: "r"
+      label: Reconcile
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+    # As `flux reconcile --with-source`: what it reads is asked first, and it applies what that finds.
+    - name: reconcile-with-source
+      key: "w"
+      label: Reconcile with source
+      icon: cloud-download
+      confirm: "Flux fetches its repository now, then pulls the chart it finds."
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      before:
+        - ref: { group: source.toolkit.fluxcd.io, kind: "{{spec.sourceRef.kind}}", namespace: "{{metadata.namespace}}", name: "{{spec.sourceRef.name}}" }
+          annotations: { reconcile.fluxcd.io/requestedAt: "{{now}}" }
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+    - name: suspend
+      key: "z"
+      label: Suspend
+      icon: pause
+      confirm: "Flux stops pulling it until it is resumed. What installs it keeps the last version pulled."
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch: { spec: { suspend: true } }
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      when: [{ path: spec.suspend, op: eq, value: "true" }]
+      patch: { spec: { suspend: false } }
+  tabs:
+    # As `flux logs`: what the controller wrote about it, wherever Flux is in its usual namespace.
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", namespace: flux-system, group: "", version: v1, resource: pods, labelSelector: app=source-controller }
+          lines:
+            - { path: controllerKind, op: eq, value: HelmChart }
+            - { path: name, op: eq, value: "{{object.metadata.name}}" }
+            - { path: namespace, op: eq, value: "{{object.metadata.namespace}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: flux-imageupdateautomations
+spec:
+  target: { group: image.toolkit.fluxcd.io, resource: imageupdateautomations }
+  icon: git-commit-horizontal
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Source, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}", format: link, ref: spec.sourceRef, refType: { group: source.toolkit.fluxcd.io, kind: GitRepository } }
+    - { header: Path, path: spec.update.path, format: mono }
+    - { header: Pushes to, template: "{{spec.git.push.branch ?? spec.git.checkout.ref.branch}}", format: mono }
+    - { header: Last run, path: status.lastAutomationRunTime, format: age }
+    - { header: Last push, path: status.lastPushTime, format: age }
+    - { header: Last commit, path: status.lastPushCommit, format: mono }
+    - { header: Interval, path: spec.interval, format: mono }
+  actions:
+    - name: reconcile
+      key: "r"
+      label: Reconcile
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+    - name: suspend
+      key: "z"
+      label: Suspend
+      icon: pause
+      confirm: "Flux stops committing new image tags until it is resumed."
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch: { spec: { suspend: true } }
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      when: [{ path: spec.suspend, op: eq, value: "true" }]
+      patch: { spec: { suspend: false } }
+  tabs:
+    # As `flux logs`: what the controller wrote about it, wherever Flux is in its usual namespace.
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", namespace: flux-system, group: "", version: v1, resource: pods, labelSelector: app=image-automation-controller }
+          lines:
+            - { path: controllerKind, op: eq, value: ImageUpdateAutomation }
+            - { path: name, op: eq, value: "{{object.metadata.name}}" }
+            - { path: namespace, op: eq, value: "{{object.metadata.namespace}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: flux-alerts
+spec:
+  target: { group: notification.toolkit.fluxcd.io, resource: alerts }
+  icon: bell
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Provider, path: spec.providerRef.name, format: link, ref: spec.providerRef, refType: { group: notification.toolkit.fluxcd.io, kind: Provider } }
+    - { header: Severity, description: "The least severe events it sends: info sends errors too.", template: "{{spec.eventSeverity ?? 'info'}}", format: status, intents: { info: info, error: critical } }
+    - { header: Events of, description: "The kinds of object whose events it sends.", path: "spec.eventSources[*].kind" }
+    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+  summary:
+    - { header: Provider, path: spec.providerRef.name, format: link, ref: spec.providerRef, refType: { group: notification.toolkit.fluxcd.io, kind: Provider } }
+    - { header: Severity, template: "{{spec.eventSeverity ?? 'info'}}", format: status, intents: { info: info, error: critical } }
+    - { header: Only messages matching, path: spec.inclusionList, format: mono }
+    - { header: Except those matching, path: spec.exclusionList, format: mono }
+    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+  overview:
+    - id: sources
+      type: detail
+      title: Events of
+      description: The objects whose events it sends, each by its name, its labels, or all of its kind.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.eventSources
+      fields:
+        - { header: Kind, path: kind }
+        - { header: Name, path: name, format: mono }
+        - { header: Namespace, path: namespace, format: mono }
+        - { header: Labels, path: matchLabels, format: labels }
+  actions:
+    - name: suspend
+      key: "z"
+      label: Suspend
+      icon: pause
+      confirm: "Flux sends no notification for it until it is resumed."
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch: { spec: { suspend: true } }
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      when: [{ path: spec.suspend, op: eq, value: "true" }]
+      patch: { spec: { suspend: false } }
+  tabs:
+    # As `flux logs`: what the controller wrote about it, wherever Flux is in its usual namespace.
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          emptyText: "Nothing went wrong sending: the controller writes a line here when it can't."
+          query: { cluster: "{{object.$cluster}}", namespace: flux-system, group: "", version: v1, resource: pods, labelSelector: app=notification-controller }
+          lines:
+            - { path: alert.name, op: eq, value: "{{object.metadata.name}}" }
+            - { path: alert.namespace, op: eq, value: "{{object.metadata.namespace}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: flux-providers
+spec:
+  target: { group: notification.toolkit.fluxcd.io, resource: providers }
+  icon: send
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Type, path: spec.type }
+    - { header: Channel, path: spec.channel, format: mono }
+    - { header: Address, path: spec.address, format: mono }
+    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+  summary:
+    - { header: Type, path: spec.type }
+    - { header: Channel, path: spec.channel, format: mono }
+    - { header: Address, path: spec.address, format: mono }
+    - { header: Credentials, description: "The Secret it reads its address or token from.", path: spec.secretRef.name, format: link, ref: spec.secretRef, refType: { group: "", kind: Secret } }
+    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+  overview:
+    - id: alerts
+      type: table
+      title: Alerts
+      description: What sends its notifications here.
+      colSpan: 12
+      rowClick: details
+      actions: [suspend, resume]
+      query:
+        cluster: "{{object.$cluster}}"
+        namespace: "{{object.metadata.namespace}}"
+        group: notification.toolkit.fluxcd.io
+        version: v1
+        resource: alerts
+        where: [{ path: spec.providerRef.name, op: eq, value: "{{object.metadata.name}}" }]
+  actions:
+    - name: suspend
+      key: "z"
+      label: Suspend
+      icon: pause
+      confirm: "Flux sends nothing to it until it is resumed, whatever alerts name it."
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch: { spec: { suspend: true } }
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      when: [{ path: spec.suspend, op: eq, value: "true" }]
+      patch: { spec: { suspend: false } }
+  tabs:
+    # As `flux logs`: what the controller wrote about it, wherever Flux is in its usual namespace.
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          emptyText: "Nothing went wrong sending: the controller writes a line here when it can't."
+          query: { cluster: "{{object.$cluster}}", namespace: flux-system, group: "", version: v1, resource: pods, labelSelector: app=notification-controller }
+          lines:
+            - { path: alert.providerName, op: eq, value: "{{object.metadata.name}}" }
+            - { path: alert.namespace, op: eq, value: "{{object.metadata.namespace}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: flux-receivers
+spec:
+  target: { group: notification.toolkit.fluxcd.io, resource: receivers }
+  icon: webhook
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Whether its webhook path is ready to be called.", path: $status, format: status }
+    - { header: Type, description: "Who calls it: github, gitlab, harbor…", path: spec.type }
+    - { header: Events, path: "spec.events[*]" }
+    - { header: Reconciles, description: "What it has Flux reconcile when it is called.", path: "spec.resources[*].name", format: mono }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Ready].message" }
+    - { header: Type, path: spec.type }
+    - { header: Events, path: "spec.events[*]" }
+    - { header: Reconciles, path: "spec.resources[*].name", format: link, ref: spec.resources, refType: { group: source.toolkit.fluxcd.io, kind: GitRepository } }
+    - { header: Token, description: "The Secret holding the token that signs its calls.", path: spec.secretRef.name, format: link, ref: spec.secretRef, refType: { group: "", kind: Secret } }
+  actions:
+    - name: reconcile
+      key: "r"
+      label: Reconcile
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+    - name: suspend
+      key: "z"
+      label: Suspend
+      icon: pause
+      confirm: "Calls to its webhook reconcile nothing until it is resumed."
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch: { spec: { suspend: true } }
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      when: [{ path: spec.suspend, op: eq, value: "true" }]
+      patch: { spec: { suspend: false } }
+  tabs:
+    # As `flux logs`: what the controller wrote about it, wherever Flux is in its usual namespace.
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", namespace: flux-system, group: "", version: v1, resource: pods, labelSelector: app=notification-controller }
+          lines:
+            - { path: controllerKind, op: eq, value: Receiver }
+            - { path: name, op: eq, value: "{{object.metadata.name}}" }
+            - { path: namespace, op: eq, value: "{{object.metadata.namespace}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: imagepolicies
+spec:
+  target: { group: image.toolkit.fluxcd.io, resource: imagepolicies }
+  icon: package
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Resolved, path: "status.conditions[type=Ready].message" }
+    - { header: Repository, path: spec.imageRepositoryRef.name, format: link, ref: spec.imageRepositoryRef, refType: { group: image.toolkit.fluxcd.io, kind: ImageRepository } }
+    - { header: Tag filter, path: spec.filterTags.pattern, format: mono }
+    - { header: Policy, template: "{{spec.policy.semver.range ?? ''}}{{spec.policy.numerical.order ?? ''}}{{spec.policy.alphabetical.order ?? ''}}", format: mono }
+    - { header: Latest tag, path: status.latestRef.tag, format: mono }
+    - { header: Previous tag, path: status.observedPreviousRef.tag, format: mono }
+  actions:
+    - name: reconcile
+      key: "r"
+      label: Reconcile
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+    - name: suspend
+      key: "z"
+      label: Suspend
+      icon: pause
+      confirm: "Flux keeps the tag it last resolved until it is resumed."
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch: { spec: { suspend: true } }
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      when: [{ path: spec.suspend, op: eq, value: "true" }]
+      patch: { spec: { suspend: false } }
+  tabs:
+    # As `flux logs`: what the controller wrote about it, wherever Flux is in its usual namespace.
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", namespace: flux-system, group: "", version: v1, resource: pods, labelSelector: app=image-reflector-controller }
+          lines:
+            - { path: controllerKind, op: eq, value: ImagePolicy }
+            - { path: name, op: eq, value: "{{object.metadata.name}}" }
+            - { path: namespace, op: eq, value: "{{object.metadata.namespace}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: imagerepositories
+spec:
+  target: { group: image.toolkit.fluxcd.io, resource: imagerepositories }
+  icon: package
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Status, description: "Whether its last scan of the registry succeeded.", path: $status, format: status }
+    - { header: Image, path: spec.image, format: mono }
+    - { header: Tags, description: "How many tags the last scan found.", path: status.lastScanResult.tagCount, align: right }
+    - { header: Scanned, description: "When it last scanned the registry.", path: status.lastScanResult.scanTime, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Scan, path: "status.conditions[type=Ready].message" }
+    - { header: Image, path: spec.image, format: mono }
+    - { header: Interval, path: spec.interval }
+    - { header: Latest tags, path: status.lastScanResult.latestTags, format: mono }
+  actions:
+    # As `flux reconcile image repository`: scan the registry now.
+    - name: reconcile
+      key: "r"
+      label: Scan now
+      icon: refresh-cw
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch:
+        metadata:
+          annotations:
+            reconcile.fluxcd.io/requestedAt: "{{now}}"
+    - name: suspend
+      key: "z"
+      label: Suspend
+      icon: pause
+      confirm: "Flux stops scanning its registry for new tags until it is resumed."
+      when: [{ path: spec.suspend, op: neq, value: "true" }]
+      patch: { spec: { suspend: true } }
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      when: [{ path: spec.suspend, op: eq, value: "true" }]
+      patch: { spec: { suspend: false } }
+  tabs:
+    - id: policies
+      label: Policies
+      widgets:
+        - id: policies
+          type: table
+          colSpan: 12
+          rowClick: details
+          query:
+            cluster: "{{object.$cluster}}"
+            group: image.toolkit.fluxcd.io
+            version: v1
+            resource: imagepolicies
+            namespace: "{{object.metadata.namespace}}"
+            where: [{ path: spec.imageRepositoryRef.name, op: eq, value: "{{object.metadata.name}}" }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Status, path: $status, format: status }
+            - { header: Latest tag, path: status.latestRef.tag, format: mono }
+    # As `flux logs`: what the controller wrote about it, wherever Flux is in its usual namespace.
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", namespace: flux-system, group: "", version: v1, resource: pods, labelSelector: app=image-reflector-controller }
+          lines:
+            - { path: controllerKind, op: eq, value: ImageRepository }
+            - { path: name, op: eq, value: "{{object.metadata.name}}" }
+            - { path: namespace, op: eq, value: "{{object.metadata.namespace}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: flux-git-repository
+spec:
+  title: Git repository
+  description: A Git repository Flux fetches, for Kustomizations and Helm releases to deploy from.
+  icon: git-branch
+  category: Flux
+  target: { group: source.toolkit.fluxcd.io, resource: gitrepositories }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "Beside what reads it: often flux-system.", section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: fleet, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: url, label: URL, type: text, required: true, placeholder: "https://github.com/acme/fleet", pattern: "^(http|https|ssh)://.+$", patternMessage: "Starts with https://, http:// or ssh://.", section: Source }
+    - { name: branch, label: Branch, type: text, default: main, path: spec.ref.branch, section: Source }
+    - { name: tag, label: Tag, type: text, placeholder: v1.4.0, help: Takes the place of the branch., path: spec.ref.tag, section: Source }
+    - { name: semver, label: Newest tag within, type: text, placeholder: ">=1.0.0 <2.0.0", help: "A range of versions, which takes the place of both.", path: spec.ref.semver, section: Source }
+    - { name: secret, label: Credentials, type: text, placeholder: the name of a Secret, help: "In the same namespace: username and password, or identity and known_hosts for SSH. Empty for a public repository.", path: spec.secretRef.name, section: Source }
+    - { name: interval, label: Fetch every, type: text, required: true, default: 5m, pattern: "^([0-9]+([.][0-9]+)?(ms|s|m|h))+$", patternMessage: "A duration: 30s, 10m, 1h.", path: spec.interval, section: Source }
+  resources:
+    - apiVersion: source.toolkit.fluxcd.io/v1
+      kind: GitRepository
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        interval: "{{values.interval}}"
+        url: "{{values.url}}"
+        ref: { branch: "{{values.branch}}", tag: "{{values.tag}}", semver: "{{values.semver}}" }
+        secretRef: { $when: "{{values.secret ?? ''}}", name: "{{values.secret}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: flux-oci-repository
+spec:
+  title: OCI repository
+  description: "An artifact in a container registry that Flux pulls: manifests a pipeline pushed there, or a Helm chart."
+  icon: container
+  category: Flux
+  target: { group: source.toolkit.fluxcd.io, resource: ocirepositories }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "Beside what reads it: often flux-system.", section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: podinfo, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: url, label: URL, type: text, required: true, placeholder: "oci://ghcr.io/acme/manifests/app", pattern: "^oci://.+$", patternMessage: "Starts with oci://.", section: Source }
+    - { name: tag, label: Tag, type: text, default: latest, path: spec.ref.tag, section: Source }
+    - { name: semver, label: Newest tag within, type: text, placeholder: ">=1.0.0 <2.0.0", help: "A range of versions, which takes the place of the tag.", path: spec.ref.semver, section: Source }
+    - { name: provider, label: Signs in as, type: select, options: [generic, aws, azure, gcp], default: generic, help: "generic: with the credentials below. A cloud: with the cluster's own identity there.", path: spec.provider, section: Source }
+    - { name: secret, label: Credentials, type: text, placeholder: the name of a Secret, help: "An image pull Secret in the same namespace. Empty for a public registry.", path: spec.secretRef.name, section: Source }
+    - { name: interval, label: Check every, type: text, required: true, default: 10m, pattern: "^([0-9]+([.][0-9]+)?(ms|s|m|h))+$", patternMessage: "A duration: 30s, 10m, 1h.", path: spec.interval, section: Source }
+  resources:
+    - apiVersion: source.toolkit.fluxcd.io/v1
+      kind: OCIRepository
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        interval: "{{values.interval}}"
+        url: "{{values.url}}"
+        provider: "{{values.provider}}"
+        ref: { tag: "{{values.tag}}", semver: "{{values.semver}}" }
+        secretRef: { $when: "{{values.secret ?? ''}}", name: "{{values.secret}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: flux-helm-repository
+spec:
+  title: Helm repository
+  description: A repository of Helm charts Flux installs Helm releases from.
+  icon: package
+  category: Flux
+  target: { group: source.toolkit.fluxcd.io, resource: helmrepositories }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "Beside what reads it: often flux-system.", section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: ingress-nginx, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: url, label: URL, type: text, required: true, placeholder: "https://kubernetes.github.io/ingress-nginx", pattern: "^(http|https|oci)://.+$", patternMessage: "Starts with https://, http:// or oci://.", section: Source }
+    - { name: type, label: Type, type: select, options: [default, oci], default: default, help: "oci: charts in a container registry, at an oci:// URL.", path: spec.type, section: Source }
+    - { name: secret, label: Credentials, type: text, placeholder: the name of a Secret, help: "In the same namespace: username and password. Empty for a public repository.", path: spec.secretRef.name, section: Source }
+    - { name: interval, label: Check every, type: text, required: true, default: 1h, pattern: "^([0-9]+([.][0-9]+)?(ms|s|m|h))+$", patternMessage: "A duration: 30s, 10m, 1h.", path: spec.interval, section: Source }
+  resources:
+    - apiVersion: source.toolkit.fluxcd.io/v1
+      kind: HelmRepository
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        interval: "{{values.interval}}"
+        url: "{{values.url}}"
+        type: "{{values.type}}"
+        secretRef: { $when: "{{values.secret ?? ''}}", name: "{{values.secret}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: flux-kustomization
+spec:
+  title: Kustomization
+  description: Has Flux apply the manifests in a folder of a source, and keep the cluster as they say.
+  icon: workflow
+  category: Flux
+  target: { group: kustomize.toolkit.fluxcd.io, resource: kustomizations }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "Often flux-system, with its source.", section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: apps, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: sourceKind, label: Source, type: select, options: [GitRepository, OCIRepository, Bucket], default: GitRepository, path: spec.sourceRef.kind, section: What to apply }
+    - { name: sourceName, label: Source name, type: text, required: true, default: flux-system, path: spec.sourceRef.name, section: What to apply }
+    - { name: sourceNamespace, label: Source namespace, type: text, placeholder: its own, help: Where the source is in another namespace., path: spec.sourceRef.namespace, section: What to apply }
+    - { name: path, label: Folder, type: text, default: ./, placeholder: ./apps/production, path: spec.path, section: What to apply }
+    - { name: targetNamespace, label: Target namespace, type: text, help: "Puts everything it applies there, whatever its manifests say.", path: spec.targetNamespace, section: What to apply }
+    - name: dependsOn
+      label: Depends on
+      type: list
+      itemLabel: Kustomization
+      itemTitle: name
+      default: []
+      help: Kustomizations that must be ready before it applies.
+      section: How
+      fields:
+        - { name: name, label: Name, type: text, required: true, placeholder: infrastructure }
+        - { name: namespace, label: Namespace, type: text, placeholder: its own }
+    - { name: prune, label: Delete what leaves the source, type: boolean, default: true, path: spec.prune, section: How }
+    - { name: wait, label: Wait until all it applied is healthy, type: boolean, default: false, path: spec.wait, section: How }
+    - { name: interval, label: Apply every, type: text, required: true, default: 10m, pattern: "^([0-9]+([.][0-9]+)?(ms|s|m|h))+$", patternMessage: "A duration: 30s, 10m, 1h.", path: spec.interval, help: "Also undoes changes made by hand since.", section: How }
+    - { name: serviceAccount, label: Applies as, type: text, placeholder: a ServiceAccount, help: "Its permissions bound what this may change. Empty for Flux's own.", path: spec.serviceAccountName, section: How }
+  resources:
+    - apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        interval: "{{values.interval}}"
+        path: "{{values.path}}"
+        prune: "{{values.prune}}"
+        wait: "{{values.wait}}"
+        sourceRef: { kind: "{{values.sourceKind}}", name: "{{values.sourceName}}", namespace: "{{values.sourceNamespace}}" }
+        targetNamespace: "{{values.targetNamespace}}"
+        serviceAccountName: "{{values.serviceAccount}}"
+        dependsOn: "{{values.dependsOn}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: flux-helm-release
+spec:
+  title: Helm release
+  description: Has Flux install a Helm chart and upgrade it as new versions come out.
+  icon: package
+  category: Flux
+  target: { group: helm.toolkit.fluxcd.io, resource: helmreleases }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "Where the release is recorded and, by default, installed.", section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: ingress-nginx, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: chart, label: Chart, type: text, placeholder: ingress-nginx, help: "Its name in the Helm repository, or its folder in a Git repository or bucket. Empty for a chart in an OCI repository.", path: spec.chart.spec.chart, section: Chart }
+    - { name: version, label: Version, type: text, placeholder: "4.x", help: "One version, or a range to follow. Empty for the newest.", path: spec.chart.spec.version, section: Chart }
+    - { name: sourceKind, label: From, type: select, options: [HelmRepository, GitRepository, Bucket], default: HelmRepository, path: spec.chart.spec.sourceRef.kind, section: Chart }
+    - { name: sourceName, label: Source name, type: text, placeholder: ingress-nginx, path: spec.chart.spec.sourceRef.name, section: Chart }
+    - { name: sourceNamespace, label: Source namespace, type: text, placeholder: its own, help: Where the source is in another namespace., path: spec.chart.spec.sourceRef.namespace, section: Chart }
+    - { name: ociRepository, label: OCI repository, type: text, placeholder: the name of an OCIRepository, help: "One whose artifact is the chart, in place of the four above.", path: spec.chartRef.name, section: Chart }
+    - { name: targetNamespace, label: Install in, type: text, placeholder: its own namespace, path: spec.targetNamespace, section: Release }
+    - { name: releaseName, label: Release name, type: text, placeholder: its own name, path: spec.releaseName, section: Release }
+    - { name: createNamespace, label: Create that namespace, type: boolean, default: false, path: spec.install.createNamespace, section: Release }
+    - { name: crds, label: CRDs on upgrade, type: select, options: [Skip, Create, CreateReplace], default: Skip, help: "What happens to the chart's CRDs. CreateReplace keeps them at the chart's version.", path: spec.upgrade.crds, section: Release }
+    - name: valuesFrom
+      label: Values from
+      type: list
+      itemLabel: object
+      itemTitle: name
+      default: []
+      help: Objects in its namespace holding the chart's values under values.yaml. Later ones win.
+      section: Release
+      fields:
+        - { name: kind, label: Kind, type: select, options: [ConfigMap, Secret], default: ConfigMap, required: true }
+        - { name: name, label: Name, type: text, required: true }
+    - { name: interval, label: Check every, type: text, required: true, default: 30m, pattern: "^([0-9]+([.][0-9]+)?(ms|s|m|h))+$", patternMessage: "A duration: 30s, 10m, 1h.", path: spec.interval, help: "Also upgrades to a chart version its source found since.", section: Release }
+  resources:
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        interval: "{{values.interval}}"
+        chart:
+          $when: "{{values.chart ?? ''}}"
+          spec:
+            chart: "{{values.chart}}"
+            version: "{{values.version}}"
+            sourceRef: { kind: "{{values.sourceKind}}", name: "{{values.sourceName}}", namespace: "{{values.sourceNamespace}}" }
+        chartRef: { $when: "{{values.ociRepository ?? ''}}", kind: OCIRepository, name: "{{values.ociRepository}}" }
+        releaseName: "{{values.releaseName}}"
+        targetNamespace: "{{values.targetNamespace}}"
+        install: { createNamespace: "{{values.createNamespace}}" }
+        upgrade: { crds: "{{values.crds}}" }
+        valuesFrom: "{{values.valuesFrom}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: flux-notification-provider
+spec:
+  title: Notification provider
+  description: "Somewhere Flux sends notifications: a chat channel, a webhook, or a Git host for commit statuses."
+  icon: send
+  category: Flux
+  target: { group: notification.toolkit.fluxcd.io, resource: providers }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "With the alerts that use it.", section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: slack, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: type, label: Type, type: select, options: [slack, msteams, discord, googlechat, telegram, matrix, webex, rocket, lark, zulip, pagerduty, opsgenie, alertmanager, grafana, datadog, sentry, otel, github, gitlab, gitea, bitbucket, bitbucketserver, azuredevops, githubdispatch, githubpullrequestcomment, gitlabmergerequestcomment, giteapullrequestcomment, googlepubsub, azureeventhub, nats, generic, generic-hmac], default: slack, required: true, path: spec.type, section: Where }
+    - { name: channel, label: Channel, type: text, placeholder: platform-alerts, path: spec.channel, section: Where }
+    - { name: address, label: Address, type: text, placeholder: "https://slack.com/api/chat.postMessage", help: "A webhook that holds a token belongs in the Secret, under address.", path: spec.address, section: Where }
+    - { name: secret, label: Credentials, type: text, placeholder: the name of a Secret, help: "In the same namespace: a token, or the address itself.", path: spec.secretRef.name, section: Where }
+  resources:
+    - apiVersion: notification.toolkit.fluxcd.io/v1
+      kind: Provider
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        type: "{{values.type}}"
+        channel: "{{values.channel}}"
+        address: "{{values.address}}"
+        secretRef: { $when: "{{values.secret ?? ''}}", name: "{{values.secret}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: flux-alert
+spec:
+  title: Alert
+  description: Sends what happens to the Flux objects you pick to a notification provider.
+  icon: bell
+  category: Flux
+  target: { group: notification.toolkit.fluxcd.io, resource: alerts }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Placement }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "With its provider.", section: Placement }
+    - { name: name, label: Name, type: text, required: true, placeholder: platform, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Placement }
+    - { name: provider, label: Provider, type: text, required: true, placeholder: slack, path: spec.providerRef.name, section: What to send }
+    - { name: severity, label: Send, type: select, options: [info, error], default: info, help: "info: everything. error: failures alone.", path: spec.eventSeverity, section: What to send }
+    - name: sources
+      label: Events of
+      type: list
+      itemLabel: source
+      itemTitle: kind
+      required: true
+      default: [{ kind: Kustomization, name: "*" }, { kind: HelmRelease, name: "*" }]
+      section: What to send
+      path: spec.eventSources
+      fields:
+        - { name: kind, label: Kind, type: select, options: [Kustomization, HelmRelease, GitRepository, OCIRepository, HelmRepository, HelmChart, Bucket, ImageRepository, ImagePolicy, ImageUpdateAutomation, ArtifactGenerator], default: Kustomization, required: true }
+        - { name: name, label: Name, type: text, required: true, default: "*", help: "* for every one." }
+        - { name: namespace, label: Namespace, type: text, placeholder: its own }
+  resources:
+    - apiVersion: notification.toolkit.fluxcd.io/v1
+      kind: Alert
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        providerRef: { name: "{{values.provider}}" }
+        eventSeverity: "{{values.severity}}"
+        eventSources: "{{values.sources}}"

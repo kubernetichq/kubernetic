@@ -1,0 +1,396 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: istio
+spec:
+  title: Istio
+  description: How the mesh routes requests, from its gateways and virtual services to the subsets destination rules make, and how it secures them with mTLS, authorization and JWTs.
+  icon: sailboat
+  requires:
+    - { group: networking.istio.io, resource: virtualservices }
+  widgets:
+    - id: virtualservice-count
+      type: stat
+      title: Virtual services
+      colSpan: 3
+      icon: route
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.istio.io, version: v1, resource: virtualservices }
+    - id: findings
+      type: stat
+      title: Analysis errors
+      description: Resources istiod's analysis finds broken, such as a gateway or host that doesn't exist. Only while analysis runs.
+      colSpan: 3
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.istio.io, version: v1, resource: virtualservices }
+      where: [{ path: $status, op: eq, value: Error }]
+    - id: permissive
+      type: stat
+      title: Not strict mTLS
+      description: PeerAuthentications whose mode takes plain text, beside mTLS or instead of it. A port with a mode of its own shows on its object.
+      colSpan: 3
+      icon: shield-alert
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: security.istio.io, version: v1, resource: peerauthentications }
+      where: [{ path: spec.mtls.mode, op: in, value: [PERMISSIVE, DISABLE] }]
+    - id: external
+      type: stat
+      title: External services
+      description: Hosts outside the mesh it lets sidecars reach.
+      colSpan: 3
+      icon: globe
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.istio.io, version: v1, resource: serviceentries }
+      where: [{ path: spec.location, op: eq, value: MESH_EXTERNAL }]
+    - id: gateways
+      type: table
+      title: Gateways
+      description: The hosts and ports the mesh's gateway proxies accept, and the certificates they present.
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.istio.io, version: v1, resource: gateways }
+    - id: virtualservices
+      type: table
+      title: Virtual services
+      description: Each one's hosts, the gateways it is bound to (mesh for sidecars), and where it sends requests.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      filterBy: [findings]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.istio.io, version: v1, resource: virtualservices }
+    - id: destinationrules
+      type: table
+      title: Destination rules
+      description: "What happens once a host is picked: subsets, load balancing, connection limits, ejecting failing pods."
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.istio.io, version: v1, resource: destinationrules }
+    - id: serviceentries
+      type: table
+      title: Service entries
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.istio.io, version: v1, resource: serviceentries }
+    - id: sidecars
+      type: table
+      title: Sidecars
+      description: What the sidecars of a namespace know of, and whether they reach anything else.
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.istio.io, version: v1, resource: sidecars }
+    - id: security-heading
+      type: markdown
+      colSpan: 12
+      content: "### Security\nmTLS between workloads, who may call what, and the tokens requests must carry. A PeerAuthentication in istio-system with no selector is the mesh's default."
+    - id: peerauthentications
+      type: table
+      title: Peer authentication
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      filterBy: [permissive]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: security.istio.io, version: v1, resource: peerauthentications }
+    - id: requestauthentications
+      type: table
+      title: Request authentication
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: security.istio.io, version: v1, resource: requestauthentications }
+    - id: authorizationpolicies
+      type: table
+      title: Authorization policies
+      description: CUSTOM first, then DENY, then ALLOW. Where an ALLOW policy applies, a request must match one.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: security.istio.io, version: v1, resource: authorizationpolicies }
+---
+# Istio: how the mesh routes (virtual services, destination rules, gateways,
+# service entries, sidecars) and secures (mTLS, authorization, JWTs). Istio
+# writes no status unless istiod's analysis is on: then a resource's worst
+# finding is its status, and its messages say what.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: istio-virtualservices
+spec:
+  target: { group: networking.istio.io, resource: virtualservices }
+  icon: route
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Hosts, description: "The hosts it routes: names clients call, or a Service's short name inside the mesh.", path: spec.hosts, format: mono }
+    - { header: Gateways, description: "The gateways it is bound to; inside the mesh (sidecars) when none is named.", template: "{{spec.gateways ?? 'mesh'}}" }
+    - { header: Destinations, description: "Where its HTTP routes send requests.", path: "spec.http[*].route[*].destination.host", format: mono }
+    - { header: Analysis, description: "What istiod's analysis found, when it runs: the worst level of its messages.", path: $status, format: status }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Analysis, path: $status, format: status }
+    - { header: Messages, path: "status.validationMessages[*].message" }
+    - { header: Hosts, path: spec.hosts, format: mono }
+    - { header: Gateways, template: "{{spec.gateways ?? 'mesh'}}" }
+    - { header: Exported to, description: "The namespaces that see it; every one when unset.", path: spec.exportTo }
+    - { header: TCP routes, path: "spec.tcp[*].route[*].destination.host", format: mono }
+    - { header: TLS routes, path: "spec.tls[*].route[*].destination.host", format: mono }
+  overview:
+    - id: http
+      type: detail
+      title: HTTP routes
+      description: In order; the first whose match fits takes the request.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.http
+      emptyText: No HTTP routes.
+      fields:
+        - { header: Route, path: name, format: mono }
+        - { header: Prefix, path: "match[*].uri.prefix", format: mono }
+        - { header: Exact, path: "match[*].uri.exact", format: mono }
+        - { header: Destinations, path: "route[*].destination.host", format: mono }
+        - { header: Subsets, path: "route[*].destination.subset" }
+        - { header: Weights, path: "route[*].weight" }
+        - { header: Timeout, path: timeout }
+        - { header: Retries, path: retries.attempts }
+        - { header: Redirect, path: redirect.uri, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: istio-destinationrules
+spec:
+  target: { group: networking.istio.io, resource: destinationrules }
+  icon: split
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Host, description: "The service its policy applies to once routing has picked it.", path: spec.host, format: mono }
+    - { header: Subsets, description: "Named groups of its pods, by labels, that routes send to.", path: "spec.subsets[*].name" }
+    - { header: Load balancer, path: spec.trafficPolicy.loadBalancer.simple }
+    - { header: TLS, description: "How sidecars connect to it: ISTIO_MUTUAL inside the mesh, SIMPLE or MUTUAL to what is outside.", path: spec.trafficPolicy.tls.mode }
+    - { header: Outlier ejection, description: "Consecutive 5xx errors after which a pod is taken out for a while.", path: spec.trafficPolicy.outlierDetection.consecutive5xxErrors, align: right, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Host, path: spec.host, format: mono }
+    - { header: Load balancer, path: spec.trafficPolicy.loadBalancer.simple }
+    - { header: TLS mode, path: spec.trafficPolicy.tls.mode }
+    - { header: SNI, path: spec.trafficPolicy.tls.sni, format: mono }
+    - { header: Max connections, path: spec.trafficPolicy.connectionPool.tcp.maxConnections }
+    - { header: Max requests, path: spec.trafficPolicy.connectionPool.http.http2MaxRequests }
+    - { header: Ejected after, description: "Consecutive 5xx errors.", path: spec.trafficPolicy.outlierDetection.consecutive5xxErrors }
+    - { header: Ejected for, path: spec.trafficPolicy.outlierDetection.baseEjectionTime }
+    - { header: Exported to, path: spec.exportTo }
+  overview:
+    - id: subsets
+      type: detail
+      title: Subsets
+      description: Each one's pods by labels, and any policy of its own.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.subsets
+      emptyText: No subsets. Routes send to every pod of the host.
+      fields:
+        - { header: Subset, path: name, format: mono }
+        - { header: Pods, path: labels, format: labels }
+        - { header: Load balancer, path: trafficPolicy.loadBalancer.simple }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: istio-gateways
+spec:
+  target: { group: networking.istio.io, resource: gateways }
+  icon: sailboat
+  topology:
+    # The gateway proxies it configures, where they run beside it.
+    selects: "{{object.spec.selector}}"
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Proxies, description: "The gateway pods it configures, by labels.", path: spec.selector, format: labels }
+    - { header: Hosts, description: "The hosts its servers accept.", path: "spec.servers[*].hosts[*]", format: mono }
+    - { header: Ports, path: "spec.servers[*].port.number" }
+    - { header: Certificate, description: "The Secret its TLS servers present.", path: "spec.servers[*].tls.credentialName", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Proxies, path: spec.selector, format: labels }
+    - { header: Hosts, path: "spec.servers[*].hosts[*]", format: mono }
+    - { header: Certificates, path: "spec.servers[*].tls.credentialName", format: mono }
+  overview:
+    - id: servers
+      type: detail
+      title: Servers
+      description: What each port accepts, and how it ends TLS.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.servers
+      fields:
+        - { header: Port, path: port.number, align: right }
+        - { header: Protocol, path: port.protocol }
+        - { header: Hosts, path: hosts, format: mono }
+        - { header: TLS, path: tls.mode }
+        - { header: Certificate, path: tls.credentialName, format: mono }
+        - { header: Minimum TLS, path: tls.minProtocolVersion }
+        - { header: Redirects to HTTPS, path: tls.httpsRedirect }
+    - id: routes
+      type: table
+      title: Virtual services
+      description: What names it first among its gateways, in any namespace of this cluster.
+      colSpan: 12
+      rowClick: details
+      query:
+        cluster: "{{object.$cluster}}"
+        group: networking.istio.io
+        version: v1
+        resource: virtualservices
+        where: [{ path: "spec.gateways[0]", op: eq, value: "{{object.metadata.namespace}}/{{object.metadata.name}}" }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: istio-serviceentries
+spec:
+  target: { group: networking.istio.io, resource: serviceentries }
+  icon: globe
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Hosts, description: "What it adds to the mesh's registry.", path: spec.hosts, format: mono }
+    - { header: Location, description: "MESH_EXTERNAL: outside the mesh, without mTLS; MESH_INTERNAL: part of it, as VMs are.", path: spec.location }
+    - { header: Resolution, description: "How sidecars find its addresses: DNS, STATIC (its endpoints), or NONE.", path: spec.resolution }
+    - { header: Ports, path: "spec.ports[*].number" }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Hosts, path: spec.hosts, format: mono }
+    - { header: Location, path: spec.location }
+    - { header: Resolution, path: spec.resolution }
+    - { header: Addresses, path: spec.addresses, format: mono }
+    - { header: Ports, path: "spec.ports[*].name" }
+    - { header: Workloads, description: "The pods or VMs that serve it, by labels.", path: spec.workloadSelector.labels, format: labels }
+    - { header: Exported to, path: spec.exportTo }
+  overview:
+    - id: endpoints
+      type: detail
+      title: Endpoints
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.endpoints
+      emptyText: No static endpoints.
+      fields:
+        - { header: Address, path: address, format: mono }
+        - { header: Labels, path: labels, format: labels }
+        - { header: Network, path: network }
+        - { header: Weight, path: weight, align: right }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: istio-sidecars
+spec:
+  target: { group: networking.istio.io, resource: sidecars }
+  icon: box
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Workloads, description: "The pods whose sidecars it configures; every one in its namespace when it selects none.", path: spec.workloadSelector.labels, format: labels }
+    - { header: Egress hosts, description: "What the sidecars know of: anything else they can't reach.", path: "spec.egress[*].hosts[*]", format: mono }
+    - { header: Outbound, description: "REGISTRY_ONLY reaches only what the registry knows; ALLOW_ANY passes the rest through.", path: spec.outboundTrafficPolicy.mode }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Workloads, path: spec.workloadSelector.labels, format: labels }
+    - { header: Egress hosts, path: "spec.egress[*].hosts[*]", format: mono }
+    - { header: Ingress ports, path: "spec.ingress[*].port.number" }
+    - { header: Outbound traffic, path: spec.outboundTrafficPolicy.mode }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: istio-peerauthentications
+spec:
+  target: { group: security.istio.io, resource: peerauthentications }
+  icon: shield-check
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, description: "In the root namespace (istio-system) with no selector, it is the mesh's default.", path: metadata.namespace, format: namespace }
+    - { header: Mode, description: "STRICT takes mTLS only; PERMISSIVE plain text too; UNSET takes the parent's.", template: "{{spec.mtls.mode ?? 'UNSET'}}", format: status, intents: { STRICT: good, PERMISSIVE: warning, DISABLE: critical, UNSET: neutral } }
+    - { header: Workloads, description: "The pods it applies to; its whole namespace when it selects none.", path: spec.selector.matchLabels, format: labels }
+    - { header: Port exceptions, description: "Ports with a mode of their own.", path: spec.portLevelMtls, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Mode, template: "{{spec.mtls.mode ?? 'UNSET'}}", format: status, intents: { STRICT: good, PERMISSIVE: warning, DISABLE: critical, UNSET: neutral } }
+    - { header: Workloads, path: spec.selector.matchLabels, format: labels }
+    - { header: Port-level modes, path: spec.portLevelMtls }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: istio-authorizationpolicies
+spec:
+  target: { group: security.istio.io, resource: authorizationpolicies }
+  icon: shield
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Action, description: "CUSTOM asks an external authorizer, then DENY, then ALLOW: a request any DENY matches is refused; where ALLOW policies apply, one must match.", template: "{{spec.action ?? 'ALLOW'}}", format: status, intents: { ALLOW: good, DENY: critical, CUSTOM: neutral, AUDIT: neutral } }
+    - { header: Workloads, description: "The pods it applies to; its whole namespace when it selects none.", path: spec.selector.matchLabels, format: labels }
+    - { header: Rules, description: "A policy with no rules matches nothing: an ALLOW with none denies everything.", path: spec.rules.length, align: right }
+    - { header: Provider, description: "The external authorizer of a CUSTOM policy.", path: spec.provider.name, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Action, template: "{{spec.action ?? 'ALLOW'}}", format: status, intents: { ALLOW: good, DENY: critical, CUSTOM: neutral, AUDIT: neutral } }
+    - { header: Workloads, path: spec.selector.matchLabels, format: labels }
+    - { header: Provider, path: spec.provider.name }
+    - { header: Target, path: "spec.targetRefs[*].name", format: mono }
+  overview:
+    - id: rules
+      type: detail
+      title: Rules
+      description: A request matches a rule when it matches one of each of its from, to and when.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.rules
+      emptyText: No rules.
+      fields:
+        - { header: Principals, path: "from[*].source.principals[*]", format: mono }
+        - { header: Request principals, path: "from[*].source.requestPrincipals[*]", format: mono }
+        - { header: Namespaces, path: "from[*].source.namespaces[*]" }
+        - { header: IP blocks, path: "from[*].source.ipBlocks[*]", format: mono }
+        - { header: Methods, path: "to[*].operation.methods[*]" }
+        - { header: Paths, path: "to[*].operation.paths[*]", format: mono }
+        - { header: Ports, path: "to[*].operation.ports[*]" }
+        - { header: When, path: "when[*].key", format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: istio-requestauthentications
+spec:
+  target: { group: security.istio.io, resource: requestauthentications }
+  icon: key-square
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Workloads, description: "The pods whose requests' JWTs it checks; its whole namespace when it selects none.", path: spec.selector.matchLabels, format: labels }
+    - { header: Issuers, description: "Whom it accepts tokens from. A request with no token passes: an AuthorizationPolicy on requestPrincipals requires one.", path: "spec.jwtRules[*].issuer", format: mono }
+    - { header: Audiences, path: "spec.jwtRules[*].audiences[*]", priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Workloads, path: spec.selector.matchLabels, format: labels }
+    - { header: Issuers, path: "spec.jwtRules[*].issuer", format: mono }
+    - { header: Keys, path: "spec.jwtRules[*].jwksUri", format: mono }
+    - { header: Audiences, path: "spec.jwtRules[*].audiences[*]" }
+    - { header: Forwards the token, path: "spec.jwtRules[*].forwardOriginalToken" }
