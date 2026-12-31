@@ -215,6 +215,8 @@ export const ServiceTerminal: Story = { decorators: withTerminalDock, args: { ob
 export const TerminalWithoutShell: Story = { decorators: withTerminalDock, args: { objRef: { cluster: "prod-eu-west-1", group: "apps", version: "v1", resource: "deployments", namespace: "flux-system", name: "source-controller" } } }
 /** On-call reads pods but may not `create pods/exec`: Terminal is disabled and says why. */
 export const TerminalNotAllowed: Story = { parameters: { persona: "jordan" }, args: { objRef: { cluster: "prod-eu-west-1", group: "apps", version: "v1", resource: "deployments", namespace: "payments", name: "payments-api" } } }
+/** A workflow's Topology: its template above it, and its steps in the order they run, in place of its pods. */
+export const ArgoWorkflowTopology: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "argoproj.io", version: "v1alpha1", resource: "workflows", namespace: "storefront", name: "release-lkn42" }, tab: "topology" } }
 /** A schedule in a time zone of its own, and the workflows it started. */
 export const ArgoCronWorkflow: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "argoproj.io", version: "v1alpha1", resource: "cronworkflows", namespace: "payments", name: "nightly-ledger" } } }
 /** The last run of each is a pipeline's to say: its tasks in order, and its runs. */

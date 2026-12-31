@@ -806,12 +806,14 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   only, as `$related` is. A status that is another object's opens it: its
   `status` column says whose with `ref`, as a link's does.
 - **Steps an object lists in its own status** (an Argo Workflow's
-  `status.nodes`) are a `tree` widget's `steps` (`lib/stepGraph.ts`,
-  `StepsGraph`): `path` to them, `next` the ones each leads to, `through` those
-  that only group others and aren't drawn, `pods` what each ran in, which opens.
-  It is not the Topology tab, which stays what the object manages. Whose pods
-  are each a step say so in the topology's `podGroups` (`by` a path of the pod's
-  to the step's name): the Logs tab groups by it. A pod's log opens on its
+  `status.nodes`) are its Topology's, in place of its pods, by its view's
+  `topology.steps` (`lib/stepGraph.ts`): `path` to them, `next` the ones each
+  leads to, `through` those that only group others and aren't drawn, `by` a
+  pod's path to its step's ID. On its own topology alone: beneath another
+  object it shows its pods, or a list of its type would come whole. Never a
+  second graph of them on the Overview. Whose pods are each a step say so in
+  the topology's `podGroups` (`by` a path of the pod's to the step's name): the
+  Logs tab groups by it. A pod's log opens on its
   `kubectl.kubernetes.io/default-container`.
 - A manifest's or a patch's map is made of a list by `$each` with a `$key`
   (Resume, which ends each step that waits), and a map spread with `"..."`

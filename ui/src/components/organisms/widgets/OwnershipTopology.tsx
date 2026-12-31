@@ -16,12 +16,13 @@ import { slimPath, slimQuery, slimStatus, slimTemplate, slimWhere } from "@/lib/
 import { matchesWhere } from "@/lib/where"
 import { paths } from "@/lib/routing"
 import { compareBy } from "@/lib/order"
+import { stepGraph } from "@/lib/stepGraph"
 import { renderDeep } from "@/lib/template"
 import { intentOf } from "@/lib/status"
 import { clusterAt, renderTopology as rendered } from "@/lib/topology"
 import { typeName } from "@/lib/requires"
 import { useDetailsPanel } from "../detailsPanel"
-import { byKindThenName, liveBadge, parseEntries } from "./treeNodes"
+import { badgesOf, byKindThenName, liveBadge, parseEntries } from "./treeNodes"
 import { WidgetFrame } from "./WidgetFrame"
 
 /**
@@ -160,6 +161,7 @@ function useTopologies(cluster: string) {
 function slimInTopology(t: ResourceType, topologies: TypeTopology[], current: TypeTopology | undefined): boolean {
   if (!slimStatus(t)) return false
   if (!topologies.every((p) => p.children.every((c) => c.type !== t || (c.holds && p !== current) || (slimPath(c.by, t) && slimPath(c.newest, t))))) return false
+  if (isPods(t) && !slimPath(current?.steps?.by, t)) return false
   const spec = topologies.find((x) => x.group === t.group && x.kind === t.kind)
   if (!spec) return true
   if (spec.resources || spec.selects || spec.sendsTo || spec.hosts?.length) return false
@@ -646,6 +648,22 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
           listed = true
         }
       }
+      // The steps it goes through (a workflow's), on its own topology: each the pod that runs it, so none is drawn again.
+      const steps: GraphNode[] = []
+      if (obj === current && spec?.steps) {
+        const s = spec.steps
+        const podOf = new Map((owned.get(current.metadata.uid ?? "") ?? owned.get(key) ?? []).flatMap((o) => (o.kind === "Pod" && getPath(o, s.by) ? [[String(getPath(o, s.by)), o] as const] : [])))
+        steps.push(
+          ...stepGraph(getPath(current, s.path), s, (step, at) => {
+            const kind = String(getPath(at, s.kind) ?? "Step")
+            const pod = podOf.get(step)
+            const drawn = { kind, name: String(getPath(at, s.name) ?? step), icon: s.icons?.[kind] ?? iconForKind(kind), badges: badgesOf(s.badges, at) }
+            if (!pod) return { ...drawn, id: `${id}/steps/${step}`, inert: true }
+            seen.add(nodeId(cluster, keyOf(pod)))
+            return { ...bare(pod), ...drawn }
+          }),
+        )
+      }
       // What it lists: live where its namespace is listed, else as listed. Another's that are in a cluster
       // of their own (an application's of an ApplicationSet) are its own topology's to show.
       if (obj && spec?.resources && (obj === current || clusterAt(obj, spec.cluster, clusters) === cluster)) {
@@ -777,7 +795,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
       const inOrder = (a: GraphNode, b: GraphNode) => (a.kind === b.kind && place.has(a.id) && place.has(b.id) ? place.get(a.id)! - place.get(b.id)! : bySiblingOrder(a, b))
       const history = !!obj && !!spec?.history?.length && matchesWhere(obj, spec.history)
       const finished = !!obj && !!spec?.finished?.length && matchesWhere(obj, spec.finished)
-      return { id, kind, name, icon: iconForKind(kind, group), badges: obj ? [...liveBadge(obj), ...viewBadges(obj, spec?.badges)] : [], href: hrefOf(ref), children: children.sort(inOrder), history, finished }
+      return { id, kind, name, icon: iconForKind(kind, group), badges: obj ? [...liveBadge(obj), ...viewBadges(obj, spec?.badges)] : [], href: hrefOf(ref), children: [...steps, ...children.sort(inOrder)], history, finished }
     }
     // One by itself, as listed: what is beneath it is its own topology's to show.
     const bare = (o: ClusterObject, known?: ObjectRef): GraphNode => {

@@ -774,13 +774,6 @@ export interface TreeWidget extends WidgetBase {
    */
   entries?: "reference" | "flux"
   /**
-   * Draw the steps the source went through instead of objects it manages: a
-   * graph it keeps itself (an Argo Workflow's `status.nodes`), each step after
-   * all those that lead to it. `resources`, `entries`, `liveStatus`, `cluster`
-   * and `children` are unused; `badges` are read from each step.
-   */
-  steps?: TreeSteps
-  /**
    * Also show each listed resource's live status, looked up by listing its
    * type. For lists that carry no state of their own, like Flux's inventory.
    */
@@ -814,9 +807,9 @@ export interface TreeWidget extends WidgetBase {
   emptyText?: string
 }
 
-/** The graph of steps an object keeps in itself: see `TreeWidget.steps`. */
-export interface TreeSteps {
-  /** Path in the source to its steps: a map by ID, or a list of steps with an `id`. */
+/** The graph of steps an object keeps in itself: see `TopologySpec.steps`. */
+export interface StepsSpec {
+  /** Path in the object to its steps: a map by ID, or a list of steps with an `id`. */
   path: string
   /** Path in a step to the IDs of those it leads to: `children`. A step none leads to starts the graph. */
   next: string
@@ -828,12 +821,6 @@ export interface TreeSteps {
   icons?: Record<string, string>
   /** Kinds that only group others (a list of steps run together): not drawn, what they lead to following what leads to them. */
   through?: string[]
-  /**
-   * The pods that run the steps, templated as a widget's query is, and `by`,
-   * the path in a pod to its step's ID (an annotation). A step with one opens
-   * it, on its page or in the details panel: its logs, its events.
-   */
-  pods?: { query: Query; by: string }
 }
 
 export type Widget =
@@ -1281,6 +1268,15 @@ export interface TopologySpec {
    * Its Logs tab then lists each by itself, the first to run first.
    */
   podGroups?: { by: string; kind: string }
+  /**
+   * The steps it goes through, which it keeps itself (an Argo Workflow's
+   * `status.nodes`): on its own topology they take the place of its `pods`,
+   * each after all those that lead to it. A step whose ID a pod carries at
+   * `by` is that pod, named by the step; one that runs none (a wait, one
+   * skipped) opens nothing. `badges` are read from each step. Pods of no step
+   * are drawn as they are, as all of them are on any other object's topology.
+   */
+  steps?: StepsSpec & { by: string; badges?: Column[] }
   /**
    * The selector of the pods it sends to without managing them, templated as
    * `pods` is: a Service's `{{object.spec.selector}}`. On its own topology

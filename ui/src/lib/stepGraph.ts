@@ -3,12 +3,12 @@
 // deepest of those that lead to it, so it is drawn after all of them, with
 // `after` naming the others.
 
-import type { TreeSteps } from "@/api/idp"
+import type { StepsSpec } from "@/api/idp"
 import type { GraphNode } from "@/components/molecules/ResourceGraph"
 import { getPath } from "./path"
 
 /** The steps nothing leads to, each with what follows it. `listed` is a map by ID, or a list of steps with an `id`; `node` draws one. */
-export function stepGraph(listed: unknown, spec: Pick<TreeSteps, "next" | "kind" | "through">, node: (id: string, step: unknown) => GraphNode): GraphNode[] {
+export function stepGraph(listed: unknown, spec: Pick<StepsSpec, "next" | "kind" | "through">, node: (id: string, step: unknown) => GraphNode): GraphNode[] {
   const steps = new Map<string, unknown>(
     Array.isArray(listed) ? listed.map((s) => [String(s?.id), s]) : listed && typeof listed === "object" ? Object.entries(listed) : [],
   )
@@ -55,7 +55,8 @@ export function stepGraph(listed: unknown, spec: Pick<TreeSteps, "next" | "kind"
     if (others.length) after.set(id, others)
   }
   // Beside each other by name: a map's own order says nothing.
-  const place = (id: string): GraphNode => ({ ...node(id, steps.get(id)), after: after.get(id), children: (children.get(id) ?? []).map(place).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })) })
+  const nodes = new Map([...following.keys()].map((id) => [id, node(id, steps.get(id))]))
+  const place = (id: string): GraphNode => ({ ...nodes.get(id)!, after: after.get(id)?.map((o) => nodes.get(o)!.id), children: (children.get(id) ?? []).map(place).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })) })
   const first = (id: string) => starts.indexOf(id)
   return tops.sort((a, b) => first(a) - first(b)).map(place)
 }

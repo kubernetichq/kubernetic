@@ -163,6 +163,17 @@ spec:
     pods: "workflows.argoproj.io/workflow={{object.metadata.name}}"
     # Each runs a step of its own, which Argo names on it.
     podGroups: { by: 'metadata.annotations["workflows.argoproj.io/node-name"]', kind: Step }
+    steps:
+      path: status.nodes
+      next: children
+      name: displayName
+      kind: type
+      through: [Steps, StepGroup, DAG, TaskGroup, Retry]
+      icons: { Suspend: hourglass, HTTP: globe, Skipped: ban, Plugin: plug }
+      by: 'metadata.annotations["workflows.argoproj.io/node-id"]'
+      badges:
+        - { header: Status, path: phase, format: status }
+        - { header: Duration, template: "{{startedAt}}/{{finishedAt}}", format: duration }
     order: [{ path: $status, first: [Running] }, { path: metadata.creationTimestamp, descending: true }]
   extraColumns:
     - { header: Status, description: "Its phase, or Suspended while it, or a step of it, waits to be resumed.", path: $status, format: status }
@@ -182,26 +193,6 @@ spec:
     - { header: Duration, template: "{{status.startedAt}}/{{status.finishedAt}}", format: duration, hideWhenEmpty: true }
     - { header: Service account, path: spec.serviceAccountName, format: link, ref: spec.serviceAccountName, refType: { group: "", kind: ServiceAccount }, hideWhenEmpty: true }
   overview:
-    - id: graph
-      type: tree
-      title: Steps
-      description: In the order they ran. Open one for its pod and its logs.
-      colSpan: 12
-      source: "{{object}}"
-      emptyText: No step has started, or there are so many that Argo keeps them compressed or in its database, where only its own UI reads them. The pods are in the Logs tab.
-      steps:
-        path: status.nodes
-        next: children
-        name: displayName
-        kind: type
-        through: [Steps, StepGroup, DAG, TaskGroup, Retry]
-        icons: { Suspend: hourglass, HTTP: globe, Skipped: ban, Plugin: plug }
-        pods:
-          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "workflows.argoproj.io/workflow={{object.metadata.name}}", group: "", version: v1, resource: pods }
-          by: 'metadata.annotations["workflows.argoproj.io/node-id"]'
-      badges:
-        - { header: Status, path: phase, format: status }
-        - { header: Duration, template: "{{startedAt}}/{{finishedAt}}", format: duration }
     - id: steps
       type: detail
       title: What each step did

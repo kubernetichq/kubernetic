@@ -172,8 +172,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Argo Workflows**: a page with the workflows in progress, the latest
   failures, the schedules with their next and last run, each template with how
   its last workflow went, and how many end well or fail over time. A workflow
-  shows its steps as a graph, why one failed, and the logs of each, opening on
-  the one that failed.
+  shows why a step failed, its steps as a graph on its Topology, and the logs of
+  each, opening on the one that failed.
 - **Argo Workflows: submit, submit again, suspend, resume, stop, terminate.**
   Submit from a template with a form that asks for its own parameters, and
   approve a step that waits. Run a cron workflow now, suspend it or resume it,
