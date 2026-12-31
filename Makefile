@@ -52,7 +52,7 @@ ui: ui-deps ## Build the standalone UI and copy it where the backend embeds it
 .PHONY: seed
 seed: ## Copy the seed the fake backend runs on: built-ins to serve, AccessPolicies to install
 	find $(SEED_DST) -mindepth 1 ! -name .gitkeep -delete
-	cp $(SEED_SRC)/*.yaml $(SEED_DST)/
+	cp -R $(SEED_SRC)/. $(SEED_DST)/
 
 # MIT, BSD and Apache ask for their notices in every copy distributed: the
 # Go modules of every build (CLI and desktop app, each OS) and the npm

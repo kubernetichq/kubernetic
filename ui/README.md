@@ -44,6 +44,15 @@ hub cluster (`mgmt-eu-west`). Seed manifests are plain YAML in
 | `View` | How a type is listed, what its detail page summarises, which actions it offers | `views.yaml` |
 | `Form` | A golden-path form that renders one or more manifests | `forms.yaml` |
 | `AccessPolicy` | Who can do what on which clusters/namespaces, and which Pages they see | `access-policies.yaml` |
+| `Profile` | A role's sidebar: its sections and the Pages in each | `profiles.yaml` |
+| `Theme` | The portal's colors | `themes.yaml` |
+
+`pages.yaml`, `views.yaml` and `forms.yaml` hold only what is about Kubernetes'
+own types and the portal's. Everything an integration adds (Argo CD, KEDA,
+Velero…) is in one file of its own, `integrations/<name>.yaml`: its Pages,
+Views and Forms together. Every YAML file in the folder is picked up, so a new
+integration is a new file, listed nowhere; only the sidebar's `profiles.yaml`
+and `access-policies.yaml` name its Page, for the roles that get it.
 
 Only five screens are code, and they are all generic: the Page renderer
 (`/p/:page`), a list and a detail view for *any* resource type in any cluster

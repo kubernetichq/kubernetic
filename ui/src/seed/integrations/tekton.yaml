@@ -1,0 +1,832 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: tekton
+spec:
+  title: Tekton
+  description: The pipelines running now, those that failed last, and how each pipeline's last run went.
+  icon: workflow
+  requires:
+    - { group: tekton.dev, resource: pipelineruns }
+  widgets:
+    - id: running
+      type: stat
+      title: In progress
+      description: Running now, or waiting to.
+      colSpan: 4
+      icon: play
+      selectable: true
+      intentWhenNonZero: info
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelineruns }
+      where: [{ path: "status.conditions[type=Succeeded].status", op: notin, value: ["True", "False"] }]
+    - id: failed
+      type: stat
+      title: Failed
+      description: Of the runs Tekton still has, those that ended in an error or took too long. Not those someone cancelled.
+      colSpan: 4
+      icon: triangle-alert
+      selectable: true
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelineruns }
+      where: [{ path: "status.conditions[type=Succeeded].status", op: eq, value: "False" }, { path: "status.conditions[type=Succeeded].reason", op: neq, value: Cancelled }]
+      trend:
+        title: Failed runs over time
+        query: "round(sum(increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{status=\"failed\",exported_namespace=~\"{{scope.namespace ?? '.+'}}\"}[{{range.rate}}])) or sum(increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{status=\"failed\",exported_namespace=\"\",namespace=~\"{{scope.namespace ?? '.+'}}\"}[{{range.rate}}])))"
+    - id: succeeded
+      type: stat
+      title: Succeeded
+      description: Of the runs Tekton still has.
+      colSpan: 4
+      icon: circle-check
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelineruns }
+      where: [{ path: "status.conditions[type=Succeeded].status", op: eq, value: "True" }]
+      trend:
+        title: Successful runs over time
+        query: "round(sum(increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{status=\"success\",exported_namespace=~\"{{scope.namespace ?? '.+'}}\"}[{{range.rate}}])) or sum(increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{status=\"success\",exported_namespace=\"\",namespace=~\"{{scope.namespace ?? '.+'}}\"}[{{range.rate}}])))"
+    - id: in-progress
+      type: table
+      title: Runs in progress
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      actions: [cancel, cancel-run-finally, stop-run-finally, release]
+      emptyText: No pipeline is running.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelineruns, where: [{ path: "status.conditions[type=Succeeded].status", op: notin, value: ["True", "False"] }] }
+    - id: failures
+      type: table
+      title: Latest failures
+      description: The newest first, with what Tekton says of each.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      actions: [rerun, delete]
+      emptyText: No run failed.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelineruns, where: [{ path: "status.conditions[type=Succeeded].status", op: eq, value: "False" }, { path: "status.conditions[type=Succeeded].reason", op: neq, value: Cancelled }] }
+    - id: pipelines
+      type: table
+      title: Pipelines
+      description: Each with how its last run went, the ones that ran last first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      actions: [start, edit, delete]
+      emptyText: No pipelines here.
+      order: [{ path: $newest.run.metadata.creationTimestamp, descending: true }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelines }
+    - id: runs
+      type: table
+      title: Runs
+      description: Every run Tekton still has, the newest first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 8
+      actions: [rerun, cancel, cancel-run-finally, stop-run-finally, release, delete]
+      filterBy: [running, failed, succeeded]
+      emptyText: No pipeline has run here.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelineruns }
+    - id: runs-over-time
+      type: timeseries
+      title: Runs that ended
+      description: By how they ended.
+      colSpan: 6
+      unit: number
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'round(sum by (status) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{exported_namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])) or sum by (status) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{exported_namespace="",namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])))'
+          legend: "{{metric.status}} · {{metric.$cluster}}"
+    - id: duration-over-time
+      type: timeseries
+      title: Duration
+      description: "How long a run of each pipeline took, on average."
+      colSpan: 6
+      unit: seconds
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (pipeline) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_sum{exported_namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])) / sum by (pipeline) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{exported_namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])) or sum by (pipeline) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_sum{exported_namespace="",namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])) / sum by (pipeline) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{exported_namespace="",namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}]))'
+          legend: "{{metric.pipeline}} · {{metric.$cluster}}"
+    - id: tasks
+      type: table
+      title: Tasks
+      description: What pipelines are made of.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      actions: [edit, delete]
+      emptyText: No tasks here.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: tasks }
+    - id: task-runs
+      type: table
+      title: Tasks run by themselves
+      description: Outside any pipeline.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      hideWhenEmpty: true
+      actions: [rerun, cancel, delete]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: taskruns, where: [{ path: 'metadata.labels["tekton.dev/pipelineRun"]', op: missing }] }
+    - id: pods
+      type: table
+      title: Tekton's pods
+      description: Its controller, which starts the runs, and its webhook, which checks what is created.
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      emptyText: No pods labelled app.kubernetes.io/part-of=tekton-pipelines, as its manifests label them.
+      query: { cluster: "{{scope.cluster}}", labelSelector: app.kubernetes.io/part-of=tekton-pipelines, group: "", version: v1, resource: pods }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: tekton-pipelines
+spec:
+  target: { group: tekton.dev, resource: pipelines }
+  icon: workflow
+  newest:
+    - { name: run, group: tekton.dev, version: v1, resource: pipelineruns, by: 'metadata.labels["tekton.dev/pipeline"]' }
+  topology:
+    children:
+      - { group: tekton.dev, resource: pipelineruns, by: 'metadata.labels["tekton.dev/pipeline"]', newest: metadata.creationTimestamp }
+  # Its CRD prints only its name and age.
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Last run, description: "How its newest run is going, or went.", path: $newest.run.$status, format: status, ref: $newest.run.metadata, refType: { group: tekton.dev, kind: PipelineRun } }
+    - { header: Started, description: "When its newest run was created.", path: $newest.run.metadata.creationTimestamp, format: age }
+    - { header: Run, description: "Its newest run.", path: $newest.run.metadata.name, format: link, ref: $newest.run.metadata, refType: { group: tekton.dev, kind: PipelineRun }, priority: 1 }
+    - { header: Tasks, path: "spec.tasks[*].name", format: mono }
+    - { header: Description, path: spec.description, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Last run, path: $newest.run.$status, format: status, ref: $newest.run.metadata, refType: { group: tekton.dev, kind: PipelineRun } }
+    - { header: Run, path: $newest.run.metadata.name, format: link, ref: $newest.run.metadata, refType: { group: tekton.dev, kind: PipelineRun }, hideWhenEmpty: true }
+    - { header: Started, path: $newest.run.metadata.creationTimestamp, format: age, hideWhenEmpty: true }
+    - { header: Description, path: spec.description, hideWhenEmpty: true }
+  overview:
+    - id: runs
+      type: table
+      title: Runs
+      description: Those Tekton still has, the newest first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      actions: [rerun, cancel, cancel-run-finally, stop-run-finally, release, delete]
+      emptyText: It hasn't run yet, or its runs were deleted.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "tekton.dev/pipeline={{object.metadata.name}}", group: tekton.dev, version: v1, resource: pipelineruns }
+    - id: tasks
+      type: detail
+      title: Tasks
+      description: What it runs. Those that wait for no other start together.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.tasks
+      fields:
+        - { header: Name, path: name, format: mono }
+        - header: Runs
+          format: link
+          ref: taskRef
+          refType: { group: tekton.dev, kind: Task }
+          cases:
+            - { when: [{ path: taskRef.name, op: exists }], value: "{{taskRef.name}}" }
+            - { when: [{ path: taskRef.resolver, op: exists }], value: "One from {{taskRef.resolver}}" }
+            - { when: [{ path: pipelineRef, op: exists }], value: "The pipeline {{pipelineRef.name}}" }
+            - { when: [{ path: taskSpec, op: exists }], value: Steps of its own }
+        - { header: After, description: "The tasks it waits for. One that reads another's result waits for it too.", path: runAfter, format: mono }
+        - { header: Only when, path: "when[*].input", format: mono }
+        - { header: Retries, path: retries, align: right }
+        - { header: Timeout, path: timeout, format: mono }
+    - id: finally
+      type: detail
+      title: Finally
+      description: What runs last, however the tasks went.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.finally
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - header: Runs
+          format: link
+          ref: taskRef
+          refType: { group: tekton.dev, kind: Task }
+          cases:
+            - { when: [{ path: taskRef.name, op: exists }], value: "{{taskRef.name}}" }
+            - { when: [{ path: taskRef.resolver, op: exists }], value: "One from {{taskRef.resolver}}" }
+            - { when: [{ path: pipelineRef, op: exists }], value: "The pipeline {{pipelineRef.name}}" }
+            - { when: [{ path: taskSpec, op: exists }], value: Steps of its own }
+    - id: params
+      type: detail
+      title: Parameters
+      description: What it asks for when it starts.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.params
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Type, template: "{{type ?? 'string'}}" }
+        - { header: Default, path: default, format: mono }
+        - { header: Description, path: description }
+    - id: workspaces
+      type: detail
+      title: Workspaces
+      description: The volumes a run has to give it.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.workspaces
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Optional, template: "{{optional ?? false}}" }
+        - { header: Description, path: description }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: runs
+          type: timeseries
+          title: Runs
+          description: "How many ended, by how"
+          colSpan: 6
+          unit: number
+          cluster: "{{object.$cluster}}"
+          series:
+            - query: 'round(sum by (status) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{pipeline="{{object.metadata.name}}",exported_namespace="{{object.metadata.namespace}}"}[{{range.rate}}])) or sum by (status) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{pipeline="{{object.metadata.name}}",exported_namespace="",namespace="{{object.metadata.namespace}}"}[{{range.rate}}])))'
+              legend: "{{metric.status}}"
+        - id: duration
+          type: timeseries
+          title: Duration
+          description: "How long a run took, on average"
+          colSpan: 6
+          unit: seconds
+          cluster: "{{object.$cluster}}"
+          series:
+            - query: 'sum by (status) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_sum{pipeline="{{object.metadata.name}}",exported_namespace="{{object.metadata.namespace}}"}[{{range.rate}}])) / sum by (status) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{pipeline="{{object.metadata.name}}",exported_namespace="{{object.metadata.namespace}}"}[{{range.rate}}])) or sum by (status) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_sum{pipeline="{{object.metadata.name}}",exported_namespace="",namespace="{{object.metadata.namespace}}"}[{{range.rate}}])) / sum by (status) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{pipeline="{{object.metadata.name}}",exported_namespace="",namespace="{{object.metadata.namespace}}"}[{{range.rate}}]))'
+              legend: "{{metric.status}}"
+        - id: task-duration
+          type: timeseries
+          title: Duration by task
+          description: "How long each of its tasks took, on average"
+          colSpan: 12
+          unit: seconds
+          cluster: "{{object.$cluster}}"
+          series:
+            - query: 'sum by (task) (increase(tekton_pipelines_controller_pipelinerun_taskrun_duration_seconds_sum{pipeline="{{object.metadata.name}}",exported_namespace="{{object.metadata.namespace}}"}[{{range.rate}}])) / sum by (task) (increase(tekton_pipelines_controller_pipelinerun_taskrun_duration_seconds_count{pipeline="{{object.metadata.name}}",exported_namespace="{{object.metadata.namespace}}"}[{{range.rate}}])) or sum by (task) (increase(tekton_pipelines_controller_pipelinerun_taskrun_duration_seconds_sum{pipeline="{{object.metadata.name}}",exported_namespace="",namespace="{{object.metadata.namespace}}"}[{{range.rate}}])) / sum by (task) (increase(tekton_pipelines_controller_pipelinerun_taskrun_duration_seconds_count{pipeline="{{object.metadata.name}}",exported_namespace="",namespace="{{object.metadata.namespace}}"}[{{range.rate}}]))'
+              legend: "{{metric.task}}"
+  actions:
+    - name: start
+      key: "r"
+      label: Start
+      icon: play
+      form:
+        name: tekton-pipeline-run
+        values: { cluster: "{{$cluster}}", namespace: "{{metadata.namespace}}", pipeline: "{{metadata.name}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: tekton-pipelineruns
+spec:
+  target: { group: tekton.dev, resource: pipelineruns }
+  icon: play
+  sort: { column: Started, descending: true }
+  topology:
+    # Those of its tasks: not the one that holds its volume on a node (its affinity assistant).
+    pods: "tekton.dev/pipelineRun={{object.metadata.name}},tekton.dev/taskRun"
+    order: [{ path: metadata.creationTimestamp, descending: true }]
+    children:
+      - { group: tekton.dev, resource: taskruns }
+      - { group: tekton.dev, resource: customruns }
+      # A pipeline in a pipeline.
+      - { group: tekton.dev, resource: pipelineruns }
+  # Its CRD prints its condition and two dates: not the pipeline, nor how long it took.
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Completed left some tasks out, as their conditions say; Succeeded ran them all.", path: $status, format: status }
+    - { header: Pipeline, path: 'metadata.labels["tekton.dev/pipeline"]', format: link, ref: spec.pipelineRef, refType: { group: tekton.dev, kind: Pipeline } }
+    - { header: Started, path: status.startTime, format: age }
+    - { header: Duration, description: "Once it is over.", template: "{{status.startTime}}/{{status.completionTime}}", format: duration, align: right }
+    - { header: Message, path: "status.conditions[type=Succeeded].message" }
+    - { header: Age, path: metadata.creationTimestamp, format: age, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Succeeded].message", hideWhenEmpty: true }
+    - { header: Pipeline, path: spec.pipelineRef.name, format: link, ref: spec.pipelineRef, refType: { group: tekton.dev, kind: Pipeline }, hideWhenEmpty: true }
+    - { header: Pipeline from, description: "What Tekton fetches its pipeline with: a git repository, a bundle, a catalogue.", path: spec.pipelineRef.resolver, hideWhenEmpty: true }
+    - { header: Started, path: status.startTime, format: age }
+    - { header: Duration, template: "{{status.startTime}}/{{status.completionTime}}", format: duration, hideWhenEmpty: true }
+    - { header: Timeout, path: spec.timeouts.pipeline, format: mono, hideWhenEmpty: true }
+    - { header: Service account, path: spec.taskRunTemplate.serviceAccountName, format: link, ref: spec.taskRunTemplate.serviceAccountName, refType: { group: "", kind: ServiceAccount }, hideWhenEmpty: true }
+  overview:
+    - id: tasks
+      type: table
+      title: Task runs
+      description: Its tasks in the order they started. Open one for its steps and their logs.
+      colSpan: 12
+      rowClick: details
+      pageSize: 10
+      actions: [cancel]
+      emptyText: It has started no task.
+      order: [{ path: status.startTime }]
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "tekton.dev/pipelineRun={{object.metadata.name}}", group: tekton.dev, version: v1, resource: taskruns }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Task, path: 'metadata.labels["tekton.dev/pipelineTask"]', format: mono }
+        - { header: Status, path: $status, format: status }
+        - { header: Started, path: status.startTime, format: age }
+        - { header: Duration, template: "{{status.startTime}}/{{status.completionTime}}", format: duration, align: right }
+        - { header: Message, path: "status.conditions[type=Succeeded].message" }
+    - id: skipped
+      type: detail
+      title: Skipped
+      description: The tasks it didn't run, and why.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.skippedTasks
+      hideWhenEmpty: true
+      fields:
+        - { header: Task, path: name, format: mono }
+        - { header: Why, path: reason }
+    - id: params
+      type: detail
+      title: Parameters
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.params
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Value, path: value, format: mono }
+    - id: results
+      type: detail
+      title: Results
+      description: What it left for others to read.
+      colSpan: 6
+      source: "{{object}}"
+      rows: status.results
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Value, path: value, format: mono }
+    - id: workspaces
+      type: detail
+      title: Workspaces
+      description: The volumes its steps share.
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.workspaces
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - header: Is
+          cases:
+            - { when: [{ path: persistentVolumeClaim, op: exists }], value: "The volume claim {{persistentVolumeClaim.claimName}}" }
+            - { when: [{ path: volumeClaimTemplate, op: exists }], value: "A new volume of {{volumeClaimTemplate.spec.resources.requests.storage}}" }
+            - { when: [{ path: configMap, op: exists }], value: "The ConfigMap {{configMap.name}}" }
+            - { when: [{ path: secret, op: exists }], value: "The Secret {{secret.secretName}}" }
+            - { when: [{ path: emptyDir, op: exists }], value: An empty directory }
+            - { when: [{ path: projected, op: exists }], value: Several sources together }
+            - { when: [{ path: csi, op: exists }], value: "A volume of {{csi.driver}}" }
+        - { header: Sub-path, path: subPath, format: mono }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: cpu
+          type: timeseries
+          title: CPU
+          description: Cores used, per pod, one for each task
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: cpu
+          series:
+            - query: 'sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"}[{{range.rate}}]))'
+              legend: "{{metric.pod}}"
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "tekton.dev/pipelineRun={{object.metadata.name}},tekton.dev/taskRun", group: "", version: v1, resource: pods }
+        - id: memory
+          type: timeseries
+          title: Memory
+          description: Working set, per pod, one for each task
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          series:
+            - query: 'sum by (pod) (container_memory_working_set_bytes{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"})'
+              legend: "{{metric.pod}}"
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "tekton.dev/pipelineRun={{object.metadata.name}},tekton.dev/taskRun", group: "", version: v1, resource: pods }
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: "app.kubernetes.io/part-of=tekton-pipelines,app.kubernetes.io/component=controller" }
+          lines: [{ path: '["knative.dev/key"]', op: eq, value: "{{object.metadata.namespace}}/{{object.metadata.name}}" }, { path: '["knative.dev/kind"]', op: eq, value: tekton.dev.PipelineRun }]
+  actions:
+    # As `tkn pipeline start --use-pipelinerun`: a run of its spec, without its `status`, which would cancel it too.
+    - name: rerun
+      key: "r"
+      label: Run again
+      icon: rotate-ccw
+      confirm: "Starts a new run of the same pipeline, with the same parameters and workspaces."
+      create:
+        apiVersion: tekton.dev/v1
+        kind: PipelineRun
+        metadata:
+          generateName: "{{spec.pipelineRef.name ?? metadata.name}}-"
+        spec:
+          pipelineRef: "{{spec.pipelineRef}}"
+          pipelineSpec: "{{spec.pipelineSpec}}"
+          params: "{{spec.params}}"
+          workspaces: "{{spec.workspaces}}"
+          taskRunTemplate: "{{spec.taskRunTemplate}}"
+          taskRunSpecs: "{{spec.taskRunSpecs}}"
+          timeouts: "{{spec.timeouts}}"
+    - name: release
+      key: "y"
+      label: Let it start
+      icon: play
+      confirm: "It was created to wait. It starts now."
+      when: [{ path: spec.status, op: eq, value: PipelineRunPending }, { path: "status.conditions[type=Succeeded].status", op: notin, value: ["True", "False"] }]
+      patch: { spec: { status: null } }
+    - name: cancel
+      key: "x"
+      label: Cancel
+      icon: ban
+      destructive: true
+      confirm: "Stops the tasks that are running. The rest don't start, nor do its finally tasks."
+      when: [{ path: spec.status, op: neq, value: Cancelled }, { path: "status.conditions[type=Succeeded].status", op: notin, value: ["True", "False"] }]
+      patch: { spec: { status: Cancelled } }
+    - name: cancel-run-finally
+      label: Cancel, then run finally
+      icon: ban
+      destructive: true
+      confirm: "Stops the tasks that are running. The rest don't start; its finally tasks do, to clean up."
+      when: [{ path: spec.status, op: missing }, { path: "status.pipelineSpec.finally[0]", op: exists }, { path: "status.conditions[type=Succeeded].status", op: notin, value: ["True", "False"] }]
+      patch: { spec: { status: CancelledRunFinally } }
+    - name: stop-run-finally
+      label: Stop after what is running
+      icon: hourglass
+      destructive: true
+      confirm: "Lets the tasks that are running finish. The rest don't start, then its finally tasks run."
+      when: [{ path: spec.status, op: missing }, { path: "status.conditions[type=Succeeded].status", op: notin, value: ["True", "False"] }]
+      patch: { spec: { status: StoppedRunFinally } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: tekton-tasks
+spec:
+  target: { group: tekton.dev, resource: tasks }
+  icon: clipboard-list
+  newest:
+    - { name: run, group: tekton.dev, version: v1, resource: taskruns, by: 'metadata.labels["tekton.dev/task"]' }
+  topology:
+    children:
+      - { group: tekton.dev, resource: taskruns, by: 'metadata.labels["tekton.dev/task"]', newest: metadata.creationTimestamp }
+  # Its CRD prints only its name and age.
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Last run, description: "How its newest run is going, or went, in a pipeline or by itself.", path: $newest.run.$status, format: status, ref: $newest.run.metadata, refType: { group: tekton.dev, kind: TaskRun } }
+    - { header: Started, description: "When its newest run was created.", path: $newest.run.metadata.creationTimestamp, format: age }
+    - { header: Steps, path: "spec.steps[*].name", format: mono }
+    - { header: Images, path: "spec.steps[*].image", format: mono, priority: 1 }
+    - { header: Description, path: spec.description }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Last run, path: $newest.run.$status, format: status, ref: $newest.run.metadata, refType: { group: tekton.dev, kind: TaskRun } }
+    - { header: Run, path: $newest.run.metadata.name, format: link, ref: $newest.run.metadata, refType: { group: tekton.dev, kind: TaskRun }, hideWhenEmpty: true }
+    - { header: Description, path: spec.description, hideWhenEmpty: true }
+  overview:
+    - id: steps
+      type: detail
+      title: Steps
+      description: Containers of one pod, run one after another.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.steps
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Image, path: image, format: mono }
+        - { header: Step action, path: ref.name, format: link, ref: ref, refType: { group: tekton.dev, kind: StepAction } }
+        - { header: On error, template: "{{onError ?? 'stopAndFail'}}", format: mono }
+    - id: params
+      type: detail
+      title: Parameters
+      description: What it asks for when it starts.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.params
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Type, template: "{{type ?? 'string'}}" }
+        - { header: Default, path: default, format: mono }
+        - { header: Description, path: description }
+    - id: workspaces
+      type: detail
+      title: Workspaces
+      description: The volumes a run has to give it.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.workspaces
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Optional, template: "{{optional ?? false}}" }
+        - { header: Description, path: description }
+    - id: declared-results
+      type: detail
+      title: Results
+      description: What it leaves for the tasks after it.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.results
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Description, path: description }
+    - id: runs
+      type: table
+      title: Runs
+      description: Those Tekton still has, the newest first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      actions: [rerun, cancel, delete]
+      emptyText: It hasn't run yet, or its runs were deleted.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "tekton.dev/task={{object.metadata.name}}", group: tekton.dev, version: v1, resource: taskruns }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: tekton-taskruns
+spec:
+  target: { group: tekton.dev, resource: taskruns }
+  icon: square-terminal
+  sort: { column: Started, descending: true }
+  topology:
+    pods: "tekton.dev/taskRun={{object.metadata.name}}"
+  # Its CRD prints its condition and two dates: not the task, nor how long it took.
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, path: $status, format: status }
+    - { header: Task, path: 'metadata.labels["tekton.dev/task"]', format: link, ref: spec.taskRef, refType: { group: tekton.dev, kind: Task } }
+    - { header: Pipeline run, path: 'metadata.labels["tekton.dev/pipelineRun"]', format: link, ref: 'metadata.labels["tekton.dev/pipelineRun"]', refType: { group: tekton.dev, kind: PipelineRun } }
+    - { header: Started, path: status.startTime, format: age }
+    - { header: Duration, description: "Once it is over.", template: "{{status.startTime}}/{{status.completionTime}}", format: duration, align: right }
+    - { header: Message, path: "status.conditions[type=Succeeded].message" }
+    - { header: Age, path: metadata.creationTimestamp, format: age, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Succeeded].message", hideWhenEmpty: true }
+    - { header: Task, path: spec.taskRef.name, format: link, ref: spec.taskRef, refType: { group: tekton.dev, kind: Task }, hideWhenEmpty: true }
+    - { header: Pipeline run, path: 'metadata.labels["tekton.dev/pipelineRun"]', format: link, ref: 'metadata.labels["tekton.dev/pipelineRun"]', refType: { group: tekton.dev, kind: PipelineRun }, hideWhenEmpty: true }
+    - { header: Pod, path: status.podName, format: link, ref: status.podName, refType: { group: "", kind: Pod }, hideWhenEmpty: true }
+    - { header: Started, path: status.startTime, format: age }
+    - { header: Duration, template: "{{status.startTime}}/{{status.completionTime}}", format: duration, hideWhenEmpty: true }
+    - { header: Retries, description: "Tries before this one.", path: status.retriesStatus.length, hideWhenEmpty: true }
+    - { header: Timeout, path: spec.timeout, format: mono, hideWhenEmpty: true }
+  overview:
+    - id: steps
+      type: detail
+      title: Steps
+      description: Run one after another. Once one fails, those after it don't run. Logs has what each printed.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.steps
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - header: Status
+          format: status
+          intents: { Skipped: neutral, Continued: warning, TimeoutExceeded: critical, Waiting: neutral }
+          cases:
+            - { when: [{ path: terminationReason, op: exists }], value: "{{terminationReason}}" }
+            - { when: [{ path: terminated.reason, op: exists }], value: "{{terminated.reason}}" }
+            - { when: [{ path: running, op: exists }], value: Running }
+            - { when: [{ path: waiting, op: exists }], value: "{{waiting.reason ?? 'Waiting'}}" }
+        - { header: Exit code, path: terminated.exitCode, align: right }
+        - { header: Started, template: "{{terminated.startedAt ?? running.startedAt}}", format: age }
+        - { header: Duration, template: "{{terminated.startedAt}}/{{terminated.finishedAt}}", format: duration, align: right }
+    - id: params
+      type: detail
+      title: Parameters
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.params
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Value, path: value, format: mono }
+    - id: results
+      type: detail
+      title: Results
+      description: What it left for others to read.
+      colSpan: 6
+      source: "{{object}}"
+      rows: status.results
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Value, path: value, format: mono }
+    - id: workspaces
+      type: detail
+      title: Workspaces
+      description: The volumes its steps share.
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.workspaces
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - header: Is
+          cases:
+            - { when: [{ path: persistentVolumeClaim, op: exists }], value: "The volume claim {{persistentVolumeClaim.claimName}}" }
+            - { when: [{ path: volumeClaimTemplate, op: exists }], value: "A new volume of {{volumeClaimTemplate.spec.resources.requests.storage}}" }
+            - { when: [{ path: configMap, op: exists }], value: "The ConfigMap {{configMap.name}}" }
+            - { when: [{ path: secret, op: exists }], value: "The Secret {{secret.secretName}}" }
+            - { when: [{ path: emptyDir, op: exists }], value: An empty directory }
+            - { when: [{ path: projected, op: exists }], value: Several sources together }
+            - { when: [{ path: csi, op: exists }], value: "A volume of {{csi.driver}}" }
+        - { header: Sub-path, path: subPath, format: mono }
+  tabs:
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: "app.kubernetes.io/part-of=tekton-pipelines,app.kubernetes.io/component=controller" }
+          lines: [{ path: '["knative.dev/key"]', op: eq, value: "{{object.metadata.namespace}}/{{object.metadata.name}}" }, { path: '["knative.dev/kind"]', op: eq, value: tekton.dev.TaskRun }]
+  actions:
+    # One of a pipeline's belongs to its run, which is what runs again.
+    - name: rerun
+      key: "r"
+      label: Run again
+      icon: rotate-ccw
+      confirm: "Starts a new run of the same task, with the same parameters and workspaces."
+      when: [{ path: 'metadata.labels["tekton.dev/pipelineRun"]', op: missing }]
+      create:
+        apiVersion: tekton.dev/v1
+        kind: TaskRun
+        metadata:
+          generateName: "{{spec.taskRef.name ?? metadata.name}}-"
+        spec:
+          taskRef: "{{spec.taskRef}}"
+          taskSpec: "{{spec.taskSpec}}"
+          params: "{{spec.params}}"
+          workspaces: "{{spec.workspaces}}"
+          serviceAccountName: "{{spec.serviceAccountName}}"
+          podTemplate: "{{spec.podTemplate}}"
+          computeResources: "{{spec.computeResources}}"
+          stepSpecs: "{{spec.stepSpecs}}"
+          sidecarSpecs: "{{spec.sidecarSpecs}}"
+          retries: "{{spec.retries}}"
+          timeout: "{{spec.timeout}}"
+    - name: cancel
+      key: "x"
+      label: Cancel
+      icon: ban
+      destructive: true
+      confirm: "Stops it where it is. A pipeline it is part of fails."
+      when: [{ path: spec.status, op: missing }, { path: "status.conditions[type=Succeeded].status", op: notin, value: ["True", "False"] }]
+      patch: { spec: { status: TaskRunCancelled } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: tekton-pipeline-run
+spec:
+  title: Pipeline run
+  description: Starts a Tekton Pipeline, with the parameters and workspaces it declares.
+  icon: play
+  category: Delivery
+  target: { group: tekton.dev, resource: pipelineruns }
+  # Tekton refuses a change to a run: only what it is told while it runs (its actions).
+  edits: [{ path: metadata.name, op: missing }]
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
+    - name: pipeline
+      label: Pipeline
+      type: select
+      required: true
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: tekton.dev, version: v1, resource: pipelines }
+        value: metadata.name
+    - name: params
+      label: Parameters
+      type: list
+      itemLabel: parameter
+      itemTitle: name
+      itemHelp: description
+      help: "One left empty takes the pipeline's default."
+      # One of type object isn't asked: it takes its default.
+      itemsFrom:
+        object: { cluster: "{{values.cluster}}", group: tekton.dev, version: v1, resource: pipelines, namespace: "{{values.namespace}}", name: "{{values.pipeline}}" }
+        path: spec.params
+        where: [{ path: type, op: neq, value: object }]
+        item: { name: "{{name}}", type: "{{type ?? 'string'}}", description: "{{description}}", value: "{{default}}" }
+        optional: default
+      fields:
+        - { name: value, label: Value, type: text, required: true, when: [{ path: type, op: neq, value: array }] }
+        - name: values
+          label: Values
+          type: list
+          required: true
+          path: "value[*]"
+          itemLabel: value
+          when: [{ path: type, op: eq, value: array }]
+          fields: [{ name: value, label: Value, type: text, required: true }]
+    - name: workspaces
+      label: Workspaces
+      type: list
+      itemLabel: workspace
+      itemTitle: name
+      itemHelp: description
+      help: "What its tasks share files through. An empty directory is each task's own."
+      itemsFrom:
+        object: { cluster: "{{values.cluster}}", group: tekton.dev, version: v1, resource: pipelines, namespace: "{{values.namespace}}", name: "{{values.pipeline}}" }
+        path: spec.workspaces
+        item: { name: "{{name}}", description: "{{description}}" }
+        optional: optional
+      fields:
+        - { name: kind, label: Is, type: select, required: true, default: New volume, options: [New volume, Volume claim, Empty directory, ConfigMap, Secret] }
+        - { name: size, label: Size, type: text, required: true, default: 1Gi, pattern: "^[0-9]+([.][0-9]+)?(Mi|Gi|Ti)$", patternMessage: "512Mi, 1Gi.", help: "Of the cluster's default storage class, deleted with the run.", when: [{ path: kind, op: eq, value: New volume }] }
+        - name: claim
+          label: Claim
+          type: select
+          required: true
+          when: [{ path: kind, op: eq, value: Volume claim }]
+          optionsFrom:
+            query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: "", version: v1, resource: persistentvolumeclaims }
+            value: metadata.name
+        - name: configMap
+          label: ConfigMap
+          type: select
+          required: true
+          when: [{ path: kind, op: eq, value: ConfigMap }]
+          optionsFrom:
+            query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: "", version: v1, resource: configmaps }
+            value: metadata.name
+        - name: secret
+          label: Secret
+          type: select
+          required: true
+          when: [{ path: kind, op: eq, value: Secret }]
+          optionsFrom:
+            query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: "", version: v1, resource: secrets }
+            value: metadata.name
+    - { name: serviceAccount, label: Service account, type: text, placeholder: default, help: "What its pods run as.", section: More }
+    - { name: timeout, label: Timeout, type: text, placeholder: 1h0m0s, pattern: "^([0-9]+h)?([0-9]+m)?([0-9]+s)?$", patternMessage: "30m, 1h30m.", help: "The whole run's. 0s for none.", section: More }
+  resources:
+    - apiVersion: tekton.dev/v1
+      kind: PipelineRun
+      metadata:
+        generateName: "{{values.pipeline}}-"
+        namespace: "{{values.namespace}}"
+      spec:
+        pipelineRef: { name: "{{values.pipeline}}" }
+        params:
+          - $each: "{{values.params}}"
+            $when: [{ path: "item.value", op: exists }]
+            name: "{{item.name}}"
+            value: "{{item.value}}"
+        workspaces:
+          - $each: "{{values.workspaces}}"
+            $when: [{ path: item.kind, op: exists }]
+            name: "{{item.name}}"
+            volumeClaimTemplate:
+              $when: [{ path: item.kind, op: eq, value: New volume }]
+              spec:
+                accessModes: [ReadWriteOnce]
+                resources: { requests: { storage: "{{item.size}}" } }
+            persistentVolumeClaim: { $when: [{ path: item.kind, op: eq, value: Volume claim }], claimName: "{{item.claim}}" }
+            emptyDir: { $when: [{ path: item.kind, op: eq, value: Empty directory }] }
+            configMap: { $when: [{ path: item.kind, op: eq, value: ConfigMap }], name: "{{item.configMap}}" }
+            secret: { $when: [{ path: item.kind, op: eq, value: Secret }], secretName: "{{item.secret}}" }
+        taskRunTemplate: { $when: "{{values.serviceAccount ?? ''}}", serviceAccountName: "{{values.serviceAccount}}" }
+        timeouts: { $when: "{{values.timeout ?? ''}}", pipeline: "{{values.timeout}}" }

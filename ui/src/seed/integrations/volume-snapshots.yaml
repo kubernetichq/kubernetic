@@ -1,0 +1,202 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: snapshots
+spec:
+  title: Snapshots
+  description: Point-in-time copies of volumes the CSI driver takes, what they were taken of, and the classes that say how. A claim restored from one starts with its data.
+  icon: camera
+  requires:
+    - { group: snapshot.storage.k8s.io, resource: volumesnapshots }
+  widgets:
+    - id: ready
+      type: stat
+      title: Ready to restore
+      colSpan: 3
+      icon: camera
+      showTotal: true
+      selectable: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: snapshot.storage.k8s.io, version: v1, resource: volumesnapshots }
+      where: [{ path: $status, op: eq, value: Ready }]
+    - id: failed
+      type: stat
+      title: Failed
+      description: The driver couldn't take them. Each says why; the next scheduled one is tried afresh.
+      colSpan: 3
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: snapshot.storage.k8s.io, version: v1, resource: volumesnapshots }
+      where: [{ path: $status, op: eq, value: Failed }]
+    - id: pending
+      type: stat
+      title: Pending
+      description: Being taken, or waiting for their claim to bind.
+      colSpan: 3
+      icon: hourglass
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: snapshot.storage.k8s.io, version: v1, resource: volumesnapshots }
+      where: [{ path: $status, op: eq, value: Pending }]
+    - id: stored
+      type: stat
+      title: Stored
+      description: The size of the volumes they were taken of, which the storage bills by at most.
+      colSpan: 3
+      icon: hard-drive
+      sum: status.restoreSize
+      unit: bytes
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: snapshot.storage.k8s.io, version: v1, resource: volumesnapshots }
+    - id: snapshots
+      type: table
+      title: VolumeSnapshots
+      description: Each with the claim it was taken of and the content it is bound to.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 12
+      filterBy: [ready, failed, pending]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: snapshot.storage.k8s.io, version: v1, resource: volumesnapshots }
+    - id: classes
+      type: table
+      title: Snapshot classes
+      description: The driver each snapshot is taken with, and whether deleting a VolumeSnapshot deletes the snapshot on the storage.
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: snapshot.storage.k8s.io, version: v1, resource: volumesnapshotclasses }
+    - id: contents
+      type: table
+      title: Snapshot contents
+      description: The snapshots on the storage, cluster-wide. A Retain class keeps them after their VolumeSnapshot is deleted.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      hideWhenForbidden: true
+      query:
+        cluster: "{{scope.cluster}}"
+        group: snapshot.storage.k8s.io
+        version: v1
+        resource: volumesnapshotcontents
+        where: [{ path: spec.volumeSnapshotRef.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }]
+---
+# CSI volume snapshots: the external-snapshotter's types, served wherever a
+# CSI driver can take them (GKE, AKS, OpenShift; EKS's snapshot add-on).
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: volumesnapshots
+spec:
+  target: { group: snapshot.storage.k8s.io, resource: volumesnapshots }
+  icon: camera
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Ready, description: "Whether a volume can be restored from it: the CSI driver took it and the storage keeps it.", path: $status, format: status }
+    - { header: Source, description: "The claim it was taken of.", path: spec.source.persistentVolumeClaimName, format: link, link: "/r/{{$cluster}}/core/v1/persistentvolumeclaims/{{metadata.namespace}}/{{$value}}" }
+    - { header: Size, description: "What a volume restored from it needs at least.", path: status.restoreSize, format: bytes, align: right }
+    - { header: Class, description: "The VolumeSnapshotClass it was taken with: the driver, and whether deleting it deletes the snapshot.", path: spec.volumeSnapshotClassName }
+    - { header: Content, description: "The VolumeSnapshotContent it is bound to: the snapshot on the storage.", path: status.boundVolumeSnapshotContentName, format: link, link: "/r/{{$cluster}}/snapshot.storage.k8s.io/v1/volumesnapshotcontents/_/{{$value}}", priority: 1 }
+    - { header: Taken, description: "When the driver cut it: the moment a restore brings back.", path: status.creationTime, format: age }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Ready, path: $status, format: status }
+    - { header: Error, path: status.error.message }
+    - { header: Source claim, path: spec.source.persistentVolumeClaimName, format: link, link: "/r/{{$cluster}}/core/v1/persistentvolumeclaims/{{metadata.namespace}}/{{$value}}" }
+    - { header: Imported from, description: "A snapshot made outside the cluster, brought in by its content.", path: spec.source.volumeSnapshotContentName, format: mono }
+    - { header: Restore size, path: status.restoreSize, format: bytes }
+    - { header: Class, path: spec.volumeSnapshotClassName, format: link, link: "/r/{{$cluster}}/snapshot.storage.k8s.io/v1/volumesnapshotclasses/_/{{$value}}" }
+    - { header: Content, path: status.boundVolumeSnapshotContentName, format: link, link: "/r/{{$cluster}}/snapshot.storage.k8s.io/v1/volumesnapshotcontents/_/{{$value}}" }
+    - { header: Taken, path: status.creationTime, format: age }
+    - { header: Group snapshot, description: "The VolumeGroupSnapshot it was taken with, crash-consistent with its other volumes.", path: status.volumeGroupSnapshotName, format: mono }
+  overview:
+    - id: restored
+      type: table
+      title: Restored into
+      description: Claims made from this snapshot, which hold its data as of when it was taken.
+      colSpan: 12
+      query:
+        cluster: "{{object.$cluster}}"
+        namespace: "{{object.metadata.namespace}}"
+        group: ""
+        version: v1
+        resource: persistentvolumeclaims
+        where:
+          - { path: spec.dataSource.kind, op: eq, value: VolumeSnapshot }
+          - { path: spec.dataSource.name, op: eq, value: "{{object.metadata.name}}" }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Status, path: $status, format: status }
+        - { header: Capacity, template: "{{status.capacity.storage ?? spec.resources.requests.storage}}", format: bytes, align: right }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: volumesnapshotcontents
+spec:
+  target: { group: snapshot.storage.k8s.io, resource: volumesnapshotcontents }
+  icon: camera
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Ready, description: "Whether the snapshot exists on the storage and can be restored from.", path: $status, format: status }
+    - { header: Snapshot, description: "The VolumeSnapshot it is bound to, in its namespace.", template: "{{spec.volumeSnapshotRef.namespace}}/{{spec.volumeSnapshotRef.name}}", format: mono }
+    - { header: Size, description: "The size of the volume it was taken of, in bytes.", path: status.restoreSize, format: bytes, align: right }
+    - { header: Deletion, description: "Delete removes the snapshot from the storage with its VolumeSnapshot; Retain keeps it.", path: spec.deletionPolicy }
+    - { header: Driver, path: spec.driver, format: mono }
+    - { header: Class, path: spec.volumeSnapshotClassName, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Ready, path: $status, format: status }
+    - { header: Error, path: status.error.message }
+    - { header: Snapshot, path: spec.volumeSnapshotRef.name, format: link, link: "/r/{{$cluster}}/snapshot.storage.k8s.io/v1/volumesnapshots/{{spec.volumeSnapshotRef.namespace}}/{{$value}}" }
+    - { header: Namespace, path: spec.volumeSnapshotRef.namespace, format: namespace }
+    - { header: Driver, path: spec.driver, format: mono }
+    - { header: Deletion policy, path: spec.deletionPolicy }
+    - { header: Class, path: spec.volumeSnapshotClassName, format: link, link: "/r/{{$cluster}}/snapshot.storage.k8s.io/v1/volumesnapshotclasses/_/{{$value}}" }
+    - { header: Volume, description: "The CSI handle of the volume it was taken of.", path: spec.source.volumeHandle, format: mono }
+    - { header: Pre-provisioned, description: "The CSI handle of a snapshot made outside the cluster, which this content brings in.", path: spec.source.snapshotHandle, format: mono }
+    - { header: Snapshot handle, description: "The storage's own name for the snapshot.", path: status.snapshotHandle, format: mono }
+    - { header: Restore size, path: status.restoreSize, format: bytes }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: volumesnapshotclasses
+spec:
+  target: { group: snapshot.storage.k8s.io, resource: volumesnapshotclasses }
+  icon: settings
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Driver, description: "The CSI driver that takes its snapshots: only volumes of that driver's can be snapshotted with it.", path: driver, format: mono }
+    - { header: Deletion, description: "Delete removes a snapshot from the storage with its VolumeSnapshot; Retain keeps it there.", path: deletionPolicy }
+    - { header: Default, description: "What a VolumeSnapshot naming no class is taken with, for its driver.", path: 'metadata.annotations["snapshot.storage.kubernetes.io/is-default-class"]' }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Driver, path: driver, format: mono }
+    - { header: Deletion policy, path: deletionPolicy }
+    - { header: Default, path: 'metadata.annotations["snapshot.storage.kubernetes.io/is-default-class"]' }
+    - { header: Parameters, description: "What the driver is told for each snapshot.", path: parameters, format: labels }
+  tabs:
+    - id: snapshots
+      label: Snapshots
+      placement: afterOverview
+      widgets:
+        - id: snapshots
+          type: table
+          colSpan: 12
+          description: Snapshots in every namespace of this cluster taken with this class.
+          search: true
+          rowClick: details
+          query:
+            cluster: "{{object.$cluster}}"
+            group: snapshot.storage.k8s.io
+            version: v1
+            resource: volumesnapshots
+            where: [{ path: spec.volumeSnapshotClassName, op: eq, value: "{{object.metadata.name}}" }]

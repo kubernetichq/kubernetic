@@ -1,0 +1,141 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: grafanas
+spec:
+  target: { group: grafana.integreatly.org, resource: grafanas }
+  icon: gauge
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Version, path: status.version, format: mono }
+    - { header: URL, path: spec.config.server.root_url, format: link, link: "{{spec.config.server.root_url}}" }
+    - { header: Selected with, path: metadata.labels, format: labels }
+    - { header: Sign-in, path: 'spec.config["auth.generic_oauth"].name' }
+    - { header: Admin credentials from, path: "spec.deployment.spec.template.spec.containers[0].env[0].valueFrom.secretKeyRef.name", format: mono }
+    - { header: Has, template: "{{status.dashboards.length ?? 0}} dashboards, {{status.datasources.length ?? 0}} datasources, {{status.folders.length ?? 0}} folders" }
+  tabs:
+    - id: dashboards
+      label: Dashboards
+      widgets:
+        - id: dashboards
+          type: table
+          colSpan: 12
+          description: Every dashboard on this cluster, and whether it made it into a Grafana instance.
+          search: true
+          rowClick: details
+          query: { cluster: "{{object.$cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadashboards }
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
+            - { header: Status, path: $status, format: status }
+            - { header: Folder, path: spec.folderRef }
+        - id: datasources
+          type: table
+          colSpan: 12
+          title: Datasources
+          rowClick: details
+          query: { cluster: "{{object.$cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadatasources }
+          columns:
+            - { header: Name, path: spec.datasource.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
+            - { header: Type, path: spec.datasource.type, format: mono }
+            - { header: URL, path: spec.datasource.url, format: mono }
+            - { header: Status, path: $status, format: status }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: grafanadashboards
+spec:
+  target: { group: grafana.integreatly.org, resource: grafanadashboards }
+  icon: chart-line
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Whether the operator applied it to every Grafana it selects.", path: $status, format: status }
+    - { header: Folder, description: "The Grafana folder it goes in.", path: spec.folderRef }
+    - { header: Source, description: "Where its JSON comes from: grafana.com, a URL, or inline.", template: "{{spec.grafanaCom.id ?? spec.url ?? 'inline JSON'}}", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[0].message" }
+    - { header: Folder, path: spec.folderRef }
+    - { header: From grafana.com, template: "{{spec.grafanaCom.id ?? ''}}", format: link, link: "https://grafana.com/grafana/dashboards/{{spec.grafanaCom.id}}" }
+    - { header: From URL, path: spec.url, format: mono }
+    - { header: Instances with, path: spec.instanceSelector.matchLabels, format: labels }
+    - { header: Other namespaces' instances, template: "{{spec.allowCrossNamespaceImport ?? false}}" }
+    - { header: UID, path: status.uid, format: mono }
+    - { header: Last applied, path: status.lastResync, format: age }
+  actions:
+    - name: allow-cross-namespace
+      key: "x"
+      label: Allow import into other namespaces
+      icon: globe
+      confirm: "It can then be applied to Grafana instances in other namespaces, such as the platform's in monitoring."
+      when:
+        - { path: spec.allowCrossNamespaceImport, op: neq, value: "true" }
+        - { path: metadata.namespace, op: neq, value: monitoring }
+      patch: { spec: { allowCrossNamespaceImport: true } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: grafanadatasources
+spec:
+  target: { group: grafana.integreatly.org, resource: grafanadatasources }
+  icon: database
+  columns:
+    - { header: Name, path: spec.datasource.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Type, description: "The kind of data source: Prometheus, Loki…", path: spec.datasource.type, format: mono }
+    - { header: Status, description: "Whether the operator applied it to every Grafana it selects.", path: $status, format: status }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[0].message" }
+    - { header: Type, path: spec.datasource.type, format: mono }
+    - { header: URL, path: spec.datasource.url, format: mono }
+    - { header: UID, path: spec.uid, format: mono }
+    - { header: Default, template: "{{spec.datasource.isDefault ?? false}}" }
+    - { header: Credentials from, path: "spec.valuesFrom[0].valueFrom.secretKeyRef.name", format: mono }
+    - { header: Instances with, path: spec.instanceSelector.matchLabels, format: labels }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: grafanaalertrulegroups
+spec:
+  target: { group: grafana.integreatly.org, resource: grafanaalertrulegroups }
+  icon: bell-ring
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Whether the operator applied it to every Grafana it selects.", path: $status, format: status }
+    - { header: Rules, description: "How many alert rules it holds.", path: spec.rules.length, align: right }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[0].message" }
+    - { header: Folder, path: spec.folderRef }
+    - { header: Evaluated every, path: spec.interval }
+    - { header: Instances with, path: spec.instanceSelector.matchLabels, format: labels }
+  tabs:
+    - id: rules
+      label: Rules
+      widgets:
+        - id: rules
+          type: detail
+          colSpan: 12
+          description: Grafana evaluates each query, then the condition on its result. Alerts go to the Alertmanager datasource.
+          source: "{{object}}"
+          rows: spec.rules
+          fields:
+            - { header: Title, path: title }
+            - { header: Severity, path: labels.severity, format: status, intents: { critical: critical, warning: warning, info: info } }
+            - { header: For, path: for }
+            - { header: Datasource, path: "data[0].datasourceUid", format: mono }
+            - { header: Query, template: "{{data[0].model.expr ?? data[0].model.rawSql}}", format: mono }
+            - { header: Without data, path: noDataState }

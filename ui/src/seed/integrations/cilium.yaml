@@ -1,0 +1,371 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: cilium
+spec:
+  title: Cilium
+  description: Cilium's network policies, cluster-wide and in each namespace, the endpoints and identities they are enforced on, and the nodes and load balancer addresses beneath.
+  icon: hexagon
+  requires:
+    - { group: cilium.io, resource: ciliumnetworkpolicies }
+  widgets:
+    - id: invalid
+      type: stat
+      title: Invalid policies
+      description: Policies the agent rejected, which aren't enforced. Each says why.
+      colSpan: 3
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cilium.io, version: v2, resource: ciliumnetworkpolicies }
+      where: [{ path: $status, op: eq, value: Invalid }]
+    - id: endpoints-ready
+      type: stat
+      title: Endpoints ready
+      colSpan: 3
+      icon: plug
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 95, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cilium.io, version: v2, resource: ciliumendpoints }
+      where: [{ path: $status, op: eq, value: ready }]
+    - id: enforced
+      type: stat
+      title: Ingress enforced
+      description: Endpoints a policy selects for traffic in. The rest take everything.
+      colSpan: 3
+      icon: shield-check
+      showTotal: true
+      meter: info
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cilium.io, version: v2, resource: ciliumendpoints }
+      where: [{ path: status.policy.ingress.enforcing, op: eq, value: "true" }]
+    - id: identities
+      type: stat
+      title: Identities
+      description: Distinct sets of labels, each a security identity policy is enforced by.
+      colSpan: 3
+      icon: id-card
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: cilium.io, version: v2, resource: ciliumidentities }
+    - id: ciliumclusterwidenetworkpolicies
+      type: table
+      title: Cluster-wide policies
+      description: Across every namespace, and on nodes as a host firewall.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: cilium.io, version: v2, resource: ciliumclusterwidenetworkpolicies }
+    - id: ciliumnetworkpolicies
+      type: table
+      title: Network policies
+      description: By endpoint labels, DNS names and, for HTTP, methods and paths. Kubernetes' NetworkPolicies are enforced beside them.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      filterBy: [invalid]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cilium.io, version: v2, resource: ciliumnetworkpolicies }
+    - id: ciliumendpoints
+      type: table
+      title: Endpoints
+      description: Each pod Cilium networks, with its identity and whether policy is enforced on it.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      filterBy: [endpoints-ready, enforced]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cilium.io, version: v2, resource: ciliumendpoints }
+    - id: network-heading
+      type: markdown
+      colSpan: 12
+      content: "### Nodes and addresses\nCilium's view of each node, and the addresses LoadBalancer Services take."
+    - id: ciliumnodes
+      type: table
+      title: Nodes
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: cilium.io, version: v2, resource: ciliumnodes }
+    - id: ciliumloadbalancerippools
+      type: table
+      title: Load balancer IP pools
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      hideWhenForbidden: true
+      requires: [{ group: cilium.io, resource: ciliumloadbalancerippools }]
+      query: { cluster: "{{scope.cluster}}", group: cilium.io, version: v2, resource: ciliumloadbalancerippools }
+---
+# Cilium: policies by endpoint labels (and DNS names, and L7), the endpoints
+# and identities they are enforced on, and Cilium's view of each node.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: ciliumnetworkpolicies
+spec:
+  target: { group: cilium.io, resource: ciliumnetworkpolicies }
+  icon: brick-wall
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Valid, description: "Whether the agent accepted it. An invalid policy is not enforced.", path: $status, format: status }
+    - { header: Endpoints, description: "The pods in its namespace it applies to; every one when it selects none.", path: spec.endpointSelector.matchLabels, format: labels }
+    - { header: Rules, description: "Ingress rules, then egress.", template: "{{spec.ingress.length ?? 0}} in, {{spec.egress.length ?? 0}} out" }
+    - { header: Description, path: spec.description, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Valid, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Valid].message" }
+    - { header: Description, path: spec.description }
+    - { header: Endpoints, path: spec.endpointSelector.matchLabels, format: labels }
+    - { header: Default deny, description: "Whether selecting an endpoint denies what no rule allows: true unless the policy says otherwise.", template: "in: {{spec.enableDefaultDeny.ingress ?? true}}, out: {{spec.enableDefaultDeny.egress ?? true}}" }
+    - { header: Rules, description: "When it holds several, each is evaluated alone.", path: specs.length }
+  overview:
+    - id: ingress
+      type: detail
+      title: Ingress
+      description: Who may connect to the endpoints it selects, on which ports, and for L7, which requests.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.ingress
+      emptyText: No ingress rules.
+      fields:
+        - { header: From endpoints, path: "fromEndpoints[0].matchLabels", format: labels }
+        - { header: From entities, path: fromEntities }
+        - { header: From CIDR, path: fromCIDR, format: mono }
+        - { header: Ports, path: "toPorts[*].ports[*].port" }
+        - { header: Protocol, path: "toPorts[*].ports[*].protocol" }
+        - { header: HTTP, path: "toPorts[*].rules.http[*].path", format: mono }
+        - { header: Methods, path: "toPorts[*].rules.http[*].method" }
+    - id: egress
+      type: detail
+      title: Egress
+      description: Where the endpoints it selects may connect, by labels, DNS names or addresses.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.egress
+      emptyText: No egress rules.
+      fields:
+        - { header: To endpoints, path: "toEndpoints[0].matchLabels", format: labels }
+        - { header: To FQDNs, path: "toFQDNs[*].matchName", format: mono }
+        - { header: FQDN patterns, path: "toFQDNs[*].matchPattern", format: mono }
+        - { header: To entities, path: toEntities }
+        - { header: To CIDR, path: toCIDR, format: mono }
+        - { header: To services, path: "toServices[*].k8sService.serviceName" }
+        - { header: Ports, path: "toPorts[*].ports[*].port" }
+        - { header: DNS, path: "toPorts[*].rules.dns[*].matchPattern", format: mono }
+    - id: deny
+      type: detail
+      title: Denied
+      description: Deny rules win over any allow, in any policy.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.egressDeny
+      emptyText: No egress deny rules.
+      fields:
+        - { header: To endpoints, path: "toEndpoints[0].matchLabels", format: labels }
+        - { header: To entities, path: toEntities }
+        - { header: To CIDR, path: toCIDR, format: mono }
+        - { header: Ports, path: "toPorts[*].ports[*].port" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: ciliumclusterwidenetworkpolicies
+spec:
+  target: { group: cilium.io, resource: ciliumclusterwidenetworkpolicies }
+  icon: brick-wall
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Valid, description: "Whether the agents accepted it. An invalid policy is not enforced.", path: $status, format: status }
+    - { header: Pods, description: "The pods it applies to by labels, in any namespace; with none, every pod.", path: spec.endpointSelector.matchLabels, format: labels }
+    - { header: Nodes, description: "Set for a host firewall: the nodes it applies to by labels; with none, every node.", path: spec.nodeSelector.matchLabels, format: labels }
+    - { header: Rules, description: "Ingress rules, then egress.", template: "{{spec.ingress.length ?? 0}} in, {{spec.egress.length ?? 0}} out" }
+    - { header: Description, path: spec.description, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Valid, path: $status, format: status }
+    - { header: Message, path: "status.conditions[type=Valid].message" }
+    - { header: Description, path: spec.description }
+    - { header: Endpoints, path: spec.endpointSelector.matchLabels, format: labels }
+    - { header: Endpoint expressions, path: "spec.endpointSelector.matchExpressions[*].key" }
+    - { header: Nodes, description: "Set for a host firewall: the nodes it applies to.", path: spec.nodeSelector.matchLabels, format: labels }
+  overview:
+    - id: ingress
+      type: detail
+      title: Ingress
+      description: Who may connect to the endpoints it selects, on which ports, and for L7, which requests.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.ingress
+      emptyText: No ingress rules.
+      fields:
+        - { header: From endpoints, path: "fromEndpoints[0].matchLabels", format: labels }
+        - { header: From entities, path: fromEntities }
+        - { header: From CIDR, path: fromCIDR, format: mono }
+        - { header: Ports, path: "toPorts[*].ports[*].port" }
+        - { header: Protocol, path: "toPorts[*].ports[*].protocol" }
+        - { header: HTTP, path: "toPorts[*].rules.http[*].path", format: mono }
+        - { header: Methods, path: "toPorts[*].rules.http[*].method" }
+    - id: egress
+      type: detail
+      title: Egress
+      description: Where the endpoints it selects may connect, by labels, DNS names or addresses.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.egress
+      emptyText: No egress rules.
+      fields:
+        - { header: To endpoints, path: "toEndpoints[0].matchLabels", format: labels }
+        - { header: To FQDNs, path: "toFQDNs[*].matchName", format: mono }
+        - { header: FQDN patterns, path: "toFQDNs[*].matchPattern", format: mono }
+        - { header: To entities, path: toEntities }
+        - { header: To CIDR, path: toCIDR, format: mono }
+        - { header: To services, path: "toServices[*].k8sService.serviceName" }
+        - { header: Ports, path: "toPorts[*].ports[*].port" }
+        - { header: DNS, path: "toPorts[*].rules.dns[*].matchPattern", format: mono }
+    - id: deny
+      type: detail
+      title: Denied
+      description: Deny rules win over any allow, in any policy.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.egressDeny
+      emptyText: No egress deny rules.
+      fields:
+        - { header: To endpoints, path: "toEndpoints[0].matchLabels", format: labels }
+        - { header: To entities, path: toEntities }
+        - { header: To CIDR, path: toCIDR, format: mono }
+        - { header: Ports, path: "toPorts[*].ports[*].port" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: ciliumendpoints
+spec:
+  target: { group: cilium.io, resource: ciliumendpoints }
+  icon: plug
+  columns:
+    - { header: Name, description: "Its pod's.", path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: State, description: "ready once the agent has programmed its policy; waiting-for-identity and regenerating on the way.", path: $status, format: status }
+    - { header: Identity, description: "The security identity its labels map to: what policy is enforced by.", path: status.identity.id, format: link, link: "/r/{{$cluster}}/cilium.io/v2/ciliumidentities/_/{{$value}}", align: right }
+    - { header: IPv4, path: "status.networking.addressing[0].ipv4", format: mono }
+    - { header: Node, description: "The node's address.", path: status.networking.node, format: mono }
+    - { header: Ingress, description: "Whether a policy selects it for traffic in: otherwise all is allowed.", path: status.policy.ingress.state }
+    - { header: Egress, description: "Whether a policy selects it for traffic out: otherwise all is allowed.", path: status.policy.egress.state }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: State, path: $status, format: status }
+    - { header: Pod, path: metadata.name, format: link, link: "/r/{{$cluster}}/core/v1/pods/{{metadata.namespace}}/{{$value}}" }
+    - { header: Endpoint ID, path: status.id }
+    - { header: Identity, path: status.identity.id, format: link, link: "/r/{{$cluster}}/cilium.io/v2/ciliumidentities/_/{{$value}}" }
+    - { header: Identity labels, path: status.identity.labels, format: mono }
+    - { header: IPv4, path: "status.networking.addressing[*].ipv4", format: mono }
+    - { header: IPv6, path: "status.networking.addressing[*].ipv6", format: mono }
+    - { header: Node IP, path: status.networking.node, format: mono }
+    - { header: Ingress policy, path: status.policy.ingress.state }
+    - { header: Egress policy, path: status.policy.egress.state }
+    - { header: Named ports, path: 'status["named-ports"][*].name' }
+    - { header: Encryption key, path: status.encryption.key }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: ciliumnodes
+spec:
+  target: { group: cilium.io, resource: ciliumnodes }
+  icon: server
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Internal IP, path: "spec.addresses[type=InternalIP].ip", format: mono }
+    - { header: Cilium IP, description: "The address Cilium's own traffic leaves the node from.", path: "spec.addresses[type=CiliumInternalIP].ip", format: mono }
+    - { header: Pod CIDRs, description: "The ranges its pods take addresses from.", path: spec.ipam.podCIDRs, format: mono }
+    - { header: Health IP, path: spec.health.ipv4, format: mono, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Node, path: metadata.name, format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
+    - { header: Internal IP, path: "spec.addresses[type=InternalIP].ip", format: mono }
+    - { header: Cilium internal IP, path: "spec.addresses[type=CiliumInternalIP].ip", format: mono }
+    - { header: Pod CIDRs, path: spec.ipam.podCIDRs, format: mono }
+    - { header: Health IP, path: spec.health.ipv4, format: mono }
+    - { header: Instance, path: 'spec["instance-id"]', format: mono }
+    - { header: Encryption key, path: spec.encryption.key }
+  overview:
+    - id: endpoints
+      type: table
+      title: Endpoints
+      description: The pods Cilium networks on this node.
+      colSpan: 12
+      search: true
+      rowClick: details
+      query:
+        cluster: "{{object.$cluster}}"
+        group: cilium.io
+        version: v2
+        resource: ciliumendpoints
+        where: [{ path: status.networking.node, op: eq, value: '{{object.spec.addresses[type=InternalIP].ip}}' }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: ciliumidentities
+spec:
+  target: { group: cilium.io, resource: ciliumidentities }
+  icon: id-card
+  columns:
+    - { header: ID, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, description: "Where the pods with it run.", path: 'metadata.labels["io.kubernetes.pod.namespace"]', format: namespace }
+    - { header: App, path: metadata.labels.app }
+    - { header: Service account, path: 'metadata.labels["io.cilium.k8s.policy.serviceaccount"]', priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Namespace, path: 'metadata.labels["io.kubernetes.pod.namespace"]', format: namespace }
+    - { header: Service account, path: 'metadata.labels["io.cilium.k8s.policy.serviceaccount"]' }
+    - { header: Security labels, description: "What policies match it by.", path: '["security-labels"]', format: labels }
+  overview:
+    - id: endpoints
+      type: table
+      title: Endpoints
+      description: The pods that have this identity now.
+      colSpan: 12
+      rowClick: details
+      query:
+        cluster: "{{object.$cluster}}"
+        namespace: '{{object.metadata.labels["io.kubernetes.pod.namespace"]}}'
+        group: cilium.io
+        version: v2
+        resource: ciliumendpoints
+        where: [{ path: status.identity.id, op: eq, value: "{{object.metadata.name}}" }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: ciliumloadbalancerippools
+spec:
+  target: { group: cilium.io, resource: ciliumloadbalancerippools }
+  icon: network
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Status, description: "Conflict when its blocks overlap another pool's: neither hands out the overlap.", path: $status, format: status }
+    - { header: Block, description: "Its first CIDR, or the start of its first range.", template: "{{spec.blocks[0].cidr ?? spec.blocks[0].start}}", format: mono }
+    - { header: Available, description: "Addresses left to hand out, of the total.", template: "{{status.conditions[type=cilium.io/IPsAvailable].message}} / {{status.conditions[type=cilium.io/IPsTotal].message}}", align: right }
+    - { header: Services, description: "The LoadBalancer Services that may take from it; every one when it selects none.", path: spec.serviceSelector.matchLabels, format: labels, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: CIDRs, path: "spec.blocks[*].cidr", format: mono }
+    - { header: Ranges start, path: "spec.blocks[*].start", format: mono }
+    - { header: Ranges stop, path: "spec.blocks[*].stop", format: mono }
+    - { header: Total, path: "status.conditions[type=cilium.io/IPsTotal].message" }
+    - { header: Available, path: "status.conditions[type=cilium.io/IPsAvailable].message" }
+    - { header: Used, path: "status.conditions[type=cilium.io/IPsUsed].message" }
+    - { header: Services, path: spec.serviceSelector.matchLabels, format: labels }
+    - { header: Disabled, path: spec.disabled }

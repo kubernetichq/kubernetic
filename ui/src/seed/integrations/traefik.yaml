@@ -1,0 +1,460 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: traefik
+spec:
+  title: Traefik
+  description: How traffic gets in through Traefik, from the routes on each entry point to the middlewares and services they send it through, and the TLS and transport settings beneath.
+  icon: route
+  requires:
+    - { group: traefik.io, resource: ingressroutes }
+  widgets:
+    - id: http-routes
+      type: stat
+      title: HTTP routes
+      colSpan: 3
+      icon: route
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: ingressroutes, namespace: "{{scope.namespace ?? ''}}" }
+    - id: tcp-routes
+      type: stat
+      title: TCP routes
+      colSpan: 3
+      icon: route
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: ingressroutetcps, namespace: "{{scope.namespace ?? ''}}" }
+    - id: udp-routes
+      type: stat
+      title: UDP routes
+      colSpan: 3
+      icon: route
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: ingressrouteudps, namespace: "{{scope.namespace ?? ''}}" }
+    - id: middleware-count
+      type: stat
+      title: Middlewares
+      colSpan: 3
+      icon: blocks
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: middlewares, namespace: "{{scope.namespace ?? ''}}" }
+    - id: ingressroutes
+      type: table
+      title: HTTP routes
+      description: Each one's routers, by rule, on the entry points it names. Its Topology draws each router's middlewares and services.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: ingressroutes, namespace: "{{scope.namespace ?? ''}}" }
+    - id: ingressroutetcps
+      type: table
+      title: TCP routes
+      description: By SNI hostname over TLS, or every connection with HostSNI(`*`).
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: ingressroutetcps, namespace: "{{scope.namespace ?? ''}}" }
+    - id: ingressrouteudps
+      type: table
+      title: UDP routes
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: ingressrouteudps, namespace: "{{scope.namespace ?? ''}}" }
+    - id: middlewares
+      type: table
+      title: Middlewares
+      description: "What a route does to a request on its way: rewrite, authenticate, limit, redirect."
+      colSpan: 6
+      rowClick: details
+      search: true
+      pageSize: 8
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: middlewares, namespace: "{{scope.namespace ?? ''}}" }
+    - id: traefikservices
+      type: table
+      title: Traefik services
+      description: Requests shared across services by weight, or copied to others.
+      colSpan: 6
+      rowClick: details
+      pageSize: 8
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: traefikservices, namespace: "{{scope.namespace ?? ''}}" }
+    - id: middlewaretcps
+      type: table
+      title: TCP middlewares
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: middlewaretcps, namespace: "{{scope.namespace ?? ''}}" }
+    - id: tls-heading
+      type: markdown
+      colSpan: 12
+      content: "### TLS and transports\nHow Traefik ends TLS for clients, and how it reaches the services behind it."
+    - id: tlsoptions
+      type: table
+      title: TLS options
+      colSpan: 6
+      rowClick: details
+      pageSize: 4
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: tlsoptions, namespace: "{{scope.namespace ?? ''}}" }
+    - id: tlsstores
+      type: table
+      title: TLS stores
+      colSpan: 6
+      rowClick: details
+      pageSize: 4
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: tlsstores, namespace: "{{scope.namespace ?? ''}}" }
+    - id: serverstransports
+      type: table
+      title: Server transports
+      colSpan: 6
+      rowClick: details
+      pageSize: 4
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: serverstransports, namespace: "{{scope.namespace ?? ''}}" }
+    - id: serverstransporttcps
+      type: table
+      title: TCP server transports
+      colSpan: 6
+      rowClick: details
+      pageSize: 4
+      query: { cluster: "{{scope.cluster}}", group: traefik.io, version: v1alpha1, resource: serverstransporttcps, namespace: "{{scope.namespace ?? ''}}" }
+---
+# Traefik's own routing (traefik.io). Its CRDs print no columns and keep no
+# status: what Traefik made of a route is in its dashboard and logs, not here.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: traefik-ingressroutes
+spec:
+  target: { group: traefik.io, resource: ingressroutes }
+  icon: route
+  topology:
+    # Each route's middlewares in order, then its services and their pods, labelled with the route's rule.
+    sendsTo:
+      rules: spec.routes
+      refs: services
+      kind: Service
+      groups: { TraefikService: traefik.io, Middleware: traefik.io }
+      label: { path: match }
+      through: { refs: middlewares, kind: Middleware }
+    # Entry points are Traefik's settings, not objects: its node says them.
+    badges:
+      - { label: Entry points, path: spec.entryPoints }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Match, description: "The rule of its first route.", path: "spec.routes[0].match", format: mono }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Entry points, description: "The Traefik entry points it listens on; every one when none is named.", path: spec.entryPoints }
+    - { header: Service, description: "The first service and port it sends to.", template: "{{spec.routes[0].services[0].name ?? '—'}}:{{spec.routes[0].services[0].port ?? ''}}", format: mono }
+    - { header: Middlewares, description: "The middlewares of every route, in order.", path: "spec.routes[*].middlewares[*].name", format: link, ref: "spec.routes[*].middlewares[*]", refType: { group: traefik.io, kind: Middleware }, priority: 1 }
+    - { header: TLS, description: "The Secret holding its certificate, or the resolver that obtains one.", template: "{{spec.tls.secretName ?? spec.tls.certResolver ?? ''}}", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Entry points, description: "The Traefik entry points it listens on; every one when none is named.", path: spec.entryPoints }
+    - { header: Routers, description: "Each route's rule.", path: "spec.routes[*].match", format: mono }
+    - { header: Middlewares, description: "The middlewares of every route, in order.", path: "spec.routes[*].middlewares[*].name", format: link, ref: "spec.routes[*].middlewares[*]", refType: { group: traefik.io, kind: Middleware } }
+    - { header: Services, description: "What every route sends to.", path: "spec.routes[*].services[*].name", format: mono }
+    - { header: Certificate, path: spec.tls.secretName, format: mono }
+    - { header: Resolver, path: spec.tls.certResolver }
+    - { header: TLS options, path: spec.tls.options.name, format: mono }
+  overview:
+    # Each router with its own middlewares and services.
+    - id: routes
+      type: detail
+      title: Routers
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.routes
+      fields:
+        - { header: Router, path: match, format: mono }
+        - { header: Priority, path: priority, align: right }
+        - { header: Middlewares, path: "middlewares[*].name", format: link, ref: middlewares, refType: { group: traefik.io, kind: Middleware } }
+        - { header: Services, path: "services[*].name", format: mono }
+        - { header: Kinds, path: "services[*].kind" }
+        - { header: Ports, path: "services[*].port" }
+        - { header: Weights, path: "services[*].weight" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: traefik-ingressroutetcps
+spec:
+  target: { group: traefik.io, resource: ingressroutetcps }
+  icon: route
+  topology:
+    # Each route's TCP middlewares in order, then its services and their pods, labelled with the route's rule.
+    sendsTo:
+      rules: spec.routes
+      refs: services
+      kind: Service
+      groups: { MiddlewareTCP: traefik.io }
+      label: { path: match }
+      through: { refs: middlewares, kind: MiddlewareTCP }
+    badges:
+      - { label: Entry points, path: spec.entryPoints }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Match, description: "The rule of its first route: HostSNI(`*`) for plain TCP.", path: "spec.routes[0].match", format: mono }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Entry points, description: "The Traefik entry points it listens on.", path: spec.entryPoints }
+    - { header: Service, description: "The first service and port it sends to.", template: "{{spec.routes[0].services[0].name ?? '—'}}:{{spec.routes[0].services[0].port ?? ''}}", format: mono }
+    - { header: Passthrough, description: "Whether TLS goes through to the service undecrypted.", path: spec.tls.passthrough }
+    - { header: Certificate, description: "The Secret holding its certificate, where Traefik ends TLS.", path: spec.tls.secretName, format: mono, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Entry points, description: "The Traefik entry points it listens on.", path: spec.entryPoints }
+    - { header: Routers, description: "Each route's rule: HostSNI(`*`) for plain TCP.", path: "spec.routes[*].match", format: mono }
+    - { header: Middlewares, description: "The TCP middlewares of every route, in order.", path: "spec.routes[*].middlewares[*].name", format: link, ref: "spec.routes[*].middlewares[*]", refType: { group: traefik.io, kind: MiddlewareTCP } }
+    - { header: Services, description: "What every route sends to.", path: "spec.routes[*].services[*].name", format: mono }
+    - { header: Passthrough, path: spec.tls.passthrough }
+    - { header: Certificate, path: spec.tls.secretName, format: mono }
+    - { header: Resolver, path: spec.tls.certResolver }
+  overview:
+    # Each router with its own middlewares and services.
+    - id: routes
+      type: detail
+      title: Routers
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.routes
+      fields:
+        - { header: Router, path: match, format: mono }
+        - { header: Priority, path: priority, align: right }
+        - { header: Middlewares, path: "middlewares[*].name", format: link, ref: middlewares, refType: { group: traefik.io, kind: MiddlewareTCP } }
+        - { header: Services, path: "services[*].name", format: mono }
+        - { header: Ports, path: "services[*].port" }
+        - { header: Weights, path: "services[*].weight" }
+        - { header: Transport, path: "services[*].serversTransport", format: mono }
+        - { header: Proxy protocol, path: "services[*].proxyProtocol.version" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: traefik-ingressrouteudps
+spec:
+  target: { group: traefik.io, resource: ingressrouteudps }
+  icon: route
+  topology:
+    sendsTo:
+      rules: spec.routes
+      refs: services
+      kind: Service
+    badges:
+      - { label: Entry points, path: spec.entryPoints }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Entry points, description: "The Traefik entry points it listens on.", path: spec.entryPoints }
+    - { header: Service, description: "The first service and port it sends to.", template: "{{spec.routes[0].services[0].name ?? '—'}}:{{spec.routes[0].services[0].port ?? ''}}", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Entry points, description: "The Traefik entry points it listens on.", path: spec.entryPoints }
+    - { header: Services, description: "What every route sends to.", path: "spec.routes[*].services[*].name", format: mono }
+    - { header: Ports, path: "spec.routes[*].services[*].port" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: traefik-middlewares
+spec:
+  target: { group: traefik.io, resource: middlewares }
+  icon: blocks
+  topology:
+    badges:
+      - { label: Type, path: "spec.$keys[0]" }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Type, description: "What it does: the one setting its spec holds (stripPrefix, forwardAuth, rateLimit…).", path: "spec.$keys[0]", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Type, path: "spec.$keys[0]", format: mono }
+    - { header: Chains, description: "The middlewares a chain runs, in order.", path: "spec.chain.middlewares[*].name", format: mono }
+  tabs:
+    - id: settings
+      label: Settings
+      widgets:
+        - id: settings
+          type: detail
+          colSpan: 12
+          source: "{{object}}"
+          rows: spec
+          fields:
+            - { header: Type, path: key, format: mono }
+            - { header: Settings, path: value }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: traefik-middlewaretcps
+spec:
+  target: { group: traefik.io, resource: middlewaretcps }
+  icon: blocks
+  topology:
+    badges:
+      - { label: Type, path: "spec.$keys[0]" }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Type, description: "What it does: the one setting its spec holds (ipAllowList, inFlightConn).", path: "spec.$keys[0]", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Type, path: "spec.$keys[0]", format: mono }
+  tabs:
+    - id: settings
+      label: Settings
+      widgets:
+        - id: settings
+          type: detail
+          colSpan: 12
+          source: "{{object}}"
+          rows: spec
+          fields:
+            - { header: Type, path: key, format: mono }
+            - { header: Settings, path: value }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: traefik-services
+spec:
+  target: { group: traefik.io, resource: traefikservices }
+  icon: scaling
+  topology:
+    # A weighted one's services; a mirroring one's aren't drawn.
+    sendsTo:
+      rules: spec.weighted
+      refs: services
+      kind: Service
+      groups: { TraefikService: traefik.io }
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Type, description: "Weighted round robin across services, or mirroring a copy of requests to others.", path: "spec.$keys[0]", format: mono }
+    - { header: Services, description: "What a weighted one shares requests across.", path: "spec.weighted.services[*].name", format: mono }
+    - { header: Mirrors, description: "What a mirroring one copies requests to, besides its main service.", path: "spec.mirroring.mirrors[*].name", format: mono, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Type, path: "spec.$keys[0]", format: mono }
+    - { header: Main service, description: "Where a mirroring one sends requests, before copying them.", path: spec.mirroring.name, format: mono }
+    - { header: Sticky cookie, path: spec.weighted.sticky.cookie.name, format: mono }
+  tabs:
+    - id: services
+      label: Services
+      widgets:
+        - id: weighted
+          type: detail
+          colSpan: 12
+          source: "{{object}}"
+          rows: spec.weighted.services
+          emptyText: "Not weighted."
+          fields:
+            - { header: Name, path: name, format: mono }
+            - { header: Kind, path: kind }
+            - { header: Port, path: port, align: right }
+            - { header: Weight, path: weight, align: right }
+        - id: mirrors
+          type: detail
+          colSpan: 12
+          source: "{{object}}"
+          rows: spec.mirroring.mirrors
+          emptyText: "Not mirroring."
+          fields:
+            - { header: Mirror, path: name, format: mono }
+            - { header: Port, path: port, align: right }
+            - { header: Percent, path: percent, align: right }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: traefik-tlsoptions
+spec:
+  target: { group: traefik.io, resource: tlsoptions }
+  icon: shield
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Min version, path: spec.minVersion }
+    - { header: Max version, path: spec.maxVersion, priority: 1 }
+    - { header: Client auth, description: "Whether clients must show a certificate, and whether it is verified.", path: spec.clientAuth.clientAuthType }
+    - { header: SNI strict, description: "Whether a client that names no known host is refused.", path: spec.sniStrict }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Versions, template: "{{spec.minVersion ?? 'default'}} – {{spec.maxVersion ?? 'default'}}" }
+    - { header: Cipher suites, path: spec.cipherSuites, format: mono }
+    - { header: Curves, path: spec.curvePreferences, format: mono }
+    - { header: ALPN, path: spec.alpnProtocols, format: mono }
+    - { header: Client auth, path: spec.clientAuth.clientAuthType }
+    - { header: Client CAs, description: "The Secrets holding the CAs clients' certificates are verified against.", path: spec.clientAuth.secretNames, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: traefik-tlsstores
+spec:
+  target: { group: traefik.io, resource: tlsstores }
+  icon: key
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Default certificate, description: "The Secret served to a client that names no host it has a certificate for.", path: spec.defaultCertificate.secretName, format: mono }
+    - { header: Resolver, description: "The resolver that obtains the default certificate instead.", path: spec.defaultGeneratedCert.resolver }
+    - { header: Certificates, path: "spec.certificates[*].secretName", format: mono, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Default certificate, path: spec.defaultCertificate.secretName, format: mono }
+    - { header: Resolver, path: spec.defaultGeneratedCert.resolver }
+    - { header: Domain, path: spec.defaultGeneratedCert.domain.main, format: mono }
+    - { header: Certificates, path: "spec.certificates[*].secretName", format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: traefik-serverstransports
+spec:
+  target: { group: traefik.io, resource: serverstransports }
+  icon: settings
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Server name, description: "The name Traefik expects on the backends' certificates.", path: spec.serverName, format: mono }
+    - { header: Skip verify, description: "Whether the backends' certificates go unchecked.", path: spec.insecureSkipVerify }
+    - { header: Root CAs, path: "spec.rootCAs[*].secret", format: mono, priority: 1 }
+    - { header: Max idle, description: "Idle connections kept per backend.", path: spec.maxIdleConnsPerHost, align: right, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Server name, path: spec.serverName, format: mono }
+    - { header: Skip verify, path: spec.insecureSkipVerify }
+    - { header: Root CAs, path: "spec.rootCAs[*].secret", format: mono }
+    - { header: Client certificates, path: spec.certificatesSecrets, format: mono }
+    - { header: Dial timeout, path: spec.forwardingTimeouts.dialTimeout }
+    - { header: Response timeout, path: spec.forwardingTimeouts.responseHeaderTimeout }
+    - { header: Idle timeout, path: spec.forwardingTimeouts.idleConnTimeout }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: traefik-serverstransporttcps
+spec:
+  target: { group: traefik.io, resource: serverstransporttcps }
+  icon: settings
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Server name, description: "The name Traefik expects on the backends' certificates.", path: spec.tls.serverName, format: mono }
+    - { header: Skip verify, description: "Whether the backends' certificates go unchecked.", path: spec.tls.insecureSkipVerify }
+    - { header: Dial timeout, path: spec.dialTimeout }
+    - { header: Termination delay, path: spec.terminationDelay, priority: 1 }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Server name, path: spec.tls.serverName, format: mono }
+    - { header: Skip verify, path: spec.tls.insecureSkipVerify }
+    - { header: Root CAs, path: "spec.tls.rootCAs[*].secret", format: mono }
+    - { header: Dial timeout, path: spec.dialTimeout }
+    - { header: Dial keep-alive, path: spec.dialKeepAlive }
+    - { header: Termination delay, path: spec.terminationDelay }

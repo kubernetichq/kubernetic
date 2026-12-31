@@ -114,7 +114,7 @@ import { bindMonitoring, isGrafanaOperator, isMonitoringConfig, isMonitoringServ
 import { PERSONAS } from "./seed/users"
 import { isOpenShiftMonitoring, metricsCandidates, OPENSHIFT_MONITORING, OPENSHIFT_QUERIER } from "./setup"
 
-const idpManifests = import.meta.glob("../../seed/*.yaml", { query: "?raw", import: "default", eager: true }) as Record<string, string>
+const idpManifests = import.meta.glob("../../seed/**/*.yaml", { query: "?raw", import: "default", eager: true }) as Record<string, string>
 
 // ------------------------------------------------------------------ config
 
@@ -216,9 +216,13 @@ function seed(): Db {
         continue
       }
       const t = typeOfKind(HUB_CLUSTER, obj.apiVersion, obj.kind)
-      d.builtIns.set(keyOf(t.group, t.resource, undefined, obj.metadata.name), obj)
+      const key = keyOf(t.group, t.resource, undefined, obj.metadata.name)
+      if (d.builtIns.has(key)) throw new Error(`built-in ${obj.kind} ${obj.metadata.name}: defined twice`)
+      d.builtIns.set(key, obj)
     }
   }
+  // By name, as the server lists them: which file one is in says nothing.
+  d.builtIns = new Map([...d.builtIns].sort(([, a], [, b]) => (a.metadata.name < b.metadata.name ? -1 : 1)))
   return d
 }
 

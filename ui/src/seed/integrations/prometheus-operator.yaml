@@ -1,0 +1,681 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: monitoring
+spec:
+  title: Monitoring
+  description: Prometheus, Alertmanager and Grafana on every cluster, run by their operators. What each Prometheus scrapes, the alert rules it loads, where Alertmanager sends alerts, and the dashboards and Grafana alert rules teams keep next to their workloads.
+  icon: activity
+  requires:
+    - { group: monitoring.coreos.com, resource: prometheuses }
+  widgets:
+    - id: not-scraped
+      type: stat
+      selectable: true
+      title: ServiceMonitors not scraped
+      description: No Prometheus selects them, or one selects them and can't load them. Their targets aren't scraped, so alerts on their metrics never fire.
+      colSpan: 4
+      icon: radar
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: monitoring.coreos.com, version: v1, resource: servicemonitors }
+      where: [{ path: $status, op: neq, value: Accepted }]
+    - id: rules-rejected
+      type: stat
+      selectable: true
+      title: Rule groups not loaded
+      description: A Prometheus rejected them, usually for a PromQL error, or none selects them. None of their alerts are evaluated.
+      colSpan: 4
+      icon: bell-ring
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", group: monitoring.coreos.com, version: v1, resource: prometheusrules }
+      where: [{ path: $status, op: neq, value: Accepted }]
+    - id: dashboards-failing
+      type: stat
+      selectable: true
+      title: Dashboards not in Grafana
+      description: grafana-operator couldn't apply them to a Grafana instance, or no instance selects them.
+      colSpan: 4
+      icon: chart-line
+      intentWhenNonZero: warning
+      requires: [{ group: grafana.integreatly.org, resource: grafanas }]
+      query: { cluster: "{{scope.cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadashboards }
+      where: [{ path: $status, op: neq, value: Synchronized }]
+    - id: prometheuses
+      type: cards
+      title: Prometheus
+      description: One per cluster, run by Prometheus Operator as a StatefulSet. Open one for what it scrapes and the rules it loads.
+      colSpan: 12
+      query: { cluster: "{{scope.cluster}}", group: monitoring.coreos.com, version: v1, resource: prometheuses }
+      card:
+        title: $cluster
+        subtitle: metadata.name
+        status: $status
+        link: $detail
+        fields:
+          - { header: Replicas, template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}" }
+          - { header: Version, path: spec.version, format: mono }
+          - { header: Retention, template: "{{spec.retention}} or {{spec.retentionSize}}" }
+          - { header: Scrape every, path: spec.scrapeInterval }
+    - id: alertmanagers
+      type: table
+      title: Alertmanagers
+      description: Receive the alerts every Prometheus on the cluster fires, and route them with the AlertmanagerConfigs below.
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{scope.cluster}}", group: monitoring.coreos.com, version: v1, resource: alertmanagers }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Ready, template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}", align: right }
+        - { header: Version, path: spec.version, format: mono }
+        - { header: CPU, path: $usage.cpu, pods: "alertmanager={{metadata.name}}" }
+        - { header: Memory, path: $usage.memory, pods: "alertmanager={{metadata.name}}" }
+    - id: grafanas
+      type: table
+      title: Grafana
+      description: Run by grafana-operator. Dashboards, datasources, folders and alert rules select instances by label.
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      requires: [{ group: grafana.integreatly.org, resource: grafanas }]
+      query: { cluster: "{{scope.cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanas }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Version, path: status.version, format: mono }
+        - { header: URL, path: spec.config.server.root_url, format: mono }
+    - { id: targets-heading, type: markdown, colSpan: 12, content: "### Scrape targets\nA Prometheus scrapes the ServiceMonitors and PodMonitors its selectors match. On this platform ServiceMonitors need the label `release: prometheus`; PodMonitors, like the ones CloudNativePG creates, are all picked up. A monitor no Prometheus matches is simply ignored: nothing fails, its metrics just never arrive." }
+    - id: monitors-by-status
+      type: chart
+      title: ServiceMonitors by status
+      description: Click one to filter the table.
+      colSpan: 4
+      chart: bar
+      selectable: true
+      groupBy: $status
+      query: { cluster: "{{scope.cluster}}", group: monitoring.coreos.com, version: v1, resource: servicemonitors }
+    - id: servicemonitors
+      type: table
+      title: ServiceMonitors
+      description: Scrape the Services whose labels match, on the named port.
+      colSpan: 8
+      rowClick: details
+      search: true
+      pageSize: 8
+      create: true
+      filterBy: [not-scraped, monitors-by-status]
+      query: { cluster: "{{scope.cluster}}", group: monitoring.coreos.com, version: v1, resource: servicemonitors }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Scraped by, template: "{{status.bindings[0].name ?? '—'}}", format: mono }
+        - { header: Labels, path: metadata.labels, format: labels }
+    - id: podmonitors
+      type: table
+      title: PodMonitors
+      description: Scrape pods directly, for workloads without a Service for their metrics. CloudNativePG creates one per Postgres cluster.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{scope.cluster}}", group: monitoring.coreos.com, version: v1, resource: podmonitors }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Port, path: "spec.podMetricsEndpoints[0].port", format: mono }
+        - { header: Selector, path: spec.selector.matchLabels, format: labels }
+    - { id: rules-heading, type: markdown, colSpan: 12, content: "### Alert rules\nPrometheusRules with the label `release: prometheus` are loaded by the cluster's Prometheus, from any namespace. There's no admission webhook: a rule that doesn't parse is accepted by the API server, and Prometheus Operator reports on its status that Prometheus rejected the whole group. Select a rule group to see its rules." }
+    - id: rules
+      type: table
+      title: Rule groups
+      colSpan: 12
+      rowClick: select
+      search: true
+      pageSize: 8
+      create: true
+      filterBy: [rules-rejected]
+      query: { cluster: "{{scope.cluster}}", group: monitoring.coreos.com, version: v1, resource: prometheusrules }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Rules, path: "spec.groups[0].rules.length", align: right }
+        - { header: Problem, template: "{{status.bindings[0].conditions[status=False].message ?? ''}}" }
+    - id: rule-list
+      type: detail
+      title: Rules
+      description: An alert fires once its expression has been true for all of For. A recording rule precomputes a series other rules use.
+      colSpan: 12
+      source: "{{widgets.rules.selectedRow}}"
+      rows: "spec.groups[0].rules"
+      emptyText: Select a rule group to see its rules.
+      fields:
+        - { header: Alert, template: "{{alert ?? record}}", format: mono }
+        - { header: Severity, path: labels.severity, format: status, intents: { critical: critical, warning: warning, info: info, none: neutral } }
+        - { header: For, path: for }
+        - { header: Summary, path: annotations.summary }
+        - { header: Expression, path: expr, format: mono }
+    - id: configs
+      type: table
+      title: Alert routing
+      description: AlertmanagerConfigs. The platform's is Alertmanager's global configuration; a team's only gets the alerts from its own namespace.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{scope.cluster}}", group: monitoring.coreos.com, version: v1alpha1, resource: alertmanagerconfigs }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Sends to, path: spec.route.receiver, format: mono }
+        - { header: Problem, template: "{{status.bindings[0].conditions[status=False].message ?? ''}}" }
+    - { id: grafana-heading, type: markdown, colSpan: 12, requires: [{ group: grafana.integreatly.org, resource: grafanas }], content: "### Grafana\ngrafana-operator applies a dashboard to the Grafana instances its `instanceSelector` matches, in its own namespace, or in any namespace with `allowCrossNamespaceImport: true`, as every team's dashboards need. Dashboards come from grafana.com, a URL or inline JSON, and go in a folder." }
+    - id: dashboards
+      type: table
+      title: Dashboards
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      filterBy: [dashboards-failing]
+      requires: [{ group: grafana.integreatly.org, resource: grafanas }]
+      query: { cluster: "{{scope.cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadashboards }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Folder, path: spec.folderRef }
+        - { header: Source, template: "{{spec.grafanaCom.id ?? spec.url ?? 'inline JSON'}}", format: mono }
+        - { header: Problem, template: "{{status.conditions[reason=ApplyFailed].message ?? status.conditions[type=NoMatchingInstance].message ?? ''}}" }
+    - id: datasources
+      type: table
+      title: Datasources
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      requires: [{ group: grafana.integreatly.org, resource: grafanas }]
+      query: { cluster: "{{scope.cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanadatasources }
+      columns:
+        - { header: Name, path: spec.datasource.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
+        - { header: Type, path: spec.datasource.type, format: mono }
+        - { header: Status, path: $status, format: status }
+    - id: grafana-alerts
+      type: table
+      title: Grafana alert rules
+      description: For what Prometheus doesn't have, like a database query. They're sent to the same Alertmanager.
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      requires: [{ group: grafana.integreatly.org, resource: grafanas }]
+      query: { cluster: "{{scope.cluster}}", group: grafana.integreatly.org, version: v1beta1, resource: grafanaalertrulegroups }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
+        - { header: Rules, path: spec.rules.length, align: right }
+        - { header: Status, path: $status, format: status }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: prometheuses
+spec:
+  target: { group: monitoring.coreos.com, resource: prometheuses }
+  icon: flame
+  topology:
+    pods: "{{object.status.selector}}"
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Whether the operator reconciled it and its replicas are available.", path: $status, format: status }
+    - { header: Ready, description: "Replicas available, of those it wants.", template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}", align: right }
+    - { header: Version, path: spec.version, format: mono }
+    - { header: Retention, description: "How long it keeps samples.", path: spec.retention }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Not ready, path: "status.conditions[type=Available].message" }
+    - { header: Replicas, template: "{{status.availableReplicas ?? 0}} ready / {{spec.replicas}} desired, in {{spec.shards ?? 1}} shard" }
+    - { header: Version, path: spec.version, format: mono }
+    - { header: Retention, template: "{{spec.retention}}, or {{spec.retentionSize}} of the {{spec.storage.volumeClaimTemplate.spec.resources.requests.storage}} volume" }
+    - { header: Intervals, template: "Scrapes every {{spec.scrapeInterval}}, evaluates rules every {{spec.evaluationInterval}}" }
+    - { header: External labels, path: spec.externalLabels, format: labels }
+    - { header: ServiceMonitors with, path: spec.serviceMonitorSelector.matchLabels, format: labels }
+    - { header: Rules with, path: spec.ruleSelector.matchLabels, format: labels }
+    - { header: Sends alerts to, template: "{{spec.alerting.alertmanagers[0].namespace}}/{{spec.alerting.alertmanagers[0].name}}", format: mono }
+    - { header: Paused, template: "{{spec.paused ?? false}}" }
+  tabs:
+    - id: targets
+      label: Targets
+      widgets:
+        - id: servicemonitors
+          type: table
+          colSpan: 12
+          title: ServiceMonitors
+          description: The ServiceMonitors this Prometheus selects, and whether it could load each one.
+          search: true
+          rowClick: details
+          pageSize: 8
+          query:
+            cluster: "{{object.$cluster}}"
+            group: monitoring.coreos.com
+            version: v1
+            resource: servicemonitors
+            where: [{ path: "status.bindings[name={{object.metadata.name}}].name", op: exists }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
+            - { header: Status, path: $status, format: status }
+            - { header: Port, path: "spec.endpoints[0].port", format: mono }
+            - { header: Problem, template: "{{status.bindings[0].conditions[status=False].message ?? ''}}" }
+        - id: podmonitors
+          type: table
+          colSpan: 12
+          title: PodMonitors
+          rowClick: details
+          pageSize: 6
+          query:
+            cluster: "{{object.$cluster}}"
+            group: monitoring.coreos.com
+            version: v1
+            resource: podmonitors
+            where: [{ path: "status.bindings[name={{object.metadata.name}}].name", op: exists }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
+            - { header: Status, path: $status, format: status }
+            - { header: Port, path: "spec.podMetricsEndpoints[0].port", format: mono }
+        - id: unselected
+          type: table
+          colSpan: 12
+          title: Not picked up
+          description: ServiceMonitors on this cluster no Prometheus selects. Compare their labels with the selector on the Overview tab.
+          rowClick: details
+          pageSize: 5
+          query:
+            cluster: "{{object.$cluster}}"
+            group: monitoring.coreos.com
+            version: v1
+            resource: servicemonitors
+            where: [{ path: $status, op: eq, value: NotSelected }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
+            - { header: Labels, path: metadata.labels, format: labels }
+    - id: rules
+      label: Rules
+      widgets:
+        - id: rules
+          type: table
+          colSpan: 12
+          title: Rule groups
+          description: The PrometheusRules this Prometheus selects. It evaluates none of a group's rules when one doesn't parse.
+          search: true
+          rowClick: details
+          query:
+            cluster: "{{object.$cluster}}"
+            group: monitoring.coreos.com
+            version: v1
+            resource: prometheusrules
+            where: [{ path: "status.bindings[name={{object.metadata.name}}].name", op: exists }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
+            - { header: Status, path: $status, format: status }
+            - { header: Rules, path: "spec.groups[0].rules.length", align: right }
+            - { header: Problem, template: "{{status.bindings[0].conditions[status=False].message ?? ''}}" }
+  actions:
+    - name: scale
+      key: "s"
+      label: Scale
+      icon: scaling
+      inputs:
+        - { name: replicas, label: Replicas, type: number, min: 1, max: 10, required: true, default: "{{spec.replicas}}", help: Every replica scrapes every target. Two keep metrics and alerts going while one restarts. }
+      patch:
+        spec:
+          replicas: "{{inputs.replicas}}"
+    - name: pause
+      key: "z"
+      label: Pause reconciliation
+      icon: pause
+      confirm: "Prometheus Operator stops managing its StatefulSet until it's resumed: changes to it and to what it selects aren't applied."
+      when: [{ path: spec.paused, op: neq, value: "true" }]
+      patch: { spec: { paused: true } }
+    - name: resume
+      key: "z"
+      label: Resume reconciliation
+      icon: play
+      when: [{ path: spec.paused, op: eq, value: "true" }]
+      patch: { spec: { paused: null } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: alertmanagers
+spec:
+  target: { group: monitoring.coreos.com, resource: alertmanagers }
+  icon: siren
+  topology:
+    pods: "{{object.status.selector}}"
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Not ready, path: "status.conditions[type=Available].message" }
+    - { header: Replicas, template: "{{status.availableReplicas ?? 0}} ready / {{spec.replicas}} desired" }
+    - { header: Version, path: spec.version, format: mono }
+    - { header: Global configuration, path: spec.alertmanagerConfiguration.name, format: mono }
+    - { header: Team configurations, template: "Only for alerts from their own namespace ({{spec.alertmanagerConfigMatcherStrategy.type ?? 'OnNamespace'}})" }
+    - { header: URL, path: spec.externalUrl, format: link, link: "{{spec.externalUrl}}" }
+    - { header: Keeps silences for, path: spec.retention }
+  tabs:
+    - id: routing
+      label: Routing
+      widgets:
+        - id: configs
+          type: table
+          colSpan: 12
+          title: AlertmanagerConfigs
+          description: The configurations this Alertmanager loads. One it can't load is left out, and its alerts go to the global receiver.
+          rowClick: details
+          query:
+            cluster: "{{object.$cluster}}"
+            group: monitoring.coreos.com
+            version: v1alpha1
+            resource: alertmanagerconfigs
+            where: [{ path: "status.bindings[name={{object.metadata.name}}].name", op: exists }]
+          columns:
+            - { header: Name, path: metadata.name, format: link, link: $detail }
+            - { header: Namespace, path: metadata.namespace, format: namespace }
+            - { header: Status, path: $status, format: status }
+            - { header: Sends to, path: spec.route.receiver, format: mono }
+            - { header: Problem, template: "{{status.bindings[0].conditions[status=False].message ?? ''}}" }
+  actions:
+    - name: scale
+      key: "s"
+      label: Scale
+      icon: scaling
+      inputs:
+        - { name: replicas, label: Replicas, type: number, min: 1, max: 5, required: true, default: "{{spec.replicas}}", help: Replicas gossip so that each alert is sent once. }
+      patch:
+        spec:
+          replicas: "{{inputs.replicas}}"
+    - name: pause
+      key: "z"
+      label: Pause reconciliation
+      icon: pause
+      confirm: "Prometheus Operator stops managing it until it's resumed: configuration changes aren't applied."
+      when: [{ path: spec.paused, op: neq, value: "true" }]
+      patch: { spec: { paused: true } }
+    - name: resume
+      key: "z"
+      label: Resume reconciliation
+      icon: play
+      when: [{ path: spec.paused, op: eq, value: "true" }]
+      patch: { spec: { paused: null } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: servicemonitors
+spec:
+  target: { group: monitoring.coreos.com, resource: servicemonitors }
+  icon: radar
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Accepted when a Prometheus selects it and loaded it; NotSelected when none does, so nothing scrapes it.", path: $status, format: status }
+    - { header: Scraped by, description: "The Prometheus that selects it.", template: "{{status.bindings[0].name ?? '—'}}", format: mono }
+    - { header: Port, description: "The Service port it scrapes.", path: "spec.endpoints[0].port", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Problem, path: "status.bindings[0].conditions[type=Accepted].message" }
+    - { header: Scraped by, template: "{{status.bindings[0].namespace ?? ''}}/{{status.bindings[0].name ?? 'no Prometheus selects it'}}", format: mono }
+    - { header: Services with, path: spec.selector.matchLabels, format: labels }
+    - { header: In namespace, template: "{{spec.namespaceSelector.matchNames[0] ?? metadata.namespace}}" }
+    - { header: Job label from, path: spec.jobLabel, format: mono }
+  tabs:
+    - id: endpoints
+      label: Endpoints
+      widgets:
+        - id: endpoints
+          type: detail
+          colSpan: 12
+          description: Each endpoint is scraped on every Service the selector matches. Without an interval, the Prometheus's own applies.
+          source: "{{object}}"
+          rows: spec.endpoints
+          fields:
+            - { header: Port, path: port, format: mono }
+            - { header: Path, template: "{{path ?? '/metrics'}}", format: mono }
+            - { header: Scheme, template: "{{scheme ?? 'http'}}" }
+            - { header: Interval, template: "{{interval ?? 'default'}}" }
+            - { header: Keeps target labels, template: "{{honorLabels ?? false}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: podmonitors
+spec:
+  target: { group: monitoring.coreos.com, resource: podmonitors }
+  icon: radar
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Accepted when a Prometheus selects it and loaded it; NotSelected when none does, so nothing scrapes it.", path: $status, format: status }
+    - { header: Scraped by, description: "The Prometheus that selects it.", template: "{{status.bindings[0].name ?? '—'}}", format: mono }
+    - { header: Port, description: "The pod port it scrapes.", path: "spec.podMetricsEndpoints[0].port", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Problem, path: "status.bindings[0].conditions[type=Accepted].message" }
+    - { header: Scraped by, template: "{{status.bindings[0].namespace ?? ''}}/{{status.bindings[0].name ?? 'no Prometheus selects it'}}", format: mono }
+    - { header: Pods with, path: spec.selector.matchLabels, format: labels }
+    - { header: In namespace, template: "{{spec.namespaceSelector.matchNames[0] ?? metadata.namespace}}" }
+  tabs:
+    - id: endpoints
+      label: Endpoints
+      widgets:
+        - id: endpoints
+          type: detail
+          colSpan: 12
+          source: "{{object}}"
+          rows: spec.podMetricsEndpoints
+          fields:
+            - { header: Port, path: port, format: mono }
+            - { header: Path, template: "{{path ?? '/metrics'}}", format: mono }
+            - { header: Interval, template: "{{interval ?? 'default'}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: prometheusrules
+spec:
+  target: { group: monitoring.coreos.com, resource: prometheusrules }
+  icon: bell-ring
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Accepted when a Prometheus selects it and loaded its rules; NotSelected when none does.", path: $status, format: status }
+    - { header: Rules, description: "Rules in its first group.", path: "spec.groups[0].rules.length", align: right }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Problem, path: "status.bindings[0].conditions[type=Accepted].message" }
+    - { header: Loaded by, template: "{{status.bindings[0].namespace ?? ''}}/{{status.bindings[0].name ?? 'no Prometheus selects it'}}", format: mono }
+    - { header: Since, path: "status.bindings[0].conditions[type=Accepted].lastTransitionTime", format: age }
+    - { header: Group, path: "spec.groups[0].name", format: mono }
+  tabs:
+    - id: rules
+      label: Rules
+      widgets:
+        - id: rules
+          type: detail
+          colSpan: 12
+          description: When one rule doesn't parse, Prometheus loads none of the group's.
+          source: "{{object}}"
+          rows: "spec.groups[0].rules"
+          fields:
+            - { header: Alert, template: "{{alert ?? record}}", format: mono }
+            - { header: Severity, path: labels.severity, format: status, intents: { critical: critical, warning: warning, info: info, none: neutral } }
+            - { header: For, path: for }
+            - { header: Summary, path: annotations.summary }
+            - { header: Expression, path: expr, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: alertmanagerconfigs
+spec:
+  target: { group: monitoring.coreos.com, resource: alertmanagerconfigs }
+  icon: route
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Status, description: "Accepted when an Alertmanager selects it and loaded it.", path: $status, format: status }
+    - { header: Sends to, description: "The receiver its route sends alerts to.", path: spec.route.receiver, format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Problem, path: "status.bindings[0].conditions[type=Accepted].message" }
+    - { header: Loaded by, template: "{{status.bindings[0].namespace ?? ''}}/{{status.bindings[0].name ?? 'no Alertmanager selects it'}}", format: mono }
+    - { header: Sends to, path: spec.route.receiver, format: mono }
+    - { header: Groups by, path: spec.route.groupBy }
+    - { header: Repeats every, template: "{{spec.route.repeatInterval ?? '4h'}}" }
+  tabs:
+    - id: routing
+      label: Routing
+      widgets:
+        - id: routes
+          type: detail
+          colSpan: 12
+          title: Routes
+          description: Checked in order before the default receiver. The first that matches an alert gets it.
+          source: "{{object}}"
+          rows: spec.route.routes
+          emptyText: Every alert goes to the default receiver.
+          fields:
+            - { header: Matches, template: "{{matchers[0].name}} {{matchers[0].matchType ?? '='}} {{matchers[0].value}}", format: mono }
+            - { header: Sends to, path: receiver, format: mono }
+        - id: receivers
+          type: detail
+          colSpan: 12
+          title: Receivers
+          description: Credentials come from Secrets in this namespace.
+          source: "{{object}}"
+          rows: spec.receivers
+          fields:
+            - { header: Name, path: name, format: mono }
+            - { header: Slack channel, path: "slackConfigs[0].channel" }
+            - { header: Slack webhook from, path: "slackConfigs[0].apiURL.name", format: mono }
+            - { header: PagerDuty key from, path: "pagerdutyConfigs[0].routingKey.name", format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: alert-rule
+spec:
+  title: Alert rule
+  description: A Prometheus alert on your namespace's metrics. It's labeled so the cluster's Prometheus loads it, and Alertmanager sends it to your team's receiver. If the expression doesn't parse, the rule group shows why on the Monitoring page.
+  icon: bell-ring
+  category: Monitoring
+  target: { group: monitoring.coreos.com, resource: prometheusrules }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
+    - { name: name, label: Rule group, type: text, required: true, placeholder: payments-queue, pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", help: "The PrometheusRule and its group share this name.", autofocus: true }
+    - { name: alert, label: Alert name, type: text, required: true, placeholder: PaymentsQueueStuck, pattern: "^[A-Z][A-Za-z0-9]*$", patternMessage: "UpperCamelCase, letters and digits only", path: "spec.groups[0].rules[0].alert" }
+    - { name: expr, label: Expression, type: textarea, required: true, placeholder: 'sum(payments_queue_depth{namespace="payments"}) > 1000', help: "PromQL. The alert is active while it returns any series.", path: "spec.groups[0].rules[0].expr" }
+    - name: for
+      label: Fire after
+      type: select
+      options: [0s, 1m, 5m, 10m, 15m, 30m, 1h]
+      default: 5m
+      help: How long the expression must hold before the alert fires. Short blips don't page anyone.
+      path: "spec.groups[0].rules[0].for"
+    - name: severity
+      label: Severity
+      type: select
+      options: [critical, warning, info]
+      default: warning
+      help: "critical pages on-call in production; warning and info go to Slack."
+      path: "spec.groups[0].rules[0].labels.severity"
+    - { name: summary, label: Summary, type: text, required: true, placeholder: "Payments have been waiting for a worker for 10 minutes.", help: "What's wrong, in one sentence. Alertmanager sends it as the message.", path: "spec.groups[0].rules[0].annotations.summary" }
+    - { name: runbook, label: Runbook, type: text, placeholder: "https://runbooks.acme.io/payments/queue-stuck", path: "spec.groups[0].rules[0].annotations.runbook_url" }
+  resources:
+    - apiVersion: monitoring.coreos.com/v1
+      kind: PrometheusRule
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+        labels:
+          release: prometheus
+      spec:
+        groups:
+          - name: "{{values.name}}"
+            rules:
+              - alert: "{{values.alert}}"
+                expr: "{{values.expr}}"
+                for: "{{values.for}}"
+                labels:
+                  severity: "{{values.severity}}"
+                annotations:
+                  summary: "{{values.summary}}"
+                  runbook_url: "{{values.runbook}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: service-monitor
+spec:
+  title: Service monitor
+  description: Has the cluster's Prometheus scrape your Services' metrics. It's labeled so Prometheus picks it up, and scrapes every Service in the namespace with the app label you give, on the named port.
+  icon: radar
+  category: Monitoring
+  target: { group: monitoring.coreos.com, resource: servicemonitors }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
+    - { name: name, label: Name, type: text, required: true, placeholder: payments-worker, pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", autofocus: true }
+    - { name: app, label: Services labeled app, type: text, required: true, placeholder: payments-worker, path: "spec.selector.matchLabels.app" }
+    - { name: port, label: Port name, type: text, required: true, default: http, help: "The name of the Service's port, not its number.", path: "spec.endpoints[0].port" }
+    - { name: path, label: Path, type: text, required: true, default: /metrics, path: "spec.endpoints[0].path" }
+    - name: interval
+      label: Scrape every
+      type: select
+      options: [15s, 30s, 1m, 5m]
+      default: 30s
+      help: More often means more samples to store. Prometheus keeps 15 days in production.
+      path: "spec.endpoints[0].interval"
+  resources:
+    - apiVersion: monitoring.coreos.com/v1
+      kind: ServiceMonitor
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+        labels:
+          release: prometheus
+      spec:
+        selector:
+          matchLabels:
+            app: "{{values.app}}"
+        endpoints:
+          - port: "{{values.port}}"
+            path: "{{values.path}}"
+            interval: "{{values.interval}}"

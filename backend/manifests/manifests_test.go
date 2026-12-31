@@ -2,6 +2,7 @@ package manifests
 
 import (
 	"errors"
+	"io/fs"
 	"slices"
 	"strings"
 	"testing"
@@ -40,6 +41,41 @@ func TestLoad(t *testing.T) {
 	// Every built-in is of a type the CRDs define, once.
 	if _, err := app.NewBuiltIns(b.CRDs, b.BuiltIns); err != nil {
 		t.Error(err)
+	}
+}
+
+// What an integration adds is in a file of its own, seed/integrations/<name>.yaml:
+// the files of the seed's root have Views and Forms of Kubernetes' own types and
+// the portal's alone.
+func TestIntegrationsApart(t *testing.T) {
+	own := []string{
+		"", "apps", "autoscaling", "batch", "policy", "discovery.k8s.io", "networking.k8s.io",
+		"rbac.authorization.k8s.io", "storage.k8s.io", "portal.kubernetic.com",
+	}
+	for _, name := range []string{"views.yaml", "forms.yaml"} {
+		raw, err := files.ReadFile("seed/" + name)
+		if errors.Is(err, fs.ErrNotExist) {
+			t.Skip("no seed in this build (make seed)")
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		objs, err := parse(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, o := range objs {
+			if group, ok := o.Lookup("spec", "target", "group").(string); ok && !slices.Contains(own, group) {
+				t.Errorf("%s %s is of %s: move it from %s to its integration's file, integrations/<name>.yaml", o.Kind(), o.Name(), group, name)
+			}
+		}
+	}
+	integrations, err := fs.Glob(files, "seed/integrations/*.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(integrations) == 0 {
+		t.Error("no integrations in the seed")
 	}
 }
 

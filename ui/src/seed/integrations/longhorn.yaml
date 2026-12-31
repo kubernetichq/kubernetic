@@ -1,0 +1,852 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: longhorn
+spec:
+  title: Longhorn
+  description: Volumes kept in replicas on the nodes' own disks, those missing some first, the room each node has left, and the snapshots and backups to go back to.
+  icon: hard-drive
+  requires:
+    - { group: longhorn.io, resource: volumes }
+  # Its objects are all in its own namespace: the scope's is that of the volumes' claims.
+  widgets:
+    - id: healthy
+      type: stat
+      title: Volumes healthy
+      description: Of those whose replicas say how they are. A detached one says nothing of them until it is attached again.
+      colSpan: 4
+      icon: hard-drive
+      showTotal: true
+      selectable: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: volumes, where: [{ path: $status, op: in, value: [healthy, degraded, faulted] }, { path: status.kubernetesStatus.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }] }
+      where: [{ path: $status, op: eq, value: healthy }]
+      trend:
+        query: 'sum(longhorn_volume_robustness{state="healthy",pvc_namespace=~"{{scope.namespace ?? ''.*''}}"})'
+    - id: degraded
+      type: stat
+      title: Volumes degraded
+      description: They work, with fewer good replicas than they ask for.
+      colSpan: 4
+      icon: triangle-alert
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: volumes, where: [{ path: status.kubernetesStatus.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }] }
+      where: [{ path: $status, op: eq, value: degraded }]
+      trend:
+        query: 'sum(longhorn_volume_robustness{state="degraded",pvc_namespace=~"{{scope.namespace ?? ''.*''}}"})'
+    - id: faulted
+      type: stat
+      title: Volumes faulted
+      description: No good replica is left, so no pod can use them. Longhorn's own UI can salvage one from what remains.
+      colSpan: 4
+      icon: heart-crack
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: volumes, where: [{ path: status.kubernetesStatus.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }] }
+      where: [{ path: $status, op: eq, value: faulted }]
+      trend:
+        query: 'sum(longhorn_volume_robustness{state="faulted",pvc_namespace=~"{{scope.namespace ?? ''.*''}}"})'
+    - id: no-backup
+      type: stat
+      title: Volumes never backed up
+      description: Their data is in this cluster alone.
+      colSpan: 3
+      icon: shield-off
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: volumes, where: [{ path: status.kubernetesStatus.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }] }
+      where: [{ path: status.lastBackup, op: missing }]
+    - id: backups-failed
+      type: stat
+      title: Backups failed
+      colSpan: 3
+      icon: archive
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: backups }
+      where: [{ path: $status, op: in, value: [Error, Unknown] }]
+    - id: targets-down
+      type: stat
+      title: Backup targets unavailable
+      description: Longhorn can't reach them, so no backup is made or restored.
+      colSpan: 3
+      icon: cylinder
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: backuptargets }
+      where: [{ path: $status, op: eq, value: Unavailable }]
+      trend:
+        query: 'sum(max by (backup_target) (longhorn_backup_target_status{condition="unavailable"}))'
+    - id: nodes-off
+      type: stat
+      title: Nodes taking no replicas
+      description: Not ready, out of room, or told to take none.
+      colSpan: 3
+      icon: server
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: nodes }
+      where: [{ path: $status, op: neq, value: Ready }]
+    - id: volumes
+      type: table
+      title: Volumes
+      description: Those with something wrong first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      actions: [snapshot, replicas]
+      filterBy: [healthy, degraded, faulted, no-backup]
+      order: [{ path: $status, first: [faulted, degraded] }]
+      emptyText: No volumes. A claim of a StorageClass whose provisioner is driver.longhorn.io makes one.
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: volumes, where: [{ path: status.kubernetesStatus.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }] }
+    - id: nodes
+      type: table
+      title: Nodes
+      description: How full the disks of each are, and how much of them is promised to replicas.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      actions: [disable-scheduling, enable-scheduling, evict]
+      filterBy: [nodes-off]
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: nodes }
+    - id: node-storage
+      type: timeseries
+      title: How full the nodes are
+      description: Of the disks Longhorn uses, by anything on them.
+      colSpan: 6
+      unit: ratio
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'max by (node) (longhorn_node_storage_usage_bytes) / (max by (node) (longhorn_node_storage_capacity_bytes) > 0)'
+          legend: "{{metric.node}} · {{metric.$cluster}}"
+    - id: throughput
+      type: timeseries
+      title: Read and written
+      description: By pods, across the volumes.
+      colSpan: 6
+      unit: bytesPerSecond
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum(longhorn_volume_read_throughput{pvc_namespace=~"{{scope.namespace ?? ''.*''}}"})'
+          legend: Read
+        - query: 'sum(longhorn_volume_write_throughput{pvc_namespace=~"{{scope.namespace ?? ''.*''}}"})'
+          legend: Written
+    - id: backup-heading
+      type: markdown
+      colSpan: 12
+      content: "### Backups\nA snapshot is in the volume's own replicas and goes with them. A backup is a copy in a backup target, outside the cluster."
+    - id: backups
+      type: table
+      title: Backups
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      actions: [delete]
+      filterBy: [backups-failed]
+      emptyText: None. A recurring job makes them, or Back up on a snapshot.
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: backups }
+    - id: targets
+      type: table
+      title: Backup targets
+      description: Where backups are kept.
+      colSpan: 12
+      rowClick: details
+      create: true
+      pageSize: 5
+      actions: [check, edit, delete]
+      filterBy: [targets-down]
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: backuptargets }
+    - id: jobs
+      type: table
+      title: Recurring jobs
+      description: What Longhorn does on a schedule, for the volumes of each one's groups.
+      colSpan: 12
+      rowClick: details
+      create: true
+      pageSize: 5
+      actions: [edit, delete]
+      emptyText: None, so no snapshot or backup is taken on a schedule.
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: recurringjobs }
+    - id: pods
+      type: table
+      title: Longhorn's pods
+      description: A manager on each node, the instance managers its engines and replicas run in, and the CSI driver.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      emptyText: No pods in longhorn-system, where Longhorn installs.
+      query: { cluster: "{{scope.cluster}}", namespace: longhorn-system, group: "", version: v1, resource: pods }
+---
+# Longhorn. Everything of its own is in its namespace, whatever claim it is
+# for: so that column is optional. Attaching, salvaging, reverting, restoring,
+# trimming and upgrading an engine go through Longhorn's own API, never by
+# writing its resources, and aren't among the actions.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: longhorn-volumes
+spec:
+  target: { group: longhorn.io, resource: volumes }
+  icon: hard-drive
+  topology:
+    # Its replicas and its engine have it as owner; its backups belong to the target that keeps them.
+    children:
+      - { group: longhorn.io, resource: engines }
+      - { group: longhorn.io, resource: replicas }
+      - { group: longhorn.io, resource: snapshots, newest: status.creationTime }
+      - { group: longhorn.io, resource: backupvolumes, by: spec.volumeName, holds: true }
+  extraColumns:
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Data Engine, path: spec.dataEngine, priority: 1 }
+    - { header: State, description: "While a pod uses it: healthy, degraded (fewer good replicas than asked) or faulted (none left). Else detached.", path: $status, format: status }
+    - { header: Robustness, path: status.robustness, priority: 1 }
+    - { header: Scheduled, description: "Whether every replica has a disk to live on.", path: "status.conditions[type=Scheduled].status", format: status, priority: 1 }
+    - { header: Size, path: spec.size, format: bytes, align: right }
+    - { header: On disk, description: "What one replica takes, over its share of the volume's size. Snapshots are in it, so it may go past the whole.", path: status.actualSize, of: spec.size, format: bytes, align: right }
+    - { header: Node, description: "Where it is attached.", path: status.currentNodeID, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/nodes/{{metadata.namespace}}/{{$value}}" }
+    - { header: Switchover, path: status.switchoverState, priority: 1 }
+    - { header: Claim, path: status.kubernetesStatus.pvcName, format: link, link: "/r/{{$cluster}}/core/v1/persistentvolumeclaims/{{status.kubernetesStatus.namespace}}/{{$value}}" }
+    - { header: Claim's namespace, path: status.kubernetesStatus.namespace, format: namespace }
+    - { header: Replicas, description: "How many it asks for.", path: spec.numberOfReplicas, align: right }
+    - { header: Last backup, path: status.lastBackupAt, format: age, priority: 1 }
+  summary:
+    - { header: State, path: $status, format: status }
+    - { header: Attached, path: status.state }
+    - { header: Not scheduled, description: "Why a replica has no disk to live on.", path: "status.conditions[type=Scheduled].message", hideWhenEmpty: true }
+    - { header: Degraded since, path: status.lastDegradedAt, format: age, hideWhenEmpty: true }
+    - { header: Replicas, description: "How many it asks for, each on a node of its own unless told otherwise.", path: spec.numberOfReplicas }
+    - { header: Size, path: spec.size, format: bytes }
+    - { header: On disk, description: "What one replica takes, snapshots included: with many, more than the volume's size.", path: status.actualSize, format: bytes }
+    - { header: Node, path: status.currentNodeID, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/nodes/{{metadata.namespace}}/{{$value}}" }
+    - { header: Claim, path: status.kubernetesStatus.pvcName, format: link, link: "/r/{{$cluster}}/core/v1/persistentvolumeclaims/{{status.kubernetesStatus.namespace}}/{{$value}}" }
+    - { header: PersistentVolume, path: status.kubernetesStatus.pvName, format: link, link: "/r/{{$cluster}}/core/v1/persistentvolumes/_/{{$value}}" }
+    - { header: Claim gone, description: "When its claim was deleted. The volume is kept.", path: status.kubernetesStatus.lastPVCRefAt, format: age, hideWhenEmpty: true }
+    - { header: Access mode, path: spec.accessMode }
+    - { header: Data locality, description: "Whether it keeps a replica on the node it is attached to.", path: spec.dataLocality }
+    - { header: Encrypted, path: spec.encrypted }
+    - { header: Last backup, path: status.lastBackupAt, format: age }
+    - { header: Backup target, path: spec.backupTargetName, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/backuptargets/{{metadata.namespace}}/{{$value}}" }
+  overview:
+    - id: replicas
+      type: table
+      title: Replicas
+      description: Each a whole copy, and the node and disk it lives on.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      emptyText: No replica, so there is no data to read.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: longhorn.io, version: v1beta2, resource: replicas, where: [{ path: spec.volumeName, op: eq, value: "{{object.metadata.name}}" }] }
+    # Those of the claim's namespace that mount it. With no claim there is no namespace to look in.
+    - id: pods
+      type: table
+      title: Pods using it
+      description: They mount its claim.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      emptyText: No pod mounts its claim.
+      query:
+        cluster: "{{object.$cluster}}"
+        namespace: "{{object.status.kubernetesStatus.namespace ?? '-'}}"
+        group: ""
+        version: v1
+        resource: pods
+        where: [{ path: "spec.volumes[*].persistentVolumeClaim.claimName", op: eq, value: "{{object.status.kubernetesStatus.pvcName ?? '-'}}" }]
+    - id: snapshots
+      type: table
+      title: Snapshots
+      description: Kept in its replicas, so they go with it. A backup is what outlives it.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      actions: [backup, delete]
+      emptyText: None taken.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: longhorn.io, version: v1beta2, resource: snapshots, where: [{ path: spec.volume, op: eq, value: "{{object.metadata.name}}" }] }
+    - id: backups
+      type: table
+      title: Backups
+      description: Copies in the backup target.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      emptyText: None. Its data is in this cluster alone.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: longhorn.io, version: v1beta2, resource: backups, labelSelector: "backup-volume={{object.metadata.name}}" }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: space
+          type: timeseries
+          title: Space
+          description: "What one replica takes on disk, snapshots included"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          series:
+            - query: 'max(longhorn_volume_actual_size_bytes{volume="{{object.metadata.name}}"})'
+              legend: On disk
+          references:
+            - { label: size, path: object.spec.size }
+        - id: throughput
+          type: timeseries
+          title: Throughput
+          description: "Read and written a second, while it is attached"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytesPerSecond
+          series:
+            - query: 'sum(longhorn_volume_read_throughput{volume="{{object.metadata.name}}"})'
+              legend: Read
+            - query: 'sum(longhorn_volume_write_throughput{volume="{{object.metadata.name}}"})'
+              legend: Written
+        - id: iops
+          type: timeseries
+          title: Operations a second
+          description: "Reads and writes"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - query: 'sum(longhorn_volume_read_iops{volume="{{object.metadata.name}}"})'
+              legend: Reads
+            - query: 'sum(longhorn_volume_write_iops{volume="{{object.metadata.name}}"})'
+              legend: Writes
+        - id: latency
+          type: timeseries
+          title: Latency
+          description: "How long a read and a write take. A write waits for every replica."
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: seconds
+          series:
+            - query: 'max(longhorn_volume_read_latency{volume="{{object.metadata.name}}"}) / 1e9'
+              legend: Read
+            - query: 'max(longhorn_volume_write_latency{volume="{{object.metadata.name}}"}) / 1e9'
+              legend: Write
+  actions:
+    - name: snapshot
+      key: "k"
+      label: Take snapshot
+      icon: camera
+      confirm: "Keeps the volume as it is now, in its own replicas. What pods haven't written to disk yet isn't in it."
+      # A detached one has no engine running to take it.
+      when: [{ path: status.state, op: eq, value: attached }]
+      create:
+        apiVersion: longhorn.io/v1beta2
+        kind: Snapshot
+        metadata:
+          generateName: manual-
+        spec:
+          volume: "{{metadata.name}}"
+          createSnapshot: true
+    - name: replicas
+      key: "r"
+      label: Set replicas
+      icon: scaling
+      inputs:
+        - { name: replicas, label: Replicas, type: number, required: true, min: 1, max: 20, default: "{{spec.numberOfReplicas}}", help: "Each is a whole copy, on a node of its own with room for it: more than there are such nodes leaves the volume degraded. Fewer deletes some of the copies." }
+      when: [{ path: status.state, op: eq, value: attached }]
+      patch: { spec: { numberOfReplicas: "{{inputs.replicas}}" } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: longhorn-replicas
+spec:
+  target: { group: longhorn.io, resource: replicas }
+  icon: database
+  extraColumns:
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Data Engine, path: spec.dataEngine, priority: 1 }
+    - { header: State, description: "Unscheduled while no disk takes it, failed once it was lost.", path: $status, format: status }
+    - { header: Node, path: spec.nodeID, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/nodes/{{metadata.namespace}}/{{$value}}" }
+    - { header: Disk, path: spec.diskPath, format: mono }
+    - { header: InstanceManager, path: status.instanceManagerName, priority: 1 }
+    - { header: Image, path: status.currentImage, format: mono, priority: 1 }
+    - { header: Volume, path: spec.volumeName, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/volumes/{{metadata.namespace}}/{{$value}}" }
+    - { header: Last healthy, path: spec.lastHealthyAt, format: age, priority: 1 }
+  summary:
+    - { header: State, path: $status, format: status }
+    - { header: Volume, path: spec.volumeName, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/volumes/{{metadata.namespace}}/{{$value}}" }
+    - { header: Node, path: spec.nodeID, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/nodes/{{metadata.namespace}}/{{$value}}" }
+    - { header: Disk, path: spec.diskPath, format: mono }
+    - { header: Folder, description: "On that disk, under replicas/.", path: spec.dataDirectoryName, format: mono }
+    - { header: Size, path: spec.volumeSize, format: bytes }
+    - { header: Failed, path: spec.failedAt, format: age, hideWhenEmpty: true }
+    - { header: Last healthy, path: spec.lastHealthyAt, format: age }
+    - { header: Being evicted, path: spec.evictionRequested }
+    - { header: Instance manager, description: "The pod it runs in.", path: status.instanceManagerName, format: link, link: "/r/{{$cluster}}/core/v1/pods/{{metadata.namespace}}/{{$value}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: longhorn-engines
+spec:
+  target: { group: longhorn.io, resource: engines }
+  icon: cpu
+  extraColumns:
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Data Engine, path: spec.dataEngine, priority: 1 }
+    - { header: State, path: $status, format: status }
+    - { header: Node, path: spec.nodeID, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/nodes/{{metadata.namespace}}/{{$value}}" }
+    - { header: InstanceManager, path: status.instanceManagerName, priority: 1 }
+    - { header: Volume, path: spec.volumeName, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/volumes/{{metadata.namespace}}/{{$value}}" }
+  summary:
+    - { header: State, path: $status, format: status }
+    - { header: Volume, path: spec.volumeName, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/volumes/{{metadata.namespace}}/{{$value}}" }
+    - { header: Node, path: spec.nodeID, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/nodes/{{metadata.namespace}}/{{$value}}" }
+    - { header: Device, description: "On that node, which the pod's filesystem is on.", path: status.endpoint, format: mono }
+    - { header: Size, path: status.currentSize, format: bytes }
+    - { header: Expanding, path: status.isExpanding }
+    - { header: Instance manager, description: "The pod it runs in.", path: status.instanceManagerName, format: link, link: "/r/{{$cluster}}/core/v1/pods/{{metadata.namespace}}/{{$value}}" }
+  overview:
+    - id: replicas
+      type: detail
+      title: Replicas
+      description: "Those it writes to. RW is in step, WO is being rebuilt, ERR has failed."
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.replicaModeMap
+      emptyText: None while it isn't running.
+      fields:
+        - { header: Replica, path: key, format: mono }
+        - { header: Mode, path: value, format: status, intents: { RW: good, WO: warning, ERR: critical } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: longhorn-nodes
+spec:
+  target: { group: longhorn.io, resource: nodes }
+  icon: server
+  topology:
+    # The replicas on its disks: each belongs to its volume.
+    children:
+      - { group: longhorn.io, resource: replicas, by: spec.nodeID, holds: true }
+  extraColumns:
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Status, description: "Ready, or what keeps replicas off it.", path: $status, format: status }
+    - { header: Ready, path: "status.conditions[type=Ready].status", priority: 1 }
+    - { header: AllowScheduling, path: spec.allowScheduling, priority: 1 }
+    - { header: Schedulable, path: "status.conditions[type=Schedulable].status", priority: 1 }
+    - { header: Storage, description: "Of its disks together. The bar is how full they are, by anything on them, where the cluster's Prometheus reports it.", path: "status.diskStatus[*].storageMaximum", format: bytes, align: right, used: { query: "max by (node) (longhorn_node_storage_usage_bytes)", match: { node: metadata.name } } }
+    - { header: Promised, description: "What its replicas may grow to, as a share of its disks. Longhorn may promise more than there is.", path: "status.diskStatus[*].storageScheduled", of: "status.diskStatus[*].storageMaximum", format: bytes, align: right }
+    - { header: Zone, path: status.zone, priority: 1 }
+    - { header: Tags, path: "spec.tags[*]", priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Not ready, cases: [{ when: [{ path: "status.conditions[type=Ready].status", op: neq, value: "True" }], value: "{{status.conditions[type=Ready].message}}" }], hideWhenEmpty: true }
+    - { header: Takes replicas, description: "Whether new ones may go to it. Those it has stay either way.", path: spec.allowScheduling }
+    - { header: Evicting, description: "Whether Longhorn is moving its replicas to other nodes.", path: spec.evictionRequested }
+    - { header: Storage, path: "status.diskStatus[*].storageMaximum", format: bytes }
+    - { header: Free, path: "status.diskStatus[*].storageAvailable", format: bytes }
+    - { header: Promised, description: "What its replicas may grow to, as a share of its disks.", path: "status.diskStatus[*].storageScheduled", of: "status.diskStatus[*].storageMaximum", format: bytes }
+    - { header: Tags, path: "spec.tags[*]" }
+    - { header: Zone, path: status.zone, hideWhenEmpty: true }
+    - { header: Kubernetes Node, path: metadata.name, format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
+  overview:
+    - id: disks
+      type: detail
+      title: Disks
+      description: Where its replicas live.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.diskStatus
+      emptyText: No disk, so it holds no replica.
+      fields:
+        - { header: Path, path: value.diskPath, format: mono }
+        - { header: Name, path: key, format: mono }
+        - { header: Ready, path: "value.conditions[type=Ready].status", format: status }
+        - { header: Schedulable, path: "value.conditions[type=Schedulable].status", format: status }
+        - { header: Why not, cases: [{ when: [{ path: "value.conditions[type=Schedulable].status", op: eq, value: "False" }], value: "{{value.conditions[type=Schedulable].message}}" }] }
+        - { header: Size, path: value.storageMaximum, format: bytes, align: right }
+        - { header: Free, path: value.storageAvailable, format: bytes, align: right }
+        - { header: Promised, path: value.storageScheduled, of: value.storageMaximum, format: bytes, align: right }
+    - id: replicas
+      type: table
+      title: Replicas
+      description: On its disks.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      emptyText: None on its disks.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: longhorn.io, version: v1beta2, resource: replicas, where: [{ path: spec.nodeID, op: eq, value: "{{object.metadata.name}}" }] }
+    - id: volumes
+      type: table
+      title: Volumes attached
+      description: To pods on this node.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      emptyText: No pod on it uses a Longhorn volume.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: longhorn.io, version: v1beta2, resource: volumes, where: [{ path: status.currentNodeID, op: eq, value: "{{object.metadata.name}}" }] }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: storage
+          type: timeseries
+          title: Storage
+          description: "Used by anything on its disks, promised to replicas, and kept back from them"
+          colSpan: 12
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          series:
+            - query: 'max(longhorn_node_storage_usage_bytes{node="{{object.metadata.name}}"})'
+              legend: Used
+            - query: 'max(longhorn_node_storage_scheduled_bytes{node="{{object.metadata.name}}"})'
+              legend: Promised
+            - query: 'max(longhorn_node_storage_reservation_bytes{node="{{object.metadata.name}}"})'
+              legend: Reserved
+          references:
+            - { label: capacity, path: "object.status.diskStatus[*].storageMaximum" }
+  actions:
+    - name: disable-scheduling
+      key: "z"
+      label: Disable scheduling
+      icon: ban
+      confirm: "Longhorn puts no new replica on this node. Those it has stay, and pods go on running there."
+      when: [{ path: spec.allowScheduling, op: eq, value: "true" }]
+      patch: { spec: { allowScheduling: false } }
+    # Longhorn refuses to schedule on a node it is evicting: this ends that too.
+    - name: enable-scheduling
+      key: "z"
+      label: Enable scheduling
+      icon: circle-check
+      confirm: "Longhorn may put replicas on this node again. If it was moving them away, it stops: a copy it had begun for that may stay beside the first."
+      when: [{ path: spec.allowScheduling, op: eq, value: "false" }]
+      patch: { spec: { allowScheduling: true, evictionRequested: false } }
+    - name: evict
+      key: "x"
+      label: Evict replicas
+      icon: send
+      destructive: true
+      confirm: "Longhorn moves every replica to other nodes and puts no new one here, until scheduling is enabled again. Each is copied before it goes: one that finds no node with room stays."
+      when: [{ path: spec.evictionRequested, op: neq, value: "true" }]
+      patch: { spec: { allowScheduling: false, evictionRequested: true } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: longhorn-snapshots
+spec:
+  target: { group: longhorn.io, resource: snapshots }
+  icon: camera
+  extraColumns:
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Volume, path: spec.volume, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/volumes/{{metadata.namespace}}/{{$value}}" }
+    - { header: CreationTime, path: status.creationTime, format: age }
+    - { header: ReadyToUse, path: $status, format: status }
+    - { header: RestoreSize, path: status.restoreSize, format: bytes, align: right, priority: 1 }
+    - { header: Size, description: "What was written between the one before and it.", path: status.size, format: bytes, align: right }
+    - header: Taken by
+      description: "A recurring job, somebody, or Longhorn itself as it rebuilt a replica."
+      cases:
+        - { when: [{ path: status.labels.RecurringJob, op: exists }], value: "{{status.labels.RecurringJob}}" }
+        - { when: [{ path: status.userCreated, op: eq, value: "true" }], value: On request }
+        - { when: [{ path: status.creationTime, op: exists }], value: Longhorn }
+  sort: { column: CreationTime, descending: true }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Error, path: status.error, hideWhenEmpty: true }
+    - { header: Volume, path: spec.volume, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/volumes/{{metadata.namespace}}/{{$value}}" }
+    - { header: Taken, path: status.creationTime, format: age }
+    - { header: Recurring job, path: status.labels.RecurringJob, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/recurringjobs/{{metadata.namespace}}/{{$value}}", hideWhenEmpty: true }
+    - { header: Size, description: "What was written between the one before and it.", path: status.size, format: bytes }
+    - { header: Volume's size, path: status.restoreSize, format: bytes }
+    - { header: Snapshot before, path: status.parent, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/snapshots/{{metadata.namespace}}/{{$value}}", hideWhenEmpty: true }
+  overview:
+    - id: backups
+      type: table
+      title: Backups
+      description: Made from it.
+      colSpan: 12
+      rowClick: details
+      hideWhenEmpty: true
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: longhorn.io, version: v1beta2, resource: backups, where: [{ path: spec.snapshotName, op: eq, value: "{{object.metadata.name}}" }] }
+  actions:
+    - name: backup
+      key: "b"
+      label: Back up
+      icon: archive
+      confirm: "Copies it to the volume's backup target. Only what the last backup doesn't have is sent."
+      when: [{ path: $status, op: eq, value: Ready }]
+      create:
+        apiVersion: longhorn.io/v1beta2
+        kind: Backup
+        metadata:
+          generateName: backup-
+        spec:
+          snapshotName: "{{metadata.name}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: longhorn-backups
+spec:
+  target: { group: longhorn.io, resource: backups }
+  icon: archive
+  extraColumns:
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: SnapshotName, path: status.snapshotName, priority: 1 }
+    - { header: SnapshotSize, description: "What it holds.", path: status.size, format: bytes, align: right }
+    - { header: SnapshotCreatedAt, description: "The moment it holds the volume as of.", template: "{{status.snapshotCreatedAt ?? metadata.creationTimestamp}}", format: age }
+    - { header: BackupTarget, path: status.backupTargetName, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/backuptargets/{{metadata.namespace}}/{{$value}}" }
+    - { header: State, path: $status, format: status }
+    - { header: LastSyncedAt, path: status.lastSyncedAt, format: age, priority: 1 }
+    # The label is there from the start; the status once it has begun.
+    - { header: Volume, path: 'metadata.labels["backup-volume"]', format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/volumes/{{metadata.namespace}}/{{$value}}" }
+    - { header: Error, path: status.error, priority: 1 }
+  sort: { column: SnapshotCreatedAt, descending: true }
+  summary:
+    - { header: State, path: $status, format: status }
+    - { header: Error, path: status.error, hideWhenEmpty: true }
+    - { header: Progress, template: "{{status.progress ?? 0}}%" }
+    - { header: Volume, path: 'metadata.labels["backup-volume"]', format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/volumes/{{metadata.namespace}}/{{$value}}" }
+    - { header: Snapshot, path: spec.snapshotName, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/snapshots/{{metadata.namespace}}/{{$value}}" }
+    - { header: Holds the volume as of, path: status.snapshotCreatedAt, format: age }
+    - { header: Made, path: status.backupCreatedAt, format: age }
+    - { header: Recurring job, path: status.labels.RecurringJob, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/recurringjobs/{{metadata.namespace}}/{{$value}}", hideWhenEmpty: true }
+    - { header: Size, path: status.size, format: bytes }
+    - { header: Sent, description: "What the backup before it didn't have.", path: status.newlyUploadDataSize, format: bytes }
+    - { header: Volume's size, path: status.volumeSize, format: bytes }
+    - { header: Mode, path: spec.backupMode }
+    - { header: Backup target, path: status.backupTargetName, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/backuptargets/{{metadata.namespace}}/{{$value}}" }
+    - { header: Address, description: "What a volume or a StorageClass restores from (fromBackup).", path: status.url, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: longhorn-backupvolumes
+spec:
+  target: { group: longhorn.io, resource: backupvolumes }
+  icon: package
+  extraColumns:
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: BackupTarget, path: spec.backupTargetName, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/backuptargets/{{metadata.namespace}}/{{$value}}" }
+    - { header: CreatedAt, path: status.createdAt, format: age, priority: 1 }
+    - { header: LastBackupName, path: status.lastBackupName, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/backups/{{metadata.namespace}}/{{$value}}" }
+    - { header: LastBackupAt, path: status.lastBackupAt, format: age }
+    - { header: LastSyncedAt, path: status.lastSyncedAt, format: age, priority: 1 }
+    - { header: Volume, path: spec.volumeName, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/volumes/{{metadata.namespace}}/{{$value}}" }
+    - { header: Stored, description: "What its backups take in the target, together.", path: status.dataStored, format: bytes, align: right }
+  summary:
+    - { header: Volume, description: "It may be gone: its backups stay.", path: spec.volumeName, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/volumes/{{metadata.namespace}}/{{$value}}" }
+    - { header: Backup target, path: spec.backupTargetName, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/backuptargets/{{metadata.namespace}}/{{$value}}" }
+    - { header: Last backup, path: status.lastBackupAt, format: age }
+    - { header: Stored, description: "What its backups take in the target, together.", path: status.dataStored, format: bytes }
+    - { header: Volume's size, path: status.size, format: bytes }
+    - { header: Storage class, path: status.storageClassName }
+  overview:
+    - id: backups
+      type: table
+      title: Backups
+      colSpan: 12
+      rowClick: details
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: longhorn.io, version: v1beta2, resource: backups, where: [{ path: "metadata.ownerReferences[*].name", op: eq, value: "{{object.metadata.name}}" }] }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: longhorn-backuptargets
+spec:
+  target: { group: longhorn.io, resource: backuptargets }
+  icon: cylinder
+  topology:
+    children:
+      - { group: longhorn.io, resource: backupvolumes }
+      - { group: longhorn.io, resource: backups, newest: status.snapshotCreatedAt }
+  extraColumns:
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: URL, path: spec.backupTargetURL, format: mono }
+    - { header: Credential, description: "The Secret with the keys to it.", path: spec.credentialSecret, priority: 1 }
+    # Longhorn prints how often it looks under this name.
+    - { header: LastBackupAt, description: "How often Longhorn looks in it for backups, whatever its name says.", path: spec.pollInterval, priority: 1 }
+    - { header: Available, description: "NotSet while it has no address, so nothing is backed up to it.", path: $status, format: status }
+    - { header: LastSyncedAt, path: status.lastSyncedAt, format: age }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Unavailable, description: "What Longhorn was told when it tried it.", path: "status.conditions[type=Unavailable].message", hideWhenEmpty: true }
+    - { header: Address, path: spec.backupTargetURL, format: mono }
+    - { header: Credentials, description: "The Secret with the keys to it.", path: spec.credentialSecret, format: link, link: "/r/{{$cluster}}/core/v1/secrets/{{metadata.namespace}}/{{$value}}" }
+    - { header: Looked in every, path: spec.pollInterval }
+    - { header: Last looked in, path: status.lastSyncedAt, format: age }
+  overview:
+    - id: volumes
+      type: table
+      title: Volumes backed up
+      description: Those it holds backups of, some of volumes that are gone or another cluster's.
+      colSpan: 12
+      rowClick: details
+      search: true
+      emptyText: It holds no backup.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: longhorn.io, version: v1beta2, resource: backupvolumes, where: [{ path: spec.backupTargetName, op: eq, value: "{{object.metadata.name}}" }] }
+  tabs:
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, labelSelector: "app=longhorn-manager" }
+          container: longhorn-manager
+          lines: [{ path: controller, op: eq, value: longhorn-backup-target }, { path: name, op: eq, value: "{{object.metadata.name}}" }]
+          emptyText: "Nothing about it among the managers' last lines: they write when something is wrong."
+  actions:
+    - name: check
+      key: "r"
+      label: Check now
+      icon: refresh-cw
+      confirm: "Longhorn looks in it again now, for whether it answers and what backups it holds."
+      when: [{ path: spec.backupTargetURL, op: exists }]
+      patch: { spec: { syncRequestedAt: "{{now}}" } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: longhorn-recurringjobs
+spec:
+  target: { group: longhorn.io, resource: recurringjobs }
+  icon: clock
+  extraColumns:
+    - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
+    - { header: Groups, description: "Of volumes it runs for. Those in none and with no job of their own are in default.", path: "spec.groups[*]" }
+    - { header: Cron, path: spec.cron, format: cron }
+    - { header: Next, description: "When it next runs, in UTC.", path: spec.cron, format: nextRun }
+    - { header: RetentionPolicy, path: spec.retentionPolicy, priority: 1 }
+    - { header: RetainAge, path: spec.retainAge, priority: 1 }
+    - { header: Concurrency, path: spec.concurrency, priority: 1 }
+    - { header: Labels, path: spec.labels, format: labels, priority: 1 }
+  summary:
+    - { header: Task, path: spec.task }
+    - { header: When, path: spec.cron, format: cron }
+    - { header: Next run, description: "In UTC.", path: spec.cron, format: nextRun }
+    - { header: Groups, description: "Of volumes it runs for. A volume with no job or group of its own is in default.", path: "spec.groups[*]" }
+    - { header: Keeps, description: "Of each volume's snapshots or backups, the newest.", path: spec.retain }
+    - { header: Keeps for, path: spec.retainAge }
+    - { header: Retention, path: spec.retentionPolicy }
+    - { header: Volumes at a time, path: spec.concurrency }
+    - { header: Has run, description: "Times.", path: status.executionCount }
+  overview:
+    - id: snapshots
+      type: table
+      title: Snapshots
+      description: Those it took that are still kept.
+      colSpan: 12
+      rowClick: details
+      search: true
+      hideWhenEmpty: true
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: longhorn.io, version: v1beta2, resource: snapshots, where: [{ path: status.labels.RecurringJob, op: eq, value: "{{object.metadata.name}}" }] }
+    - id: backups
+      type: table
+      title: Backups
+      description: Those it made that are still kept.
+      colSpan: 12
+      rowClick: details
+      search: true
+      hideWhenEmpty: true
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: longhorn.io, version: v1beta2, resource: backups, where: [{ path: status.labels.RecurringJob, op: eq, value: "{{object.metadata.name}}" }] }
+  tabs:
+    # It runs as a CronJob of its name.
+    - id: runs
+      label: Runs
+      placement: afterOverview
+      widgets:
+        - id: jobs
+          type: table
+          title: Jobs
+          colSpan: 12
+          rowClick: details
+          emptyText: It hasn't run lately.
+          order: [{ path: metadata.creationTimestamp, descending: true }]
+          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: batch, version: v1, resource: jobs, labelSelector: "recurring-job.longhorn.io={{object.metadata.name}}" }
+        - id: logs
+          type: logs
+          title: Logs
+          colSpan: 12
+          query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: "", version: v1, resource: pods, labelSelector: "recurring-job.longhorn.io={{object.metadata.name}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: longhorn-recurring-job
+spec:
+  title: Recurring job
+  description: "Has Longhorn take snapshots or backups on a schedule, and drop the oldest."
+  icon: clock
+  category: Longhorn
+  target: { group: longhorn.io, resource: recurringjobs }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Job }
+    - { name: name, label: Name, type: text, required: true, placeholder: nightly-backup, pattern: "^[a-z0-9]([-a-z0-9]{0,38}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes, 40 at most.", autofocus: true, section: Job }
+    - { name: namespace, label: Namespace, type: text, required: true, default: longhorn-system, help: "Longhorn's own: it takes its resources from no other.", section: Job }
+    - { name: task, label: Task, type: select, required: true, default: backup, options: [snapshot, backup, snapshot-force-create, backup-force-create, snapshot-cleanup, snapshot-delete, filesystem-trim], help: "A snapshot is kept in the volume's replicas; a backup is one copied to its backup target. The -force-create ones go on even if the old ones couldn't be dropped.", path: spec.task, section: Job }
+    - { name: cron, label: When, type: text, format: cron, required: true, default: "0 2 * * *", help: "Minute, hour, day, month and weekday, in UTC.", path: spec.cron, section: Job }
+    - name: groups
+      label: Groups of volumes
+      type: list
+      itemLabel: group
+      default: [{ name: default }]
+      help: "default is every volume with no job or group of its own. A volume joins another by its label recurring-job-group.longhorn.io/<group>: enabled."
+      section: Volumes
+      fields:
+        - { name: name, label: Group, type: text, required: true, placeholder: default }
+    - { name: concurrency, label: Volumes at a time, type: number, required: true, min: 1, default: 2, path: spec.concurrency, section: Volumes }
+    - { name: retain, label: Keep, type: number, required: true, min: 0, max: 250, default: 7, help: "Of each volume, the newest. Longhorn makes it 0 for the snapshot-cleanup and filesystem-trim tasks, which keep nothing, and at least 1 for the rest.", path: spec.retain, section: Keeping }
+    - { name: labels, label: Labels, type: keyvalue, help: "Written on each snapshot or backup.", path: spec.labels, section: Keeping }
+  resources:
+    - apiVersion: longhorn.io/v1beta2
+      kind: RecurringJob
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        name: "{{values.name}}"
+        task: "{{values.task}}"
+        cron: "{{values.cron}}"
+        groups: "{{values.groups[*].name}}"
+        concurrency: "{{values.concurrency}}"
+        retain: "{{values.retain}}"
+        labels: "{{values.labels}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: longhorn-backup-target
+spec:
+  title: Backup target
+  description: "Where Longhorn keeps backups, outside the cluster. Volumes go to the one called default unless they name another."
+  icon: cylinder
+  category: Longhorn
+  target: { group: longhorn.io, resource: backuptargets }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true, section: Target }
+    - { name: name, label: Name, type: text, required: true, placeholder: offsite, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Target }
+    - { name: namespace, label: Namespace, type: text, required: true, default: longhorn-system, help: "Longhorn's own: it takes its resources from no other.", section: Target }
+    - { name: url, label: Address, type: text, required: true, placeholder: "s3://backups@eu-west-1/", pattern: "^(s3|nfs|cifs|azblob)://.+$", patternMessage: "Starts with s3://, nfs://, cifs:// or azblob://.", help: "s3://bucket@region/path, nfs://server:/path, cifs://server/share or azblob://container@core.windows.net/.", path: spec.backupTargetURL, section: Storage }
+    - { name: secret, label: Credentials Secret, type: text, placeholder: offsite-credentials, help: "A Secret in the same namespace, with keys such as AWS_ACCESS_KEY_ID. Create it first: the keys are never asked here.", path: spec.credentialSecret, section: Storage }
+    - { name: poll, label: Look in it every, type: text, required: true, default: 5m0s, pattern: "^([0-9]+(s|m|h))+$", patternMessage: "A duration: 5m, 1h.", help: "For backups another cluster left there. 0s never looks.", path: spec.pollInterval, section: Storage }
+  resources:
+    - apiVersion: longhorn.io/v1beta2
+      kind: BackupTarget
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        backupTargetURL: "{{values.url}}"
+        credentialSecret: "{{values.secret}}"
+        pollInterval: "{{values.poll}}"
