@@ -21,9 +21,17 @@ function logfmtFields(line: string): Record<string, string> | undefined {
   return "level" in fields || "msg" in fields ? fields : undefined
 }
 
-/** What a structured log line says by name, JSON or logfmt. */
+/** `Kafka(streaming/events)`: the object a line in plain words is about, as Strimzi's operators write it. */
+const OBJECT = /\b[A-Z][A-Za-z0-9]*\([\w.-]+\/[\w.-]+\)/
+
+function objectField(line: string): Record<string, string> | undefined {
+  const object = OBJECT.exec(line)?.[0]
+  return object ? { object } : undefined
+}
+
+/** What a structured log line says by name, JSON or logfmt, or the `object` a line in plain words names. */
 export function logFields(line: string): Record<string, unknown> | undefined {
-  return jsonFields(line) ?? logfmtFields(line)
+  return jsonFields(line) ?? logfmtFields(line) ?? objectField(line)
 }
 
 /** The lines whose fields match the conditions; every line, with none. A line with no fields matches none. */

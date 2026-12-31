@@ -9,6 +9,7 @@ import { rolloutsLogLine } from "./seed/rollouts"
 import { sealedSecretsLogLine } from "./seed/sealedSecrets"
 import { stepLogLine, stepLogs, tektonLogLine } from "./seed/tekton"
 import { longhornLogLine } from "./seed/longhorn"
+import { strimziLogLine } from "./seed/strimzi"
 import { isVeleroServer, veleroLogLine } from "./seed/velero"
 
 const PATHS = ["/", "/api/cart", "/api/products?page=2", "/api/checkout", "/healthz", "/static/app.3f9a1c.js", "/api/payments/intents", "/api/search?q=shoes"]
@@ -57,6 +58,7 @@ export function logLine(pod: K8sObject, container: string, image: string, r: Rng
   const controller = fluxController(image)
   if (controller) return fluxLogLine(controller, reconciled, r, at)
   if (container === "longhorn-manager") return longhornLogLine(reconciled.filter((o) => o.apiVersion.startsWith("longhorn.io/")), r, at)
+  if (image.startsWith("quay.io/strimzi/operator:")) return strimziLogLine(container, reconciled, r, at)
   if (isVeleroServer(container, image)) return veleroLogLine(reconciled, r, at)
   if (pod.metadata.labels?.["tekton.dev/taskRun"]) return stepLogLine(container, r, at)
   if (container === "tekton-pipelines-controller") return tektonLogLine(reconciled, r, at)

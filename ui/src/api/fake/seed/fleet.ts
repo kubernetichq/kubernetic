@@ -282,6 +282,12 @@ const metallb: NamespaceSeed = {
   ],
 }
 
+/** Strimzi: its operator, and the namespace of the Kafka clusters it runs (see `strimzi.ts`). */
+const strimzi: NamespaceSeed[] = [
+  { name: "strimzi", team: "platform", workloads: [{ name: "strimzi-cluster-operator", kind: "Deployment", image: "quay.io/strimzi/operator:1.4.0", replicas: 1, port: 8080, cpu: "200m", memory: "384Mi" }] },
+  { name: "streaming", team: "data-platform", workloads: [] },
+]
+
 /** Longhorn, as its chart installs it: a manager and a CSI plugin on each node, and the instance manager its engines and replicas run in (see `longhorn.ts`). */
 const longhorn: NamespaceSeed = {
   name: "longhorn-system",
@@ -513,7 +519,7 @@ export const FLEET: ClusterSeed[] = [
       { name: "default-pool", count: 4, instanceType: "n2-standard-8", cpu: 8, memoryGi: 32 },
       { name: "highmem-pool", count: 2, instanceType: "n2-highmem-8", cpu: 8, memoryGi: 64 },
     ],
-    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, pgoSystem, storefront(3, { otel: true, host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { otel: true, host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, envoyGateway, certManager, externalSecrets, kyverno(3), istioSystem, keda(), velero, argoRollouts(2), ...opentelemetry],
+    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, pgoSystem, storefront(3, { otel: true, host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { otel: true, host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, envoyGateway, certManager, externalSecrets, kyverno(3), istioSystem, keda(), velero, argoRollouts(2), ...opentelemetry, ...strimzi],
   },
   {
     name: "prod-us-east-1",

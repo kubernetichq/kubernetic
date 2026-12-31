@@ -80,6 +80,7 @@ const KIND_ICONS: Record<string, string> = {
   Machine: "server", MachineSet: "layers", MachineDeployment: "layers", MachinePool: "boxes", MachineHealthCheck: "stethoscope", MachineDrainRule: "list-ordered",
   ClusterClass: "clipboard-list", KubeadmControlPlane: "server-cog", KubeadmConfig: "file-code",
   Revision: "git-commit-horizontal", Broker: "inbox", Trigger: "funnel",
+  Kafka: "waypoints", KafkaNodePool: "server", KafkaTopic: "list-ordered", KafkaUser: "user", KafkaConnect: "plug", KafkaConnector: "puzzle",
   AuthorizationPolicy: "shield", RequestAuthentication: "key-square", Telemetry: "activity",
 }
 
@@ -98,6 +99,7 @@ const GROUP_KIND_ICONS: Record<string, string> = {
   "platform.acme.io/Bucket": "cylinder",
   "projectcalico.org/NetworkPolicy": "brick-wall",
   "networking.istio.io/Gateway": "sailboat",
+  "core.strimzi.io/StrimziPodSet": "boxes",
   "longhorn.io/Volume": "hard-drive",
   "longhorn.io/Replica": "database",
   "longhorn.io/Engine": "cpu",

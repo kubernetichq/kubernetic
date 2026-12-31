@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from "react"
-import type { TableWidget as TableWidgetSpec } from "@/api/idp"
+import { DEFAULT_CLUSTER, type TableWidget as TableWidgetSpec } from "@/api/idp"
 import { useFleetDiscovery } from "@/api/idpHooks"
 import type { ClusterObject } from "@/api/types"
 import type { SelectReason } from "@/components/molecules/DataTable"
@@ -26,7 +26,8 @@ export function TableWidget({ widget }: { widget: TableWidgetSpec }) {
   const selected = details ? panelRow : widgets[widget.id]?.selectedRow
   // Each row's own type, where the table is of every type of a group.
   const any = isAnyResource(query)
-  const types = useFleetDiscovery(query.cluster, query.group).data
+  // While it waits for a row picked in another table, its query may name no cluster yet.
+  const types = useFleetDiscovery(query.cluster ?? DEFAULT_CLUSTER, query.group).data
   const { group, version, resource } = query
   const rowType = useCallback((o: ClusterObject) => typeOfRow({ group, version, resource }, types, o), [group, version, resource, types])
   const onSelect = (row: ClusterObject | undefined, reason: SelectReason) => {

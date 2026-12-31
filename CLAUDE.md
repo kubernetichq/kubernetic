@@ -1149,7 +1149,8 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
 - A `logs` widget (`LogsWidget`) shows the logs of the pods its query lists, or
   by `lines` (a `where` on each line's fields, JSON or logfmt,
   `lib/logFields.ts`) only those about one object: each Flux type's "Controller
-  logs" tab, as `flux logs --kind --name`. Give an operator's types the same tab
+  logs" tab, as `flux logs --kind --name`. A line in plain words has one field,
+  `object`, where it names one as `Kind(namespace/name)` (Strimzi's operators). Give an operator's types the same tab
   in their Views, never code. The lines are looked for in what the viewer holds,
   a pod's last 1,000.
 - What a Page or View asks for in a version the cluster doesn't serve comes in

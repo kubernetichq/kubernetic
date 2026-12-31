@@ -37,6 +37,8 @@ export const PageViewTekton: Story = { render: () => <PageViewPage />, parameter
 export const PageViewArgoRollouts: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/argo-rollouts" } }
 /** Collectors on prod-eu and staging, where one names an exporter its image doesn't have and the agents' traces go nowhere. */
 export const PageViewOpenTelemetry: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/opentelemetry" } }
+/** Strimzi in production: a topic with too few brokers for it, a connector with a failed task, and a Kafka with no nodes. */
+export const PageViewStrimzi: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/strimzi" } }
 /** Longhorn on the edge: a volume with a replica nowhere to go, a backup that failed and a target that doesn't answer. */
 export const PageViewLonghorn: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/longhorn" } }
 /** Cluster API on the hub: two stores' clusters, one paused, and one missing a GPU machine. */

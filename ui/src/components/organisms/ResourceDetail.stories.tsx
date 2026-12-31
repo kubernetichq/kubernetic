@@ -109,6 +109,9 @@ export const GrafanaAlertRuleGroup: Story = { args: { objRef: { cluster: "prod-e
 /** Most of its CPU limit is used, and Metrics shows how much of its nodes the pods request. */
 /** What breaks it, each a link; its View is that of every kind of its group. */
 export const GatekeeperConstraint: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "constraints.gatekeeper.sh", version: "v1beta1", resource: "k8sallowedrepos", name: "approved-registries" } } }
+export const StrimziKafka: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "kafka.strimzi.io", version: "v1", resource: "kafkas", namespace: "streaming", name: "events" } } }
+export const StrimziTopic: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "kafka.strimzi.io", version: "v1", resource: "kafkatopics", namespace: "streaming", name: "orders" } } }
+export const StrimziConnectorTaskFailed: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "kafka.strimzi.io", version: "v1", resource: "kafkaconnectors", namespace: "streaming", name: "orders-to-warehouse" } } }
 export const LonghornBackupTargetDown: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "longhorn.io", version: "v1beta2", resource: "backuptargets", namespace: "longhorn-system", name: "head-office" } } }
 /** One of its sets of workers finds no host for a machine: the status says so where its phase stays Provisioned. */
 export const ClusterAPICluster: Story = { args: { objRef: { cluster: "mgmt-eu-west", group: "cluster.x-k8s.io", version: "v1beta2", resource: "clusters", namespace: "workload-clusters", name: "analytics" } } }

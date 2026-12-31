@@ -97,6 +97,7 @@ import {
   xrdStatus,
 } from "./seed/crossplane"
 import { FLEET } from "./seed/fleet"
+import { isStrimzi, kafkaOf, settleStrimzi, TOPIC_GROUPS, TOPIC_RATE, touchedBy } from "./seed/strimzi"
 import { checkTarget, claimBackup, claimVolume, finishBackup, isLonghorn, LONGHORN_CLASS, LONGHORN_NS, longhornDenial, makeBackupVolume, makeVolume, noteBackups, settleNodes, settleVolume, takeSnapshot } from "./seed/longhorn"
 import { CAPI_NS, clusterApiDenial, isClusterApi, settleWorkloadCluster } from "./seed/clusterapi"
 import { brokerStatus, defaultKnative, generationOf, isBroker, isKnative, isKnativeService, isMissingImage, isOfTemplate, isRevision, isTrigger, knativeDenial, knativeServiceStatus, makeRevision, partsOf, revisionDeployment, revisionsOf, revisionStatus, triggerStatus } from "./seed/knative"
@@ -1749,6 +1750,61 @@ function fakeMetallb(cluster: string, q: RangeQuery): PromMatrix {
   return matrix([...new Set(sessions.map(by.of))].flatMap((v) => seriesOf(q, { [by.label]: v }, (t) => since(sessions.filter((s) => by.of(s) === v && up(s)), t))))
 }
 
+// ------------------------------------------------------------------ Strimzi
+
+/** Its operators, a moment after what they watch changed, and then what reads that. */
+function reconcileStrimzi(cluster: string, obj: K8sObject) {
+  schedule(1500, () => {
+    const live = liveOf(cluster, obj)
+    if (!live) return
+    const before = JSON.stringify([live.metadata.annotations, live.status])
+    const { add, remove } = settleStrimzi(ctxFor(cluster), live, all(cluster))
+    for (const o of remove) drop(cluster, o)
+    for (const o of add) put(cluster, o)
+    if (JSON.stringify([live.metadata.annotations, live.status]) !== before || add.length || remove.length) bump(live)
+    for (const o of touchedBy(live, all(cluster))) reconcileStrimzi(cluster, o)
+  })
+}
+
+/** What Extra Metrics says of each topic and the groups reading it, and the operator of the clusters' CAs. */
+function fakeStrimzi(cluster: string, q: RangeQuery): PromMatrix {
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  const created = (o: K8sObject) => Date.parse(o.metadata.creationTimestamp ?? "") / 1000 || -Infinity
+  const inNamespace = labelMatcher(q.query, "resource_namespace") ?? labelMatcher(q.query, "namespace") ?? (() => true)
+  const kafkas = all(cluster, "Kafka").filter((k) => isStrimzi(k) && inNamespace(k.metadata.namespace ?? "") && k.status?.clusterId)
+  if (q.query.includes("strimzi_certificate_expiration_timestamp_ms")) {
+    const named = labelMatcher(q.query, "cluster") ?? (() => true)
+    // Made for a year, renewed 30 days before the end.
+    const left = (k: K8sObject, t: number) => 365 - ((((t - created(k)) / 86_400) % 335) + 335) % 335
+    return matrix(
+      kafkas.filter((k) => named(k.metadata.name)).flatMap((k) =>
+        q.query.includes("by (type)")
+          ? ["cluster-ca", "client-ca"].flatMap((type, i) => seriesOf(q, { type }, (t) => (t < created(k) ? undefined : left(k, t - i * 3 * 86_400))))
+          : seriesOf(q, { resource_namespace: k.metadata.namespace!, cluster: k.metadata.name }, (t) => (t < created(k) ? undefined : left(k, t))),
+      ),
+    )
+  }
+  const pod = labelMatcher(q.query, "pod") ?? (() => true)
+  const exporting = kafkas.filter((k) => k.spec.extraMetrics && all(cluster, "Pod", k.metadata.namespace).some((p) => p.metadata.labels?.["strimzi.io/name"] === `${k.metadata.name}-extra-metrics` && pod(p.metadata.name)))
+  const takes = labelMatcher(q.query, "topic") ?? (() => true)
+  const topics = all(cluster, "KafkaTopic").filter((o) => isStrimzi(o) && o.status?.topicId && takes(o.status.topicName) && exporting.some((k) => k.metadata.namespace === o.metadata.namespace && k.metadata.name === kafkaOf(o)))
+  // Busier by day.
+  const rate = (o: K8sObject, t: number) => (t < created(o) ? undefined : (TOPIC_RATE[o.metadata.name] ?? 1) * (0.75 + 0.35 * Math.sin((t / 86_400) * 2 * Math.PI) + 0.2 * noise(`${o.metadata.uid}/${Math.floor(t / 120)}`)))
+  if (q.query.includes("kafka_consumergroup_lag")) {
+    const reads = topics.flatMap((o) => (TOPIC_GROUPS[o.metadata.name] ?? []).map(([group, lag]) => ({ o, group, lag })))
+    const lag = (x: (typeof reads)[number], t: number) => (t < created(x.o) ? undefined : Math.round(x.lag * (0.4 + 0.8 * noise(`${x.group}/${Math.floor(t / 300)}`))))
+    if (/sum by \(consumergroup\)/.test(q.query)) return matrix([...new Set(reads.map((x) => x.group))].flatMap((group) => seriesOf(q, { consumergroup: group }, (t) => sumAt(reads.filter((x) => x.group === group), (x) => lag(x, t)))))
+    return matrix([...new Set(reads.map((x) => x.o.metadata.namespace!))].flatMap((namespace) => seriesOf(q, { namespace }, (t) => sumAt(reads.filter((x) => x.o.metadata.namespace === namespace), (x) => lag(x, t)))))
+  }
+  const value = q.query.includes("under_replicated") ? () => 0
+    : q.query.includes("in_sync_replica") ? (o: K8sObject, t: number) => (t < created(o) ? undefined : Number(o.spec.partitions) * Number(o.spec.replicas))
+    : q.query.includes("oldest_offset") ? (o: K8sObject, t: number) => { const r = rate(o, t); return r && Math.round(r * Math.min(t - created(o), Number(o.spec.config?.["retention.ms"] ?? 604_800_000) / 1000)) }
+    : rate
+  if (/sum by \(topic\)/.test(q.query)) return matrix(topics.flatMap((o) => seriesOf(q, { topic: o.status.topicName }, (t) => value(o, t))))
+  if (/sum by \(namespace\)/.test(q.query)) return matrix([...new Set(topics.map((o) => o.metadata.namespace!))].flatMap((namespace) => seriesOf(q, { namespace }, (t) => sumAt(topics.filter((o) => o.metadata.namespace === namespace), (o) => value(o, t)))))
+  return matrix(seriesOf(q, {}, (t) => sumAt(topics, (o) => value(o, t))))
+}
+
 // ------------------------------------------------------------------ Longhorn
 
 const longhornOf = (cluster: string, kind: string) => all(cluster, kind, LONGHORN_NS).filter(isLonghorn)
@@ -2729,7 +2785,7 @@ function notifyMonitoring(cluster: string, obj: K8sObject) {
 }
 
 /** What controllers write about in their logs (see `fakeLogs`). */
-const isLogged = (o: K8sObject) => isFlux(o) || isLonghorn(o) || isVelero(o) || isArgo(o) || isKarpenter(o) || isSealedSecret(o) || isConstraint(o) || isArgoRollouts(o) || isPipelineRun(o) || isTaskRun(o) || isCollector(o)
+const isLogged = (o: K8sObject) => isFlux(o) || isStrimzi(o) || isLonghorn(o) || isVelero(o) || isArgo(o) || isKarpenter(o) || isSealedSecret(o) || isConstraint(o) || isArgoRollouts(o) || isPipelineRun(o) || isTaskRun(o) || isCollector(o)
 
 const veleroObjectsOf = (cluster: string, kind: string, ns?: string) => all(cluster, kind, ns).filter(isVelero)
 
@@ -2922,6 +2978,7 @@ function onCreateVelero(cluster: string, obj: K8sObject) {
 function reconcile(cluster: string, obj: K8sObject) {
   noteMetallb(cluster, obj)
   if (isMetallb(obj)) return
+  if (isStrimzi(obj)) return reconcileStrimzi(cluster, obj)
   if (isLonghorn(obj)) return reconcileLonghorn(cluster, obj)
   if (isClusterApi(obj)) return syncClusterApi(cluster)
   noteKnative(cluster, obj)
@@ -3026,6 +3083,7 @@ function cascadeDelete(cluster: string, obj: K8sObject) {
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) rescanKyverno(cluster)
   notifyMonitoring(cluster, obj)
   noteMetallb(cluster, obj)
+  if (isStrimzi(obj)) for (const o of touchedBy(obj, all(cluster))) reconcileStrimzi(cluster, o)
   if (isLonghorn(obj)) syncLonghorn(cluster)
   if (isClusterApi(obj)) syncClusterApi(cluster)
   noteKnative(cluster, obj)
@@ -4394,6 +4452,7 @@ export const fakeServer = {
       if (/\b(rollout_info|analysis_run_info)/.test(q.query)) return fakeRollouts(cluster, q)
       if (/\bkn_(revision|eventing)_/.test(q.query)) return fakeKnative(cluster, q)
       if (/\b(metallb|frrk8s)_/.test(q.query)) return fakeMetallb(cluster, q)
+      if (/\b(kafka|strimzi)_/.test(q.query)) return fakeStrimzi(cluster, q)
       if (/\blonghorn_/.test(q.query)) return fakeLonghorn(cluster, q)
       if (/\bcapi_/.test(q.query)) return fakeClusterApi(cluster, q)
       if (q.query.includes("gatekeeper_")) return fakeGatekeeper(cluster, q)
@@ -4408,9 +4467,10 @@ export const fakeServer = {
         const claim = /persistentvolumeclaim="([^"]*)"/.exec(q.query)?.[1]
         if (claim !== undefined) return fakeVolumeStats(cluster, ns ?? "", claim, field, q)
         // Every mounted claim, a series each, by the labels the query keeps.
+        const claims = labelMatcher(q.query, "persistentvolumeclaim") ?? (() => true)
         return {
           resultType: "matrix",
-          result: all(cluster, "PersistentVolumeClaim", ns).flatMap((c) =>
+          result: all(cluster, "PersistentVolumeClaim", ns).filter((c) => claims(c.metadata.name)).flatMap((c) =>
             fakeVolumeStats(cluster, c.metadata.namespace ?? "", c.metadata.name, field, q).result.map((r) => ({
               ...r,
               metric: { namespace: c.metadata.namespace ?? "", persistentvolumeclaim: c.metadata.name },

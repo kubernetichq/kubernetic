@@ -58,7 +58,7 @@ it).
 | 26 | CloudNativePG | `postgresql.cnpg.io` | Cluster, Backup, ScheduledBackup, Pooler, Database | Helm | Covered (`cnpg`) |
 | 27 | Crossplane | `*.crossplane.io` | CompositeResourceDefinition, Composition, Provider, Function | Helm | Covered (`crossplane`) |
 | 28 | Grafana Operator | `grafana.integreatly.org` | Grafana, GrafanaDashboard, GrafanaDatasource, GrafanaFolder | Helm; OperatorHub | Covered (`monitoring`) |
-| 29 | Strimzi | `kafka.strimzi.io` | Kafka, KafkaTopic, KafkaUser, KafkaConnect | AMQ Streams on OpenShift; Helm | Not yet |
+| 29 | Strimzi | `kafka.strimzi.io` | Kafka, KafkaTopic, KafkaUser, KafkaConnect | AMQ Streams on OpenShift; Helm | **Covered** (`strimzi` Page) |
 | 30 | Knative | `serving.knative.dev`, `eventing.knative.dev` | Service, Configuration, Revision, Route, Broker, Trigger | OpenShift Serverless | **Covered** (`knative` Page) |
 | 31 | Cluster API | `cluster.x-k8s.io` | Cluster, MachineDeployment, Machine | Management clusters; Rancher Turtles | **Covered** (`cluster-api` Page) |
 | 32 | Longhorn | `longhorn.io` | Volume, Replica, Engine, BackupTarget | Rancher, Harvester | **Covered** (`longhorn` Page) |

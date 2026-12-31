@@ -27,7 +27,7 @@ const meta = {
   args: { name: "web-service" },
   // Forms default their cluster to the top bar's.
   parameters: { scope: { cluster: "staging-eu-west-1" } },
-  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "argocd-application", "argocd-project", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "opentelemetry-collector", "opentelemetry-instrumentation", "karpenter-node-pool", "karpenter-ec2-node-class", "secret-provider-class", "velero-schedule", "velero-restore", "sealed-secret", "gatekeeper-constraint", "tekton-pipeline-run", "argo-rollout-canary", "argo-rollout-blue-green", "argo-analysis-template", "metallb-address-pool", "metallb-l2-advertisement", "metallb-bgp-peer", "metallb-bgp-advertisement", "longhorn-recurring-job", "longhorn-backup-target", "capi-cluster", "knative-service", "knative-trigger"] } },
+  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "strimzi-kafka", "strimzi-topic", "strimzi-user", "argocd-application", "argocd-project", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "opentelemetry-collector", "opentelemetry-instrumentation", "karpenter-node-pool", "karpenter-ec2-node-class", "secret-provider-class", "velero-schedule", "velero-restore", "sealed-secret", "gatekeeper-constraint", "tekton-pipeline-run", "argo-rollout-canary", "argo-rollout-blue-green", "argo-analysis-template", "metallb-address-pool", "metallb-l2-advertisement", "metallb-bgp-peer", "metallb-bgp-advertisement", "longhorn-recurring-job", "longhorn-backup-target", "capi-cluster", "knative-service", "knative-trigger"] } },
 } satisfies Meta<typeof FormByName>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -125,6 +125,9 @@ export const ArgoAnalysisTemplate: Story = { args: { name: "argo-analysis-templa
 /** Its configuration is the collector's own, as YAML. */
 export const OpenTelemetryCollector: Story = { args: { name: "opentelemetry-collector", initialValues: { namespace: "observability", name: "gateway-eu" } } }
 export const OpenTelemetryInstrumentation: Story = { args: { name: "opentelemetry-instrumentation", initialValues: { namespace: "payments", endpoint: "http://gateway-collector.observability:4318" } } }
+export const StrimziKafka: Story = { args: { name: "strimzi-kafka", initialValues: { cluster: "prod-eu-west-1", namespace: "streaming", name: "telemetry" } } }
+export const StrimziTopic: Story = { args: { name: "strimzi-topic", initialValues: { cluster: "prod-eu-west-1", namespace: "streaming", kafka: "events", name: "refunds" } } }
+export const StrimziUser: Story = { args: { name: "strimzi-user", initialValues: { cluster: "prod-eu-west-1", namespace: "streaming", kafka: "events", name: "refunds-api" } } }
 export const LonghornRecurringJob: Story = { args: { name: "longhorn-recurring-job", initialValues: { cluster: "edge-ap-south-1", name: "hourly-snapshot", task: "snapshot", cron: "0 * * * *", retain: 24 } } }
 export const LonghornBackupTarget: Story = { args: { name: "longhorn-backup-target", initialValues: { cluster: "edge-ap-south-1", name: "warehouse", url: "nfs://10.60.0.12:/backups" } } }
 export const ClusterAPICluster: Story = { args: { name: "capi-cluster", initialValues: { cluster: "mgmt-eu-west", namespace: "workload-clusters", name: "store-madrid", class: "store", version: "v1.34.3", workers: [{ name: "tills", class: "till", replicas: 2 }] } } }

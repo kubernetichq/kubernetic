@@ -717,6 +717,70 @@ const reportColumns: PrinterColumn[] = [
   age,
 ]
 
+/** Strimzi 1.4's own: its bridge, MirrorMaker and rebalances aren't in the demo. */
+export const STRIMZI_CRDS = [
+  crd("kafka.strimzi.io", "v1", "Kafka", "kafkas", "Namespaced", {
+    shortNames: ["k"],
+    columns: [
+      { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
+      { name: "Warnings", type: "string", jsonPath: '.status.conditions[?(@.type=="Warning")].status' },
+      { name: "Kafka version", type: "string", jsonPath: ".status.kafkaVersion" },
+      { name: "Metadata version", type: "string", jsonPath: ".status.kafkaMetadataVersion" },
+    ],
+  }),
+  crd("kafka.strimzi.io", "v1", "KafkaNodePool", "kafkanodepools", "Namespaced", {
+    shortNames: ["knp"],
+    columns: [
+      { name: "Desired replicas", type: "integer", jsonPath: ".spec.replicas" },
+      { name: "Roles", type: "string", jsonPath: ".status.roles" },
+      { name: "NodeIds", type: "string", jsonPath: ".status.nodeIds" },
+    ],
+  }),
+  crd("kafka.strimzi.io", "v1", "KafkaTopic", "kafkatopics", "Namespaced", {
+    shortNames: ["kt"],
+    columns: [
+      { name: "Cluster", type: "string", jsonPath: ".metadata.labels.strimzi\\.io/cluster" },
+      { name: "Partitions", type: "integer", jsonPath: ".spec.partitions" },
+      { name: "Replication factor", type: "integer", jsonPath: ".spec.replicas" },
+      { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
+    ],
+  }),
+  crd("kafka.strimzi.io", "v1", "KafkaUser", "kafkausers", "Namespaced", {
+    shortNames: ["ku"],
+    columns: [
+      { name: "Cluster", type: "string", jsonPath: ".metadata.labels.strimzi\\.io/cluster" },
+      { name: "Authentication", type: "string", jsonPath: ".spec.authentication.type" },
+      { name: "Authorization", type: "string", jsonPath: ".spec.authorization.type" },
+      { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
+    ],
+  }),
+  crd("kafka.strimzi.io", "v1", "KafkaConnect", "kafkaconnects", "Namespaced", {
+    shortNames: ["kc"],
+    columns: [
+      { name: "Desired replicas", type: "integer", jsonPath: ".spec.replicas" },
+      { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
+    ],
+  }),
+  crd("kafka.strimzi.io", "v1", "KafkaConnector", "kafkaconnectors", "Namespaced", {
+    shortNames: ["kctr"],
+    columns: [
+      { name: "Cluster", type: "string", jsonPath: ".metadata.labels.strimzi\\.io/cluster" },
+      { name: "Connector class", type: "string", jsonPath: ".spec.class" },
+      { name: "Max Tasks", type: "integer", jsonPath: ".spec.tasksMax" },
+      { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
+    ],
+  }),
+  crd("core.strimzi.io", "v1", "StrimziPodSet", "strimzipodsets", "Namespaced", {
+    shortNames: ["sps"],
+    columns: [
+      { name: "Pods", type: "integer", jsonPath: ".status.pods" },
+      { name: "Ready Pods", type: "integer", jsonPath: ".status.readyPods" },
+      { name: "Current Pods", type: "integer", jsonPath: ".status.currentPods" },
+      age,
+    ],
+  }),
+]
+
 /** Longhorn 1.13's own: the rest (settings, images, managers' bookkeeping) aren't in the demo. */
 export const LONGHORN_CRDS = [
   crd("longhorn.io", "v1beta2", "Volume", "volumes", "Namespaced", {
