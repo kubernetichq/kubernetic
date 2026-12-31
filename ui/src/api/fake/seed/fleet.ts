@@ -297,6 +297,17 @@ const longhorn: NamespaceSeed = {
   ],
 }
 
+/** Cluster API, as `clusterctl init --infrastructure vsphere` installs it, and where the clusters it runs are (see `clusterapi.ts`). */
+const clusterApi: NamespaceSeed[] = [
+  ...([
+    ["capi-system", "capi-controller-manager", "registry.k8s.io/cluster-api/cluster-api-controller:v1.15.1"],
+    ["capi-kubeadm-bootstrap-system", "capi-kubeadm-bootstrap-controller-manager", "registry.k8s.io/cluster-api/kubeadm-bootstrap-controller:v1.15.1"],
+    ["capi-kubeadm-control-plane-system", "capi-kubeadm-control-plane-controller-manager", "registry.k8s.io/cluster-api/kubeadm-control-plane-controller:v1.15.1"],
+    ["capv-system", "capv-controller-manager", "registry.k8s.io/cluster-api-vsphere/cluster-api-vsphere-controller:v1.15.0"],
+  ] as const).map(([name, workload, image]): NamespaceSeed => ({ name, workloads: [{ name: workload, kind: "Deployment", image, replicas: 1, cpu: "50m", memory: "128Mi" }] })),
+  { name: "workload-clusters", team: "platform", workloads: [] },
+]
+
 /** Kyverno: admission and background policy checks, reported per resource (see `kyverno.ts`). */
 const kyverno = (admissionReplicas: number): NamespaceSeed => ({
   name: "kyverno",
@@ -490,6 +501,7 @@ export const FLEET: ClusterSeed[] = [
       ingressNginx,
       envoyGateway,
       monitoring(1, "50Gi"),
+      ...clusterApi,
     ],
   },
   {

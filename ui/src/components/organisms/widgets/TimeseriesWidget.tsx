@@ -4,7 +4,7 @@ import { promRangeOptions, useResourceList } from "@/api/hooks"
 import { hasMetrics } from "@/lib/metricsSource"
 import type { TimeseriesWidget as TimeseriesWidgetSpec } from "@/api/idp"
 import { useClusters } from "@/api/idpHooks"
-import { useTimeRange } from "@/app/timeRange"
+import { useTimeRange, useTimeRangeControls } from "@/app/timeRange"
 import { TimeseriesCard, type TimeseriesReference, type TimeseriesSeries } from "@/components/molecules/TimeseriesCard"
 import { glob } from "@/lib/access"
 import { podsPattern, promString } from "@/lib/promql"
@@ -24,6 +24,42 @@ export function useMonitored(cluster: string, source?: string): { targets: strin
   return { targets: clusters.filter((c) => hasMetrics(c, source) && glob(cluster, c.metadata.name)).map((c) => c.metadata.name), isPending }
 }
 
+/** What a chart asks over `seconds`, and the answers: a query per series and cluster, series first (result `i * targets.length + j`). */
+function useChartResults(widget: TimeseriesWidgetSpec, seconds: number) {
+  const step = stepFor(seconds)
+  const base = useTemplateContext()
+  const cluster = String(useBound(widget.cluster).value ?? "")
+
+  const podsQuery = useBoundQuery(widget.pods)
+  const podList = useResourceList(widget.pods && !podsQuery.missing.length ? podsQuery.value! : null)
+  const pods = podsPattern(podList.data?.items ?? [])
+  const waitingForPods = !!widget.pods && podList.isPending && !podsQuery.missing.length
+  const noPods = !!widget.pods && !waitingForPods && !pods
+
+  const { targets, isPending: clustersPending } = useMonitored(cluster, widget.source)
+
+  // Wide enough to hold a few scrapes at any step.
+  const ctx = { ...base, pods, range: { rate: `${Math.max(60, 2 * step)}s`, step: `${step}s`, seconds } }
+  const missing: string[] = []
+  const asked = widget.series.filter((s) => matchesWhere(ctx, s.when))
+  const queries = asked.map((s) => String(renderString(s.query, ctx, missing, promString)))
+  const ready = targets.length > 0 && !missing.length && !noPods && !waitingForPods
+  const results = useQueries({
+    queries: queries.flatMap((q) => targets.map((c) => promRangeOptions(c, ready ? q : null, seconds, step, widget.source))),
+  })
+  return { step, cluster, ctx, targets, clustersPending, waitingForPods, noPods, missing, asked, queries, ready, results }
+}
+
+/**
+ * Whether any of a chart's queries has returned a series: what a
+ * `hideWhenEmpty` one is shown by. The queries are the chart's own, asked
+ * once. It doesn't count as showing the time range, as nothing may be shown.
+ */
+export function useHasSeries(widget: TimeseriesWidgetSpec): boolean {
+  const { range } = useTimeRangeControls()
+  return useChartResults(widget, range.seconds).results.some((r) => !!r.data?.result.length)
+}
+
 /**
  * PromQL over the top bar's time range, on a cluster's Prometheus, as the
  * user: each query's series on one axis, with the references they are judged
@@ -37,32 +73,11 @@ export function useMonitored(cluster: string, source?: string): { targets: strin
  */
 export function TimeseriesWidget({ widget }: { widget: TimeseriesWidgetSpec }) {
   const range = useTimeRange()
-  const step = stepFor(range.seconds)
-  const base = useTemplateContext()
-  const cluster = String(useBound(widget.cluster).value ?? "")
+  const { step, cluster, ctx, targets, clustersPending, waitingForPods, noPods, missing, asked, queries, ready, results } = useChartResults(widget, range.seconds)
   const title = useBound(widget.title ?? "").value
   const description = useBound(widget.description ?? "").value
-
-  const podsQuery = useBoundQuery(widget.pods)
-  const podList = useResourceList(widget.pods && !podsQuery.missing.length ? podsQuery.value! : null)
-  const pods = podsPattern(podList.data?.items ?? [])
-  const waitingForPods = !!widget.pods && podList.isPending && !podsQuery.missing.length
-  const noPods = !!widget.pods && !waitingForPods && !pods
-
-  const { targets, isPending: clustersPending } = useMonitored(cluster, widget.source)
   const fanOut = cluster.includes("*")
   const monitored = targets.length > 0
-
-  // Wide enough to hold a few scrapes at any step.
-  const ctx = { ...base, pods, range: { rate: `${Math.max(60, 2 * step)}s`, step: `${step}s`, seconds: range.seconds } }
-  const missing: string[] = []
-  const asked = widget.series.filter((s) => matchesWhere(ctx, s.when))
-  const queries = asked.map((s) => String(renderString(s.query, ctx, missing, promString)))
-  const ready = monitored && !missing.length && !noPods && !waitingForPods
-  // A query per series and cluster, series first: result `i * targets.length + j`.
-  const results = useQueries({
-    queries: queries.flatMap((q) => targets.map((c) => promRangeOptions(c, ready ? q : null, range.seconds, step, widget.source))),
-  })
 
   const series: TimeseriesSeries[] = queries.flatMap((_, i) => {
     // Series of the same label, one a cluster, summed at each step.

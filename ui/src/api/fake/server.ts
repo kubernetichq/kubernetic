@@ -98,6 +98,7 @@ import {
 } from "./seed/crossplane"
 import { FLEET } from "./seed/fleet"
 import { checkTarget, claimBackup, claimVolume, finishBackup, isLonghorn, LONGHORN_CLASS, LONGHORN_NS, longhornDenial, makeBackupVolume, makeVolume, noteBackups, settleNodes, settleVolume, takeSnapshot } from "./seed/longhorn"
+import { CAPI_NS, clusterApiDenial, isClusterApi, settleWorkloadCluster } from "./seed/clusterapi"
 import { brokerStatus, defaultKnative, generationOf, isBroker, isKnative, isKnativeService, isMissingImage, isOfTemplate, isRevision, isTrigger, knativeDenial, knativeServiceStatus, makeRevision, partsOf, revisionDeployment, revisionsOf, revisionStatus, triggerStatus } from "./seed/knative"
 import { addressPoolStatus, allocate, applyAllocation, FROM_POOL, isAddressPool, isMetallb, METALLB_NS, metallbDenial, poolSize, serviceStatuses, sessionStates } from "./seed/metallb"
 import { AUDIT_MS, auditStatus, constraintCrd, gatekeeperDenial, gatekeeperPods, isConstraint, isConstraintTemplate, templateStatus } from "./seed/gatekeeper"
@@ -1864,6 +1865,59 @@ function fakeLonghorn(cluster: string, q: RangeQuery): PromMatrix {
   return matrix(seriesOf(q, {}, (t) => sumAt(volumes, (v) => load(v, t))))
 }
 
+// ------------------------------------------------------------------ Cluster API
+
+const workloadClusters = (cluster: string) => all(cluster, "Cluster").filter(isClusterApi)
+
+/** Its controllers, over every workload cluster, again while machines are on their way. */
+function syncClusterApi(cluster: string) {
+  schedule(2000, () => {
+    if (!all(cluster, "Deployment", CAPI_NS).length) return
+    let busy = false
+    for (const c of workloadClusters(cluster)) {
+      const mine = () => all(cluster, undefined, c.metadata.namespace).filter((o) => o === c || o.metadata.labels?.["cluster.x-k8s.io/cluster-name"] === c.metadata.name)
+      const was = new Map(mine().map((o) => [o, JSON.stringify([o.spec, o.status])]))
+      const step = settleWorkloadCluster(ctxFor(cluster), c, all(cluster))
+      for (const o of step.remove) drop(cluster, o)
+      for (const o of step.add) put(cluster, o)
+      for (const o of mine()) if (was.has(o) && was.get(o) !== JSON.stringify([o.spec, o.status])) bump(o)
+      busy ||= step.busy
+    }
+    if (busy) syncClusterApi(cluster)
+  })
+}
+
+/** Its managers' metrics: whether each workload cluster is connected, and what they fail to reconcile. */
+function fakeClusterApi(cluster: string, q: RangeQuery): PromMatrix {
+  if (q.query.includes("capi_reconcile_total")) {
+    const stuck = all(cluster, "Machine").filter((m) => isClusterApi(m) && m.status?.phase !== "Running")
+    return { resultType: "matrix", result: stuck.length ? seriesOf(q, { controller: "machine" }, (t) => (t < Date.parse(stuck[0].metadata.creationTimestamp!) / 1000 ? undefined : 1 + Math.round(3 * noise(`capi/${Math.floor(t / 300)}`)))) : [] }
+  }
+  // kube-state-metrics' of the sets of machines, under the config Cluster API maintains for it.
+  const count = /capi_(kubeadmcontrolplane|machinedeployment)_(spec_replicas|status_replicas_available)\b/.exec(q.query)
+  if (count) {
+    const ns = labelMatcher(q.query, "namespace") ?? (() => true)
+    const named = labelMatcher(q.query, "name") ?? (() => true)
+    const of = labelMatcher(q.query, "cluster_name") ?? (() => true)
+    const clusterOf = (o: K8sObject) => o.spec?.clusterName ?? o.metadata.labels?.["cluster.x-k8s.io/cluster-name"] ?? ""
+    const sets = all(cluster, count[1] === "machinedeployment" ? "MachineDeployment" : "KubeadmControlPlane").filter((o) => ns(o.metadata.namespace!) && named(o.metadata.name) && of(clusterOf(o)))
+    const counted = (o: K8sObject) => Number((count[2] === "spec_replicas" ? o.spec?.replicas : o.status?.availableReplicas) ?? 0)
+    // A set is as it is now, and had its machines a few minutes after it was made.
+    const at = (o: K8sObject, t: number) => {
+      const age = t - Date.parse(o.metadata.creationTimestamp!) / 1000
+      return age < 0 ? undefined : count[2] === "spec_replicas" || age > 240 ? counted(o) : 0
+    }
+    return { resultType: "matrix", result: sets.flatMap((o) => seriesOf(q, q.query.startsWith("max by (name)") ? { name: o.metadata.name } : {}, (t) => at(o, t))) }
+  }
+  const down = (c: K8sObject) => c.status?.conditions?.some((x: { type: string; status: string }) => x.type === "RemoteConnectionProbe" && x.status === "False")
+  const inNamespace = labelMatcher(q.query, "cluster_namespace") ?? (() => true)
+  const named = labelMatcher(q.query, "cluster_name") ?? (() => true)
+  const clusters = workloadClusters(cluster).filter((c) => inNamespace(c.metadata.namespace!) && named(c.metadata.name))
+  const there = (c: K8sObject, t: number) => t >= Date.parse(c.metadata.creationTimestamp!) / 1000
+  if (q.query.includes("count(")) return countSeries(q, (t) => clusters.filter((c) => there(c, t) && down(c)).length)
+  return { resultType: "matrix", result: clusters.flatMap((c) => seriesOf(q, {}, (t) => (there(c, t) ? (down(c) ? 0 : 1) : undefined))) }
+}
+
 // ------------------------------------------------------------------ Knative
 
 /** Sets a status, telling watchers only when it says something new. */
@@ -1995,9 +2049,9 @@ function fakeKnative(cluster: string, q: RangeQuery): PromMatrix {
 
 const constraintsOf = (cluster: string) => all(cluster).filter(isConstraint)
 
-/** Its webhook: what a constraint in `deny` turns away. And MetalLB's, Longhorn's and Knative's, for their own types. */
+/** Its webhook: what a constraint in `deny` turns away. And MetalLB's, Longhorn's, Knative's and Cluster API's, for their own types. */
 function admitGatekeeper(cluster: string, obj: K8sObject) {
-  const refused = metallbDenial(obj, all(cluster)) ?? longhornDenial(obj, all(cluster)) ?? knativeDenial(obj, liveOf(cluster, obj))
+  const refused = metallbDenial(obj, all(cluster)) ?? longhornDenial(obj, all(cluster)) ?? knativeDenial(obj, liveOf(cluster, obj)) ?? clusterApiDenial(obj, all(cluster))
   if (refused) throw new ApiError(403, "Forbidden", refused)
   const why = gatekeeperDenial(obj, constraintsOf(cluster))
   if (why) throw new ApiError(403, "Forbidden", why)
@@ -2869,6 +2923,7 @@ function reconcile(cluster: string, obj: K8sObject) {
   noteMetallb(cluster, obj)
   if (isMetallb(obj)) return
   if (isLonghorn(obj)) return reconcileLonghorn(cluster, obj)
+  if (isClusterApi(obj)) return syncClusterApi(cluster)
   noteKnative(cluster, obj)
   if (isKnativeService(obj)) return reconcileKnativeService(cluster, obj)
   if (isKnative(obj)) return
@@ -2972,6 +3027,7 @@ function cascadeDelete(cluster: string, obj: K8sObject) {
   notifyMonitoring(cluster, obj)
   noteMetallb(cluster, obj)
   if (isLonghorn(obj)) syncLonghorn(cluster)
+  if (isClusterApi(obj)) syncClusterApi(cluster)
   noteKnative(cluster, obj)
   // A backup is what is in the storage: its object alone deleted, Velero makes it again.
   if (isVelero(obj) && obj.kind === "Backup" && obj.status?.completionTimestamp) {
@@ -4339,6 +4395,7 @@ export const fakeServer = {
       if (/\bkn_(revision|eventing)_/.test(q.query)) return fakeKnative(cluster, q)
       if (/\b(metallb|frrk8s)_/.test(q.query)) return fakeMetallb(cluster, q)
       if (/\blonghorn_/.test(q.query)) return fakeLonghorn(cluster, q)
+      if (/\bcapi_/.test(q.query)) return fakeClusterApi(cluster, q)
       if (q.query.includes("gatekeeper_")) return fakeGatekeeper(cluster, q)
       if (q.query.includes("otelcol_")) return fakeCollectors(cluster, q)
       if (q.query.includes("sealed_secrets_controller_")) return fakeSealedSecrets(cluster, q)

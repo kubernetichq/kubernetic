@@ -2964,3 +2964,64 @@ spec:
         filter: { attributes: "{{values.attributes}}" }
         subscriber:
           ref: { apiVersion: "{{values.api}}", kind: Service, name: "{{values.service}}", namespace: "{{values.serviceNamespace}}" }
+---
+# A Cluster made from a ClusterClass says all it needs in one object, whatever
+# the infrastructure provider: one without needs several, of the provider's own types.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: capi-cluster
+spec:
+  title: Cluster
+  description: "Has Cluster API make a Kubernetes cluster from a ClusterClass, and keep it as this says."
+  icon: globe
+  category: Cluster API
+  target: { group: cluster.x-k8s.io, resource: clusters }
+  edits: [{ path: spec.topology.classRef.name, op: exists }]
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Management cluster, type: cluster, required: true, help: "The one Cluster API runs on, not the one it makes.", section: Cluster }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, section: Cluster }
+    - { name: name, label: Name, type: text, required: true, placeholder: stores-madrid, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes.", autofocus: true, section: Cluster }
+    - name: class
+      label: ClusterClass
+      type: select
+      required: true
+      help: "What it is made of: one in the namespace above. Variables the class requires go in the YAML, under spec.topology.variables."
+      path: spec.topology.classRef.name
+      section: Cluster
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: cluster.x-k8s.io, version: v1beta2, resource: clusterclasses }
+        value: metadata.name
+    - { name: version, label: Kubernetes version, type: text, required: true, placeholder: v1.36.4, pattern: "^v[0-9]+[.][0-9]+[.][0-9]+([-+].+)?$", patternMessage: "As in v1.36.4.", help: "One the provider has an image for. A newer one upgrades it, a minor version at a time.", path: spec.topology.version, section: Cluster }
+    - { name: controlPlane, label: Control plane machines, type: number, required: true, min: 1, max: 9, default: 1, help: "An odd number. Three go on through the loss of one.", path: spec.topology.controlPlane.replicas, section: Machines }
+    - name: workers
+      label: Workers
+      type: list
+      itemLabel: worker set
+      itemTitle: name
+      help: "Each a set of machines alike, a MachineDeployment."
+      default: [{ name: md-0, class: default-worker, replicas: 1 }]
+      path: spec.topology.workers.machineDeployments
+      section: Machines
+      fields:
+        - { name: name, label: Name, type: text, required: true, placeholder: md-0, pattern: "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes." }
+        - { name: class, label: Class, type: text, required: true, placeholder: default-worker, help: "One of the ClusterClass's workers." }
+        - { name: replicas, label: Machines, type: number, required: true, min: 0, default: 1 }
+    - { name: pods, label: Pod addresses, type: text, required: true, default: 192.168.0.0/16, pattern: "^[0-9a-fA-F.:]+/[0-9]+$", patternMessage: "A range, as in 192.168.0.0/16.", help: "Can't be changed later.", path: "spec.clusterNetwork.pods.cidrBlocks[0]", section: Network }
+    - { name: services, label: Service addresses, type: text, required: true, default: 10.128.0.0/12, pattern: "^[0-9a-fA-F.:]+/[0-9]+$", patternMessage: "A range, as in 10.128.0.0/12.", help: "Can't be changed later.", path: "spec.clusterNetwork.services.cidrBlocks[0]", section: Network }
+  resources:
+    - apiVersion: cluster.x-k8s.io/v1beta2
+      kind: Cluster
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        clusterNetwork:
+          pods: { cidrBlocks: ["{{values.pods}}"] }
+          services: { cidrBlocks: ["{{values.services}}"] }
+        topology:
+          classRef: { name: "{{values.class}}" }
+          version: "{{values.version}}"
+          controlPlane: { replicas: "{{values.controlPlane}}" }
+          workers: { machineDeployments: "{{values.workers}}" }

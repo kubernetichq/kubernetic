@@ -170,8 +170,8 @@ export interface Column {
   /**
    * For `link` format, instead of `link`: the path of a reference to another
    * object (an Event's `involvedObject`, with `apiVersion`, `kind`, `name` and
-   * maybe `namespace`; or `group` for `apiVersion`, as a NodePool's
-   * `nodeClassRef` has), which the cell opens. Its type is looked up in the
+   * maybe `namespace`; or `group` or `apiGroup` for `apiVersion`, as a NodePool's
+   * `nodeClassRef` and a Cluster API Machine's `infrastructureRef` have), which the cell opens. Its type is looked up in the
    * row's cluster by kind; the row's namespace stands in for one left out.
    * Plain text while the cluster serves no such kind. A list of them (a list
    * field, or a `[*]` path: a Traefik route's `middlewares`) links each by
@@ -515,6 +515,12 @@ export interface TimeseriesWidget extends WidgetBase {
   height?: number
   /** Left out of the page while no cluster it asks has monitoring, rather than say so: for a page that says enough without it. */
   hideWhenUnmonitored?: boolean
+  /**
+   * Left out of the page until one of its queries returns a series over the
+   * time range: for a metric only some installations export (a config its
+   * project maintains, that its install leaves out).
+   */
+  hideWhenEmpty?: boolean
 }
 
 export interface TableWidget extends WidgetBase {
@@ -1269,7 +1275,8 @@ export interface TopologySpec {
   order?: OrderBy[]
   /**
    * Path to the resources it lists as managed: Flux's
-   * `status.inventory.entries`, Argo CD's `status.resources`. Where it lists
+   * `status.inventory.entries`, Argo CD's `status.resources`; or to the one
+   * it names (a Cluster API Machine's `spec.infrastructureRef`). Where it lists
    * none (a HelmRelease of a Flux that kept no inventory yet), what `labels`
    * finds stands in.
    */

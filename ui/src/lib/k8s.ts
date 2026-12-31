@@ -179,6 +179,60 @@ function longhornStatus(obj: K8sObject): string | undefined {
   }
 }
 
+const CLUSTER_API_GROUPS = new Set(["cluster.x-k8s.io", "controlplane.cluster.x-k8s.io"])
+
+/**
+ * Cluster API's: its conditions rather than its phase, which stays
+ * Provisioned for a cluster none of whose machines work. What a version
+ * without them says (v1beta1) is its phase.
+ */
+function clusterApiStatus(obj: K8sObject): string | undefined {
+  const { spec, status } = obj
+  const is = (type: string, value: "True" | "False") => condition(obj, type)?.status === value
+  // Pausing a Cluster pauses all that is of it, which only their conditions say.
+  const paused = spec?.paused || is("Paused", "True")
+  switch (obj.kind) {
+    case "Cluster":
+      if (status?.phase === "Failed" || status?.phase === "Deleting") return status.phase
+      if (paused) return "Paused"
+      if (status?.phase !== "Provisioned") return status?.phase || "Pending"
+      if (is("ControlPlaneInitialized", "False")) return "Provisioning"
+      if (is("RemoteConnectionProbe", "False")) return "Unreachable"
+      if (is("ControlPlaneAvailable", "False")) return "Unavailable"
+      if (is("Available", "False")) return "Degraded"
+      if (is("RollingOut", "True")) return "RollingOut"
+      return is("Available", "True") ? "Available" : status.phase
+    case "MachineDeployment":
+    case "MachineSet":
+    case "MachinePool":
+    case "KubeadmControlPlane": {
+      if (paused) return "Paused"
+      if (spec?.replicas === 0 && !status?.replicas) return "ScaledDown"
+      if (obj.kind === "KubeadmControlPlane" && is("Initialized", "False")) return "Initializing"
+      const available = status?.availableReplicas ?? 0
+      // A MachineSet has no Available of its own: its counts say it.
+      if (is("Available", "False") || (obj.kind === "MachineSet" && available < (spec?.replicas ?? 1))) return available ? "Degraded" : "Unavailable"
+      const doing = ["RollingOut", "ScalingUp", "ScalingDown"].find((t) => is(t, "True"))
+      if (doing) return doing
+      return is("Available", "True") || obj.kind === "MachineSet" ? "Available" : status?.phase
+    }
+    case "Machine":
+      if (status?.phase !== "Running") return status?.phase || "Pending"
+      if (is("HealthCheckSucceeded", "False")) return "Unhealthy"
+      return is("Ready", "False") || condition(obj, "Ready")?.status === "Unknown" ? "NotReady" : "Running"
+    case "MachineHealthCheck":
+      if (paused) return "Paused"
+      if (status?.expectedMachines === undefined) return "Pending"
+      if ((status.currentHealthy ?? 0) >= status.expectedMachines) return "Healthy"
+      return is("RemediationAllowed", "False") ? "RemediationStopped" : "Unhealthy"
+    case "ClusterClass": {
+      if (paused) return "Paused"
+      const failing = ["RefVersionsUpToDate", "VariablesReady"].map((t) => condition(obj, t)).find((c) => c?.status === "False")
+      return failing ? failing.reason || "NotReady" : is("VariablesReady", "True") ? "Ready" : undefined
+    }
+  }
+}
+
 /** Whether any of Gatekeeper's pods says it couldn't take this template or constraint. */
 const gatekeeperErrors = (obj: K8sObject): boolean => !!obj.status?.byPod?.some((p: { errors?: unknown[] }) => p.errors?.length)
 
@@ -198,6 +252,11 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
   // Longhorn's kinds share names with others' (Node, Backup), and say how they are in words of their own.
   if (parseApiVersion(obj.apiVersion).group === "longhorn.io") {
     const status = longhornStatus(obj)
+    if (status) return status
+  }
+  // Cluster API's Cluster shares its name with the portal's and others', and its phase says little.
+  if (CLUSTER_API_GROUPS.has(parseApiVersion(obj.apiVersion).group)) {
+    const status = clusterApiStatus(obj)
     if (status) return status
   }
   switch (obj.kind) {

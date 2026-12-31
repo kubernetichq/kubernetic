@@ -5615,3 +5615,160 @@ spec:
       pageSize: 6
       emptyText: No pods in knative-serving or knative-eventing, where its manifests and operator install it.
       query: { cluster: "{{scope.cluster}}", namespace: knative-serving|knative-eventing, group: "", version: v1, resource: pods }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: cluster-api
+spec:
+  title: Cluster API
+  description: The clusters a management cluster runs, their machines and those that aren't healthy, and what keeps each from being as asked.
+  icon: globe
+  requires:
+    - { group: cluster.x-k8s.io, resource: clusters }
+  # The scope's cluster is the management cluster, and its namespace where the workload clusters' objects are.
+  widgets:
+    - id: available
+      type: stat
+      title: Clusters available
+      description: Their control plane and every set of workers have the machines they need.
+      colSpan: 3
+      icon: globe
+      showTotal: true
+      selectable: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: clusters }
+      where: [{ path: $status, op: in, value: [Available, RollingOut] }]
+    - id: unreachable
+      type: stat
+      title: Clusters down
+      description: Their control plane isn't available, or Cluster API can't connect to it.
+      colSpan: 3
+      icon: server-crash
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: clusters }
+      where: [{ path: $status, op: in, value: [Unreachable, Unavailable, Failed] }]
+      trend:
+        title: Clusters Cluster API can't connect to, over time
+        query: 'count(min by (cluster_namespace, cluster_name) (capi_cluster_cache_connection_up{cluster_namespace=~"{{scope.namespace ?? ''.*''}}"}) == 0) or 0 * count(capi_cluster_cache_connection_up)'
+    - id: unhealthy
+      type: stat
+      title: Machines not running
+      description: On their way, failed, or running with something of them not ready.
+      colSpan: 3
+      icon: heart-crack
+      showTotal: true
+      meter: [{ atLeast: 1, intent: warning }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines }
+      where: [{ path: $status, op: neq, value: Running }]
+    - id: paused
+      type: stat
+      title: Clusters paused
+      description: Nothing of theirs is scaled, upgraded or replaced until they are resumed.
+      colSpan: 3
+      icon: pause
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: clusters }
+      where: [{ path: spec.paused, op: eq, value: "true" }]
+    - id: clusters
+      type: table
+      title: Clusters
+      description: Those with something wrong first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 10
+      actions: [pause, resume, edit]
+      filterBy: [available, unreachable, paused]
+      order: [{ path: $status, first: [Failed, Unreachable, Unavailable, Degraded, Paused] }]
+      emptyText: No workload clusters.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: clusters }
+    - id: by-version
+      type: chart
+      title: Machines by Kubernetes version
+      description: Click one to filter the machines.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: spec.version
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines }
+    - id: by-cluster
+      type: chart
+      title: Machines by cluster
+      description: Click one to filter the machines.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: spec.clusterName
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines }
+    - id: machines
+      type: table
+      title: Machines
+      description: Each a node of a workload cluster, those not running first. Deleting one drains its node, and whatever made it makes another.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      actions: [delete]
+      filterBy: [unhealthy, by-version, by-cluster]
+      order: [{ path: $status, first: [Failed, Unhealthy, NotReady, Pending, Provisioning, Provisioned, Deleting, Terminating] }]
+      emptyText: None.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines }
+    - id: machinedeployments
+      type: table
+      title: Workers
+      description: Sets of machines alike. Those of a cluster made from a ClusterClass are scaled in the cluster itself.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      actions: [scale, rollout]
+      order: [{ path: $status, first: [Unavailable, Degraded] }]
+      emptyText: No MachineDeployments.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: machinedeployments }
+    - id: control-planes
+      type: table
+      title: Control planes
+      description: Those kubeadm makes. A cloud's own have no machines here.
+      colSpan: 12
+      rowClick: details
+      pageSize: 8
+      actions: [scale, rollout]
+      requires: [{ group: controlplane.cluster.x-k8s.io, resource: kubeadmcontrolplanes }]
+      order: [{ path: $status, first: [Unavailable, Degraded] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: controlplane.cluster.x-k8s.io, version: v1beta2, resource: kubeadmcontrolplanes }
+    - id: health-checks
+      type: table
+      title: Health checks
+      description: They replace a machine that stays unhealthy. One not covered by any stays as it is.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      emptyText: None, so no unhealthy machine is replaced by itself.
+      order: [{ path: $status, first: [RemediationStopped, Unhealthy] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: machinehealthchecks }
+    - id: classes
+      type: table
+      title: Cluster classes
+      description: What a cluster can be made from, by name, version and size.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      emptyText: "None. New Cluster needs one."
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: clusterclasses }
+    - id: errors
+      type: timeseries
+      title: Reconcile errors
+      description: By what Cluster API's controllers were reconciling. A few pass by themselves; those that go on have something in the way.
+      colSpan: 12
+      unit: number
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'round(sum by (controller) (increase(capi_reconcile_total{result="error"}[{{range.rate}}]))) and sum by (controller) (capi_reconcile_total{result="error"}) > 0'
+          legend: "{{metric.controller}}"
