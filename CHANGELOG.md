@@ -6,6 +6,12 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ## [Unreleased]
 
+### Added
+
+- **Open what you just created.** The message shown after creating something, by
+  a form, from YAML or with an action such as a CronJob's "Run now", has an
+  "Open" button that goes to it.
+
 ### Fixed
 
 - "What's new" stays closed once you close it: it opened again on leaving the

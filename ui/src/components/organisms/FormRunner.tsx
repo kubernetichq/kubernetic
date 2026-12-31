@@ -1,6 +1,6 @@
 import { Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, FilePen, Lock, RotateCcw, TriangleAlert } from "lucide-react"
 import { useMemo, useState } from "react"
-import { Link } from "react-router"
+import { Link, useNavigate } from "react-router"
 import { toast } from "sonner"
 import { parseAllDocuments, stringify } from "yaml"
 import { useAccess, useCreateResources, useDiscovery, useEditResources, useResourceList, useWhoami } from "@/api/hooks"
@@ -23,6 +23,7 @@ import { emptySealedValue, sealedOutput, type SealedValue } from "@/lib/seal"
 import { singleNamespace } from "@/lib/names"
 import { paths } from "@/lib/routing"
 import { renderDeep, renderString } from "@/lib/template"
+import { toastCreated } from "./createdToast"
 import { useItemsFrom } from "./useItemsFrom"
 import { useSealing } from "./useSealing"
 import { cn } from "@/lib/utils"
@@ -136,6 +137,7 @@ export function FormRunner({
   // The first field marked autofocus that can take typing; a locked one (editing) can't.
   const focused = (current.fields.find((f) => f.autofocus && typable(f)) ?? (moved ? current.fields.find(typable) : undefined))?.name
   const [submitted, setSubmitted] = useState(false)
+  const navigate = useNavigate()
   const [created, setCreated] = useState<{ cluster: string; objects: K8sObject[] }>()
   const createMutation = useCreateResources()
   const editMutation = useEditResources()
@@ -229,7 +231,9 @@ export function FormRunner({
     if (invalid || preview || denied.length || unsealed) return
     const onSuccess = (objs: K8sObject[]) => {
       setCreated({ cluster: targetCluster, objects: objs })
-      toast.success(`${form.spec.title} ${edit ? "updated" : "created"}`, { description: `${objs.length} object${objs.length > 1 ? "s" : ""} in ${targetCluster}` })
+      const description = `${objs.length} object${objs.length > 1 ? "s" : ""} in ${targetCluster}`
+      if (edit) toast.success(`${form.spec.title} updated`, { description })
+      else toastCreated({ title: `${form.spec.title} created`, description, cluster: targetCluster, objects: objs, types: discovery.data, main: form.spec.target, navigate })
       onCreated?.(objs, targetCluster)
     }
     if (!plan) return createMutation.mutate({ cluster: targetCluster, objects: manifests }, { onSuccess })
