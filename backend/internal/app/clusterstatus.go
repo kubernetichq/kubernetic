@@ -83,7 +83,7 @@ func (c *ClusterStatusController) Reconcile(ctx context.Context) error {
 			phases[obj.Name()], _ = status["phase"].(string)
 			mu.Unlock()
 			ref := domain.ObjectRef{TypeRef: idpList(c.clusters.Hub(), "clusters").TypeRef, Name: obj.Name()}
-			if err := hub.PatchStatus(ctx, ref, status); err != nil && ctx.Err() == nil {
+			if _, err := hub.PatchStatus(ctx, ref, status); err != nil && ctx.Err() == nil {
 				c.log.Warn("cluster status: write", "cluster", obj.Name(), "err", err)
 			}
 		})

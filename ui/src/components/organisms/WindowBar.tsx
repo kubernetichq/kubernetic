@@ -4,7 +4,7 @@ import { horizontalListSortingStrategy, SortableContext, useSortable } from "@dn
 import { CSS } from "@dnd-kit/utilities"
 import { ArrowLeft, ArrowRight, Copy, Minus, Plus, Square, X } from "lucide-react"
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react"
-import { useNavHistory, useTabs, type NavEntry, type Tabs } from "@/app/navHistory"
+import { useNavHistory, useTabs, type NavEntry, type OpenTab, type Tabs } from "@/app/navHistory"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu"
@@ -28,11 +28,23 @@ import { onWindowKey } from "@/lib/frame"
 import { toggleSidebarOpen, useSidebarOpen, useSidebarPresent } from "@/lib/sidebarOpen"
 import { SidebarToggle } from "@/components/molecules/SidebarToggle"
 import { ctrlKey, MOD_KEY, modHeld, modKey } from "@/lib/platform"
+import { namespaceLabel, type Scope } from "@/lib/scope"
 import { hasOtherWindows, tabPlaceAt } from "@/lib/tabs"
 import { cn } from "@/lib/utils"
 
 /** What a tab or a history entry says before its screen names itself. */
 const entryTitle = (e: NavEntry) => e.title ?? "New tab"
+
+/** A cluster and a namespace as a tab says them, leaving out one that isn't there. */
+const scopeText = ({ cluster, namespace }: Partial<Scope>) =>
+  [cluster === "*" ? "all clusters" : cluster, namespace !== undefined && namespaceLabel(namespace, "all namespaces")].filter(Boolean).join(" · ")
+
+/** What tells a tab from others of its title: the cluster its screen shows, the namespace or both, whichever they differ in. */
+function scopeApart({ id, entry, shows }: OpenTab, tabs: OpenTab[]): string {
+  const same = tabs.filter((o) => o.id !== id && entryTitle(o.entry) === entryTitle(entry))
+  const apart = (part: keyof Scope) => (same.some((o) => o.shows?.[part] !== undefined && o.shows[part] !== shows?.[part]) ? shows?.[part] : undefined)
+  return scopeText({ cluster: apart("cluster"), namespace: apart("namespace") })
+}
 
 /** Whether the window fills the screen, where macOS hides the traffic lights and their room goes too. */
 function useFullscreen() {
@@ -244,8 +256,8 @@ export function WindowBar() {
           }}
         >
           <SortableContext items={ids} strategy={horizontalListSortingStrategy}>
-            {tabs.tabs.map(({ id, entry }, i) => (
-              <TabPill key={id} tabs={tabs} id={id} entry={entry} index={i} numbered={numbered} torn={torn === id} />
+            {tabs.tabs.map((tab, i) => (
+              <TabPill key={tab.id} tabs={tabs} tab={tab} index={i} numbered={numbered} torn={torn === tab.id} />
             ))}
           </SortableContext>
         </DndContext>
@@ -269,7 +281,9 @@ export function WindowBar() {
  * make room) to move it, and off the bar (`torn`) to another window's or to a
  * window of its own. The app's only tab isn't dragged (`isLoneTab`).
  */
-function TabPill({ tabs, id, entry, index, numbered, torn }: { tabs: Tabs; id: string; entry: NavEntry; index: number; numbered: boolean; torn: boolean }) {
+function TabPill({ tabs, tab, index, numbered, torn }: { tabs: Tabs; tab: OpenTab; index: number; numbered: boolean; torn: boolean }) {
+  const { id, entry } = tab
+  const apart = scopeApart(tab, tabs.tabs)
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id })
   const active = id === tabs.active
   const many = tabs.tabs.length > 1
@@ -286,7 +300,7 @@ function TabPill({ tabs, id, entry, index, numbered, torn }: { tabs: Tabs; id: s
           data-window-tab
           aria-selected={active}
           tabIndex={active ? 0 : -1}
-          title={entryTitle(entry)}
+          title={[entryTitle(entry), scopeText(tab.shows ?? {})].filter(Boolean).join("\n")}
           onMouseDown={(e) => {
             // The middle button closes it, as in a browser; the left one picks it on press.
             if (e.button === 1) e.preventDefault()
@@ -316,7 +330,10 @@ function TabPill({ tabs, id, entry, index, numbered, torn }: { tabs: Tabs; id: s
           ) : (
             <DynamicIcon name={entry.icon} className="size-3.5" />
           )}
-          <span className="min-w-0 flex-1 truncate">{entryTitle(entry)}</span>
+          <span className="min-w-0 flex-1 truncate">
+            {entryTitle(entry)}
+            {apart && <span className="ml-1.5 text-muted-foreground">{apart}</span>}
+          </span>
           {many && (
             <button
               type="button"
@@ -337,7 +354,7 @@ function TabPill({ tabs, id, entry, index, numbered, torn }: { tabs: Tabs; id: s
         <ContextMenuItem onSelect={() => tabs.open()}>
           New tab<ContextMenuShortcut>{modKey("T")}</ContextMenuShortcut>
         </ContextMenuItem>
-        <ContextMenuItem onSelect={() => tabs.open(entry.path)}>Duplicate tab</ContextMenuItem>
+        <ContextMenuItem onSelect={() => tabs.open(entry.path, id)}>Duplicate tab</ContextMenuItem>
         {!active && (
           <ContextMenuItem onSelect={() => tabs.select(id)}>
             Show tab

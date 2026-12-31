@@ -1,9 +1,10 @@
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react"
 import { arrayMove } from "@dnd-kit/sortable"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useResourceList } from "@/api/hooks"
 import type { ClusterEnvironment, FieldSpec } from "@/api/idp"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
+import { CronHint } from "@/components/atoms/CronText"
 import { DynamicIcon, ICON_NAMES } from "@/components/atoms/DynamicIcon"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -11,8 +12,14 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { isNamespaceName } from "@/lib/names"
+import { yamlError } from "@/lib/formValues"
+import { objectOptions, optionsQuery } from "@/lib/options"
 import { getPath } from "@/lib/path"
+import { cronError } from "@/lib/cron"
+import { emptySealedValue, sealedError, type SealedValue } from "@/lib/seal"
 import { cn } from "@/lib/utils"
+import { matchesWhere } from "@/lib/where"
+import { SealedControl, type SealingInfo } from "./SealedControl"
 import { SelectField } from "./SelectField"
 import { SortableItem, SortableList } from "./SortableList"
 
@@ -23,13 +30,57 @@ export interface FieldOptions {
   /** The namespaces may not be listed: one is typed instead. */
   namespacesForbidden?: boolean
   loading?: boolean
+  /** What the form holds, read by `optionsFrom`'s query as `{{values.cluster}}`. */
+  values?: Record<string, unknown>
+  /** The object an action's inputs are for, read there as `{{object.metadata.name}}`. */
+  object?: unknown
+  /** For a `sealed` field: what its values are sealed with. */
+  sealing?: SealingInfo
 }
 
 type Item = Record<string, unknown>
 
+/** Set on an item of an `itemsFrom` list that may be left empty. */
+export const OPTIONAL_ITEM = "$optional"
+
+/** An item's fields as they are asked: those whose `when` its values match, none required where it may be left empty. */
+function askedFields(field: FieldSpec, item: Item | undefined): FieldSpec[] {
+  const shown = (field.fields ?? []).filter((f) => matchesWhere(item, f.when))
+  return item?.[OPTIONAL_ITEM] ? shown.map((f) => (f.required ? { ...f, required: false } : f)) : shown
+}
+
+/** An item as it starts: each of its fields at its default, nested lists empty rather than absent, so it has the shape its object expects. */
+export const blankItem = (fields: FieldSpec[], from: Item = {}): Item =>
+  fields.reduce<Item>((item, f) => (itemValue(item, f) !== undefined ? item : f.default !== undefined ? withItemValue(item, f, structuredClone(f.default)) : f.type === "list" && !f.when ? withItemValue(item, f, []) : item), from)
+
+/** For a list of plain values in a list's item (`path: values[*]`): the field each of them is. */
+const plainField = (f: FieldSpec) => (f.type === "list" && f.path?.endsWith("[*]") ? f.fields?.[0]?.name : undefined)
+const itemPath = (f: FieldSpec) => f.path?.replace(/\[\*\]$/, "")
+
+/** Where a field's value is in a list's item: at its `path`, else under its name. */
+function itemValue(item: Item | undefined, f: FieldSpec): unknown {
+  const v = f.path ? getPath(item, itemPath(f)) : item?.[f.name]
+  const plain = plainField(f)
+  return plain && Array.isArray(v) ? v.map((x) => ({ [plain]: x })) : v
+}
+
+/** `item` with `v` there; an empty value is dropped, and so is an object left with nothing in it. */
+function withItemValue(item: Item, f: FieldSpec, value: unknown): Item {
+  const plain = plainField(f)
+  const v = plain && Array.isArray(value) ? value.map((x: Item) => x[plain] ?? "") : value
+  const set = (o: Item, [key, ...rest]: string[]): Item => {
+    const at = o[key]
+    const value = rest.length ? set(at && typeof at === "object" ? (at as Item) : {}, rest) : v
+    const next = { ...o, [key]: value }
+    if (value === undefined || value === "" || (rest.length && !Object.keys(value as Item).length)) delete next[key]
+    return next
+  }
+  return set(item, f.path ? itemPath(f)!.split(".") : [f.name])
+}
+
 /**
  * Picks a select's only choice while nothing is picked: there is nothing to
- * decide. Not while `choices` is still loading (undefined) or the field is locked.
+ * decide. Not where it may be left empty, which says something of its own, nor while `choices` is still loading (undefined) or the field is locked.
  */
 function usePickSole(choices: string[] | undefined, value: unknown, onChange: (v: unknown) => void, disabled?: boolean) {
   const sole = choices?.length === 1 ? choices[0] : undefined
@@ -39,15 +90,17 @@ function usePickSole(choices: string[] | undefined, value: unknown, onChange: (v
   }, [sole, empty, disabled, onChange])
 }
 
-/** A select whose options are the objects a query lists. */
-function QuerySelect({ id, describedBy, field, value, onChange, disabled }: { id: string; describedBy?: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean }) {
+/** A select whose options are the objects a query lists, once the fields the query reads are filled in. */
+function QuerySelect({ id, describedBy, field, value, onChange, disabled, values, object }: { id: string; describedBy?: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean; values?: Record<string, unknown>; object?: unknown }) {
   const from = field.optionsFrom!
-  const list = useResourceList(from.query)
-  const options = (list.data?.items ?? [])
-    .map((o) => ({ value: String(getPath(o, from.value) ?? ""), label: String(getPath(o, from.label ?? from.value) ?? "") }))
-    .filter((o) => o.value)
-    .sort((a, b) => a.label.localeCompare(b.label))
-  usePickSole(list.data ? options.map((o) => o.value) : undefined, value, onChange, disabled)
+  const { query, missing } = optionsQuery(from, { values, object })
+  const waiting = missing.length > 0
+  const list = useResourceList(waiting ? null : query)
+  const options: { value: string; label: string }[] = objectOptions(from, list.data?.items ?? [], query)
+  // Nothing to pick says where it was looked for: another namespace may have some.
+  const none = list.data && !options.length ? (query.namespace ? `None in ${query.namespace}` : "None there") : undefined
+  // One that may be left empty stays so: empty says something of its own (the default storage location).
+  usePickSole(list.data && field.required ? options.map((o) => o.value) : undefined, value, onChange, disabled)
   // A value the list no longer has (deleted, or not visible to this user) stays selectable, so it isn't silently lost.
   if (typeof value === "string" && value && !options.some((o) => o.value === value)) options.unshift({ value, label: value })
   return (
@@ -56,7 +109,7 @@ function QuerySelect({ id, describedBy, field, value, onChange, disabled }: { id
       describedBy={describedBy}
       value={value as string | undefined}
       disabled={disabled || list.isPending}
-      placeholder={list.isPending ? "Loading…" : "Select…"}
+      placeholder={waiting ? "Fill in the fields before it" : list.isPending ? "Loading…" : (none ?? "Select…")}
       options={options.map((o) => ({ value: o.value, keywords: [o.label], label: o.label === o.value ? o.value : <span className="flex items-baseline gap-2">{o.label}<span className="font-mono text-[11px] text-muted-foreground">{o.value}</span></span> }))}
       onChange={onChange}
     />
@@ -70,7 +123,9 @@ const newKey = () => `item-${++lastKey}`
  * A repeatable group of fields. Items reorder by dragging their handle, or
  * with the arrows; empty values are dropped so optional fields stay unset.
  */
-function ListControl({ id, field, value, onChange, disabled, showErrors }: { id: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean; showErrors: boolean }) {
+function ListControl({ id, field, value, onChange, disabled, showErrors, values }: { id: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean; showErrors: boolean; values?: Record<string, unknown> }) {
+  // An item's select reads the form's values (`optionsFrom`), as one outside a list does.
+  const options = useMemo(() => ({ values }), [values])
   const items = Array.isArray(value) ? (value as Item[]) : []
   // Stable keys, so an item's controls move with it rather than staying at its old index.
   const [storedKeys, setKeys] = useState<string[]>(() => items.map(newKey))
@@ -91,16 +146,10 @@ function ListControl({ id, field, value, onChange, disabled, showErrors }: { id:
     setKeys(keys.filter((_, j) => j !== i))
     onChange(items.filter((_, j) => j !== i))
   }
-  const setItem = (i: number, name: string, v: unknown) => {
-    const next = { ...items[i], [name]: v }
-    if (v === undefined || v === "") delete next[name]
-    onChange(items.map((x, j) => (j === i ? next : x)))
-  }
-  // Nested lists start empty rather than absent, so the item has the shape its object expects.
-  const blank = () => Object.fromEntries(sub.flatMap((f) => (f.default !== undefined ? [[f.name, structuredClone(f.default)]] : f.type === "list" ? [[f.name, []]] : [])))
+  const setItem = (i: number, f: FieldSpec, v: unknown) => onChange(items.map((x, j) => (j === i ? withItemValue(x, f, v) : x)))
   const add = () => {
     setKeys([...keys, newKey()])
-    onChange([...items, blank()])
+    onChange([...items, blankItem(sub)])
   }
   // Items of a single plain field are rows of just that control, without a card or repeated label.
   const compact = sub.length === 1 && sub[0].type !== "list"
@@ -111,6 +160,46 @@ function ListControl({ id, field, value, onChange, disabled, showErrors }: { id:
       <Button type="button" variant="ghost" size="icon-xs" aria-label={`Remove ${noun}`} disabled={disabled} onClick={() => remove(i)}><X /></Button>
     </>
   )
+  // Another object's list (`itemsFrom`): each entry as it is there, asked for what it lacks.
+  if (field.itemsFrom) {
+    return (
+      <div className="flex flex-col gap-2">
+        {items.map((item, i) => {
+          const asked = askedFields(field, item)
+          const title = String(item[field.itemTitle ?? "name"] ?? `${noun} ${i + 1}`)
+          const help = field.itemHelp ? item[field.itemHelp] : undefined
+          return (
+            <div key={title} role="group" aria-label={title} className="flex flex-col gap-2 rounded-lg border bg-muted/20 p-2.5">
+              <div className="flex flex-col gap-0.5">
+                <span className="font-mono text-xs font-medium">
+                  {title}
+                  {!item[OPTIONAL_ITEM] && <span className="text-status-critical" aria-hidden>*</span>}
+                </span>
+                {!!help && <span className="text-xs text-muted-foreground">{String(help)}</span>}
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {asked.map((f) => (
+                  <div key={f.name} className={cn((asked.length === 1 || WIDE.has(f.type)) && "sm:col-span-2")}>
+                    <FieldControl
+                      field={f}
+                      idPrefix={`${id}-${i}`}
+                      hideLabel={asked.length === 1}
+                      value={itemValue(item, f)}
+                      onChange={(v) => setItem(i, f, v)}
+                      error={showErrors ? validateField(f, itemValue(item, f)) : undefined}
+                      options={options}
+                      disabled={disabled}
+                      clearable={!!item[OPTIONAL_ITEM]}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
   return (
     <div className="flex flex-col gap-2">
       <SortableList ids={keys} onMove={move}>
@@ -124,13 +213,14 @@ function ListControl({ id, field, value, onChange, disabled, showErrors }: { id:
                     <div className={cn("flex items-start gap-1 rounded-md transition-shadow", dragging && "bg-card dark:bg-background shadow-lg ring-1 ring-border")}>
                       <div className="flex h-8 items-center">{handle}</div>
                       <div className="min-w-0 flex-1">
-                        <FieldControl field={f} idPrefix={`${id}-${keys[i]}`} hideLabel value={item[f.name]} onChange={(v) => setItem(i, f.name, v)} error={showErrors ? validateField(f, item[f.name]) : undefined} disabled={disabled} />
+                        <FieldControl field={f} idPrefix={`${id}-${keys[i]}`} hideLabel value={itemValue(item, f)} onChange={(v) => setItem(i, f, v)} error={showErrors ? validateField(f, itemValue(item, f)) : undefined} options={options} disabled={disabled} />
                       </div>
                       <div className="flex h-8 items-center">{rowButtons(i)}</div>
                     </div>
                   )
                 }
-                const title = field.itemTitle ? item[field.itemTitle] : undefined
+                const titled = sub.find((f) => f.name === field.itemTitle)
+                const title = titled ? itemValue(item, titled) : field.itemTitle ? item[field.itemTitle] : undefined
                 return (
                   <div className={cn("rounded-lg border bg-muted/20 transition-shadow", dragging && "bg-card dark:bg-background shadow-lg ring-1 ring-border")}>
                     <div className="flex items-center gap-1 border-b py-1 pr-1 pl-1">
@@ -141,14 +231,15 @@ function ListControl({ id, field, value, onChange, disabled, showErrors }: { id:
                       {rowButtons(i)}
                     </div>
                     <div className="grid grid-cols-1 gap-3 p-2.5 sm:grid-cols-2">
-                      {sub.map((f) => (
+                      {askedFields(field, item).map((f) => (
                         <div key={f.name} className={cn(WIDE.has(f.type) && "sm:col-span-2")}>
                           <FieldControl
                             field={f}
                             idPrefix={`${id}-${keys[i]}`}
-                            value={item[f.name]}
-                            onChange={(v) => setItem(i, f.name, v)}
-                            error={showErrors ? validateField(f, item[f.name]) : undefined}
+                            value={itemValue(item, f)}
+                            onChange={(v) => setItem(i, f, v)}
+                            error={showErrors ? validateField(f, itemValue(item, f)) : undefined}
+                            options={options}
                             disabled={disabled}
                           />
                         </div>
@@ -170,7 +261,7 @@ function ListControl({ id, field, value, onChange, disabled, showErrors }: { id:
 }
 
 /** Field types laid out across the full width of a form. */
-export const WIDE = new Set<FieldSpec["type"]>(["keyvalue", "textarea", "list"])
+export const WIDE = new Set<FieldSpec["type"]>(["keyvalue", "textarea", "list", "sealed"])
 
 /** Renders one field of a Form or action. Options for cluster/namespace are passed in. */
 export function FieldControl({
@@ -183,6 +274,7 @@ export function FieldControl({
   idPrefix = "field",
   hideLabel,
   autoFocus,
+  clearable,
 }: {
   field: FieldSpec
   value: unknown
@@ -194,6 +286,8 @@ export function FieldControl({
   idPrefix?: string
   /** Leaves the label to assistive tech, for rows where it would repeat (one-field list items). */
   hideLabel?: boolean
+  /** A select offers "None", which leaves it empty. */
+  clearable?: boolean
   /** Focuses a text, number or textarea field when it mounts. */
   autoFocus?: boolean
 }) {
@@ -201,7 +295,7 @@ export function FieldControl({
   const describedBy = error ? `${id}-error` : field.help ? `${id}-help` : undefined
   const choices =
     field.type === "select" && !field.optionsFrom
-      ? field.options
+      ? field.required ? field.options : undefined
       : field.type === "cluster" && !options?.loading
         ? options?.clusters?.filter((c) => !c.disabled).map((c) => c.name)
         : field.type === "namespace" && !options?.loading
@@ -242,9 +336,9 @@ export function FieldControl({
       break
     case "select":
       control = field.optionsFrom ? (
-        <QuerySelect id={id} describedBy={describedBy} field={field} value={value} onChange={onChange} disabled={disabled} />
+        <QuerySelect id={id} describedBy={describedBy} field={field} value={value} onChange={onChange} disabled={disabled} values={options?.values} object={options?.object} />
       ) : (
-        <SelectField id={id} describedBy={describedBy} value={value as string | undefined} disabled={disabled} options={(field.options ?? []).map((o) => ({ value: o, label: o }))} onChange={onChange} />
+        <SelectField id={id} describedBy={describedBy} value={value as string | undefined} disabled={disabled} options={[...(clearable ? [{ value: "", label: <span className="text-muted-foreground">None</span> }] : []), ...(field.options ?? []).map((o) => ({ value: o, label: o }))]} onChange={onChange} />
       )
       break
     case "icon":
@@ -261,7 +355,10 @@ export function FieldControl({
       )
       break
     case "list":
-      control = <ListControl id={id} field={field} value={value} onChange={onChange} disabled={disabled} showErrors={!!error} />
+      control = <ListControl id={id} field={field} value={value} onChange={onChange} disabled={disabled} showErrors={!!error} values={options?.values} />
+      break
+    case "sealed":
+      control = <SealedControl id={id} value={(value as SealedValue | undefined) ?? emptySealedValue()} onChange={onChange} disabled={disabled} sealing={options?.sealing} />
       break
     case "cluster":
       control = (
@@ -333,6 +430,7 @@ export function FieldControl({
         </p>
       ) : field.help ? (
         <p id={`${id}-help`} className="text-xs text-muted-foreground">
+          {field.format === "cron" && typeof value === "string" && value && <><CronHint expression={value} />{" "}</>}
           {field.help}
         </p>
       ) : null}
@@ -345,6 +443,7 @@ export function validateField(field: FieldSpec, value: unknown): string | undefi
   const empty = value === undefined || value === null || value === ""
   if (field.required && empty) return `${field.label} is required.`
   if (empty) return undefined
+  if (field.type === "sealed") return sealedError(value as SealedValue, field.required)
   if (field.type === "number") {
     const n = Number(value)
     if (!Number.isFinite(n)) return `${field.label} must be a number.`
@@ -354,14 +453,16 @@ export function validateField(field: FieldSpec, value: unknown): string | undefi
   if (field.pattern && typeof value === "string" && !new RegExp(field.pattern).test(value)) {
     return field.patternMessage ?? `Must match ${field.pattern}.`
   }
+  if (field.format === "yaml" && typeof value === "string") return yamlError(value)
+  if (field.format === "cron" && typeof value === "string") return cronError(value)
   if (field.type === "keyvalue" && Object.keys(value as object).some((k) => !k)) return "Keys can't be empty."
   if (field.type === "list") {
     const items = Array.isArray(value) ? (value as Item[]) : []
     if (field.required && !items.length) return `Add at least one ${field.itemLabel ?? "item"}.`
     for (const [i, item] of items.entries()) {
-      for (const f of field.fields ?? []) {
-        const err = validateField(f, item?.[f.name])
-        if (err) return `${field.itemLabel ?? "Item"} ${i + 1}: ${err}`
+      for (const f of askedFields(field, item)) {
+        const err = validateField(f, itemValue(item, f))
+        if (err) return `${field.itemsFrom ? item[field.itemTitle ?? "name"] : `${field.itemLabel ?? "Item"} ${i + 1}`}: ${err}`
       }
     }
   }

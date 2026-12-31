@@ -57,6 +57,12 @@ export function getPath(obj: unknown, path: string | undefined, { secretData = f
   return secretData ? cur : withoutSecretData(cur)
 }
 
+/** A path's keys, for one that goes through maps alone (`metadata.labels["a.b/c"]`); undefined for any other. */
+export function pathKeys(path: string): string[] | undefined {
+  const tokens = tokenize(path)
+  return tokens.length && tokens.every((t) => t.kind === "key") ? tokens.map((t) => (t as { key: string }).key) : undefined
+}
+
 /** The fields of a Secret that hold its values. */
 const SECRET_DATA = new Set(["data", "stringData"])
 

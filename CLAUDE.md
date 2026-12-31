@@ -148,8 +148,11 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   selector, read from the object's shape (`lib/portForward.ts`), listening on
   127.0.0.1 only, as you, after checking `create` on `pods/portforward`. A
   Service's or a workload's moves to a ready pod once its own starts going,
-  keeping its port. Forwards outlive a reload, and the top bar lists them
-  while any runs. oidc mode answers 405: cluster mode is designed, not
+  keeping its port. One that hears nothing for 30s reconnects, by the
+  cluster's client by then (never the one it started with), and "Reconnect"
+  has one that is down try at once. Forwards outlive a reload but end with
+  the portal, never restored at start, and the top bar lists them while any
+  runs. oidc mode answers 405: cluster mode is designed, not
   built (`docs/design/port-forwarding.md`): HTTP through an origin per
   forward, never the portal's own.
 - Registering a cluster (`/welcome`, `/clusters/new`) runs as the user and
@@ -399,7 +402,7 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   only. The UI (`UpdateNotice`) shows it in the sidebar's foot (closed per
   browser and version), the user menu and About, in oidc mode to Studio
   users only (`useToldOfUpdates`: they upgrade it; nobody else is told): Download in the app, else the release notes and,
-  in oidc mode, the README's upgrade steps. The desktop app
+  in oidc mode, the docs' upgrade steps. The desktop app
   installs it itself (`adapters/selfupdate`, not Sparkle): `POST
   /api/updates/install`, on macOS, downloads the `.dmg`, checks its SHA-256, copies the
   app beside the running one, and only once that copy is signed as ours
@@ -552,7 +555,15 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   customization of the Studio or Profiles page is deleted and the original is
   back. Don't reintroduce immutable objects; ship new screens as built-ins.
 - Cluster and namespace are global: the top bar's scope (`ui/src/app/scope.tsx`,
-  keys C and N), remembered per browser. Pages read `{{scope.cluster}}` and
+  keys C and N), remembered per browser. In the desktop app each tab has its
+  own (`TabScope`, kept with the tab in `navHistory.tsx`): a pick changes the
+  tab on screen alone, a new tab starts on the scope of the one it was opened
+  from, and it goes along to another window and through a restart. It is read
+  off the tab the location belongs to (`tabOf`), so a screen never renders on
+  another tab's; the screen is each tab's own too (`TabOutlet`). Tabs of one
+  title show what their scopes differ in. Where a picker's list is long, those
+  picked last come first in it (`lib/recentPicks.ts`, per browser, shared by
+  tabs and windows), without what is picked now. Pages read `{{scope.cluster}}` and
   `{{scope.namespace ?? ''}}`; don't add cluster or namespace filter widgets.
   The namespace may be several, written `a|b` (`lib/names.ts`; ⌘-click or
   a row's box adds one in the picker), and a name nobody may list can be
@@ -582,12 +593,20 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   `ResourceDetail`, the `tree` widget's `owners` mode,
   `OwnershipTopology.tsx`): what manages it, one level up, with only it
   beneath (never its siblings), and all it manages in turn, the object
-  marked and in view. A parent whose view says `passthrough` (a ReplicaSet,
-  which says little by itself) brings its own parent too: a pod's starts at
-  its Deployment. Objects a view's `history` matches (a ReplicaSet a rollout
-  scaled down) stack behind their active sibling of the same kind, a layered
+  marked and in view. A type whose view says `skipped` (a ReplicaSet,
+  which says little by itself) isn't drawn between its owner and what it
+  manages: a Deployment's pods are right beneath it, and a pod's topology
+  starts at its Deployment; one with no owner is drawn, and so is it on its
+  own topology. A parent whose view says `passthrough` (a Knative
+  Configuration) is drawn and brings its own parent too. Objects a view's
+  `history` matches (a Knative Revision no route sends to) stack behind their active sibling of the same kind, a layered
   card a `+` beneath unfolds (`ResourceGraph`'s `history`), never hiding the
-  object or the path to it.
+  object or the path to it. Siblings of a kind are by name unless its view's
+  `order` says otherwise (Jobs: the running ones, then the newest). Those its
+  `finished` matches (completed Jobs, never failed ones) stack too, but
+  together, behind the first of them and in its place: never behind a
+  sibling still running, which they didn't give way to. A stack unfolded
+  stays so as another object comes to its front.
   What relates a type to others is its View's `topology`, never
   code: `pods` (the selector of the pods it runs: Pods are listed by these
   alone, since nothing selects by owner and a namespace can hold thousands;
@@ -596,16 +615,37 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   its pods are listed once, as its Pods screen does, sharing that list),
   `selects` (pods it sends to without managing them: a Service's, beneath
   it on dashed edges, on its own topology only, so never drawn twice),
-  `sendsTo` (what its rules name as backends: an HTTPRoute's Services,
+  `sendsTo` (what its rules name as backends: an HTTPRoute's Services, a
+  Knative Trigger's one subscriber, by `group` or `apiVersion`,
   labelled with the paths, each with what it selects beneath; one that
   isn't there says "Not found"; dashed edges are traffic, flowing from the
-  sender, still where motion is reduced),
-  `resources`/`entries` (what it lists as managed: Flux's inventory) and
+  sender, still where motion is reduced; read the other way too: on a
+  Service's own topology what names it as a backend, in its namespace, is
+  beside what manages it, `ResourceGraph`'s `senders`),
+  `scales` (a path to the workload it scales without managing it: a
+  ScaledObject's, beneath it on a dashed edge that stays still, with what
+  that runs, on its own topology only),
+  `resources`/`entries` (what it lists as managed: Flux's inventory; or the one
+  a reference names, a Machine's `spec.infrastructureRef`, whose type depends
+  on the provider) and
   `labels` (what names it on what it applies, its parent where no
-  `ownerReference` is: Flux's Kustomizations and HelmReleases). Only its
+  `ownerReference` is: Flux's Kustomizations and HelmReleases), or
+  `annotation` (the same by an annotation, read by a pattern: Argo CD's
+  tracking id; its parent may be in another cluster, and is read by name,
+  never found by listing) and
+  `children` (the custom resources of its own beneath it, which nothing lists
+  otherwise: by their owner, a Certificate's CertificateRequests, or `by` the
+  field of theirs that names it, a Velero Schedule's Backups, which is then
+  their parent too; the nearest wins, a Postgres backup's schedule before its
+  cluster. `newest` shows the newest five of what replaces what came before,
+  the older stacked behind; `holds` is what it keeps without managing, a
+  storage location's backups). A type whose controller makes other custom
+  resources names them there, or its topology says it manages nothing; check
+  in the controller's source what links them. Only its
   own namespace, where it applies what it labels and where what it lists is
   are listed (`DEFAULT_OWNED_TYPES`, matched by `ownerReferences` in the
-  browser); elsewhere what it lists shows as listed. What applies by `labels` and lists nothing (a HelmRelease) also has
+  browser); elsewhere what it lists shows as listed. What applies by `labels` and lists nothing (a HelmRelease its
+  helm-controller wrote no inventory for) also has
   `DEFAULT_LABELED_TYPES` listed by those labels (RBAC, CRDs, webhooks,
   Secrets: cluster-scoped ones cluster-wide), so both directions find the same
   objects. So a type that runs pods or applies objects says so in its view,
@@ -638,9 +678,10 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   object relates to is its Topology, and lists of it go on its view's
   `overview` (between Summary and Conditions: a Node's pods, a Cluster's
   Nodes and Namespaces).
-  Argo CD's Resources tree stays while Topology lists one cluster only (its
-  objects are in the destination); Crossplane composites declare
-  `resources: spec.crossplane.resourceRefs` instead of a tree tab.
+  What an object lists may live in another cluster, which its topology's
+  `cluster` names (an Argo CD application's destination: `clusterAt`): all
+  beneath it is read there. Crossplane composites declare
+  `resources: spec.crossplane.resourceRefs`.
 - An object's header is the same on its screen and in the details panel
   (`ResourceDetail`): the type's icon, its Kind over its name, the status and
   the actions. Where it is never takes a line of the header: the icon's
@@ -680,8 +721,94 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   on opens from the stepper only once those before it are right, and the
   last creates; submitting opens the first step with something wrong.
   Editing, every step saves. The YAML beside it is the whole form's
-  throughout. Split a long form into steps rather than adding a wizard
-  screen; the seed's `postgres-cluster` is the example.
+  throughout. A list of plain values inside a list's item (a requirement's
+  `values`) is a `list` with `path: values[*]` and one field. Split a long
+  form into steps rather than adding a wizard screen; the seed's
+  `postgres-cluster` is the example.
+  A part of a manifest that only some fields fill (a `secretRef`) has a
+  `$when` of its own, as a manifest has: `$when: "{{values.secret ?? ''}}"`.
+- **What is typed to be sealed never leaves the browser.** A form's `sealed`
+  field (a SealedSecret's keys) is encrypted there as it is typed
+  (`lib/seal.ts`, WebCrypto, as `kubeseal` does it; `useSealing`), with the
+  certificate `GET /api/clusters/{cluster}/sealing/controllers` reads from the
+  controller as the user, or one pasted. `useSealing` gives the form its values
+  with ciphertext in the field's place, and everything made of them (the YAML,
+  manifests, options, the cluster) reads those alone (`rendered`, never
+  `values`): keep it so, and never send a value to the backend to be sealed,
+  nor keep one in the query cache. The label it is sealed under comes from the
+  form's own rendered SealedSecret, so it always is where the object goes.
+  Where several Services look like a controller's, the user picks: anyone who
+  may create a Service can label it so.
+- An action's `when` may compare two of the object's own fields (a `value` that
+  is a template), and so may a column's `cases` say one. A `related` object only
+  its name can tell (a Rollout's stable ReplicaSet, by its hash) is `named`, a
+  template. A `detail` widget whose rows are steps says which is reached
+  (`current`), and each row reads `$progress` (Done, Current, Next), and the
+  object it is of as `$object` (a step's weight is of the traffic only where the
+  Rollout has a router, else of the pods). With no `rows`, its fields may be
+  `hideWhenEmpty`, and the card with them: how one card says what each of many
+  kinds of a thing has (a Rollout's routers). A `ref` may be a name alone, of
+  the `refType`, whose `namespace` is a path where that is written apart.
+- Of two Forms for one type (a Rollout's canary and blue-green), one has the
+  `target`, for "New …", and each `edits` those it can say (a `where`); an
+  object none can is edited as YAML.
+- Two projects may share an API group (Argo CD and Argo Rollouts,
+  `argoproj.io`): a Page `requires` a resource of its own, never the group.
+  And two types may share a kind and a plural (Knative's Service and
+  Kubernetes' own): a type is its group with its kind everywhere, never the
+  kind alone (statuses, icons, `ref`s, events by `involvedObject.apiVersion`,
+  the fake's `coreServices`), and a form that names one asks its apiVersion.
+- What an object's page shows of another object it names goes through its
+  View's `related` (`useRelated`): each `{name, ref, refType}` is read and
+  watched as the user, and the summary, the overview and the tabs read it as
+  `$related.<name>` (a ScaledObject's target: its replicas, its pods'
+  selector). On the page alone, never for a list's rows, which would ask for
+  one each. A widget whose object isn't there says so: never fall back to an
+  empty selector, which lists every pod. The object with `$related` is for
+  showing only: never hand it to an edit, an action or the YAML tab.
+- **A group whose types aren't known beforehand** (Gatekeeper makes a kind per
+  ConstraintTemplate) is named by `resource: "*"`: in a View's or a Form's
+  `target`, a widget's query, a topology's `children` (`lib/anyType.ts`). The
+  browser makes it one list and watch per type the clusters serve
+  (`useAnyResourceList`), never the backend; a type's own View wins over it.
+  A type installed later shows by itself, once its Cluster's
+  `status.resourceTypes` names it. Two rows may then share a name: a row's
+  identity, and its URL under a Page (`&kind=`), include its kind, and what a
+  row needs its type for reads it off the row, never off the query. Such a
+  topology child names its parent `by: kind` (its kind, lower-cased). A cell's
+  `ref: .` is the row itself, an item that is a reference (a violation).
+- An action's `form` opens a Form in place of a confirmation, its `values`
+  templates of the object (a Tekton Pipeline's "Start"): the Form shows what it
+  creates, and it takes `create` on its first resource's type.
+- A form's `list` may be another object's own (`itemsFrom`: the params and
+  workspaces a Pipeline declares), an item for each entry, none added or
+  removed; `optional` is the path that says one may be left empty. A field's
+  `when` asks it only while the values beside it match. A manifest's list is
+  made of one by `$each` (each entry read as `item`), and a `$when` may be
+  conditions (a `where`), as well as a template: one it turns off is left out.
+- What another type's newest object says of this one (a Pipeline's last run) is
+  its View's `newest`, read as `$newest.<name>` by columns, tables' `order` and
+  the summary. It is one list for every row, by its metadata and cells alone,
+  so name only `metadata`, `$cells` and a `$status` its cells say; for showing
+  only, as `$related` is. A status that is another object's opens it: its
+  `status` column says whose with `ref`, as a link's does.
+- The Logs tab groups the pods beneath an object by what runs them where that is
+  of the object's own API group (a PipelineRun's TaskRuns), and opens on the
+  container that ended in an error.
+- A form's `textarea` with `format: yaml` holds fields whose shape only the
+  cluster knows (a constraint's `parameters`): checked as it is typed, and the
+  manifests read what it says, never its text. A key with nothing after it (`batch:`)
+  is refused there: a null is dropped, by the API and by the patch an edit is.
+- What an object says by having one thing or another (a scope kept in
+  annotations) is a column's `cases`: the value of the first whose `when`
+  matches. Never a new `format` for one type.
+- A column that is a share of something on the same object says so with `of` (a
+  NodePool's CPU `of: spec.limits.cpu`), or with several paths that add up to it
+  (an address pool's assigned and available, `format: number`): the value over a
+  meter, from the object alone. `used` is for what only Prometheus knows. A summary field only some of
+  a type have (a Node's Karpenter pool) is `hideWhenEmpty`, never a "—" on all
+  the others. A `ref` names its type by `apiVersion`, or by its group alone, as `group` (a
+  `nodeClassRef`) or `apiGroup` (Cluster API's `infrastructureRef`).
 - A `table` widget names a type, not its columns: leaving out `columns` takes
   the type's own as its list screen shows them (its View's `columns`
   or `extraColumns`, `used` capacity and `$usage` included), so it follows that view. Set `columns` only when the
@@ -694,6 +821,12 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   first and resets to the defaults. What they changed is remembered per
   browser (`lib/columnPrefs.ts`), by type for tables that follow the view.
   Add a field few need as an optional column rather than leaving it out.
+  Times have formats of their own (`lib/cron.ts`, `CellValue`): `duration`
+  (`{{start}}/{{end}}`), `cron` (in words on hover) and `nextRun` (none while
+  the object is paused or not valid); a form's cron field says
+  `format: cron`, never a pattern of its own.
+  A view's `sort` is the column its tables are sorted by at first (backups,
+  the newest first), until the viewer sorts by another.
   The menu's "Add a column" lists the keys of the rows' labels and
   annotations: ticking one adds a column of its values (`kubectl get -L`),
   before Age, remembered with the rest as `$labels/<key>`
@@ -747,6 +880,12 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   toolbar for the "…", as its submenus (`ToolbarMenu`, `InTableMenu`), the
   "…" carrying their dot. A new toolbar menu is a `ToolbarMenu`, so it
   moves with them.
+- A table's rows start in the API server's order, by name, unless its `order`
+  says what comes first (`lib/order.ts`: a ScaledJob's Jobs and pods, those
+  running, then the newest), in place of its view's `sort`; a column the
+  viewer sorts by comes before it. It
+  is read off the list as a `where` is, so its paths count for a
+  metadata-only one.
 - Rows are grouped as Notion groups them: the table's menu beside the
   filters (`GroupByMenu`) picks a column, any that can be filtered but the
   first, and each value gets a header with its count that folds its rows
@@ -995,6 +1134,34 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   Never read past `metadata` and `$cells` of a list made metadata-only:
   teach its decision the path instead, or ask for that row whole when it is
   looked at, as a row's menu and a usage cell's tooltip do.
+- A `[*]` in a path reads a list, or a map's values whatever their keys (a
+  Longhorn Node's `status.diskStatus[*].storageMaximum`): a column's and a template's values, a
+  `where`'s (`eq`, `in` and `exists` hold when any of them does; `neq`, `notin`
+  and `missing` when none does) and a topology's `children[].by` (the pods whose
+  `spec.volumes[*]` name a SecretProviderClass).
+- What nothing covers is a query's `uncoveredBy` (`lib/coverage.ts`,
+  `useWidgetList`: a stat's, a chart's or a table's, not a select's options):
+  the namespaces no running Velero schedule includes, by the names or globs
+  another type lists, each cluster by itself; one that doesn't serve that type
+  is left out, never counted as uncovered.
+- Objects of Kubernetes' own that say something about a tool only where it runs
+  (the LoadBalancer Services of the clusters with MetalLB) are a query's
+  `servedWith`, a type those clusters serve (`onlyServing` in
+  `lib/requires.ts`), so a cloud's never count among them.
+- A table that means something only with rows in it says `hideWhenEmpty`; one
+  whose emptiness is news says what it means (`emptyText`: a backup that
+  copied no volume's files).
+- A `logs` widget (`LogsWidget`) shows the logs of the pods its query lists, or
+  by `lines` (a `where` on each line's fields, JSON or logfmt,
+  `lib/logFields.ts`) only those about one object: each Flux type's "Controller
+  logs" tab, as `flux logs --kind --name`. A line in plain words has one field,
+  `object`, where it names one as `Kind(namespace/name)` (Strimzi's operators). Give an operator's types the same tab
+  in their Views, never code. The lines are looked for in what the viewer holds,
+  a pod's last 1,000.
+- What a Page or View asks for in a version the cluster doesn't serve comes in
+  the one it prefers (`mapping` in `adapters/kube/objects.go`): name the
+  current version in the seed (Flux's `notification.toolkit.fluxcd.io/v1`),
+  and older installs show too. Only fields both versions have may be read.
 - Current CPU and memory (`kubectl top`) come from metrics-server
   (`metrics.k8s.io`), never Prometheus: RBAC scopes it per namespace, and it
   can't be watched, so its lists poll. Tables show it with `$usage.cpu` and
@@ -1033,16 +1200,31 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   `TimeseriesCard` over the top bar's time range (`app/timeRange.tsx`, key
   M), always there, inert while none is on screen. Its title says, on
   hover, the PromQL as sent, highlighted and wrapped, to copy
-  (`MetricsTitle`, `lib/promqlHighlight.ts`): nothing more. Metrics tabs are View
+  (`MetricsTitle`, `lib/promqlHighlight.ts`): nothing more. One on a Page that
+  says enough without it is `hideWhenUnmonitored`. Where what it charts has
+  another metric for each kind it may be, each query says its kind in `when`
+  (a ScaledObject's replicas: its Deployment's or StatefulSet's own, never its
+  HPA's, which KEDA deletes while it is paused). Metrics tabs are View
   `tabs` with `placement: afterOverview`, not code: add a type's there.
   Built-ins read only what a standard install exports (an operator's own
   exporter, kube-state-metrics' defaults), never a custom config's metric,
   and no fallback between sources: less information beats a broken chart.
+  The one exception is a config the project itself maintains but its install
+  leaves out (Cluster API's for kube-state-metrics, `core/config/metrics`):
+  charts of its metrics are `hideWhenEmpty`, so they are there only where it
+  is. One on a type of its own goes on the `overview`, not in a Metrics tab
+  that would be empty without it.
   A stat's or a chart's `trend` draws its history behind the card
   (`widgets/trend.ts`): a stat's summed into one (its `legend`, when set,
   splits only its full chart: each database's uptime under "Postgres
   uptime"), a chart's a layer per group its `legend` names, in that
-  group's color. A legend's `metric.$cluster` is the cluster that answered.
+  group's color. A legend's `metric.$cluster` is the cluster that answered
+  (a `timeseries` widget's too: across clusters, series of one legend are
+  summed). A trend that draws something other than the card's count (how many
+  a day, where the card counts those there are) says so in its `title`. A
+  counter is asked as it is exported: one that isn't there until first
+  counted needs a zero beside it (`or 0 * <one always there>`), one with a
+  series per object is never `increase()`d, and a count is `round`ed.
   A stat with `value: share` shows the share of the time range its trend's
   series held (each 0–1 a step: uptime), every series' every step alike,
   to its nines (`formatShare`: 99.95%, never 100% short of it), their mean
@@ -1081,13 +1263,17 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   selection back on for a whole screen.
 - **A Secret's values are read in two places only: its YAML tab, and an
   edit** (the Edit YAML dialog, or the Form that created it, several objects
-  and all). Everything else has Secrets by their metadata and their row's
+  and all). The tab and the dialog open on them decoded, all in one text
+  (`lib/secretText.ts`, `useObjectDraft`), the manifest a click away.
+  Everything else has Secrets by their metadata and their row's
   cells alone (`metadataOnly` in `api/client.ts`, the backend's
   `metadataOnly`, a Table with `includeObject=Metadata`): lists, watches,
   the object's other tabs, every table, stat, chart and template. So the
   printed Type and Data (how many keys) are there, never the keys or
   values: read them as `$cells.Type` and `$cells.Data`, never `type` or
-  `data`. Those two places ask for the object whole (`wholeRef`, which sets
+  `data`. Nor is `kubectl apply`'s annotation of what it applied
+  (`last-applied-configuration`), which holds the values: the backend leaves
+  it out (`stripped` in `adapters/kube/tables.go`). Those two places ask for the object whole (`wholeRef`, which sets
   the symbol `WHOLE` in `api/types.ts`: a symbol, so a Page's or Form's
   query, which is YAML passed on as written, can never carry it; a list is
   never whole, whatever it carries: `listMetadataOnly`). That is a cache
@@ -1151,8 +1337,32 @@ only enforcer; the IDP never decides on its own whether a user may do something.
   action's `create` makes only the kinds config's `actions.create` lists
   (config, never a CR; Job and CNPG Backup run locally, none when unset in
   oidc mode), only in its object's own namespace, and never RBAC objects,
-  Secrets or ServiceAccounts, which config load refuses too. Don't let an
+  Secrets or ServiceAccounts, which config load refuses too. With a `patch`,
+  its `before` annotates other objects of the same cluster first, in order,
+  stopping at the first that fails (Flux's "Reconcile with source": the
+  source, then the object): annotations are all it can write on what isn't
+  its own object, never on those same forbidden kinds, and the confirmation
+  shows each one's patch. That limit is the shape of the field, so it needs
+  no config; never widen it to a patch. An action's `open` names where, on
+  what its `create` made, a controller answers with a link (a Velero
+  DownloadRequest's `status.downloadURL`): it is offered, with its host, for
+  the user to open (http(s) only, `offerToOpen`), never opened by the action.
+  Don't let an
   action run without its confirmation, nor take its limits from the hub.
+- An action's `status` patches the object's `status` subresource (a PATCH with
+  `?subresource=status`), for controllers that take their orders there (Argo
+  Rollouts' promote, abort, retry), after its `patch` (told to go on while
+  `spec.paused`, Argo Rollouts starts the same pause again). RBAC grants it apart
+  (`rollouts/status`), and the backend takes `status` alone, never of the
+  portal's own objects. Its `share` divides a whole among a list's items (a
+  Knative Service's traffic, in percent): `give` to the one `to` names, the
+  rest shared as it was (`lib/actionPlan.ts`, `planShare`), sent as a merge
+  patch of the list. Its `replace` makes a field what an object picked in
+  its `inputs` has (`{{picked.<input>…}}`: undo, from a ReplicaSet's template),
+  sent as a merge patch of what differs. Both are in "Show changes", as all else.
+  A `patch` with a `$when` goes only when that renders to something (a promote
+  ends a pause by hand too, `spec.paused`), and only then takes `patch` on the
+  object itself, not its status alone.
 - No shared informer cache filtered per user: list/watch calls run as each user.
   Size the multi-cluster fan-out for that.
 - Tokens (ID and refresh) live in an encrypted server-side session, never in

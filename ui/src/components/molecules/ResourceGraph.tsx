@@ -28,16 +28,24 @@ export interface GraphNode {
    * How it hangs from its parent, when not managed by it, drawn dashed.
    * Traffic flows: `selects`, picked by a selector (a Service's pods);
    * `routes`, named as a backend (an HTTPRoute's Services). `contains`
-   * stays still: in it (a Namespace's objects).
+   * stays still: in it (a Namespace's objects); so does `scales`: it sets
+   * how many run (a ScaledObject's Deployment). `sends` is a sender's, whose
+   * traffic flows to the current node (`senders`).
    */
-  relation?: "selects" | "routes" | "contains"
+  relation?: "selects" | "routes" | "contains" | "scales" | "sends"
   /** Written on the edge from its parent: the paths an HTTPRoute sends to it. */
   edgeLabel?: string
   /**
    * Replaced by a sibling of the same kind (a ReplicaSet a rollout scaled
-   * down): stacked behind the active one, a layered card, until unfolded.
+   * down, a schedule's older backups): stacked behind the last that isn't, a
+   * layered card, until unfolded.
    */
   history?: boolean
+  /**
+   * Done, and replaced by nothing (a completed Job): stacked with its finished
+   * siblings of the same kind, the first in front, until unfolded.
+   */
+  finished?: boolean
 }
 
 /** A point on the screen, as `getBoundingClientRect` measures it. */
@@ -59,14 +67,18 @@ const LAYER = 4
 
 /** A front node's stack: how many are behind it, and whether they are folded away. */
 interface Stack {
+  /** What the reader unfolds it by: its parent and kind, so it stays open as another comes to the front. */
+  key: string
   count: number
   folded: boolean
 }
 
 /**
  * Folds each node's history children behind a sibling of the same kind: the
- * first that isn't history, else the first. A group holding a node in `keep`
- * (the current one, or the path to it) stays unfolded, so it is never hidden.
+ * last that isn't history, else the first; and its finished children behind
+ * the first of them, in its place among the rest. A group holding a node in
+ * `keep` (the current one, or the path to it) stays unfolded, so it is never
+ * hidden.
  */
 function stackHistory(root: GraphNode, unfolded: Set<string>, keep: Set<string>) {
   const stacks = new Map<string, Stack>()
@@ -74,18 +86,24 @@ function stackHistory(root: GraphNode, unfolded: Set<string>, keep: Set<string>)
     if (seen.has(n.id) || !n.children?.length) return n
     const next = new Set(seen).add(n.id)
     const hidden = new Set<string>()
-    // Unfolded, a stack's front stays first and the rest follow it, so its button is where it was.
+    // Unfolded, the rest follow a stack's front, so its button is where it was.
     const following = new Map<string, GraphNode[]>()
     for (const kind of new Set(n.children.map((c) => c.kind))) {
       const group = n.children.filter((c) => c.kind === kind)
-      if (!group.some((c) => c.history) || group.some((c) => keep.has(c.id))) continue
-      const front = group.find((c) => !c.history) ?? group[0]
-      const behind = group.filter((c) => c !== front && c.history)
-      if (!behind.length) continue
-      const folded = !unfolded.has(front.id)
-      stacks.set(front.id, { count: behind.length, folded })
-      for (const c of behind) hidden.add(c.id)
-      if (!folded) following.set(front.id, behind)
+      const stack = (what: "history" | "finished", front: GraphNode | undefined, behind: GraphNode[]) => {
+        if (!front || !behind.length || stacks.has(front.id)) return
+        const key = `${n.id}\n${kind}\n${what}`
+        const folded = !unfolded.has(key)
+        stacks.set(front.id, { key, count: behind.length, folded })
+        for (const c of behind) hidden.add(c.id)
+        if (!folded) following.set(front.id, behind)
+      }
+      if (group.some((c) => c.history) && !group.some((c) => keep.has(c.id))) {
+        const front = group.findLast((c) => !c.history) ?? group[0]
+        stack("history", front, group.filter((c) => c !== front && c.history))
+      }
+      const finished = group.filter((c) => c.finished && !c.history)
+      if (!finished.some((c) => keep.has(c.id))) stack("finished", finished[0], finished.slice(1))
     }
     const children = n.children.filter((c) => !hidden.has(c.id)).flatMap((c) => [c, ...(following.get(c.id) ?? [])])
     return { ...n, children: children.map((c) => walk(c, next)) }
@@ -108,6 +126,8 @@ interface Edge {
   /** Traffic: the dashes move from the sender, where motion isn't reduced. */
   flowing?: boolean
   label?: string
+  /** The label is over the edge's start, not its end: of several edges to one node, each has its own. */
+  labelAtStart?: boolean
   /** The gap the edge crosses, for its label's room. */
   gap: number
 }
@@ -128,13 +148,18 @@ function labelledDepths(root: GraphNode): Set<number> {
 /**
  * Left-to-right tree: each leaf takes the next row, each parent sits level
  * with its first child (so the root is in view on a tall graph), and every
- * depth is a column.
+ * depth is a column. `senders` are in the column before the current node,
+ * beneath what manages it.
  */
-function layout(root: GraphNode, collapsed: Set<string>, stacks: Map<string, Stack>) {
+function layout(root: GraphNode, collapsed: Set<string>, stacks: Map<string, Stack>, senders: GraphNode[], currentId: string | undefined) {
   // Each column's x: a wider gap before one reached by a labelled edge (an HTTPRoute's paths).
   const labelled = labelledDepths(root)
+  const currentDepth = currentId ? pathTo(root, currentId).size - 1 : -1
+  const sending = currentDepth >= 0 ? senders : []
+  if (sending.some((s) => s.edgeLabel)) labelled.add(currentDepth)
   const gapBefore = (depth: number) => (labelled.has(depth) ? GAP_X_LABELED : GAP_X)
-  const xs = [0]
+  // With nothing above the current node, its senders have a column of their own.
+  const xs = [sending.length && currentDepth === 0 ? W + gapBefore(0) : 0]
   const xOf = (depth: number) => {
     while (xs.length <= depth) xs.push(xs[xs.length - 1] + W + gapBefore(xs.length))
     return xs[depth]
@@ -165,6 +190,18 @@ function layout(root: GraphNode, collapsed: Set<string>, stacks: Map<string, Sta
     return y
   }
   walk(root, 0, new Set())
+  const current = placed.find((p) => p.node.id === currentId)
+  if (current && sending.length) {
+    const gap = gapBefore(currentDepth)
+    const x = current.x - gap - W
+    let y = placed.reduce((below, p) => (p.x === x ? Math.max(below, p.y + H + GAP_Y) : below), current.y)
+    for (const node of sending) {
+      placed.push({ node, x, y, hidden: 0 })
+      edges.push({ from: { x: x + W, y: y + H / 2 }, to: { x: current.x, y: current.y + H / 2 }, dashed: true, flowing: true, label: node.edgeLabel, labelAtStart: true, gap })
+      y += H + GAP_Y
+    }
+    nextY = Math.max(nextY, y)
+  }
   return { placed, edges, width: xOf(Math.max(0, depths - 1)) + W, height: Math.max(H, nextY - GAP_Y) }
 }
 
@@ -247,10 +284,13 @@ function NodeBody({ node }: { node: GraphNode }) {
  * until the reader scrolls; or with `anchor`, to where it was on the screen
  * in the graph it was opened from, so moving between objects through their
  * graphs keeps each where it was clicked. `history` nodes stack behind their
- * active sibling of the same kind, a `+` beneath unfolding them.
+ * active sibling of the same kind, and `finished` ones behind the first of
+ * them, a `+` beneath unfolding them. `senders` send the current node traffic
+ * without managing it: beside what's above it, on dashed edges flowing to it.
  */
 export function ResourceGraph({
   root,
+  senders,
   selectedId,
   currentId,
   anchor,
@@ -260,6 +300,8 @@ export function ResourceGraph({
   ref,
 }: {
   root: GraphNode
+  /** What sends traffic to the `currentId` node (a Service's routes). */
+  senders?: GraphNode[]
   selectedId?: string
   currentId?: string
   /** Where on the screen (as rects are measured) the current node goes, instead of the middle. */
@@ -277,14 +319,14 @@ export function ResourceGraph({
     for (const id of toggled) if (!out.delete(id)) out.add(id)
     return out
   }, [root, currentId, toggled])
-  // Stacks the reader unfolded, by their front node.
+  // Stacks the reader unfolded, by their `key`.
   const [unfolded, setUnfolded] = useState<Set<string>>(new Set())
   const stacked = useMemo(() => stackHistory(root, unfolded, currentId ? pathTo(root, currentId) : new Set()), [root, unfolded, currentId])
-  const { placed, edges, width, height } = useMemo(() => layout(stacked.root, collapsed, stacked.stacks), [stacked, collapsed])
-  const unfold = (id: string) =>
+  const { placed, edges, width, height } = useMemo(() => layout(stacked.root, collapsed, stacked.stacks, senders ?? [], currentId), [stacked, collapsed, senders, currentId])
+  const unfold = (key: string) =>
     setUnfolded((s) => {
       const next = new Set(s)
-      if (!next.delete(id)) next.add(id)
+      if (!next.delete(key)) next.add(key)
       return next
     })
   const toggle = (id: string) =>
@@ -347,10 +389,10 @@ export function ResourceGraph({
             return <path key={i} d={`M ${e.from.x} ${e.from.y} C ${mid} ${e.from.y}, ${mid} ${e.to.y}, ${e.to.x} ${e.to.y}`} fill="none" className={cn("stroke-border", e.flowing && "motion-safe:animate-[graph-flow_1s_linear_infinite]")} strokeWidth={1.5} strokeDasharray={e.dashed ? "4 4" : undefined} />
           })}
         </svg>
-        {/* What an edge carries (an HTTPRoute's paths), above its end. */}
+        {/* What an edge carries (an HTTPRoute's paths), above its end; a sender's, above its start. */}
         {edges.map((e, i) =>
           e.label ? (
-            <div key={`label-${i}`} title={e.label} className="absolute truncate rounded bg-card px-1 font-mono text-[10px] leading-4 text-muted-foreground dark:text-muted-foreground/70" style={{ left: e.to.x - e.gap + 12, top: e.to.y - 20, maxWidth: e.gap - 20 }}>
+            <div key={`label-${i}`} title={e.label} className="absolute truncate rounded bg-card px-1 font-mono text-[10px] leading-4 text-muted-foreground dark:text-muted-foreground/70" style={{ left: e.to.x - e.gap + 12, top: (e.labelAtStart ? e.from.y : e.to.y) - 20, maxWidth: e.gap - 20 }}>
               {e.label}
             </div>
           ) : null,
@@ -365,7 +407,7 @@ export function ResourceGraph({
           )
           const style = { left: x, top: y, width: W, height: H }
           const stack = stacked.stacks.get(node.id)
-          const label = `${node.kind} ${node.name}${node.id === currentId ? " (this object)" : ""}${stack?.folded ? `, ${stack.count} earlier behind it` : ""}${node.relation === "selects" ? " (selected, not managed)" : node.relation === "routes" ? ` (sent traffic${node.edgeLabel ? ` for ${node.edgeLabel}` : ""})` : node.relation === "contains" ? " (in it, not managed)" : ""}${node.badges?.length ? `, ${node.badges.map((b) => `${b.label} ${b.value}`).join(", ")}` : ""}`
+          const label = `${node.kind} ${node.name}${node.id === currentId ? " (this object)" : ""}${stack?.folded ? `, ${stack.count} earlier behind it` : ""}${node.relation === "selects" ? " (selected, not managed)" : node.relation === "routes" ? ` (sent traffic${node.edgeLabel ? ` for ${node.edgeLabel}` : ""})` : node.relation === "sends" ? ` (sends it traffic${node.edgeLabel ? ` for ${node.edgeLabel}` : ""})` : node.relation === "contains" ? " (in it, not managed)" : node.relation === "scales" ? " (scaled, not managed)" : ""}${node.badges?.length ? `, ${node.badges.map((b) => `${b.label} ${b.value}`).join(", ")}` : ""}`
           const count = node.children?.length ?? 0
           return (
             <div key={node.id}>
@@ -407,7 +449,7 @@ export function ResourceGraph({
               {stack && (
                 <button
                   type="button"
-                  onClick={() => unfold(node.id)}
+                  onClick={() => unfold(stack.key)}
                   aria-label={stack.folded ? `Show ${stack.count} earlier ${node.kind}${stack.count === 1 ? "" : "s"} behind ${node.name}` : `Stack the earlier ${node.kind}s behind ${node.name}`}
                   title={stack.folded ? `Show ${stack.count} earlier` : "Stack them"}
                   className="absolute z-10 flex h-5 -translate-x-1/2 items-center justify-center gap-0.5 rounded-full border bg-card dark:bg-background px-1.5 text-[10px] text-muted-foreground shadow-xs hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"

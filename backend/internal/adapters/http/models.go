@@ -204,7 +204,7 @@ func toListModel(l domain.ListResult) ListModel {
 type ClusterCandidateModel struct {
 	Name     string `json:"name" doc:"What the Cluster registering it must be named: the hub's name, or a kubeconfig context's."`
 	Server   string `json:"server" doc:"Its API server's URL."`
-	Provider string `json:"provider" enum:"gke,eks,aks,kind,k3s" doc:"Who runs it, guessed from the server's URL."`
+	Provider string `json:"provider" enum:"gke,eks,aks,kind,k3s,openshift" doc:"Who runs it, guessed from the server's URL."`
 	Hub      bool   `json:"hub" doc:"Whether it is the hub."`
 }
 
@@ -252,6 +252,21 @@ func toMetricsCandidateModels(ms []domain.MetricsCandidate) []MetricsCandidateMo
 			svc := ServiceRefModel(m.Service)
 			out[i].Service = &svc
 		}
+	}
+	return out
+}
+
+type SealingControllerModel struct {
+	Namespace   string `json:"namespace" doc:"The namespace of the controller's Service." example:"kube-system"`
+	Name        string `json:"name" doc:"The name of the controller's Service." example:"sealed-secrets-controller"`
+	Certificate string `json:"certificate,omitempty" doc:"The certificate to seal with, in PEM: public."`
+	Message     string `json:"message,omitempty" doc:"Why there is no certificate."`
+}
+
+func toSealingControllerModels(cs []domain.SealingController) []SealingControllerModel {
+	out := make([]SealingControllerModel, len(cs))
+	for i, c := range cs {
+		out[i] = SealingControllerModel{Namespace: c.Service.Namespace, Name: c.Service.Name, Certificate: c.Certificate, Message: c.Message}
 	}
 	return out
 }

@@ -108,7 +108,7 @@ export function gatewayObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[])
     return o
   }
   for (const { ing, host } of hosts) {
-    const svc = objs.find((o) => o.kind === "Service" && o.metadata.namespace === ing.metadata.namespace && o.metadata.name === ing.metadata.name)
+    const svc = objs.find((o) => o.kind === "Service" && o.apiVersion === "v1" && o.metadata.namespace === ing.metadata.namespace && o.metadata.name === ing.metadata.name)
     route(ing.metadata.name, ing.metadata.namespace!, host, ing.metadata.name, svc?.spec.ports?.[0]?.port ?? 80)
   }
   // A preview whose Service was never deployed.

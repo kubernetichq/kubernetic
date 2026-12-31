@@ -14,14 +14,15 @@ export interface ResourceEntry {
   [key: string]: unknown
 }
 
-/** Reads a list of managed resources in either format (see `TreeWidget.entries`). */
-export function parseEntries(listed: unknown, format: TreeWidgetSpec["entries"]): ResourceEntry[] {
+/** Reads a list of managed resources in either format (see `TreeWidget.entries`), or the one a reference names (a Machine's `spec.infrastructureRef`). */
+export function parseEntries(at: unknown, format: TreeWidgetSpec["entries"]): ResourceEntry[] {
+  const listed = at && typeof at === "object" && "kind" in at && "name" in at ? [at] : at
   if (!Array.isArray(listed)) return []
   if (format !== "flux") {
-    // Object references (`{apiVersion, kind, name}`, as in Crossplane's `resourceRefs`) name the group and version together.
-    return (listed as (ResourceEntry & { apiVersion?: string })[])
+    // Object references (`{apiVersion, kind, name}`, as in Crossplane's `resourceRefs`) name the group and version together; Cluster API's, the group as `apiGroup`.
+    return (listed as (ResourceEntry & { apiVersion?: string; apiGroup?: string })[])
       .filter((e) => e?.kind && e.name)
-      .map((e) => (e.group === undefined && typeof e.apiVersion === "string" ? { ...e, ...parseApiVersion(e.apiVersion) } : e))
+      .map((e) => (e.group === undefined && typeof e.apiVersion === "string" ? { ...e, ...parseApiVersion(e.apiVersion) } : e.group === undefined && e.apiGroup ? { ...e, group: e.apiGroup } : e))
   }
   // Flux: `<namespace>_<name>_<group>_<Kind>`; none of those may contain `_`, and cluster-scoped objects have no namespace.
   return (listed as { id?: unknown; v?: string }[]).flatMap((e) => {

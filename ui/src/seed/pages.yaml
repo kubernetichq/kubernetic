@@ -336,7 +336,7 @@ metadata:
   name: argocd
 spec:
   title: Argo CD
-  description: Applications delivered by Argo CD from the GitOps repository.
+  description: Applications delivered by Argo CD, and the ApplicationSets and projects behind them.
   icon: git-branch
   requires:
     - { group: argoproj.io, resource: applications }
@@ -346,9 +346,9 @@ spec:
       title: Applications
       colSpan: 3
       icon: git-branch
-      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: applications }
       trend:
-        query: "sum(argocd_app_info)"
+        query: "sum(argocd_app_info{namespace=~\"{{scope.namespace ?? '.+'}}\"})"
     - id: out-of-sync
       type: stat
       selectable: true
@@ -356,10 +356,10 @@ spec:
       colSpan: 3
       icon: git-compare
       intentWhenNonZero: warning
-      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: applications }
       where: [{ path: status.sync.status, op: eq, value: OutOfSync }]
       trend:
-        query: "sum(argocd_app_info{sync_status=\"OutOfSync\"})"
+        query: "sum(argocd_app_info{sync_status=\"OutOfSync\",namespace=~\"{{scope.namespace ?? '.+'}}\"})"
     - id: degraded
       type: stat
       selectable: true
@@ -367,10 +367,10 @@ spec:
       colSpan: 3
       icon: heart-crack
       intentWhenNonZero: critical
-      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: applications }
       where: [{ path: status.health.status, op: eq, value: Degraded }]
       trend:
-        query: "sum(argocd_app_info{health_status=\"Degraded\"})"
+        query: "sum(argocd_app_info{health_status=\"Degraded\",namespace=~\"{{scope.namespace ?? '.+'}}\"})"
     - id: unknown
       type: stat
       selectable: true
@@ -378,10 +378,10 @@ spec:
       colSpan: 3
       icon: circle-help
       intentWhenNonZero: warning
-      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: applications }
       where: [{ path: status.health.status, op: eq, value: Unknown }]
       trend:
-        query: "sum(argocd_app_info{health_status=\"Unknown\"})"
+        query: "sum(argocd_app_info{health_status=\"Unknown\",namespace=~\"{{scope.namespace ?? '.+'}}\"})"
     - id: health
       type: chart
       title: Health
@@ -390,7 +390,7 @@ spec:
       selectable: true
       description: Click a status to filter the applications.
       groupBy: status.health.status
-      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: applications }
     - id: sync
       type: chart
       title: Sync status
@@ -399,7 +399,7 @@ spec:
       selectable: true
       description: Click a status to filter the applications.
       groupBy: status.sync.status
-      query: { cluster: mgmt-eu-west, namespace: argocd, group: argoproj.io, version: v1alpha1, resource: applications }
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: applications }
     - id: apps
       type: table
       title: Applications
@@ -411,18 +411,11 @@ spec:
       actions: [sync, refresh, edit, delete]
       filterBy: [out-of-sync, degraded, unknown, health, sync]
       query:
-        cluster: mgmt-eu-west
-        namespace: argocd
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
         group: argoproj.io
         version: v1alpha1
         resource: applications
-      columns:
-        - { header: Application, path: metadata.name, format: link, link: $detail }
-        - { header: Project, path: spec.project }
-        - { header: Destination, path: spec.destination.name, format: cluster }
-        - { header: Sync, path: status.sync.status, format: status }
-        - { header: Health, path: status.health.status, format: status }
-        - { header: Last sync, path: status.operationState.finishedAt, format: age }
     - id: app
       type: detail
       title: Application
@@ -431,14 +424,14 @@ spec:
       emptyText: Select an application to see its source and last operation.
       fields:
         - { header: Name, path: metadata.name, format: link, link: $detail }
-        - { header: Repository, path: spec.source.repoURL, format: mono }
-        - { header: Path, path: spec.source.path, format: mono }
-        - { header: Target, path: spec.source.targetRevision, format: mono }
-        - { header: Revision, path: status.sync.revision, format: mono }
-        - { header: Destination, template: "{{spec.destination.name}} / {{spec.destination.namespace}}" }
+        - { header: Repository, template: "{{spec.source.repoURL ?? spec.sources[0].repoURL}}", format: mono }
+        - { header: Path or chart, template: "{{spec.source.chart ?? spec.source.path ?? spec.sources[0].chart ?? spec.sources[0].path}}", format: mono }
+        - { header: Target, template: "{{spec.source.targetRevision ?? spec.sources[0].targetRevision}}", format: mono }
+        - { header: Revision, template: "{{status.sync.revision ?? status.sync.revisions[0]}}", format: mono }
+        - { header: Destination, template: "{{spec.destination.name ?? spec.destination.server}} / {{spec.destination.namespace}}" }
         - { header: Operation, path: status.operationState.phase, format: status }
         - { header: Message, path: status.operationState.message }
-        - { header: Auto-sync, template: "{{spec.syncPolicy.automated.selfHeal ?? false}}", format: status, intents: { "true": good, "false": neutral } }
+        - { header: Auto-sync, template: "{{spec.syncPolicy.automated ?? 'Off'}}" }
     - id: resources
       type: tree
       title: Resources
@@ -446,7 +439,7 @@ spec:
       colSpan: 12
       source: "{{widgets.apps.selectedRow}}"
       resources: status.resources
-      cluster: spec.destination.name
+      cluster: spec.destination.name ?? spec.destination.server
       hideKinds: [EndpointSlice]
       rootBadges:
         - { header: Health, path: status.health.status, format: status }
@@ -454,6 +447,23 @@ spec:
       badges:
         - { header: Health, path: health.status, format: status }
         - { header: Sync, path: status, format: status }
+    - id: appsets
+      type: table
+      title: ApplicationSets
+      colSpan: 6
+      search: true
+      pageSize: 8
+      requires: [{ group: argoproj.io, resource: applicationsets }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: applicationsets }
+    - id: projects
+      type: table
+      title: Projects
+      colSpan: 6
+      create: true
+      search: true
+      pageSize: 8
+      requires: [{ group: argoproj.io, resource: appprojects }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: appprojects }
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
@@ -500,7 +510,7 @@ spec:
       icon: git-compare
       requires: [{ group: argoproj.io, resource: applications }]
       intentWhenNonZero: warning
-      query: { cluster: mgmt-eu-west, namespace: argocd, labelSelector: app.kubernetes.io/part-of=payments, group: argoproj.io, version: v1alpha1, resource: applications }
+      query: { cluster: "*", namespace: argocd, labelSelector: app.kubernetes.io/part-of=payments, group: argoproj.io, version: v1alpha1, resource: applications }
       where: [{ path: status.sync.status, op: neq, value: Synced }]
       trend:
         query: "sum(argocd_app_info{sync_status!=\"Synced\"})"
@@ -555,7 +565,7 @@ spec:
       colSpan: 12
       requires: [{ group: argoproj.io, resource: applications }]
       actions: [sync, edit]
-      query: { cluster: mgmt-eu-west, namespace: argocd, labelSelector: app.kubernetes.io/part-of=payments, group: argoproj.io, version: v1alpha1, resource: applications }
+      query: { cluster: "*", namespace: argocd, labelSelector: app.kubernetes.io/part-of=payments, group: argoproj.io, version: v1alpha1, resource: applications }
       columns:
         - { header: Application, path: metadata.name, format: link, link: $detail }
         - { header: Destination, path: spec.destination.name, format: cluster }
@@ -763,6 +773,16 @@ spec:
       rowClick: details
       search: true
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.k8s.io, version: v1, resource: ingresses }
+    - id: routes
+      type: table
+      title: Routes
+      description: "OpenShift's: the hostnames its router serves, and the Services they go to. Those it refused come first."
+      colSpan: 12
+      rowClick: details
+      search: true
+      requires: [{ group: route.openshift.io, resource: routes }]
+      order: [{ path: $status, first: [HostAlreadyClaimed, InvalidHost, NoHostValue, ExtendedValidationFailed, Rejected, Pending] }, { path: metadata.name }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: route.openshift.io, version: v1, resource: routes }
     - id: networkpolicies
       type: table
       title: NetworkPolicies
@@ -1292,6 +1312,126 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
 metadata:
+  name: sealed-secrets
+spec:
+  title: Sealed Secrets
+  description: Secrets kept encrypted in Git, which only each cluster's Sealed Secrets controller can open, whether it did, and the keys it opens them with.
+  icon: lock-keyhole
+  requires:
+    - { group: bitnami.com, resource: sealedsecrets }
+  widgets:
+    - id: unsealed
+      type: stat
+      title: Unsealed
+      description: The controller opened them and wrote their Secrets.
+      colSpan: 4
+      icon: lock-keyhole-open
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", group: bitnami.com, version: v1alpha1, resource: sealedsecrets }
+      where: [{ path: "status.conditions[type=Synced].status", op: eq, value: "True" }]
+      trend:
+        query: "sum(sealed_secrets_controller_condition_info{condition=\"Synced\",namespace=~\"{{scope.namespace ?? '.+'}}\"} == bool 1)"
+    - id: failing
+      type: stat
+      selectable: true
+      title: Not unsealed
+      description: The controller couldn't open them, or couldn't write their Secret. One made before keeps the values it had.
+      colSpan: 4
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", group: bitnami.com, version: v1alpha1, resource: sealedsecrets }
+      where: [{ path: "status.conditions[type=Synced].status", op: eq, value: "False" }]
+      trend:
+        query: "sum(sealed_secrets_controller_condition_info{condition=\"Synced\",namespace=~\"{{scope.namespace ?? '.+'}}\"} == bool -1)"
+    - id: by-namespace
+      type: chart
+      title: SealedSecrets per namespace
+      description: Click a namespace to filter the SealedSecrets.
+      colSpan: 4
+      chart: bar
+      selectable: true
+      groupBy: metadata.namespace
+      query: { cluster: "{{scope.cluster}}", group: bitnami.com, version: v1alpha1, resource: sealedsecrets }
+    - id: sealedsecrets
+      type: table
+      title: SealedSecrets
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 10
+      actions: [edit, delete]
+      filterBy: [failing, by-namespace]
+      query: { cluster: "{{scope.cluster}}", group: bitnami.com, version: v1alpha1, resource: sealedsecrets }
+    - id: errors
+      type: table
+      title: What went wrong
+      description: Why the controller couldn't open one or write its Secret, as its events say.
+      colSpan: 12
+      rowClick: details
+      hideWhenEmpty: true
+      pageSize: 6
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: events
+        where:
+          - { path: type, op: eq, value: Warning }
+          - { path: involvedObject.kind, op: eq, value: SealedSecret }
+      columns:
+        - { header: Last seen, path: lastTimestamp, format: age }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: SealedSecret, template: "{{involvedObject.namespace}}/{{involvedObject.name}}", format: link, ref: involvedObject }
+        - { header: Reason, path: reason }
+        - { header: Message, path: message }
+        - { header: Count, path: count, align: right }
+    - { id: controller-heading, type: markdown, colSpan: 12, content: "### The controller\nIt makes a new key every 30 days: the newest one seals, and all of them open. Without its keys nothing sealed for a cluster can be opened again, so back them up." }
+    # They are in the controller's namespace, wherever that is, so the scope's namespace doesn't narrow them.
+    - id: keys
+      type: table
+      title: Sealing keys
+      description: The key pairs the controller opens SealedSecrets with, the newest first.
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      emptyText: No keys you can see. They are Secrets in the controller's namespace.
+      order: [{ path: metadata.creationTimestamp, descending: true }]
+      query: { cluster: "{{scope.cluster}}", labelSelector: sealedsecrets.bitnami.com/sealed-secrets-key, group: "", version: v1, resource: secrets }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
+        - { header: Use, description: "active opens SealedSecrets; compromised is kept from it.", path: 'metadata.labels["sealedsecrets.bitnami.com/sealed-secrets-key"]' }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: controllers
+      type: table
+      title: Controllers
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      emptyText: No Deployment labelled app.kubernetes.io/name=sealed-secrets, as its Helm chart labels it.
+      query: { cluster: "{{scope.cluster}}", labelSelector: app.kubernetes.io/name=sealed-secrets, group: apps, version: v1, resource: deployments }
+    # An error's counter appears with its first error, at more than one: so it starts from a zero of its own.
+    - id: attempts
+      type: timeseries
+      title: Unsealing
+      description: How often the controller tried to unseal one, and how often it failed. It tries one that fails six times, then again when it changes.
+      colSpan: 12
+      height: 140
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'round(sum(increase(sealed_secrets_controller_unseal_requests_total[{{range.rate}}])))'
+          legend: "tried · {{metric.$cluster}}"
+        - query: 'round(increase((sum(sealed_secrets_controller_unseal_errors_total) or 0 * sum(sealed_secrets_controller_unseal_requests_total))[{{range.rate}}:]))'
+          legend: "failed · {{metric.$cluster}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
   name: kyverno
 spec:
   title: Kyverno
@@ -1464,6 +1604,163 @@ spec:
       search: true
       pageSize: 6
       query: { cluster: "{{scope.cluster}}", group: wgpolicyk8s.io, version: v1alpha2, resource: clusterpolicyreports }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: gatekeeper
+spec:
+  title: Gatekeeper
+  description: The policies OPA Gatekeeper checks across the fleet, what its audits find breaking them in what is already running, and the requests it turned away.
+  icon: shield-check
+  requires:
+    - { group: templates.gatekeeper.sh, resource: constrainttemplates }
+  widgets:
+    # Every kind of the group: each ConstraintTemplate makes one of its own.
+    - id: compliant
+      type: stat
+      title: Constraints met
+      description: The last audit found nothing breaking them.
+      colSpan: 4
+      icon: shield-check
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
+      query: { cluster: "{{scope.cluster}}", group: constraints.gatekeeper.sh, version: v1beta1, resource: "*" }
+      where: [{ path: $status, op: eq, value: Compliant }]
+    - id: violated
+      type: stat
+      title: Violations
+      description: Objects already there that break a constraint, as the last audit counted them, one for each constraint an object breaks.
+      colSpan: 4
+      icon: triangle-alert
+      intentWhenNonZero: warning
+      sum: status.totalViolations
+      query: { cluster: "{{scope.cluster}}", group: constraints.gatekeeper.sh, version: v1beta1, resource: "*" }
+      where: [{ path: $status, op: eq, value: Violated }]
+      trend:
+        query: "sum(gatekeeper_violations)"
+    - id: broken
+      type: stat
+      title: Templates in error
+      description: Gatekeeper couldn't compile them, so their constraints check nothing.
+      colSpan: 4
+      icon: shield-alert
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", group: templates.gatekeeper.sh, version: v1, resource: constrainttemplates }
+      where: [{ path: $status, op: eq, value: Error }]
+      # Each of its pods counts them all.
+      trend:
+        query: 'max(gatekeeper_constraint_templates{status="error"})'
+    - id: by-enforcement
+      type: chart
+      title: Constraints by enforcement
+      description: deny turns away what breaks one, warn lets it through with a warning, dryrun only reports it. Click one to filter the constraints.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: spec.enforcementAction
+      intents: { deny: info, warn: warning, dryrun: neutral, scoped: info }
+      query: { cluster: "{{scope.cluster}}", group: constraints.gatekeeper.sh, version: v1beta1, resource: "*" }
+    - id: by-kind
+      type: chart
+      title: Constraints by kind
+      description: A kind is a policy, made by its ConstraintTemplate. Click one to filter the constraints.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: kind
+      query: { cluster: "{{scope.cluster}}", group: constraints.gatekeeper.sh, version: v1beta1, resource: "*" }
+    - id: constraints
+      type: table
+      title: Constraints
+      description: Select one to see what breaks it below.
+      colSpan: 12
+      rowClick: select
+      search: true
+      create: true
+      pageSize: 8
+      actions: [edit, delete]
+      filterBy: [by-enforcement, by-kind]
+      emptyText: No constraints, so Gatekeeper checks nothing.
+      query: { cluster: "{{scope.cluster}}", group: constraints.gatekeeper.sh, version: v1beta1, resource: "*" }
+    - id: violations
+      type: detail
+      title: Violations
+      description: What the last audit found breaking the selected constraint, each a link to the object. Gatekeeper lists the first 20 of each unless it is set otherwise.
+      colSpan: 12
+      source: "{{widgets.constraints.selectedRow}}"
+      rows: status.violations
+      search: true
+      emptyText: Select a constraint to see what breaks it.
+      fields:
+        - { header: Object, path: name, format: link, ref: . }
+        - { header: Kind, path: kind }
+        - { header: Namespace, path: namespace }
+        - { header: Action, description: "What Gatekeeper does with a request that breaks it so.", path: enforcementAction, format: status, intents: { deny: info, warn: warning, dryrun: neutral, scoped: info } }
+        - { header: Message, path: message }
+    - id: templates
+      type: table
+      title: Constraint templates
+      description: The policies, each defining a kind of constraint.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      query: { cluster: "{{scope.cluster}}", group: templates.gatekeeper.sh, version: v1, resource: constrainttemplates }
+    - id: pods
+      type: table
+      title: Gatekeeper's pods
+      description: Those that check requests, and the one that audits what is already there.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      emptyText: No pods labelled gatekeeper.sh/system=yes, as its Helm chart and manifests label them.
+      query: { cluster: "{{scope.cluster}}", labelSelector: gatekeeper.sh/system=yes, group: "", version: v1, resource: pods }
+    - id: violations-over-time
+      type: timeseries
+      title: Violations
+      description: What its audits found, by what the constraint does about it.
+      colSpan: 6
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (enforcement_action) (gatekeeper_violations) > 0'
+          legend: "{{metric.enforcement_action}} · {{metric.$cluster}}"
+    - id: requests
+      type: timeseries
+      title: Requests checked
+      description: What its admission webhook answered. What the API server turns away by itself, by an admission policy Gatekeeper made, isn't counted here.
+      colSpan: 6
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'round(sum(increase(gatekeeper_validation_request_count_total{admission_status="allow"}[{{range.rate}}])))'
+          legend: "allowed · {{metric.$cluster}}"
+        # Its counter appears with the first denial, at one or more: so it starts from a zero of its own.
+        - query: 'round(increase((sum(gatekeeper_validation_request_count_total{admission_status="deny"}) or 0 * sum(gatekeeper_validation_request_count_total))[{{range.rate}}:]))'
+          legend: "denied · {{metric.$cluster}}"
+    - id: latency
+      type: timeseries
+      title: Time to answer
+      description: How long the slowest 1% of requests waited for its webhook, at least.
+      colSpan: 6
+      unit: seconds
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'histogram_quantile(0.99, sum by (le) (rate(gatekeeper_validation_request_duration_seconds_bucket[{{range.rate}}])))'
+          legend: "p99 · {{metric.$cluster}}"
+    - id: audits
+      type: timeseries
+      title: Audit duration
+      description: How long an audit of the whole cluster takes, on average.
+      colSpan: 6
+      unit: seconds
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum(rate(gatekeeper_audit_duration_seconds_sum[{{range.rate}}])) / sum(rate(gatekeeper_audit_duration_seconds_count[{{range.rate}}]))'
+          legend: "{{metric.$cluster}}"
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
@@ -1798,6 +2095,307 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
 metadata:
+  name: argo-rollouts
+spec:
+  title: Argo Rollouts
+  description: New versions on their way out, step by step, those that wait for someone or were turned back, and the analyses that judged them.
+  icon: git-commit-horizontal
+  requires:
+    # Its group is Argo CD's too: a cluster may have either without the other.
+    - { group: argoproj.io, resource: rollouts }
+  widgets:
+    - id: healthy
+      type: stat
+      title: Healthy
+      description: Fully on their newest version.
+      colSpan: 3
+      icon: circle-check
+      selectable: true
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: rollouts }
+      where: [{ path: $status, op: in, value: [Healthy] }]
+      trend:
+        query: "sum(rollout_info{phase=~\"Completed\",exported_namespace=~\"{{scope.namespace ?? '.+'}}\"}) or 0 * sum(rollout_info)"
+    - id: progressing
+      type: stat
+      title: In progress
+      description: Replacing their pods, or judging the new version.
+      colSpan: 3
+      icon: refresh-cw
+      selectable: true
+      intentWhenNonZero: info
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: rollouts }
+      where: [{ path: $status, op: in, value: [Progressing] }]
+      trend:
+        query: "sum(rollout_info{phase=~\"Progressing\",exported_namespace=~\"{{scope.namespace ?? '.+'}}\"}) or 0 * sum(rollout_info)"
+    - id: paused
+      type: stat
+      title: Paused
+      description: "Part way, waiting to be promoted or for a timed pause to end."
+      colSpan: 3
+      icon: pause
+      selectable: true
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: rollouts }
+      where: [{ path: $status, op: in, value: [Paused] }]
+      trend:
+        query: "sum(rollout_info{phase=~\"Paused\",exported_namespace=~\"{{scope.namespace ?? '.+'}}\"}) or 0 * sum(rollout_info)"
+    - id: degraded
+      type: stat
+      title: Degraded
+      description: "Aborted, by someone or an analysis, or not up in time."
+      colSpan: 3
+      icon: heart-crack
+      selectable: true
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: rollouts }
+      where: [{ path: $status, op: in, value: [Degraded] }]
+      trend:
+        query: "sum(rollout_info{phase=~\"Abort|Error|Timeout|InvalidSpec\",exported_namespace=~\"{{scope.namespace ?? '.+'}}\"}) or 0 * sum(rollout_info)"
+    - id: rollouts
+      type: table
+      title: Rollouts
+      description: Those that need someone come first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 10
+      actions: [promote, promote-inconclusive, skip-step, promote-full, abort, retry, undo, scale, restart, pause, resume, edit]
+      filterBy: [healthy, progressing, paused, degraded]
+      emptyText: No rollouts here.
+      order: [{ path: $status, first: [Degraded, Paused, Progressing] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: rollouts }
+    - id: analysis-results
+      type: chart
+      title: Analysis runs by result
+      description: Argo Rollouts keeps the last few of each Rollout. Click one to filter them.
+      colSpan: 12
+      chart: stacked
+      selectable: true
+      groupBy: $status
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: analysisruns }
+    - id: analysis-runs
+      type: table
+      title: Recent analysis runs
+      description: What judged the new versions, the newest first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      actions: [terminate]
+      filterBy: [analysis-results]
+      emptyText: No analysis has run here.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: analysisruns }
+    - id: experiments
+      type: table
+      title: Experiments
+      description: Versions run side by side for a while, to compare them.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      actions: [terminate]
+      hideWhenEmpty: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: experiments }
+    - id: templates
+      type: table
+      title: Analysis templates
+      description: What an analysis measures, and what passes.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 6
+      actions: [edit, delete]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: analysistemplates }
+    - id: cluster-templates
+      type: table
+      title: Cluster analysis templates
+      description: Those any namespace may use.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      hideWhenEmpty: true
+      query: { cluster: "{{scope.cluster}}", group: argoproj.io, version: v1alpha1, resource: clusteranalysistemplates }
+    - id: phases-over-time
+      type: timeseries
+      title: Not finished
+      description: Rollouts that weren't fully on their newest version, by what held them.
+      colSpan: 6
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      unit: number
+      series:
+        - query: 'sum by (phase) (rollout_info{phase!="Completed",exported_namespace=~"{{scope.namespace ?? ''.+''}}"})'
+          legend: "{{metric.phase}} · {{metric.$cluster}}"
+    - id: analyses-over-time
+      type: timeseries
+      title: Analyses that didn't pass
+      description: Of those Argo Rollouts keeps.
+      colSpan: 6
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      unit: number
+      series:
+        - query: 'sum by (phase) (analysis_run_info{phase=~"Failed|Error|Inconclusive",exported_namespace=~"{{scope.namespace ?? ''.+''}}"})'
+          legend: "{{metric.phase}} · {{metric.$cluster}}"
+    - id: pods
+      type: table
+      title: Argo Rollouts' pods
+      description: Its controller, one of which leads.
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      emptyText: No pods labelled app.kubernetes.io/name=argo-rollouts, as its Helm chart and manifests label them.
+      query: { cluster: "{{scope.cluster}}", labelSelector: app.kubernetes.io/name=argo-rollouts, group: "", version: v1, resource: pods }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: tekton
+spec:
+  title: Tekton
+  description: The pipelines running now, those that failed last, and how each pipeline's last run went.
+  icon: workflow
+  requires:
+    - { group: tekton.dev, resource: pipelineruns }
+  widgets:
+    - id: running
+      type: stat
+      title: In progress
+      description: Running now, or waiting to.
+      colSpan: 4
+      icon: play
+      selectable: true
+      intentWhenNonZero: info
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelineruns }
+      where: [{ path: "status.conditions[type=Succeeded].status", op: notin, value: ["True", "False"] }]
+    - id: failed
+      type: stat
+      title: Failed
+      description: Of the runs Tekton still has, those that ended in an error or took too long. Not those someone cancelled.
+      colSpan: 4
+      icon: triangle-alert
+      selectable: true
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelineruns }
+      where: [{ path: "status.conditions[type=Succeeded].status", op: eq, value: "False" }, { path: "status.conditions[type=Succeeded].reason", op: neq, value: Cancelled }]
+      trend:
+        title: Failed runs over time
+        query: "round(sum(increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{status=\"failed\",exported_namespace=~\"{{scope.namespace ?? '.+'}}\"}[{{range.rate}}])) or sum(increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{status=\"failed\",exported_namespace=\"\",namespace=~\"{{scope.namespace ?? '.+'}}\"}[{{range.rate}}])))"
+    - id: succeeded
+      type: stat
+      title: Succeeded
+      description: Of the runs Tekton still has.
+      colSpan: 4
+      icon: circle-check
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelineruns }
+      where: [{ path: "status.conditions[type=Succeeded].status", op: eq, value: "True" }]
+      trend:
+        title: Successful runs over time
+        query: "round(sum(increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{status=\"success\",exported_namespace=~\"{{scope.namespace ?? '.+'}}\"}[{{range.rate}}])) or sum(increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{status=\"success\",exported_namespace=\"\",namespace=~\"{{scope.namespace ?? '.+'}}\"}[{{range.rate}}])))"
+    - id: in-progress
+      type: table
+      title: Runs in progress
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      actions: [cancel, cancel-run-finally, stop-run-finally, release]
+      emptyText: No pipeline is running.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelineruns, where: [{ path: "status.conditions[type=Succeeded].status", op: notin, value: ["True", "False"] }] }
+    - id: failures
+      type: table
+      title: Latest failures
+      description: The newest first, with what Tekton says of each.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      actions: [rerun, delete]
+      emptyText: No run failed.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelineruns, where: [{ path: "status.conditions[type=Succeeded].status", op: eq, value: "False" }, { path: "status.conditions[type=Succeeded].reason", op: neq, value: Cancelled }] }
+    - id: pipelines
+      type: table
+      title: Pipelines
+      description: Each with how its last run went, the ones that ran last first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      actions: [start, edit, delete]
+      emptyText: No pipelines here.
+      order: [{ path: $newest.run.metadata.creationTimestamp, descending: true }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelines }
+    - id: runs
+      type: table
+      title: Runs
+      description: Every run Tekton still has, the newest first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 8
+      actions: [rerun, cancel, cancel-run-finally, stop-run-finally, release, delete]
+      filterBy: [running, failed, succeeded]
+      emptyText: No pipeline has run here.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: pipelineruns }
+    - id: runs-over-time
+      type: timeseries
+      title: Runs that ended
+      description: By how they ended.
+      colSpan: 6
+      unit: number
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'round(sum by (status) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{exported_namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])) or sum by (status) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{exported_namespace="",namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])))'
+          legend: "{{metric.status}} · {{metric.$cluster}}"
+    - id: duration-over-time
+      type: timeseries
+      title: Duration
+      description: "How long a run of each pipeline took, on average."
+      colSpan: 6
+      unit: seconds
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (pipeline) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_sum{exported_namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])) / sum by (pipeline) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{exported_namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])) or sum by (pipeline) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_sum{exported_namespace="",namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])) / sum by (pipeline) (increase(tekton_pipelines_controller_pipelinerun_duration_seconds_count{exported_namespace="",namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}]))'
+          legend: "{{metric.pipeline}} · {{metric.$cluster}}"
+    - id: tasks
+      type: table
+      title: Tasks
+      description: What pipelines are made of.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      actions: [edit, delete]
+      emptyText: No tasks here.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: tasks }
+    - id: task-runs
+      type: table
+      title: Tasks run by themselves
+      description: Outside any pipeline.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      hideWhenEmpty: true
+      actions: [rerun, cancel, delete]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: tekton.dev, version: v1, resource: taskruns, where: [{ path: 'metadata.labels["tekton.dev/pipelineRun"]', op: missing }] }
+    - id: pods
+      type: table
+      title: Tekton's pods
+      description: Its controller, which starts the runs, and its webhook, which checks what is created.
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      emptyText: No pods labelled app.kubernetes.io/part-of=tekton-pipelines, as its manifests label them.
+      query: { cluster: "{{scope.cluster}}", labelSelector: app.kubernetes.io/part-of=tekton-pipelines, group: "", version: v1, resource: pods }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
   name: flux
 spec:
   title: Flux
@@ -1809,7 +2407,7 @@ spec:
     - id: ks-ready
       type: stat
       title: Kustomizations ready
-      colSpan: 4
+      colSpan: 3
       icon: workflow
       showTotal: true
       meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
@@ -1818,7 +2416,7 @@ spec:
     - id: hr-ready
       type: stat
       title: Helm releases ready
-      colSpan: 4
+      colSpan: 3
       icon: package
       showTotal: true
       meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
@@ -1827,11 +2425,20 @@ spec:
     - id: suspended
       type: stat
       selectable: true
-      title: Suspended
-      colSpan: 4
+      title: Kustomizations suspended
+      colSpan: 3
       icon: pause
       intentWhenNonZero: warning
       query: { cluster: "{{scope.cluster}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
+      where: [{ path: spec.suspend, op: eq, value: "true" }]
+    - id: hr-suspended
+      type: stat
+      selectable: true
+      title: Helm releases suspended
+      colSpan: 3
+      icon: pause
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: helm.toolkit.fluxcd.io, version: v2, resource: helmreleases }
       where: [{ path: spec.suspend, op: eq, value: "true" }]
     - id: ks-status
       type: chart
@@ -1857,14 +2464,14 @@ spec:
       rowClick: select
       search: true
       pageSize: 8
-      actions: [reconcile, suspend, resume]
+      actions: [reconcile, reconcile-with-source, suspend, resume]
       filterBy: [suspended, ks-status]
       query: { cluster: "{{scope.cluster}}", group: kustomize.toolkit.fluxcd.io, version: v1, resource: kustomizations }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
-        - { header: Source, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}" }
+        - { header: Source, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}", format: link, ref: spec.sourceRef, refType: { group: source.toolkit.fluxcd.io, kind: GitRepository } }
         - { header: Path, path: spec.path, format: mono }
         - { header: Revision, path: status.lastAppliedRevision, format: mono }
         - { header: Reconciled, path: "status.conditions[type=Ready].lastTransitionTime", format: age }
@@ -1881,7 +2488,7 @@ spec:
         - { header: Applied, path: status.lastAppliedRevision, format: mono }
         - { header: Attempted, path: status.lastAttemptedRevision, format: mono }
         - { header: Interval, path: spec.interval, format: mono }
-        - { header: Depends on, path: "spec.dependsOn[0].name" }
+        - { header: Depends on, path: "spec.dependsOn[*].name", format: link, ref: spec.dependsOn, refType: { group: kustomize.toolkit.fluxcd.io, kind: Kustomization } }
         - { header: Target namespace, path: spec.targetNamespace }
     - id: ks-tree
       type: tree
@@ -1900,14 +2507,16 @@ spec:
       title: Helm releases
       colSpan: 12
       rowClick: details
+      search: true
       pageSize: 6
-      actions: [reconcile, suspend, resume]
+      actions: [reconcile, reconcile-with-source, force, reset, suspend, resume]
+      filterBy: [hr-suspended]
       query: { cluster: "{{scope.cluster}}", group: helm.toolkit.fluxcd.io, version: v2, resource: helmreleases }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
-        - { header: Source, template: "{{spec.chartRef.kind ?? spec.chart.spec.sourceRef.kind}}/{{spec.chartRef.name ?? spec.chart.spec.sourceRef.name}}" }
+        - { header: Source, template: "{{spec.chartRef.kind ?? spec.chart.spec.sourceRef.kind}}/{{spec.chartRef.name ?? spec.chart.spec.sourceRef.name}}", format: link, ref: "spec.chartRef ?? spec.chart.spec.sourceRef", refType: { group: source.toolkit.fluxcd.io, kind: HelmRepository } }
         - { header: Chart, template: "{{status.history[0].chartName ?? spec.chart.spec.chart}}@{{status.history[0].chartVersion ?? spec.chart.spec.version}}", format: mono }
         - { header: Release, template: "{{spec.targetNamespace ?? metadata.namespace}}/{{spec.releaseName ?? metadata.name}}", format: mono }
         - { header: Message, path: "status.conditions[type=Ready].message" }
@@ -1918,7 +2527,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 5
-      actions: [reconcile]
+      actions: [reconcile, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: gitrepositories }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -1932,7 +2541,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 5
-      actions: [reconcile]
+      actions: [reconcile, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: ocirepositories }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -1947,8 +2556,8 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 5
-      actions: [reconcile]
       description: The chart repositories the Helm charts beside them pull from.
+      actions: [reconcile, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: helmrepositories }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -1962,6 +2571,7 @@ spec:
       colSpan: 6
       rowClick: details
       pageSize: 5
+      actions: [reconcile, reconcile-with-source, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: helmcharts }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -1974,7 +2584,7 @@ spec:
       colSpan: 4
       rowClick: details
       pageSize: 5
-      actions: [reconcile]
+      actions: [reconcile, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: source.toolkit.fluxcd.io, version: v1, resource: buckets }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -1988,14 +2598,14 @@ spec:
       colSpan: 4
       rowClick: details
       pageSize: 5
-      actions: [reconcile]
       requires: [{ group: source.extensions.fluxcd.io, resource: artifactgenerators }]
+      actions: [reconcile, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: source.extensions.fluxcd.io, version: v1beta1, resource: artifactgenerators }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
-        - { header: Sources, template: "{{spec.sources[0].kind}}/{{spec.sources[0].name}}" }
+        - { header: Sources, path: "spec.sources[*].name", format: link, ref: spec.sources, refType: { group: source.toolkit.fluxcd.io, kind: GitRepository } }
     - id: externalartifacts
       type: table
       title: External artifacts
@@ -2024,6 +2634,7 @@ spec:
       search: true
       pageSize: 8
       requires: [{ group: image.toolkit.fluxcd.io, resource: imagepolicies }]
+      actions: [reconcile, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: image.toolkit.fluxcd.io, version: v1, resource: imagepolicies, namespace: "{{scope.namespace ?? ''}}" }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -2039,8 +2650,8 @@ spec:
       colSpan: 7
       rowClick: details
       pageSize: 6
-      actions: [reconcile]
       requires: [{ group: image.toolkit.fluxcd.io, resource: imagerepositories }]
+      actions: [reconcile, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: image.toolkit.fluxcd.io, version: v1, resource: imagerepositories, namespace: "{{scope.namespace ?? ''}}" }
     - id: imageupdateautomations
       type: table
@@ -2049,6 +2660,7 @@ spec:
       rowClick: details
       pageSize: 6
       requires: [{ group: image.toolkit.fluxcd.io, resource: imageupdateautomations }]
+      actions: [reconcile, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: image.toolkit.fluxcd.io, version: v1, resource: imageupdateautomations, namespace: "{{scope.namespace ?? ''}}" }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -2062,36 +2674,75 @@ spec:
       colSpan: 4
       rowClick: details
       pageSize: 5
+      actions: [suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: notification.toolkit.fluxcd.io, version: v1, resource: alerts }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Provider, path: spec.providerRef.name }
+        - { header: Provider, path: spec.providerRef.name, format: link, ref: spec.providerRef, refType: { group: notification.toolkit.fluxcd.io, kind: Provider } }
         - { header: Severity, path: spec.eventSeverity }
+        - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
     - id: providers
       type: table
       title: Providers
       colSpan: 4
       rowClick: details
       pageSize: 5
+      actions: [suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: notification.toolkit.fluxcd.io, version: v1, resource: providers }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Type, path: spec.type }
         - { header: Channel, path: spec.channel, format: mono }
+        - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
     - id: receivers
       type: table
       title: Receivers
       colSpan: 4
       rowClick: details
       pageSize: 5
+      actions: [reconcile, suspend, resume]
       query: { cluster: "{{scope.cluster}}", group: notification.toolkit.fluxcd.io, version: v1, resource: receivers }
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Type, path: spec.type }
         - { header: Status, path: $status, format: status }
+    # Flux itself: what `flux version`, `flux events` and `flux logs` say.
+    - id: controllers-heading
+      type: markdown
+      colSpan: 12
+      content: "### Flux itself\nThe controllers behind everything above. Open one for its logs; an object's own page has the lines about it alone."
+    - id: controllers
+      type: table
+      title: Controllers
+      colSpan: 12
+      rowClick: details
+      pageSize: 8
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", namespace: flux-system, group: apps, version: v1, resource: deployments, labelSelector: app.kubernetes.io/part-of=flux }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Flux, description: "The release of Flux it came with, where Flux was bootstrapped.", path: 'metadata.labels["app.kubernetes.io/version"]', format: mono }
+        - { header: Image, description: "Its tag is the controller's own version.", path: $cells.Images, format: mono }
+    - id: events
+      type: table
+      title: Events
+      description: What the controllers last did, and what went wrong.
+      colSpan: 12
+      search: true
+      pageSize: 10
+      hideWhenForbidden: true
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: events
+        where: [{ path: source.component, op: in, value: [kustomize-controller, helm-controller, source-controller, source-watcher, notification-controller, image-reflector-controller, image-automation-controller] }]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
@@ -2734,6 +3385,193 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
 metadata:
+  name: opentelemetry
+spec:
+  title: OpenTelemetry
+  description: The collectors the OpenTelemetry Operator runs, what goes through them and what they couldn't deliver, and the instrumentation it adds to applications.
+  icon: telescope
+  requires:
+    - { group: opentelemetry.io, resource: opentelemetrycollectors }
+  widgets:
+    - id: running
+      type: stat
+      title: Collectors running
+      description: Every pod of theirs is ready. A sidecar's pods are the applications', so it counts once the operator took it.
+      colSpan: 3
+      icon: telescope
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: warning }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: opentelemetry.io, version: v1beta1, resource: opentelemetrycollectors }
+      where: [{ path: $status, op: in, value: [Available, Ready] }]
+    - id: not-ready
+      type: stat
+      title: Not ready
+      description: Some or all of their pods aren't ready. One whose configuration is wrong starts and stops again; its logs say what is wrong.
+      colSpan: 3
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: opentelemetry.io, version: v1beta1, resource: opentelemetrycollectors }
+      where: [{ path: $status, op: notin, value: [Available, Ready, ScaledDown, Unmanaged] }]
+    - id: by-mode
+      type: chart
+      title: Collectors by mode
+      description: A deployment or a statefulset is sent to, a daemonset runs on every node, a sidecar in each pod that asks for it. Click one to filter the collectors.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: spec.mode
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: opentelemetry.io, version: v1beta1, resource: opentelemetrycollectors }
+    - id: collectors
+      type: table
+      title: Collectors
+      description: Open one for its pipelines, its logs and what goes through it.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 8
+      actions: [edit, delete]
+      filterBy: [by-mode]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: opentelemetry.io, version: v1beta1, resource: opentelemetrycollectors }
+    # The collectors' own counters, a query for each signal: in one, a rate would lose the name that tells them apart.
+    # Older collectors export them with a _total suffix.
+    - id: received
+      type: timeseries
+      title: Received
+      description: What their receivers took in, a second. One collector sending to another counts in both.
+      colSpan: 6
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: >-
+            sum(rate({__name__=~"otelcol_receiver_accepted_spans(_total)?",namespace=~"{{scope.namespace ?? '.+'}}"}[{{range.rate}}]))
+          legend: "spans · {{metric.$cluster}}"
+        - query: >-
+            sum(rate({__name__=~"otelcol_receiver_accepted_metric_points(_total)?",namespace=~"{{scope.namespace ?? '.+'}}"}[{{range.rate}}]))
+          legend: "metric points · {{metric.$cluster}}"
+        - query: >-
+            sum(rate({__name__=~"otelcol_receiver_accepted_log_records(_total)?",namespace=~"{{scope.namespace ?? '.+'}}"}[{{range.rate}}]))
+          legend: "log records · {{metric.$cluster}}"
+    - id: sent
+      type: timeseries
+      title: Sent
+      description: What their exporters delivered, a second.
+      colSpan: 6
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: >-
+            sum(rate({__name__=~"otelcol_exporter_sent_spans(_total)?",namespace=~"{{scope.namespace ?? '.+'}}"}[{{range.rate}}]))
+          legend: "spans · {{metric.$cluster}}"
+        - query: >-
+            sum(rate({__name__=~"otelcol_exporter_sent_metric_points(_total)?",namespace=~"{{scope.namespace ?? '.+'}}"}[{{range.rate}}]))
+          legend: "metric points · {{metric.$cluster}}"
+        - query: >-
+            sum(rate({__name__=~"otelcol_exporter_sent_log_records(_total)?",namespace=~"{{scope.namespace ?? '.+'}}"}[{{range.rate}}]))
+          legend: "log records · {{metric.$cluster}}"
+    # These appear with the first failure, so each starts from a zero of its own.
+    - id: failed
+      type: timeseries
+      title: Not delivered
+      description: What their exporters gave up sending, a second. It is lost.
+      colSpan: 6
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: >-
+            sum(rate({__name__=~"otelcol_exporter_send_failed_spans(_total)?",namespace=~"{{scope.namespace ?? '.+'}}"}[{{range.rate}}])) or 0 * sum(rate({__name__=~"otelcol_exporter_sent_spans(_total)?",namespace=~"{{scope.namespace ?? '.+'}}"}[{{range.rate}}]))
+          legend: "spans · {{metric.$cluster}}"
+        - query: >-
+            sum(rate({__name__=~"otelcol_exporter_send_failed_metric_points(_total)?",namespace=~"{{scope.namespace ?? '.+'}}"}[{{range.rate}}])) or 0 * sum(rate({__name__=~"otelcol_exporter_sent_metric_points(_total)?",namespace=~"{{scope.namespace ?? '.+'}}"}[{{range.rate}}]))
+          legend: "metric points · {{metric.$cluster}}"
+        - query: >-
+            sum(rate({__name__=~"otelcol_exporter_send_failed_log_records(_total)?",namespace=~"{{scope.namespace ?? '.+'}}"}[{{range.rate}}])) or 0 * sum(rate({__name__=~"otelcol_exporter_sent_log_records(_total)?",namespace=~"{{scope.namespace ?? '.+'}}"}[{{range.rate}}]))
+          legend: "log records · {{metric.$cluster}}"
+    - id: queues
+      type: timeseries
+      title: Export queues
+      description: How full each exporter's queue is, the fullest of its collectors' pods. A full one turns away what comes next.
+      colSpan: 6
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      unit: ratio
+      series:
+        - query: >-
+            max by (namespace, exporter) (otelcol_exporter_queue_size{namespace=~"{{scope.namespace ?? '.+'}}"} / otelcol_exporter_queue_capacity{namespace=~"{{scope.namespace ?? '.+'}}"})
+          legend: "{{metric.namespace}} · {{metric.exporter}} · {{metric.$cluster}}"
+    - id: instrumentations
+      type: table
+      title: Instrumentations
+      description: How the operator sets up the applications that ask for it, by an annotation on their pods or namespace.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 6
+      actions: [edit, delete]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: opentelemetry.io, version: v1alpha1, resource: instrumentations }
+    # Told by the volume the operator adds for each language's agent. Go's has none of its own.
+    - id: instrumented
+      type: table
+      title: Instrumented pods
+      description: Those the operator added a language's agent to as they were created. One made before its Instrumentation has none until it is made again.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      emptyText: The operator added an agent to no pod.
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: pods
+        where: [{ path: "spec.volumes[*].name", op: in, value: [opentelemetry-auto-instrumentation-java, opentelemetry-auto-instrumentation-nodejs, opentelemetry-auto-instrumentation-python, opentelemetry-auto-instrumentation-dotnet, opentelemetry-auto-instrumentation-php, opentelemetry-auto-instrumentation-ruby, otel-apache-agent, otel-nginx-agent] }]
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
+        - { header: Status, path: $status, format: status }
+        - { header: Init containers, description: "What runs before its own, the agents' copies among them.", path: "spec.initContainers[*].name", format: mono }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: events
+      type: table
+      title: Warnings
+      description: What went wrong as the operator applied a collector.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      hideWhenEmpty: true
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: events
+        where:
+          - { path: type, op: eq, value: Warning }
+          - { path: involvedObject.kind, op: in, value: [OpenTelemetryCollector, TargetAllocator, Instrumentation] }
+      columns:
+        - { header: Last seen, path: lastTimestamp, format: age }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Object, template: "{{involvedObject.namespace}}/{{involvedObject.name}}", format: link, ref: involvedObject }
+        - { header: Reason, path: reason }
+        - { header: Message, path: message }
+    - id: operator
+      type: table
+      title: Operator
+      description: It runs the collectors and adds the agents. While it is down, what runs goes on, and new pods get none.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      search: false
+      hideWhenForbidden: true
+      emptyText: No Deployment labelled app.kubernetes.io/name=opentelemetry-operator, as its Helm chart and manifests label it.
+      query: { cluster: "{{scope.cluster}}", labelSelector: app.kubernetes.io/name=opentelemetry-operator, group: apps, version: v1, resource: deployments }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
   name: gateway
 spec:
   title: Gateway
@@ -3065,6 +3903,391 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
 metadata:
+  name: longhorn
+spec:
+  title: Longhorn
+  description: Volumes kept in replicas on the nodes' own disks, those missing some first, the room each node has left, and the snapshots and backups to go back to.
+  icon: hard-drive
+  requires:
+    - { group: longhorn.io, resource: volumes }
+  # Its objects are all in its own namespace: the scope's is that of the volumes' claims.
+  widgets:
+    - id: healthy
+      type: stat
+      title: Volumes healthy
+      description: Of those whose replicas say how they are. A detached one says nothing of them until it is attached again.
+      colSpan: 4
+      icon: hard-drive
+      showTotal: true
+      selectable: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: volumes, where: [{ path: $status, op: in, value: [healthy, degraded, faulted] }, { path: status.kubernetesStatus.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }] }
+      where: [{ path: $status, op: eq, value: healthy }]
+      trend:
+        query: 'sum(longhorn_volume_robustness{state="healthy",pvc_namespace=~"{{scope.namespace ?? ''.*''}}"})'
+    - id: degraded
+      type: stat
+      title: Volumes degraded
+      description: They work, with fewer good replicas than they ask for.
+      colSpan: 4
+      icon: triangle-alert
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: volumes, where: [{ path: status.kubernetesStatus.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }] }
+      where: [{ path: $status, op: eq, value: degraded }]
+      trend:
+        query: 'sum(longhorn_volume_robustness{state="degraded",pvc_namespace=~"{{scope.namespace ?? ''.*''}}"})'
+    - id: faulted
+      type: stat
+      title: Volumes faulted
+      description: No good replica is left, so no pod can use them. Longhorn's own UI can salvage one from what remains.
+      colSpan: 4
+      icon: heart-crack
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: volumes, where: [{ path: status.kubernetesStatus.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }] }
+      where: [{ path: $status, op: eq, value: faulted }]
+      trend:
+        query: 'sum(longhorn_volume_robustness{state="faulted",pvc_namespace=~"{{scope.namespace ?? ''.*''}}"})'
+    - id: no-backup
+      type: stat
+      title: Volumes never backed up
+      description: Their data is in this cluster alone.
+      colSpan: 3
+      icon: shield-off
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: volumes, where: [{ path: status.kubernetesStatus.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }] }
+      where: [{ path: status.lastBackup, op: missing }]
+    - id: backups-failed
+      type: stat
+      title: Backups failed
+      colSpan: 3
+      icon: archive
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: backups }
+      where: [{ path: $status, op: in, value: [Error, Unknown] }]
+    - id: targets-down
+      type: stat
+      title: Backup targets unavailable
+      description: Longhorn can't reach them, so no backup is made or restored.
+      colSpan: 3
+      icon: cylinder
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: backuptargets }
+      where: [{ path: $status, op: eq, value: Unavailable }]
+      trend:
+        query: 'sum(max by (backup_target) (longhorn_backup_target_status{condition="unavailable"}))'
+    - id: nodes-off
+      type: stat
+      title: Nodes taking no replicas
+      description: Not ready, out of room, or told to take none.
+      colSpan: 3
+      icon: server
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: nodes }
+      where: [{ path: $status, op: neq, value: Ready }]
+    - id: volumes
+      type: table
+      title: Volumes
+      description: Those with something wrong first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      actions: [snapshot, replicas]
+      filterBy: [healthy, degraded, faulted, no-backup]
+      order: [{ path: $status, first: [faulted, degraded] }]
+      emptyText: No volumes. A claim of a StorageClass whose provisioner is driver.longhorn.io makes one.
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: volumes, where: [{ path: status.kubernetesStatus.namespace, op: in, value: "{{scope.namespace ?? ''}}", optional: true }] }
+    - id: nodes
+      type: table
+      title: Nodes
+      description: How full the disks of each are, and how much of them is promised to replicas.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      actions: [disable-scheduling, enable-scheduling, evict]
+      filterBy: [nodes-off]
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: nodes }
+    - id: node-storage
+      type: timeseries
+      title: How full the nodes are
+      description: Of the disks Longhorn uses, by anything on them.
+      colSpan: 6
+      unit: ratio
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'max by (node) (longhorn_node_storage_usage_bytes) / (max by (node) (longhorn_node_storage_capacity_bytes) > 0)'
+          legend: "{{metric.node}} · {{metric.$cluster}}"
+    - id: throughput
+      type: timeseries
+      title: Read and written
+      description: By pods, across the volumes.
+      colSpan: 6
+      unit: bytesPerSecond
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum(longhorn_volume_read_throughput{pvc_namespace=~"{{scope.namespace ?? ''.*''}}"})'
+          legend: Read
+        - query: 'sum(longhorn_volume_write_throughput{pvc_namespace=~"{{scope.namespace ?? ''.*''}}"})'
+          legend: Written
+    - id: backup-heading
+      type: markdown
+      colSpan: 12
+      content: "### Backups\nA snapshot is in the volume's own replicas and goes with them. A backup is a copy in a backup target, outside the cluster."
+    - id: backups
+      type: table
+      title: Backups
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      actions: [delete]
+      filterBy: [backups-failed]
+      emptyText: None. A recurring job makes them, or Back up on a snapshot.
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: backups }
+    - id: targets
+      type: table
+      title: Backup targets
+      description: Where backups are kept.
+      colSpan: 12
+      rowClick: details
+      create: true
+      pageSize: 5
+      actions: [check, edit, delete]
+      filterBy: [targets-down]
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: backuptargets }
+    - id: jobs
+      type: table
+      title: Recurring jobs
+      description: What Longhorn does on a schedule, for the volumes of each one's groups.
+      colSpan: 12
+      rowClick: details
+      create: true
+      pageSize: 5
+      actions: [edit, delete]
+      emptyText: None, so no snapshot or backup is taken on a schedule.
+      query: { cluster: "{{scope.cluster}}", group: longhorn.io, version: v1beta2, resource: recurringjobs }
+    - id: pods
+      type: table
+      title: Longhorn's pods
+      description: A manager on each node, the instance managers its engines and replicas run in, and the CSI driver.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      emptyText: No pods in longhorn-system, where Longhorn installs.
+      query: { cluster: "{{scope.cluster}}", namespace: longhorn-system, group: "", version: v1, resource: pods }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: velero
+spec:
+  title: Velero
+  description: Backups of each cluster's objects and volumes, the schedules that take them, where they are kept, and what was restored from them.
+  icon: archive
+  requires:
+    - { group: velero.io, resource: backups }
+  # Velero keeps all it has in its own namespace, whatever it backs up: the
+  # queries leave the scope's namespace out.
+  widgets:
+    - id: completed
+      type: stat
+      title: Backups completed
+      colSpan: 4
+      icon: archive
+      showTotal: true
+      selectable: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backups }
+      where: [{ path: $status, op: eq, value: Completed }]
+      trend:
+        title: Backups completed a day
+        query: 'round(sum(increase(velero_backup_success_total[1d])))'
+    - id: failed
+      type: stat
+      title: Backups failed
+      description: In whole or in part. Each counts its errors; Velero's log says what they were.
+      colSpan: 4
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backups }
+      where: [{ path: $status, op: in, value: [Failed, PartiallyFailed, FailedValidation, WaitingForPluginOperationsPartiallyFailed, FinalizingPartiallyFailed] }]
+      # A counter Velero hasn't counted on yet isn't there: velero_backup_total, which always is, stands for its zero.
+      # Rounded, as increase() estimates fractions of a series it has just begun to scrape.
+      trend:
+        title: Backups failed a day
+        query: >-
+          round(
+            sum(increase(velero_backup_failure_total[1d]) or 0 * velero_backup_total)
+            + sum(increase(velero_backup_partial_failure_total[1d]) or 0 * velero_backup_total)
+            + sum(increase(velero_backup_validation_failure_total[1d]) or 0 * velero_backup_total)
+          )
+    - id: uncovered
+      type: stat
+      title: Namespaces no schedule covers
+      description: No running schedule includes them. Kubernetes' own (kube-*), OpenShift's and Velero's aren't counted.
+      colSpan: 4
+      icon: folder
+      intentWhenNonZero: warning
+      hideWhenForbidden: true
+      query:
+        cluster: "{{scope.cluster}}"
+        group: ""
+        version: v1
+        resource: namespaces
+        uncoveredBy:
+          group: velero.io
+          version: v1
+          resource: schedules
+          where: [{ path: $status, op: notin, value: [Paused, FailedValidation] }]
+          includes: spec.template.includedNamespaces
+          excludes: spec.template.excludedNamespaces
+          ignore: [kube-*, openshift, openshift-*, velero]
+    - id: idle
+      type: stat
+      title: Schedules not running
+      description: Paused, or not valid. They take no backups.
+      colSpan: 4
+      icon: pause
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: schedules }
+      where: [{ path: $status, op: in, value: [Paused, FailedValidation] }]
+    - id: restores-failed
+      type: stat
+      title: Restores failed
+      description: In whole or in part. Each counts its errors, and its log says what they were.
+      colSpan: 4
+      icon: rotate-ccw
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: restores }
+      where: [{ path: $status, op: in, value: [Failed, PartiallyFailed, FailedValidation, WaitingForPluginOperationsPartiallyFailed, FinalizingPartiallyFailed] }]
+      trend:
+        title: Restores failed a day
+        query: >-
+          round(
+            sum(increase(velero_restore_failed_total[1d]) or 0 * velero_restore_total)
+            + sum(increase(velero_restore_partial_failure_total[1d]) or 0 * velero_restore_total)
+            + sum(increase(velero_restore_validation_failed_total[1d]) or 0 * velero_restore_total)
+          )
+    - id: available
+      type: stat
+      title: Storage available
+      description: Locations Velero can reach. Backups to any other fail.
+      colSpan: 4
+      icon: cylinder
+      showTotal: true
+      selectable: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backupstoragelocations }
+      where: [{ path: $status, op: eq, value: Available }]
+      trend:
+        query: 'sum(max by (namespace, backup_location_name) (velero_backup_location_status_gauge))'
+    # Velero goes on reporting a deleted schedule's last good backup, but not its attempts.
+    - id: since-good
+      type: timeseries
+      title: Time since the last good backup
+      description: Of each schedule. It falls each time a backup completes, so a line that only climbs is a schedule that stopped working.
+      colSpan: 12
+      height: 140
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      unit: seconds
+      series:
+        - query: 'time() - (max by (schedule) (velero_backup_last_successful_timestamp{schedule!=""}) and max by (schedule) (velero_backup_attempt_total))'
+          legend: "{{metric.schedule}} · {{metric.$cluster}}"
+    - id: backups
+      type: table
+      title: Backups
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 10
+      actions: [restore, log, results, delete-data]
+      filterBy: [completed, failed]
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backups }
+    - id: schedules
+      type: table
+      title: Schedules
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 6
+      actions: [backup, restore-latest, pause, resume, edit, delete]
+      filterBy: [idle]
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: schedules }
+    - id: restores
+      type: table
+      title: Restores
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 6
+      actions: [log, results, delete]
+      filterBy: [restores-failed]
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: restores }
+    - id: locations
+      type: table
+      title: Storage locations
+      description: The buckets backups are kept in, which Velero checks every minute.
+      colSpan: 12
+      rowClick: details
+      create: true
+      pageSize: 4
+      actions: [make-read-only, make-writable, edit, delete]
+      filterBy: [available]
+      query: { cluster: "{{scope.cluster}}", group: velero.io, version: v1, resource: backupstoragelocations }
+    - id: velero-heading
+      type: markdown
+      colSpan: 12
+      content: "### Velero itself\nThe server that takes backups, and the agents on each node that copy volumes. Open one for its logs."
+    # By the names and labels its chart, its CLI and OADP all give them.
+    - id: server
+      type: table
+      title: Server
+      colSpan: 6
+      rowClick: details
+      pageSize: 4
+      search: false
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: apps, version: v1, resource: deployments, labelSelector: component=velero }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Image, description: "Its tag is Velero's version.", path: $cells.Images, format: mono }
+    - id: node-agents
+      type: table
+      title: Node agents
+      colSpan: 6
+      rowClick: details
+      pageSize: 4
+      search: false
+      emptyText: No node agents, so no volume's files or snapshot data can be copied.
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: apps, version: v1, resource: daemonsets, where: [{ path: metadata.name, op: eq, value: node-agent }] }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Status, path: $status, format: status }
+        - { header: Image, description: "Its tag is Velero's version.", path: $cells.Images, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
   name: autoscaling
 spec:
   title: Autoscaling
@@ -3117,6 +4340,344 @@ spec:
       rowClick: details
       pageSize: 6
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: autoscaling, version: v2, resource: horizontalpodautoscalers }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: keda
+spec:
+  title: KEDA
+  description: Workloads and Jobs scaled by what there is to work through (queues, request rates, schedules), down to zero, and how KEDA reads each of them.
+  icon: zap
+  requires:
+    - { group: keda.sh, resource: scaledobjects }
+  widgets:
+    - id: attention
+      type: stat
+      title: Not scaling as asked
+      description: KEDA can't read their triggers, or finds nothing to scale. Those with a fallback run its replicas meanwhile.
+      colSpan: 3
+      icon: triangle-alert
+      selectable: true
+      showTotal: true
+      meter: [{ atLeast: 1, intent: critical }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: keda.sh, version: v1alpha1, resource: scaledobjects }
+      where: [{ path: $status, op: notin, value: [Active, Idle, Paused, Pending] }]
+    - id: paused
+      type: stat
+      title: Paused
+      description: ScaledObjects someone paused, in full or in one direction.
+      colSpan: 3
+      icon: pause
+      selectable: true
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: keda.sh, version: v1alpha1, resource: scaledobjects }
+      where: [{ path: "status.conditions[type=Paused].status", op: eq, value: "True" }]
+      # KEDA labels its series with the namespace of what it scales. Prometheus
+      # keeps its own label for the operator's, and calls that one exported_namespace.
+      trend:
+        query: "sum(keda_scaled_object_paused{exported_namespace=~\"{{scope.namespace ?? '.+'}}\"})"
+    - id: replicas
+      type: stat
+      title: Replicas
+      description: What KEDA's HorizontalPodAutoscalers run now.
+      colSpan: 3
+      icon: boxes
+      sum: $cells.Replicas
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", labelSelector: app.kubernetes.io/managed-by=keda-operator, group: autoscaling, version: v2, resource: horizontalpodautoscalers }
+      trend:
+        query: "sum(kube_horizontalpodautoscaler_status_current_replicas{namespace=~\"{{scope.namespace ?? '.+'}}\",horizontalpodautoscaler=~\"keda-hpa-.+\"})"
+    - id: jobs-running
+      type: stat
+      title: Jobs running
+      description: Started by ScaledJobs for work that waits.
+      colSpan: 3
+      icon: play
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", labelSelector: scaledjob.keda.sh/name, group: batch, version: v1, resource: jobs }
+      where: [{ path: $status, op: eq, value: Running }]
+      trend:
+        query: "sum(kube_job_status_active{namespace=~\"{{scope.namespace ?? '.+'}}\"} * on (namespace, job_name) group_left () kube_job_owner{namespace=~\"{{scope.namespace ?? '.+'}}\",owner_kind=\"ScaledJob\"})"
+    - id: by-status
+      type: chart
+      title: ScaledObjects by status
+      description: Idle ones have no active trigger, and run their minimum. Click a status to filter the table.
+      colSpan: 6
+      chart: stacked
+      selectable: true
+      groupBy: $status
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: keda.sh, version: v1alpha1, resource: scaledobjects }
+    - id: by-trigger
+      type: chart
+      title: ScaledObjects by trigger
+      description: What they scale on. Click one to filter the table.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: status.triggersTypes
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: keda.sh, version: v1alpha1, resource: scaledobjects }
+    - id: scaledobjects
+      type: table
+      title: ScaledObjects
+      description: Each scales a workload between two counts, through an HPA KEDA writes. Open one for its triggers and what they read over time.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      create: true
+      filterBy: [attention, paused, by-status, by-trigger]
+      actions: [pause, pause-at, resume, edit]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: keda.sh, version: v1alpha1, resource: scaledobjects }
+    - id: scaledjobs
+      type: table
+      title: ScaledJobs
+      description: Each starts Jobs for the work that waits, rather than scaling something that runs. For work that takes long, and must finish.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      create: true
+      actions: [pause, resume, edit]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: keda.sh, version: v1alpha1, resource: scaledjobs }
+    - { id: auth-heading, type: markdown, colSpan: 12, content: "### Authentication\nHow triggers sign in to what they read: a Secret, a cloud identity or a vault. Triggers name one of these, so credentials stay out of them." }
+    - id: triggerauthentications
+      type: table
+      title: Trigger authentications
+      description: Each for its own namespace.
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      create: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: keda.sh, version: v1alpha1, resource: triggerauthentications }
+    - id: clustertriggerauthentications
+      type: table
+      title: Cluster trigger authentications
+      description: For every namespace.
+      colSpan: 6
+      rowClick: details
+      pageSize: 6
+      create: true
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: keda.sh, version: v1alpha1, resource: clustertriggerauthentications }
+    - id: http-heading
+      type: markdown
+      colSpan: 12
+      requires: [{ group: http.keda.sh, resource: httpscaledobjects }]
+      content: "### HTTP\nKEDA's HTTP add-on scales on requests: its interceptor stands in front, counts them, and holds them until a first replica is up."
+    - id: httpscaledobjects
+      type: table
+      title: HTTPScaledObjects
+      description: The add-on keeps a ScaledObject for each.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      create: true
+      requires: [{ group: http.keda.sh, resource: httpscaledobjects }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: http.keda.sh, version: v1alpha1, resource: httpscaledobjects }
+    - id: interceptorroutes
+      type: table
+      title: Interceptor routes
+      description: Their successor, which only routes and counts. The ScaledObject is one you write, with a trigger naming the route.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      create: true
+      requires: [{ group: http.keda.sh, resource: interceptorroutes }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: http.keda.sh, version: v1beta1, resource: interceptorroutes }
+    - id: events-heading
+      type: markdown
+      colSpan: 12
+      requires: [{ group: eventing.keda.sh, resource: cloudeventsources }]
+      content: "### Events\nWhere KEDA sends what happens to its objects, as CloudEvents."
+    - id: cloudeventsources
+      type: table
+      title: CloudEvent sources
+      description: Each for its own namespace.
+      colSpan: 6
+      rowClick: details
+      pageSize: 5
+      create: true
+      requires: [{ group: eventing.keda.sh, resource: cloudeventsources }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: eventing.keda.sh, version: v1alpha1, resource: cloudeventsources }
+    - id: clustercloudeventsources
+      type: table
+      title: Cluster CloudEvent sources
+      description: For every namespace.
+      colSpan: 6
+      rowClick: details
+      pageSize: 5
+      create: true
+      hideWhenForbidden: true
+      requires: [{ group: eventing.keda.sh, resource: clustercloudeventsources }]
+      query: { cluster: "{{scope.cluster}}", group: eventing.keda.sh, version: v1alpha1, resource: clustercloudeventsources }
+    - { id: controllers-heading, type: markdown, colSpan: 12, content: "### KEDA itself\nThe operator, the metrics server the HPAs read, and the webhooks. Open one for its logs." }
+    - id: controllers
+      type: table
+      title: Controllers
+      colSpan: 12
+      rowClick: details
+      pageSize: 8
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: apps, version: v1, resource: deployments, labelSelector: "app.kubernetes.io/part-of in (keda-operator,keda-add-ons-http)" }
+    - id: events
+      type: table
+      title: Events
+      description: "What KEDA last did, and what went wrong."
+      colSpan: 12
+      search: true
+      pageSize: 10
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: events
+        # By what they are about: which field names who said it depends on KEDA's version.
+        where: [{ path: involvedObject.apiVersion, op: in, value: [keda.sh/v1alpha1, eventing.keda.sh/v1alpha1, http.keda.sh/v1alpha1, http.keda.sh/v1beta1] }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: karpenter
+spec:
+  title: Karpenter
+  description: The nodes Karpenter launches for pods that find no room, the pools it launches them in, and what keeps one from joining.
+  icon: server-cog
+  requires:
+    - { group: karpenter.sh, resource: nodepools }
+  widgets:
+    - id: not-joined
+      type: stat
+      title: Nodes on their way
+      description: "Launched, and not ready yet. Karpenter gives a machine 15 minutes to join, then tries another."
+      colSpan: 3
+      icon: hourglass
+      selectable: true
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: karpenter.sh, version: v1, resource: nodeclaims }
+      where: [{ path: $status, op: notin, value: [Ready, Drifted, Terminating] }]
+    - id: pools-not-ready
+      type: stat
+      title: Pools not ready
+      description: They launch nothing until they are.
+      colSpan: 3
+      icon: triangle-alert
+      selectable: true
+      showTotal: true
+      meter: [{ atLeast: 1, intent: critical }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", group: karpenter.sh, version: v1, resource: nodepools }
+      where: [{ path: $status, op: neq, value: Ready }]
+    - id: drifted
+      type: stat
+      title: Drifted
+      description: Nodes whose pool or class changed since, or whose image is out of date. Karpenter replaces them as its budgets allow.
+      colSpan: 3
+      icon: refresh-cw
+      selectable: true
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: karpenter.sh, version: v1, resource: nodeclaims }
+      where: [{ path: "status.conditions[type=Drifted].status", op: eq, value: "True" }]
+    - id: nodes-count
+      type: stat
+      title: Nodes
+      description: Those Karpenter launched. A node group's aren't counted.
+      colSpan: 3
+      icon: server
+      query: { cluster: "{{scope.cluster}}", labelSelector: karpenter.sh/nodepool, group: "", version: v1, resource: nodes }
+      trend:
+        query: 'sum(karpenter_nodepools_usage{resource_type="nodes"})'
+    - id: by-pool
+      type: chart
+      title: Nodes by pool
+      description: Click a pool to filter the nodes.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: 'metadata.labels["karpenter.sh/nodepool"]'
+      query: { cluster: "{{scope.cluster}}", labelSelector: karpenter.sh/nodepool, group: "", version: v1, resource: nodes }
+      trend:
+        query: 'sum by (nodepool) (karpenter_nodepools_usage{resource_type="nodes"})'
+        legend: "{{metric.nodepool}}"
+    - id: by-type
+      type: chart
+      title: Nodes by instance type
+      description: What Karpenter picked. Click one to filter the nodes.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: 'metadata.labels["node.kubernetes.io/instance-type"]'
+      query: { cluster: "{{scope.cluster}}", labelSelector: karpenter.sh/nodepool, group: "", version: v1, resource: nodes }
+    - id: nodepools
+      type: table
+      title: NodePools
+      description: What nodes may be launched, and up to how much. Of those that suit a pod, the one of the most weight is tried first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      create: true
+      filterBy: [pools-not-ready]
+      actions: [cpu-limit, scale, edit]
+      query: { cluster: "{{scope.cluster}}", group: karpenter.sh, version: v1, resource: nodepools }
+    - id: nodeclaims
+      type: table
+      title: NodeClaims
+      description: Each asks for one node. Deleting one drains its node and takes it down.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      filterBy: [not-joined, drifted]
+      actions: [delete]
+      query: { cluster: "{{scope.cluster}}", group: karpenter.sh, version: v1, resource: nodeclaims }
+    - id: nodes
+      type: table
+      title: Nodes
+      description: Those that joined, by the pool that made them.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      groupBy: 'metadata.labels["karpenter.sh/nodepool"]'
+      filterBy: [by-pool, by-type]
+      actions: [cordon, uncordon, block-disruption, allow-disruption]
+      query: { cluster: "{{scope.cluster}}", labelSelector: karpenter.sh/nodepool, group: "", version: v1, resource: nodes }
+    - id: ec2nodeclasses
+      type: table
+      title: EC2 node classes
+      description: What nodes on AWS are made from, which pools name.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      create: true
+      actions: [edit]
+      requires: [{ group: karpenter.k8s.aws, resource: ec2nodeclasses }]
+      query: { cluster: "{{scope.cluster}}", group: karpenter.k8s.aws, version: v1, resource: ec2nodeclasses }
+    # EKS Auto Mode runs it out of sight.
+    - id: controllers
+      type: table
+      title: Karpenter itself
+      description: Open it for its logs.
+      colSpan: 12
+      rowClick: details
+      pageSize: 4
+      hideWhenEmpty: true
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: apps, version: v1, resource: deployments, labelSelector: app.kubernetes.io/name=karpenter }
+    - id: events
+      type: table
+      title: Events
+      description: What it last did, and what kept it from more, on its own objects, nodes and pods.
+      colSpan: 12
+      search: true
+      pageSize: 10
+      query:
+        cluster: "{{scope.cluster}}"
+        group: ""
+        version: v1
+        resource: events
+        where: [{ path: source.component, op: eq, value: karpenter }]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
@@ -3348,6 +4909,195 @@ spec:
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
 metadata:
+  name: metallb
+spec:
+  title: MetalLB
+  description: The addresses MetalLB gives LoadBalancer Services where no cloud does, how the network learns of them, and the Services still waiting for one.
+  icon: radio-tower
+  requires:
+    - { group: metallb.io, resource: ipaddresspools }
+  widgets:
+    - id: waiting
+      type: stat
+      title: Services waiting
+      description: LoadBalancer Services with no address yet, in the clusters MetalLB runs on.
+      colSpan: 3
+      icon: hourglass
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: services, servedWith: { group: metallb.io, resource: ipaddresspools } }
+      where: [{ path: spec.type, op: eq, value: LoadBalancer }, { path: "status.loadBalancer.ingress[*]", op: missing }]
+    - id: full
+      type: stat
+      title: Pools full
+      description: They have no address left to give.
+      colSpan: 3
+      icon: network
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta1, resource: ipaddresspools }
+      where: [{ path: $status, op: eq, value: Full }]
+    - id: sessions-down
+      type: stat
+      title: BGP sessions down
+      description: A node's session with a router that isn't established, so the router learns no address from that node.
+      colSpan: 3
+      icon: waypoints
+      intentWhenNonZero: critical
+      requires: [{ group: frrk8s.metallb.io, resource: bgpsessionstates }]
+      query: { cluster: "{{scope.cluster}}", group: frrk8s.metallb.io, version: v1beta1, resource: bgpsessionstates }
+      where: [{ path: status.bgpStatus, op: neq, value: Established }]
+      trend:
+        query: "sum(1 - frrk8s_bgp_session_up)"
+    - id: invalid
+      type: stat
+      title: Configuration refused
+      description: Where the controller or a node's speaker found something wrong with MetalLB's resources, and goes on with the last ones that were right.
+      colSpan: 3
+      icon: triangle-alert
+      intentWhenNonZero: critical
+      requires: [{ group: metallb.io, resource: configurationstates }]
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta1, resource: configurationstates }
+      where: [{ path: status.result, op: eq, value: Invalid }]
+    - id: pools
+      type: table
+      title: Address pools
+      description: The addresses it may give.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 6
+      actions: [edit, delete]
+      emptyText: No pools, so MetalLB has no address to give.
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta1, resource: ipaddresspools }
+    - id: services
+      type: table
+      title: LoadBalancer Services
+      description: In the clusters MetalLB runs on, with the address and pool each has.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      emptyText: No LoadBalancer Services.
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: services
+        servedWith: { group: metallb.io, resource: ipaddresspools }
+        where: [{ path: spec.type, op: eq, value: LoadBalancer }]
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
+        - { header: Status, description: "Waiting while no pool has given it an address.", path: "status.loadBalancer.ingress[0].ip", cases: [{ when: [{ path: "status.loadBalancer.ingress[0].ip", op: exists }], value: Assigned }, { when: [], value: Waiting }], format: status, intents: { Assigned: good, Waiting: critical } }
+        - { header: Address, path: "status.loadBalancer.ingress[*].ip", format: mono }
+        - { header: Pool, path: 'metadata.annotations["metallb.io/ip-allocated-from-pool"]', format: link, link: "/r/{{$cluster}}/metallb.io/v1beta1/ipaddresspools/metallb-system/{{$value}}" }
+        - { header: Asks for, description: "The pool it asks for by name. One that doesn't assign by itself is given only so.", path: 'metadata.annotations["metallb.io/address-pool"]', priority: 1 }
+        - { header: Ports, path: "spec.ports[*].port", format: mono }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: failures
+      type: table
+      title: Failed allocations
+      description: Why the controller had no address to give. One stays here until Kubernetes drops the event, though the Service may have an address by now.
+      colSpan: 12
+      pageSize: 6
+      hideWhenEmpty: true
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: events
+        where: [{ path: source.component, op: eq, value: metallb-controller }, { path: reason, op: eq, value: AllocationFailed }]
+    - id: announce-heading
+      type: markdown
+      colSpan: 12
+      content: "### Announcing\nHow the network learns where an address is: one node answers for it on the local network (L2), or the nodes tell the routers (BGP). A pool nothing announces gives addresses nobody reaches."
+    - id: l2advertisements
+      type: table
+      title: L2 advertisements
+      colSpan: 12
+      rowClick: details
+      create: true
+      pageSize: 5
+      actions: [edit, delete]
+      emptyText: None, so no address is announced on the local network.
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta1, resource: l2advertisements }
+    - id: bgpadvertisements
+      type: table
+      title: BGP advertisements
+      colSpan: 12
+      rowClick: details
+      create: true
+      pageSize: 5
+      actions: [edit, delete]
+      emptyText: None, so no address is announced to routers.
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta1, resource: bgpadvertisements }
+    - id: peers
+      type: table
+      title: BGP peers
+      description: The routers the nodes announce addresses to.
+      colSpan: 12
+      rowClick: details
+      create: true
+      pageSize: 5
+      actions: [edit, delete]
+      emptyText: No routers.
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta2, resource: bgppeers }
+    - id: sessions
+      type: table
+      title: BGP sessions
+      description: Each node's with each router.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      emptyText: No sessions.
+      requires: [{ group: frrk8s.metallb.io, resource: bgpsessionstates }]
+      query: { cluster: "{{scope.cluster}}", group: frrk8s.metallb.io, version: v1beta1, resource: bgpsessionstates }
+    - id: how-full
+      type: timeseries
+      title: How full the pools are
+      description: The share of each pool's IPv4 addresses given to Services.
+      colSpan: 6
+      unit: ratio
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'max by (pool) (metallb_allocator_ipv4_addresses_in_use_total) / (max by (pool) (metallb_allocator_ipv4_addresses_total) > 0)'
+          legend: "{{metric.pool}} · {{metric.$cluster}}"
+    - id: announced
+      type: timeseries
+      title: Services announced
+      description: Those whose address a node announces, by how.
+      colSpan: 6
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'count by (protocol) (count by (protocol, service) (metallb_speaker_announced))'
+          legend: "{{metric.protocol}} · {{metric.$cluster}}"
+    - id: configuration
+      type: table
+      title: Configuration
+      description: Whether the controller and each node's speaker took MetalLB's resources as they are now.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      requires: [{ group: metallb.io, resource: configurationstates }]
+      query: { cluster: "{{scope.cluster}}", group: metallb.io, version: v1beta1, resource: configurationstates }
+    - id: pods
+      type: table
+      title: MetalLB's pods
+      description: The controller gives addresses; a speaker on each node announces them, with FRR for BGP.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      emptyText: No pods in metallb-system, where its chart, manifests and operator install it.
+      query: { cluster: "{{scope.cluster}}", namespace: metallb-system, group: "", version: v1, resource: pods }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
   name: istio
 spec:
   title: Istio
@@ -3562,3 +5312,782 @@ spec:
       search: true
       pageSize: 10
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: github.portal.kubernetic.com, version: v1alpha1, resource: repositories }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: secrets-store
+spec:
+  title: Secrets Store CSI
+  description: Secrets the Secrets Store CSI Driver mounts in pods as files, straight from Vault or a cloud's store, the classes that say which, and the pods that wait for theirs.
+  icon: file-key
+  requires:
+    - { group: secrets-store.csi.x-k8s.io, resource: secretproviderclasses }
+  widgets:
+    - id: waiting
+      type: stat
+      title: Pods waiting for secrets
+      description: They mount a class, have a node, and none of their volumes is up yet. One that stays here can't get its secrets.
+      colSpan: 3
+      icon: hourglass
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: pods }
+      where:
+        - { path: "spec.volumes[*].csi.volumeAttributes.secretProviderClass", op: exists }
+        - { path: status.phase, op: eq, value: Pending }
+        - { path: "status.conditions[type=PodScheduled].status", op: eq, value: "True" }
+        # Kubernetes before 1.29 doesn't say; there it counts one that pulls its image too.
+        - { path: "status.conditions[type=PodReadyToStartContainers].status", op: neq, value: "True" }
+    - id: classes
+      type: stat
+      title: Classes
+      description: SecretProviderClasses. Each says which secrets to fetch, and from where.
+      colSpan: 3
+      icon: file-key
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: secrets-store.csi.x-k8s.io, version: v1, resource: secretproviderclasses }
+    - id: mounted
+      type: stat
+      title: Mounts
+      description: Pods that have their secrets, once for each class they mount.
+      colSpan: 3
+      icon: file-check
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: secrets-store.csi.x-k8s.io, version: v1, resource: secretproviderclasspodstatuses }
+      where: [{ path: status.mounted, op: eq, value: "true" }]
+    - id: synced
+      type: stat
+      title: Secrets synced
+      description: Kubernetes Secrets the driver keeps for classes that ask for one. Each goes with the workloads that mount its class.
+      colSpan: 3
+      icon: key
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", labelSelector: secrets-store.csi.k8s.io/managed=true, group: "", version: v1, resource: secrets }
+    # The driver's counters say neither the pod nor its namespace: they are the cluster's.
+    - id: failed-mounts
+      type: timeseries
+      title: Failed mounts
+      description: By why, for the whole cluster. The kubelet tries a pod's again about every two minutes.
+      colSpan: 6
+      height: 140
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      unit: number
+      series:
+        - query: 'round(sum by (error_type) (increase(node_publish_error_total[{{range.rate}}])))'
+          legend: "{{metric.error_type}}"
+    # `rotated` is "true" of each one, whether or not a value changed: how many did, no counter says.
+    - id: rotations
+      type: timeseries
+      title: Rotation checks
+      description: Times a mounted pod's secrets were read again to pick up new values, changed or not, for the whole cluster. None where the driver's rotation is off, its default.
+      colSpan: 6
+      height: 140
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      unit: number
+      series:
+        - query: 'round(sum by (provider) (increase(rotation_reconcile_total[{{range.rate}}])))'
+          legend: "{{metric.provider}}"
+        - query: 'round(sum by (provider) (increase(rotation_reconcile_error_total[{{range.rate}}])))'
+          legend: "{{metric.provider}} · failed"
+    - id: waiting-pods
+      type: table
+      title: Pods waiting for secrets
+      description: Open one for its events, which say why.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      search: false
+      hideWhenEmpty: true
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: pods
+        where:
+          - { path: "spec.volumes[*].csi.volumeAttributes.secretProviderClass", op: exists }
+          - { path: status.phase, op: eq, value: Pending }
+          - { path: "status.conditions[type=PodScheduled].status", op: eq, value: "True" }
+          - { path: "status.conditions[type=PodReadyToStartContainers].status", op: neq, value: "True" }
+      columns:
+        - { header: Name, path: metadata.name, format: link, link: $detail }
+        - { header: Cluster, path: $cluster, format: cluster }
+        - { header: Namespace, path: metadata.namespace, format: namespace }
+        - { header: Status, path: $status, format: status }
+        - header: Class
+          path: "spec.volumes[*].csi.volumeAttributes.secretProviderClass"
+          format: link
+          link: "/r/{{$cluster}}/secrets-store.csi.x-k8s.io/v1/secretproviderclasses/{{metadata.namespace}}/{{$value}}"
+        - { header: Node, path: spec.nodeName, format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
+        - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: secretproviderclasses
+      type: table
+      title: SecretProviderClasses
+      description: Open one for the pods that mount it and what it fetches.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 8
+      actions: [edit, delete]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: secrets-store.csi.x-k8s.io, version: v1, resource: secretproviderclasses }
+    - id: mounts
+      type: table
+      title: Mounts
+      description: What each pod got, and the version of it. The driver writes one for each class a pod mounts, and it goes with the pod.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: secrets-store.csi.x-k8s.io, version: v1, resource: secretproviderclasspodstatuses }
+    - id: secrets
+      type: table
+      title: Synced Secrets
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      hideWhenEmpty: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", labelSelector: secrets-store.csi.k8s.io/managed=true, group: "", version: v1, resource: secrets }
+    # By the labels their charts give them.
+    - id: driver
+      type: table
+      title: Driver and providers
+      description: Each runs on every node. Open one for its logs.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      search: false
+      hideWhenEmpty: true
+      hideWhenForbidden: true
+      query:
+        cluster: "{{scope.cluster}}"
+        group: apps
+        version: v1
+        resource: daemonsets
+        labelSelector: "app.kubernetes.io/name in (secrets-store-csi-driver,vault-csi-provider,secrets-store-csi-driver-provider-aws,csi-secrets-store-provider-azure)"
+    - id: errors
+      type: table
+      title: Mount errors
+      description: Why volumes failed to mount, as the kubelet says it, and Secrets to sync, as the driver does. FailedMount is said of every kind of volume, so others' are here too.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: ""
+        version: v1
+        resource: events
+        where: [{ path: reason, op: in, value: [FailedMount, FailedToCreateSecret] }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: knative
+spec:
+  title: Knative
+  description: Services that run only while something asks for them, the revisions their traffic goes to, and the brokers and triggers that pass events on.
+  icon: zap
+  requires:
+    # By its group: Kubernetes has Services of its own.
+    - { group: serving.knative.dev, resource: services }
+  widgets:
+    - id: services-failing
+      type: stat
+      title: Services not ready
+      description: Their last change didn't come up. The revision before may still serve.
+      colSpan: 3
+      icon: zap
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: serving.knative.dev, version: v1, resource: services }
+      where: [{ path: $status, op: notin, value: [Ready, Progressing] }]
+    - id: scaled-to-zero
+      type: stat
+      title: Scaled to zero
+      description: Revisions that get traffic and run nothing, for none has come for a while. The next request starts them.
+      colSpan: 3
+      icon: pause
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: serving.knative.dev, version: v1, resource: revisions }
+      where: [{ path: $status, op: eq, value: ScaledToZero }, { path: 'metadata.labels["serving.knative.dev/routingState"]', op: eq, value: active }]
+    - id: brokers-failing
+      type: stat
+      title: Brokers not ready
+      description: They take no events.
+      colSpan: 3
+      icon: inbox
+      intentWhenNonZero: critical
+      requires: [{ group: eventing.knative.dev, resource: brokers }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: eventing.knative.dev, version: v1, resource: brokers }
+      where: [{ path: $status, op: notin, value: [Ready, Progressing] }]
+    - id: triggers-failing
+      type: stat
+      title: Triggers not ready
+      description: They pass nothing on. Their broker or subscriber isn't there, or isn't ready.
+      colSpan: 3
+      icon: funnel
+      intentWhenNonZero: critical
+      requires: [{ group: eventing.knative.dev, resource: triggers }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: eventing.knative.dev, version: v1, resource: triggers }
+      where: [{ path: $status, op: notin, value: [Ready, Progressing] }]
+    - id: services
+      type: table
+      title: Services
+      description: With the revisions their traffic goes to, and the share of each.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 8
+      actions: [move-traffic, follow-latest, edit, delete]
+      emptyText: No Knative Services here.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: serving.knative.dev, version: v1, resource: services }
+    - id: revisions
+      type: table
+      title: Revisions
+      description: By their Service, the newest first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      groupBy: metadata.labels["serving.knative.dev/service"]
+      order: [{ path: 'metadata.labels["serving.knative.dev/configurationGeneration"]', descending: true }]
+      emptyText: No revisions here.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: serving.knative.dev, version: v1, resource: revisions }
+    - id: pods-over-time
+      type: timeseries
+      title: Pods of each Service
+      description: Of all its revisions; none while it is scaled to zero.
+      colSpan: 12
+      unit: number
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (k8s_namespace_name, kn_service_name) (max by (k8s_namespace_name, kn_service_name, kn_revision_name) (kn_revision_pods_count{k8s_namespace_name=~"{{scope.namespace ?? ''.+''}}"}))'
+          legend: "{{metric.k8s_namespace_name}}/{{metric.kn_service_name}} · {{metric.$cluster}}"
+    - id: eventing-heading
+      type: markdown
+      colSpan: 12
+      requires: [{ group: eventing.knative.dev, resource: brokers }]
+      content: "### Eventing\nA broker takes events in, and each of its triggers passes on those it is for."
+    - id: brokers
+      type: table
+      title: Brokers
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      requires: [{ group: eventing.knative.dev, resource: brokers }]
+      emptyText: No brokers here.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: eventing.knative.dev, version: v1, resource: brokers }
+    - id: triggers
+      type: table
+      title: Triggers
+      description: By their broker.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 8
+      groupBy: spec.broker
+      actions: [edit, delete]
+      requires: [{ group: eventing.knative.dev, resource: triggers }]
+      emptyText: No triggers, so no event is passed on.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: eventing.knative.dev, version: v1, resource: triggers }
+    - id: deliveries
+      type: timeseries
+      title: Deliveries by trigger
+      description: A second, retries included, whatever its subscriber answered.
+      colSpan: 6
+      unit: number
+      hideWhenUnmonitored: true
+      requires: [{ group: eventing.knative.dev, resource: triggers }]
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (messaging_destination_name) (rate(kn_eventing_dispatch_duration_seconds_count{kn_broker_namespace=~"{{scope.namespace ?? ''.+''}}",messaging_destination_name=~"trigger:.+"}[{{range.rate}}]))'
+          legend: "{{metric.messaging_destination_name}} · {{metric.$cluster}}"
+    - id: deliveries-failed
+      type: timeseries
+      title: Deliveries that failed
+      description: "By trigger, a second: its subscriber answered with an error, or not at all. A trigger says Ready all the same."
+      colSpan: 6
+      unit: number
+      hideWhenUnmonitored: true
+      requires: [{ group: eventing.knative.dev, resource: triggers }]
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (messaging_destination_name) (rate(kn_eventing_dispatch_duration_seconds_count{kn_broker_namespace=~"{{scope.namespace ?? ''.+''}}",messaging_destination_name=~"trigger:.+",http_response_status_code!~"2.."}[{{range.rate}}]))'
+          legend: "{{metric.messaging_destination_name}} · {{metric.$cluster}}"
+    - id: pods
+      type: table
+      title: Knative's pods
+      description: Serving's and Eventing's own.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      emptyText: No pods in knative-serving or knative-eventing, where its manifests and operator install it.
+      query: { cluster: "{{scope.cluster}}", namespace: knative-serving|knative-eventing, group: "", version: v1, resource: pods }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: cluster-api
+spec:
+  title: Cluster API
+  description: The clusters a management cluster runs, their machines and those that aren't healthy, and what keeps each from being as asked.
+  icon: globe
+  requires:
+    - { group: cluster.x-k8s.io, resource: clusters }
+  # The scope's cluster is the management cluster, and its namespace where the workload clusters' objects are.
+  widgets:
+    - id: available
+      type: stat
+      title: Clusters available
+      description: Their control plane and every set of workers have the machines they need.
+      colSpan: 3
+      icon: globe
+      showTotal: true
+      selectable: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: clusters }
+      where: [{ path: $status, op: in, value: [Available, RollingOut] }]
+    - id: unreachable
+      type: stat
+      title: Clusters down
+      description: Their control plane isn't available, or Cluster API can't connect to it.
+      colSpan: 3
+      icon: server-crash
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: clusters }
+      where: [{ path: $status, op: in, value: [Unreachable, Unavailable, Failed] }]
+      trend:
+        title: Clusters Cluster API can't connect to, over time
+        query: 'count(min by (cluster_namespace, cluster_name) (capi_cluster_cache_connection_up{cluster_namespace=~"{{scope.namespace ?? ''.*''}}"}) == 0) or 0 * count(capi_cluster_cache_connection_up)'
+    - id: unhealthy
+      type: stat
+      title: Machines not running
+      description: On their way, failed, or running with something of them not ready.
+      colSpan: 3
+      icon: heart-crack
+      showTotal: true
+      meter: [{ atLeast: 1, intent: warning }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines }
+      where: [{ path: $status, op: neq, value: Running }]
+    - id: paused
+      type: stat
+      title: Clusters paused
+      description: Nothing of theirs is scaled, upgraded or replaced until they are resumed.
+      colSpan: 3
+      icon: pause
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: clusters }
+      where: [{ path: spec.paused, op: eq, value: "true" }]
+    - id: clusters
+      type: table
+      title: Clusters
+      description: Those with something wrong first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 10
+      actions: [pause, resume, edit]
+      filterBy: [available, unreachable, paused]
+      order: [{ path: $status, first: [Failed, Unreachable, Unavailable, Degraded, Paused] }]
+      emptyText: No workload clusters.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: clusters }
+    - id: by-version
+      type: chart
+      title: Machines by Kubernetes version
+      description: Click one to filter the machines.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: spec.version
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines }
+    - id: by-cluster
+      type: chart
+      title: Machines by cluster
+      description: Click one to filter the machines.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: spec.clusterName
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines }
+    - id: machines
+      type: table
+      title: Machines
+      description: Each a node of a workload cluster, those not running first. Deleting one drains its node, and whatever made it makes another.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      actions: [delete]
+      filterBy: [unhealthy, by-version, by-cluster]
+      order: [{ path: $status, first: [Failed, Unhealthy, NotReady, Pending, Provisioning, Provisioned, Deleting, Terminating] }]
+      emptyText: None.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: machines }
+    - id: machinedeployments
+      type: table
+      title: Workers
+      description: Sets of machines alike. Those of a cluster made from a ClusterClass are scaled in the cluster itself.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      actions: [scale, rollout]
+      order: [{ path: $status, first: [Unavailable, Degraded] }]
+      emptyText: No MachineDeployments.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: machinedeployments }
+    - id: control-planes
+      type: table
+      title: Control planes
+      description: Those kubeadm makes. A cloud's own have no machines here.
+      colSpan: 12
+      rowClick: details
+      pageSize: 8
+      actions: [scale, rollout]
+      requires: [{ group: controlplane.cluster.x-k8s.io, resource: kubeadmcontrolplanes }]
+      order: [{ path: $status, first: [Unavailable, Degraded] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: controlplane.cluster.x-k8s.io, version: v1beta2, resource: kubeadmcontrolplanes }
+    - id: health-checks
+      type: table
+      title: Health checks
+      description: They replace a machine that stays unhealthy. One not covered by any stays as it is.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      emptyText: None, so no unhealthy machine is replaced by itself.
+      order: [{ path: $status, first: [RemediationStopped, Unhealthy] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: machinehealthchecks }
+    - id: classes
+      type: table
+      title: Cluster classes
+      description: What a cluster can be made from, by name, version and size.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      emptyText: "None. New Cluster needs one."
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: cluster.x-k8s.io, version: v1beta2, resource: clusterclasses }
+    - id: errors
+      type: timeseries
+      title: Reconcile errors
+      description: By what Cluster API's controllers were reconciling. A few pass by themselves; those that go on have something in the way.
+      colSpan: 12
+      unit: number
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'round(sum by (controller) (increase(capi_reconcile_total{result="error"}[{{range.rate}}]))) and sum by (controller) (capi_reconcile_total{result="error"}) > 0'
+          legend: "{{metric.controller}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: strimzi
+spec:
+  title: Kafka
+  description: Every Kafka cluster Strimzi runs, with its topics and users, and the Connect clusters moving data in and out of them.
+  icon: waypoints
+  requires:
+    - { group: kafka.strimzi.io, resource: kafkas }
+  widgets:
+    - id: ready
+      type: stat
+      title: Kafka clusters ready
+      description: Those the operator brought to what their spec says.
+      colSpan: 4
+      icon: waypoints
+      showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkas }
+      where: [{ path: $status, op: eq, value: Ready }]
+    - id: topics-failed
+      type: stat
+      title: Topics not ready
+      description: "Their Kafka refused what they ask for: more copies than it has brokers, fewer partitions than before."
+      colSpan: 4
+      icon: list-ordered
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkatopics }
+      where: [{ path: $status, op: eq, value: NotReady }]
+    - id: users-failed
+      type: stat
+      title: Users not ready
+      description: "Not created, or not as they are now asked for."
+      colSpan: 4
+      icon: user
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkausers }
+      where: [{ path: $status, op: eq, value: NotReady }]
+    - id: connectors-failed
+      type: stat
+      title: Connectors not ready
+      description: "One of their tasks failed, or their Connect cluster can't run them."
+      colSpan: 4
+      icon: puzzle
+      intentWhenNonZero: critical
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkaconnectors }
+      where: [{ path: $status, op: eq, value: NotReady }]
+    - id: connectors-held
+      type: stat
+      title: Connectors held
+      description: "Paused or stopped on purpose, so they move no data."
+      colSpan: 4
+      icon: pause
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkaconnectors }
+      where: [{ path: spec.state, op: in, value: [paused, stopped] }]
+    - id: topics-paused
+      type: stat
+      title: Topics left alone
+      description: "Their reconciliation is paused, or Strimzi doesn't manage them: what changes in their spec isn't applied."
+      colSpan: 4
+      icon: ban
+      intentWhenNonZero: warning
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkatopics }
+      where: [{ path: $status, op: in, value: [Paused, Unmanaged] }]
+    - id: clusters
+      type: table
+      title: Kafka clusters
+      description: Those with something wrong first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      create: true
+      actions: [pause, resume, edit]
+      filterBy: [ready]
+      order: [{ path: $status, first: [NotReady, Pending, Paused] }]
+      emptyText: None yet. New Kafka cluster makes one, with its nodes.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkas }
+    - id: messages
+      type: timeseries
+      title: Messages in
+      description: "A second, by namespace, where a cluster runs Extra Metrics or the Kafka Exporter"
+      colSpan: 4
+      unit: number
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (namespace) (max by (namespace, topic, partition) (rate(kafka_topic_partition_current_offset{namespace=~"{{scope.namespace ?? ''.+''}}",topic!~"__.+"}[{{range.rate}}])))'
+          legend: "{{metric.namespace}}"
+    - id: lag
+      type: timeseries
+      title: Consumer lag
+      description: "Messages groups have yet to read, by namespace"
+      colSpan: 4
+      unit: number
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (namespace) (max by (namespace, consumergroup, topic, partition) (kafka_consumergroup_lag{namespace=~"{{scope.namespace ?? ''.+''}}"}))'
+          legend: "{{metric.namespace}}"
+    - id: ca
+      type: timeseries
+      title: Days until a CA expires
+      description: "Strimzi renews its own 30 days ahead"
+      colSpan: 4
+      unit: number
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'min by (resource_namespace, cluster) (strimzi_certificate_expiration_timestamp_ms{resource_namespace=~"{{scope.namespace ?? ''.+''}}"} / 1000 - time()) / 86400'
+          legend: "{{metric.resource_namespace}}/{{metric.cluster}}"
+    - id: topics
+      type: table
+      title: Topics
+      description: Those with something wrong first. One an application made by itself has no KafkaTopic, so it isn't here.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      create: true
+      actions: [pause, resume, edit, delete]
+      filterBy: [topics-failed, topics-paused]
+      order: [{ path: $status, first: [NotReady, Pending, Paused] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkatopics }
+    - id: users
+      type: table
+      title: Users
+      description: Who may connect, and with what.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      create: true
+      actions: [edit, delete]
+      filterBy: [users-failed]
+      order: [{ path: $status, first: [NotReady, Pending, Paused] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkausers }
+    - id: connects
+      type: table
+      title: Connect clusters
+      description: Workers that run connectors.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 5
+      actions: [pause, resume]
+      order: [{ path: $status, first: [NotReady, Pending, Paused] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkaconnects }
+    - id: connectors
+      type: table
+      title: Connectors
+      description: Each brings data into Kafka, or takes it out.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      actions: [restart, restart-failed, pause-connector, start]
+      filterBy: [connectors-failed, connectors-held]
+      order: [{ path: $status, first: [NotReady, Pending, Paused, Stopped] }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkaconnectors }
+    - id: pools
+      type: table
+      title: Node pools
+      description: The brokers and controllers of each cluster.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      actions: [scale]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: kafka.strimzi.io, version: v1, resource: kafkanodepools }
+    - id: operator
+      type: table
+      title: Operator
+      description: Open its pod for its logs.
+      colSpan: 12
+      rowClick: details
+      pageSize: 3
+      search: false
+      hideWhenForbidden: true
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: pods, labelSelector: strimzi.io/kind=cluster-operator }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: openshift
+spec:
+  title: OpenShift
+  description: "The version of each OpenShift cluster and how far an update has got: the operators that carry it out, the nodes that restart on it, and the machines they are."
+  icon: refresh-cw
+  requires:
+    - { group: config.openshift.io, resource: clusterversions }
+  widgets:
+    - id: updating
+      type: stat
+      title: Clusters updating
+      description: On their way to another version, those that can't go on included.
+      colSpan: 3
+      icon: refresh-cw
+      selectable: true
+      showTotal: true
+      meter: [{ atLeast: 1, intent: warning }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: config.openshift.io, version: v1, resource: clusterversions }
+      where: [{ path: $status, op: in, value: [Updating, Failing] }]
+    - id: operators-wrong
+      type: stat
+      title: Operators in trouble
+      description: Unavailable, or degraded.
+      colSpan: 3
+      icon: triangle-alert
+      selectable: true
+      showTotal: true
+      meter: [{ atLeast: 1, intent: critical }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", group: config.openshift.io, version: v1, resource: clusteroperators }
+      where: [{ path: $status, op: in, value: [Unavailable, Degraded] }]
+      trend:
+        # The cluster version operator's, which counts the cluster itself as `version`.
+        query: 'count(max by (name) ((cluster_operator_conditions{name!="version",condition="Degraded"} == 1) or (cluster_operator_up{name!="version"} == 0))) or vector(0)'
+    - id: pools-behind
+      type: stat
+      title: Pools not updated
+      description: Pools of nodes with some still on an older configuration, held there or on their way.
+      colSpan: 3
+      icon: boxes
+      selectable: true
+      showTotal: true
+      meter: [{ atLeast: 1, intent: warning }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: machineconfiguration.openshift.io, version: v1, resource: machineconfigpools }
+      where: [{ path: "status.conditions[type=Updated].status", op: neq, value: "True" }]
+    - id: machines-not-running
+      type: stat
+      title: Machines not running
+      description: Failed, or yet to join as nodes.
+      colSpan: 3
+      icon: server-crash
+      selectable: true
+      showTotal: true
+      meter: [{ atLeast: 1, intent: warning }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: warning
+      requires: [{ group: machine.openshift.io, resource: machines }]
+      query: { cluster: "{{scope.cluster}}", group: machine.openshift.io, version: v1beta1, resource: machines }
+      where: [{ path: $status, op: neq, value: Running }]
+    - id: clusters
+      type: table
+      title: Clusters
+      description: Open one for its operators, the versions it had, and those it may update to.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      filterBy: [updating]
+      query: { cluster: "{{scope.cluster}}", group: config.openshift.io, version: v1, resource: clusterversions }
+    - id: operators
+      type: table
+      title: Operators
+      description: What each release is made of, those with something wrong first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      filterBy: [operators-wrong]
+      order: [{ path: $status, first: [Unavailable, Degraded, Progressing] }, { path: metadata.name }]
+      query: { cluster: "{{scope.cluster}}", group: config.openshift.io, version: v1, resource: clusteroperators }
+    - id: pools
+      type: table
+      title: Machine config pools
+      description: Nodes that share a configuration, which an update changes too. Each is drained and restarted for it.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      filterBy: [pools-behind]
+      actions: [pause, resume]
+      query: { cluster: "{{scope.cluster}}", group: machineconfiguration.openshift.io, version: v1, resource: machineconfigpools }
+    - id: machinesets
+      type: table
+      title: Machine sets
+      description: How many worker machines there are to be, and of which kind.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      actions: [scale, edit]
+      requires: [{ group: machine.openshift.io, resource: machinesets }]
+      emptyText: None. Where OpenShift didn't make the machines itself, there are none.
+      query: { cluster: "{{scope.cluster}}", group: machine.openshift.io, version: v1beta1, resource: machinesets }
+    - id: machines
+      type: table
+      title: Machines
+      description: Each is one node, or is to be. Those not running come first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      filterBy: [machines-not-running]
+      order: [{ path: $status, first: [Failed, Deleting, Provisioning, Provisioned, Pending] }, { path: metadata.name }]
+      actions: [delete]
+      requires: [{ group: machine.openshift.io, resource: machines }]
+      emptyText: None. Where OpenShift didn't make the machines itself, there are none.
+      query: { cluster: "{{scope.cluster}}", group: machine.openshift.io, version: v1beta1, resource: machines }

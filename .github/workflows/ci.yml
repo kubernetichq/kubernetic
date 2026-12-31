@@ -54,7 +54,7 @@ jobs:
           bin/kubernetic licenses > bin/licenses.txt
           grep -q '^k8s.io/client-go ' bin/licenses.txt && grep -q '^react ' bin/licenses.txt
       - name: Windows desktop app cross-compiles
-        run: make desktop-windows
+        run: make desktop-windows DESKTOP_WINDOWS_ARCHS="amd64 arm64"
       - name: Linux desktop app builds
         run: |
           sudo apt-get update

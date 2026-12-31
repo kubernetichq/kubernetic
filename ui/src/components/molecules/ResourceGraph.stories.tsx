@@ -75,6 +75,27 @@ export const StackedHistory: Story = {
   },
 }
 
+/** Finished Jobs stack behind the newest of them, below those running; a failed one stays in sight. */
+export const StackedFinished: Story = {
+  args: {
+    root: {
+      id: "sj",
+      kind: "ScaledJob",
+      name: "invoice-render",
+      icon: "play",
+      badges: [{ label: "Status", value: "Active", intent: "good" }],
+      children: [
+        { id: "job-6", kind: "Job", name: "invoice-render-tl5f4", icon: "play", badges: [{ label: "Status", value: "Running", intent: "good" }], children: [pod("invoice-render-tl5f4-vc8ws", "Running")] },
+        { id: "job-5", kind: "Job", name: "invoice-render-dwhwj", icon: "play", badges: [{ label: "Status", value: "Running", intent: "good" }], children: [pod("invoice-render-dwhwj-tsz6p", "Running")] },
+        { id: "job-4", kind: "Job", name: "invoice-render-lktjt", icon: "play", badges: [{ label: "Status", value: "Complete", intent: "info" }], finished: true },
+        { id: "job-3", kind: "Job", name: "invoice-render-dcbx5", icon: "play", badges: [{ label: "Status", value: "Failed", intent: "critical" }] },
+        { id: "job-2", kind: "Job", name: "invoice-render-jrkfd", icon: "play", badges: [{ label: "Status", value: "Complete", intent: "info" }], finished: true },
+        { id: "job-1", kind: "Job", name: "invoice-render-fs2hh", icon: "play", badges: [{ label: "Status", value: "Complete", intent: "info" }], finished: true },
+      ],
+    },
+  },
+}
+
 /** Traffic: an HTTPRoute's backends on flowing dashed edges labelled with their paths, and each Service's pods. */
 export const Traffic: Story = {
   args: {
@@ -88,6 +109,24 @@ export const Traffic: Story = {
         { id: "svc", kind: "Service", name: "payments-api", icon: "network", relation: "routes", edgeLabel: "/api, /v1", children: [{ ...pod("payments-api-7c9d4f5b8e-x2k4p", "Running"), relation: "selects" }, { ...pod("payments-api-7c9d4f5b8e-q8m1z", "Running"), relation: "selects" }] },
         { id: "svc-legacy", kind: "Service", name: "payments-legacy", icon: "network", relation: "routes", edgeLabel: "/legacy", badges: [{ label: "Status", value: "Not found", intent: "critical" }] },
       ],
+    },
+  },
+}
+
+/** What sends the current node traffic is beside what manages it, each edge with what it is sent for. */
+export const Senders: Story = {
+  args: {
+    currentId: "svc",
+    senders: [
+      { id: "route", kind: "HTTPRoute", name: "payments-api", icon: "route", relation: "sends", edgeLabel: "/api, /v1", badges: [{ label: "Status", value: "Accepted", intent: "good" }] },
+      { id: "route-legacy", kind: "HTTPRoute", name: "payments-legacy", icon: "route", relation: "sends", edgeLabel: "/legacy", badges: [{ label: "Status", value: "NotAccepted", intent: "critical" }] },
+    ],
+    root: {
+      id: "app",
+      kind: "Kustomization",
+      name: "payments",
+      icon: "layers",
+      children: [{ id: "svc", kind: "Service", name: "payments-api", icon: "network", children: [{ ...pod("payments-api-7c9d4f5b8e-x2k4p", "Running"), relation: "selects" }] }],
     },
   },
 }

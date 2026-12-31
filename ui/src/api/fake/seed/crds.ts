@@ -11,7 +11,7 @@ export function crd(
   return {
     apiVersion: "apiextensions.k8s.io/v1",
     kind: "CustomResourceDefinition",
-    metadata: { name: `${plural}.${group}`, labels: { "app.kubernetes.io/part-of": group } },
+    metadata: { name: `${plural}.${group}`, labels: { "app.kubernetes.io/part-of": opts.categories?.includes("fluxcd") ? "flux" : group } },
     spec: {
       group,
       scope,
@@ -32,6 +32,7 @@ export function crd(
         { type: "Established", status: "True", reason: "InitialNamesAccepted" },
       ],
       acceptedNames: { kind, plural },
+      storedVersions: [version],
     },
   }
 }
@@ -143,7 +144,40 @@ export const ARGO_CRDS = [
       { name: "Revision", type: "string", jsonPath: ".status.sync.revision", priority: 10 },
     ],
   }),
+  crd("argoproj.io", "v1alpha1", "ApplicationSet", "applicationsets", "Namespaced", { shortNames: ["appset", "appsets"], categories: ["argocd"] }),
   crd("argoproj.io", "v1alpha1", "AppProject", "appprojects", "Namespaced", { shortNames: ["appproj"], categories: ["argocd"] }),
+]
+
+const analysisColumns: PrinterColumn[] = [{ name: "Status", type: "string", jsonPath: ".status.phase" }, age]
+/** Argo Rollouts', in Argo CD's group. */
+export const ROLLOUTS_CRDS = [
+  crd("argoproj.io", "v1alpha1", "Rollout", "rollouts", "Namespaced", {
+    shortNames: ["ro"],
+    columns: [
+      { name: "Desired", type: "integer", jsonPath: ".spec.replicas" },
+      { name: "Current", type: "integer", jsonPath: ".status.replicas" },
+      { name: "Up-to-date", type: "integer", jsonPath: ".status.updatedReplicas" },
+      { name: "Available", type: "integer", jsonPath: ".status.availableReplicas" },
+      age,
+    ],
+  }),
+  crd("argoproj.io", "v1alpha1", "AnalysisRun", "analysisruns", "Namespaced", { shortNames: ["ar"], columns: analysisColumns }),
+  crd("argoproj.io", "v1alpha1", "AnalysisTemplate", "analysistemplates", "Namespaced", { shortNames: ["at"], columns: [age] }),
+  crd("argoproj.io", "v1alpha1", "ClusterAnalysisTemplate", "clusteranalysistemplates", "Cluster", { shortNames: ["cat"], columns: [age] }),
+  crd("argoproj.io", "v1alpha1", "Experiment", "experiments", "Namespaced", { shortNames: ["exp"], columns: analysisColumns }),
+]
+
+const tektonRun: PrinterColumn[] = [
+  { name: "Succeeded", type: "string", jsonPath: '.status.conditions[?(@.type=="Succeeded")].status' },
+  { name: "Reason", type: "string", jsonPath: '.status.conditions[?(@.type=="Succeeded")].reason' },
+  { name: "StartTime", type: "date", jsonPath: ".status.startTime" },
+  { name: "CompletionTime", type: "date", jsonPath: ".status.completionTime" },
+]
+export const TEKTON_CRDS = [
+  crd("tekton.dev", "v1", "Pipeline", "pipelines", "Namespaced", { categories: ["tekton", "tekton-pipelines"] }),
+  crd("tekton.dev", "v1", "PipelineRun", "pipelineruns", "Namespaced", { shortNames: ["pr", "prs"], categories: ["tekton", "tekton-pipelines"], columns: tektonRun }),
+  crd("tekton.dev", "v1", "Task", "tasks", "Namespaced", { categories: ["tekton", "tekton-pipelines"] }),
+  crd("tekton.dev", "v1", "TaskRun", "taskruns", "Namespaced", { shortNames: ["tr", "trs"], categories: ["tekton", "tekton-pipelines"], columns: tektonRun }),
 ]
 
 const fluxReady: PrinterColumn[] = [
@@ -279,6 +313,58 @@ export const TRAEFIK_CRDS = (
   ] as const
 ).map(([kind, plural]) => crd("traefik.io", "v1alpha1", kind, plural, "Namespaced", { categories: ["traefik"] }))
 
+/** What Velero prints of each volume its node agents copy, whichever way. */
+const VELERO_COPY = {
+  columns: [
+    { name: "Status", type: "string", jsonPath: ".status.phase" },
+    { name: "Started", type: "date", jsonPath: ".status.startTimestamp" },
+    { name: "Bytes Done", type: "integer", jsonPath: ".status.progress.bytesDone" },
+    { name: "Total Bytes", type: "integer", jsonPath: ".status.progress.totalBytes" },
+    { name: "Storage Location", type: "string", jsonPath: ".spec.backupStorageLocation" },
+    age,
+    { name: "Node", type: "string", jsonPath: ".status.node" },
+  ],
+}
+
+/** Velero's: it prints only a name and an age for what it keeps in object storage. */
+export const VELERO_CRDS = [
+  crd("velero.io", "v1", "Backup", "backups", "Namespaced"),
+  crd("velero.io", "v1", "Restore", "restores", "Namespaced"),
+  crd("velero.io", "v1", "Schedule", "schedules", "Namespaced", {
+    columns: [
+      { name: "Status", type: "string", jsonPath: ".status.phase" },
+      { name: "Schedule", type: "string", jsonPath: ".spec.schedule" },
+      { name: "LastBackup", type: "date", jsonPath: ".status.lastBackup" },
+      age,
+      { name: "Paused", type: "boolean", jsonPath: ".spec.paused" },
+    ],
+  }),
+  crd("velero.io", "v1", "BackupStorageLocation", "backupstoragelocations", "Namespaced", {
+    shortNames: ["bsl"],
+    columns: [
+      { name: "Phase", type: "string", jsonPath: ".status.phase" },
+      { name: "Last Validated", type: "date", jsonPath: ".status.lastValidationTime" },
+      age,
+      { name: "Default", type: "boolean", jsonPath: ".spec.default" },
+    ],
+  }),
+  crd("velero.io", "v1", "VolumeSnapshotLocation", "volumesnapshotlocations", "Namespaced", { shortNames: ["vsl"] }),
+  crd("velero.io", "v1", "DeleteBackupRequest", "deletebackuprequests", "Namespaced", {
+    columns: [
+      { name: "BackupName", type: "string", jsonPath: ".spec.backupName" },
+      { name: "Status", type: "string", jsonPath: ".status.phase" },
+    ],
+  }),
+  crd("velero.io", "v1", "DownloadRequest", "downloadrequests", "Namespaced"),
+  crd("velero.io", "v1", "PodVolumeBackup", "podvolumebackups", "Namespaced", VELERO_COPY),
+  crd("velero.io", "v1", "PodVolumeRestore", "podvolumerestores", "Namespaced", VELERO_COPY),
+  crd("velero.io", "v2alpha1", "DataUpload", "datauploads", "Namespaced", VELERO_COPY),
+  crd("velero.io", "v2alpha1", "DataDownload", "datadownloads", "Namespaced", VELERO_COPY),
+  crd("velero.io", "v1", "BackupRepository", "backuprepositories", "Namespaced", {
+    columns: [age, { name: "Repository Type", type: "string", jsonPath: ".spec.repositoryType" }],
+  }),
+]
+
 /** The CSI external-snapshotter's types, which GKE, AKS and EKS's add-on install, whatever the CSI driver. */
 export const SNAPSHOT_CRDS = [
   crd("snapshot.storage.k8s.io", "v1", "VolumeSnapshot", "volumesnapshots", "Namespaced", {
@@ -330,6 +416,76 @@ export const VPA_CRDS = [
     ],
   }),
   crd("autoscaling.k8s.io", "v1", "VerticalPodAutoscalerCheckpoint", "verticalpodautoscalercheckpoints", "Namespaced", { shortNames: ["vpacheckpoint"] }),
+]
+
+const kedaCondition = (name: string): PrinterColumn => ({ name, type: "string", jsonPath: `.status.conditions[?(@.type=="${name}")].status` })
+const triggerAuthColumns: PrinterColumn[] = [
+  { name: "PodIdentity", type: "string", jsonPath: ".spec.podIdentity.provider" },
+  { name: "Secret", type: "string", jsonPath: ".spec.secretTargetRef[*].name" },
+  { name: "Env", type: "string", jsonPath: ".spec.env[*].name" },
+  { name: "VaultAddress", type: "string", jsonPath: ".spec.hashiCorpVault.address" },
+]
+const authUsers: PrinterColumn[] = [
+  { name: "ScaledObjects", type: "string", jsonPath: ".status.scaledobjects", priority: 1 },
+  { name: "ScaledJobs", type: "string", jsonPath: ".status.scaledjobs", priority: 1 },
+]
+
+/** KEDA's, from its own manifests: autoscaling, and the events it emits. */
+export const KEDA_CRDS = [
+  crd("keda.sh", "v1alpha1", "ScaledObject", "scaledobjects", "Namespaced", {
+    shortNames: ["so"],
+    columns: [
+      { name: "ScaleTargetKind", type: "string", jsonPath: ".status.scaleTargetKind" },
+      { name: "ScaleTargetName", type: "string", jsonPath: ".spec.scaleTargetRef.name" },
+      { name: "Min", type: "integer", jsonPath: ".spec.minReplicaCount" },
+      { name: "Max", type: "integer", jsonPath: ".spec.maxReplicaCount" },
+      kedaCondition("Ready"),
+      kedaCondition("Active"),
+      kedaCondition("Fallback"),
+      kedaCondition("Paused"),
+      { name: "Triggers", type: "string", jsonPath: ".status.triggersTypes" },
+      { name: "Authentications", type: "string", jsonPath: ".status.authenticationsTypes" },
+      age,
+    ],
+  }),
+  crd("keda.sh", "v1alpha1", "ScaledJob", "scaledjobs", "Namespaced", {
+    shortNames: ["sj"],
+    columns: [
+      { name: "Min", type: "integer", jsonPath: ".spec.minReplicaCount" },
+      { name: "Max", type: "integer", jsonPath: ".spec.maxReplicaCount" },
+      kedaCondition("Ready"),
+      kedaCondition("Active"),
+      kedaCondition("Paused"),
+      { name: "Triggers", type: "string", jsonPath: ".status.triggersTypes" },
+      { name: "Authentications", type: "string", jsonPath: ".status.authenticationsTypes" },
+      age,
+    ],
+  }),
+  crd("keda.sh", "v1alpha1", "TriggerAuthentication", "triggerauthentications", "Namespaced", { shortNames: ["ta", "triggerauth"], columns: [...triggerAuthColumns, ...authUsers] }),
+  crd("keda.sh", "v1alpha1", "ClusterTriggerAuthentication", "clustertriggerauthentications", "Cluster", {
+    shortNames: ["cta", "clustertriggerauth"],
+    columns: [...triggerAuthColumns, { name: "FilePath", type: "string", jsonPath: ".spec.filePath" }, ...authUsers],
+  }),
+  crd("eventing.keda.sh", "v1alpha1", "CloudEventSource", "cloudeventsources", "Namespaced", { columns: [kedaCondition("Active")] }),
+  crd("eventing.keda.sh", "v1alpha1", "ClusterCloudEventSource", "clustercloudeventsources", "Cluster", { columns: [kedaCondition("Active")] }),
+]
+
+/** KEDA's HTTP add-on, a chart and a release of its own. */
+export const KEDA_HTTP_CRDS = [
+  crd("http.keda.sh", "v1alpha1", "HTTPScaledObject", "httpscaledobjects", "Namespaced", {
+    shortNames: ["httpso"],
+    columns: [
+      { name: "TargetWorkload", type: "string", jsonPath: ".status.targetWorkload" },
+      { name: "TargetService", type: "string", jsonPath: ".status.targetService" },
+      { name: "MinReplicas", type: "integer", jsonPath: ".spec.replicas.min" },
+      { name: "MaxReplicas", type: "integer", jsonPath: ".spec.replicas.max" },
+      age,
+      kedaCondition("Ready"),
+    ],
+  }),
+  crd("http.keda.sh", "v1beta1", "InterceptorRoute", "interceptorroutes", "Namespaced", {
+    columns: [{ name: "TargetService", type: "string", jsonPath: ".spec.target.service" }, kedaCondition("Ready"), age],
+  }),
 ]
 
 /**
@@ -502,6 +658,16 @@ const esoReady: PrinterColumn[] = [
 ]
 const storeColumns: PrinterColumn[] = [age, ...esoReady, { name: "Capabilities", type: "string", jsonPath: ".status.capabilities" }]
 
+export const SEALED_SECRETS_CRDS = [
+  crd("bitnami.com", "v1alpha1", "SealedSecret", "sealedsecrets", "Namespaced", {
+    columns: [
+      { name: "Status", type: "string", jsonPath: ".status.conditions[0].message" },
+      { name: "Synced", type: "string", jsonPath: ".status.conditions[0].status" },
+      age,
+    ],
+  }),
+]
+
 export const ESO_CRDS = [
   crd("external-secrets.io", "v1", "ExternalSecret", "externalsecrets", "Namespaced", {
     shortNames: ["es"],
@@ -550,6 +716,426 @@ const reportColumns: PrinterColumn[] = [
   { name: "Skip", type: "integer", jsonPath: ".summary.skip" },
   age,
 ]
+
+/** Strimzi 1.4's own: its bridge, MirrorMaker and rebalances aren't in the demo. */
+export const STRIMZI_CRDS = [
+  crd("kafka.strimzi.io", "v1", "Kafka", "kafkas", "Namespaced", {
+    shortNames: ["k"],
+    columns: [
+      { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
+      { name: "Warnings", type: "string", jsonPath: '.status.conditions[?(@.type=="Warning")].status' },
+      { name: "Kafka version", type: "string", jsonPath: ".status.kafkaVersion" },
+      { name: "Metadata version", type: "string", jsonPath: ".status.kafkaMetadataVersion" },
+    ],
+  }),
+  crd("kafka.strimzi.io", "v1", "KafkaNodePool", "kafkanodepools", "Namespaced", {
+    shortNames: ["knp"],
+    columns: [
+      { name: "Desired replicas", type: "integer", jsonPath: ".spec.replicas" },
+      { name: "Roles", type: "string", jsonPath: ".status.roles" },
+      { name: "NodeIds", type: "string", jsonPath: ".status.nodeIds" },
+    ],
+  }),
+  crd("kafka.strimzi.io", "v1", "KafkaTopic", "kafkatopics", "Namespaced", {
+    shortNames: ["kt"],
+    columns: [
+      { name: "Cluster", type: "string", jsonPath: ".metadata.labels.strimzi\\.io/cluster" },
+      { name: "Partitions", type: "integer", jsonPath: ".spec.partitions" },
+      { name: "Replication factor", type: "integer", jsonPath: ".spec.replicas" },
+      { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
+    ],
+  }),
+  crd("kafka.strimzi.io", "v1", "KafkaUser", "kafkausers", "Namespaced", {
+    shortNames: ["ku"],
+    columns: [
+      { name: "Cluster", type: "string", jsonPath: ".metadata.labels.strimzi\\.io/cluster" },
+      { name: "Authentication", type: "string", jsonPath: ".spec.authentication.type" },
+      { name: "Authorization", type: "string", jsonPath: ".spec.authorization.type" },
+      { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
+    ],
+  }),
+  crd("kafka.strimzi.io", "v1", "KafkaConnect", "kafkaconnects", "Namespaced", {
+    shortNames: ["kc"],
+    columns: [
+      { name: "Desired replicas", type: "integer", jsonPath: ".spec.replicas" },
+      { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
+    ],
+  }),
+  crd("kafka.strimzi.io", "v1", "KafkaConnector", "kafkaconnectors", "Namespaced", {
+    shortNames: ["kctr"],
+    columns: [
+      { name: "Cluster", type: "string", jsonPath: ".metadata.labels.strimzi\\.io/cluster" },
+      { name: "Connector class", type: "string", jsonPath: ".spec.class" },
+      { name: "Max Tasks", type: "integer", jsonPath: ".spec.tasksMax" },
+      { name: "Ready", type: "string", jsonPath: '.status.conditions[?(@.type=="Ready")].status' },
+    ],
+  }),
+  crd("core.strimzi.io", "v1", "StrimziPodSet", "strimzipodsets", "Namespaced", {
+    shortNames: ["sps"],
+    columns: [
+      { name: "Pods", type: "integer", jsonPath: ".status.pods" },
+      { name: "Ready Pods", type: "integer", jsonPath: ".status.readyPods" },
+      { name: "Current Pods", type: "integer", jsonPath: ".status.currentPods" },
+      age,
+    ],
+  }),
+]
+
+/** Longhorn 1.13's own: the rest (settings, images, managers' bookkeeping) aren't in the demo. */
+export const LONGHORN_CRDS = [
+  crd("longhorn.io", "v1beta2", "Volume", "volumes", "Namespaced", {
+    shortNames: ["lhv"],
+    columns: [
+      { name: "Data Engine", type: "string", jsonPath: ".spec.dataEngine" },
+      { name: "State", type: "string", jsonPath: ".status.state" },
+      { name: "Robustness", type: "string", jsonPath: ".status.robustness" },
+      { name: "Scheduled", type: "string", jsonPath: ".status.conditions[?(@.type=='Schedulable')].status" },
+      { name: "Size", type: "string", jsonPath: ".spec.size" },
+      { name: "Node", type: "string", jsonPath: ".status.currentNodeID" },
+      { name: "Switchover", type: "string", jsonPath: ".status.switchoverState" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+  crd("longhorn.io", "v1beta2", "Replica", "replicas", "Namespaced", {
+    shortNames: ["lhr"],
+    columns: [
+      { name: "Data Engine", type: "string", jsonPath: ".spec.dataEngine" },
+      { name: "State", type: "string", jsonPath: ".status.currentState" },
+      { name: "Node", type: "string", jsonPath: ".spec.nodeID" },
+      { name: "Disk", type: "string", jsonPath: ".spec.diskID" },
+      { name: "InstanceManager", type: "string", jsonPath: ".status.instanceManagerName" },
+      { name: "Image", type: "string", jsonPath: ".status.currentImage" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+  crd("longhorn.io", "v1beta2", "Engine", "engines", "Namespaced", {
+    shortNames: ["lhe"],
+    columns: [
+      { name: "Data Engine", type: "string", jsonPath: ".spec.dataEngine" },
+      { name: "State", type: "string", jsonPath: ".status.currentState" },
+      { name: "Node", type: "string", jsonPath: ".spec.nodeID" },
+      { name: "InstanceManager", type: "string", jsonPath: ".status.instanceManagerName" },
+      { name: "Image", type: "string", jsonPath: ".status.currentImage" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+  crd("longhorn.io", "v1beta2", "Node", "nodes", "Namespaced", {
+    shortNames: ["lhn"],
+    columns: [
+      { name: "Ready", type: "string", jsonPath: ".status.conditions[?(@.type=='Ready')].status" },
+      { name: "AllowScheduling", type: "boolean", jsonPath: ".spec.allowScheduling" },
+      { name: "Schedulable", type: "string", jsonPath: ".status.conditions[?(@.type=='Schedulable')].status" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+  crd("longhorn.io", "v1beta2", "Snapshot", "snapshots", "Namespaced", {
+    shortNames: ["lhsnap"],
+    columns: [
+      { name: "Volume", type: "string", jsonPath: ".spec.volume" },
+      { name: "CreationTime", type: "string", jsonPath: ".status.creationTime" },
+      { name: "ReadyToUse", type: "boolean", jsonPath: ".status.readyToUse" },
+      { name: "RestoreSize", type: "string", jsonPath: ".status.restoreSize" },
+      { name: "Size", type: "string", jsonPath: ".status.size" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+  crd("longhorn.io", "v1beta2", "Backup", "backups", "Namespaced", {
+    shortNames: ["lhb"],
+    columns: [
+      { name: "SnapshotName", type: "string", jsonPath: ".status.snapshotName" },
+      { name: "SnapshotSize", type: "string", jsonPath: ".status.size" },
+      { name: "SnapshotCreatedAt", type: "string", jsonPath: ".status.snapshotCreatedAt" },
+      { name: "BackupTarget", type: "string", jsonPath: ".status.backupTargetName" },
+      { name: "State", type: "string", jsonPath: ".status.state" },
+      { name: "LastSyncedAt", type: "string", jsonPath: ".status.lastSyncedAt" },
+    ],
+  }),
+  crd("longhorn.io", "v1beta2", "BackupVolume", "backupvolumes", "Namespaced", {
+    shortNames: ["lhbv"],
+    columns: [
+      { name: "BackupTarget", type: "string", jsonPath: ".spec.backupTargetName" },
+      { name: "CreatedAt", type: "string", jsonPath: ".status.createdAt" },
+      { name: "LastBackupName", type: "string", jsonPath: ".status.lastBackupName" },
+      { name: "LastBackupAt", type: "string", jsonPath: ".status.lastBackupAt" },
+      { name: "LastSyncedAt", type: "string", jsonPath: ".status.lastSyncedAt" },
+    ],
+  }),
+  crd("longhorn.io", "v1beta2", "BackupTarget", "backuptargets", "Namespaced", {
+    shortNames: ["lhbt"],
+    columns: [
+      { name: "URL", type: "string", jsonPath: ".spec.backupTargetURL" },
+      { name: "Credential", type: "string", jsonPath: ".spec.credentialSecret" },
+      { name: "LastBackupAt", type: "string", jsonPath: ".spec.pollInterval" },
+      { name: "Available", type: "boolean", jsonPath: ".status.available" },
+      { name: "LastSyncedAt", type: "string", jsonPath: ".status.lastSyncedAt" },
+    ],
+  }),
+  crd("longhorn.io", "v1beta2", "RecurringJob", "recurringjobs", "Namespaced", {
+    shortNames: ["lhrj"],
+    columns: [
+      { name: "Groups", type: "string", jsonPath: ".spec.groups" },
+      { name: "Task", type: "string", jsonPath: ".spec.task" },
+      { name: "Cron", type: "string", jsonPath: ".spec.cron" },
+      { name: "RetentionPolicy", type: "string", jsonPath: ".spec.retentionPolicy" },
+      { name: "RetainCount", type: "integer", jsonPath: ".spec.retain" },
+      { name: "RetainAge", type: "string", jsonPath: ".spec.retainAge" },
+      { name: "Concurrency", type: "integer", jsonPath: ".spec.concurrency" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+      { name: "Labels", type: "string", jsonPath: ".spec.labels" },
+    ],
+  }),
+]
+
+/** Cluster API 1.15's own that somebody looks at, and vSphere's behind them. */
+export const CAPI_CRDS = [
+  crd("cluster.x-k8s.io", "v1beta2", "Cluster", "clusters", "Namespaced", {
+    shortNames: ["cl"],
+    categories: ["cluster-api"],
+    columns: [
+      { name: "ClusterClass", type: "string", jsonPath: ".spec.topology.classRef.name" },
+      { name: "Available", type: "string", jsonPath: ".status.conditions[?(@.type==\"Available\")].status" },
+      { name: "CP Desired", type: "integer", jsonPath: ".status.controlPlane.desiredReplicas" },
+      { name: "CP Current", type: "integer", jsonPath: ".status.controlPlane.replicas", priority: 10 },
+      { name: "CP Ready", type: "integer", jsonPath: ".status.controlPlane.readyReplicas", priority: 10 },
+      { name: "CP Available", type: "integer", jsonPath: ".status.controlPlane.availableReplicas" },
+      { name: "CP Up-to-date", type: "integer", jsonPath: ".status.controlPlane.upToDateReplicas" },
+      { name: "W Desired", type: "integer", jsonPath: ".status.workers.desiredReplicas" },
+      { name: "W Current", type: "integer", jsonPath: ".status.workers.replicas", priority: 10 },
+      { name: "W Ready", type: "integer", jsonPath: ".status.workers.readyReplicas", priority: 10 },
+      { name: "W Available", type: "integer", jsonPath: ".status.workers.availableReplicas" },
+      { name: "W Up-to-date", type: "integer", jsonPath: ".status.workers.upToDateReplicas" },
+      { name: "Paused", type: "string", jsonPath: ".status.conditions[?(@.type==\"Paused\")].status", priority: 10 },
+      { name: "Phase", type: "string", jsonPath: ".status.phase" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+      { name: "Version", type: "string", jsonPath: ".spec.topology.version" },
+    ],
+  }),
+  crd("cluster.x-k8s.io", "v1beta2", "ClusterClass", "clusterclasses", "Namespaced", {
+    shortNames: ["cc"],
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Paused", type: "string", jsonPath: ".status.conditions[?(@.type==\"Paused\")].status", priority: 10 },
+      { name: "Variables Ready", type: "string", jsonPath: ".status.conditions[?(@.type==\"VariablesReady\")].status" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+  crd("cluster.x-k8s.io", "v1beta2", "MachineDeployment", "machinedeployments", "Namespaced", {
+    shortNames: ["md"],
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Cluster", type: "string", jsonPath: ".spec.clusterName" },
+      { name: "Available", type: "string", jsonPath: ".status.conditions[?(@.type==\"Available\")].status" },
+      { name: "Desired", type: "integer", jsonPath: ".spec.replicas" },
+      { name: "Current", type: "integer", jsonPath: ".status.replicas" },
+      { name: "Ready", type: "integer", jsonPath: ".status.readyReplicas" },
+      { name: "Available", type: "integer", jsonPath: ".status.availableReplicas" },
+      { name: "Up-to-date", type: "integer", jsonPath: ".status.upToDateReplicas" },
+      { name: "Paused", type: "string", jsonPath: ".status.conditions[?(@.type==\"Paused\")].status", priority: 10 },
+      { name: "Phase", type: "string", jsonPath: ".status.phase" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+      { name: "Version", type: "string", jsonPath: ".spec.template.spec.version" },
+    ],
+  }),
+  crd("cluster.x-k8s.io", "v1beta2", "MachineSet", "machinesets", "Namespaced", {
+    shortNames: ["ms"],
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Cluster", type: "string", jsonPath: ".spec.clusterName" },
+      { name: "Desired", type: "integer", jsonPath: ".spec.replicas" },
+      { name: "Current", type: "integer", jsonPath: ".status.replicas" },
+      { name: "Ready", type: "integer", jsonPath: ".status.readyReplicas" },
+      { name: "Available", type: "integer", jsonPath: ".status.availableReplicas" },
+      { name: "Up-to-date", type: "integer", jsonPath: ".status.upToDateReplicas" },
+      { name: "Paused", type: "string", jsonPath: ".status.conditions[?(@.type==\"Paused\")].status", priority: 10 },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+      { name: "Version", type: "string", jsonPath: ".spec.template.spec.version" },
+    ],
+  }),
+  crd("cluster.x-k8s.io", "v1beta2", "MachinePool", "machinepools", "Namespaced", {
+    shortNames: ["mp"],
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Cluster", type: "string", jsonPath: ".spec.clusterName" },
+      { name: "Desired", type: "integer", jsonPath: ".spec.replicas" },
+      { name: "Current", type: "integer", jsonPath: ".status.replicas" },
+      { name: "Ready", type: "integer", jsonPath: ".status.readyReplicas" },
+      { name: "Available", type: "integer", jsonPath: ".status.availableReplicas" },
+      { name: "Up-to-date", type: "integer", jsonPath: ".status.upToDateReplicas" },
+      { name: "Paused", type: "string", jsonPath: ".status.conditions[?(@.type==\"Paused\")].status", priority: 10 },
+      { name: "Phase", type: "string", jsonPath: ".status.phase" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+      { name: "Version", type: "string", jsonPath: ".spec.template.spec.version" },
+    ],
+  }),
+  crd("cluster.x-k8s.io", "v1beta2", "Machine", "machines", "Namespaced", {
+    shortNames: ["ma"],
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Cluster", type: "string", jsonPath: ".spec.clusterName" },
+      { name: "Node Name", type: "string", jsonPath: ".status.nodeRef.name" },
+      { name: "Provider ID", type: "string", jsonPath: ".spec.providerID", priority: 10 },
+      { name: "Failure domain", type: "string", jsonPath: ".status.failureDomain" },
+      { name: "Ready", type: "string", jsonPath: ".status.conditions[?(@.type==\"Ready\")].status" },
+      { name: "Available", type: "string", jsonPath: ".status.conditions[?(@.type==\"Available\")].status" },
+      { name: "Up-to-date", type: "string", jsonPath: ".status.conditions[?(@.type==\"UpToDate\")].status" },
+      { name: "Paused", type: "string", jsonPath: ".status.conditions[?(@.type==\"Paused\")].status", priority: 10 },
+      { name: "Phase", type: "string", jsonPath: ".status.phase" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+      { name: "Version", type: "string", jsonPath: ".spec.version" },
+    ],
+  }),
+  crd("cluster.x-k8s.io", "v1beta2", "MachineHealthCheck", "machinehealthchecks", "Namespaced", {
+    shortNames: ["mhc", "mhcs"],
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Cluster", type: "string", jsonPath: ".spec.clusterName" },
+      { name: "Replicas", type: "integer", jsonPath: ".status.expectedMachines" },
+      { name: "Healthy", type: "integer", jsonPath: ".status.currentHealthy" },
+      { name: "Paused", type: "string", jsonPath: ".status.conditions[?(@.type==\"Paused\")].status", priority: 10 },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+  crd("controlplane.cluster.x-k8s.io", "v1beta2", "KubeadmControlPlane", "kubeadmcontrolplanes", "Namespaced", {
+    shortNames: ["kcp"],
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Cluster", type: "string", jsonPath: ".metadata.labels.cluster\\.x-k8s\\.io/cluster-name" },
+      { name: "Available", type: "string", jsonPath: ".status.conditions[?(@.type==\"Available\")].status" },
+      { name: "Desired", type: "integer", jsonPath: ".spec.replicas" },
+      { name: "Current", type: "integer", jsonPath: ".status.replicas" },
+      { name: "Ready", type: "integer", jsonPath: ".status.readyReplicas" },
+      { name: "Available", type: "integer", jsonPath: ".status.availableReplicas" },
+      { name: "Up-to-date", type: "integer", jsonPath: ".status.upToDateReplicas" },
+      { name: "Paused", type: "string", jsonPath: ".status.conditions[?(@.type==\"Paused\")].status", priority: 10 },
+      { name: "Initialized", type: "boolean", jsonPath: ".status.initialization.controlPlaneInitialized" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+      { name: "Version", type: "string", jsonPath: ".spec.version" },
+    ],
+  }),
+  crd("infrastructure.cluster.x-k8s.io", "v1beta1", "VSphereCluster", "vsphereclusters", "Namespaced", {
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Ready", type: "string", jsonPath: ".status.ready" },
+      { name: "Server", type: "string", jsonPath: ".spec.server" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+  crd("infrastructure.cluster.x-k8s.io", "v1beta1", "VSphereMachine", "vspheremachines", "Namespaced", {
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Ready", type: "string", jsonPath: ".status.ready" },
+      { name: "ProviderID", type: "string", jsonPath: ".spec.providerID" },
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+  crd("infrastructure.cluster.x-k8s.io", "v1beta1", "VSphereMachineTemplate", "vspheremachinetemplates", "Namespaced", {
+    categories: ["cluster-api"],
+    columns: [
+      { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" },
+    ],
+  }),
+]
+
+/** MetalLB's own, and those of FRR-K8s, which runs its BGP sessions. */
+export const METALLB_CRDS = [
+  crd("metallb.io", "v1beta1", "IPAddressPool", "ipaddresspools", "Namespaced", {
+    columns: [
+      { name: "Auto Assign", type: "boolean", jsonPath: ".spec.autoAssign" },
+      { name: "Avoid Buggy IPs", type: "boolean", jsonPath: ".spec.avoidBuggyIPs" },
+      { name: "Addresses", type: "string", jsonPath: ".spec.addresses" },
+    ],
+  }),
+  crd("metallb.io", "v1beta1", "L2Advertisement", "l2advertisements", "Namespaced", {
+    columns: [
+      { name: "IPAddressPools", type: "string", jsonPath: ".spec.ipAddressPools" },
+      { name: "IPAddressPool Selectors", type: "string", jsonPath: ".spec.ipAddressPoolSelectors" },
+      { name: "Interfaces", type: "string", jsonPath: ".spec.interfaces" },
+      { name: "Node Selectors", type: "string", jsonPath: ".spec.nodeSelectors", priority: 10 },
+    ],
+  }),
+  crd("metallb.io", "v1beta1", "BGPAdvertisement", "bgpadvertisements", "Namespaced", {
+    columns: [
+      { name: "IPAddressPools", type: "string", jsonPath: ".spec.ipAddressPools" },
+      { name: "IPAddressPool Selectors", type: "string", jsonPath: ".spec.ipAddressPoolSelectors" },
+      { name: "Peers", type: "string", jsonPath: ".spec.peers" },
+      { name: "Node Selectors", type: "string", jsonPath: ".spec.nodeSelectors", priority: 10 },
+    ],
+  }),
+  crd("metallb.io", "v1beta2", "BGPPeer", "bgppeers", "Namespaced", {
+    columns: [
+      { name: "Address", type: "string", jsonPath: ".spec.peerAddress" },
+      { name: "ASN", type: "string", jsonPath: ".spec.peerASN" },
+      { name: "BFD Profile", type: "string", jsonPath: ".spec.bfdProfile" },
+      { name: "Multi Hops", type: "string", jsonPath: ".spec.ebgpMultiHop" },
+    ],
+  }),
+  crd("metallb.io", "v1beta1", "BFDProfile", "bfdprofiles", "Namespaced"),
+  crd("metallb.io", "v1beta1", "Community", "communities", "Namespaced"),
+  crd("metallb.io", "v1beta1", "ServiceL2Status", "servicel2statuses", "Namespaced", {
+    columns: [
+      { name: "Allocated Node", type: "string", jsonPath: ".status.node" },
+      { name: "Service Name", type: "string", jsonPath: ".status.serviceName" },
+      { name: "Service Namespace", type: "string", jsonPath: ".status.serviceNamespace" },
+    ],
+  }),
+  crd("metallb.io", "v1beta1", "ServiceBGPStatus", "servicebgpstatuses", "Namespaced", {
+    columns: [
+      { name: "Node", type: "string", jsonPath: ".status.node" },
+      { name: "Service Name", type: "string", jsonPath: ".status.serviceName" },
+      { name: "Service Namespace", type: "string", jsonPath: ".status.serviceNamespace" },
+    ],
+  }),
+  crd("metallb.io", "v1beta1", "ConfigurationState", "configurationstates", "Namespaced", {
+    columns: [{ name: "Result", type: "string", jsonPath: ".status.result" }, { name: "ErrorSummary", type: "string", jsonPath: ".status.errorSummary" }, age],
+  }),
+  crd("frrk8s.metallb.io", "v1beta1", "BGPSessionState", "bgpsessionstates", "Namespaced", {
+    columns: [
+      { name: "Node", type: "string", jsonPath: ".status.node" },
+      { name: "Peer", type: "string", jsonPath: ".status.peer" },
+      { name: "VRF", type: "string", jsonPath: ".status.vrf" },
+      { name: "BGP", type: "string", jsonPath: ".status.bgpStatus" },
+      { name: "BFD", type: "string", jsonPath: ".status.bfdStatus" },
+    ],
+  }),
+]
+
+const knReady: PrinterColumn[] = [
+  { name: "Ready", type: "string", jsonPath: ".status.conditions[?(@.type=='Ready')].status" },
+  { name: "Reason", type: "string", jsonPath: ".status.conditions[?(@.type=='Ready')].reason" },
+]
+const knLatest: PrinterColumn[] = [
+  { name: "LatestCreated", type: "string", jsonPath: ".status.latestCreatedRevisionName" },
+  { name: "LatestReady", type: "string", jsonPath: ".status.latestReadyRevisionName" },
+]
+
+/** Knative Serving's and Eventing's. Serving's Service shares its kind, and its plural, with Kubernetes' own. */
+export const KNATIVE_CRDS = [
+  crd("serving.knative.dev", "v1", "Service", "services", "Namespaced", { shortNames: ["kservice", "ksvc"], categories: ["all", "knative", "serving"], columns: [{ name: "URL", type: "string", jsonPath: ".status.url" }, ...knLatest, ...knReady] }),
+  crd("serving.knative.dev", "v1", "Configuration", "configurations", "Namespaced", { shortNames: ["config", "cfg"], categories: ["all", "knative", "serving"], columns: [...knLatest, ...knReady] }),
+  crd("serving.knative.dev", "v1", "Revision", "revisions", "Namespaced", {
+    shortNames: ["rev"],
+    categories: ["all", "knative", "serving"],
+    columns: [
+      { name: "Config Name", type: "string", jsonPath: ".metadata.labels['serving\\.knative\\.dev/configuration']" },
+      { name: "Generation", type: "string", jsonPath: ".metadata.labels['serving\\.knative\\.dev/configurationGeneration']" },
+      ...knReady,
+      { name: "Actual Replicas", type: "integer", jsonPath: ".status.actualReplicas" },
+      { name: "Desired Replicas", type: "integer", jsonPath: ".status.desiredReplicas" },
+    ],
+  }),
+  crd("serving.knative.dev", "v1", "Route", "routes", "Namespaced", { shortNames: ["rt"], categories: ["all", "knative", "serving"], columns: [{ name: "URL", type: "string", jsonPath: ".status.url" }, ...knReady] }),
+  crd("eventing.knative.dev", "v1", "Broker", "brokers", "Namespaced", {
+    categories: ["all", "knative", "eventing"],
+    columns: [{ name: "URL", type: "string", jsonPath: ".status.address.url" }, age, ...knReady, { name: "Class", type: "string", jsonPath: ".metadata.annotations.eventing\\.knative\\.dev/broker\\.class", priority: 1 }],
+  }),
+  crd("eventing.knative.dev", "v1", "Trigger", "triggers", "Namespaced", {
+    categories: ["all", "knative", "eventing"],
+    columns: [{ name: "Broker", type: "string", jsonPath: ".spec.broker" }, { name: "Subscriber_URI", type: "string", jsonPath: ".status.subscriberUri" }, age, ...knReady],
+  }),
+]
+
+/** Gatekeeper's own; each template then makes its constraint's (see `gatekeeper.ts`). */
+export const GATEKEEPER_CRDS = [crd("templates.gatekeeper.sh", "v1", "ConstraintTemplate", "constrainttemplates", "Cluster", { columns: [age] })]
 
 export const KYVERNO_CRDS = [
   crd("kyverno.io", "v1", "ClusterPolicy", "clusterpolicies", "Cluster", { shortNames: ["cpol"], categories: ["kyverno"], columns: kyvernoPolicyColumns }),
@@ -656,4 +1242,112 @@ export const IDP_CRDS = [
       { name: "Order", type: "integer", jsonPath: ".spec.order" },
     ],
   }),
+]
+
+const instanceLabel = (name: string, key: string): PrinterColumn => ({ name, type: "string", jsonPath: `.metadata.labels.${key.replace(/\./g, "\\.")}` })
+const conditionColumn = (name: string, priority?: number): PrinterColumn => ({ name, type: "string", jsonPath: `.status.conditions[?(@.type=="${name}")].status`, ...(priority ? { priority } : {}) })
+
+/**
+ * OpenShift's own. Its Route is no CRD but served by its own API server,
+ * printed by `printers.ts` as that does.
+ */
+export const OPENSHIFT_CRDS = [
+  crd("config.openshift.io", "v1", "ClusterVersion", "clusterversions", "Cluster", {
+    columns: [
+      { name: "Version", type: "string", jsonPath: '.status.history[?(@.state=="Completed")].version' },
+      conditionColumn("Available"),
+      conditionColumn("Progressing"),
+      { name: "Since", type: "date", jsonPath: '.status.conditions[?(@.type=="Progressing")].lastTransitionTime' },
+      { name: "Status", type: "string", jsonPath: '.status.conditions[?(@.type=="Progressing")].message' },
+    ],
+  }),
+  crd("config.openshift.io", "v1", "ClusterOperator", "clusteroperators", "Cluster", {
+    shortNames: ["co"],
+    columns: [
+      { name: "Version", type: "string", jsonPath: '.status.versions[?(@.name=="operator")].version' },
+      conditionColumn("Available"),
+      conditionColumn("Progressing"),
+      conditionColumn("Degraded"),
+      { name: "Since", type: "date", jsonPath: '.status.conditions[?(@.type=="Available")].lastTransitionTime' },
+    ],
+  }),
+  crd("route.openshift.io", "v1", "Route", "routes", "Namespaced", { categories: ["all"] }),
+  crd("machine.openshift.io", "v1beta1", "Machine", "machines", "Namespaced", {
+    columns: [
+      { name: "Phase", type: "string", jsonPath: ".status.phase" },
+      instanceLabel("Type", "machine.openshift.io/instance-type"),
+      instanceLabel("Region", "machine.openshift.io/region"),
+      instanceLabel("Zone", "machine.openshift.io/zone"),
+      age,
+      { name: "Node", type: "string", jsonPath: ".status.nodeRef.name", priority: 1 },
+      { name: "ProviderID", type: "string", jsonPath: ".spec.providerID", priority: 1 },
+      { name: "State", type: "string", jsonPath: ".metadata.annotations.machine\\.openshift\\.io/instance-state", priority: 1 },
+    ],
+  }),
+  crd("machine.openshift.io", "v1beta1", "MachineSet", "machinesets", "Namespaced", {
+    columns: [
+      { name: "Desired", type: "integer", jsonPath: ".spec.replicas" },
+      { name: "Current", type: "integer", jsonPath: ".status.replicas" },
+      { name: "Ready", type: "integer", jsonPath: ".status.readyReplicas" },
+      { name: "Available", type: "string", jsonPath: ".status.availableReplicas" },
+      age,
+    ],
+  }),
+  crd("machineconfiguration.openshift.io", "v1", "MachineConfigPool", "machineconfigpools", "Cluster", {
+    shortNames: ["mcp"],
+    columns: [
+      { name: "Config", type: "string", jsonPath: ".status.configuration.name" },
+      conditionColumn("Updated"),
+      conditionColumn("Updating"),
+      conditionColumn("Degraded"),
+      { name: "MachineCount", type: "number", jsonPath: ".status.machineCount" },
+      { name: "ReadyMachineCount", type: "number", jsonPath: ".status.readyMachineCount" },
+      { name: "UpdatedMachineCount", type: "number", jsonPath: ".status.updatedMachineCount" },
+      { name: "DegradedMachineCount", type: "number", jsonPath: ".status.degradedMachineCount" },
+      age,
+    ],
+  }),
+]
+
+/** Karpenter's, from its charts: the pools and the nodes they launch, and AWS' node class. */
+export const KARPENTER_CRDS = [
+  crd("karpenter.sh", "v1", "NodePool", "nodepools", "Cluster", {
+    categories: ["karpenter"],
+    columns: [
+      { name: "NodeClass", type: "string", jsonPath: ".spec.template.spec.nodeClassRef.name" },
+      { name: "Nodes", type: "string", jsonPath: ".status.nodes" },
+      conditionColumn("Ready"),
+      age,
+      { name: "Weight", type: "integer", jsonPath: ".spec.weight", priority: 1 },
+      { name: "CPU", type: "string", jsonPath: ".status.resources.cpu", priority: 1 },
+      { name: "Memory", type: "string", jsonPath: ".status.resources.memory", priority: 1 },
+    ],
+  }),
+  crd("karpenter.sh", "v1", "NodeClaim", "nodeclaims", "Cluster", {
+    categories: ["karpenter"],
+    columns: [
+      instanceLabel("Type", "node.kubernetes.io/instance-type"),
+      instanceLabel("Capacity", "karpenter.sh/capacity-type"),
+      instanceLabel("Zone", "topology.kubernetes.io/zone"),
+      { name: "Node", type: "string", jsonPath: ".status.nodeName" },
+      conditionColumn("Ready"),
+      age,
+      { name: "ImageID", type: "string", jsonPath: ".status.imageID", priority: 1 },
+      { name: "ID", type: "string", jsonPath: ".status.providerID", priority: 1 },
+      { ...instanceLabel("NodePool", "karpenter.sh/nodepool"), priority: 1 },
+      { name: "NodeClass", type: "string", jsonPath: ".spec.nodeClassRef.name", priority: 1 },
+      conditionColumn("Drifted", 1),
+    ],
+  }),
+  crd("karpenter.k8s.aws", "v1", "EC2NodeClass", "ec2nodeclasses", "Cluster", {
+    shortNames: ["ec2nc", "ec2ncs"],
+    categories: ["karpenter"],
+    columns: [conditionColumn("Ready"), age, { name: "Role", type: "string", jsonPath: ".spec.role", priority: 1 }],
+  }),
+]
+
+/** The Secrets Store CSI Driver's, which print no columns: `kubectl get` says their names and ages. */
+export const SECRETS_STORE_CRDS = [
+  crd("secrets-store.csi.x-k8s.io", "v1", "SecretProviderClass", "secretproviderclasses", "Namespaced"),
+  crd("secrets-store.csi.x-k8s.io", "v1", "SecretProviderClassPodStatus", "secretproviderclasspodstatuses", "Namespaced"),
 ]

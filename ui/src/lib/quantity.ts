@@ -52,21 +52,23 @@ export function formatCores(cores: number): string {
   return `${Number(cores.toFixed(cores >= 100 ? 0 : 2))} cores`
 }
 
-export type QuantityUnit = "cpu" | "bytes"
+/** `number` is a plain count. */
+export type QuantityUnit = "cpu" | "bytes" | "number"
 
-export const formatQuantity = (value: number, unit: QuantityUnit) => (unit === "bytes" ? formatBytes(value) : formatCores(value))
+export const formatQuantity = (value: number, unit: QuantityUnit) => (unit === "bytes" ? formatBytes(value) : unit === "cpu" ? formatCores(value) : String(value))
 
 /**
- * The values at `path` in `obj`. `[*]` expands a list:
- * `spec.containers[*].resources.requests.cpu` reads every container's.
+ * The values at `path` in `obj`. `[*]` expands a list, or a map's values:
+ * `spec.containers[*].resources.requests.cpu` reads every container's,
+ * `status.diskStatus[*].storageAvailable` every disk's, whatever its key.
  */
 export function pathValues(obj: unknown, path: string): unknown[] {
   const at = path.indexOf("[*]")
   if (at < 0) return [getPath(obj, path)]
   const list = getPath(obj, path.slice(0, at))
   const rest = path.slice(at + 3).replace(/^\./, "")
-  if (!Array.isArray(list)) return []
-  return list.flatMap((item) => (rest ? pathValues(item, rest) : [item]))
+  if (!list || typeof list !== "object") return []
+  return Object.values(list).flatMap((item) => (rest ? pathValues(item, rest) : [item]))
 }
 
 /** A quantity, or the sum of a list of them (a `[*]` path's values); undefined when none is one. */

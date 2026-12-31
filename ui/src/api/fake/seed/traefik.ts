@@ -23,7 +23,7 @@ export function traefikObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[])
     out.push(o)
     return o
   }
-  const service = (namespace: string, name: string) => objs.find((o) => o.kind === "Service" && o.metadata.namespace === namespace && o.metadata.name === name)
+  const service = (namespace: string, name: string) => objs.find((o) => o.kind === "Service" && o.apiVersion === "v1" && o.metadata.namespace === namespace && o.metadata.name === name)
   const port = (svc: K8sObject | undefined) => svc?.spec.ports?.[0]?.port ?? 80
 
   out.push(
@@ -72,7 +72,7 @@ export function traefikObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[])
     })
   }
 
-  const dns = objs.find((o) => o.kind === "Service" && o.metadata.namespace === "kube-system" && o.spec.ports?.some((p: { port: number }) => p.port === 53))
+  const dns = objs.find((o) => o.kind === "Service" && o.apiVersion === "v1" && o.metadata.namespace === "kube-system" && o.spec.ports?.some((p: { port: number }) => p.port === 53))
   if (dns) obj("IngressRouteUDP", "dns", "kube-system", { entryPoints: ["dns"], routes: [{ services: [{ name: dns.metadata.name, port: 53 }] }] })
 
   const payments = service("payments", "payments-api")

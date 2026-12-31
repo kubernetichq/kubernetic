@@ -28,6 +28,9 @@ func NewService(clusters Clusters, fanOutTimeout time.Duration, builtIns *BuiltI
 
 // WithPortForwards has the Service forward ports on this machine, run locally.
 func (s *Service) WithPortForwards(f *PortForwards) *Service {
+	if f != nil {
+		f.use(s.clusters)
+	}
 	s.forwards = f
 	return s
 }
@@ -287,6 +290,23 @@ func (s *Service) Patch(ctx context.Context, ref domain.ObjectRef, patch map[str
 			patched, err = s.customize(ctx, c, clean(next))
 		}
 		return s.tagged(ref.Resource, patched, err)
+	})
+}
+
+// PatchStatus merge-patches what a controller reads of an object's status, as
+// the user: for those told what to do there (Argo Rollouts' promote and
+// abort). RBAC answers for the type's status subresource. The portal's own
+// types have none a user writes.
+func (s *Service) PatchStatus(ctx context.Context, ref domain.ObjectRef, patch map[string]any) (domain.Object, error) {
+	status, ok := patch["status"].(map[string]any)
+	if !ok || len(patch) != 1 {
+		return nil, domain.BadRequest("a patch of the status subresource holds status, and nothing else")
+	}
+	if ref.Group == domain.IDPGroup {
+		return nil, domain.MethodNotAllowed("the status of the portal's own %s is written by its controllers", ref.Resource)
+	}
+	return s.onCluster(ctx, ref.Cluster, func(c ClusterAPI) (domain.Object, error) {
+		return c.PatchStatus(ctx, ref, status)
 	})
 }
 

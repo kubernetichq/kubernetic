@@ -4,14 +4,20 @@ import { CSS } from "@dnd-kit/utilities"
 import { ArrowDown, ArrowUp, Copy, GripVertical, Trash2 } from "lucide-react"
 import { useMemo, type CSSProperties, type ReactNode } from "react"
 import { useResourceList } from "@/api/hooks"
-import type { Query, Widget } from "@/api/idp"
-import { useServedTypes } from "@/api/idpHooks"
+import type { DetailWidget, Query, TimeseriesWidget, Widget } from "@/api/idp"
+import { useServedTypes, useWidgetList } from "@/api/idpHooks"
+import type { K8sObject } from "@/api/types"
 import { Button } from "@/components/ui/button"
+import { getPath } from "@/lib/path"
 import { unmetRequirements } from "@/lib/requires"
 import { cn } from "@/lib/utils"
+import { matchesWhere } from "@/lib/where"
 import { useWidthSteps } from "@/lib/widthSteps"
+import { columnText } from "../CellValue"
 import { DetailsPanelProvider } from "../detailsPanel"
-import { PageStateProvider, useBoundQuery, type WidgetState } from "./pageState"
+import { itemRows } from "./DetailWidget"
+import { PageStateProvider, useBound, useBoundQuery, useTemplateContext, type WidgetState } from "./pageState"
+import { useHasSeries, useMonitored } from "./TimeseriesWidget"
 import { WidgetRenderer } from "./WidgetRenderer"
 
 export interface CanvasEditing {
@@ -125,6 +131,38 @@ function UnlessForbidden({ query, children }: { query: Query; children: ReactNod
 /** The query whose refusal hides the widget, if it asked to be hidden then. */
 const hiddenWhenForbidden = (w: Widget): Query | undefined => (w.hideWhenForbidden && "query" in w ? w.query : undefined)
 
+/** A `hideWhenEmpty` detail widget's place on the page: nothing while its object lists no `rows`, or has none of its `fields`. */
+function UnlessNoDetail({ widget, children }: { widget: DetailWidget; children: ReactNode }) {
+  const { value: bound } = useBound(widget.source)
+  const value = bound as unknown as K8sObject | undefined
+  const shown = widget.rows ? itemRows(getPath(value, widget.rows)).length : value && widget.fields.some((f) => columnText(f, value))
+  return shown ? children : null
+}
+
+/** A `hideWhenEmpty` table's place on the page: nothing while its query lists nothing, or its type isn't served. The list is the table's own. */
+function UnlessNothingListed({ query, children }: { query: Query; children: ReactNode }) {
+  const { value, missing } = useBoundQuery(query)
+  const list = useWidgetList(missing.length ? null : value)
+  if (list.isError) return (list.error as { status?: number }).status === 404 ? null : children
+  return list.data?.items.some((o) => matchesWhere(o, value.where)) ? children : null
+}
+
+/** A `hideWhenUnmonitored` chart's place on the page: nothing while no cluster it asks has a Prometheus, nor until the Clusters say. */
+function UnlessUnmonitored({ widget, children }: { widget: TimeseriesWidget; children: ReactNode }) {
+  return useMonitored(String(useBound(widget.cluster).value ?? ""), widget.source).targets.length ? children : null
+}
+
+/** A `hideWhenEmpty` chart's place on the page: nothing until one of its queries returns a series. */
+function UnlessNoSeries({ widget, children }: { widget: TimeseriesWidget; children: ReactNode }) {
+  return useHasSeries(widget) ? children : null
+}
+
+/** A chart's place on the page: nothing where each of its queries has a `when` and none matches, so it has nothing to ask. */
+function UnlessNothingAsked({ widget, children }: { widget: TimeseriesWidget; children: ReactNode }) {
+  const ctx = useTemplateContext()
+  return widget.series.some((s) => matchesWhere(ctx, s.when)) ? children : null
+}
+
 /**
  * Lays out a Page's widgets on a 12-column grid and wires their shared state.
  * With `editing`, widgets become selectable and sortable (the Studio canvas);
@@ -185,7 +223,14 @@ export function PageCanvas({
                   <WidgetRenderer widget={w} />
                 </div>
               )
-              return query ? <UnlessForbidden key={w.id} query={query}>{cell}</UnlessForbidden> : cell
+              // A table may ask for both: refused or empty, it isn't there.
+              const listed = w.type === "table" && w.hideWhenEmpty ? <UnlessNothingListed key={w.id} query={w.query}>{cell}</UnlessNothingListed> : undefined
+              if (query) return <UnlessForbidden key={w.id} query={query}>{listed ?? cell}</UnlessForbidden>
+              if (listed) return listed
+              if (w.type === "timeseries" && w.hideWhenEmpty) return <UnlessNoSeries key={w.id} widget={w}>{cell}</UnlessNoSeries>
+              if (w.type === "timeseries" && w.series.every((s) => s.when?.length)) return <UnlessNothingAsked key={w.id} widget={w}>{cell}</UnlessNothingAsked>
+              if (w.type === "timeseries" && w.hideWhenUnmonitored) return <UnlessUnmonitored key={w.id} widget={w}>{cell}</UnlessUnmonitored>
+              return w.type === "detail" && w.hideWhenEmpty ? <UnlessNoDetail key={w.id} widget={w}>{cell}</UnlessNoDetail> : cell
             })}
           </div>
         )}

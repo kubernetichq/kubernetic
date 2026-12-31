@@ -4,6 +4,7 @@
 // each cluster serves.
 
 import type { Cluster, TypeRequirement } from "@/api/idp"
+import type { ListResult } from "@/api/types"
 
 /** kubectl's name for a type: `applications.argoproj.io`, `pods` for the core group. */
 export const typeName = (t: TypeRequirement) => (t.group ? `${t.resource}.${t.group}` : t.resource)
@@ -33,6 +34,16 @@ export interface ServedTypes {
 export function servedTypes(clusters: Cluster[], settled: boolean): ServedTypes {
   const reported = clusters.flatMap((c) => (Array.isArray(c.status?.resourceTypes) ? [c.status.resourceTypes] : []))
   return { settled, known: reported.length > 0, names: new Set(reported.flat()) }
+}
+
+/**
+ * What a list says of the clusters that serve a type (`Query.servedWith`): their
+ * objects, and their errors alone. A cluster whose types aren't known is kept, as
+ * `unmetRequirements` hides nothing then.
+ */
+export function onlyServing(list: ListResult, clusters: Cluster[], type: TypeRequirement): ListResult {
+  const without = new Set(clusters.filter((c) => Array.isArray(c.status?.resourceTypes) && !c.status.resourceTypes.includes(typeName(type))).map((c) => c.metadata.name))
+  return { ...list, items: list.items.filter((o) => !without.has(o.$cluster)), errors: list.errors.filter((e) => !without.has(e.cluster)) }
 }
 
 /** The types in `requires` that no cluster serves. None while that is unknown. */

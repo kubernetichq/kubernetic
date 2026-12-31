@@ -58,9 +58,9 @@ Download the app for your system from the
 
 - **macOS:** `Kubernetic-<version>.dmg`, signed and notarized. It replaces
   Kubernetic 4.x in place.
-- **Windows:** `Kubernetic-<version>-windows-amd64.exe`, signed. It needs
-  WebView2, which current Windows has. It reads your WSL distro's kubeconfig
-  too.
+- **Windows:** `Kubernetic-<version>-windows-amd64.exe`, or `-arm64.exe` for
+  Windows on Arm, signed. It needs WebView2, which current Windows has. It
+  reads your WSL distro's kubeconfig too.
 - **Linux:** `Kubernetic-<version>-linux-amd64` or `-arm64`. It needs GTK 4
   and WebKitGTK 6.0 (Ubuntu 26.04 or newer).
 
@@ -80,6 +80,10 @@ and open <http://127.0.0.1:8080>. It is the Desktop edition in your browser:
 your kubeconfig, nothing to configure, listening on your own machine only.
 
 ### Portal edition
+
+The docs have a [step-by-step guide](https://docs.kubernetic.com/portal), from
+an empty cluster to your team signed in. This is the short version; if you get
+stuck, ask on [Discord][discord].
 
 You need a Google OAuth client that allows the redirect URI
 `https://<your host>/api/auth/callback`, and a cluster that accepts your
@@ -154,9 +158,6 @@ kubectl apply -f clusterrole.yaml
 
 With `rbac.create: false` in `values.yaml`, an admin of the namespace alone
 then installs and upgrades the chart.
-
-A step-by-step guide for the Portal edition is coming with the v5 docs. Until
-then, ask on [Discord][discord] and we'll help you set it up.
 
 #### Upgrading
 

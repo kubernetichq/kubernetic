@@ -62,6 +62,14 @@ export interface GroupKind {
 export let CREATE_KINDS: GroupKind[] = [
   { group: "batch", kind: "Job" },
   { group: "postgresql.cnpg.io", kind: "Backup" },
+  { group: "velero.io", kind: "Backup" },
+  { group: "velero.io", kind: "Restore" },
+  { group: "velero.io", kind: "DeleteBackupRequest" },
+  { group: "velero.io", kind: "DownloadRequest" },
+  { group: "tekton.dev", kind: "PipelineRun" },
+  { group: "tekton.dev", kind: "TaskRun" },
+  { group: "longhorn.io", kind: "Snapshot" },
+  { group: "longhorn.io", kind: "Backup" },
 ]
 
 /** The portal's version, from `/api/config`: what the user menu shows. Empty in the fake. */
@@ -87,6 +95,7 @@ const FORBIDDEN_CREATE: { group: string; kind?: string }[] = [
   { group: "", kind: "ServiceAccount" },
 ]
 
+/** Nor may an action annotate one of these beside its own object (`before`). */
 export const forbiddenCreate = (k: GroupKind) => FORBIDDEN_CREATE.some((f) => f.group === k.group && (!f.kind || f.kind === k.kind))
 export const creatable = (k: GroupKind) => !forbiddenCreate(k) && CREATE_KINDS.some((c) => c.group === k.group && c.kind === k.kind)
 
@@ -123,6 +132,12 @@ export type ColumnFormat =
   | "bytes"
   /** A CPU quantity in cores (`7860m` → `7.86 cores`); hovering shows the exact value to copy. */
   | "cpu"
+  /** How long it took: a `template` of its two times, `{{status.startTimestamp ?? ''}}/{{status.completionTimestamp ?? ''}}`. Nothing until both are there. */
+  | "duration"
+  /** A cron expression; hovering says it in words. */
+  | "cron"
+  /** When a cron expression next runs, in UTC: nothing for an object that is suspended, paused or not valid. */
+  | "nextRun"
 
 export interface Column {
   header: string
@@ -132,12 +147,19 @@ export interface Column {
    */
   description?: string
   /**
-   * Path into the object: `spec.replicas`, `status.conditions[type=Ready].status`, `$status`, `$cluster`, `data.$keys` (a map's keys, not its values); `[*]` reads a list (`spec.containers[*].image`), summed by the `bytes` and `cpu` formats.
+   * Path into the object: `spec.replicas`, `status.conditions[type=Ready].status`, `$status`, `$cluster`, `data.$keys` (a map's keys, not its values); `[*]` reads a list (`spec.containers[*].image`) or a map's values (`status.diskStatus[*].storageMaximum`), summed by the `bytes`, `cpu` and `number` formats.
    * In a table, `$usage.cpu` and `$usage.memory` are what the row's running pods use now, from metrics-server (`kubectl top`): a Pod's own, a Service's or a workload's by their pod selector, else those `pods` picks; a Node's own (NodeMetrics). A Pod's shows as a share of its containers' requests, a workload's of its running pods' (by its template), a Node's of its allocatable.
    */
   path?: string
   /** Alternative to `path`: a string template, e.g. `{{status.readyReplicas ?? 0}}/{{spec.replicas}}`. */
   template?: string
+  /**
+   * Alternative to `path`, for what an object says by having one thing or
+   * another (a SealedSecret's scope, by its annotations): the `value` of the
+   * first case whose `when` all match, one with none always. A `value` may
+   * be a template: `Set weight to {{setWeight}}%`.
+   */
+  cases?: { when?: Where[]; value: string }[]
   format?: ColumnFormat
   /**
    * For `link` format: a URL template, or `$detail` for the object's detail
@@ -148,19 +170,25 @@ export interface Column {
   /**
    * For `link` format, instead of `link`: the path of a reference to another
    * object (an Event's `involvedObject`, with `apiVersion`, `kind`, `name` and
-   * maybe `namespace`), which the cell opens. Its type is looked up in the
+   * maybe `namespace`; or `group` or `apiGroup` for `apiVersion`, as a NodePool's
+   * `nodeClassRef` and a Cluster API Machine's `infrastructureRef` have), which the cell opens. Its type is looked up in the
    * row's cluster by kind; the row's namespace stands in for one left out.
    * Plain text while the cluster serves no such kind. A list of them (a list
    * field, or a `[*]` path: a Traefik route's `middlewares`) links each by
    * its name, comma separated. In a `detail` widget's `rows`, they're in the
-   * cluster and namespace of the object the rows are of.
+   * cluster and namespace of the object the rows are of. Of several paths,
+   * the first that holds one, as in a template: `spec.chartRef ?? spec.chart.spec.sourceRef`.
+   * `.` is the row itself, where a `detail`'s `rows` are references (a constraint's violations).
+   * What is there may be a name alone, or a list of them (an nginx canary's `stableIngress`): `refType` says of what.
+   * With `status` format, the one object whose status it is (a Pipeline's last run), which the badge opens.
    */
   ref?: string
   /**
    * With `ref`: the type of references that name no `apiVersion` and `kind`,
    * as a Traefik route's middlewares don't: `{ group: traefik.io, kind: MiddlewareTCP }`.
+   * `namespace`: the path of the one they're in, where it is written apart from them.
    */
-  refType?: { group: string; kind: string }
+  refType?: { group: string; kind: string; namespace?: string }
   /** Overrides the intent of `status`-formatted values. */
   intents?: Record<string, Intent>
   align?: "left" | "right"
@@ -178,6 +206,19 @@ export interface Column {
    * monitoring set up, or no series matches the row, the value alone.
    */
   used?: ColumnMetric
+  /**
+   * With the `cpu`, `bytes` and `number` formats: the path of what the value is
+   * a share of, on the object itself (a NodePool's `status.resources.cpu` of its
+   * `spec.limits.cpu`), or several that add up to it (an address pool's
+   * assigned and available, a node's disks: `status.diskStatus[*].storageMaximum`). The value shows over a meter of that share, which
+   * it says on hover; alone where the object sets none.
+   */
+  of?: string | string[]
+  /**
+   * In a summary, or a `detail` widget with no `rows`: left out where the object has no value, for what only some
+   * of the type have (the Karpenter NodePool of a Node).
+   */
+  hideWhenEmpty?: boolean
   /**
    * In a table, as a CRD's printer column: above zero the column is optional,
    * left out until the viewer turns it on from the table's columns menu (what
@@ -208,7 +249,21 @@ export interface ColumnMetric {
 
 export type WhereOp = "eq" | "neq" | "in" | "notin" | "exists" | "missing"
 
+/**
+ * One rule of an order: by the value at `path`, ascending unless
+ * `descending`, or, with `first`, the objects holding those values before
+ * the rest (`{ path: $status, first: [Running] }`). Those it finds alike go
+ * by the next rule.
+ */
+export interface OrderBy {
+  path: string
+  /** These values lead, in this order; the rest are alike. */
+  first?: string[]
+  descending?: boolean
+}
+
 export interface Where {
+  /** A `[*]` in it reads a list (`spec.volumes[*].csi.driver`): any of its values may match, and `neq`, `notin` and `missing` want none to. */
   path: string
   op: WhereOp
   value?: string | string[]
@@ -221,11 +276,42 @@ export interface Query {
   cluster: string
   group: string
   version: string
+  /** Its plural name. In a widget, `*` is every type of the group, listed as one: each a list and watch of its own, so for a group of few objects. */
   resource: string
   namespace?: string
   /** `app=web,tier!=cache`, or a single placeholder bound to a label map such as `spec.selector.matchLabels`. */
   labelSelector?: string
   where?: Where[]
+  /** Only the objects no other object covers: the namespaces no backup schedule includes. */
+  uncoveredBy?: Coverage
+  /**
+   * Only those of the clusters that serve this type too, for objects of
+   * Kubernetes' own that say something about a tool only where it runs: the
+   * LoadBalancer Services of the clusters with MetalLB. In a widget's query,
+   * not a select's options.
+   */
+  servedWith?: TypeRequirement
+}
+
+/**
+ * What covers the objects of a list, by their names: each object of this
+ * type names those it covers in its own cluster, or globs of them. In a
+ * widget's query, not a select's options. A cluster that doesn't serve the
+ * type is left out: nothing there says what is covered.
+ */
+export interface Coverage {
+  group: string
+  version: string
+  resource: string
+  namespace?: string
+  /** Which of them count: a schedule that isn't paused. */
+  where?: Where[]
+  /** Path of the names each covers; one that says none, or `*`, covers every one. */
+  includes: string
+  /** Path of the names it leaves out of those. */
+  excludes?: string
+  /** Names, or globs of them, that need no covering: `kube-*`. */
+  ignore?: string[]
 }
 
 // ---------------------------------------------------------------- Page
@@ -252,6 +338,7 @@ export type WidgetType =
   | "tree"
   | "capacity"
   | "timeseries"
+  | "logs"
 
 interface WidgetBase {
   id: string
@@ -322,6 +409,8 @@ export interface StatWidget extends WidgetBase {
  * cluster is `*`; clusters without monitoring are left out.
  */
 export interface StatTrend {
+  /** What it draws, where that isn't what the stat counts: `Backups completed a day`. Default: the stat's own title, over time. */
+  title?: string
   /** PromQL, templated like a `timeseries` query (`range.rate`, `range.step`), values escaped for PromQL strings. */
   query: string
   /** Whose Prometheus answers, templated. Default: the stat's query's cluster (`*` for every cluster with monitoring). */
@@ -377,8 +466,20 @@ export interface TimeseriesQuery {
    * interpolated is escaped for a PromQL string literal.
    */
   query: string
-  /** The legend of each series it returns, templated with its labels as `metric`: `{{metric.container}}`. Default: the labels, joined. */
+  /**
+   * The legend of each series it returns, templated with its labels as
+   * `metric` (and `metric.$cluster`, the cluster that answered):
+   * `{{metric.container}}`. Default: the labels, joined. Asking several
+   * clusters, series of the same legend are summed.
+   */
   legend?: string
+  /**
+   * Asked only where the page's context matches, its paths read off that
+   * (`object.status.scaleTargetKind`): where what is charted has another
+   * metric for each kind it may be, a query for each. A chart none of whose
+   * queries match is left out of the page.
+   */
+  when?: Where[]
 }
 
 /** A value the series are judged by, on their axis: a request, a limit, a volume's capacity. */
@@ -412,6 +513,14 @@ export interface TimeseriesWidget extends WidgetBase {
   pods?: Query
   /** Of the plot, in pixels. Default 180. */
   height?: number
+  /** Left out of the page while no cluster it asks has monitoring, rather than say so: for a page that says enough without it. */
+  hideWhenUnmonitored?: boolean
+  /**
+   * Left out of the page until one of its queries returns a series over the
+   * time range: for a metric only some installations export (a config its
+   * project maintains, that its install leaves out).
+   */
+  hideWhenEmpty?: boolean
 }
 
 export interface TableWidget extends WidgetBase {
@@ -443,6 +552,10 @@ export interface TableWidget extends WidgetBase {
   /** Rows tall: more scroll inside the table. */
   pageSize?: number
   search?: boolean
+  /** What it says while its query lists nothing, where that means something: "Nothing here" by default. */
+  emptyText?: string
+  /** Leaves the whole card out while its query lists nothing, and where no cluster serves its type. */
+  hideWhenEmpty?: boolean
   /**
    * Rows grouped at first by this path's value, e.g. `$status`, under a
    * header per value that folds them away: by the shown column of that
@@ -450,6 +563,12 @@ export interface TableWidget extends WidgetBase {
    * none, from the table's menu.
    */
   groupBy?: string
+  /**
+   * The order its rows start in, instead of the API server's (by name): what
+   * runs first, then the newest. In place of its view's `sort`; a column the
+   * viewer sorts by comes before it.
+   */
+  order?: OrderBy[]
 }
 
 export interface ChartWidget extends WidgetBase {
@@ -543,11 +662,45 @@ export interface DetailWidget extends WidgetBase {
    * Path in `source` to a list, e.g. `spec.managed.roles`: shows one row per
    * item with `fields` as columns, for things an object lists rather than
    * separate objects. A map (`metadata.labels`) gives a row per key, sorted,
-   * with its `key` and `value`.
+   * with its `key` and `value`. A row that is an object reads the one it is of
+   * as `$object` (a canary's step: whether anything routes its traffic).
    */
   rows?: string
   /** With `rows`: a search box over them. */
   search?: boolean
+  /**
+   * With `rows` done one after another (a canary's steps): the path, in
+   * `source`, of the index of the one it is at. Each row then reads
+   * `$progress`: `Done`, `Current` or `Next`.
+   */
+  current?: string
+  /** Left out of the page while the object lists no `rows` (a history its controller's version doesn't keep) or, with no `rows`, has none of the `fields`. */
+  hideWhenEmpty?: boolean
+  emptyText?: string
+}
+
+/**
+ * What pods write, followed as they do: the logs of those `query` lists,
+ * merged by time, such as those of the controller that reconciles an object.
+ * With `lines`, only what they say about it: `flux logs --kind --name`.
+ */
+export interface LogsWidget extends WidgetBase {
+  type: "logs"
+  /** The pods, templated: `labelSelector: app=kustomize-controller`. */
+  query: Query
+  /** The container read of each. Default: its first. */
+  container?: string
+  /**
+   * Only the lines matching these conditions, read of the fields each line
+   * has, as a JSON object or in logfmt (`backup=velero/nightly`):
+   * `{ path: controllerKind, op: eq, value: Kustomization }`. A line that is
+   * neither has only the `object` it names, where it writes one as
+   * `Kafka(streaming/events)`; one with no field matches none. They are looked for in the lines the
+   * viewer holds, the last thousand of each pod.
+   */
+  lines?: Where[]
+  /** Stretches down to the bottom of the screen: for a log nothing follows, as on a detail tab. */
+  fill?: boolean
   emptyText?: string
 }
 
@@ -573,7 +726,7 @@ export interface TreeWidget extends WidgetBase {
   /**
    * Draw the source's topology instead of a list it holds: what manages it,
    * one level up, with only it beneath, and everything it manages in turn,
-   * the source marked (a Pod: its ReplicaSet; a ReplicaSet: its Deployment
+   * the source marked (a Pod: its Deployment; a Deployment: what applied it
    * and its pods; a Kustomization: the one that applied it and its
    * inventory). What relates each type to others is its View's
    * `topology`, beside `ownerReferences`. Every object's page (but the
@@ -599,7 +752,13 @@ export interface TreeWidget extends WidgetBase {
    * type. For lists that carry no state of their own, like Flux's inventory.
    */
   liveStatus?: boolean
-  /** Path in `source` to the cluster those resources live in. Omitted: the source's own cluster. */
+  /**
+   * Path in `source` to the cluster those resources live in, or several, the
+   * first with a value (`spec.destination.name ?? spec.destination.server`):
+   * a Cluster's name or its API server's URL. Omitted, or what a cluster is
+   * called from inside it (`in-cluster`, `https://kubernetes.default.svc`):
+   * the source's own cluster.
+   */
   cluster?: string
   /**
    * Stretches down to the bottom of the screen however small the tree, which
@@ -634,6 +793,7 @@ export type Widget =
   | TreeWidget
   | CapacityWidget
   | TimeseriesWidget
+  | LogsWidget
 
 export interface PageSpec {
   title: string
@@ -652,13 +812,37 @@ export type Page = Typed<PageSpec>
 
 // ---------------------------------------------------------------- View
 
-/** Select options listed from the cluster: one per object `query` returns. */
+/**
+ * Select options listed from the cluster: one per object `query` returns. In
+ * a form it may read the other fields (`{{values.cluster}}`), waiting for them;
+ * in an action's inputs, the object it runs on (`{{object.metadata.namespace}}`).
+ */
 export interface OptionsFrom {
   query: Query
   /** Path to each option's value, e.g. `metadata.name`. */
   value: string
-  /** Path to what the option shows, e.g. `spec.title`. Omitted: the value. */
+  /** What the option shows: a path, e.g. `spec.title`, or a template read against the object. Omitted: the value. */
   label?: string
+  /** What comes first: the newest revision. Omitted: by label. */
+  order?: OrderBy[]
+}
+
+/** What fills a list from another object's own: see `FieldSpec.itemsFrom`. */
+export interface ItemsFrom {
+  /** The object they are read off, templated with `values` as `optionsFrom`'s query is. None while one of them isn't filled in. */
+  object: { cluster: string; group: string; version: string; resource: string; namespace?: string; name: string }
+  /** Path to its list: `spec.params`. */
+  path: string
+  /** Only the entries that match. */
+  where?: Where[]
+  /** What an entry starts as, a template read against it: `{ name: "{{name}}", value: "{{default}}" }`. */
+  item: Record<string, unknown>
+  /**
+   * Path, in an entry, to what says it may be left empty: anything there but
+   * `false`, if only an empty string (a param's `default`, a workspace's
+   * `optional`). Its fields are then not required, nor start at their own defaults.
+   */
+  optional?: string
 }
 
 export interface FieldSpec {
@@ -666,9 +850,16 @@ export interface FieldSpec {
   label: string
   /**
    * `list`: a repeatable group of `fields`, reorderable, whose value is a list
-   * of objects keyed by those fields' names; lists nest. `icon`: an icon name.
+   * of objects keyed by those fields' names; lists nest. A manifest's list of
+   * plain values takes one field of each: `"{{values.namespaces[*].name}}"`. `icon`: an icon name.
+   * `sealed`: a SealedSecret's keys, whose values are encrypted in the browser
+   * for the form's cluster's Sealed Secrets controller, for the scope picked
+   * and the name and namespace of the form's SealedSecret. Manifests read
+   * `{{values.<name>.encryptedData}}` and, for the scope,
+   * `{{values.<name>.annotations}}`: ciphertext only, nothing of a form ever
+   * reads what was typed. One a form.
    */
-  type: "text" | "number" | "select" | "boolean" | "textarea" | "keyvalue" | "cluster" | "namespace" | "icon" | "list"
+  type: "text" | "number" | "select" | "boolean" | "textarea" | "keyvalue" | "cluster" | "namespace" | "icon" | "list" | "sealed"
   required?: boolean
   /**
    * Templated with `user`. Ignored for `cluster` and `namespace` fields: they
@@ -693,6 +884,8 @@ export interface FieldSpec {
   help?: string
   pattern?: string
   patternMessage?: string
+  /** For `text`: `cron`, a cron expression, said in words under the field as it is typed, with its next run, and refused while it isn't valid. For `textarea`: `yaml`, fields typed as YAML, which manifests read as the object they say (`parameters: "{{values.parameters}}"`): for what each object has of its own shape. */
+  format?: "cron" | "yaml"
   min?: number
   max?: number
   options?: string[]
@@ -700,6 +893,16 @@ export interface FieldSpec {
   optionsFrom?: OptionsFrom
   /** For `list`: the fields of each item. */
   fields?: FieldSpec[]
+  /**
+   * For `list`: its items are another object's own list, one for each entry,
+   * so none is added, removed or moved: the parameters a Pipeline declares,
+   * each asked for its value. Not shown while there are none.
+   */
+  itemsFrom?: ItemsFrom
+  /** For `list`: the item field whose text explains it, under its title. */
+  itemHelp?: string
+  /** Asked only while the values beside it (the form's, or its item's) match. */
+  when?: Where[]
   /** For `list`: what one item is called, for "Add …" and empty states (e.g. `section`). */
   itemLabel?: string
   /** For `list`: the item field whose value titles the item's card. */
@@ -715,8 +918,47 @@ export interface FieldSpec {
   /**
    * Where the value lives in the form's target object, read back when the form
    * edits an existing object. Inferred from the manifest templates when omitted.
+   * For a `boolean` that switches on an object there (its `$when`), that
+   * object: it is on while there is one.
+   *
+   * For a field of a `list`'s item: where in the item it goes, by dotted keys
+   * (`authenticationRef.name`), when that isn't its own name. A `list` there
+   * whose path ends in `[*]` (`values[*]`) is a list of plain values, each its
+   * one field's.
    */
   path?: string
+}
+
+/** How an action shares 100 out among a list's items: see `ActionSpec.share`. */
+export interface ActionShare {
+  /** The list it sets, by dotted keys: `spec.traffic`. */
+  path: string
+  /** Where the list is as it stands, when its controller says more there: `status.traffic`, which names the revision that is the latest. Default `path`. */
+  from?: string
+  /** The field of an item that holds its share: `percent`. */
+  amount: string
+  /** The item given a share, by its fields, templates: `{ revisionName: "{{inputs.revision}}" }`. Added where the list has none like it. */
+  to: Record<string, unknown>
+  /** What it is given, 0 to 100, a template: `{{inputs.percent}}`. */
+  give: string | number
+  /** An item left with nothing goes, but for one with this field, which stays at 0: a `tag`, which has a URL of its own. */
+  keep?: string
+  /** Fields of the list at `from` left out of what is sent, all or only of the items that match `when`: what only its controller writes. */
+  without?: { field: string; when?: Where[] }[]
+}
+
+/** Annotations an action writes on an object its own refers to: see `ActionSpec.before`. */
+export interface ActionAnnotate {
+  /**
+   * Which object, templated against the action's own, in its cluster:
+   * `{ group, kind, namespace, name }`. Without a `namespace`, the action's
+   * object's own.
+   */
+  ref: { group?: string; kind: string; namespace?: string; name: string }
+  /** Templated as `patch` is; null removes one. */
+  annotations: Record<string, string | null>
+  /** Only when the action's object matches (one that names it). */
+  when?: Where[]
 }
 
 export interface ActionSpec {
@@ -735,8 +977,47 @@ export interface ActionSpec {
   confirm?: string
   /** Inputs collected before running; available as `inputs.<name>`. */
   inputs?: FieldSpec[]
-  /** A JSON merge patch template applied to the object. */
+  /**
+   * A JSON merge patch template applied to the object. With a `$when`, at its
+   * top or in a part of it, that is sent only when it renders to something.
+   */
   patch?: Record<string, unknown>
+  /**
+   * A JSON merge patch template of its status, through the type's status
+   * subresource: for a controller that is told what to do there (Argo
+   * Rollouts' promote is `pauseConditions: null`). With `patch`, it goes
+   * after it. It needs `patch` on `<type>/status`, not on the type.
+   */
+  status?: Record<string, unknown>
+  /**
+   * Sets a field whole to another object's, one picked among an input's
+   * `optionsFrom`: a workload's `spec.template` to an earlier ReplicaSet's,
+   * which undoes a rollout. What is sent, and shown, is the merge patch
+   * between the two, what the other doesn't have removed.
+   */
+  replace?: {
+    /** The field, by dotted keys: `spec.template`. */
+    path: string
+    /** What it becomes, a template: `{{picked.<input>.spec.template}}`, `picked` being the object behind an input's option. */
+    with: string
+    /** Paths in it left out: labels its controller wrote there. */
+    without?: string[]
+  }
+  /**
+   * Shares 100 out anew among a list's items (the revisions a Knative Service
+   * sends its traffic to): one gets what is asked, and the others what is
+   * left, in the proportion they have now. What is sent, and shown, is the
+   * whole list, as a merge patch replaces one.
+   */
+  share?: ActionShare
+  /**
+   * With `patch`: other objects to annotate first, in this order, each only
+   * once the one before took it: what a controller is asked by annotation to
+   * do with what the object reads (Flux's "Reconcile with source" asks for
+   * its GitRepository, then for it). Annotations are all an action writes on
+   * an object that isn't its own, and it needs `patch` on each.
+   */
+  before?: ActionAnnotate[]
   /**
    * A manifest template of an object to create beside it instead (templated
    * against the object, as `patch` is): in its cluster, and in its namespace
@@ -745,7 +1026,19 @@ export interface ActionSpec {
    * `create` on the new object's type, not `patch` on this one.
    */
   create?: Record<string, unknown>
-  /** Only offered when the object matches. */
+  /**
+   * Opens a Form instead, some of its fields filled in: `values`, templates of
+   * the object (a Pipeline's "Start" asks for its parameters). What it creates
+   * is the Form's, beside its fields, and needs `create` on its first object's type.
+   */
+  form?: { name: string; values?: Record<string, unknown> }
+  /**
+   * With `create`: the path, on the object created, of an http(s) URL that a
+   * controller answers it with (Velero's DownloadRequest: `status.downloadURL`).
+   * Once it is there, the user is offered to open it.
+   */
+  open?: string
+  /** Only offered when the object matches. A `value` may be a template of the object: `{ path: status.currentPodHash, op: neq, value: "{{status.stableRS}}" }`. */
   when?: Where[]
 }
 
@@ -768,6 +1061,11 @@ export interface DetailTab {
 }
 
 export interface ViewSpec {
+  /**
+   * The type it is of. `resource: "*"` is every type of the group with no View
+   * of its own, for one whose types are made by other objects (Gatekeeper's
+   * constraints, a kind for each ConstraintTemplate).
+   */
   target: { group: string; resource: string }
   icon?: string
   /**
@@ -787,6 +1085,29 @@ export interface ViewSpec {
    * its `used` meter).
    */
   extraColumns?: Column[]
+  /**
+   * What the type's tables are sorted by at first: a column, by its header
+   * (backups by `Started`, `descending`: the newest first). Default: as
+   * listed, by namespace and name. The viewer sorts by another from its header.
+   */
+  sort?: { column: string; descending?: boolean }
+  /**
+   * Other objects its page reads, which its objects name: the workload a
+   * ScaledObject scales. Each is read and watched as the user, on the page
+   * alone (never for a list's rows), and `summary`, `overview` and `tabs`
+   * read it as `$related.<name>`: `$related.target.status.replicas` in a
+   * field, `{{object.$related.target.spec.selector.matchLabels}}` in a
+   * widget. A widget that reads one that isn't there says so.
+   */
+  related?: RelatedObject[]
+  /**
+   * Of another type, the newest object that names each of this one's, in its
+   * cluster and namespace: a Pipeline's last run. Columns, tables' orders and
+   * `summary` read it as `$newest.<name>`. It is one list for every row, by
+   * metadata and cells: only `metadata`, `$cells`, and a `$status` the cells
+   * say, are there to read.
+   */
+  newest?: NewestObject[]
   /** Fields shown on the Overview tab of the detail page. */
   summary?: Column[]
   /**
@@ -802,12 +1123,76 @@ export interface ViewSpec {
   topology?: TopologySpec
 }
 
+/** The newest object of a type that names one: see `ViewSpec.newest`. */
+export interface NewestObject {
+  /** What it is read as: `$newest.<name>`. */
+  name: string
+  group: string
+  version: string
+  resource: string
+  /** Path, in its metadata, to the name of the object it is of: `metadata.labels["tekton.dev/pipeline"]`. */
+  by: string
+}
+
+/** An object another names, for its page to read: see `ViewSpec.related`. */
+export interface RelatedObject {
+  /** What the page reads it as: `$related.<name>`. */
+  name: string
+  /** Path to the reference, `{apiVersion, kind, namespace, name}`: `spec.scaleTargetRef`. In the object's namespace when it names none. */
+  ref?: string
+  /**
+   * Instead of `ref`, a template of its name, where the object says it only
+   * in part, of the `refType`: a Rollout's stable ReplicaSet,
+   * `{{metadata.name}}-{{status.stableRS}}`.
+   */
+  named?: string
+  /** The type of a reference that names no `apiVersion` and `kind`. */
+  refType?: { group: string; kind: string }
+}
+
 /**
  * What a type's objects manage beyond `ownerReferences`, which the Topology
  * tab always follows: the pods they run, the resources they list, the labels
  * that name them on what they apply. Nothing selects by owner, so a type
  * that runs pods says which here, or its pods are not listed.
  */
+/** A type whose objects are beneath another's in its topology: see `TopologySpec.children`. */
+export interface TopologyChild {
+  group: string
+  resource: string
+  /**
+   * Path, in one of them, to the name of the object it is beneath, where its
+   * controller sets no `ownerReferences`: a Velero Backup's
+   * `metadata.labels["velero.io/schedule-name"]`, a Restore's
+   * `spec.backupName`; any of a list's, a `[*]` in it reading one (a Pod's
+   * `spec.volumes[*].csi.volumeAttributes.secretProviderClass`). It is then
+   * its parent on its own topology too, unless it has an owner. `kind` is
+   * its kind in lower case, as names are: a Gatekeeper constraint's
+   * ConstraintTemplate, with `resource: "*"`, every type of the group.
+   */
+  by?: string
+  /**
+   * Path to when one began, where each replaces the one before (a schedule's
+   * backups): the newest few show, the older stacked behind them. One
+   * without it goes by its creation.
+   */
+  newest?: string
+  /**
+   * It keeps them without managing them (a storage location its backups):
+   * by `by`, beneath it on its own topology alone, on dashed edges that stay
+   * still, each by itself.
+   */
+  holds?: boolean
+}
+
+/** A field shown on a node of a topology. */
+export interface TopologyBadge {
+  label: string
+  path: string
+  /** `status`: coloured by what it says, as a status column is. */
+  format?: "status"
+}
+
 export interface TopologySpec {
   /**
    * The selector of the pods it runs, templated against it as `{{object}}`,
@@ -826,15 +1211,25 @@ export interface TopologySpec {
    */
   selects?: string
   /**
+   * Path to the workload it scales without managing it, a reference
+   * `{apiVersion, kind, name}`: a ScaledObject's `spec.scaleTargetRef`, a
+   * Deployment when it says no kind. On its own topology it is beneath it,
+   * on a dashed edge that stays still, with what it runs beneath in turn;
+   * elsewhere it's under what manages it.
+   */
+  scales?: string
+  /**
    * What it sends traffic to, named in its rules (an HTTPRoute's backends):
    * on its own topology they're beneath it, linked dashed and labelled, each
-   * with what it `selects` (a Service's pods) beneath in turn.
+   * with what it `selects` (a Service's pods) beneath in turn. On theirs, it
+   * is beside what manages them, its traffic flowing to them, where it is in
+   * their namespace.
    */
   sendsTo?: {
     /** Path to its rules: `spec.rules`; one object is one rule (a TraefikService's `spec.weighted`). */
     rules: string
-    /** Path in a rule to what it sends to, references `{group, kind, namespace, name}`: `backendRefs`. */
-    refs: string
+    /** Path in a rule to what it sends to, a reference `{group, kind, namespace, name}` or a list of them, `apiVersion` standing for `group`: `backendRefs`, a Knative Trigger's `subscriber.ref`. Several paths where it names them apart: an OpenShift Route's `[to, alternateBackends]`. */
+    refs: string | string[]
     /** The kind of a reference that names none (Gateway API's default: `Service`). */
     kind?: string
     /** The group of a reference's kind when it names none, by kind: a Traefik route's `TraefikService: traefik.io`. */
@@ -858,22 +1253,55 @@ export interface TopologySpec {
    * Fields its node shows beside its status on any topology, a value each
    * (a list joined): a Traefik route's entry points, a Middleware's type.
    */
-  badges?: { label: string; path: string }[]
+  badges?: TopologyBadge[]
   /**
-   * It says little by itself (a ReplicaSet): an object beneath it shows what
-   * is above it too, so a pod's topology starts at its Deployment.
+   * It says little by itself (a Knative Configuration): an object beneath it
+   * shows what is above it too, so a revision's topology starts at its Service.
    */
   passthrough?: boolean
   /**
+   * It isn't drawn between its owner and what it manages (a ReplicaSet): its
+   * pods are beneath its Deployment, and the Deployment above them. One with
+   * no owner is drawn, as is the one whose topology it is.
+   */
+  skipped?: boolean
+  /**
    * When an object of it is history, replaced by a sibling of the same kind
-   * (a ReplicaSet a rollout scaled down: `spec.replicas` is 0): stacked behind
+   * (a Knative Revision no route sends to): stacked behind
    * the active one, a layered card a `+` unfolds, so it takes no room.
    */
   history?: Where[]
-  /** Path to the resources it lists as managed: Flux's `status.inventory.entries`, Argo CD's `status.resources`. */
+  /**
+   * When an object of it is done, replaced by nothing (a Job that completed):
+   * siblings of the same kind that are stack together, the first by `sort` in
+   * front, in its place among the rest, as `history` does.
+   */
+  finished?: Where[]
+  /**
+   * How its objects are ordered among siblings of the same kind, before
+   * their names: a Job's running ones first, then the newest.
+   */
+  order?: OrderBy[]
+  /**
+   * Path to the resources it lists as managed: Flux's
+   * `status.inventory.entries`, Argo CD's `status.resources`; or to the one
+   * it names (a Cluster API Machine's `spec.infrastructureRef`). Where it lists
+   * none (a HelmRelease of a Flux that kept no inventory yet), what `labels`
+   * finds stands in. Or to the one it names (an OpenShift Machine's
+   * `status.nodeRef`).
+   */
   resources?: string
   /** How `resources` names each object: see `TreeWidget.entries`. */
   entries?: "reference" | "flux"
+  /** State shown on each of `resources` beside its own status, read from its entry: whether Argo CD has it in sync. */
+  resourceBadges?: TopologyBadge[]
+  /**
+   * Path to the cluster `resources` live in, where that may not be its own
+   * (an Argo CD application's destination): see `TreeWidget.cluster`. All
+   * beneath it is read there. Beneath another object, one whose resources are
+   * elsewhere shows by itself: its own topology has them.
+   */
+  cluster?: string
   /**
    * The labels on what it applies that name it: its name, and its namespace
    * where that isn't theirs (Flux's `kustomize.toolkit.fluxcd.io/name` and
@@ -882,16 +1310,34 @@ export interface TopologySpec {
    */
   labels?: { name: string; namespace?: string }
   /**
+   * The annotation on what it applies that names it, where no label does
+   * (Argo CD's tracking id). `pattern` reads it, by its groups: `name`, and
+   * where the annotation says them `namespace` (else `namespace` here) and
+   * `ofKind` and `ofName`, the object it was written for: copied onto another,
+   * it says nothing. It is the parent of an object with no owner, nor label
+   * naming one, that carries it. It alone is read, never a list to find it:
+   * from the object's cluster where that serves its type, else from the only
+   * one that does. Of several, it is named without being read.
+   */
+  annotation?: { key: string; pattern: string; namespace?: string }
+  /**
    * Where what it applies by `labels` lives, templated as `pods` is, when
    * not its own namespace: `{{object.spec.targetNamespace ?? object.metadata.namespace}}`.
    * That namespace is listed for them.
    */
   namespace?: string
   /**
+   * The types of its own beneath it, which no topology lists by itself
+   * (custom resources: a Certificate's CertificateRequests, a Velero
+   * Schedule's Backups): in its namespace, by their `ownerReferences` or `by`
+   * a field of theirs that names it. Theirs are beneath them in turn.
+   */
+  children?: TopologyChild[]
+  /**
    * The namespace it holds, templated as `pods` is: a Namespace's
    * `{{object.metadata.name}}`. Everything there that nothing in it manages
    * is beneath it, each with what it manages in turn (a Deployment, its
-   * ReplicaSets, their pods), listed for every namespaced type the cluster
+   * pods), listed for every namespaced type the cluster
    * serves but `NAMESPACE_SKIPPED`.
    */
   contains?: string
@@ -931,8 +1377,17 @@ export interface FormSpec {
   description?: string
   icon?: string
   category?: string
-  /** Offer this form as the "Create" action on lists of this type. */
+  /**
+   * Offer this form as the "Create" action on lists of this type. With
+   * `resource: "*"`, of any type of the group, whose first manifest's `kind`
+   * may then be a field: `kind: "{{values.kind}}"`.
+   */
   target?: { group: string; resource: string }
+  /**
+   * The objects of its type it edits, where another form makes the others: a
+   * Rollout with a canary, one with blue-green. Unset: any of its kind.
+   */
+  edits?: Where[]
   fields: FieldSpec[]
   /**
    * Asks the fields a step at a time, in this order, rather than all at once.
@@ -948,6 +1403,8 @@ export interface FormSpec {
    * is named by the server, that prefix and a suffix (with neither, the
    * prefix is its kind): for what nobody should have to name. An ID the
    * manifests repeat elsewhere is a field with `generate: uuid` instead.
+   * `$when` on a manifest creates it only when that renders to something, and
+   * on an object inside one keeps that part (`secretRef: { $when: "{{values.secret ?? ''}}", name: … }`).
    * Primary objects this form created (and only those)
    * offer "Edit" through it: fields are read back from them and the objects
    * created with them, fields that place the object (cluster, namespace, name)
@@ -1044,7 +1501,7 @@ export type ClusterEnvironment = "production" | "staging" | "development" | "man
 
 export interface ClusterSpec {
   displayName: string
-  provider: "gke" | "eks" | "aks" | "kind" | "k3s"
+  provider: "gke" | "eks" | "aks" | "kind" | "k3s" | "openshift"
   region: string
   environment: ClusterEnvironment
   /** The API server's URL: where oidc mode reaches it (the hub excepted, reached in-cluster). */

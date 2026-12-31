@@ -55,9 +55,9 @@ export type Format = keyof typeof FORMATS
 export const shellWord = (s: string) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`)
 
 export interface KubectlList {
-  /** The type, as `kubectl get` names it. */
+  /** The type, as `kubectl get` names it; several, where the list is of every type of a group. */
   group: string
-  resource: string
+  resource: string | string[]
   namespaced: boolean
   /** The clusters listed: each a kubeconfig context of the same name. */
   clusters: string[]
@@ -73,7 +73,7 @@ export interface KubectlList {
  * what the API server is asked for.
  */
 export function kubectlCommand({ group, resource, namespaced, clusters, namespace, labelSelector }: KubectlList): string {
-  const type = group ? `${resource}.${group}` : resource
+  const type = [resource].flat().map((r) => (group ? `${r}.${group}` : r)).join(",")
   const namespaces = namespaced && namespace ? splitNamespaces(namespace) : [undefined]
   return clusters
     .flatMap((cluster) =>

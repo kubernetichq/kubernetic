@@ -5,8 +5,9 @@ SmartScreen's "Windows protected your PC" and a click on "More info", and it
 names the publisher "Unknown". A signed one names its publisher, and
 SmartScreen learns to trust it as it is downloaded. `make
 desktop-windows-release` builds the app and signs it with
-[`sign.sh`](sign.sh). The result is `bin/dist/Kubernetic-<version>-windows-amd64.exe`,
-signed by Harbur Cloud Solutions S.L.U. and timestamped by Microsoft.
+[`sign.sh`](sign.sh). The result is `bin/dist/Kubernetic-<version>-windows-amd64.exe`
+and `-arm64.exe` (Windows on Arm), each signed by Harbur Cloud Solutions
+S.L.U. and timestamped by Microsoft.
 
 It signs with **Azure Artifact Signing** (formerly Trusted Signing). It is
 Microsoft's own signing service, so no certificate file or USB token is

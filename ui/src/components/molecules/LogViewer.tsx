@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { DOCK_HEIGHT_VAR } from "@/lib/layout"
 import { logSearch, nearestLine, splitMatches } from "@/lib/logSearch"
+import { readableLine } from "@/lib/logText"
 import { useKeyShortcuts } from "@/lib/useKeyShortcut"
 import { cn } from "@/lib/utils"
 import { pageContent, pageTop, screenHeight, themeRoot } from "@/lib/frame"
@@ -65,6 +66,22 @@ function useViewportFill(el: HTMLElement | null, enabled: boolean): number | und
 
 const textOf = (l: LogLine) => (typeof l === "string" ? l : l.text)
 
+/** Each line's text as it is read. A log is held whole and grows by a line, so those it had are kept. */
+function useTexts(lines: LogLine[] | undefined): string[] {
+  const kept = useRef(new Map<string, string>())
+  return useMemo(() => {
+    const next = new Map<string, string>()
+    const texts = (lines ?? []).map((l) => {
+      const raw = textOf(l)
+      const text = next.get(raw) ?? kept.current.get(raw) ?? readableLine(raw)
+      next.set(raw, text)
+      return text
+    })
+    kept.current = next
+    return texts
+  }, [lines])
+}
+
 const Row = memo(function Row({ index, text, source, sourceTone, search, current }: { index: number; text: string; source?: string; sourceTone?: string; search?: RegExp; current?: boolean }) {
   return (
     <div data-line={index} className={cn("whitespace-pre-wrap break-all", tone(text), current && "bg-zinc-800")}>
@@ -105,6 +122,7 @@ interface Search {
  */
 function Output({
   lines,
+  texts,
   loading,
   emptyText,
   follow,
@@ -112,6 +130,8 @@ function Output({
   search,
 }: {
   lines: LogLine[] | undefined
+  /** What each of `lines` says, as it is read. */
+  texts: string[]
   loading?: boolean
   emptyText: string
   follow: boolean
@@ -166,7 +186,7 @@ function Output({
           shown.map((i) => {
             const l = lines[i]
             const source = typeof l === "string" ? undefined : l.source
-            return <Row key={i} index={i} text={textOf(l)} source={source} sourceTone={source && tones.get(source)} search={regexp} current={i === current} />
+            return <Row key={i} index={i} text={texts[i]} source={source} sourceTone={source && tones.get(source)} search={regexp} current={i === current} />
           })
         )}
       </div>
@@ -236,7 +256,7 @@ export function LogViewer({
   // The line stepped to, by its text as well: indexes shift as old lines are dropped.
   const [at, setAt] = useState<{ index: number; text: string }>()
   useEffect(() => setAt(undefined), [source])
-  const texts = useMemo(() => (lines ?? []).map(textOf), [lines])
+  const texts = useTexts(lines)
   const regexp = useMemo(() => logSearch(query), [query])
   const matches = useMemo(() => matchingLines(texts, regexp), [texts, regexp])
   const current = regexp && at && nearestLine(texts, at.index, at.text)
@@ -330,7 +350,7 @@ export function LogViewer({
       </div>
     </div>
   )
-  const output = <Output lines={lines} loading={loading} emptyText={emptyText} follow={follow} onFollow={setFollow} search={{ regexp, matches, current, step, only }} />
+  const output = <Output lines={lines} texts={texts} loading={loading} emptyText={emptyText} follow={follow} onFollow={setFollow} search={{ regexp, matches, current, step, only }} />
 
   return (
     <>

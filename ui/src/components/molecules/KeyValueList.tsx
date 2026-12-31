@@ -29,7 +29,8 @@ export function KeyValueList({
   return (
     <dl
       className={cn(
-        "grid gap-x-6 text-[13px]",
+        // A value has the rest of its row, however long.
+        "grid gap-x-6 text-[13px] [--text-max:100%]",
         dense ? "grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-y-1.5" : "grid-cols-1 gap-y-2.5",
         !dense && columns === 2 && "sm:grid-cols-2",
         className,

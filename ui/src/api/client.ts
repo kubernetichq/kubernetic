@@ -4,7 +4,7 @@
 // in-memory fake (`./fake/server`). Nothing above this file knows which.
 
 import type { EffectiveAccess } from "@/lib/access"
-import { WHOLE, type ClusterCandidate, type ClusterObject, type ExecSession, type PortForward, type PortForwardTarget, type K8sObject, type License, type LicenseNotices, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PromMatrix, type RangeQuery, type ResourceType, type Updates, type User, type WatchHandlers, type WatchTarget } from "./types"
+import { WHOLE, type ClusterCandidate, type ClusterObject, type ExecSession, type PortForward, type PortForwardTarget, type K8sObject, type License, type LicenseNotices, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PromMatrix, type RangeQuery, type ResourceType, type SealingController, type Updates, type User, type WatchHandlers, type WatchTarget } from "./types"
 
 export interface Backend {
   /** GET /api/whoami — the caller and their effective AccessPolicies. */
@@ -55,6 +55,13 @@ export interface Backend {
    */
   discoverMetrics(cluster: string): Promise<MetricsCandidate[]>
   /**
+   * GET /api/clusters/{cluster}/sealing/controllers — the cluster's Sealed
+   * Secrets controllers and their public certificates, read through the API
+   * server's service proxy, as the user. Sealing itself is the browser's
+   * (`lib/seal.ts`): no value to seal is ever sent.
+   */
+  sealingControllers(cluster: string): Promise<SealingController[]>
+  /**
    * GET /api/clusters/{cluster}/metrics/query_range?query=&start=&end=&step= —
    * PromQL on the Prometheus the cluster's `Cluster` names in `spec.metrics`
    * (`&source=`: the entry of that name, else its `default`),
@@ -77,6 +84,8 @@ export interface Backend {
   apply(cluster: string, obj: K8sObject): Promise<ClusterObject>
   /** PATCH …/{name}?namespace= with a JSON merge patch */
   patch(ref: ObjectRef, patch: Record<string, unknown>): Promise<ClusterObject>
+  /** PATCH …/{name}?subresource=status with a JSON merge patch of its status: `{ status: … }`, which needs `patch` on `<type>/status`. */
+  patchStatus(ref: ObjectRef, status: Record<string, unknown>): Promise<ClusterObject>
   /** DELETE …/{name}?namespace= */
   remove(ref: ObjectRef): Promise<void>
   /** GET …/pods/{name}/log?namespace=&container= — the last lines, each prefixed with its timestamp. */
@@ -102,6 +111,11 @@ export interface Backend {
    * `create` on `pods/portforward`, 409 when `localPort` is in use.
    */
   startPortForward(target: PortForwardTarget, localPort?: number): Promise<PortForward>
+  /**
+   * POST /api/portforwards/{id}/reconnect — has one that is reconnecting or
+   * failed try again now, on its port. Resolves before it has.
+   */
+  reconnectPortForward(id: string): Promise<PortForward>
   /** DELETE /api/portforwards/{id} — ends it and frees its port. */
   stopPortForward(id: string): Promise<void>
   /**
@@ -169,6 +183,7 @@ export const api: Backend = {
   checkUpdates: () => current().checkUpdates(),
   installUpdate: () => current().installUpdate(),
   discoverMetrics: (cluster) => current().discoverMetrics(cluster),
+  sealingControllers: (cluster) => current().sealingControllers(cluster),
   queryRange: (cluster, q) => current().queryRange(cluster, q),
   list: (q) => current().list(q),
   get: (ref) => current().get(ref),
@@ -176,12 +191,14 @@ export const api: Backend = {
   update: (cluster, obj) => current().update(cluster, obj),
   apply: (cluster, obj) => current().apply(cluster, obj),
   patch: (ref, patch) => current().patch(ref, patch),
+  patchStatus: (ref, status) => current().patchStatus(ref, status),
   remove: (ref) => current().remove(ref),
   logs: (ref, container) => current().logs(ref, container),
   exec: (ref, container, command) => current().exec(ref, container, command),
   licenses: () => current().licenses(),
   portForwards: () => current().portForwards(),
   startPortForward: (target, localPort) => current().startPortForward(target, localPort),
+  reconnectPortForward: (id) => current().reconnectPortForward(id),
   stopPortForward: (id) => current().stopPortForward(id),
   watch: (target, handlers) => current().watch(target, handlers),
   followLogs: (ref, container, sinceTime, handlers) => current().followLogs(ref, container, sinceTime, handlers),

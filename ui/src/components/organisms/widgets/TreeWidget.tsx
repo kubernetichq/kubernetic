@@ -1,5 +1,6 @@
 import { useMemo } from "react"
 import { useDiscovery, useResourceLists } from "@/api/hooks"
+import { useClusters } from "@/api/idpHooks"
 import type { Column, TreeChildType, TreeWidget as TreeWidgetSpec } from "@/api/idp"
 import type { ClusterObject, ListQuery, ResourceType } from "@/api/types"
 import { iconForKind } from "@/components/atoms/DynamicIcon"
@@ -11,6 +12,7 @@ import { parseApiVersion } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
 import { paths } from "@/lib/routing"
 import { intentOf } from "@/lib/status"
+import { clusterAt } from "@/lib/topology"
 import { columnText } from "../CellValue"
 import { useDetailsPanel, usePanelRow, usePanelShowing } from "../detailsPanel"
 import { OwnershipTopology } from "./OwnershipTopology"
@@ -56,7 +58,8 @@ function ResourceTree({ widget, source }: { widget: TreeWidgetSpec; source: Clus
   const panel = useDetailsPanel()
   // Down to the bottom of the screen, less the card's padding and border and the page's.
   const [graphRef, toBottom] = useFillHeight<HTMLDivElement>({ gap: 45 })
-  const cluster = widget.cluster ? String(getPath(source, widget.cluster) ?? "") : source.$cluster
+  const { clusters } = useClusters()
+  const cluster = clusterAt(source, widget.cluster, clusters)
   const hidden = useMemo(() => new Set(widget.hideKinds ?? []), [widget.hideKinds])
   const listed = widget.resources ? getPath(source, widget.resources) : undefined
   const discovery = useDiscovery(cluster || undefined)

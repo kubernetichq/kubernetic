@@ -23,11 +23,13 @@ import { certManagerObjects } from "./certmanager"
 import { cnpgObjects, isCnpg } from "./cnpg"
 import { pgoObjects } from "./crunchy"
 import { crossplaneObjects, isManaged } from "./crossplane"
-import { ARGO_CRDS, CALICO_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KYVERNO_CRDS, MONITORING_CRDS, PGO_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, TRAEFIK_CRDS, VPA_CRDS } from "./crds"
+import { ARGO_CRDS, CALICO_CRDS, CAPI_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEKEEPER_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KARPENTER_CRDS, KEDA_CRDS, KEDA_HTTP_CRDS, KNATIVE_CRDS, KYVERNO_CRDS, LONGHORN_CRDS, METALLB_CRDS, MONITORING_CRDS, OPENSHIFT_CRDS, PGO_CRDS, ROLLOUTS_CRDS, SEALED_SECRETS_CRDS, SECRETS_STORE_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, STRIMZI_CRDS, TEKTON_CRDS, TRAEFIK_CRDS, VELERO_CRDS, VPA_CRDS } from "./crds"
 import { CALICO_NS, calicoObjects } from "./calico"
 import { ciliumObjects, hasCilium } from "./cilium"
 import { ISTIO_NS, istioObjects } from "./istio"
+import { hasSecretsStore, secretsStoreObjects } from "./secretsstore"
 import { hasSnapshots, snapshotObjects } from "./snapshots"
+import { VELERO_NS, veleroObjects } from "./velero"
 import { hasVpa, vpaObjects } from "./vpa"
 import { esoObjects } from "./eso"
 import { appliedIn, fluxObjects } from "./flux"
@@ -35,14 +37,28 @@ import { GITHUB_CRDS, githubObjects } from "./github"
 import { GATEWAY_NS, gatewayObjects } from "./gateway"
 import { TRAEFIK_NS, traefikObjects } from "./traefik"
 import { FLEET, shortName, type ClusterSeed } from "./fleet"
+import { hasSealedSecrets, sealedSecretsObjects } from "./sealedSecrets"
+import { hasKarpenter, karpenterObjects } from "./karpenter"
+import { hasKeda, hasKedaHttp, kedaObjects } from "./keda"
+import { hasOtel, OTEL_CRDS, OTEL_NS, OTEL_OPERATOR_NS, otelObjects } from "./opentelemetry"
+import { gatekeeperObjects, GATEKEEPER_NS } from "./gatekeeper"
 import { kyvernoObjects } from "./kyverno"
+import { hasTekton, tektonObjects, TEKTON_NS } from "./tekton"
+import { hasRollouts, rolloutObjects, ROLLOUTS_NS } from "./rollouts"
+import { hasStrimzi, STREAMING_NS, STRIMZI_NS, strimziObjects } from "./strimzi"
+import { hasLonghorn, LONGHORN_CLASS, LONGHORN_DRIVER, LONGHORN_NS, longhornObjects } from "./longhorn"
+import { hasMetallb, metallbObjects, METALLB_NS } from "./metallb"
+import { CAPI_NAMESPACES, clusterApiObjects, hasClusterApi } from "./clusterapi"
+import { hasKnative, knativeObjects, KNATIVE_APPS_NS, KNATIVE_EVENTING_NS, KNATIVE_SERVING_NS, KOURIER_NS } from "./knative"
 import { monitoringObjects } from "./monitoring"
+import { hasOpenShift, openshiftObjects } from "./openshift"
 
-const STORAGE_CLASS: Record<string, string> = { gke: "standard-rwo", eks: "gp3", kind: "standard", k3s: "local-path", aks: "managed-csi" }
+const STORAGE_CLASS: Record<string, string> = { gke: "standard-rwo", eks: "gp3", kind: "standard", k3s: "local-path", aks: "managed-csi", openshift: "gp3-csi" }
 const ZONES: Record<string, string[]> = {
   "europe-west1": ["europe-west1-b", "europe-west1-c", "europe-west1-d"],
   "us-east-1": ["us-east-1a", "us-east-1b", "us-east-1c"],
   "ap-south-1": ["ap-south-1a"],
+  "eu-central-1": ["eu-central-1a", "eu-central-1b", "eu-central-1c"],
   local: ["local"],
 }
 
@@ -52,6 +68,8 @@ function nodeName(c: ClusterSeed, pool: string, r: ReturnType<typeof rng>): stri
       return `gke-${shortName(c.name)}-${pool}-${r.hash(8)}-${r.hash(4)}`
     case "eks":
       return `ip-10-${r.int(0, 3)}-${r.int(0, 255)}-${r.int(2, 254)}.ec2.internal`
+    case "openshift":
+      return `ip-10-0-${r.int(0, 95)}-${r.int(2, 254)}.${c.spec.region}.compute.internal`
     case "kind":
       return `${c.name}-control-plane`
     default:
@@ -68,7 +86,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   const r = rng(c.name)
   const out: K8sObject[] = []
   const clusterAge = c.ageDays * DAY
-  const ctx: BuildCtx = { cluster: c.name, r, nodes: [], storageClass: STORAGE_CLASS[c.spec.provider] }
+  const ctx: BuildCtx = { cluster: c.name, r, nodes: [], storageClass: hasLonghorn(c) ? LONGHORN_CLASS : STORAGE_CLASS[c.spec.provider] }
 
   // Nodes
   let notReady = c.notReadyNodes ?? 0
@@ -90,7 +108,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
           role: c.spec.provider === "kind" ? "control-plane" : undefined,
           ageMs: r.int(2, Math.min(40, c.ageDays)) * DAY,
           os: c.spec.provider === "gke" ? "Container-Optimized OS from Google" : c.spec.provider === "eks" ? "Amazon Linux 2023.8" : "Debian GNU/Linux 12 (bookworm)",
-          runtime: "containerd://2.0.6",
+          runtime: hasOpenShift(c) ? "cri-o://1.33.5" : "containerd://2.0.6",
         }),
       )
       if (ready) readyNodes.push(name)
@@ -112,11 +130,27 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (nsNames.has("cnpg-system")) out.push(...structuredClone(CNPG_CRDS))
   if (nsNames.has("postgres-operator")) out.push(...structuredClone(PGO_CRDS))
   if (nsNames.has("external-secrets")) out.push(...structuredClone(ESO_CRDS))
+  if (hasSecretsStore(c)) out.push(...structuredClone(SECRETS_STORE_CRDS))
   if (nsNames.has("kyverno")) out.push(...structuredClone(KYVERNO_CRDS))
+  if (nsNames.has(GATEKEEPER_NS)) out.push(...structuredClone(GATEKEEPER_CRDS))
+  if (hasRollouts(c)) out.push(...structuredClone(ROLLOUTS_CRDS))
+  if (hasTekton(c)) out.push(...structuredClone(TEKTON_CRDS))
+  if (hasOtel(c)) out.push(...structuredClone(OTEL_CRDS))
+  if (hasMetallb(c)) out.push(...structuredClone(METALLB_CRDS))
+  if (hasLonghorn(c)) out.push(...structuredClone(LONGHORN_CRDS))
+  if (hasClusterApi(c)) out.push(...structuredClone(CAPI_CRDS))
+  if (hasKnative(c)) out.push(...structuredClone(KNATIVE_CRDS))
+  if (hasStrimzi(c)) out.push(...structuredClone(STRIMZI_CRDS))
+  if (hasOpenShift(c)) out.push(...structuredClone(OPENSHIFT_CRDS))
+  if (hasKeda(c)) out.push(...structuredClone(KEDA_CRDS))
+  if (hasKedaHttp(c)) out.push(...structuredClone(KEDA_HTTP_CRDS))
+  if (hasSealedSecrets(c)) out.push(...structuredClone(SEALED_SECRETS_CRDS))
+  if (hasKarpenter(c)) out.push(...structuredClone(KARPENTER_CRDS))
   if (nsNames.has("crossplane-system")) out.push(...structuredClone(CROSSPLANE_CRDS))
   if (nsNames.has(GATEWAY_NS)) out.push(...structuredClone(GATEWAY_CRDS))
   if (nsNames.has(TRAEFIK_NS)) out.push(...structuredClone(TRAEFIK_CRDS))
   if (hasSnapshots(c)) out.push(...structuredClone(SNAPSHOT_CRDS))
+  if (nsNames.has(VELERO_NS)) out.push(...structuredClone(VELERO_CRDS))
   if (hasVpa(c)) out.push(...structuredClone(VPA_CRDS))
   if (nsNames.has(CALICO_NS)) out.push(...structuredClone(CALICO_CRDS))
   if (hasCilium(c)) out.push(...structuredClone(CILIUM_CRDS))
@@ -126,9 +160,10 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
     apiVersion: "storage.k8s.io/v1",
     kind: "StorageClass",
     metadata: meta(ctx, ctx.storageClass, undefined, clusterAge, { annotations: { "storageclass.kubernetes.io/is-default-class": "true" } }),
-    provisioner: { gke: "pd.csi.storage.gke.io", eks: "ebs.csi.aws.com", kind: "rancher.io/local-path", k3s: "rancher.io/local-path", aks: "disk.csi.azure.com" }[c.spec.provider],
+    provisioner: hasLonghorn(c) ? LONGHORN_DRIVER : { gke: "pd.csi.storage.gke.io", eks: "ebs.csi.aws.com", kind: "rancher.io/local-path", k3s: "rancher.io/local-path", aks: "disk.csi.azure.com", openshift: "ebs.csi.aws.com" }[c.spec.provider],
     reclaimPolicy: "Delete",
-    volumeBindingMode: "WaitForFirstConsumer",
+    volumeBindingMode: hasLonghorn(c) ? "Immediate" : "WaitForFirstConsumer",
+    ...(hasLonghorn(c) ? { allowVolumeExpansion: true, parameters: { numberOfReplicas: "2", staleReplicaTimeout: "2880", fsType: "ext4" } } : {}),
   })
 
   for (const ns of [{ name: "default", workloads: [] as ClusterSeed["namespaces"][number]["workloads"], team: undefined }, ...c.namespaces]) {
@@ -306,14 +341,38 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   out.push(...esoObjects(c, ctx, out))
   out.push(...crossplaneObjects(c, ctx, FLEET))
   out.push(...githubObjects(c, ctx))
+  // On its own random stream, after the nodes and the pods that wait for one.
+  out.push(...karpenterObjects(c, ctx, out))
+  // On its own random stream, after the pods that mount secrets.
+  out.push(...secretsStoreObjects(c, ctx, out))
+  out.push(...sealedSecretsObjects(c, ctx, out))
+  // On its own random stream, after the workloads it scales.
+  out.push(...kedaObjects(c, ctx, out))
+  // On its own random stream, after the pods that ask for its sidecar or an agent, before what scrapes it.
+  out.push(...otelObjects(c, ctx, out))
+  // On its own random stream, after the pods its Services send to.
+  out.push(...metallbObjects(c, ctx, out))
+  // On its own random stream, after the claims it keeps and the pods that mount them.
+  out.push(...longhornObjects(c, ctx, out))
+  out.push(...clusterApiObjects(c, ctx))
+  // On its own random stream, after the Services its triggers send to.
+  out.push(...knativeObjects(c, ctx, out))
+  // On its own random stream, after its operator's pod.
+  out.push(...strimziObjects(c, ctx, out))
+  // On its own random stream, after the nodes, the pods on them and the Services its Routes send to.
+  out.push(...openshiftObjects(c, ctx, out))
   // After ESO and CloudNativePG: it resolves their Secrets and monitors their clusters.
   out.push(...monitoringObjects(c, ctx, out))
+  out.push(...rolloutObjects(c, ctx, out))
+  out.push(...tektonObjects(c, ctx))
   // After everything that makes workloads, so each one is evaluated and reported.
   out.push(...kyvernoObjects(c, ctx, out))
+  out.push(...gatekeeperObjects(c, ctx, out))
   out.push(...fluxObjects(c, ctx, out))
   out.push(...retainedVolumes(c, ctx))
   // Each on its own random stream, after what they read: volumes, workloads, pods, nodes.
   out.push(...snapshotObjects(c, ctx, out))
+  out.push(...veleroObjects(c, ctx, out))
   out.push(...vpaObjects(c, ctx, out))
   out.push(...calicoObjects(c, ctx, out))
   out.push(...ciliumObjects(c, ctx, out))
@@ -484,9 +543,12 @@ function clusterObjects(generated: Map<string, K8sObject[]>, unreachable: Readon
         labels: { "portal.kubernetic.com/environment": c.spec.environment, "portal.kubernetic.com/provider": c.spec.provider, "topology.kubernetes.io/region": c.spec.region },
       },
       // Where monitoring is, set up as onboarding would: kube-prometheus' Prometheus.
-      spec: objs.some((o) => o.kind === "Service" && o.metadata.namespace === "monitoring" && o.metadata.name === "prometheus-k8s")
+      spec: objs.some((o) => o.kind === "Service" && o.apiVersion === "v1" && o.metadata.namespace === "monitoring" && o.metadata.name === "prometheus-k8s")
         ? { ...c.spec, metrics: [{ name: "monitoring/prometheus-k8s", kind: "prometheus", default: true, service: { namespace: "monitoring", name: "prometheus-k8s", port: "http", scheme: "http" } }] }
-        : c.spec,
+        : // OpenShift's own: its querier, by its Route.
+          c.spec.provider === "openshift"
+          ? { ...c.spec, metrics: [{ name: "openshift-monitoring/thanos-querier", kind: "thanos", default: true, route: { namespace: "openshift-monitoring", name: "thanos-querier", host: `thanos-querier-openshift-monitoring.apps.${c.name}.acme.io` } }] }
+          : c.spec,
       status: unreachable.has(c.name)
         ? {
             phase: "Unreachable",
@@ -557,6 +619,16 @@ function appResources(objs: K8sObject[], ns: string, outOfSync: boolean) {
   })
 }
 
+/** `status.history`: the revisions an application deployed, the current one last. */
+function deployments(r: ReturnType<typeof rng>, revision: string, finished: string, source: Record<string, string>) {
+  return [2, 1, 0].map((back) => {
+    const at = new Date(Date.parse(finished) - back * 3 * DAY).toISOString()
+    return { id: 2 - back, revision: back ? sha(r) : revision, source, deployStartedAt: at, deployedAt: at, initiatedBy: back === 1 ? { username: "alex@acme.io" } : { automated: true } }
+  })
+}
+
+const sha = (r: ReturnType<typeof rng>) => r.hash(40).replace(/[^a-f0-9]/g, (c) => "abcdef0123456789"[c.charCodeAt(0) % 16])
+
 function argoApplications(generated: Map<string, K8sObject[]>, unreachable: ReadonlySet<string>): K8sObject[] {
   const r = rng("argocd")
   const apps: K8sObject[] = []
@@ -575,11 +647,17 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
     const crashing = broken.some((p) => ["CrashLoopBackOff", "ImagePullBackOff"].includes(p.status.containerStatuses?.[0]?.state?.waiting?.reason))
     const sync = down ? "Unknown" : outOfSync.has(name) ? "OutOfSync" : "Synced"
     const resources = appResources(objs, ns, sync === "OutOfSync")
+    // Argo CD's mark on what it deployed: the application, and the object it is written for.
+    for (const o of appliedIn(objs, ns)) {
+      const id = `${name}:${parseApiVersion(o.apiVersion).group}/${o.kind}:${ns}/${o.metadata.name}`
+      o.metadata.annotations = { ...o.metadata.annotations, "argocd.argoproj.io/tracking-id": id }
+    }
     // Infrastructure apps have no pods: they are as healthy as their least healthy composite resource.
     const worst = (h: string) => ns.startsWith("infra-") && resources.some((x) => x.health?.status === h)
     const health = down ? "Unknown" : crashing || worst("Degraded") ? "Degraded" : broken.length || worst("Progressing") ? "Progressing" : "Healthy"
-    const revision = r.hash(40).replace(/[^a-f0-9]/g, (c) => "abcdef0123456789"[c.charCodeAt(0) % 16])
+    const revision = sha(r)
     const finished = ago(r.int(5, 600) * MIN)
+    const source = { repoURL: "https://github.com/acme/deploy.git", path, targetRevision: seed.spec.environment === "production" ? "release" : "main" }
     apps.push({
       apiVersion: "argoproj.io/v1alpha1",
       kind: "Application",
@@ -596,7 +674,7 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
       },
       spec: {
         project: project(ns),
-        source: { repoURL: "https://github.com/acme/deploy.git", path, targetRevision: seed.spec.environment === "production" ? "release" : "main" },
+        source,
         destination: { name: cluster, namespace: ns },
         syncPolicy: sync === "OutOfSync" ? { syncOptions: ["CreateNamespace=true"] } : { automated: { prune: true, selfHeal: true }, syncOptions: ["CreateNamespace=true"] },
       },
@@ -605,7 +683,8 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
         health: { status: health, ...(health === "Degraded" ? { message: "Deployment has not reached minimum availability" } : {}) },
         operationState: down
           ? { phase: "Error", message: `failed to connect to cluster ${cluster}: i/o timeout`, startedAt: ago(3 * HOUR), finishedAt: ago(3 * HOUR) }
-          : { phase: "Succeeded", message: "successfully synced (all tasks run)", startedAt: finished, finishedAt: finished, syncResult: { revision } },
+          : { phase: "Succeeded", message: "successfully synced (all tasks run)", startedAt: finished, finishedAt: finished, syncResult: { revision, resources: resources.map(({ health: _h, ...x }) => ({ ...x, status: "Synced", syncPhase: "Sync", message: `${x.kind.toLowerCase()}/${x.name} configured` })) } },
+        ...(down ? {} : { history: deployments(rng(`argocd/${name}`), revision, finished, source) }),
         summary: { images: [...new Set(pods.map((p) => p.spec.containers[0].image))] },
         resources,
         reconciledAt: ago(r.int(1, 3) * MIN),
@@ -617,7 +696,7 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
   for (const c of FLEET) {
     const short = shortName(c.name)
     for (const ns of c.namespaces) {
-      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", "crossplane-system"].includes(ns.name)) continue
+      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", GATEKEEPER_NS, ROLLOUTS_NS, TEKTON_NS, OTEL_OPERATOR_NS, OTEL_NS, METALLB_NS, LONGHORN_NS, STRIMZI_NS, STREAMING_NS, ...CAPI_NAMESPACES, KNATIVE_SERVING_NS, KNATIVE_EVENTING_NS, KOURIER_NS, KNATIVE_APPS_NS, "crossplane-system", "keda", VELERO_NS].includes(ns.name) || ns.name.startsWith("openshift-")) continue
       if (ns.name === "kubernetic-system") add("kubernetic", c.name, ns.name, "platform/kubernetic")
       // Each team's composite resources, from its folder in the deploy repo.
       else if (ns.name.startsWith("infra-")) add(ns.name, c.name, ns.name, `infra/${ns.name.slice("infra-".length)}`)
@@ -633,10 +712,45 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
       description: p === "platform" ? "Cluster add-ons owned by the platform team" : `Applications owned by team-${p}`,
       sourceRepos: ["https://github.com/acme/deploy.git"],
       destinations: p === "platform" ? [{ name: "*", namespace: "*" }] : [{ name: "*", namespace: p }, { name: HUB_CLUSTER, namespace: `infra-${p}` }],
-      clusterResourceWhitelist: p === "platform" ? [{ group: "*", kind: "*" }] : [],
+      clusterResourceWhitelist: p === "platform" ? [{ group: "*", kind: "*" }] : [{ group: "", kind: "Namespace" }],
+      // Payments ships itself, but not to production over the weekend.
+      ...(p === "payments"
+        ? {
+            roles: [{ name: "deployer", description: "Syncs the team's applications", groups: ["team-payments"], policies: ["p, proj:payments:deployer, applications, sync, payments/*, allow"] }],
+            syncWindows: [{ kind: "deny", schedule: "0 18 * * 5", duration: "60h", timeZone: "Europe/Athens", applications: ["payments-prod-*"], manualSync: true }],
+          }
+        : {}),
     },
   }))
-  return [...apps, ...projects]
+  // Search's applications are one template, an application for each cluster it runs on.
+  const ofSearch = apps.filter((a) => a.spec.project === "search" && a.spec.destination.namespace === "search")
+  const allGenerated = "All applications have been generated successfully"
+  const set: K8sObject = {
+    apiVersion: "argoproj.io/v1alpha1",
+    kind: "ApplicationSet",
+    metadata: { name: "search", namespace: "argocd", uid: "argo-set-search", creationTimestamp: ago(220 * DAY) },
+    spec: {
+      goTemplate: true,
+      generators: [{ clusters: { selector: { matchLabels: { "acme.io/search": "true" } } } }],
+      template: {
+        metadata: { name: "search-{{.nameNormalized}}" },
+        spec: { project: "search", source: { repoURL: "https://github.com/acme/deploy.git", path: "apps/search/overlays/{{.nameNormalized}}", targetRevision: "main" }, destination: { name: "{{.name}}", namespace: "search" } },
+      },
+    },
+    status: {
+      conditions: [
+        { type: "ErrorOccurred", status: "False", reason: "ApplicationSetUpToDate", message: allGenerated, lastTransitionTime: ago(9 * DAY) },
+        { type: "ParametersGenerated", status: "True", reason: "ParametersGenerated", message: "All parameters have been generated successfully", lastTransitionTime: ago(9 * DAY) },
+        { type: "ResourcesUpToDate", status: "True", reason: "ApplicationSetUpToDate", message: allGenerated, lastTransitionTime: ago(9 * DAY) },
+      ],
+      resources: ofSearch.map((a) => ({ group: "argoproj.io", version: "v1alpha1", kind: "Application", namespace: "argocd", name: a.metadata.name, health: {} })),
+    },
+  }
+  for (const a of ofSearch) {
+    a.metadata.ownerReferences = [{ apiVersion: "argoproj.io/v1alpha1", kind: "ApplicationSet", name: "search", uid: "argo-set-search", controller: true }]
+    delete a.metadata.annotations
+  }
+  return [...apps, set, ...projects]
 }
 
 /**

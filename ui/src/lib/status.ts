@@ -9,17 +9,25 @@ const GOOD = new Set([
   "valid", "keypairverified", "acmeaccountregistered", "isready",
   // External Secrets
   "secretsynced",
+  // Sealed Secrets
+  "unsealed",
   // Kyverno policy results
   "pass",
+  // Gatekeeper: nothing its audit found breaks a constraint
+  "compliant",
   // Crossplane
   "healthypackagerevision",
   // Prometheus Operator and grafana-operator
   "accepted", "synchronized",
   // Vertical Pod Autoscaler
   "provided",
+  // Velero's schedules
+  "enabled",
+  // OpenShift: a route its router took, nodes on the configuration they are to have
+  "admitted", "updated",
 ])
 // Ran and finished: blue, so a pod that is done never reads as one still running.
-const INFO = new Set(["succeeded", "completed", "complete"])
+const INFO = new Set(["succeeded", "completed", "complete", "successful"])
 const WARNING = new Set([
   "pending", "progressing", "containercreating", "outofsync", "unknown", "terminating", "suspended",
   "podinitializing", "degraded-partial", "scaleddown", "warning", "missing", "renewing", "dependencynotready",
@@ -32,16 +40,51 @@ const WARNING = new Set([
   "processing", "issuing", "renewing", "doesnotexist",
   // Kyverno: a rule that fails without being scored
   "warn",
+  // MetalLB: a pool with no address left to give
+  "full",
+  // Gatekeeper: something already there breaks a constraint
+  "violated",
   // Crossplane, while the cloud creates or deletes a resource, or when reconciling is paused
   "creating", "deleting", "reconcilepaused", "unknownpackagerevisionhealth", "inactivepackagerevision",
   // Prometheus Operator: a replica down, a resource no server selects, reconciling paused; grafana-operator: no instance takes it
   "somepodsnotready", "notselected", "paused", "nomatchinginstance",
+  // OpenTelemetry Operator: a collector it was told to leave alone
+  "unmanaged",
   // VPA, while it gathers samples; Calico's and Cilium's disabled pools; a Cilium endpoint on its way
   "lowconfidence", "nopodsmatched", "disabled", "waiting-for-identity", "regenerating", "restoring",
   // Crunchy Data's PGO: a cluster shut down on purpose; a major upgrade waiting on its annotation or the cluster to stop
   "shutdown", "pgupgradenotallowed", "pgclusternotshutdown", "pgupgradeprogressing",
+  // Velero, while it backs up or restores, and one that left some of it out
+  "queued", "readytostart", "inprogress", "waitingforpluginoperations", "waitingforpluginoperationspartiallyfailed",
+  "finalizingpartiallyfailed", "partiallyfailed", "prepared", "canceling",
+  // Karpenter: a node on its way, one whose NodePool or class changed since, a pool whose nodes don't join
+  "launching", "registering", "initializing", "drifted", "nodesnotjoining", "startuptaintsexist", "knownephemeraltaintsexist", "resourcenotregistered",
+  // KEDA: a trigger can't be read, so the fallback's replicas run, or the other triggers decide alone
+  "fallback", "partialtriggererror", "hpametricsunavailable", "failedgetexternalmetric", "failedgetresourcemetric",
+  // Tekton: a run on its way, held, or being stopped
+  "pipelinerunpending", "taskrunpending", "resolvingpipelineref", "resolvingtaskref", "resolvingstepactionref", "toberetried",
+  "pipelinerunstopping", "cancelledrunningfinally", "stoppedrunningfinally", "pipelineruntimeoutrunningfinally", "exceedednoderesources", "exceededresourcequota",
+  // Argo Rollouts: an analysis that could say neither yes nor no
+  "inconclusive",
+  // Longhorn: a volume on its way, and a node or a disk told to take no replica
+  "attaching", "detaching", "evicting", "schedulingdisabled", "kubernetesnodecordoned",
+  // Cluster API and OpenShift: a cluster or a machine on its way, machines being replaced, added or removed
+  "provisioning", "rollingout", "scalingup", "scalingdown", "updating",
+  // Strimzi: a connector's task no worker has taken yet
+  "unassigned",
 ])
 const CRITICAL = new Set([
+  // Tekton: a run it couldn't start as it is, one that took too long, a step that failed
+  "couldntgetpipeline", "couldntgettask", "couldntgetpipelineresult", "parametermissing", "parametertypemismatch", "paramarrayindexinginvalid", "objectparameterkeysmissing",
+  "invalidparamvalue", "invalidworkspacebindings", "invalidtaskrunspecs", "invalidtaskresultreference", "invalidmatrixparametertypes", "invalidpipelineresourcebindings", "pipelinevalidationfailed",
+  "pipelineinvalidgraph", "createrunfailed", "requiredworkspacemarkedoptional", "resourceverificationfailed", "pipelineruntimeout", "taskruntimeout",
+  "pipelineruncouldntcancel", "pipelineruncouldnttimeout", "taskrunimagepullfailed", "createcontainerconfigerror", "podcreationfailed", "podadmissionfailed",
+  "taskrunresolutionfailed", "taskrunvalidationfailed", "taskrunstoppedsidecarfailed", "taskrunresultlargerthanallowedlimit", "podevicted", "stepoom", "stepfailed", "sidecaroom", "sidecarfailed", "initcontainerfailed", "initcontaineroom",
+  // Sealed Secrets: no key of the controller's opens it, a Secret of its name is someone else's, or its Secret couldn't be written
+  "unsealfailed", "secretnotmanaged", "updatefailed",
+  // Karpenter: what keeps a pool or a node class from launching, and a node from coming up
+  "nodeclassnotready", "nodeclassnotfound", "nodeclassterminating", "nodepoolvalidationfailed", "aminotfound", "unsupportedalias",
+  "subnetsnotfound", "securitygroupsnotfound", "launchfailed", "multiplenodesfound",
   "failed", "crashloopbackoff", "error", "degraded", "notready", "false", "unreachable", "imagepullbackoff",
   "errimagepull", "lost", "oomkilled", "unavailable", "expired", "forbidden",
   // Flux reasons
@@ -63,6 +106,20 @@ const CRITICAL = new Set([
   "nopodready", "invalidconfiguration", "rejected", "applyfailed",
   // VPA; Cilium endpoints and load balancer pools
   "configunsupported", "not-ready", "disconnected", "conflict",
+  // Velero: a backup, restore or schedule it won't run as it is
+  "failedvalidation",
+  // Longhorn: a volume with no replica left, a replica with no disk to live on, and what keeps replicas off a node or a disk
+  "faulted", "unscheduled", "unschedulable", "managerpoddown", "managerpodmissing", "kubernetesnodegone", "kubernetesnodenotready",
+  "kubernetesnodepressure", "nodenotready", "diskunschedulable", "diskpressure", "disknotready", "diskfilesystemchanged", "nodiskinfo", "diskserviceunreachable",
+  // Cluster API: a machine its health check gave up on, too many of them to replace any, a class that can't be used
+  "unhealthy", "remediationstopped", "refversionsnotuptodate", "variablediscoveryfailed",
+  // OpenShift: an update that can't go on, and why a router refuses a route
+  "failing", "hostalreadyclaimed", "nohostvalue", "invalidhost", "extendedvalidationfailed",
+  // KEDA: nothing scales it, a CloudEventSource that can't deliver, and the HTTP add-on's routes
+  "scaledobjectcheckfailed", "scaledjobcheckfailed", "triggererror", "errorscalingtarget", "errorgettingcurrentreplicas",
+  "kedajobcreatefailed", "cloudeventsourcefailed", "createerror",
+  // Knative: a revision that never came up, a service left with an older one or none, a broker or trigger that takes or delivers nothing
+  "containermissing", "revisionfailed", "revisionmissing", "progressdeadlineexceeded", "channeltemplatefailed", "brokerdoesnotexist", "unable to get the subscriber's uri",
 ])
 
 /** Maps a status word to an intent. Unknown words are neutral. */

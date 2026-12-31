@@ -2,9 +2,11 @@ import { FitAddon } from "@xterm/addon-fit"
 import { Terminal as XTerm } from "@xterm/xterm"
 import "@xterm/xterm/css/xterm.css"
 import { useEffect, useRef } from "react"
+import { toast } from "sonner"
 import type { ExecSession } from "@/api/types"
 import { cn } from "@/lib/utils"
 import { themeRoot } from "@/lib/frame"
+import { APPLE } from "@/lib/platform"
 
 /** Zinc, like LogViewer. */
 const THEME = {
@@ -14,6 +16,36 @@ const THEME = {
   selectionBackground: "#3f3f46",
   black: "#18181b",
   brightBlack: "#52525b",
+}
+
+/**
+ * Copies the selection as terminals on Linux and Windows do: Ctrl+Shift+C, and
+ * Ctrl+C while text is selected (with none, it interrupts, as ever). xterm
+ * knows neither: it leaves the first to the browser, which opens its
+ * inspector, and interrupts on the second. A Mac's ⌘C, and pasting, are the
+ * browser's own.
+ */
+function copyKeys(t: XTerm) {
+  // Whether the press being held copied: its repeats must not interrupt once
+  // the selection is gone.
+  let copied = false
+  t.attachCustomKeyEventHandler((e) => {
+    // By keyCode, as xterm reads ^C: the same key on a layout that isn't Latin.
+    if (e.type !== "keydown" || e.keyCode !== 67 || !e.ctrlKey || e.altKey || e.metaKey) return true
+    if (!e.repeat) copied = false
+    if (!e.shiftKey && !copied && !t.hasSelection()) return true
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.repeat || !t.hasSelection()) return false
+    copied = true
+    const failed = () => toast.error("Couldn't copy to the clipboard")
+    // No clipboard where the page isn't served securely (plain http).
+    if (!navigator.clipboard) failed()
+    else void navigator.clipboard.writeText(t.getSelection()).then(undefined, failed)
+    // So the next Ctrl+C interrupts.
+    if (!e.shiftKey) t.clearSelection()
+    return false
+  })
 }
 
 /**
@@ -52,6 +84,7 @@ export function Terminal({
     t.loadAddon(fit)
     t.open(el.current!)
     term.current = t
+    if (!APPLE) copyKeys(t)
     const offData = session.onData((d) => t.write(d))
     const input = t.onData((d) => session.write(d))
     const resize = t.onResize(({ cols, rows }) => session.resize(cols, rows))

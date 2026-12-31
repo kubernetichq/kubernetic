@@ -7,6 +7,8 @@ export function jsonPathToPath(jsonPath: string): string {
     .replace(/^\{?\.?/, "")
     .replace(/\}$/, "")
     .replace(/\[\?\(@\.([\w-]+)\s*==\s*["']([^"']+)["']\)\]/g, "[$1=$2]")
+    // A quoted key, its dots escaped (`.metadata.labels['serving\.knative\.dev/service']`).
+    .replace(/\[(["'])((?:(?!\1).)+)\1\]/g, (_, _quote: string, key: string) => `["${key.replace(/\\\./g, ".")}"]`)
     // A key with dots escaped (`.metadata.labels.io\.kubernetes\.pod\.namespace`) is one key.
     .replace(/(^|\.)((?:[\w/-]+\\\.)+[\w/-]+)/g, (_, _dot: string, key: string) => `["${key.replace(/\\\./g, ".")}"]`)
 }
@@ -17,7 +19,8 @@ function printerColumn(c: PrinterColumn): Column {
   const priority = c.priority ? { priority: c.priority } : {}
   if (c.type === "date") return { header: c.name, path, format: "age", ...priority }
   // An optional "Status" is a condition's message, not a state.
-  const statusy = !c.priority && /status|ready|phase|health|sync/i.test(c.name)
+  // A count of what is ready is a number, not a status.
+  const statusy = !c.priority && c.type !== "integer" && c.type !== "number" && /status|ready|phase|health|sync/i.test(c.name)
   return { header: c.name, path, format: statusy ? "status" : c.type === "integer" || c.type === "number" ? "number" : "text", ...priority }
 }
 

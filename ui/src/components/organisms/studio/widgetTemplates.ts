@@ -117,6 +117,13 @@ export const WIDGET_TEMPLATES: WidgetTemplate[] = [
     }),
   },
   {
+    type: "logs",
+    label: "Logs",
+    icon: "scroll-text",
+    description: "What pods write, merged and followed, or the lines of it about one thing.",
+    create: (id) => ({ id, type: "logs", title: "Logs", colSpan: 12, query: { ...pods, labelSelector: "app=storefront-web" } }),
+  },
+  {
     type: "form",
     label: "Form",
     icon: "sparkles",

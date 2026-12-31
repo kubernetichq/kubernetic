@@ -276,3 +276,18 @@ func TestRouteHost(t *testing.T) {
 		})
 	}
 }
+
+func TestGuessProvider(t *testing.T) {
+	for server, want := range map[string]string{
+		"https://ABC.gr7.eu-west-1.eks.amazonaws.com":     "eks",
+		"https://shop-dns-1.hcp.westeurope.azmk8s.io:443": "aks",
+		"https://127.0.0.1:6443":                          "kind",
+		"https://api.ocp.example.com:6443":                "openshift",
+		"https://api.crc.testing:6443":                    "openshift",
+		"https://34.90.1.2":                               "gke",
+	} {
+		if got := GuessProvider(server); got != want {
+			t.Errorf("GuessProvider(%q) = %q, want %q", server, got, want)
+		}
+	}
+}

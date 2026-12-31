@@ -9,6 +9,7 @@ import { PermissionGate } from "@/components/molecules/PermissionGate"
 import { Button } from "@/components/ui/button"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { typesOf } from "@/lib/anyType"
 import { can, canSomewhere } from "@/lib/access"
 import { singleNamespace } from "@/lib/names"
 import { paths } from "@/lib/routing"
@@ -54,7 +55,8 @@ export function useCreateResource({ list, namespace: listed, yaml = false, bar =
   const [yamlOpen, setYamlOpen] = useState(false)
   const fanOut = list.cluster.includes("*")
   const discovery = useFleetDiscovery(list.cluster, list.group)
-  const type = discovery.data?.find((t) => t.group === list.group && t.resource === list.resource)
+  // Of a list of every type of a group, the first says what they share; the form or the YAML says which is made.
+  const type = typesOf(list, discovery.data)[0]
   const form = useFormForType(list.group, list.resource)
   const allowed = fanOut
     ? canSomewhere(access, "create", list)

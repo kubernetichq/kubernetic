@@ -20,7 +20,17 @@ export interface DataColumn<T> {
   align?: "left" | "right"
   /** Enables sorting on this column. */
   sortValue?: (row: T) => string | number | undefined
+  /** Takes the width the others leave, which is the first column's otherwise: for long text, cut only where that ends (`TruncatedText`, `max-w-full`). */
+  grow?: boolean
   className?: string
+}
+
+/** A `grow` column's cells: `max-w-0` keeps their text from widening the table. */
+const GROW = "w-full max-w-0 min-w-64"
+
+export interface Sort {
+  id: string
+  dir: 1 | -1
 }
 
 /** Why a row became the selected one: the user asked for it, or moved onto it. */
@@ -51,6 +61,8 @@ export interface DataTableProps<T> {
   detailsOpen?: boolean
   /** Closes that panel and leaves the row selected. Its presence means the table has a panel. */
   onCloseDetails?: () => void
+  /** What it is sorted by until the viewer sorts it: a column's `id`, 1 ascending, -1 descending. Default: `rows` as they come. */
+  defaultSort?: Sort
   /** Walks its rows with the keyboard. Defaults to tables whose rows do something. */
   keyboardNav?: boolean
   toolbar?: ReactNode
@@ -135,6 +147,7 @@ export function DataTable<T>({
   rowActions,
   detailsOpen,
   onCloseDetails,
+  defaultSort,
   keyboardNav,
   toolbar,
   filters,
@@ -143,7 +156,9 @@ export function DataTable<T>({
   className,
 }: DataTableProps<T>) {
   const [query, setQuery] = useState("")
-  const [sort, setSort] = useState<{ id: string; dir: 1 | -1 } | undefined>()
+  const [picked, setPicked] = useState<Sort>()
+  const sort = picked ?? defaultSort
+  const { id: sortId, dir: sortDir } = sort ?? {}
   // Index into `visible` of the row the roving tabindex sits on.
   const [active, setActive] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -155,7 +170,7 @@ export function DataTable<T>({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     let out = q && searchText ? rows.filter((r) => searchText(r).toLowerCase().includes(q)) : rows
-    const col = sort && columns.find((c) => c.id === sort.id)
+    const col = sortId === undefined ? undefined : columns.find((c) => c.id === sortId)
     if (col?.sortValue) {
       out = [...out].sort((a, b) => {
         const x = col.sortValue!(a)
@@ -163,11 +178,11 @@ export function DataTable<T>({
         if (x === y) return 0
         if (x === undefined) return 1
         if (y === undefined) return -1
-        return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * sort!.dir
+        return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * sortDir!
       })
     }
     return out
-  }, [rows, query, searchText, sort, columns])
+  }, [rows, query, searchText, sortId, sortDir, columns])
 
   // Grouped, the groups folded away, by the grouping they were folded in.
   const [folded, setFolded] = useState<{ id?: string; keys: ReadonlySet<string> }>({ keys: NO_KEYS })
@@ -466,7 +481,8 @@ export function DataTable<T>({
   }))
 
   const toggleSort = (id: string) =>
-    setSort((s) => (s?.id !== id ? { id, dir: 1 } : s.dir === 1 ? { id, dir: -1 } : undefined))
+    // Ascending, descending, then as at first: by the column it is at first sorted by, that is ascending again.
+    setPicked(sort?.id !== id ? { id, dir: 1 } : sort.dir === 1 ? { id, dir: -1 } : id === defaultSort?.id ? { id, dir: 1 } : undefined)
 
   return (
     <div
@@ -544,7 +560,8 @@ export function DataTable<T>({
             // The first column (the name) takes the room the others' content leaves, as Linear's lists do: the rest
             // keep their width, so as the page's width changes (a panel sliding, the window resized) only the name
             // narrows or widens, and nothing else moves. Spread over every column, each slid at its own pace.
-            "w-full caption-bottom text-[13px] [&_tr>:first-child]:w-full",
+            "w-full caption-bottom text-[13px]",
+            !columns.some((c) => c.grow) && "[&_tr>:first-child]:w-full",
             edge && "[&_tr>:first-child]:pl-4 [&_tr>:last-child]:pr-4",
             edge?.page && "md:[&_tr>:first-child]:pl-6 md:[&_tr>:last-child]:pr-6",
           )}
@@ -559,7 +576,7 @@ export function DataTable<T>({
               {columns.map((c) => (
                 <TableHead
                   key={c.id}
-                  className={cn("h-8 text-xs font-medium whitespace-nowrap text-muted-foreground", c.align === "right" && "text-right", c.className)}
+                  className={cn("h-8 text-xs font-medium whitespace-nowrap text-muted-foreground", c.align === "right" && "text-right", c.grow && GROW, c.className)}
                   aria-sort={sort?.id === c.id ? (sort.dir === 1 ? "ascending" : "descending") : undefined}
                 >
                   <HeaderHint description={c.description}>
@@ -710,7 +727,7 @@ const DataRow = memo(function DataRow<T>({ row, index, line, columns, rowActions
       aria-selected={selectable ? selected : undefined}
     >
       {columns.map((c) => (
-        <TableCell key={c.id} className={cn("max-w-md py-1.5 align-middle", c.align === "right" && "text-right tabular-nums", c.className)}>
+        <TableCell key={c.id} className={cn("max-w-md py-1.5 align-middle", c.align === "right" && "text-right tabular-nums", c.grow && GROW, c.className)}>
           {c.cell(row)}
         </TableCell>
       ))}

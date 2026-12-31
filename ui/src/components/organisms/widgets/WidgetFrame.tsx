@@ -1,14 +1,34 @@
 import { MousePointerClick } from "lucide-react"
 import type { ReactNode } from "react"
 import { Link } from "react-router"
+import type { ClusterObject } from "@/api/types"
 import { CARD_ALONE, CARD_TITLED, CardEdgeContext } from "@/components/molecules/cardEdge"
 import { TableCount, TableCountProvider, useTableCount } from "@/components/molecules/tableCount"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
+import { usePageState } from "./pageState"
 
 /** Explains why a widget is waiting: it is bound to something that has no value yet. */
 export function WaitingForInput({ missing }: { missing: string[] }) {
   const source = missing.map((m) => m.match(/^widgets\.([\w-]+)\.selectedRow/)?.[1]).find(Boolean)
+  // An object the page's own names (its view's `related`): being read, or read and not there.
+  const related = missing.map((m) => m.match(/^object\.\$related\.([\w-]+)/)?.[1]).find(Boolean)
+  const object = usePageState().context?.object as ClusterObject | undefined
+  if (related && !object?.$related) return <Skeleton className="m-4 h-16" />
+  if (related) {
+    return (
+      <p className="py-8 text-center text-sm text-muted-foreground">
+        {object!.$related![related] ? (
+          <>
+            Its {related}, {object!.$related![related].kind} <span className="font-mono">{object!.$related![related].metadata.name}</span>, has nothing to show here.
+          </>
+        ) : (
+          <>Its {related} isn't there, or you may not read it.</>
+        )}
+      </p>
+    )
+  }
   return (
     <div className="flex flex-col items-center gap-2 py-8 text-center text-sm text-muted-foreground">
       <MousePointerClick className="size-5" />

@@ -47,9 +47,8 @@ spec:
       resources: [nodes]
       verbs: [get, list]
     - clusters: [mgmt-eu-west]
-      namespaces: [argocd]
       apiGroups: [argoproj.io]
-      resources: [applications, appprojects]
+      resources: [applications, applicationsets, appprojects]
       verbs: [get, list]
     - clusters: ["*"]
       namespaces: [flux-system]
@@ -68,7 +67,7 @@ spec:
       resources: [repositories, pullrequests]
       verbs: [get, list]
   ui:
-    pages: [home, self-service, storage, argocd, flux, github]
+    pages: [home, self-service, storage, argocd, argo-rollouts, tekton, flux, github]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy
@@ -82,12 +81,12 @@ spec:
   rules:
     - clusters: ["dev-*", "staging-*"]
       namespaces: [payments, "payments-pr-*"]
-      apiGroups: ["", apps, batch, autoscaling, autoscaling.k8s.io, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, postgresql.cnpg.io, external-secrets.io, kyverno.io, wgpolicyk8s.io]
+      apiGroups: ["", apps, argoproj.io, tekton.dev, batch, autoscaling, autoscaling.k8s.io, keda.sh, eventing.keda.sh, http.keda.sh, networking.k8s.io, route.openshift.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, opentelemetry.io, postgresql.cnpg.io, external-secrets.io, secrets-store.csi.x-k8s.io, bitnami.com, kyverno.io, wgpolicyk8s.io, templates.gatekeeper.sh, constraints.gatekeeper.sh]
       resources: ["*"]
       verbs: ["*"]
     - clusters: ["prod-*"]
       namespaces: [payments]
-      apiGroups: ["", apps, batch, autoscaling, autoscaling.k8s.io, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, postgresql.cnpg.io, external-secrets.io, kyverno.io, wgpolicyk8s.io]
+      apiGroups: ["", apps, argoproj.io, tekton.dev, batch, autoscaling, autoscaling.k8s.io, keda.sh, eventing.keda.sh, http.keda.sh, networking.k8s.io, route.openshift.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, opentelemetry.io, postgresql.cnpg.io, external-secrets.io, secrets-store.csi.x-k8s.io, bitnami.com, kyverno.io, wgpolicyk8s.io, templates.gatekeeper.sh, constraints.gatekeeper.sh]
       resources: ["*"]
       verbs: [get, list, watch]
     # Production databases are read-only too, but the team can take a backup before a migration.
@@ -113,14 +112,14 @@ spec:
       resources: ["*"]
       verbs: [get, list, watch]
   ui:
-    pages: [payments, workloads, autoscaling, events, monitoring, cnpg, kyverno, crossplane]
+    pages: [payments, workloads, argo-rollouts, tekton, autoscaling, keda, events, monitoring, opentelemetry, cnpg, secrets-store, sealed-secrets, kyverno, gatekeeper, crossplane]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy
 metadata:
   name: sre-oncall
 spec:
-  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, Flux reconcile and suspend, Postgres scale, restart, roles and backups, scaling and pausing Prometheus and Alertmanager, pausing Crossplane).
+  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, promote, abort and undo Argo Rollouts, run again and cancel Tekton runs, Flux reconcile and suspend, Postgres scale, restart, roles and backups, Velero backups, restores and pausing schedules, scaling and pausing Prometheus and Alertmanager, pausing Crossplane, pausing KEDA, raising a Karpenter pool's limits, scaling OpenShift's MachineSets and pausing its MachineConfigPools).
   subjects:
     - kind: Group
       name: sre-oncall
@@ -133,6 +132,16 @@ spec:
       apiGroups: [apps]
       resources: [deployments, statefulsets]
       verbs: [patch]
+    # Argo Rollouts: its controller is told to promote or abort in the status, a subresource RBAC grants apart.
+    - clusters: ["*"]
+      apiGroups: [argoproj.io]
+      resources: [rollouts, rollouts/status]
+      verbs: [patch]
+    # Tekton: a run that failed for no fault of its own is run again, one that hangs is cancelled.
+    - clusters: ["*"]
+      apiGroups: [tekton.dev]
+      resources: [pipelineruns, taskruns]
+      verbs: [create, patch]
     - clusters: ["*"]
       apiGroups: [""]
       resources: [pods]
@@ -148,8 +157,8 @@ spec:
       verbs: [patch]
     - clusters: ["*"]
       namespaces: [flux-system]
-      apiGroups: [source.toolkit.fluxcd.io, source.extensions.fluxcd.io, kustomize.toolkit.fluxcd.io, helm.toolkit.fluxcd.io, image.toolkit.fluxcd.io]
-      resources: [gitrepositories, ocirepositories, helmrepositories, buckets, artifactgenerators, kustomizations, helmreleases, imagerepositories]
+      apiGroups: [source.toolkit.fluxcd.io, source.extensions.fluxcd.io, kustomize.toolkit.fluxcd.io, helm.toolkit.fluxcd.io, image.toolkit.fluxcd.io, notification.toolkit.fluxcd.io]
+      resources: [gitrepositories, ocirepositories, helmrepositories, helmcharts, buckets, artifactgenerators, kustomizations, helmreleases, imagerepositories, imagepolicies, imageupdateautomations, alerts, providers, receivers]
       verbs: [patch]
     - clusters: ["*"]
       apiGroups: [postgresql.cnpg.io]
@@ -159,6 +168,15 @@ spec:
       apiGroups: [postgresql.cnpg.io]
       resources: [backups]
       verbs: [create]
+    # Velero: a backup before a fix, a restore after one, their logs, and schedules paused meanwhile. Never deleting backups.
+    - clusters: ["*"]
+      apiGroups: [velero.io]
+      resources: [backups, restores, downloadrequests]
+      verbs: [create]
+    - clusters: ["*"]
+      apiGroups: [velero.io]
+      resources: [schedules]
+      verbs: [patch]
     # Crunchy PGO: scale, restart, back up or shut down a cluster.
     - clusters: ["*"]
       apiGroups: [postgres-operator.crunchydata.com]
@@ -170,13 +188,37 @@ spec:
       apiGroups: [monitoring.coreos.com]
       resources: [prometheuses, alertmanagers]
       verbs: [patch]
+    # OpenTelemetry: scaling a collector that can't keep up, and keeping the operator off one during a manual fix.
+    - clusters: ["*"]
+      apiGroups: [opentelemetry.io]
+      resources: [opentelemetrycollectors]
+      verbs: [patch]
+    # KEDA: hold a workload at a count during an incident, and let it scale again.
+    - clusters: ["*"]
+      apiGroups: [keda.sh]
+      resources: [scaledobjects, scaledjobs]
+      verbs: [patch]
+    # Karpenter: more room for a pool that reached its limit.
+    - clusters: ["*"]
+      apiGroups: [karpenter.sh]
+      resources: [nodepools]
+      verbs: [patch]
+    # OpenShift: more machines, and nodes kept from restarting during an incident.
+    - clusters: ["*"]
+      apiGroups: [machine.openshift.io]
+      resources: [machinesets]
+      verbs: [patch]
+    - clusters: ["*"]
+      apiGroups: [machineconfiguration.openshift.io]
+      resources: [machineconfigpools]
+      verbs: [patch]
     # Pausing Crossplane stops it fighting a manual fix in the cloud.
     - clusters: [mgmt-eu-west]
       apiGroups: [platform.acme.io]
       resources: ["*"]
       verbs: [patch]
   ui:
-    pages: [home, workloads, events, monitoring, nodes, autoscaling, storage, snapshots, gateway, traefik, istio, calico, cilium, certificates, argocd, flux, cnpg, crunchy-postgres, kyverno, crossplane, payments, access]
+    pages: [home, workloads, events, monitoring, opentelemetry, nodes, openshift, autoscaling, keda, karpenter, cluster-api, storage, snapshots, velero, longhorn, gateway, traefik, istio, calico, cilium, metallb, knative, certificates, secrets-store, sealed-secrets, argocd, argo-rollouts, tekton, flux, cnpg, crunchy-postgres, strimzi, kyverno, gatekeeper, crossplane, payments, access]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy

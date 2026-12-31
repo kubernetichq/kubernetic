@@ -1,13 +1,12 @@
 import { ExternalLink, LayoutTemplate, Save, Undo2 } from "lucide-react"
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
+import { useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { Link, useNavigate } from "react-router"
 import { toast } from "sonner"
-import { parse } from "yaml"
 import { metadataOnly } from "@/api/client"
 import { useAccess, useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
 import { useFleetDiscovery, useView } from "@/api/idpHooks"
-import { IDP_GROUP, onTheHub, type Cluster, type DetailTab, type Page, type Form, type View, type Widget } from "@/api/idp"
-import { wholeRef, type ClusterObject, type K8sObject, type ObjectRef } from "@/api/types"
+import { IDP_GROUP, onTheHub, type Cluster, type DetailTab, type Page, type Form, type RelatedObject, type View, type Widget } from "@/api/idp"
+import { wholeRef, type ClusterObject, type ObjectRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
@@ -19,6 +18,7 @@ import { CARD_TITLED, CardEdgeContext } from "@/components/molecules/cardEdge"
 import { TableCount, TableCountProvider, useTableCount } from "@/components/molecules/tableCount"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { KeyValueList } from "@/components/molecules/KeyValueList"
+import { SecretModeToggle } from "@/components/molecules/SecretModeToggle"
 import { YamlEditor } from "@/components/molecules/YamlEditor"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -26,13 +26,14 @@ import { DropdownMenuItem, DropdownMenuShortcut } from "@/components/ui/dropdown
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
+import { useObjectDraft } from "@/hooks/use-object-draft"
 import { useCarriedOpen } from "@/lib/carriedOpen"
 import { displayStatus, isBuiltIn, parseApiVersion } from "@/lib/k8s"
+import { isSecret } from "@/lib/path"
 import { paths } from "@/lib/routing"
 import { cn } from "@/lib/utils"
-import { CellValue } from "./CellValue"
+import { CellValue, columnText } from "./CellValue"
 import { ClusterResources } from "./ClusterResources"
-import { objectYaml } from "./EditYamlDialog"
 import { EventsPanel } from "./EventsPanel"
 import { LogsPanel, PodSetLogsPanel } from "./LogsPanel"
 import { MonitoringMenuItem, MonitoringSetupDialog } from "./MonitoringSetupDialog"
@@ -43,7 +44,10 @@ import { FormRunner } from "./FormRunner"
 import { ResourceTable } from "./ResourceTable"
 import { useClusterEnvironments } from "./useClusterEnvironments"
 import { useNamespacePods, usePodSets, type PodSets } from "./usePodSets"
+import { readsNewest, useNewest } from "./useNewest"
+import { useRelated } from "./useRelated"
 import { DrillProvider } from "./widgets/drill"
+import { useFillHeight } from "@/hooks/use-fill-height"
 import { TOPOLOGY_TAB_ID } from "./widgets/OwnershipTopology"
 import { PageCanvas } from "./widgets/PageCanvas"
 
@@ -158,7 +162,8 @@ function DetailActions({
 /**
  * The object as YAML. One the screen has by its metadata alone (a Secret) is
  * fetched and watched whole here, only while this tab is open: one of the two
- * places a Secret's values are read (`WHOLE`), the other an edit.
+ * places a Secret's values are read (`WHOLE`), the other an edit. It shows
+ * those values decoded, all in one text, or the manifest.
  */
 function YamlTab({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: ClusterObject; namespaced: boolean }) {
   const partial = metadataOnly(objRef)
@@ -174,29 +179,17 @@ function LiveYaml({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: Cluster
   const builtIn = isBuiltIn(obj)
   const canUpdate = useCan(builtIn ? "create" : "update", { cluster: objRef.cluster, group: objRef.group, resource: objRef.resource, namespace: objRef.namespace, namespaced })
   const update = useUpdateResource()
-  const original = useMemo(() => objectYaml(obj), [obj])
-  const [draft, setDraft] = useState(original)
-  const [dirty, setDirty] = useState(false)
-  // Follow the live object until the user starts editing.
-  useEffect(() => {
-    if (!dirty) setDraft(original)
-  }, [original, dirty])
-
-  let parseError: string | undefined
-  let parsed: K8sObject | undefined
-  try {
-    parsed = parse(draft)
-  } catch (e) {
-    parseError = (e as Error).message
-  }
+  // Follows the live object until the user starts editing.
+  const draft = useObjectDraft(obj)
+  const { dirty } = draft
 
   const save = () => {
-    if (!parsed) return
+    if (!draft.parsed) return
     update.mutate(
-      { cluster: objRef.cluster, object: parsed },
+      { cluster: objRef.cluster, object: draft.parsed },
       {
-        onSuccess: () => {
-          setDirty(false)
+        onSuccess: (result) => {
+          draft.saved(result)
           toast.success(`Saved ${obj.kind} ${obj.metadata.name}`)
         },
       },
@@ -208,10 +201,10 @@ function LiveYaml({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: Cluster
       <div className="flex items-center gap-2">
         {canUpdate ? (
           <>
-            <Button size="sm" onClick={save} disabled={!dirty || !!parseError || update.isPending}>
+            <Button size="sm" onClick={save} disabled={!dirty || !draft.parsed || update.isPending}>
               <Save /> {update.isPending ? "Saving…" : "Save"}
             </Button>
-            <Button size="sm" variant="outline" disabled={!dirty} onClick={() => (setDraft(original), setDirty(false), update.reset())}>
+            <Button size="sm" variant="outline" disabled={!dirty} onClick={() => (draft.reset(), update.reset())}>
               <Undo2 /> Discard
             </Button>
             <span className="text-xs text-muted-foreground">
@@ -225,9 +218,10 @@ function LiveYaml({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: Cluster
           </span>
         )}
       </div>
-      {parseError && (
+      {isSecret(obj) && <SecretModeToggle mode={draft.mode} onChange={draft.show} editable={canUpdate} disabled={!draft.parsed} />}
+      {draft.error && (
         <Alert variant="destructive">
-          <AlertDescription className="font-mono text-xs">{parseError}</AlertDescription>
+          <AlertDescription className="font-mono text-xs">{draft.error}</AlertDescription>
         </Alert>
       )}
       {update.isError && (
@@ -235,7 +229,7 @@ function LiveYaml({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: Cluster
           <AlertDescription className="font-mono text-xs break-words">{(update.error as Error).message}</AlertDescription>
         </Alert>
       )}
-      <YamlEditor value={draft} onChange={canUpdate ? (v) => (setDraft(v), setDirty(true)) : undefined} height="560px" />
+      <YamlEditor key={draft.mode} value={draft.text} onChange={canUpdate ? draft.edit : undefined} height="560px" />
     </div>
   )
 }
@@ -243,9 +237,14 @@ function LiveYaml({ objRef, obj, namespaced }: { objRef: ObjectRef; obj: Cluster
 /** The Overview's cluster and namespace open what they name, as a table's links do. */
 const OVERVIEW_LINK = "font-medium text-foreground underline-offset-4 hover:text-primary hover:underline"
 
-function OverviewTab({ obj, view, objRef }: { obj: ClusterObject; view: View | undefined; objRef: ObjectRef }) {
+function OverviewTab({ obj: own, view, objRef }: { obj: ClusterObject; view: View | undefined; objRef: ObjectRef }) {
+  // With what the view reads beside it (the workload a ScaledObject scales).
+  const related = useRelated(own, view?.spec.related)
   const envs = useClusterEnvironments()
   const summary = view?.spec.summary ?? []
+  // And with the newest of what names it, as its row in a list has.
+  const alone = useMemo(() => [related], [related])
+  const obj = useNewest(alone, { cluster: own.$cluster, namespace: own.metadata.namespace }, readsNewest(summary) ? view?.spec.newest : undefined)![0]
   const context = useMemo(() => ({ object: obj }), [obj])
   return (
     <div className="flex flex-col gap-6">
@@ -255,7 +254,7 @@ function OverviewTab({ obj, view, objRef }: { obj: ClusterObject; view: View | u
           dense
           truncate
           items={[
-            ...summary.map((c) => ({ label: c.header, value: <CellValue column={c} obj={obj} type={objRef} /> })),
+            ...summary.filter((c) => !c.hideWhenEmpty || columnText(c, obj)).map((c) => ({ label: c.header, value: <CellValue column={c} obj={obj} type={objRef} /> })),
             ...(summary.length || !displayStatus(obj) ? [] : [{ label: "Status", value: <StatusBadge value={displayStatus(obj)} /> }]),
             {
               label: "Cluster",
@@ -369,7 +368,8 @@ function ViewPreview({ view }: { view: View }) {
 }
 
 /** A View's own detail tab: its widgets, bound to the object as `{{object}}`. */
-function ViewTab({ tab, obj }: { tab: DetailTab; obj: ClusterObject }) {
+function ViewTab({ tab, obj: own, related }: { tab: DetailTab; obj: ClusterObject; related?: RelatedObject[] }) {
+  const obj = useRelated(own, related)
   const context = useMemo(() => ({ object: obj }), [obj])
   return <PageCanvas widgets={tab.widgets ?? []} context={context} />
 }
@@ -380,7 +380,7 @@ function ViewTab({ tab, obj }: { tab: DetailTab; obj: ClusterObject }) {
  */
 function extensionTabs(obj: ClusterObject, isIdp: boolean, view: View | undefined): { id: string; label: string; content: ReactNode; placement?: DetailTab["placement"] }[] {
   // A view's Topology takes the place of every object's, under the same id: so `?tab=topology`, which its graph's nodes open, is it.
-  const own = (view?.spec.tabs ?? []).map((t) => ({ id: t.id === TOPOLOGY_TAB.id ? t.id : `view:${t.id}`, label: t.label, content: <ViewTab tab={t} obj={obj} />, placement: t.placement }))
+  const own = (view?.spec.tabs ?? []).map((t) => ({ id: t.id === TOPOLOGY_TAB.id ? t.id : `view:${t.id}`, label: t.label, content: <ViewTab tab={t} obj={obj} related={view?.spec.related} />, placement: t.placement }))
   return isIdp ? [...idpTabs(obj), ...own] : own
 }
 
@@ -420,6 +420,28 @@ function WhereRow({ label, value, mono }: { label: string; value: string; mono?:
   )
 }
 
+/** The object on its way: its header, tabs and card where they will be. `fill`: a card down to the bottom of the screen, as the Topology's. */
+function DetailSkeleton({ fill }: { fill: boolean }) {
+  const [ref, toBottom] = useFillHeight<HTMLDivElement>()
+  return (
+    <div className="flex flex-col gap-5">
+      {/* The Kind, the name and the status, as tall as the header's lines. */}
+      <div className="flex h-17 items-start gap-4">
+        <Skeleton className="size-11 rounded-xl" />
+        <div className="flex flex-col gap-1.5">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-6 w-56" />
+          <Skeleton className="h-5 w-24 rounded-full" />
+        </div>
+      </div>
+      <div className="flex flex-col gap-4">
+        <Skeleton className="h-8 w-96 rounded-lg" />
+        {fill ? <div ref={ref} className="rounded-xl border bg-card" style={{ height: toBottom }} /> : <Skeleton className="h-64 rounded-xl" />}
+      </div>
+    </div>
+  )
+}
+
 /** Everything about one object, in any cluster: overview, topology, YAML, events, logs. */
 /**
  * `onDeleted` replaces the default of navigating back to the list, e.g. to close a sheet.
@@ -455,15 +477,7 @@ export function ResourceDetail({
   // What it is and where, on hover, stays open while ↑/↓ step to the next object.
   const typeTip = useCarriedOpen("object-type")
 
-  if (q.isPending) {
-    return (
-      <div className="flex flex-col gap-4">
-        <Skeleton className="h-10 w-80" />
-        <Skeleton className="h-8 w-96" />
-        <Skeleton className="h-64" />
-      </div>
-    )
-  }
+  if (q.isPending) return <DetailSkeleton fill={(tab ?? ownTab) === TOPOLOGY_TAB.id} />
   if (q.isError) return <ErrorState error={q.error} action={<Button variant="outline" size="sm" asChild><Link to={paths.list(objRef)}>Back to {objRef.resource}</Link></Button>} />
 
   const obj = q.data
@@ -546,7 +560,8 @@ export function ResourceDetail({
               obj.metadata.name
             )}
           </h1>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {/* As tall with nothing in it, so what is under it stays put as usage comes and from one object to the next. */}
+          <div className="mt-1 flex min-h-5 flex-wrap items-center gap-2 text-xs text-muted-foreground">
             {/* A type with no status (a ConfigMap) shows none, not a dash. */}
             {displayStatus(obj) && <StatusBadge value={displayStatus(obj)} />}
             <BuiltInBadge obj={obj} />

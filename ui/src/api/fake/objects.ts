@@ -58,8 +58,12 @@ export interface WorkloadSeed {
   track?: string
   /** More pod labels, e.g. those a controller stamps on what it runs. */
   labels?: Record<string, string>
+  /** Its pods' annotations: what asks a webhook for something. */
+  annotations?: Record<string, string>
   /** Containers beside the app's, after it; the app stays the default for exec and logs. */
   sidecars?: { name: string; image: string }[]
+  /** The SecretProviderClass its app mounts secrets from, as files (see `secretsstore.ts`). */
+  secretClass?: string
 }
 
 export function workloadLabels(ns: string, w: { name: string; component?: string; app?: string; track?: string; labels?: Record<string, string> }, team?: string): Record<string, string> {
@@ -80,7 +84,7 @@ export function podTemplate(ns: string, w: WorkloadSeed, team?: string) {
     metadata: {
       labels: workloadLabels(ns, w, team),
       // What `kubectl exec` and `kubectl logs` pick without `-c`.
-      ...(w.sidecars?.length ? { annotations: { "kubectl.kubernetes.io/default-container": app } } : {}),
+      ...(w.sidecars?.length || w.annotations ? { annotations: { ...(w.sidecars?.length ? { "kubectl.kubernetes.io/default-container": app } : {}), ...w.annotations } } : {}),
     },
     spec: {
       containers: [
@@ -99,9 +103,11 @@ export function podTemplate(ns: string, w: WorkloadSeed, team?: string) {
             requests: { cpu: w.cpu ?? "250m", memory: w.memory ?? "256Mi" },
             limits: { memory: w.memory ?? "256Mi" },
           },
+          ...(w.secretClass ? { volumeMounts: [{ name: "secrets", mountPath: "/mnt/secrets", readOnly: true }] } : {}),
         },
         ...(w.sidecars ?? []).map((c) => ({ ...c, resources: { requests: { cpu: "50m", memory: "64Mi" }, limits: { memory: "128Mi" } } })),
       ],
+      ...(w.secretClass ? { volumes: [{ name: "secrets", csi: { driver: "secrets-store.csi.k8s.io", readOnly: true, volumeAttributes: { secretProviderClass: w.secretClass } } }] } : {}),
     },
   }
 }

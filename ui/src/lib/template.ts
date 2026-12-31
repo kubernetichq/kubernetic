@@ -1,4 +1,7 @@
+import type { Where } from "@/api/idp"
 import { getPath } from "./path"
+import { pathValues } from "./quantity"
+import { matchesWhere } from "./where"
 
 const WHOLE = /^\s*\{\{\s*([^}]+?)\s*\}\}\s*$/
 const ANY = /\{\{\s*([^}]+?)\s*\}\}/g
@@ -11,14 +14,30 @@ function literal(s: string): { ok: true; value: unknown } | { ok: false } {
   return { ok: false }
 }
 
-/** Evaluates `path` or `path ?? fallback ?? 'literal'`. */
+/** The value at `path`; a `[*]` in it reads a list, as a column's does (`values.namespaces[*].name`), and over nothing is nothing. */
+function read(ctx: unknown, path: string): unknown {
+  if (!path.includes("[*]")) return getPath(ctx, path)
+  const values = pathValues(ctx, path).filter((v) => v !== undefined && v !== null && v !== "")
+  return values.length ? values : undefined
+}
+
+/** `path + 1`: the number after one, such as the next step's index. The spaces tell it from a path. */
+const PLUS = /^(.+?)\s+\+\s+(\d+)$/
+
+/** Evaluates `path`, `path + 1` or `path ?? fallback ?? 'literal'`. */
 function evaluate(expr: string, ctx: unknown, missing: string[]): unknown {
   const alternatives = expr.split("??")
   for (const alt of alternatives) {
     // An explicit literal always wins, even when empty: `{{ x ?? '' }}` means "optional".
     const lit = literal(alt)
     if (lit.ok) return lit.value
-    const v = getPath(ctx, alt.trim())
+    const plus = alt.trim().match(PLUS)
+    if (plus) {
+      const n = read(ctx, plus[1])
+      if (typeof n === "number") return n + Number(plus[2])
+      continue
+    }
+    const v = read(ctx, alt.trim())
     if (v !== undefined && v !== null && v !== "") return v
   }
   missing.push(expr.trim())
@@ -65,12 +84,22 @@ const SPREAD = /^\s*\{\{\s*\.\.\.\s*([^}]+?)\s*\}\}\s*$/
  * replaces lists whole: `["{{...spec.managed.roles}}", { name: … }]`. An
  * object's `"..."` key spreads the object at its path into it, the keys
  * beside it winning: `{ "...": "{{spec.instances[0]}}", replicas: 3 }`, to
- * change one field of a list's item.
+ * change one field of a list's item. A list item with `$each`, a list,
+ * stands for one of each of its entries, read as `item`:
+ * `{ $each: "{{values.params}}", name: "{{item.name}}" }`; those whose `$when`
+ * is off are left out. A `$when` may be conditions, as a `where` is, on what
+ * the templates read: `[{ path: item.kind, op: eq, value: Secret }]`.
  */
 export function renderDeep<T>(value: T, ctx: unknown, missing: string[] = []): T {
   if (typeof value === "string") return renderString(value, ctx, missing) as T
   if (Array.isArray(value)) {
     return value.flatMap((v) => {
+      if (v && typeof v === "object" && "$each" in v) {
+        const { $each, ...each } = v as Record<string, unknown>
+        const list = renderDeep($each, ctx, [])
+        const items = (Array.isArray(list) ? list : []).map((item) => renderDeep(each, { ...(ctx as object), item }, missing))
+        return items.flatMap(({ $when = true, ...item }) => ($when === false || $when === "false" || $when === "" ? [] : [item]))
+      }
       const spread = typeof v === "string" ? v.match(SPREAD) : null
       if (!spread) return [renderDeep(v, ctx, missing)]
       const list = evaluate(spread[1], ctx, [])
@@ -86,6 +115,10 @@ export function renderDeep<T>(value: T, ctx: unknown, missing: string[] = []): T
     }
     for (const [k, v] of Object.entries(value)) {
       if (k === "...") continue
+      if (k === "$when" && Array.isArray(v)) {
+        out[k] = matchesWhere(ctx, v as Where[])
+        continue
+      }
       const r = renderDeep(v, ctx, missing)
       if (r !== undefined) out[k] = r
     }

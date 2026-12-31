@@ -33,7 +33,7 @@ type PortForwardModel struct {
 	LocalPort int                    `json:"localPort" doc:"The port it listens on; 0 until it does."`
 	Pod       string                 `json:"pod,omitempty" doc:"The pod connections go to; none while it finds one."`
 	PodPort   int                    `json:"podPort" doc:"The pod's port connections reach."`
-	Phase     string                 `json:"phase" enum:"Starting,Active,Reconnecting,Failed" doc:"Reconnecting: it lost its pod and is finding one, keeping its port. Failed: the pod it names is gone."`
+	Phase     string                 `json:"phase" enum:"Starting,Active,Reconnecting,Failed" doc:"Reconnecting: it lost its pod and is finding one, keeping its port. Failed: the pod it names is gone, and stayed so; it tries again only when told to."`
 	Message   string                 `json:"message,omitempty" doc:"Why it is reconnecting or failed."`
 	LastError string                 `json:"lastError,omitempty" doc:"The last connection that failed, such as nothing listening on the pod's port."`
 	Started   time.Time              `json:"started"`
@@ -72,6 +72,20 @@ func registerPortForwards(api huma.API, svc *app.Service) {
 			"Returns once it listens. Needs `create` on `pods/portforward`. A forward to a Service or a selector that loses its pod finds another, keeping its port." + local,
 	}, func(ctx context.Context, in *body[StartPortForwardModel]) (*body[PortForwardModel], error) {
 		f, err := svc.StartPortForward(ctx, domain.PortForwardTarget(in.Body.PortForwardTargetModel), in.Body.LocalPort)
+		if err != nil {
+			return nil, toHTTP(err)
+		}
+		return &body[PortForwardModel]{Body: toPortForwardModel(f)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "reconnect-port-forward", Method: http.MethodPost, Path: "/api/portforwards/{id}/reconnect", Tags: tag,
+		Summary:     "Reconnect a port forward",
+		Description: "Has a forward that is reconnecting or failed try again now, on the same port. Returns at once, before it has; one that is active is left alone." + local,
+	}, func(ctx context.Context, in *struct {
+		ID string `path:"id"`
+	}) (*body[PortForwardModel], error) {
+		f, err := svc.ReconnectPortForward(in.ID)
 		if err != nil {
 			return nil, toHTTP(err)
 		}

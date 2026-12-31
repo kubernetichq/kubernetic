@@ -68,7 +68,8 @@ export function podsPattern(pods: K8sObject[]): string {
   const out = new Set<string>()
   for (const p of pods) {
     const ref = p.metadata.ownerReferences?.find((r) => r.controller) ?? p.metadata.ownerReferences?.[0]
-    const hash = p.metadata.labels?.["pod-template-hash"]
+    // An Argo Rollout names its ReplicaSets as a Deployment does, under a label of its own.
+    const hash = p.metadata.labels?.["pod-template-hash"] ?? p.metadata.labels?.["rollouts-pod-template-hash"]
     let pattern: string | undefined
     if (ref?.kind === "ReplicaSet" && hash && ref.name.endsWith(`-${hash}`)) pattern = workloadPods("Deployment", ref.name.slice(0, -hash.length - 1))
     else if (ref) pattern = workloadPods(ref.kind, ref.name)

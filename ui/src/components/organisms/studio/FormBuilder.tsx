@@ -1,6 +1,6 @@
 import { arrayMove } from "@dnd-kit/sortable"
 import {
-  AlignLeft, Code2, Eye, Folder, Hash, Image, Layers, List, PencilRuler, Plus, Server, Tags, TextCursorInput, ToggleLeft, Trash2, type LucideIcon,
+  AlignLeft, Code2, Eye, Folder, Hash, Image, Layers, List, Lock, PencilRuler, Plus, Server, Tags, TextCursorInput, ToggleLeft, Trash2, type LucideIcon,
 } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router"
@@ -20,6 +20,7 @@ import { paths } from "@/lib/routing"
 import { cn } from "@/lib/utils"
 import { FormRunner } from "../FormRunner"
 import { AreaField, ListField, NameField, nameFrom, newNameError, OutlineEntry, Section, SwitchField, TextField, YamlField } from "./fields"
+import { WhereEditor } from "./QueryEditor"
 import { useStudioSave } from "./useStudioSave"
 import { uniqueId } from "./widgetTemplates"
 
@@ -41,6 +42,7 @@ const FIELD_TYPES: { value: FieldSpec["type"]; label: string; icon: LucideIcon }
   { value: "namespace", label: "Namespace", icon: Folder },
   { value: "icon", label: "Icon", icon: Image },
   { value: "list", label: "List of items", icon: Layers },
+  { value: "sealed", label: "Sealed Secrets values", icon: Lock },
 ]
 const TypeIcon = ({ type }: { type: FieldSpec["type"] }) => {
   const Icon = FIELD_TYPES.find((x) => x.value === type)?.icon ?? TextCursorInput
@@ -107,7 +109,8 @@ function FieldInspector({ field, fields, steps, onChange, onRemove }: { field: F
       </Section>
       <Section title={FIELD_TYPES.find((x) => x.value === t)?.label ?? t}>
         {(typed || t === "select") && <TextField label="Placeholder" value={field.placeholder} onChange={(placeholder) => set({ placeholder })} />}
-        {t !== "cluster" && t !== "namespace" && (
+        {t === "sealed" && <p className="text-[11px] text-muted-foreground">Encrypted in the browser. The manifests read <code>{`{{values.${field.name || "…"}.encryptedData}}`}</code> and <code>{`{{values.${field.name || "…"}.annotations}}`}</code>.</p>}
+        {t !== "cluster" && t !== "namespace" && t !== "sealed" && (
           <YamlField label="Default" value={field.default} onChange={(d) => set({ default: d })} rows={2} hint="Templated with {{user…}}." />
         )}
         {(t === "cluster" || t === "namespace") && <p className="text-[11px] text-muted-foreground">Starts at the top bar's scope.</p>}
@@ -115,10 +118,12 @@ function FieldInspector({ field, fields, steps, onChange, onRemove }: { field: F
         {t === "text" && (
           <>
             <SwitchField label="Generate a UUID" checked={field.generate === "uuid"} onChange={(on) => set({ generate: on ? "uuid" : undefined })} />
+            <SwitchField label="A cron expression" checked={field.format === "cron"} onChange={(on) => set({ format: on ? "cron" : undefined })} />
             <TextField label="Pattern" value={field.pattern} onChange={(pattern) => set({ pattern })} mono placeholder="^[a-z0-9-]+$" />
             {field.pattern && <TextField label="Pattern message" value={field.patternMessage} onChange={(patternMessage) => set({ patternMessage })} />}
           </>
         )}
+        {t === "textarea" && <SwitchField label="YAML, for the manifests to read as fields" checked={field.format === "yaml"} onChange={(on) => set({ format: on ? "yaml" : undefined })} />}
         {t === "number" && (
           <div className="grid grid-cols-2 gap-2">
             <TextField label="Min" value={field.min?.toString()} onChange={(v) => set({ min: v === "" || isNaN(Number(v)) ? undefined : Number(v) })} mono />
@@ -145,9 +150,12 @@ function FieldInspector({ field, fields, steps, onChange, onRemove }: { field: F
               <TextField label="Item called" value={field.itemLabel} onChange={(itemLabel) => set({ itemLabel })} placeholder="item" />
               <TextField label="Titled by" value={field.itemTitle} onChange={(itemTitle) => set({ itemTitle })} mono placeholder="field" />
             </div>
+            <TextField label="Explained by" value={field.itemHelp} onChange={(itemHelp) => set({ itemHelp })} mono placeholder="field" />
+            <YamlField label="Items from an object" value={field.itemsFrom} onChange={(itemsFrom) => set({ itemsFrom: itemsFrom as FieldSpec["itemsFrom"] })} rows={6} hint="An item for each entry of another object's list, {object, path, where, item, optional}, in place of adding them." />
             <YamlField label="Item fields" value={field.fields} onChange={(f) => set({ fields: f as FieldSpec[] | undefined })} rows={8} hint="Each item's fields, as this form's are." />
           </>
         )}
+        <WhereEditor label="Asked only when" where={field.when} onChange={(when) => set({ when })} />
         <TextField label="Path" value={field.path} onChange={(path) => set({ path })} mono placeholder="inferred" hint="Where an edit reads it back in the object: inferred from the manifests when unset." />
       </Section>
     </div>
@@ -179,6 +187,7 @@ function FormSettings({ spec, onChange, rename }: { spec: FormSpec; onChange: (s
         <TextField label="Cluster" value={spec.cluster} onChange={(cluster) => onChange({ ...spec, cluster })} mono hint="Where it creates, templated: usually {{values.cluster}}." />
         <TextField label="API group" value={target.group} onChange={(group) => setTarget({ ...target, group })} mono hint="Of the type it is the “New” of, on its lists. Empty for core types." />
         <TextField label="Resource" value={target.resource} onChange={(resource) => setTarget({ ...target, resource })} mono placeholder="none" />
+        <WhereEditor label="Edits only those where" where={spec.edits} onChange={(edits) => onChange({ ...spec, edits: edits.length ? edits : undefined })} />
       </Section>
     </div>
   )

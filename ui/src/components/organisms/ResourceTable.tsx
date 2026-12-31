@@ -1,18 +1,19 @@
 import { useQueries } from "@tanstack/react-query"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { promRangeOptions, useResourceList } from "@/api/hooks"
-import { useClusters, useFleetDiscovery, useView } from "@/api/idpHooks"
+import { promRangeOptions } from "@/api/hooks"
+import { useClusters, useFleetDiscovery, useView, useWidgetList, type WidgetQuery } from "@/api/idpHooks"
 import { HUB_CLUSTER, LOCAL_MODE } from "@/api/idp"
-import type { Column, Where } from "@/api/idp"
-import type { ClusterObject, ListQuery } from "@/api/types"
+import type { Column, OrderBy, Where } from "@/api/idp"
+import type { ClusterObject } from "@/api/types"
 import { EmptyState } from "@/components/atoms/EmptyState"
 import { useCardEdge } from "@/components/molecules/cardEdge"
 import { ColumnFilterChips, ColumnFilterMenu, PageFilterChips, type PageFilter } from "@/components/molecules/ColumnFilters"
 import { ColumnPicker } from "@/components/molecules/ColumnPicker"
-import { DataTable, type DataColumn, type RowGrouping, type SelectReason } from "@/components/molecules/DataTable"
+import { DataTable, type DataColumn, type RowGrouping, type SelectReason, type Sort } from "@/components/molecules/DataTable"
 import { GroupByMenu } from "@/components/molecules/GroupByMenu"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
 import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorState"
+import { typeOfRow, typesOf, isAnyResource } from "@/lib/anyType"
 import { UsageCell } from "@/components/molecules/UsageCell"
 import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { focusSelectedRow } from "@/components/molecules/tableFocus"
@@ -26,7 +27,9 @@ import { hasMetrics } from "@/lib/metricsSource"
 import { isPartial } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
 import { quantityOf } from "@/lib/quantity"
+import { typeName } from "@/lib/requires"
 import { slimColumn, slimPath, slimQuery, slimWhere } from "@/lib/slim"
+import { compareBy } from "@/lib/order"
 import { renderString } from "@/lib/template"
 import { fileName } from "@/lib/download"
 import { kubectlCommand } from "@/lib/tableExport"
@@ -35,9 +38,11 @@ import { matchesWhere } from "@/lib/where"
 import { CellValue, columnText, columnValue, type ObjectHref } from "./CellValue"
 import { ResourceActions } from "./ResourceActions"
 import { ResourceDetailSheet } from "./ResourceDetailSheet"
+import { readsNewest, useNewest, withoutNewest } from "./useNewest"
 import { usePodMetrics } from "./usePodMetrics"
 
-export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.metadata.namespace ?? ""}/${o.metadata.name}`
+/** By its kind too: a list of every type of a group (`resource: "*"`) may hold two of one name. */
+export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.kind ?? ""}/${o.metadata.namespace ?? ""}/${o.metadata.name}`
 
 /** A grouping by a path no shown column has, kept apart from a column's header. */
 const GROUP_PATH = "$path:"
@@ -45,8 +50,10 @@ const GROUP_PATH = "$path:"
 /** The group a value puts its row in: as it is filtered by, a list's items together; `""` for none. */
 const groupKey = (value: unknown) => filterValues(value)?.join(", ") ?? ""
 
-/** A path as a menu names it: its last step, e.g. `$status` → "Status", `status.phase` → "Phase". */
+/** A path as a menu names it: its last step, e.g. `$status` → "Status", `status.phase` → "Phase"; a label's or an annotation's (`metadata.labels["a.b/c"]`) is its key, as it is. */
 const pathLabel = (path: string) => {
+  const key = /\["([^"]+)"\]$/.exec(path)?.[1]
+  if (key) return key
   const last = path.split(".").pop()!.replace(/^\$/, "")
   return last.charAt(0).toUpperCase() + last.slice(1)
 }
@@ -68,7 +75,7 @@ const pathLabel = (path: string) => {
  * table's own.
  * The list is metadata-only (`ListQuery.metadataOnly`) while nothing the
  * table reads is beyond each object's metadata and its row's cells
- * (`lib/slim.ts`): its columns, shown or not, conditions and grouping. A
+ * (`lib/slim.ts`): its columns, shown or not, conditions, grouping and order. A
  * row's menu then fetches its object whole when opened, and the details
  * panel shows its own.
  */
@@ -90,6 +97,7 @@ export function ResourceTable({
   pageSize = 10,
   fill,
   groupBy,
+  order,
   search = true,
   toolbar,
   emptyText,
@@ -100,7 +108,7 @@ export function ResourceTable({
   onResetPageFilters,
   needsObjects,
 }: {
-  query: ListQuery
+  query: WidgetQuery
   where?: Where[]
   /** The conditions of `pageFilters`: they narrow the rows as `where` does, but are the viewer's, so the count says how many they leave of how many. */
   filterWhere?: Where[]
@@ -126,6 +134,8 @@ export function ResourceTable({
   fill?: boolean
   /** A path the rows are grouped by at first (`TableWidget.groupBy`); the viewer picks another column, or none, from the table's menu. */
   groupBy?: string
+  /** The order the rows start in (`TableWidget.order`), in place of its view's `sort`, before any column the viewer sorts by. */
+  order?: OrderBy[]
   /** The search box, and the column filters beside it. */
   search?: boolean
   toolbar?: ReactNode
@@ -142,7 +152,12 @@ export function ResourceTable({
   needsObjects?: boolean
 }) {
   const discovery = useFleetDiscovery(query.cluster, query.group)
-  const type = discovery.data?.find((t) => t.group === query.group && t.resource === query.resource)
+  // Every type of a group (`resource: "*"`) stands as one, printed as its first is; each row has its own (`typeOfRow`).
+  const any = isAnyResource(query)
+  const type = useMemo(() => {
+    const types = typesOf(query, discovery.data)
+    return any && types.length ? { ...types[0], namespaced: types.some((t) => t.namespaced) } : types[0]
+  }, [query, discovery.data, any])
   const view = useView(query.group, query.resource)
   const fanOut = query.cluster.includes("*")
 
@@ -154,19 +169,19 @@ export function ResourceTable({
   const [wholeType, setWholeType] = useState<string>()
   const slim = useMemo(() => {
     if (needsObjects || wholeType === typeId) return false
-    if (!slimWhere(where, query) || !slimWhere(filterWhere, query) || (groupBy && !slimPath(groupBy, query))) return false
+    if (!slimWhere(where, query) || !slimWhere(filterWhere, query) || (groupBy && !slimPath(groupBy, query)) || order?.some((s) => !slimPath(s.path, query))) return false
     const known = columns ?? [...(view?.spec.columns ?? view?.spec.extraColumns ?? []), ...(!view?.spec.columns && type?.printerColumns?.length ? typeColumns(undefined, type, { showCluster: true }) : [])]
     return known.every((c) => slimColumn(c, query))
-  }, [needsObjects, wholeType, typeId, where, filterWhere, groupBy, columns, view, type, query])
+  }, [needsObjects, wholeType, typeId, where, filterWhere, groupBy, order, columns, view, type, query])
   const listQuery = useMemo(() => slimQuery(query, slim), [query, slim])
-  const list = useResourceList(listQuery)
+  const list = useWidgetList(listQuery)
   const partial = !!listQuery.metadataOnly
 
   const ownCols = useMemo(() => {
     // A table's own column that reads what one of the view's does says what that one says.
     const described = (c: Column): Column => {
       if (c.description) return c
-      const same = view?.spec.columns?.find((v) => (v.path ?? v.template) === (c.path ?? c.template))
+      const same = view?.spec.columns?.find((v) => JSON.stringify(v.cases ?? v.path ?? v.template) === JSON.stringify(c.cases ?? c.path ?? c.template))
       return same?.description ? { ...c, description: same.description } : c
     }
     const base = columns?.map(described) ?? typeColumns(view, type, { showCluster: true, table: list.data?.columns })
@@ -183,8 +198,14 @@ export function ResourceTable({
     if (partial && list.data && !allCols.every((c) => slimColumn(c, query))) setWholeType(typeId)
   }, [partial, list.data, allCols, query, typeId])
 
+  // With the newest of what names each row (its view's `newest`), where anything shown reads it.
+  const newest = view?.spec.newest
+  const listed = useNewest(list.data?.items, query, newest && readsNewest(cols, where, order, groupBy) ? newest : undefined)
   // What the table holds, and what the page's filters leave of it.
-  const all = useMemo(() => (list.data?.items ?? []).filter((o) => matchesWhere(o, where)), [list.data, where])
+  const all = useMemo(() => {
+    const items = (listed ?? []).filter((o) => matchesWhere(o, where))
+    return order?.length ? items.sort(compareBy(order)) : items
+  }, [listed, where, order])
   const matched = useMemo(() => (filterWhere?.length ? all.filter((o) => matchesWhere(o, filterWhere)) : all), [all, filterWhere])
 
   // The labels and annotations to add as columns: the keys the rows hold.
@@ -329,9 +350,10 @@ export function ResourceTable({
       cell: (o: ClusterObject) => {
         const used = c.used ? usedFor(c, o) : undefined
         const total = used !== undefined ? quantityOf(columnValue(c, o)) : undefined
-        if (used !== undefined && total) return <UsedOfCell used={used} total={total} exact={String(columnValue(c, o))} />
+        const type = any ? { ...typeOfRow(query, discovery.data, o), cluster: o.$cluster } : query
+        if (used !== undefined && total) return <UsedOfCell used={used} total={total} exact={String([columnValue(c, o)].flat().length > 1 ? total : columnValue(c, o))} />
         // Bold as beside a figure used, so the column reads alike either way.
-        return c.used ? <span className="font-semibold"><CellValue column={c} obj={o} type={query} objectHref={objectHref} /></span> : <CellValue column={c} obj={o} type={query} objectHref={objectHref} />
+        return c.used ? <span className="font-semibold"><CellValue column={c} obj={o} type={type} objectHref={objectHref} /></span> : <CellValue column={c} obj={o} type={type} objectHref={objectHref} />
       },
       sortValue: (o: ClusterObject) => {
         const v = columnValue(c, o)
@@ -342,7 +364,10 @@ export function ResourceTable({
     }
   }),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [cols, allCols, query, usage, metrics, usedOf, objectHref])
+  [cols, allCols, query, any && discovery.data, usage, metrics, usedOf, objectHref])
+
+  const sortId = !order?.length && view?.spec.sort ? dataColumns.find((c) => c.header === view.spec.sort!.column)?.id : undefined
+  const defaultSort: Sort | undefined = sortId === undefined ? undefined : { id: sortId, dir: view!.spec.sort!.descending ? -1 : 1 }
 
   const namespaced = type?.namespaced ?? true
 
@@ -375,17 +400,17 @@ export function ResourceTable({
     () => (fanOut ? [...new Set(rows.map((o) => o.$cluster))].sort() : [query.cluster]).filter((c) => !(LOCAL_MODE && c === HUB_CLUSTER)),
     [fanOut, rows, query.cluster],
   )
-  const command = commandClusters.length
+  const command = commandClusters.length && (!any || type)
     ? kubectlCommand({
         group: query.group,
-        resource: query.resource,
+        resource: any ? typesOf(query, discovery.data).map((t) => t.resource) : query.resource,
         namespaced,
         clusters: commandClusters,
         namespace: tickedNamespaces.length ? tickedNamespaces.join("|") : query.namespace,
         labelSelector: query.labelSelector,
       })
     : undefined
-  const exportName = fileName(query.resource, fanOut ? undefined : query.cluster, singleNamespace(query.namespace))
+  const exportName = fileName(any ? query.group : query.resource, fanOut ? undefined : query.cluster, singleNamespace(query.namespace))
 
   const actionSpecs = view?.spec.actions
   // No action this table would offer means no actions column, and no hint for a key that does nothing.
@@ -395,11 +420,12 @@ export function ResourceTable({
   const rowActions = useMemo(() => {
     if (!withActions) return undefined
     const target = { ...query, namespaced }
+    const types = any ? discovery.data : undefined
     const only = actions === "all" ? undefined : (actions ?? [])
     return (o: ClusterObject) => (
-      <ResourceActions target={{ ...target, cluster: o.$cluster }} obj={o} partial={partial} actions={actionSpecs} only={only} allowDelete={allowDelete} allowEdit={allowEdit} />
+      <ResourceActions target={{ ...target, ...typeOfRow(query, types, o), cluster: o.$cluster }} obj={withoutNewest(o)} partial={partial} actions={actionSpecs} only={only} allowDelete={allowDelete} allowEdit={allowEdit} />
     )
-  }, [withActions, query, namespaced, actions, partial, actionSpecs, allowDelete, allowEdit])
+  }, [withActions, query, any, any && discovery.data, namespaced, actions, partial, actionSpecs, allowDelete, allowEdit])
 
   // `details` mode: this table owns the panel, and the rows it is showing are
   // what the panel's prev/next step through. The selected row and whether the
@@ -486,20 +512,21 @@ export function ResourceTable({
         error={
           !list.isError ? undefined : (list.error as { status?: number }).status === 404 ? (
             // A list only 404s when the cluster doesn't serve the type, which a fan-out skips too: not a failure.
-            <EmptyState icon="package" title="Not installed" description={`${query.cluster} doesn't serve ${query.group ? `${query.resource}.${query.group}` : query.resource}.`} />
+            <EmptyState icon="package" title="Not installed" description={`${query.cluster} doesn't serve ${typeName(query.uncoveredBy ?? query)}.`} />
           ) : (
             <ErrorState error={list.error} />
           )
         }
-        empty={<EmptyState icon="search" title={filtering ? "Nothing matches the active filters" : (emptyText ?? "Nothing here")} description={query.namespace ? `No ${query.resource} in ${splitNamespaces(query.namespace).join(", ")}.` : `No ${query.resource} match.`} />}
+        empty={<EmptyState icon="search" title={filtering ? "Nothing matches the active filters" : (emptyText ?? "Nothing here")} description={emptyText && !filtering ? undefined : query.namespace ? `No ${any ? "objects" : query.resource} in ${splitNamespaces(query.namespace).join(", ")}.` : `No ${any ? "objects" : query.resource} match.`} />}
         pageSize={pageSize}
         fill={fill}
         group={grouping}
         searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.filter((c) => !usageField(c.path)).map((c) => columnText(c, o))].join(" ") : undefined}
         selectedId={details ? (opened && rowKey(opened)) : selectedKey}
-        onSelect={details ? select : selectable ? onSelect : undefined}
+        onSelect={details ? select : selectable && onSelect ? (o, reason) => onSelect(o && withoutNewest(o), reason) : undefined}
         onRowsChange={rowsChanged}
         onListedChange={onListed}
+        defaultSort={defaultSort}
         keyboardNav
         detailsOpen={details ? showPanel && !!opened : detailsOpen}
         onCloseDetails={details ? closePanel : onCloseDetails}
@@ -532,7 +559,7 @@ export function ResourceTable({
       />
       {details && (
         <ResourceDetailSheet
-          objRef={showPanel && opened ? { ...query, cluster: opened.$cluster, namespace: opened.metadata.namespace, name: opened.metadata.name } : undefined}
+          objRef={showPanel && opened ? { ...query, ...typeOfRow(query, discovery.data, opened), cluster: opened.$cluster, namespace: opened.metadata.namespace, name: opened.metadata.name } : undefined}
           nav={nav}
           onClose={closePanel}
         />

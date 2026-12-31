@@ -1,4 +1,4 @@
-import { hashKey, keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, type Query, type QueryClient, type QueryKey, type UseQueryResult } from "@tanstack/react-query"
+import { hashKey, keepPreviousData, queryOptions, useMutation, useQueries, useQuery, useQueryClient, type Query, type QueryClient, type QueryKey, type UseQueryResult } from "@tanstack/react-query"
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { can, type AccessTarget } from "@/lib/access"
 import { isCustomized, parseApiVersion } from "@/lib/k8s"
@@ -178,6 +178,21 @@ export function useMetricsDiscovery(cluster: string) {
 }
 
 /**
+ * The cluster's Sealed Secrets controllers, as the user, with the certificate
+ * to seal for each. Asked again whenever a form opens: a controller renews its
+ * key every 30 days.
+ */
+export function useSealingControllers(cluster: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.sealingControllers(cluster ?? ""),
+    queryFn: () => api.sealingControllers(cluster!),
+    enabled: !!cluster,
+    staleTime: 60_000,
+    retry: false,
+  })
+}
+
+/**
  * The lists a query is: one per namespace where it names several (`a|b`),
  * each cached and watched as a list of that namespace alone (and shared with
  * screens of it), else itself.
@@ -251,11 +266,12 @@ const listOptions = (q: ListQuery, held = false) => ({
 })
 
 /**
- * The lists of a query's namespaces as one: what they hold, in their order
- * (each sorted by namespace already). One that fails is said in `errors`, as
- * a cluster of a fan-out is; only if all do does the whole fail.
+ * Several lists as one (a query's namespaces, a group's types): what they
+ * hold, in their order. One that fails is said in `errors`, as a cluster of a
+ * fan-out is, by its `label`; only if all do does the whole fail. What
+ * several say alike of a cluster (it doesn't answer) is said once.
  */
-function mergeLists(qs: ListQuery[], results: UseQueryResult<ListResult>[]): UseQueryResult<ListResult> {
+export function mergeLists(qs: ListQuery[], results: UseQueryResult<ListResult>[], label = (q: ListQuery) => q.namespace): UseQueryResult<ListResult> {
   const first = results[0]
   const pending = results.some((r) => r.isPending)
   const failed = results.every((r) => r.isError)
@@ -265,10 +281,12 @@ function mergeLists(qs: ListQuery[], results: UseQueryResult<ListResult>[]): Use
       : {
           items: results.flatMap((r) => r.data?.items ?? []),
           columns: results.reduce<TableColumn[]>((cols, r) => [...cols, ...(r.data?.columns ?? []).filter((c) => !cols.some((x) => x.name === c.name))], []),
-          errors: results.flatMap((r, i) => [
-            ...(r.data?.errors ?? []),
-            ...(r.isError ? [{ cluster: qs[i].cluster, status: (r.error as { status?: number }).status ?? 500, message: `${qs[i].namespace}: ${r.error.message}` }] : []),
-          ]),
+          errors: results
+            .flatMap((r, i) => [
+              ...(r.data?.errors ?? []),
+              ...(r.isError ? [{ cluster: qs[i].cluster, status: (r.error as { status?: number }).status ?? 500, message: `${label(qs[i])}: ${r.error.message}` }] : []),
+            ])
+            .filter((e, i, all) => all.findIndex((x) => x.cluster === e.cluster && x.status === e.status && x.message === e.message) === i),
           resourceVersions: Object.assign({}, ...results.map((r) => r.data?.resourceVersions ?? {})),
         }
   const error = failed ? first.error : null
@@ -287,13 +305,13 @@ function mergeLists(qs: ListQuery[], results: UseQueryResult<ListResult>[]): Use
     dataUpdatedAt: Math.max(...results.map((r) => r.dataUpdatedAt)),
     refetch: async () => {
       await Promise.all(results.map((r) => r.refetch()))
-      return mergeLists(qs, results)
+      return mergeLists(qs, results, label)
     },
   } as UseQueryResult<ListResult>
 }
 
 /** What a merge depends on: it is made again only when one of its lists changed. */
-const resultsKey = (results: UseQueryResult<unknown>[]) => results.map((r) => `${r.status}/${r.fetchStatus}/${r.dataUpdatedAt}/${r.errorUpdatedAt}`).join(",")
+export const resultsKey = (results: UseQueryResult<unknown>[]) => results.map((r) => `${r.status}/${r.fetchStatus}/${r.dataUpdatedAt}/${r.errorUpdatedAt}`).join(",")
 
 /**
  * Lists objects, and watches them while on screen; `cluster` may be a glob,
@@ -340,9 +358,18 @@ export function useResourceLists(asked: ListQuery[]) {
  * holds it, if any, unless it is asked `whole`, which a list may not have it.
  */
 export function useResource(ref: ObjectRef | null) {
+  return useQuery(objectOptions(useQueryClient(), ref))
+}
+
+/** Several objects, each cached and watched as `useResource` would; a ref left out asks nothing. */
+export function useResources(refs: (ObjectRef | undefined)[]) {
   const qc = useQueryClient()
+  return useQueries({ queries: refs.map((ref) => objectOptions(qc, ref ?? null)) })
+}
+
+function objectOptions(qc: QueryClient, ref: ObjectRef | null) {
   const cached = ref && !ref[WHOLE] ? fromCachedLists(qc, ref) : undefined
-  return useQuery({
+  return queryOptions({
     queryKey: ref ? queryKeys.object(ref) : ["k8s", "disabled"],
     queryFn: orFromOtherWindow(() => api.get(ref!)),
     enabled: !!ref,
@@ -350,7 +377,7 @@ export function useResource(ref: ObjectRef | null) {
     initialDataUpdatedAt: cached?.updatedAt,
     ...watched<ClusterObject>(ref && { object: ref }),
     ...unkept(ref),
-    retry: (count, err) => (err as { status?: number }).status !== 404 && (err as { status?: number }).status !== 403 && count < 2,
+    retry: (count: number, err: Error) => (err as { status?: number }).status !== 404 && (err as { status?: number }).status !== 403 && count < 2,
   })
 }
 
@@ -454,7 +481,8 @@ export function useUpdateResource() {
 export function usePatchResource() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ ref, patch }: { ref: ObjectRef; patch: Record<string, unknown> }) => api.patch(ref, patch),
+    /** `status`: the patch is of its status, through the subresource. */
+    mutationFn: ({ ref, patch, status }: { ref: ObjectRef; patch: Record<string, unknown>; status?: boolean }) => (status ? api.patchStatus(ref, patch) : api.patch(ref, patch)),
     onSettled: (_d, _e, v) => invalidateType(qc, v.ref.group, v.ref.resource),
   })
 }
@@ -494,6 +522,15 @@ export function useStartPortForward() {
   return useMutation({
     mutationFn: ({ target, localPort }: { target: PortForwardTarget; localPort?: number }) => api.startPortForward(target, localPort),
     onSuccess: (f) => qc.setQueryData<PortForward[]>(queryKeys.portForwards(), (fs) => [...(fs ?? []), f]),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.portForwards() }),
+  })
+}
+
+export function useReconnectPortForward() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.reconnectPortForward(id),
+    onSuccess: (f) => qc.setQueryData<PortForward[]>(queryKeys.portForwards(), (fs) => fs?.map((o) => (o.id === f.id ? f : o))),
     onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.portForwards() }),
   })
 }

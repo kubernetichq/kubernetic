@@ -33,7 +33,7 @@ it).
 | 1 | CSI volume snapshots | `snapshot.storage.k8s.io` | VolumeSnapshot, VolumeSnapshotContent, VolumeSnapshotClass | GKE, AKS, OpenShift, Rancher; EKS add-on | **Covered** (`snapshots` Page) |
 | 2 | cert-manager | `cert-manager.io`, `acme.cert-manager.io` | Certificate, Issuer, ClusterIssuer, CertificateRequest, Order, Challenge | Most clusters serving TLS; OpenShift operator | Covered (`certificates`) |
 | 3 | Prometheus Operator | `monitoring.coreos.com` | Prometheus, Alertmanager, ServiceMonitor, PodMonitor, PrometheusRule, AlertmanagerConfig | kube-prometheus-stack; every OpenShift | Covered (`monitoring`); not yet Probe, ScrapeConfig, ThanosRuler |
-| 4 | Argo CD | `argoproj.io` | Application, AppProject, ApplicationSet | OpenShift GitOps; Helm | Covered (`argocd`); not yet AppProject, ApplicationSet |
+| 4 | Argo CD | `argoproj.io` | Application, AppProject, ApplicationSet | OpenShift GitOps; Helm | **Covered** (`argocd` Page) |
 | 5 | Vertical Pod Autoscaler | `autoscaling.k8s.io` | VerticalPodAutoscaler, VerticalPodAutoscalerCheckpoint | Every GKE cluster; AKS add-on; OpenShift operator | **Covered** (`autoscaling` Page) |
 | 6 | Gateway API | `gateway.networking.k8s.io` | GatewayClass, Gateway, HTTPRoute, GRPCRoute, TLSRoute, ReferenceGrant | GKE; OpenShift 4.19+; Istio, Cilium, Envoy Gateway | Covered (`gateway`); not yet GRPCRoute, ReferenceGrant views |
 | 7 | Calico | `projectcalico.org`, `operator.tigera.io` | NetworkPolicy, GlobalNetworkPolicy, Tier, NetworkSet, GlobalNetworkSet, IPPool, BGPPeer, HostEndpoint, TigeraStatus | AKS and EKS network policy options; most self-managed clusters | **Covered** (`calico` Page) |
@@ -41,27 +41,27 @@ it).
 | 9 | Istio | `networking.istio.io`, `security.istio.io`, `telemetry.istio.io` | VirtualService, DestinationRule, Gateway, ServiceEntry, Sidecar, PeerAuthentication, AuthorizationPolicy, RequestAuthentication | OpenShift Service Mesh; GKE (Cloud Service Mesh); Helm | **Covered** (`istio` Page) |
 | 10 | External Secrets | `external-secrets.io` | ExternalSecret, SecretStore, ClusterSecretStore, ClusterExternalSecret, PushSecret | Helm; OpenShift operator | Covered (`external-secrets`) |
 | 11 | Operator Lifecycle Manager | `operators.coreos.com` | Subscription, ClusterServiceVersion, InstallPlan, CatalogSource, OperatorGroup | Every OpenShift and OKD; operatorhub.io | Next |
-| 12 | OpenShift platform | `config.openshift.io`, `route.openshift.io`¹, `machine.openshift.io`, `machineconfiguration.openshift.io` | ClusterVersion, ClusterOperator, Route, MachineSet, Machine, MachineConfigPool | Every OpenShift | Next |
-| 13 | KEDA | `keda.sh` | ScaledObject, ScaledJob, TriggerAuthentication, ClusterTriggerAuthentication | AKS add-on; OpenShift Custom Metrics Autoscaler | Not yet |
-| 14 | Flux | `*.toolkit.fluxcd.io` | Kustomization, HelmRelease, GitRepository, OCIRepository, HelmRepository, ImagePolicy | Helm, `flux bootstrap`; AKS GitOps extension | Covered (`flux`) |
-| 15 | Velero / OADP | `velero.io` | Backup, Restore, Schedule, BackupStorageLocation, VolumeSnapshotLocation | OpenShift API for Data Protection; Helm | Not yet |
+| 12 | OpenShift platform | `config.openshift.io`, `route.openshift.io`¹, `machine.openshift.io`, `machineconfiguration.openshift.io` | ClusterVersion, ClusterOperator, Route, MachineSet, Machine, MachineConfigPool | Every OpenShift | **Covered** (`openshift` Page; Routes on `networking`) |
+| 13 | KEDA | `keda.sh`, `eventing.keda.sh`, `http.keda.sh` | ScaledObject, ScaledJob, TriggerAuthentication, ClusterTriggerAuthentication, CloudEventSource, ClusterCloudEventSource, HTTPScaledObject, InterceptorRoute | AKS add-on; OpenShift Custom Metrics Autoscaler; Helm | **Covered** (`keda` Page) |
+| 14 | Flux | `*.toolkit.fluxcd.io` | Kustomization, HelmRelease, GitRepository, OCIRepository, HelmRepository, HelmChart, Bucket, ImageRepository, ImagePolicy, ImageUpdateAutomation, Alert, Provider, Receiver; `source.extensions.fluxcd.io` ArtifactGenerator | Helm, `flux bootstrap`; AKS GitOps extension | **Covered** (`flux` Page) |
+| 15 | Velero / OADP | `velero.io` | Backup, Restore, Schedule, BackupStorageLocation, VolumeSnapshotLocation, PodVolumeBackup, PodVolumeRestore, DataUpload, DataDownload, BackupRepository | OpenShift API for Data Protection; Helm | Covered (`velero`) |
 | 16 | Kyverno | `kyverno.io`, `wgpolicyk8s.io` | ClusterPolicy, Policy, PolicyException, PolicyReport | Helm | Covered (`kyverno`) |
-| 17 | Karpenter | `karpenter.sh`, `karpenter.k8s.aws` | NodePool, NodeClaim, EC2NodeClass | EKS Auto Mode; Helm | Not yet |
+| 17 | Karpenter | `karpenter.sh`, `karpenter.k8s.aws` | NodePool, NodeClaim, EC2NodeClass | EKS Auto Mode; Helm | **Covered** (`karpenter` Page) |
 | 18 | Traefik | `traefik.io` | IngressRoute, Middleware, TraefikService, TLSOption | k3s, Rancher Desktop | Covered (`traefik`) |
-| 19 | Secrets Store CSI Driver | `secrets-store.csi.x-k8s.io` | SecretProviderClass, SecretProviderClassPodStatus | AKS Key Vault add-on; EKS, GKE providers | Not yet |
-| 20 | Sealed Secrets | `bitnami.com` | SealedSecret | Helm | Not yet |
-| 21 | Argo Rollouts | `argoproj.io` | Rollout, AnalysisTemplate, AnalysisRun, Experiment | Helm | Not yet |
-| 22 | MetalLB | `metallb.io` | IPAddressPool, L2Advertisement, BGPPeer, BGPAdvertisement | Bare metal; OpenShift operator | Not yet |
-| 23 | OpenTelemetry Operator | `opentelemetry.io` | OpenTelemetryCollector, Instrumentation | Helm; OpenShift Red Hat build of OpenTelemetry | Not yet |
-| 24 | Tekton | `tekton.dev` | Pipeline, Task, PipelineRun, TaskRun | OpenShift Pipelines | Not yet |
-| 25 | Gatekeeper | `templates.gatekeeper.sh`, `constraints.gatekeeper.sh` | ConstraintTemplate, constraints | AKS Azure Policy; GKE Policy Controller | Not yet |
+| 19 | Secrets Store CSI Driver | `secrets-store.csi.x-k8s.io` | SecretProviderClass, SecretProviderClassPodStatus | AKS Key Vault add-on; EKS, GKE providers | **Covered** (`secrets-store` Page) |
+| 20 | Sealed Secrets | `bitnami.com` | SealedSecret | Helm | **Covered** (`sealed-secrets` Page) |
+| 21 | Argo Rollouts | `argoproj.io` | Rollout, AnalysisTemplate, ClusterAnalysisTemplate, AnalysisRun, Experiment | Helm | **Covered** (`argo-rollouts` Page) |
+| 22 | MetalLB | `metallb.io` | IPAddressPool, L2Advertisement, BGPPeer, BGPAdvertisement | Bare metal; OpenShift operator | **Covered** (`metallb` Page) |
+| 23 | OpenTelemetry Operator | `opentelemetry.io` | OpenTelemetryCollector, Instrumentation | Helm; OpenShift Red Hat build of OpenTelemetry | **Covered** (`opentelemetry` Page) |
+| 24 | Tekton | `tekton.dev` | Pipeline, Task, PipelineRun, TaskRun | OpenShift Pipelines | **Covered** (`tekton` Page) |
+| 25 | Gatekeeper | `templates.gatekeeper.sh`, `constraints.gatekeeper.sh` | ConstraintTemplate, constraints | AKS Azure Policy; GKE Policy Controller | **Covered** (`gatekeeper` Page) |
 | 26 | CloudNativePG | `postgresql.cnpg.io` | Cluster, Backup, ScheduledBackup, Pooler, Database | Helm | Covered (`cnpg`) |
 | 27 | Crossplane | `*.crossplane.io` | CompositeResourceDefinition, Composition, Provider, Function | Helm | Covered (`crossplane`) |
-| 28 | Grafana Operator | `grafana.integreatly.org` | Grafana, GrafanaDashboard, GrafanaDatasource, GrafanaFolder | Helm; OperatorHub | Covered (`monitoring`) |
-| 29 | Strimzi | `kafka.strimzi.io` | Kafka, KafkaTopic, KafkaUser, KafkaConnect | AMQ Streams on OpenShift; Helm | Not yet |
-| 30 | Knative | `serving.knative.dev`, `eventing.knative.dev` | Service, Revision, Route, Broker, Trigger | OpenShift Serverless | Not yet |
-| 31 | Cluster API | `cluster.x-k8s.io` | Cluster, MachineDeployment, Machine | Management clusters; Rancher Turtles | Not yet |
-| 32 | Longhorn | `longhorn.io` | Volume, Replica, Engine, BackupTarget | Rancher, Harvester | Not yet |
+| 28 | Grafana Operator | `grafana.integreatly.org` | Grafana, GrafanaDashboard, GrafanaDatasource, GrafanaFolder | Helm; OperatorHub | Covered (`monitoring`); not yet GrafanaFolder |
+| 29 | Strimzi | `kafka.strimzi.io` | Kafka, KafkaTopic, KafkaUser, KafkaConnect | AMQ Streams on OpenShift; Helm | **Covered** (`strimzi` Page) |
+| 30 | Knative | `serving.knative.dev`, `eventing.knative.dev` | Service, Configuration, Revision, Route, Broker, Trigger | OpenShift Serverless | **Covered** (`knative` Page) |
+| 31 | Cluster API | `cluster.x-k8s.io` | Cluster, MachineDeployment, Machine | Management clusters; Rancher Turtles | **Covered** (`cluster-api` Page) |
+| 32 | Longhorn | `longhorn.io` | Volume, Replica, Engine, BackupTarget | Rancher, Harvester | **Covered** (`longhorn` Page) |
 | 33 | Rook Ceph | `ceph.rook.io` | CephCluster, CephBlockPool, CephFilesystem, CephObjectStore | OpenShift Data Foundation; Helm | Not yet |
 | 34 | KubeVirt | `kubevirt.io`, `cdi.kubevirt.io` | VirtualMachine, VirtualMachineInstance, DataVolume | OpenShift Virtualization; Harvester | Not yet |
 | 35 | Trivy Operator | `aquasecurity.github.io` | VulnerabilityReport, ConfigAuditReport, ExposedSecretReport | Helm | Not yet |
@@ -90,5 +90,4 @@ The first five that had no Views were added together:
   service entries for what is outside the mesh, and the mTLS and
   authorization policies.
 
-The next are OLM and OpenShift's own APIs, which the fake fleet would need an
-OpenShift cluster to show.
+The next is OLM, which the fake fleet's OpenShift cluster can show.

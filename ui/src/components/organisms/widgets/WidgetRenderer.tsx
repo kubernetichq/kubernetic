@@ -5,6 +5,7 @@ import { ChartWidget } from "./ChartWidget"
 import { DetailWidget } from "./DetailWidget"
 import { FilterWidget } from "./FilterWidget"
 import { FormWidget } from "./FormWidget"
+import { LogsWidget } from "./LogsWidget"
 import { MarkdownWidget } from "./MarkdownWidget"
 import { StatWidget } from "./StatWidget"
 import { TableWidget } from "./TableWidget"
@@ -36,6 +37,8 @@ export function WidgetRenderer({ widget }: { widget: Widget }) {
       return <TreeWidget widget={widget} />
     case "timeseries":
       return <TimeseriesWidget widget={widget} />
+    case "logs":
+      return <LogsWidget widget={widget} />
     default:
       return (
         <WidgetFrame title={(widget as Widget).title}>

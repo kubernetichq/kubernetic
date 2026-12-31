@@ -6,12 +6,12 @@ import { EmptyState } from "@/components/atoms/EmptyState"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { LogViewer, type LogLine } from "@/components/molecules/LogViewer"
 import { SelectField } from "@/components/molecules/SelectField"
-import { containersOf, podRef, waitingOf, type PodSets } from "./usePodSets"
+import { containersOf, hasFailed, podRef, startContainer, waitingOf, type PodSets } from "./usePodSets"
 
 /** Logs of one container of a pod, followed while open, filling the screen below. */
 export function LogsPanel({ objRef, pod }: { objRef: ObjectRef; pod: K8sObject }) {
   const containers = containersOf(pod)
-  const [container, setContainer] = useState(containers[0])
+  const [container, setContainer] = useState(() => startContainer([pod]) ?? containers[0])
   const logs = useLogs(objRef, container)
   const waiting = waitingOf(pod, container)
   if (logs.isError) return <ErrorState error={logs.error} />
@@ -29,7 +29,7 @@ export function LogsPanel({ objRef, pod }: { objRef: ObjectRef; pod: K8sObject }
 }
 
 /** Merged, each pod's logs are read as that user: a bound on the fan-out. */
-const MAX_PODS = 10
+export const MAX_PODS = 10
 const ALL = "*"
 const TIMESTAMP = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/
 
@@ -58,11 +58,11 @@ export function PodSetLogsPanel({ sets, kind }: { sets: PodSets; kind: string })
   const [groupKey, setGroupKey] = useState<string>()
   const [podName, setPodName] = useState(ALL)
   const [picked, setContainer] = useState<string>()
-  const group = sets.groups.find((g) => g.key === groupKey) ?? sets.groups[0]
+  const group = sets.groups.find((g) => g.key === groupKey) ?? sets.groups.find((g) => hasFailed(g.pods)) ?? sets.groups[0]
   const pods = group?.pods ?? []
-  const containers = [...new Set(pods.flatMap(containersOf))]
-  const container = picked && containers.includes(picked) ? picked : containers[0]
   const pod = pods.find((p) => p.metadata.name === podName)
+  const containers = [...new Set(pods.flatMap(containersOf))]
+  const container = picked && containers.includes(picked) ? picked : startContainer(pod ? [pod] : pods)
   const targets = pod ? [pod] : pods.slice(0, MAX_PODS)
   const logs = usePodsLogs(targets.map(podRef), container)
 

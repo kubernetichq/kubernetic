@@ -16,20 +16,24 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { can } from "@/lib/access"
 import { planEdit, planYamlEdit } from "@/lib/formEdit"
-import { FORM_ANNOTATION, isEnabled, placementFields, prunable } from "@/lib/formValues"
+import { dropSwitchedOff, FORM_ANNOTATION, isEnabled, parsedValues, placementFields, prunable } from "@/lib/formValues"
 import { formSteps } from "@/lib/formSteps"
 import { parseApiVersion, typeOfObject } from "@/lib/k8s"
+import { emptySealedValue, sealedOutput, type SealedValue } from "@/lib/seal"
 import { singleNamespace } from "@/lib/names"
 import { paths } from "@/lib/routing"
 import { renderDeep, renderString } from "@/lib/template"
+import { useItemsFrom } from "./useItemsFrom"
+import { useSealing } from "./useSealing"
 import { cn } from "@/lib/utils"
+import { matchesWhere } from "@/lib/where"
 import { randomUUID } from "@/lib/uuid"
 
 type Values = Record<string, unknown>
 
-/** Renders each of a form's manifest templates, `$when` included. */
+/** Renders each of a form's manifest templates, its own `$when` included. */
 function renderTemplates(form: Form, ctx: Record<string, unknown>): K8sObject[] {
-  return form.spec.resources.map((tpl) => renderDeep(tpl, ctx))
+  return form.spec.resources.map((tpl) => dropSwitchedOff(renderDeep(tpl, ctx)))
 }
 
 /** A manifest edited by hand: its documents, or why it doesn't parse. */
@@ -111,6 +115,8 @@ export function FormRunner({
         if (edit && initialValues && f.name in initialValues && given === undefined) return [f.name, undefined]
         // A generated field is made up here, once: only a new object gets one (an edit keeps its own).
         if (given === undefined && f.generate === "uuid") return [f.name, edit ? undefined : randomUUID()]
+        // Values to seal are typed here: none come from a link, nor from the form's own defaults.
+        if (f.type === "sealed") return [f.name, edit && given ? given : emptySealedValue()]
         if (given === undefined) return [f.name, f.type === "cluster" || f.type === "namespace" ? placement[f.type] : renderDeep(f.default, { user })]
         return [f.name, f.type === "number" ? Number(given) : f.type === "boolean" ? given === true || given === "true" : given]
       }),
@@ -142,38 +148,46 @@ export function FormRunner({
   const namespaces = useResourceList(nsCluster ? { cluster: nsCluster, group: "", version: "v1", resource: "namespaces" } : null)
   const namespacesForbidden = !!nsCluster && (namespaces.error as { status?: number } | null)?.status === 403
 
-  const ctx = { values, user }
+  // What everything below is rendered from: in place of values to seal, what they are sealed as.
+  const sealing = useSealing(form, values, user)
+  const rendered = useMemo(() => parsedValues(form, sealing.rendered), [form, sealing.rendered])
+  const ctx = { values: rendered, user }
+  useItemsFrom(form.spec.fields, rendered, (filled) => setValues((s) => ({ ...s, ...filled })))
+  // Asked now: its `when` holds, and a list of another object's entries has some.
+  const isAsked = (f: FieldSpec) => matchesWhere(rendered, f.when) && (!f.itemsFrom || (Array.isArray(values[f.name]) && (values[f.name] as unknown[]).length > 0))
   const targetCluster = String(renderString(form.spec.cluster, ctx) ?? "")
   const discovery = useDiscovery(targetCluster || undefined)
   // Editing: each template rendered now and as the form opened, against the objects it created.
   const planned = useMemo(() => {
     if (!edit) return undefined
-    const now = renderTemplates(form, { values, user })
-    const base = renderTemplates(form, { values: initial, user })
+    const now = renderTemplates(form, { values: rendered, user })
+    const opened = Object.fromEntries(form.spec.fields.map((f) => [f.name, f.type === "sealed" ? sealedOutput(initial[f.name] as SealedValue, () => undefined) : initial[f.name]]))
+    const base = renderTemplates(form, { values: parsedValues(form, opened), user })
     const on = now.flatMap((m, i) => (isEnabled(m) ? [i] : []))
     return planEdit(
       on.map((i) => stamp(form, now[i])),
       on.map((i) => (isEnabled(base[i]) ? stamp(form, base[i]) : undefined)),
       on.map((i) => live?.[i]),
     )
-  }, [edit, form, values, initial, user, live])
+  }, [edit, form, rendered, initial, user, live])
   // Editing: the manifest edited by hand, which is then what's saved (still as patches of the
   // live objects). The fields lock, as changing them would render over it; Reset drops it.
   const [customYaml, setCustomYaml] = useState<string>()
   const custom = useMemo(() => (customYaml === undefined ? undefined : parseManifests(customYaml)), [customYaml])
   const plan = useMemo(() => (planned && custom ? planYamlEdit(custom.objects, planned) : planned), [planned, custom])
   // What the preview shows and access is checked on: in an edit, the objects as saving leaves them.
-  const manifests = useMemo(() => plan?.map((s) => s.result) ?? renderManifests(form, { values, user }), [plan, form, values, user])
+  const manifests = useMemo(() => plan?.map((s) => s.result) ?? renderManifests(form, { values: rendered, user }), [plan, form, rendered, user])
   // Editing: what the form created that the new values switch off, e.g. the Service once "expose" is off.
-  const toDelete = useMemo(() => (edit && live ? prunable(form, renderTemplates(form, { values, user }), live) : []), [form, values, user, edit, live])
+  const toDelete = useMemo(() => (edit && live ? prunable(form, renderTemplates(form, { values: rendered, user }), live) : []), [form, rendered, user, edit, live])
   const deleteRefs = toDelete.flatMap((o) => {
     const t = typeOfObject(discovery.data, o)
     return t ? [{ cluster: targetCluster, group: t.group, version: t.version, resource: t.resource, namespace: t.namespaced ? o.metadata.namespace : undefined, name: o.metadata.name }] : []
   })
 
-  const errors = Object.fromEntries(form.spec.fields.map((f) => [f.name, validateField(f, values[f.name])]))
+  const errors = Object.fromEntries(form.spec.fields.map((f) => [f.name, !isAsked(f) ? undefined : validateField(f, values[f.name]) ?? (f.type === "sealed" ? sealing.problem : undefined)]))
   const invalid = custom ? !!custom.error || !custom.objects.length : Object.values(errors).some(Boolean)
   // Hand-edited YAML locks the fields, so then no step holds anything back.
+  const unsealed = !custom && sealing.pending
   const stepInvalid = (i: number) => !custom && steps[i].fields.some((f) => errors[f.name])
   const goTo = (i: number) => (setAt(i), setMoved(true))
   // A step further on opens only once those before it are filled in right; one before always does.
@@ -211,7 +225,8 @@ export function FormRunner({
     // What's wrong may be on another step: it opens there.
     const wrong = steps.findIndex((_, i) => stepInvalid(i))
     if (wrong >= 0 && wrong !== at) goTo(wrong)
-    if (invalid || preview || denied.length) return
+    // A manifest edited by hand is saved as it says, whatever the fields hold.
+    if (invalid || preview || denied.length || unsealed) return
     const onSuccess = (objs: K8sObject[]) => {
       setCreated({ cluster: targetCluster, objects: objs })
       toast.success(`${form.spec.title} ${edit ? "updated" : "created"}`, { description: `${objs.length} object${objs.length > 1 ? "s" : ""} in ${targetCluster}` })
@@ -237,7 +252,8 @@ export function FormRunner({
     )
   }
 
-  const sections = [...new Set(current.fields.map((f) => f.section ?? ""))]
+  const askedNow = current.fields.filter(isAsked)
+  const sections = [...new Set(askedNow.map((f) => f.section ?? ""))]
   const yamlText = customYaml ?? manifests.map((m) => stringify(m, { lineWidth: 0 })).join("---\n")
   // Only an edit's manifest takes typing; the Studio's preview shows what the form renders.
   const onYamlChange = edit && !preview ? (v: string) => (setCustomYaml(v), setCreated(undefined)) : undefined
@@ -301,7 +317,7 @@ export function FormRunner({
         <fieldset key={s} className="flex flex-col gap-3">
           {s && layout === "full" && <legend className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{s}</legend>}
           <div className={cn("grid gap-3", layout === "full" && "sm:grid-cols-2")}>
-            {current.fields
+            {askedNow
               .filter((f) => (f.section ?? "") === s)
               .map((f) => (
                 <div key={f.name} className={cn(WIDE.has(f.type) && "sm:col-span-2")}>
@@ -319,6 +335,8 @@ export function FormRunner({
                       namespaces: namespaces.data?.items.map((n) => n.metadata.name) ?? (namespacesForbidden ? [] : undefined),
                       namespacesForbidden,
                       loading: f.type === "cluster" ? clustersLoading : f.type === "namespace" ? namespaces.isFetching : false,
+                      values: rendered,
+                      sealing: sealing.state,
                     }}
                   />
                 </div>
@@ -405,7 +423,7 @@ export function FormRunner({
       )}
       {/* Editing, every step saves: a change is usually to one of them. */}
       {(last || edit) && (
-        <Button type={last ? "submit" : "button"} onClick={last ? undefined : submit} disabled={create.isPending || preview || (submitted && (invalid || denied.length > 0))}>
+        <Button type={last ? "submit" : "button"} onClick={last ? undefined : submit} disabled={create.isPending || preview || (submitted && unsealed) || (submitted && (invalid || denied.length > 0))}>
           {saveLabel}
         </Button>
       )}

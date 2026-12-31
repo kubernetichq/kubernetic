@@ -16,7 +16,7 @@ const forward = (f: Partial<PortForward> & Pick<PortForward, "id">): PortForward
 const meta = {
   title: "Molecules/PortForwardList",
   component: PortForwardList,
-  args: { onStop: () => {}, forwards: [] },
+  args: { onReconnect: () => {}, onStop: () => {}, forwards: [] },
   decorators: [(S) => <div className="w-80 rounded-md border bg-popover"><S /></div>],
 } satisfies Meta<typeof PortForwardList>
 export default meta

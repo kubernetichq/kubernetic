@@ -1,11 +1,22 @@
 import type { K8sObject } from "../types"
+import { argoLogLine } from "./argoLogs"
+import { fluxController, fluxLogLine } from "./fluxLogs"
 import { rng, type Rng } from "./rand"
+import { gatekeeperLogLine } from "./seed/gatekeeper"
+import { collectorCrashLines, collectorLogLine, isCollectorImage } from "./seed/opentelemetry"
+import { karpenterLogLine } from "./seed/karpenter"
+import { rolloutsLogLine } from "./seed/rollouts"
+import { sealedSecretsLogLine } from "./seed/sealedSecrets"
+import { stepLogLine, stepLogs, tektonLogLine } from "./seed/tekton"
+import { longhornLogLine } from "./seed/longhorn"
+import { strimziLogLine } from "./seed/strimzi"
+import { isVeleroServer, veleroLogLine } from "./seed/velero"
 
 const PATHS = ["/", "/api/cart", "/api/products?page=2", "/api/checkout", "/healthz", "/static/app.3f9a1c.js", "/api/payments/intents", "/api/search?q=shoes"]
 const LEVELS = ["info", "info", "info", "info", "debug", "warn"]
 
-/** Plausible log lines for a pod's container, derived from its image. */
-export function fakeLogs(pod: K8sObject, container: string, tail = 1000): string[] {
+/** Plausible log lines for a pod's container, derived from its image. `reconciled` is what Flux's and Argo CD's controllers and Velero's server there write about. */
+export function fakeLogs(pod: K8sObject, container: string, reconciled: K8sObject[] = [], tail = 1000): string[] {
   const r = rng(`${pod.metadata.uid}/${container}`)
   const c = pod.spec.containers.find((x: { name: string }) => x.name === container) ?? pod.spec.containers[0]
   const image: string = c?.image ?? ""
@@ -18,8 +29,11 @@ export function fakeLogs(pod: K8sObject, container: string, tail = 1000): string
   const times = Array.from({ length: n }, (_, i) => new Date(now - (n - i) * step - r.int(0, step - 1)).toISOString())
   const ts = (i: number) => times[i]
 
+  if (pod.metadata.labels?.["tekton.dev/taskRun"]) return stepLogs(pod, container)
   if (waiting === "ImagePullBackOff" || waiting === "ContainerCreating") return []
   if (waiting === "CrashLoopBackOff") {
+    const why = isCollectorImage(image) && collectorCrashLines(pod, reconciled, ts(0))
+    if (why) return why
     return [
       `${ts(0)} {"level":"info","msg":"starting ${container}","version":"${image.split(":")[1]}"}`,
       `${ts(1)} {"level":"info","msg":"loading configuration","source":"env"}`,
@@ -35,12 +49,25 @@ export function fakeLogs(pod: K8sObject, container: string, tail = 1000): string
       `exit status 2`,
     ]
   }
-  for (let i = 0; i < n; i++) lines.push(logLine(pod, container, image, r, ts(i)))
+  for (let i = 0; i < n; i++) lines.push(logLine(pod, container, image, r, ts(i), reconciled))
   return lines
 }
 
 /** One line such as the container's image writes, at `at`. */
-export function logLine(pod: K8sObject, container: string, image: string, r: Rng, at: string): string {
+export function logLine(pod: K8sObject, container: string, image: string, r: Rng, at: string, reconciled: K8sObject[] = []): string {
+  const controller = fluxController(image)
+  if (controller) return fluxLogLine(controller, reconciled, r, at)
+  if (container === "longhorn-manager") return longhornLogLine(reconciled.filter((o) => o.apiVersion.startsWith("longhorn.io/")), r, at)
+  if (image.startsWith("quay.io/strimzi/operator:")) return strimziLogLine(container, reconciled, r, at)
+  if (isVeleroServer(container, image)) return veleroLogLine(reconciled, r, at)
+  if (pod.metadata.labels?.["tekton.dev/taskRun"]) return stepLogLine(container, r, at)
+  if (container === "tekton-pipelines-controller") return tektonLogLine(reconciled, r, at)
+  if (container === "karpenter") return karpenterLogLine(reconciled, r, at)
+  if (image.includes("sealed-secrets")) return sealedSecretsLogLine(reconciled, r, at)
+  if (isCollectorImage(image)) return collectorLogLine(pod, reconciled, r, at)
+  if (container === "gatekeeper-audit") return gatekeeperLogLine(reconciled, r, at)
+  if (container === "argo-rollouts") return rolloutsLogLine(reconciled, r, at)
+  if (container === "argocd-application-controller") return argoLogLine(reconciled, r, at)
   if (image.includes("cloudnative-pg/postgresql")) {
     // CloudNativePG's instance manager wraps Postgres' own log records in JSON.
     const db = pod.metadata.labels?.["cnpg.io/cluster"] ?? "app"
@@ -57,6 +84,12 @@ export function logLine(pod: K8sObject, container: string, image: string, r: Rng
     )
   } else if (image.includes("postgres")) {
     return `${at} UTC [${r.int(100, 9999)}] LOG:  ${r.pick(["checkpoint starting: time", "checkpoint complete: wrote 412 buffers (2.5%)", "automatic vacuum of table \"payments.public.ledger_entries\"", "connection received: host=10.4.2.17 port=51544", "connection authorized: user=payments database=payments"])}`
+  } else if (image.includes("elasticsearch")) {
+    // ECS JSON, an exception's stack trace in one field.
+    const trace = String.raw`,"error.type":"org.elasticsearch.transport.ConnectTransportException","error.stack_trace":"org.elasticsearch.transport.ConnectTransportException: connect_exception\n\tat org.elasticsearch.transport.TcpTransport.initiateConnection(TcpTransport.java:362)\n\tat org.elasticsearch.transport.TcpTransport.openConnection(TcpTransport.java:325)\nCaused by: java.net.ConnectException: Connection refused\n\t... 2 more\n"`
+    return r.next() < 0.05
+      ? `{"@timestamp":"${at}","log.level":"ERROR","message":"failed to connect to remote node"${trace}}`
+      : `{"@timestamp":"${at}","log.level":"INFO","message":"${r.pick(["updating number_of_replicas to [1]", "creating index, cause [auto]", "completed snapshot lifecycle task"])}"}`
   } else if (image.includes("redis")) {
     return `1:M ${at} * ${r.pick(["Background saving started by pid 412", "DB saved on disk", "100 changes in 300 seconds. Saving...", "Background saving terminated with success"])}`
   } else if (image.includes("envoyproxy/envoy")) {

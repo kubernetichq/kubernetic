@@ -8,7 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { ColumnsEditor } from "./ColumnsEditor"
-import { AreaField, Field, ListField, RequiresField, Section, SwitchField, TextField } from "./fields"
+import { AreaField, Field, ListField, RequiresField, Section, SwitchField, TextField, YamlField } from "./fields"
 import { QueryEditor, WhereEditor } from "./QueryEditor"
 
 const WIDTHS = [3, 4, 6, 8, 12]
@@ -189,7 +189,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
   const { forms } = useForms()
   const set = (patch: Partial<Widget>) => onChange({ ...widget, ...patch } as Widget)
   const tables = page.widgets.filter((w) => w.type === "table" && w.rowClick === "select" && w.id !== widget.id).map((w) => w.id)
-  const hasQuery = widget.type === "stat" || widget.type === "table" || widget.type === "chart" || widget.type === "cards"
+  const hasQuery = widget.type === "stat" || widget.type === "table" || widget.type === "chart" || widget.type === "cards" || widget.type === "logs"
   // The ID commits only when set and unused: typing through another widget's id must never make two widgets share it.
   const [idText, setIdText] = useState(widget.id)
   const idTaken = (id: string) => page.widgets.some((w) => w.id === id && w !== widget)
@@ -267,6 +267,7 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
           />
           {widget.trend && (
             <>
+              <TextField label="Title" value={widget.trend.title} placeholder={`${widget.title ?? widget.id} over time`} onChange={(title) => set({ trend: { ...widget.trend!, title: title || undefined } })} hint="What it draws, where that isn't what the stat counts: Backups completed a day." />
               <TextField label="Cluster" value={widget.trend.cluster} mono placeholder={widget.query.cluster} onChange={(cluster) => set({ trend: { ...widget.trend!, cluster: cluster || undefined } })} hint="Whose Prometheus answers. Default: the query's cluster; * sums every cluster with monitoring." />
               <MetricsSourceField value={widget.trend.source} onChange={(source) => set({ trend: { ...widget.trend!, source } })} />
               <SelectField
@@ -329,6 +330,9 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
               mono
               hint="At first; viewers pick another column, or none, from the table's menu. e.g. $status, metadata.namespace"
             />
+            <YamlField label="Order rows by" value={widget.order} onChange={(order) => set({ order: order as TableWidget["order"] })} rows={3} hint="At first, each {path, first: [values that lead], descending}; unset, by name. e.g. - { path: $status, first: [Running] }" />
+            <TextField label="Empty text" value={widget.emptyText} onChange={(v) => set({ emptyText: v || undefined })} />
+            <SwitchField label="Hide the card while it lists nothing" checked={widget.hideWhenEmpty} onChange={(v) => set({ hideWhenEmpty: v || undefined })} />
             <SwitchField label="“New” button (the type's form, else YAML)" checked={widget.create} onChange={(create) => set({ create: create || undefined })} />
             <Field label="Row actions">
               <ActionsPicker widget={widget} onChange={onChange} />
@@ -383,6 +387,8 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
       {widget.type === "timeseries" && (
         <Section title="Time series">
           <TextField label="Cluster" value={widget.cluster} onChange={(cluster) => set({ cluster })} mono hint="Whose Prometheus answers, e.g. {{object.$cluster}} on a detail tab." />
+          <SwitchField label="Hide the card while no cluster it asks has monitoring" checked={widget.hideWhenUnmonitored} onChange={(v) => set({ hideWhenUnmonitored: v || undefined })} />
+          <SwitchField label="Hide the card while its queries return nothing" checked={widget.hideWhenEmpty} onChange={(v) => set({ hideWhenEmpty: v || undefined })} />
           <MetricsSourceField value={widget.source} onChange={(source) => set({ source })} />
           <SelectField
             label="Unit"
@@ -401,11 +407,24 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
             <div key={i} className="flex flex-col gap-2 rounded-md border p-2">
               <AreaField label={`Query ${i + 1}`} value={s.query} rows={4} onChange={(query) => set({ series: widget.series.map((x, j) => (j === i ? { ...x, query } : x)) })} />
               <TextField label="Legend" value={s.legend} mono placeholder="{{metric.container}}" onChange={(legend) => set({ series: widget.series.map((x, j) => (j === i ? { ...x, legend: legend || undefined } : x)) })} />
+              <WhereEditor label="Asked only where" where={s.when} onChange={(when) => set({ series: widget.series.map((x, j) => (j === i ? { ...x, when: when.length ? when : undefined } : x)) })} />
             </div>
           ))}
           <p className="text-[11px] text-muted-foreground">
             Queries read <code>{"{{range.rate}}"}</code>, <code>{"{{range.step}}"}</code> and, with a pods query (in the YAML), <code>{"{{pods}}"}</code>. Values are escaped for PromQL strings. References and more queries: the YAML.
           </p>
+        </Section>
+      )}
+
+      {widget.type === "logs" && (
+        <Section title="Log">
+          <TextField label="Container" value={widget.container} onChange={(v) => set({ container: v || undefined })} mono placeholder="the first" />
+          <WhereEditor label="Only lines where" where={widget.lines} onChange={(lines) => set({ lines: lines.length ? lines : undefined })} />
+          <p className="text-[11px] text-muted-foreground">
+            Read of the JSON object each line is, e.g. <code className="font-mono">level</code> equals <code className="font-mono">error</code>. A line that is no JSON matches none.
+          </p>
+          <SwitchField label="As tall as the screen leaves it" checked={widget.fill} onChange={(fill) => set({ fill: fill || undefined })} />
+          <TextField label="Empty text" value={widget.emptyText} onChange={(v) => set({ emptyText: v || undefined })} />
         </Section>
       )}
 
@@ -432,7 +451,9 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
             />
             <TextField label="Empty text" value={widget.emptyText} onChange={(emptyText) => set({ emptyText })} />
             <TextField label="Rows" value={widget.rows} onChange={(v) => set({ rows: v || undefined })} mono hint="A list in the object, e.g. spec.managed.roles: one row per item, the fields as columns; a map, e.g. metadata.labels: one per key, its key and value" />
+            {widget.rows && <TextField label="At row" value={widget.current} onChange={(v) => set({ current: v || undefined })} mono hint="For rows done in order: the path of the index of the one it is at. Each reads $progress: Done, Current or Next" />}
             {widget.rows && <SwitchField label="Search box" checked={widget.search} onChange={(search) => set({ search: search || undefined })} />}
+            <SwitchField label={widget.rows ? "Hide the card while the list is empty" : "Hide the card while every field is empty"} checked={widget.hideWhenEmpty} onChange={(v) => set({ hideWhenEmpty: v || undefined })} />
           </Section>
           <Section title="Fields">
             <ColumnsEditor columns={widget.fields} onChange={(fields) => set({ fields })} />

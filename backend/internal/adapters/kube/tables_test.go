@@ -264,3 +264,76 @@ func TestMetadataOnlyGet(t *testing.T) {
 		t.Fatalf("got %+v, %v", o, err)
 	}
 }
+
+// `kubectl apply` keeps what it applied in an annotation, a Secret's values
+// too: listed, watched or got by its metadata alone, it comes without it.
+func TestMetadataOnlySecretLeavesOutWhatWasApplied(t *testing.T) {
+	const applied = "kubectl.kubernetes.io/last-applied-configuration"
+	object := func(kind string) string {
+		return fmt.Sprintf(`{"kind":%q,"apiVersion":"v1","metadata":{"name":"db","namespace":"a","resourceVersion":"11","annotations":{"team":"payments",%q:"{\"stringData\":{\"password\":\"hunter2\"}}"}}}`, kind, applied)
+	}
+	table := func(kind string) string {
+		return fmt.Sprintf(`{"kind":"Table","apiVersion":"meta.k8s.io/v1","metadata":{"resourceVersion":"10"},"columnDefinitions":[{"name":"Name","type":"string"}],"rows":[{"cells":["db"],"object":%s}]}`, object(kind))
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		kinds := map[string]string{"secrets": "Secret", "configmaps": "ConfigMap"}
+		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v1/namespaces/a/"), "/")
+		switch kind := kinds[parts[0]]; {
+		case r.URL.Path == "/api":
+			fmt.Fprint(w, `{"kind":"APIVersions","versions":["v1"]}`)
+		case r.URL.Path == "/apis":
+			fmt.Fprint(w, `{"kind":"APIGroupList","groups":[]}`)
+		case r.URL.Path == "/api/v1":
+			fmt.Fprint(w, `{"kind":"APIResourceList","groupVersion":"v1","resources":[{"name":"secrets","kind":"Secret","namespaced":true,"verbs":["get","list","watch"]},{"name":"configmaps","kind":"ConfigMap","namespaced":true,"verbs":["get","list","watch"]}]}`)
+		case kind == "":
+			http.NotFound(w, r)
+		case r.URL.Query().Get("watch") == "true":
+			fmt.Fprintf(w, `{"type":"ADDED","object":%s}`+"\n", table(kind))
+		case strings.Contains(r.Header.Get("Accept"), "as=Table"):
+			fmt.Fprint(w, table(kind))
+		default:
+			fmt.Fprint(w, object(kind))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	c, err := NewCluster("test", &rest.Config{Host: srv.URL}, Limits{QPS: 100, Burst: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for resource, want := range map[string]bool{"secrets": false, "configmaps": true} {
+		typ := domain.TypeRef{Version: "v1", Resource: resource}
+		got := map[string]domain.Object{}
+		l, err := c.List(ctx, domain.ListQuery{TypeRef: typ, Namespace: "a", MetadataOnly: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got["list"] = l.Items[0]
+		if err := c.Watch(ctx, domain.ListQuery{TypeRef: typ, Namespace: "a", MetadataOnly: true}, "", "10", func(e domain.WatchEvent) {
+			if e.Object != nil {
+				got["watch"] = e.Object
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got["get"], err = c.Get(ctx, domain.ObjectRef{TypeRef: typ, Namespace: "a", Name: "db", MetadataOnly: true}); err != nil {
+			t.Fatal(err)
+		}
+		for _, how := range []string{"list", "watch", "get"} {
+			a, _ := got[how].Metadata()["annotations"].(map[string]any)
+			if _, has := a[applied]; has != want || a["team"] != "payments" {
+				t.Errorf("%s of %s: annotations %v, want %s kept: %t", how, resource, a, applied, want)
+			}
+		}
+		// Whole, for the YAML tab and an edit: as it is.
+		whole, err := c.Get(ctx, domain.ObjectRef{TypeRef: typ, Namespace: "a", Name: "db"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a, _ := whole.Metadata()["annotations"].(map[string]any); a[applied] == nil {
+			t.Errorf("whole %s lost %s", resource, applied)
+		}
+	}
+}

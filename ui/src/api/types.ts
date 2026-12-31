@@ -59,6 +59,10 @@ export type ClusterObject<T extends K8sObject = K8sObject> = T & {
    * `kubectl get`, each cell by its column's name (see `TableColumn`).
    */
   $cells?: Record<string, unknown>
+  /** Where a view's `newest` is read: the newest object of another type that names it, by name (`useNewest`). */
+  $newest?: Record<string, ClusterObject | undefined>
+  /** On an object's page only: the objects its view's `related` names, by name (`useRelated`). */
+  $related?: Record<string, ClusterObject>
 }
 
 /**
@@ -319,7 +323,7 @@ export interface ClusterCandidate {
   name: string
   server: string
   /** Guessed from the server's URL. */
-  provider: "gke" | "eks" | "aks" | "kind" | "k3s"
+  provider: "gke" | "eks" | "aks" | "kind" | "k3s" | "openshift"
   hub: boolean
 }
 
@@ -337,6 +341,16 @@ export interface MetricsCandidate {
   reachable: boolean
   version?: string
   /** Why it isn't reachable. */
+  message?: string
+}
+
+/** A cluster's Sealed Secrets controller, by its Service, and the public certificate values are sealed with for it. */
+export interface SealingController {
+  namespace: string
+  name: string
+  /** In PEM. */
+  certificate?: string
+  /** Why there is none. */
   message?: string
 }
 

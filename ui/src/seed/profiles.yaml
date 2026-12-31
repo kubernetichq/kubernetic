@@ -28,30 +28,45 @@ spec:
         - page: home
         - page: events
         - page: monitoring
+        - page: opentelemetry
     - title: Delivery
       items:
         - page: argocd
+        - page: argo-rollouts
+        - page: tekton
         - page: flux
         - page: github
     - title: Infrastructure
       items:
         - page: nodes
+        - page: openshift
         - page: autoscaling
+        - page: keda
+        - page: karpenter
+        - page: cluster-api
         - page: storage
         - page: snapshots
+        - page: velero
+        - page: longhorn
         - page: gateway
         - page: traefik
         - page: istio
         - page: calico
         - page: cilium
+        - page: metallb
+        - page: knative
         - page: crossplane
         - page: cnpg
         - page: crunchy-postgres
+        - page: strimzi
     - title: Security
       items:
         - page: certificates
         - page: external-secrets
+        - page: secrets-store
+        - page: sealed-secrets
         - page: kyverno
+        - page: gatekeeper
     - title: Portal
       items:
         - page: studio
@@ -86,9 +101,12 @@ spec:
       items:
         - page: workloads
         - page: autoscaling
+        - page: keda
         - page: configuration
         - page: networking
         - page: storage
     - title: Delivery
       items:
         - page: argocd
+        - page: argo-rollouts
+        - page: tekton

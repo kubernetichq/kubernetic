@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -183,7 +184,7 @@ func startForwards(t *testing.T, c *fwdCluster) (*Service, *PortForwards) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	f := NewPortForwards(ctx, slog.New(slog.DiscardHandler))
-	f.retry, f.maxRetry = time.Millisecond, time.Millisecond
+	f.retry, f.maxRetry, f.gone = time.Millisecond, time.Millisecond, 20*time.Millisecond
 	return NewService(oneClusterFleet{c}, 0, nil).WithPortForwards(f), f
 }
 
@@ -306,5 +307,119 @@ func TestPortForwardToAPodGone(t *testing.T) {
 	got := waitFor(t, f, func(p domain.PortForward) bool { return p.Phase == domain.PortForwardFailed })
 	if got.Message == "" {
 		t.Error("failed without saying why")
+	}
+
+	// It is back, too late: the forward tries again once told, on its port.
+	c.setPods(fwdPod("web-a", "Running", true))
+	time.Sleep(10 * time.Millisecond)
+	if p := f.List()[0].Phase; p != domain.PortForwardFailed {
+		t.Fatalf("phase %s, want it to wait to be told", p)
+	}
+	if _, err := svc.ReconnectPortForward(got.ID); err != nil {
+		t.Fatal(err)
+	}
+	again := waitFor(t, f, func(p domain.PortForward) bool { return p.Phase == domain.PortForwardActive })
+	if again.LocalPort != got.LocalPort || again.Message != "" {
+		t.Errorf("got %+v, want port %d and no message", again, got.LocalPort)
+	}
+	if _, err := svc.ReconnectPortForward("nope"); domain.StatusOf(err) != 404 {
+		t.Errorf("err = %v, want 404", err)
+	}
+}
+
+// A StatefulSet's pod is gone for a moment, then back under its name.
+func TestPortForwardToAPodRecreated(t *testing.T) {
+	c := newFwdCluster()
+	svc, f := startForwards(t, c)
+	f.gone = time.Minute
+	if _, err := svc.StartPortForward(context.Background(), domain.PortForwardTarget{Cluster: "kind", Namespace: "shop", Pod: "web-a", Port: "8080"}, 0); err != nil {
+		t.Fatal(err)
+	}
+	c.setPods()
+	c.lose <- struct{}{}
+	waitFor(t, f, func(p domain.PortForward) bool {
+		return p.Phase == domain.PortForwardReconnecting && strings.Contains(p.Message, "not found")
+	})
+	c.setPods(fwdPod("web-a", "Running", true))
+	waitFor(t, f, func(p domain.PortForward) bool { return p.Phase == domain.PortForwardActive })
+}
+
+// Told to reconnect, a forward doesn't wait out its backoff.
+func TestPortForwardReconnectNow(t *testing.T) {
+	c := newFwdCluster()
+	svc, f := startForwards(t, c)
+	f.retry, f.maxRetry = time.Hour, time.Hour
+	got, err := svc.StartPortForward(context.Background(), domain.PortForwardTarget{Cluster: "kind", Namespace: "shop", Service: "web", Port: "80"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.setPods()
+	c.lose <- struct{}{}
+	waitFor(t, f, func(p domain.PortForward) bool { return strings.Contains(p.Message, "no running pod") })
+	c.setPods(fwdPod("web-d", "Running", true, map[string]any{"name": "http", "containerPort": int64(8080)}))
+	if _, err := svc.ReconnectPortForward(got.ID); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, f, func(p domain.PortForward) bool { return p.Phase == domain.PortForwardActive && p.Pod == "web-d" })
+}
+
+// Its port taken while it reconnected, a forward waits between tries.
+func TestPortForwardBacksOff(t *testing.T) {
+	c := newFwdCluster()
+	svc, f := startForwards(t, c)
+	f.retry, f.maxRetry = 20*time.Millisecond, 20*time.Millisecond
+	got, err := svc.StartPortForward(context.Background(), domain.PortForwardTarget{Cluster: "kind", Namespace: "shop", Service: "web", Port: "80"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.mu.Lock()
+	c.inUse[got.LocalPort] = true
+	c.mu.Unlock()
+	c.lose <- struct{}{}
+	time.Sleep(110 * time.Millisecond)
+	c.mu.Lock()
+	n := len(c.calls)
+	c.inUse[got.LocalPort] = false
+	c.mu.Unlock()
+	if n < 3 || n > 8 {
+		t.Errorf("%d forwards tried in 110ms, want one each 20ms", n)
+	}
+	waitFor(t, f, func(p domain.PortForward) bool { return p.Phase == domain.PortForwardActive })
+}
+
+// swapFleet reaches its cluster through what it is given last, as after a sign-in.
+type swapFleet struct {
+	mu sync.Mutex
+	c  ClusterAPI
+}
+
+func (f *swapFleet) Hub() string { return "hub" }
+func (f *swapFleet) Client(context.Context, string) (ClusterAPI, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.c, nil
+}
+
+func TestPortForwardReconnectsOnTheLoginNow(t *testing.T) {
+	before, after := newFwdCluster(), newFwdCluster()
+	_, f := startForwards(t, before)
+	fleet := &swapFleet{c: before}
+	svc := NewService(fleet, 0, nil).WithPortForwards(f)
+	if _, err := svc.StartPortForward(context.Background(), domain.PortForwardTarget{Cluster: "kind", Namespace: "shop", Pod: "web-a", Port: "8080"}, 0); err != nil {
+		t.Fatal(err)
+	}
+	fleet.mu.Lock()
+	fleet.c = after
+	fleet.mu.Unlock()
+	before.lose <- struct{}{}
+	waitFor(t, f, func(domain.PortForward) bool {
+		after.mu.Lock()
+		defer after.mu.Unlock()
+		return len(after.calls) == 1
+	})
+	before.mu.Lock()
+	defer before.mu.Unlock()
+	if len(before.calls) != 1 {
+		t.Errorf("reconnected with the login before: %v", before.calls)
 	}
 }

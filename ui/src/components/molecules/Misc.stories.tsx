@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
+import { expect } from "storybook/test"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { ConditionsTable } from "./ConditionsTable"
@@ -110,6 +111,27 @@ export const Logs: Story = {
       ]}
     />
   ),
+}
+
+/** A stack trace a JSON line holds in one field reads line by line; what isn't JSON stays as written. */
+export const LogsStackTrace: Story = {
+  render: () => (
+    <LogViewer
+      lines={[
+        '2026-09-19T09:12:01Z {"level":"INFO","message":"reading C:\\\\new\\\\table"}',
+        '2026-09-19T09:12:02Z {"level":"ERROR","message":"Request failed","stack_trace":"java.lang.IllegalStateException: no connection\\r\\n\\tat com.acme.Db.open(Db.java:42)\\n\\tat com.acme.Api.get(Api.java:17)\\nCaused by: java.net.ConnectException: refused\\n\\t... 2 more\\n"}',
+        "2026-09-19T09:12:03Z opened C:\\new\\table",
+      ]}
+    />
+  ),
+  play: async ({ canvas }) => {
+    const rows = [...canvas.getByRole("log").querySelectorAll("[data-line]")].map((r) => r.textContent ?? "")
+    await expect(rows).toHaveLength(3)
+    await expect(rows[0]).toContain("C:\\\\new\\\\table")
+    await expect(rows[1].split("\n")).toHaveLength(6)
+    await expect(rows[1]).toContain("\n\tat com.acme.Db.open(Db.java:42)\n")
+    await expect(rows[2]).toContain("C:\\new\\table")
+  },
 }
 export const LogsLoading: Story = { render: () => <LogViewer lines={undefined} loading /> }
 

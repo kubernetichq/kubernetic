@@ -8,6 +8,269 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Added
 
+- **Flux: reconcile with source.** On a Kustomization, a Helm release or a Helm
+  chart, has Flux fetch what it reads first, then apply what it finds, as
+  `flux reconcile --with-source` does. The confirmation shows every object it
+  touches.
+- **Flux: force an upgrade, or reset a Helm release's failures**, for one that
+  ran out of retries.
+- **Flux: suspend and resume everything Flux can**: sources, Helm charts, image
+  repositories, policies and update automations, artifact generators, alerts,
+  providers and receivers, as well as Kustomizations and Helm releases.
+- **Flux: history.** A Kustomization shows the revisions it applied and how each
+  went, a Helm release the releases it made.
+- **Flux: controller logs.** Whatever a Flux controller reconciles has a tab
+  with the lines it wrote about it, followed live.
+- **Flux: from an object to its source.** The source, the dependencies, the
+  values and variables a Kustomization or Helm release reads are links, and a
+  Helm release's Topology shows all it installed.
+- **Flux itself**, on the Flux page: its controllers and their versions, and
+  what they last did and what went wrong.
+- **Forms for Flux**: Git, OCI and Helm repositories, Kustomizations, Helm
+  releases, alerts and notification providers.
+- **Velero.** A page with every cluster's backups, the newest first, the
+  schedules that take them and when each runs next, the storage they are kept
+  in, what was restored, and Velero's own server and node agents. It counts
+  what failed, which storage can't be reached, and which namespaces no running
+  schedule covers.
+- **Velero: back up, restore, delete.** Back up now from a schedule, pause and
+  resume it, restore a backup or a schedule's last one, or delete one with its
+  data. Forms make a backup, a schedule, or a restore, of some namespaces,
+  kinds or labels only, or under another name, and the storage and snapshot
+  locations they use, which can be made read-only.
+- **Velero: volumes.** A backup lists the volumes whose files or snapshot data
+  it copies, as they are copied, and a restore those it brings back; one can be
+  stopped. A storage location shows the repositories they are kept in.
+- **Velero: logs and metrics.** A backup or a restore only counts its errors: its
+  Controller logs tab shows what they were while the server's log holds them,
+  and "Download log" gets the whole log from the storage. A schedule's Metrics
+  tab charts how long ago its last good backup was, how they ended (refused
+  ones too), how long they took, how big they are, how many objects they hold
+  and the volume snapshots they took; a storage location's, when it could be
+  reached. On the page, backups and restores a day are drawn behind their
+  counts, and a chart shows the time since each schedule's last good backup, so
+  one that quietly stopped stands out.
+- **Topology follows custom resources down.** A Velero schedule shows its
+  backups, a backup the volumes it copied and its restores, a storage location
+  what it keeps; a certificate its requests, orders and challenges; a Postgres
+  cluster its scheduled backups, backups, poolers and databases; a
+  ClusterExternalSecret its ExternalSecrets. Each shows its parent too, and a
+  long history its newest five, the older a click away. For your own types, a
+  View's `topology` takes `children`.
+- **KEDA.** A page of its own for what KEDA scales: which ScaledObjects are
+  active, idle, paused or can't read their triggers, the Jobs its ScaledJobs
+  run, trigger authentications, where it sends its events, and its HTTP add-on
+  where a cluster has it.
+- **KEDA: pause and resume.** Pause a ScaledObject where it is, at a count you
+  give, or only from scaling in or out; force one active; and pause a ScaledJob.
+  Each shows its triggers, and in a Metrics tab the replicas, what every trigger
+  read, how long that took and what failed. A ScaledObject's page, and an HTTP
+  scaled object's, has the replicas over time, while paused too, and the pods of
+  the workload it scales, and its Topology leads to them. A ScaledJob's has its
+  running Jobs over time, its Jobs and their pods, those running first.
+- **Forms for KEDA**: scaled objects and jobs, on any of KEDA's triggers,
+  trigger authentications, HTTP scaled objects, interceptor routes and
+  CloudEvent sources.
+- **Karpenter.** A page of its own for the nodes Karpenter launches: its node
+  pools with what they run against their limits, the nodes on their way and why
+  one hasn't joined, those that drifted, the EC2 node classes they are made
+  from, and what Karpenter last did. A pool shows its requirements, its
+  disruption budgets and its node claims, and in a Metrics tab its CPU and
+  memory beside what its pods request, and the nodes taken down. Each has the
+  lines Karpenter's controller wrote about it.
+- **Karpenter: from a node to its pool.** A node Karpenter launched links to its
+  node claim and node pool, and its Topology starts at the pool. Block or allow
+  its disruption from its actions, and set a pool's CPU limit or node count.
+- **Forms for Karpenter**: node pools and EC2 node classes.
+- **Secrets Store CSI Driver.** A page of its own for the secrets it mounts in
+  pods from Vault, Azure, AWS or Google Cloud: the pods that wait for theirs and
+  why, the classes, which file and version each pod got, the Secrets kept in
+  step, and failed mounts and rotation checks over time. A class shows what it fetches
+  and the pods that mount it, a pod links to its classes, and Topology draws
+  both. With a form to create or edit a class.
+- **Views: related objects.** A view can read an object that its own names, such
+  as the workload an autoscaler scales, in its summary fields and its widgets,
+  and draw that workload in the Topology.
+- **Views and Pages: the order of a table.** A table can start with the rows
+  that matter first, such as the Jobs still running, then the newest.
+- **Jobs in the Topology**: those running come first, and the completed ones
+  stack behind the newest of them, a + away. A failed one stays in sight.
+- **A Logs widget** for your own Pages and Views: the logs of the pods a query
+  lists, or only their lines about one thing, read as JSON or logfmt.
+- **Views say how a list is sorted** at first (`sort`), and a form's select can
+  list objects by what its other fields say (`{{values.cluster}}`).
+- **For your own Pages, Views and Forms:** columns for a duration, a cron
+  expression and its next run, a form field that says what a cron expression
+  means, lists of what nothing covers (`uncoveredBy`), tables that hide while
+  empty, charts that hide where nothing is monitored, a title for a card's
+  history, a meter of a value's share of a limit on the same object (`of`),
+  summary fields left out while empty, and actions that offer the link a controller answers with (`open`).
+- **Argo CD: ApplicationSets and projects.** Both are on the Argo CD page: an
+  ApplicationSet with the applications it generates and whether they are up to
+  date, a project with where its applications may deploy, its sync windows and
+  the applications in it. A form makes a project.
+- **Argo CD: sync another revision**, or without deleting what left the source.
+  An application lists the revisions it deployed, to go back to one.
+- **Argo CD: Topology shows what an application deployed**, in whichever cluster
+  that is, down to its pods, with what is out of sync. It replaces the Resources
+  tab. What it deployed shows the application above it, also from another
+  cluster. For your own types, a View's `topology` takes `cluster` and
+  `annotation`.
+- **Argo CD: terminate a sync, refresh, and turn auto-sync on or off.**
+- **Argo CD: what the last sync did** with each resource, hooks included, and a
+  tab with the lines the controller wrote about the application.
+- **Sealed Secrets**: a page with which were unsealed and why the others
+  weren't, the keys that open them and the controller; each one's scope, keys
+  and Secret, and what the controller logged about it.
+- **A form to seal values** for a cluster's Sealed Secrets controller, with no
+  `kubeseal`: they are encrypted in your browser, for the scope you pick, and
+  leave it only so. Editing one replaces, adds or removes single keys.
+- **Gatekeeper**: a page with every constraint, whatever its kind, what breaks
+  each (a click opens the object), the policies that don't compile, and what
+  its webhook and audits did over time.
+- **Change a constraint's enforcement** between dryrun, warn and deny from its
+  menu, and create or edit one with a form.
+- A View, a Form and a Page's table can be of every type of an API group
+  (`resource: "*"`), those installed later too.
+- **Argo Rollouts**: a page with the rollouts of every cluster, those paused or
+  degraded first, the analyses that judged them, experiments and templates. A
+  rollout shows its canary's steps and where it is, its revisions, what each
+  analysis measured, and its controller's logs.
+- **Argo Rollouts: traffic.** What splits a rollout's traffic (Istio, Gateway
+  API, ingress-nginx, an AWS load balancer, Traefik), how much each version gets
+  now, and links to the route and Services it does it with.
+- **Argo Rollouts: promote, abort, undo.** Promote, promote fully, skip a step,
+  abort, retry, restart, pause, or go back to an earlier revision, as
+  `kubectl argo rollouts` does, each showing exactly what it changes.
+- **Forms for Argo Rollouts**: canary and blue-green rollouts, and analysis
+  templates that query Prometheus.
+- A View's action can patch an object's status, or take a field from another
+  object that is picked, and a Form can say which objects it edits.
+- **OpenTelemetry**: a page with the collectors the OpenTelemetry Operator
+  runs, which of them don't start, what they receive, send and lose over time,
+  and the pods it instrumented. A collector shows its pods, its pipelines, its
+  logs and its own metrics.
+- Create and edit a collector or an Instrumentation with a form, and scale a
+  collector or have the operator leave it alone from its menu.
+- A form's YAML field says when a key has no value (`batch:`), which the
+  cluster would have left out without a word.
+- **MetalLB**: a page with how full each address pool is, how it is announced,
+  the LoadBalancer Services with an address and those still waiting, with why,
+  and the BGP sessions that are down. A Service's page says which pool its
+  address is from and which nodes announce it.
+- **Forms for MetalLB's** address pools, L2 and BGP advertisements and BGP
+  peers.
+- A Page's list can be only of the clusters that serve another type
+  (`servedWith`), and a column's meter a share of several fields together.
+- **Tekton**: a page with the pipeline runs in progress, the latest failures
+  and why, each pipeline with how its last run went, and how many runs a day
+  succeed and fail. A run shows its tasks, their pods, and the logs of each
+  step, opening on the one that failed.
+- **Tekton: start, run again, cancel.** Start a pipeline with a form that asks
+  for its own parameters and workspaces, run one again as it was, or cancel a
+  run, letting its `finally` tasks run or not.
+- A View's action can open a Form with fields filled in from the object, a
+  Form's list can be made of what another object lists, and a View's columns
+  can read the newest object of another type (a pipeline's last run).
+- **Longhorn**: a page with the volumes that are degraded or faulted first, how
+  full each node's disks are, and the backups, their targets and what runs on a
+  schedule. A volume leads to its claim, the pods using it and where each
+  replica lives, and a claim leads back to its volume.
+- Take a snapshot of a Longhorn volume, back one up, change how many replicas a
+  volume has, and have a node take no replicas or move those it has. Forms for
+  recurring jobs and backup targets.
+- **Kafka, run by Strimzi**: a page with every Kafka cluster, its topics, users
+  and node pools, and the Connect clusters and connectors moving data in and out,
+  those with something wrong first. Where Prometheus has them: the messages coming
+  in, how far behind consumers are, and when a cluster's certificates expire.
+- Pause and resume Strimzi's reconciliation, restart a connector or only the
+  tasks of it that failed, pause, stop and start one, restart the pods of a Kafka
+  or Connect cluster one at a time, and set how many brokers or workers there
+  are. Forms for Kafka clusters, topics and users.
+- The logs of an operator that writes `Kind(namespace/name)` in its lines, as
+  Strimzi's does, can be shown for one object.
+- A column can read every value of a map (`status.diskStatus[*].storageMaximum`),
+  as it reads a list's.
+- **Cluster API**: a page with the clusters a management cluster runs, those with
+  something wrong first, their machines and why one isn't running, and charts of
+  the clusters it can't connect to and what it fails to reconcile. A cluster's
+  status says whether its machines work, where its phase stays Provisioned, and
+  its topology leads down to each machine and what the provider made for it.
+  Where kube-state-metrics has the config Cluster API maintains for it, charts
+  show how many machines each control plane and MachineDeployment had.
+- Pause and resume a Cluster API cluster, scale its control plane and workers,
+  and replace their machines. A form makes a cluster from a ClusterClass, and
+  edits one made so.
+- A chart of a Page or a View can be left out while its queries return nothing.
+- **Knative**: a page with the services Knative Serving runs, the revisions
+  their traffic goes to and which have scaled to zero, and Eventing's brokers
+  and triggers, with what each trigger passes on and the deliveries that failed.
+- **Move traffic between a Knative service's revisions**, all of it or a share:
+  a trial of a new revision, or the way back to an earlier one. The
+  confirmation shows how it is shared out, and "Send all to the latest" follows
+  new revisions again.
+- **Forms for Knative** services and triggers.
+- **OpenShift**: a page with the version of every OpenShift cluster and how far
+  its update has got, the operators that are degraded or unavailable and why,
+  the machine config pools with nodes still to update, and the machines that
+  failed or haven't joined.
+- **OpenShift: Routes**, on the Networking page beside Ingresses: the hostname,
+  the encryption and the Services each goes to, and why the router refused one.
+- **OpenShift: scale a machine set, pause and resume a machine config pool.**
+- **A Service's Topology shows what sends it traffic**: the OpenShift Routes,
+  Gateway API and Traefik routes and Knative triggers of its namespace that
+  name it, beside what manages it.
+
+### Changed
+
+- Topology goes straight from a Deployment, or anything else that runs its pods
+  through ReplicaSets, to the pods, without drawing the ReplicaSets between. For
+  your own types, a View's `topology` takes `skipped`.
+- "How to upgrade", shown in the Portal edition when a newer version is out,
+  opens the upgrade steps in the [docs](https://docs.kubernetic.com/portal/upgrading).
+
+### Fixed
+
+- Values in a monospaced font sit level with the rest of their row.
+- An object's Topology stays where it is while it loads, and from one object to the
+  next, instead of its card moving and changing height.
+- A long value in a card of fields uses the room there is before it is cut
+  short.
+- The Argo CD page shows the applications of the clusters and namespaces you
+  chose, and its form creates them in the cluster you choose. Both were tied to
+  one cluster's name, so in the desktop app they said that "the local store
+  doesn't have a resource type".
+- An Argo CD application deployed to its own cluster (`in-cluster`), or to a
+  cluster given by its URL, shows its resources, instead of "cluster in-cluster
+  is unreachable".
+- Argo CD applications with several sources show their repository, path and
+  revision.
+- Argo CD's Sync keeps the application's own sync options, instead of always
+  creating the namespace.
+- An Argo CD application created with "Sync automatically" off no longer syncs
+  by itself.
+- A condition's message takes the width the table has to spare, and is cut to one
+  line only where that ends, with all of it on hover.
+- Editing an object by its form, a list whose items share a name keeps each of
+  them, and removes the one you remove.
+- Flux alerts and notification providers show on clusters whose Flux serves an
+  older version of them, instead of "Not installed".
+- A Secret created with `kubectl apply` no longer shows its values in its
+  annotations: kubectl keeps a copy of them there
+  (`last-applied-configuration`), which only the YAML tab and an edit now read.
+- A type that shares its name with another (Knative's Service and Kubernetes'
+  own) no longer shows the other's events, nor its status.
+- A custom resource's column read from a label or annotation whose name has
+  dots showed nothing where the CRD wrote it in quotes.
+- Topology said an object's owner could not be read where its controller wrote
+  the owner's kind in lower case, as some of OpenShift's do.
+- A custom resource's column that counts what is ready is shown as a number, no
+  longer as a status.
+
+## [5.1.1] - 2026-12-25
+
+### Added
+
 - **What's new.** After an upgrade, Kubernetic shows what changed since the
   version you last used, every version in between included, once. The user
   menu and About open it again, with every earlier version a click away.
@@ -22,11 +285,24 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   tab's menu moves it too, and merges all windows into one. The app
   starts with one window, holding the tabs of all those you had open. A tab
   in a new window shows what it showed at once, without loading it again.
+- **Each tab has its own cluster and namespace**, in the desktop app on macOS
+  and Windows: pick another in one tab and the others stay where they are. A
+  new tab starts where the one you opened it from is, and two tabs on the same
+  screen show the cluster or namespace that tells them apart.
+- **Recent clusters and namespaces.** Where the cluster or namespace list is
+  long, the ones you picked last come first, so switching between the few you
+  use takes no searching.
 - **Your mouse's back and forward buttons** work in the desktop app, as they do
   in a browser.
 - **Search in logs.** A search box over every log marks what you type, counts the
   lines that have it and steps through them (Enter and ⇧Enter), or shows only
   those lines. / goes to it.
+- **A Secret's values as text.** Edit on a Secret, and its YAML tab, show every
+  key and its value decoded, in one box you can paste into, and encode them when
+  you save. "Manifest" switches to the whole object, as before.
+- **Windows on Arm.** The desktop app and the CLI come as native ARM64 builds
+  too. If you run the other Windows app there, download the ARM64 one once: an
+  update keeps the kind you have.
 - **Discord community.** The user menu links to it, to ask, suggest or follow along.
 - **A Helm chart for the Portal edition.** `helm install` sets it up on your
   cluster and `helm upgrade` moves it to a new version. The resource types are
@@ -34,7 +310,12 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Changed
 
+- Port forwards come back by themselves after your computer sleeps or changes
+  network, after you sign in to the cluster again, and when a StatefulSet's pod
+  is recreated. "Reconnect" on one that is down tries at once.
 - Logs open with a container's last 1,000 lines, instead of 200.
+- A stack trace inside a JSON log line reads line by line, instead of as one long
+  line full of `\n`.
 - The desktop app's window can be made much smaller, so two fit side by side.
 - Kubernetic starts in your theme's colors, instead of turning to them once it
   has loaded.
@@ -46,6 +327,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Fixed
 
+- The cluster and namespace lists open with an empty search from the keyboard
+  too, instead of on what you typed the last time.
 - When a cluster doesn't answer at first, Kubernetic keeps trying, instead of
   showing "Cluster unreachable" until you leave the screen.
 - Lists stay live in the desktop app: they stopped updating by themselves for a
@@ -59,6 +342,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   as with kubectl: an expired token is refreshed, and saved to the kubeconfig.
 - A cluster that connects but never answers no longer keeps lists over all
   clusters from loading: they show the others, and say which didn't answer.
+- Copy from a terminal with the keyboard on Linux and Windows: Ctrl+Shift+C, or
+  Ctrl+C while text is selected (with none, it still interrupts).
 
 ## [5.1.0] - 2026-12-15
 
@@ -114,5 +399,6 @@ came before it, unannounced; this entry covers them too.
   is the same binary as the CLI and the server, in your system's webview.
   One version covers the apps, the CLI and the image.
 
-[Unreleased]: https://github.com/kubernetichq/kubernetic/compare/v5.1.0...HEAD
+[Unreleased]: https://github.com/kubernetichq/kubernetic/compare/v5.1.1...HEAD
+[5.1.1]: https://github.com/kubernetichq/kubernetic/compare/v5.1.0...v5.1.1
 [5.1.0]: https://github.com/kubernetichq/kubernetic/releases/tag/v5.1.0

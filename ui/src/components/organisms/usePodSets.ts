@@ -6,6 +6,15 @@ import { renderTopology } from "@/lib/topology"
 
 export const containersOf = (pod: K8sObject): string[] => pod.spec?.containers?.map((c: { name: string }) => c.name) ?? []
 export const waitingOf = (pod: K8sObject, container: string | undefined) => pod.status?.containerStatuses?.find((c: { name: string }) => c.name === container)?.state?.waiting
+/** The container of these pods to show first: the first one to end in an error, else the first. */
+export const startContainer = (pods: K8sObject[]): string | undefined => {
+  for (const p of pods) {
+    const failed = containersOf(p).find((c) => p.status?.containerStatuses?.find((s: { name: string }) => s.name === c)?.state?.terminated?.exitCode)
+    if (failed) return failed
+  }
+  return pods[0] && containersOf(pods[0])[0]
+}
+export const hasFailed = (pods: K8sObject[]) => pods.some((p) => p.status?.phase === "Failed")
 export const podRef = (p: ClusterObject): ObjectRef => ({ cluster: p.$cluster, group: "", version: "v1", resource: "pods", namespace: p.metadata.namespace, name: p.metadata.name })
 
 /** Pods run from one template: those of one workload, or those a resource runs itself. */
@@ -185,7 +194,10 @@ export function usePodSets(obj: ClusterObject | undefined, topology?: TopologySp
   const single = !source.byOwner && !source.owners.length
   const groups = new Map<string, PodGroup>()
   for (const pod of items) {
-    const w = single ? { key: obj.metadata.uid ?? obj.metadata.name, kind: obj.kind, name: obj.metadata.name } : workloadOf(pod, byUid)
+    // Pods of objects of its own type's group beneath it (a Tekton PipelineRun's TaskRuns) are each of those: they run different things.
+    const ref = controllerOf(pod)
+    const beneath = !!ref && ref.uid !== obj.metadata.uid && parseApiVersion(ref.apiVersion).group === parseApiVersion(obj.apiVersion).group && !WORKLOADS.has(`${parseApiVersion(ref.apiVersion).group}/${ref.kind}`)
+    const w = single && !beneath ? { key: obj.metadata.uid ?? obj.metadata.name, kind: obj.kind, name: obj.metadata.name } : workloadOf(pod, byUid)
     const g = groups.get(w.key) ?? { ...w, pods: [] }
     g.pods.push(pod)
     groups.set(w.key, g)

@@ -59,7 +59,7 @@ func TestPatchStatus(t *testing.T) {
 	}
 	ref := domain.ObjectRef{TypeRef: domain.TypeRef{Group: "apps", Version: "v1", Resource: "deployments"}, Namespace: "prod", Name: "web"}
 
-	if err := c.PatchStatus(ctx, ref, map[string]any{"readyReplicas": 3}); err != nil {
+	if _, err := c.PatchStatus(ctx, ref, map[string]any{"readyReplicas": 3}); err != nil {
 		t.Fatalf("PatchStatus: %v", err)
 	}
 	got, err := c.Get(ctx, ref)
@@ -76,7 +76,7 @@ func TestPatchStatus(t *testing.T) {
 		}
 		return false, nil, nil
 	})
-	if err := c.PatchStatus(ctx, ref, map[string]any{"readyReplicas": 5}); err != nil {
+	if _, err := c.PatchStatus(ctx, ref, map[string]any{"readyReplicas": 5}); err != nil {
 		t.Fatalf("PatchStatus falling back to a plain patch: %v", err)
 	}
 	got, err = c.Get(ctx, ref)
@@ -91,7 +91,7 @@ func TestPatchStatus(t *testing.T) {
 func TestPatchStatusIsNotJSON(t *testing.T) {
 	c, _, _ := objectsTestCluster(t, deploymentsResources())
 	ref := domain.ObjectRef{TypeRef: domain.TypeRef{Group: "apps", Version: "v1", Resource: "deployments"}, Namespace: "prod", Name: "web"}
-	err := c.PatchStatus(context.Background(), ref, map[string]any{"bad": func() {}})
+	_, err := c.PatchStatus(context.Background(), ref, map[string]any{"bad": func() {}})
 	if domain.StatusOf(err) != 400 {
 		t.Fatalf("got %v", err)
 	}
@@ -100,7 +100,7 @@ func TestPatchStatusIsNotJSON(t *testing.T) {
 func TestPatchStatusUnknownType(t *testing.T) {
 	c, _, _ := objectsTestCluster(t, deploymentsResources())
 	ref := domain.ObjectRef{TypeRef: domain.TypeRef{Group: "widgets.example.com", Version: "v1", Resource: "widgets"}, Name: "w"}
-	err := c.PatchStatus(context.Background(), ref, map[string]any{})
+	_, err := c.PatchStatus(context.Background(), ref, map[string]any{})
 	if domain.StatusOf(err) != 404 {
 		t.Fatalf("got %v", err)
 	}

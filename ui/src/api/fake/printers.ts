@@ -92,6 +92,8 @@ function hpaTargets(o: K8sObject): string {
   const current: any[] = o.status?.currentMetrics ?? []
   return list(
     (o.spec?.metrics ?? []).map((m: any, i: number) => {
+      // One served from outside the cluster (KEDA's): the average each replica takes, of what it may.
+      if (m.type === "External") return `${current[i]?.external?.current?.averageValue ?? "<unknown>"}/${m.external?.target?.averageValue ?? ""} (avg)`
       const target = m.resource?.target
       const now = current[i]?.resource?.current
       const what = `${m.resource?.name ?? m.type}: `
@@ -257,6 +259,33 @@ const PRINTERS: Record<string, Printed[]> = {
     wide(col("ServiceAccounts", subjects("ServiceAccount"), "ServiceAccounts in the roleBinding")),
   ],
   "customresourcedefinitions.apiextensions.k8s.io": [CREATED_AT],
+  // OpenShift's own API server prints its Routes, and no Age.
+  "routes.route.openshift.io": [
+    col("Host/Port", routeHost, "host is an alias/DNS that points to the service."),
+    col("Path", (o) => o.spec?.path ?? "", "path that the router watches for, to route traffic for to the service."),
+    col("Services", routeServices, "Primary and alternate route backends."),
+    col("Port", (o) => String(o.spec?.port?.targetPort ?? "<all>"), "If specified, the port to be used by the router."),
+    col("Termination", (o) => [o.spec?.tls?.termination, o.spec?.tls?.insecureEdgeTerminationPolicy].filter(Boolean).join("/"), "Indicates termination type."),
+    col("Wildcard", (o) => o.spec?.wildcardPolicy ?? "", "Wildcard policy if any for the route."),
+  ],
+}
+
+/** The host a router took it by, or why none did. */
+function routeHost(o: K8sObject): string {
+  const ingress: any[] = o.status?.ingress ?? []
+  const admitted = ingress.map((i) => ({ host: i.host, condition: i.conditions?.find((c: any) => c.type === "Admitted") }))
+  const taken = admitted.filter((i) => i.condition?.status === "True")
+  const refused = admitted.filter((i) => i.condition?.status === "False")
+  if (!o.status?.ingress) return o.spec?.host ?? ""
+  if (!taken.length) return refused.length ? refused[refused.length - 1].condition.reason : "Pending"
+  return taken[0].host + (refused.length ? ` ... ${refused.length} rejected` : taken.length > 1 ? ` ... ${taken.length - 1} more` : "")
+}
+
+/** Each backend, and its share where there are several. */
+function routeServices(o: K8sObject): string {
+  const backends: any[] = [o.spec?.to, ...(o.spec?.alternateBackends ?? [])].filter(Boolean)
+  const whole = backends.reduce((n, b) => n + (b.weight ?? 0), 0)
+  return backends.map((b) => (b.weight === undefined || (backends.length === 1 && whole) ? b.name : `${b.name}(${whole ? Math.floor((b.weight * 100) / whole) : 0}%)`)).join(",")
 }
 
 /** A CRD's table: its printer columns, read by their JSONPath, dates printed as how long ago. */
@@ -272,7 +301,7 @@ function crdPrinter(t: ResourceType): Printed[] {
   return cols.length ? cols : [AGE]
 }
 
-const printerOf = (t: ResourceType): Printed[] => [NAME, ...(t.builtin ? (PRINTERS[t.group ? `${t.resource}.${t.group}` : t.resource] ?? [AGE]) : crdPrinter(t))]
+const printerOf = (t: ResourceType): Printed[] => [NAME, ...(PRINTERS[t.group ? `${t.resource}.${t.group}` : t.resource] ?? (t.builtin ? [AGE] : crdPrinter(t)))]
 
 /** metrics-server is asked for what it measured, which no table of its holds whole. */
 const printed = (t: ResourceType) => t.group !== METRICS_GROUP

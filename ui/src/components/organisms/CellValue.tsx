@@ -5,25 +5,55 @@ import { useDiscovery } from "@/api/hooks"
 import type { ClusterObject, K8sObject, TypeRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
+import { CronText } from "@/components/atoms/CronText"
 import { LabelChips } from "@/components/atoms/LabelChips"
 import { Quantity } from "@/components/atoms/Quantity"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
 import { TruncatedText } from "@/components/atoms/TruncatedText"
-import { parseApiVersion } from "@/lib/k8s"
+import { nextRun } from "@/lib/cron"
+import { displayStatus, formatDuration } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
 import { pathValues, quantityOf } from "@/lib/quantity"
+import { refAt, resolveReference, type ObjectReference } from "@/lib/reference"
 import { paths } from "@/lib/routing"
-import { renderLink, renderString } from "@/lib/template"
+import { hasTemplate, renderLink, renderString } from "@/lib/template"
+import { matchesWhere } from "@/lib/where"
+import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { useClusterEnvironments } from "./useClusterEnvironments"
 
-/** A column's value. A path with `[*]` reads a list: `spec.containers[*].image`. */
+/** What runs on a schedule but won't: its next run is none. */
+const NOT_RUNNING = new Set(["Paused", "Suspended", "FailedValidation"])
+
+/**
+ * A column's value. A path with `[*]` reads a list: `spec.containers[*].image`. A `duration` is in
+ * seconds, and a `nextRun` the time of it.
+ */
 export function columnValue(column: Column, obj: unknown): unknown {
+  const v = rawValue(column, obj)
+  if (column.format === "duration") {
+    const [from, to] = String(v ?? "").split("/").map((t) => Date.parse(t))
+    return Number.isNaN(from) || to === undefined || Number.isNaN(to) ? undefined : Math.max(0, (to - from) / 1000)
+  }
+  if (column.format === "nextRun") {
+    const at = v && !NOT_RUNNING.has(displayStatus(obj as K8sObject) ?? "") ? nextRun(String(v)) : undefined
+    return at === undefined ? undefined : new Date(at).toISOString()
+  }
+  return v
+}
+
+function rawValue(column: Column, obj: unknown): unknown {
+  if (column.cases) {
+    const value = column.cases.find((c) => matchesWhere(obj, c.when))?.value
+    return value !== undefined && hasTemplate(value) ? renderString(value, obj) : value
+  }
   if (column.template !== undefined) return renderString(column.template, obj)
   return column.path?.includes("[*]") ? pathValues(obj, column.path) : getPath(obj, column.path)
 }
 
 export function columnText(column: Column, obj: unknown): string {
-  const v = columnValue(column, obj)
+  const value = columnValue(column, obj)
+  // A `[*]` path yields a hole for each item without the field: all holes is no value.
+  const v = Array.isArray(value) && value.every((x) => x === undefined || x === null || x === "") ? undefined : value
   return v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v)
 }
 
@@ -56,9 +86,6 @@ function linkTo(href: string, text: string) {
   )
 }
 
-/** A reference to another object, as a column's `ref` reads it. */
-type ObjectReference = { apiVersion?: string; kind?: string; namespace?: string; name?: string }
-
 /**
  * What a reference names, opened: its type is the cluster's of `at` (the row's object), found by kind, or
  * the column's `refType` where it names none; `at`'s namespace stands in for one left out. Plain text while
@@ -66,21 +93,40 @@ type ObjectReference = { apiVersion?: string; kind?: string; namespace?: string;
  */
 function RefAnchor({ column, at, target, text }: { column: Column; at: ClusterObject; target: ObjectReference | undefined; text: string }) {
   const discovery = useDiscovery(at.$cluster)
-  const group = target?.apiVersion ? parseApiVersion(target.apiVersion).group : (column.refType?.group ?? "")
-  const kind = target?.kind ?? column.refType?.kind
-  const t = target?.name && kind ? discovery.data?.find((x) => x.group === group && x.kind === kind) : undefined
-  if (!t || !target?.name) return <span className="font-mono text-xs">{text}</span>
-  const href = paths.object({ cluster: at.$cluster, group: t.group, version: t.version, resource: t.resource, namespace: t.namespaced ? target.namespace || at.metadata?.namespace : undefined, name: target.name })
+  const ref = resolveReference(discovery.data, at, target, column.refType)
+  if (!ref) return <span className="font-mono text-xs">{text}</span>
   return (
-    <Link to={href} className="font-mono text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline">
+    <Link to={paths.object(ref)} className="font-mono text-xs font-medium text-foreground underline-offset-4 hover:text-primary hover:underline">
       {text}
+    </Link>
+  )
+}
+
+/** A status that is another object's (a Pipeline's last run's), opening it: the plain badge while the cluster serves no such kind. */
+function StatusLink({ column, obj, at, value }: { column: Column; obj: K8sObject; at: ClusterObject; value: string }) {
+  const discovery = useDiscovery(at.$cluster)
+  const found = refAt(obj, column.ref)
+  const ref = resolveReference(discovery.data, at, typeof found === "string" ? { name: found } : (found as ObjectReference | undefined), column.refType)
+  const badge = <StatusBadge value={value} intents={column.intents} />
+  if (!ref) return badge
+  return (
+    <Link to={paths.object(ref)} title={`Open ${ref.name}`} className="inline-flex max-w-full rounded-full align-middle ring-foreground/25 hover:ring-1 focus-visible:ring-2">
+      {badge}
     </Link>
   )
 }
 
 /** What a column's `ref` names: one reference, or a list of them, each linked by its name. */
 function RefLink({ column, obj, at, text }: { column: Column; obj: K8sObject; at: ClusterObject; text: string }) {
-  const refs = column.ref?.includes("[*]") ? pathValues(obj, column.ref) : getPath(obj, column.ref)
+  const apart = getPath(obj, column.refType?.namespace || undefined)
+  const namespace = column.refType?.namespace && typeof apart === "string" ? apart : undefined
+  // A name alone is a reference too, to the column's `refType`.
+  const reference = (r: unknown) => {
+    const ref = typeof r === "string" ? { name: r } : (r as ObjectReference | undefined)
+    return ref && namespace && !ref.namespace ? { ...ref, namespace } : ref
+  }
+  const found = refAt(obj, column.ref)
+  const refs = Array.isArray(found) ? found.map(reference) : reference(found)
   if (!Array.isArray(refs)) {
     return (
       <TruncatedText text={text}>
@@ -114,7 +160,9 @@ const isLocalStore = (cluster: string | undefined) => LOCAL_MODE && cluster === 
 function ClusterCell({ name }: { name: string }) {
   const envs = useClusterEnvironments()
   const badge = <ClusterBadge name={name} environment={envs[name]} />
-  if (isLocalStore(name)) return badge
+  // A name that is no Cluster's here (Argo CD's `in-cluster`, or its own for one) opens nothing.
+  const known = Object.keys(envs)
+  if (isLocalStore(name) || (known.length > 0 && !known.includes(name))) return badge
   return (
     <Link to={paths.explore(name)} title={`Explore ${name}`} className="rounded-sm text-foreground underline-offset-4 hover:text-primary hover:underline">
       {badge}
@@ -141,7 +189,13 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
   const empty = value === undefined || value === null || value === ""
   switch (column.format) {
     case "status":
+      if (column.ref && !empty) return <StatusLink column={column} obj={obj} at={owner ?? (obj as ClusterObject)} value={String(value)} />
       return <StatusBadge value={empty ? undefined : String(value)} intents={column.intents} />
+    case "duration":
+      return empty ? <span className="text-muted-foreground">—</span> : <span className="tabular-nums whitespace-nowrap">{formatDuration(Number(value) * 1000)}</span>
+    case "cron":
+      return empty ? <span className="text-muted-foreground">—</span> : <CronText expression={String(value)} />
+    case "nextRun":
     case "age":
       return <Age timestamp={empty ? undefined : String(value)} />
     case "labels":
@@ -177,16 +231,26 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
       return href ? <TruncatedText text={text}>{linkTo(href, text)}</TruncatedText> : <TruncatedText text={text} />
     }
     case "bytes":
-    case "cpu": {
+    case "cpu":
+    case "number": {
       // A list (a `[*]` path, e.g. every container's request) reads as its sum.
       const q = Array.isArray(value) ? quantityOf(value) : value
+      const [part, whole] = column.of ? [quantityOf(value), quantityOf([column.of].flat().flatMap((p) => pathValues(obj, p)))] : []
+      if (part !== undefined && whole) return <UsedOfCell used={part} total={whole} exact={String(q)} unit={column.format} sortsBy="used" align={column.align ?? "left"} />
+      if (column.format === "number") return empty || typeof q === "object" ? <span className="text-muted-foreground">—</span> : <TruncatedText text={String(q)} />
       return q === undefined || q === null || q === "" || typeof q === "object" ? <span className="text-muted-foreground">—</span> : <Quantity value={q as string | number} unit={column.format} />
     }
     case "mono": {
       const list = Array.isArray(value) ? value.filter((v) => v != null && v !== "").map(String) : undefined
       const text = list ? list.join(", ") : empty ? "" : String(value)
       const items = list?.map((v) => ({ text: v, content: <span className="font-mono">{v}</span> }))
-      return text ? <TruncatedText text={text} items={items} className="font-mono text-xs" /> : <span className="text-muted-foreground">—</span>
+      if (!text) return <span className="text-muted-foreground">—</span>
+      return (
+        // What truncates has no baseline: this gives it the one of its text, which is smaller than the text beside it.
+        <span className="inline-flex max-w-full align-baseline">
+          <TruncatedText text={text} items={items} className="min-w-0 font-mono text-xs" />
+        </span>
+      )
     }
     default: {
       // A `[*]` path yields a hole for each item without the field: they aren't values.

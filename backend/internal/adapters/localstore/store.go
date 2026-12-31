@@ -464,16 +464,16 @@ func (s *Store) Patch(_ context.Context, ref domain.ObjectRef, patch map[string]
 }
 
 // PatchStatus merge-patches an object's status, which no file keeps.
-func (s *Store) PatchStatus(_ context.Context, ref domain.ObjectRef, status map[string]any) error {
+func (s *Store) PatchStatus(_ context.Context, ref domain.ObjectRef, status map[string]any) (domain.Object, error) {
 	t, err := s.typeOf(ref.Resource)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	prev, ok := s.objects[ref.Resource][ref.Name]
 	if !ok {
-		return s.notFound(t, ref.Name)
+		return nil, s.notFound(t, ref.Name)
 	}
 	next := copyOf(prev.obj)
 	next["status"] = mergePatch(next["status"], map[string]any(copyOf(status)))
@@ -481,7 +481,7 @@ func (s *Store) PatchStatus(_ context.Context, ref domain.ObjectRef, status map[
 	metadata(next)["resourceVersion"] = strconv.FormatInt(s.rv, 10)
 	s.objects[ref.Resource][ref.Name] = &entry{obj: next, saved: prev.saved}
 	s.record(domain.Modified, ref.Resource, prev.obj, next)
-	return nil
+	return copyOf(next), nil
 }
 
 // Delete removes an object's file. A default named like it is back in its

@@ -90,22 +90,22 @@ func nodeReady(n corev1.Node) bool {
 	return false
 }
 
-func (c *Cluster) PatchStatus(ctx context.Context, ref domain.ObjectRef, status map[string]any) error {
+func (c *Cluster) PatchStatus(ctx context.Context, ref domain.ObjectRef, status map[string]any) (domain.Object, error) {
 	r, err := c.forRef(ctx, ref)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	body, err := json.Marshal(map[string]any{"status": status})
 	if err != nil {
-		return domain.BadRequest("status is not JSON: %v", err)
+		return nil, domain.BadRequest("status is not JSON: %v", err)
 	}
 	opts := metav1.PatchOptions{FieldManager: FieldManager}
-	_, err = r.Patch(ctx, ref.Name, types.MergePatchType, body, opts, "status")
+	patched, err := r.Patch(ctx, ref.Name, types.MergePatchType, body, opts, "status")
 	// A type without a status subresource keeps status in the object itself.
 	if apierrors.IsNotFound(err) {
-		_, err = r.Patch(ctx, ref.Name, types.MergePatchType, body, opts)
+		patched, err = r.Patch(ctx, ref.Name, types.MergePatchType, body, opts)
 	}
-	return c.toDomain(err)
+	return c.result(patched, err)
 }
 
 func (c *Cluster) ProxyGet(ctx context.Context, svc domain.ServiceRef, path string, params map[string]string) ([]byte, error) {

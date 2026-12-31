@@ -1,6 +1,6 @@
 import { X } from "lucide-react"
 import { useMemo } from "react"
-import { useResourceList } from "@/api/hooks"
+import { useWidgetList } from "@/api/idpHooks"
 import type { ChartWidget as ChartWidgetSpec } from "@/api/idp"
 import { TruncatedText } from "@/components/atoms/TruncatedText"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -36,7 +36,7 @@ export function chartFilter(widget: ChartWidgetSpec, label: string): WidgetState
 export function useChartGroups(widget: ChartWidgetSpec) {
   const { value: query, missing } = useBoundQuery(widget.query)
   // Metadata-only when what it groups and filters by reads no more.
-  const list = useResourceList(missing.length ? null : slimQuery(query, slimPath(widget.groupBy, query) && slimWhere(query.where, query)))
+  const list = useWidgetList(missing.length ? null : slimQuery(query, slimPath(widget.groupBy, query) && slimWhere(query.where, query)))
   const data = useMemo<ChartDatum[]>(() => {
     const counts = new Map<string, number>()
     for (const o of list.data?.items ?? []) {

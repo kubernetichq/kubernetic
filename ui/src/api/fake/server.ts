@@ -7,14 +7,19 @@ import { parseAllDocuments } from "yaml"
 import { listMetadataOnly, metadataOnly } from "../client"
 import { HUB_CLUSTER, IDP_GROUP, LOCAL_MODE, type AccessPolicy } from "../idp"
 import { FAKE_LICENSES } from "./licenses"
-import { ApiError, WHOLE, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type License, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PortForward, type PortForwardTarget, type PromMatrix, type RangeQuery, type ResourceType, type TableColumn, type Updates, type User, type WatchHandlers, type WatchTarget } from "../types"
+import { ApiError, WHOLE, type ClusterCandidate, type ClusterError, type ClusterObject, type K8sObject, type License, type ListQuery, type ListResult, type LogStreamHandlers, type MetricsCandidate, type ObjectRef, type PortForward, type PortForwardTarget, type PromMatrix, type RangeQuery, type ResourceType, type SealingController, type TableColumn, type Updates, type User, type WatchHandlers, type WatchTarget } from "../types"
 import { can, effectiveAccess, glob, unconfiguredAccess, type EffectiveAccess } from "@/lib/access"
-import { matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
+import { displayStatus, matchesLabelSelector, parseApiVersion } from "@/lib/k8s"
 import { defaultSource, metricsSources, SOURCE_NAME } from "@/lib/metricsSource"
 import { parseQuantity } from "@/lib/quantity"
 import { validateProfile } from "@/lib/profile"
 import { validateTheme } from "@/lib/theme"
 import { fakeExec } from "./exec"
+import { cantUnseal, isSealedSecret, looksSealed, notManaged, SEALING_CERTIFICATE, syncedStatus, unsealed } from "./seed/sealedSecrets"
+import { isKarpenter, isNodeClaim, isNodeClass, isNodePool, nodeClassStatus, nodePoolStatus, pastNodes, POOL_LABEL } from "./seed/karpenter"
+import { classesOf, isProviderClass, mountFault, podStatuses, syncedSecrets } from "./seed/secretsstore"
+import { isArgo } from "./argoLogs"
+import { fluxControllerOf, isFlux } from "./fluxLogs"
 import { fakeLogs, logLine } from "./logs"
 import {
   isPodReady,
@@ -24,6 +29,7 @@ import {
   makePvc,
   makeReplicaSet,
   makeWorkload,
+  meta,
   ownerRef,
   podStateForReplica,
   setPodState,
@@ -36,6 +42,32 @@ import { ago, rng, uid, type Rng } from "./rand"
 import { tableCells, tableColumns } from "./printers"
 import { BUILTIN_TYPES, METRICS_GROUP } from "./registry"
 import { clusterServices, clusterStatus, instanceTemplate, instanceVolumes, isCnpg } from "./seed/cnpg"
+import { backupSpec, finished, invalidSchedule, isVelero, mountedVolumes, repositoryName, repositorySpec, takesNamespace, unavailable, volumeCopy, type MountedVolume } from "./seed/velero"
+import {
+  authStatus,
+  burstAt,
+  cloudEventSourceStatus,
+  demandAt,
+  hpaNameOf,
+  httpScaledObjectChild,
+  httpScaledObjectStatus,
+  interceptorRouteStatus,
+  isKeda,
+  isKedaEventing,
+  isKedaHttp,
+  isKedaPaused,
+  kedaHpa,
+  kedaJob,
+  KEDA_NS,
+  metricName,
+  PAUSED_SINCE,
+  pausedCount,
+  scaledJobStatus,
+  scaledObjectStatus,
+  thresholdOf,
+  triggersOf,
+  type KedaState,
+} from "./seed/keda"
 import { instanceSuffix, isPgo, pgoBackupJob, pgoInstance, pgoLabel, pgoPgbouncer, pgoServices, pgUpgradeConditions, postgresClusterStatus } from "./seed/crunchy"
 import {
   asyncDone,
@@ -65,9 +97,19 @@ import {
   xrdStatus,
 } from "./seed/crossplane"
 import { FLEET } from "./seed/fleet"
+import { isStrimzi, kafkaOf, settleStrimzi, TOPIC_GROUPS, TOPIC_RATE, touchedBy } from "./seed/strimzi"
+import { checkTarget, claimBackup, claimVolume, finishBackup, isLonghorn, LONGHORN_CLASS, LONGHORN_NS, longhornDenial, makeBackupVolume, makeVolume, noteBackups, settleNodes, settleVolume, takeSnapshot } from "./seed/longhorn"
+import { CAPI_NS, clusterApiDenial, isClusterApi, settleWorkloadCluster } from "./seed/clusterapi"
+import { brokerStatus, defaultKnative, generationOf, isBroker, isKnative, isKnativeService, isMissingImage, isOfTemplate, isRevision, isTrigger, knativeDenial, knativeServiceStatus, makeRevision, partsOf, revisionDeployment, revisionsOf, revisionStatus, triggerStatus } from "./seed/knative"
+import { addressPoolStatus, allocate, applyAllocation, FROM_POOL, isAddressPool, isMetallb, METALLB_NS, metallbDenial, poolSize, serviceStatuses, sessionStates } from "./seed/metallb"
+import { defaultRoute, isMachine, isMachineConfigPool, isMachineSet, isOpenShiftRoute, join, machineConfigPoolStatus, MACHINE_NS, machineSetStatus, machinesOf, makeMachine, nodeOfMachine, provision, routeStatus } from "./seed/openshift"
+import { AUDIT_MS, auditStatus, constraintCrd, gatekeeperDenial, gatekeeperPods, isConstraint, isConstraintTemplate, templateStatus } from "./seed/gatekeeper"
+import { cancelTask, endTask, isOver, isPipelineRun, isTaskRun, isTekton, missingTask, nextOf, noteTasks, refuse, running, setRun, startTask } from "./seed/tekton"
+import { abortMessage, analysisRun, countReplicas, finishAnalysis, HASH_LABEL, GATEWAY_PLUGIN, hashOf, isAnalysisRun, isArgoRollouts, isExperiment, isRollout, REVISION, rolloutReplicaSet, weighRoute, weightAt } from "./seed/rollouts"
 import { blockedEvent, evaluate, EVALUATED_KINDS, isKyvernoPolicy, KYVERNO_NS, policyReport, policyStatus, violationEvent } from "./seed/kyverno"
 import { generateFleet } from "./seed/generate"
 import { githubClosedBetween } from "./seed/github"
+import { collectorStatus, defaultCollector, defaultInstrumentation, flowsOf, injectOtel, isCollector, isOtel, isWorkloadOf, madeFor, type Signal } from "./seed/opentelemetry"
 import { bindMonitoring, isGrafanaOperator, isMonitoringConfig, isMonitoringServer, serverStatus, syncGrafana } from "./seed/monitoring"
 import { PERSONAS } from "./seed/users"
 import { isOpenShiftMonitoring, metricsCandidates, OPENSHIFT_MONITORING, OPENSHIFT_QUERIER } from "./setup"
@@ -241,6 +283,10 @@ function put(cluster: string, obj: K8sObject) {
 
 function drop(cluster: string, obj: K8sObject) {
   if (obj.kind === "Pod" && obj.apiVersion === "v1" && obj.status?.phase === "Running") getDb().gonePods.push({ cluster, pod: obj, until: Date.now() / 1000 })
+  // The Secrets Store driver's statuses of it go too.
+  if (obj.kind === "Pod" && obj.apiVersion === "v1" && classesOf(obj).length) {
+    for (const s of all(cluster, "SecretProviderClassPodStatus", obj.metadata.namespace)) if (s.metadata.ownerReferences?.[0]?.uid === obj.metadata.uid) drop(cluster, s)
+  }
   const t = typeOfKind(cluster, obj.apiVersion, obj.kind, true)
   getDb().stores.get(cluster)!.delete(keyOf(t.group, t.resource, t.namespaced ? obj.metadata.namespace : undefined, obj.metadata.name))
 }
@@ -248,6 +294,9 @@ function drop(cluster: string, obj: K8sObject) {
 function all(cluster: string, kind?: string, ns?: string): K8sObject[] {
   return [...(getDb().stores.get(cluster)?.values() ?? [])].filter((o) => (!kind || o.kind === kind) && (!ns || o.metadata.namespace === ns))
 }
+
+/** Kubernetes' own Services: Knative has a kind of that name too. */
+const coreServices = (cluster: string, ns?: string) => all(cluster, "Service", ns).filter((o) => o.apiVersion === "v1")
 
 // ------------------------------------------------------------------ access
 
@@ -348,20 +397,81 @@ function refreshStatuses(cluster: string) {
     s.status = serverStatus(s, sts, sts ? ownedBy(cluster, "Pod", sts) : [], new Date().toISOString())
     if (JSON.stringify(s.status) !== before) bump(s)
   }
+  for (const ro of all(cluster, "Rollout").filter(isRollout)) refreshRollout(cluster, ro)
+  for (const cr of all(cluster, "OpenTelemetryCollector").filter((o) => isCollector(o) && o.status && o.spec.managementState !== "unmanaged")) {
+    const w = all(cluster, undefined, cr.metadata.namespace).find((o) => isWorkloadOf(cr, o))
+    const before = JSON.stringify(cr.status)
+    cr.status = collectorStatus(cr, w ? podsOfWorkload(cluster, w) : [])
+    if (JSON.stringify(cr.status) !== before) bump(cr)
+  }
   // Prometheus Operator watches Secrets too, including those External Secrets writes.
   rebindMonitoring(cluster)
 }
 
-function startPod(cluster: string, owner: K8sObject, template: K8sObject["spec"], name: string, finalState: PodState) {
+// ------------------------------------------------------------------ Secrets Store CSI Driver
+
+const providerClasses = (cluster: string, ns?: string) => all(cluster, "SecretProviderClass", ns).filter(isProviderClass)
+
+/**
+ * The kubelet asks the driver for a pod's secrets before it starts any of its
+ * containers: whether they are mounted. The driver then writes a status for
+ * each class, and the Secrets the class keeps.
+ */
+function mountSecrets(cluster: string, pod: K8sObject): boolean {
+  if (!classesOf(pod).length) return true
+  const ctx = ctxFor(cluster)
+  const classes = providerClasses(cluster, pod.metadata.namespace)
+  const fault = mountFault(pod, classes)
+  if (fault) {
+    put(cluster, makeEvent(ctx, pod, "Warning", "FailedMount", fault, { ageMs: 0 }))
+    return false
+  }
+  for (const s of podStatuses(ctx, pod, classes, 0)) put(cluster, s)
+  for (const s of syncedSecrets(ctx, pod, classes, 0)) if (!all(cluster, "Secret", s.metadata.namespace).some((x) => x.metadata.name === s.metadata.name)) put(cluster, s)
+  return true
+}
+
+/** Pods that wait for a class start once it can be mounted: the kubelet keeps trying. */
+function retryMounts(cluster: string, cls: K8sObject) {
+  schedule(2000, () => {
+    for (const p of all(cluster, "Pod", cls.metadata.namespace)) {
+      if (p.status?.phase !== "Pending" || !p.spec.nodeName || !classesOf(p).includes(cls.metadata.name) || !mountSecrets(cluster, p)) continue
+      setPodState(ctxFor(cluster).r, p, "Running")
+      bump(p)
+    }
+    refreshStatuses(cluster)
+  })
+}
+
+/** The driver's own counters, as `increase()` over the step reads them: failed mounts by why, and mounted pods whose secrets it read again, none of which failed. */
+function fakeSecretsStore(cluster: string, q: RangeQuery): PromMatrix {
+  const classes = providerClasses(cluster)
+  if (!classes.length) return { resultType: "matrix", result: [] }
+  if (q.query.includes("node_publish_error_total")) {
+    const waiting = all(cluster, "Pod").filter((p) => p.status?.phase === "Pending" && mountFault(p, classes))
+    // Not there until one first fails.
+    if (!waiting.length) return { resultType: "matrix", result: [] }
+    // The kubelet tries again every two minutes or so.
+    const failed = (t: number) => waiting.filter((p) => Date.parse(p.metadata.creationTimestamp!) / 1000 <= t).length * Math.max(1, Math.round(q.step / 122))
+    return { resultType: "matrix", result: seriesOf(q, q.query.includes("by (") ? { error_type: "GRPCProviderError" } : {}, failed) }
+  }
+  if (q.query.includes("rotation_reconcile_error_total")) return { resultType: "matrix", result: [] }
+  const mounted = all(cluster, "SecretProviderClassPodStatus").length
+  return { resultType: "matrix", result: seriesOf(q, { provider: classes[0].spec?.provider ?? "" }, () => mounted * Math.max(1, Math.round(q.step / 122))) }
+}
+
+function startPod(cluster: string, owner: K8sObject, template: K8sObject["spec"], name: string, finalState: PodState, node?: string) {
   const ctx = ctxFor(cluster)
   const blocked = finalState === "Unschedulable" || finalState === "UnboundPVC"
   const pod = makePod(ctx, owner, template, name, blocked ? finalState : "ContainerCreating", 0)
+  if (node) pod.spec.nodeName = node
+  injectOtel(pod, all(cluster, undefined, pod.metadata.namespace))
   put(cluster, pod)
   put(cluster, makeEvent(ctx, pod, "Normal", "Scheduled", `Successfully assigned ${pod.metadata.namespace}/${name} to ${pod.spec.nodeName ?? "?"}`, { ageMs: 0, source: "default-scheduler" }))
   if (!blocked) {
     schedule(1800 + ctx.r.int(0, 2500), () => {
       const live = all(cluster, "Pod", pod.metadata.namespace).find((p) => p.metadata.uid === pod.metadata.uid)
-      if (!live) return
+      if (!live || !mountSecrets(cluster, live)) return
       setPodState(ctx.r, live, finalState)
       bump(live)
       put(cluster, makeEvent(ctx, live, finalState === "Running" ? "Normal" : "Warning", finalState === "Running" ? "Started" : "BackOff", finalState === "Running" ? `Started container ${live.spec.containers[0].name}` : `Back-off restarting failed container ${live.spec.containers[0].name}`, { ageMs: 0 }))
@@ -456,6 +566,7 @@ function reconcileStatefulSet(cluster: string, s: K8sObject) {
       const { pvc, pv } = makePvc(ctx, s.metadata.namespace!, `data-${name}`, size, { app: s.metadata.name }, 0, true)
       put(cluster, pvc)
       if (pv) put(cluster, pv)
+      if (pv && pvc.spec.storageClassName === LONGHORN_CLASS) provisionLonghorn(cluster, pvc, pv)
     }
     const tpl = {
       ...s.spec.template,
@@ -469,20 +580,50 @@ function reconcileStatefulSet(cluster: string, s: K8sObject) {
 }
 
 function reconcileApplication(obj: K8sObject) {
+  const liveApp = () => all(HUB_CLUSTER, "Application", "argocd").find((a) => a.metadata.uid === obj.metadata.uid)
+  // Compared again, then the annotation that asked for it is taken off.
+  if (obj.metadata.annotations?.["argocd.argoproj.io/refresh"]) {
+    schedule(1200, () => {
+      const live = liveApp()
+      if (!live?.metadata.annotations) return
+      delete live.metadata.annotations["argocd.argoproj.io/refresh"]
+      live.status = { ...live.status, reconciledAt: new Date().toISOString() }
+      bump(live)
+    })
+  }
+  if (obj.status?.operationState?.phase === "Terminating") {
+    schedule(800, () => {
+      const live = liveApp()
+      if (live?.status?.operationState?.phase !== "Terminating") return
+      live.status = { ...live.status, operationState: { ...live.status.operationState, phase: "Failed", message: "Operation terminated", finishedAt: new Date().toISOString() } }
+      bump(live)
+    })
+  }
   if (!obj.operation) return
-  obj.status = { ...obj.status, operationState: { phase: "Running", message: "one or more tasks are running", startedAt: new Date().toISOString(), operation: obj.operation } }
+  const { sync, initiatedBy } = obj.operation
+  obj.status = { ...obj.status, operationState: { phase: "Running", message: "one or more tasks are running", startedAt: new Date().toISOString(), operation: obj.operation, syncResult: obj.status?.operationState?.syncResult } }
   delete obj.operation
   schedule(2500, () => {
-    const live = all(HUB_CLUSTER, "Application", "argocd").find((a) => a.metadata.uid === obj.metadata.uid)
-    if (!live) return
+    const live = liveApp()
+    // Terminated meanwhile, it finishes nothing.
+    if (live?.status?.operationState?.phase !== "Running") return
     const unreachable = getDb().unreachable.has(live.spec.destination.name)
     const now = new Date().toISOString()
+    // A branch or tag is the commit it is at.
+    const revision = /^[0-9a-f]{40}$/.test(sync?.revision) ? sync.revision : (live.status.sync?.revision ?? getDb().r.hash(40))
+    const history = live.status.history ?? []
     live.status = {
       ...live.status,
-      sync: { ...live.status.sync, status: unreachable ? "Unknown" : "Synced" },
+      sync: { ...live.status.sync, status: unreachable ? "Unknown" : "Synced", revision },
+      ...(unreachable
+        ? {}
+        : {
+            resources: live.status.resources?.map((x: object) => ({ ...x, status: "Synced" })),
+            history: [...history, { id: (history.at(-1)?.id ?? -1) + 1, revision, source: live.spec.source, deployedAt: now, initiatedBy: initiatedBy ?? {} }].slice(-10),
+          }),
       operationState: unreachable
         ? { phase: "Error", message: `failed to connect to cluster ${live.spec.destination.name}: i/o timeout`, startedAt: live.status.operationState.startedAt, finishedAt: now }
-        : { phase: "Succeeded", message: "successfully synced (all tasks run)", startedAt: live.status.operationState.startedAt, finishedAt: now },
+        : { phase: "Succeeded", message: "successfully synced (all tasks run)", startedAt: live.status.operationState.startedAt, finishedAt: now, syncResult: { ...live.status.operationState.syncResult, revision } },
       reconciledAt: now,
     }
     bump(live)
@@ -491,11 +632,15 @@ function reconcileApplication(obj: K8sObject) {
 
 /**
  * Flux handles a `reconcile.fluxcd.io/requestedAt` annotation it hasn't seen by
- * reconciling now, unless the object is suspended; a failing object stays failed.
+ * reconciling now, unless the object is suspended. A failing object stays
+ * failed, but a HelmRelease out of retries: `forceAt` or `resetAt` of the same
+ * value has it upgraded again, and this time it works.
  */
 function reconcileFlux(cluster: string, obj: K8sObject) {
-  const requested = obj.metadata.annotations?.["reconcile.fluxcd.io/requestedAt"]
-  if (!requested || requested === obj.status?.lastHandledReconcileAt || obj.spec?.suspend) return
+  const asked = (name: string) => obj.metadata.annotations?.[`reconcile.fluxcd.io/${name}`]
+  const requested = asked("requestedAt")
+  if (!requested || requested === obj.status?.lastHandledReconcileAt || displayStatus(obj) === "Suspended") return
+  const upgrade = obj.kind === "HelmRelease" && (asked("forceAt") === requested || (asked("resetAt") === requested && !!obj.status?.failures))
   schedule(1500, () => {
     const live = all(cluster, obj.kind, obj.metadata.namespace).find((o) => o.metadata.uid === obj.metadata.uid)
     if (!live) return
@@ -504,8 +649,30 @@ function reconcileFlux(cluster: string, obj: K8sObject) {
     live.status = { ...live.status, lastHandledReconcileAt: requested, conditions }
     if (live.status.artifact) live.status.artifact = { ...live.status.artifact, lastUpdateTime: now }
     if (live.status.lastScanResult) live.status.lastScanResult = { ...live.status.lastScanResult, scanTime: now }
+    if (live.kind === "Kustomization" && live.status.history?.length) {
+      const [last, ...before] = live.status.history
+      live.status.history = [{ ...last, lastReconciled: now, totalReconciliations: last.totalReconciliations + 1 }, ...before]
+    }
+    if (upgrade) upgradeRelease(live, now)
     bump(live)
+    const ready = live.status.conditions.find((c: { type: string }) => c.type === "Ready")
+    if (ready) put(cluster, makeEvent(ctxFor(cluster), live, ready.status === "True" ? "Normal" : "Warning", ready.reason, ready.message, { ageMs: 0, source: fluxControllerOf(live) }))
   })
+}
+
+/** What helm-controller records of an upgrade that worked: a new release, those before it superseded. */
+function upgradeRelease(hr: K8sObject, now: string) {
+  const [last, ...before] = hr.status.history ?? []
+  if (!last) return
+  const release = { ...last, version: last.version + 1, action: "upgrade", status: "deployed", lastDeployed: now }
+  const message = `Helm upgrade succeeded for release ${hr.spec.targetNamespace ?? hr.metadata.namespace}/${hr.spec.releaseName ?? hr.metadata.name}.v${release.version} with chart ${release.chartName}@${release.chartVersion}`
+  const supersede = (h: { status: string }) => (h.status === "deployed" ? { ...h, status: "superseded" } : h)
+  const { failures: _failures, upgradeFailures: _upgradeFailures, installFailures: _installFailures, ...status } = hr.status
+  hr.status = {
+    ...status,
+    history: [release, supersede(last), ...before.map(supersede)].slice(0, 5),
+    conditions: ["Ready", "Released"].map((type) => ({ type, status: "True", reason: "UpgradeSucceeded", message, lastTransitionTime: now, observedGeneration: hr.metadata.generation })),
+  }
 }
 
 // ------------------------------------------------------------------ CloudNativePG
@@ -529,7 +696,7 @@ const instanceNumber = (pod: K8sObject) => Number(pod.metadata.name.split("-").p
 function reconcileCnpgCluster(cluster: string, c: K8sObject) {
   const ctx = ctxFor(cluster)
   const ns = c.metadata.namespace!
-  if (!all(cluster, "Service", ns).some((s) => s.metadata.name === `${c.metadata.name}-rw`)) {
+  if (!coreServices(cluster, ns).some((s) => s.metadata.name === `${c.metadata.name}-rw`)) {
     for (const o of clusterServices(ctx, c, 0)) put(cluster, o)
   }
   c.status ??= {}
@@ -722,7 +889,7 @@ function reconcilePostgresCluster(cluster: string, pg: K8sObject) {
   const ctx = ctxFor(cluster)
   const ns = pg.metadata.namespace!
   const name = pg.metadata.name
-  if (!all(cluster, "Service", ns).some((s) => s.metadata.name === `${name}-primary`)) for (const o of pgoServices(ctx, pg, 0)) put(cluster, o)
+  if (!coreServices(cluster, ns).some((s) => s.metadata.name === `${name}-primary`)) for (const o of pgoServices(ctx, pg, 0)) put(cluster, o)
   pg.status ??= {}
   const sets = (pg.spec.instances ?? []) as { name: string; replicas?: number }[]
   const setOf = (s: K8sObject) => s.metadata.labels?.[pgoLabel("instance-set")]
@@ -768,7 +935,7 @@ function reconcilePostgresCluster(cluster: string, pg: K8sObject) {
   const bouncer = ownedBy(cluster, "Deployment", pg).find((d) => d.metadata.name === `${name}-pgbouncer`)
   if (pg.spec.proxy?.pgBouncer && !bouncer) {
     for (const o of pgoPgbouncer(ctx, pg, 0)) put(cluster, o)
-    if (!all(cluster, "Service", ns).some((s) => s.metadata.name === `${name}-pgbouncer`)) {
+    if (!coreServices(cluster, ns).some((s) => s.metadata.name === `${name}-pgbouncer`)) {
       for (const o of pgoServices(ctx, pg, 0).filter((x) => x.metadata.name === `${name}-pgbouncer`)) put(cluster, o)
     }
   } else if (bouncer) {
@@ -1013,6 +1180,463 @@ function reconcileEso(cluster: string, obj: K8sObject) {
   }
 }
 
+// ------------------------------------------------------------------ Sealed Secrets
+
+/**
+ * The Sealed Secrets controller, once per change: write the Secret, or say why
+ * not. It opens nothing here, so what has a sealed value's shape is taken as
+ * one sealed for it.
+ */
+function unseal(cluster: string, obj: K8sObject) {
+  schedule(900, () => {
+    const live = liveOf(cluster, obj)
+    if (!live) return
+    // One change of its metadata alone it doesn't look at again.
+    if (live.status?.observedGeneration === (live.metadata.generation ?? 1)) return
+    const ctx = ctxFor(cluster)
+    const { name, namespace } = live.metadata
+    const bad = Object.entries(live.spec?.encryptedData ?? {}).filter(([, v]) => !looksSealed(v)).map(([k]) => k)
+    const existing = all(cluster, "Secret", namespace).find((s) => s.metadata.name === name)
+    const foreign = existing && !existing.metadata.ownerReferences?.some((o) => o.uid === live.metadata.uid)
+    const now = new Date().toISOString()
+    const failed = bad.length ? cantUnseal(bad) : foreign ? notManaged(name) : undefined
+    live.status = syncedStatus(live, failed, now)
+    if (failed) {
+      put(cluster, makeEvent(ctx, live, "Warning", bad.length ? "ErrUnsealFailed" : "ErrUpdateFailed", bad.length ? `Failed to unseal: ${failed}` : failed.replace("failed update: ", ""), { ageMs: 0, source: "sealed-secrets" }))
+    } else {
+      const secret = unsealed(live, existing?.metadata ?? { name, namespace, uid: uid(ctx.r), resourceVersion: "1", creationTimestamp: now })
+      bump(secret)
+      put(cluster, secret)
+      put(cluster, makeEvent(ctx, live, "Normal", "Unsealed", "SealedSecret unsealed successfully", { ageMs: 0, source: "sealed-secrets" }))
+    }
+    bump(live)
+  })
+}
+
+/** What the controller's own metrics say: each SealedSecret's Synced condition (1, or -1), and the times it tried and failed. */
+function fakeSealedSecrets(cluster: string, q: RangeQuery): PromMatrix {
+  const takes = labelMatcher(q.query, "namespace") ?? (() => true)
+  const mine = all(cluster, "SealedSecret").filter((o) => isSealedSecret(o) && takes(o.metadata.namespace!))
+  if (!mine.length) return { resultType: "matrix", result: [] }
+  if (q.query.includes("_condition_info")) {
+    const wants = /== bool -1/.test(q.query) ? "False" : "True"
+    const objects = mine.map((o) => conditionHistory(o, "Synced"))
+    return countSeries(q, (t) => objects.filter((at) => at(t) === wants).length)
+  }
+  // It goes over all of them again now and then, and tries six times each one that fails.
+  const failing = mine.filter((o) => o.status?.conditions?.[0]?.status === "False").length
+  const passes = (t: number) => (Math.floor(t / 3600) % 6 === 0 ? 1 : 0)
+  return countSeries(q, (t) => passes(t) * (q.query.includes("_unseal_errors_total") ? failing * 6 : mine.length + failing * 5))
+}
+
+// ------------------------------------------------------------------ KEDA
+
+const conditionOf = (o: K8sObject, type: string): string | undefined => o.status?.conditions?.find((c: { type: string }) => c.type === type)?.status
+
+/** What a ScaledObject scales, if it is there: its namespace's, a Deployment unless it says otherwise. */
+function scaleTarget(cluster: string, so: K8sObject): K8sObject | undefined {
+  const ref = so.spec?.scaleTargetRef ?? {}
+  return all(cluster, ref.kind ?? "Deployment", so.metadata.namespace).find((o) => o.metadata.name === ref.name && (!ref.apiVersion || parseApiVersion(ref.apiVersion).group === parseApiVersion(o.apiVersion).group))
+}
+
+/** Why a trigger of `o` can't be read, as KEDA's event says it: an authentication that isn't there, or one whose Secret lacks its key. */
+function triggerFault(cluster: string, o: K8sObject): string | undefined {
+  for (const t of triggersOf(o)) {
+    const ref = t.authenticationRef
+    if (!ref?.name) continue
+    const kind = ref.kind ?? "TriggerAuthentication"
+    const auth = all(cluster, kind, kind === "TriggerAuthentication" ? o.metadata.namespace : undefined).find((a) => isKeda(a) && a.metadata.name === ref.name)
+    if (!auth) return `error getting ${kind.toLowerCase()} "${ref.name}": ${kind}.keda.sh "${ref.name}" not found`
+    // A ClusterTriggerAuthentication's Secrets are KEDA's own namespace's.
+    const ns = kind === "TriggerAuthentication" ? o.metadata.namespace : KEDA_NS
+    for (const s of (auth.spec?.secretTargetRef ?? []) as { parameter: string; name: string; key: string }[]) {
+      const secret = all(cluster, "Secret", ns).find((x) => x.metadata.name === s.name)
+      if (!(s.key in (secret?.data ?? {}))) return `error parsing ${t.type} metadata: missing required parameter "${s.parameter}" in [authParams triggerMetadata resolvedEnv]`
+    }
+  }
+}
+
+function scaleTo(cluster: string, target: K8sObject, replicas: number) {
+  if (Number(target.spec.replicas ?? 1) === replicas) return
+  target.spec.replicas = replicas
+  target.metadata.generation = (target.metadata.generation ?? 1) + 1
+  bump(target)
+  if (target.kind === "Deployment") reconcileDeployment(cluster, target)
+  else if (target.kind === "StatefulSet") reconcileStatefulSet(cluster, target)
+}
+
+/** Keeps when a pause began: the fake's own record, as KEDA's conditions carry no time. */
+function markPaused(o: K8sObject, paused: boolean) {
+  const { [PAUSED_SINCE]: since, ...annotations } = o.metadata.annotations ?? {}
+  o.metadata.annotations = paused ? { ...annotations, [PAUSED_SINCE]: since ?? new Date().toISOString() } : annotations
+}
+
+/** Each trigger authentication's status names what uses it. */
+function refreshTriggerAuths(cluster: string) {
+  const objs = all(cluster)
+  for (const auth of objs.filter((o) => isKeda(o) && o.kind.endsWith("TriggerAuthentication"))) {
+    const status = authStatus(auth, objs)
+    if (JSON.stringify(status) === JSON.stringify(auth.status ?? {})) continue
+    auth.status = status
+    bump(auth)
+  }
+}
+
+/**
+ * KEDA's operator on a ScaledObject: paused, it takes the HPA away and scales
+ * to the count asked for, if any; else it keeps the HPA and the target within
+ * its bounds. A trigger that can't be read leaves the replicas alone, or runs
+ * the fallback's. One activated only by requests starts idle, as nobody has
+ * asked for it yet.
+ */
+function reconcileScaledObject(cluster: string, so: K8sObject) {
+  schedule(900, () => {
+    const live = liveOf(cluster, so)
+    if (!live) return
+    const ctx = ctxFor(cluster)
+    const ns = live.metadata.namespace!
+    const event = (type: "Normal" | "Warning", reason: string, message: string) => put(cluster, makeEvent(ctx, live, type, reason, message, { ageMs: 0, source: "keda-operator" }))
+    const target = scaleTarget(cluster, live)
+    const hpa = all(cluster, "HorizontalPodAutoscaler", ns).find((h) => h.metadata.ownerReferences?.some((r) => r.uid === live.metadata.uid))
+    const wasPaused = conditionOf(live, "Paused") === "True"
+    const paused = isKedaPaused(live)
+    live.metadata.labels = { ...live.metadata.labels, "scaledobject.keda.sh/name": live.metadata.name }
+    markPaused(live, paused)
+    const finish = (state: KedaState, why?: string) => {
+      const at = state === "active" ? new Date().toISOString() : live.status?.lastActiveTime
+      live.status = scaledObjectStatus(live, target, state, { lastActive: at, why, failures: live.spec?.fallback?.failureThreshold })
+      bump(live)
+      refreshTriggerAuths(cluster)
+    }
+    if (!target) {
+      const { kind = "Deployment", name } = live.spec?.scaleTargetRef ?? {}
+      const why = "ScaledObject doesn't have correct scaleTargetRef specification"
+      event("Warning", "ScaledObjectCheckFailed", `${why}: ${kind.toLowerCase()}s.apps "${name}" not found`)
+      return finish("invalid", why)
+    }
+    if (paused) {
+      if (hpa) cascadeDelete(cluster, hpa)
+      const count = pausedCount(live)
+      if (count !== undefined && Number.isInteger(count)) scaleTo(cluster, target, count)
+      if (!wasPaused) event("Normal", "ScaledObjectPaused", "ScaledObject is paused")
+      return finish("paused")
+    }
+    if (wasPaused && !["scale-in", "scale-out"].some((w) => live.metadata.annotations?.[`autoscaling.keda.sh/paused-${w}`] === "true")) event("Normal", "ScaledObjectUnpaused", "pause annotation removed for ScaledObject")
+    const fallback = Number(live.spec?.fallback?.replicas ?? 0)
+    const fault = triggerFault(cluster, live)
+    const failing = !!fault || conditionOf(live, "Fallback") === "True"
+    if (failing && !fallback) {
+      event("Warning", "KEDAScalerFailed", fault ?? "error getting the scaler's metric")
+      return finish("error")
+    }
+    const now = Number(target.spec.replicas ?? 1)
+    const min = Number(live.spec?.minReplicaCount ?? 0)
+    const max = Number(live.spec?.maxReplicaCount ?? 100)
+    const forced = live.metadata.annotations?.["autoscaling.keda.sh/force-activation"] === "true"
+    const known = conditionOf(live, "Active")
+    const waiting = triggersOf(live).every((t) => t.type === "external-push")
+    const idle = !failing && !forced && min === 0 && (known === "False" || (known === undefined && (now === 0 || waiting)))
+    const want = failing ? fallback : idle ? Number(live.spec?.idleReplicaCount ?? 0) : Math.min(max, Math.max(1, min, now))
+    if (now !== want) {
+      if (now === 0) event("Normal", "KEDAScaleTargetActivated", `Scaled apps/v1.${target.kind} ${ns}/${target.metadata.name} from 0 to ${want}, triggered by ${triggersOf(live)[0]?.type}Scaler`)
+      else if (want === 0) event("Normal", "KEDAScaleTargetDeactivated", `Deactivated apps/v1.${target.kind} ${ns}/${target.metadata.name} from ${now} to 0`)
+      scaleTo(cluster, target, want)
+    }
+    const state: KedaState = failing ? "fallback" : idle ? "idle" : "active"
+    const next = kedaHpa(ctx, live, target, state, 0)
+    if (hpa && hpa.metadata.name === next.metadata.name) {
+      const changed = JSON.stringify(hpa.spec) !== JSON.stringify(next.spec)
+      Object.assign(hpa, { spec: next.spec, status: next.status, metadata: { ...hpa.metadata, labels: next.metadata.labels, generation: (hpa.metadata.generation ?? 1) + Number(changed) } })
+      bump(hpa)
+    } else {
+      if (hpa) cascadeDelete(cluster, hpa)
+      put(cluster, next)
+      event("Normal", "KEDAScalersStarted", `Scaler ${triggersOf(live)[0]?.type} is built`)
+    }
+    if (conditionOf(live, "Ready") !== "True") event("Normal", "ScaledObjectReady", "ScaledObject is ready for scaling")
+    finish(state)
+  })
+}
+
+/** KEDA's operator on a ScaledJob: once it is ready, or runs again after a pause, a Job for what waits in its queue. */
+function reconcileScaledJob(cluster: string, sj: K8sObject) {
+  schedule(900, () => {
+    const live = liveOf(cluster, sj)
+    if (!live) return
+    const ctx = ctxFor(cluster)
+    const event = (type: "Normal" | "Warning", reason: string, message: string) => put(cluster, makeEvent(ctx, live, type, reason, message, { ageMs: 0, source: "keda-operator" }))
+    const paused = isKedaPaused(live)
+    const before = { ready: conditionOf(live, "Ready"), paused: conditionOf(live, "Paused") }
+    markPaused(live, paused)
+    const fault = paused ? undefined : triggerFault(cluster, live)
+    const state: KedaState = paused ? "paused" : fault ? "error" : "active"
+    if (paused && before.paused !== "True") event("Normal", "ScaledJobPaused", "ScaledJob is paused")
+    if (!paused && before.paused === "True") event("Normal", "ScaledJobUnpaused", "ScaledJob is unpaused")
+    if (fault) event("Warning", "KEDAScalerFailed", fault)
+    if (state === "active" && (before.ready !== "True" || before.paused === "True")) {
+      if (before.ready !== "True") event("Normal", "ScaledJobReady", "ScaledJob is ready for scaling")
+      const job = kedaJob(ctx, live, 0)
+      put(cluster, job)
+      runJob(cluster, job)
+      event("Normal", "KEDAJobsCreated", "Created 1 jobs")
+    }
+    live.status = scaledJobStatus(live, state, state === "active" ? new Date().toISOString() : live.status?.lastActiveTime)
+    bump(live)
+    refreshTriggerAuths(cluster)
+  })
+}
+
+/** The HTTP add-on's operator: a ScaledObject of its name for an HTTPScaledObject; an InterceptorRoute is only routed. */
+function reconcileKedaHttp(cluster: string, obj: K8sObject) {
+  const at = new Date().toISOString()
+  if (obj.kind === "InterceptorRoute") {
+    obj.status = interceptorRouteStatus(obj, at)
+    return
+  }
+  const child = httpScaledObjectChild(ctxFor(cluster), obj, 0)
+  const existing = all(cluster, "ScaledObject", obj.metadata.namespace).find((o) => isKeda(o) && o.metadata.name === obj.metadata.name)
+  if (existing) {
+    existing.spec = child.spec
+    existing.metadata.annotations = { ...child.metadata.annotations, ...(existing.metadata.annotations?.[PAUSED_SINCE] ? { [PAUSED_SINCE]: existing.metadata.annotations[PAUSED_SINCE] } : {}) }
+    bump(existing)
+  } else put(cluster, child)
+  reconcileScaledObject(cluster, existing ?? child)
+  obj.status = httpScaledObjectStatus(obj, at)
+}
+
+/** Whether KEDA's operators took `obj`. */
+function reconcileKeda(cluster: string, obj: K8sObject): boolean {
+  if (isKedaHttp(obj)) reconcileKedaHttp(cluster, obj)
+  else if (isKedaEventing(obj)) obj.status = cloudEventSourceStatus(true)
+  else if (!isKeda(obj)) return false
+  else if (obj.kind === "ScaledObject") reconcileScaledObject(cluster, obj)
+  else if (obj.kind === "ScaledJob") reconcileScaledJob(cluster, obj)
+  else retryKeda(cluster)
+  return true
+}
+
+/** What KEDA couldn't scale is tried again once what it lacked may be there: its target, an authentication, a Secret. */
+function retryKeda(cluster: string) {
+  for (const o of all(cluster).filter(isKeda)) {
+    if (o.kind === "ScaledObject" && conditionOf(o, "Ready") === "False") reconcileScaledObject(cluster, o)
+    if (o.kind === "ScaledJob" && conditionOf(o, "Ready") === "False") reconcileScaledJob(cluster, o)
+  }
+  refreshTriggerAuths(cluster)
+}
+
+// ---------------------------------------------------------------- Karpenter
+
+/** Looks at the pools again, once what they add up or the class they name changed. */
+function refreshNodePools(cluster: string) {
+  const claims = all(cluster, "NodeClaim").filter(isNodeClaim)
+  const classes = all(cluster, "EC2NodeClass").filter(isNodeClass)
+  for (const p of all(cluster, "NodePool").filter(isNodePool)) {
+    const status = nodePoolStatus(p, claims, classes, new Date().toISOString())
+    // A condition keeps the time it last changed.
+    const before = (type: string) => p.status?.conditions?.find((c: { type: string }) => c.type === type)
+    for (const c of status.conditions) if (before(c.type)?.status === c.status) c.lastTransitionTime = before(c.type).lastTransitionTime
+    if (JSON.stringify(status) === JSON.stringify(p.status)) continue
+    p.status = status
+    bump(p)
+  }
+}
+
+/** A class is looked up in the account, and a pool follows its class. No node is launched for pods that wait. */
+function reconcileKarpenter(cluster: string, obj: K8sObject) {
+  if (isNodeClass(obj)) {
+    obj.status = nodeClassStatus(obj, new Date().toISOString())
+    bump(obj)
+  }
+  refreshNodePools(cluster)
+}
+
+/** The node a NodeClaim made goes with it: its pods are evicted first, and run elsewhere. */
+function drainNodeOf(cluster: string, claim: K8sObject) {
+  drainNode(cluster, claim.status?.nodeName)
+}
+
+/** Takes a node away: its pods are evicted first, and run elsewhere. */
+function drainNode(cluster: string, node: string | undefined) {
+  if (!node) return
+  const live = all(cluster, "Node").find((n) => n.metadata.name === node)
+  if (live) drop(cluster, live)
+  for (const p of all(cluster, "Pod").filter((x) => x.spec?.nodeName === node)) {
+    const daemon = p.metadata.ownerReferences?.some((r) => r.kind === "DaemonSet")
+    if (daemon) drop(cluster, p)
+    else cascadeDelete(cluster, p)
+  }
+}
+
+/**
+ * Karpenter's own metrics: what each pool runs (`resource_type`), its limit,
+ * what the pods on its nodes request, and the nodes it launched and took
+ * down, by why.
+ */
+function fakeKarpenter(cluster: string, q: RangeQuery): PromMatrix {
+  const takes = labelMatcher(q.query, "nodepool") ?? (() => true)
+  const kind = /resource_type="([^"]+)"/.exec(q.query)?.[1] ?? "nodes"
+  const pools = all(cluster, "NodePool").filter((p) => isNodePool(p) && takes(p.metadata.name))
+  const each: Record<string, number> = { nodes: 1, cpu: 8, memory: 32 * 2 ** 30 }
+  const claims = all(cluster, "NodeClaim").filter(isNodeClaim)
+  const nodesAt = (pool: string, t: number) => claims.filter((c) => c.metadata.labels?.[POOL_LABEL] === pool && Date.parse(c.metadata.creationTimestamp!) / 1000 <= t).length + pastNodes(pool, t)
+  const split = /by \(nodepool\)/.test(q.query)
+  const series = (f: (pool: string, t: number) => number, more: Record<string, string> = {}) =>
+    split
+      ? pools.flatMap((p) => seriesOf(q, { nodepool: p.metadata.name, ...more }, (t) => f(p.metadata.name, t)))
+      : pools.length ? seriesOf(q, more, (t) => pools.reduce((n, p) => n + f(p.metadata.name, t), 0)) : []
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  if (q.query.includes("karpenter_nodepools_usage")) return matrix(series((p, t) => nodesAt(p, t) * each[kind]))
+  if (q.query.includes("karpenter_nodes_total_pod_requests")) return matrix(series((p, t) => nodesAt(p, t) * each[kind] * (0.55 + 0.2 * noise(`karpenter/${p}/${kind}/${Math.floor(t / 1800)}`))))
+  // Counters, as `increase()` over the step reads them: a node more or less than a step before.
+  const change = (p: string, t: number) => nodesAt(p, t) - nodesAt(p, t - q.step)
+  if (q.query.includes("karpenter_nodeclaims_created_total")) return matrix(series((p, t) => Math.max(0, change(p, t)), { reason: "provisioned" }))
+  if (q.query.includes("karpenter_nodeclaims_disrupted_total")) {
+    const why = (t: number) => (Math.floor(t / 10_800) % 3 === 0 ? "empty" : "underutilized")
+    return matrix(["empty", "underutilized"].flatMap((reason) => series((p, t) => (why(t) === reason ? Math.max(0, -change(p, t)) : 0), { reason })))
+  }
+  return matrix([])
+}
+
+// ---------------------------------------------------------------- OpenShift
+
+const machinesIn = (cluster: string) => all(cluster, "Machine", MACHINE_NS).filter(isMachine)
+const poolNamed = (cluster: string, name: string) => all(cluster, "MachineConfigPool").find((p) => isMachineConfigPool(p) && p.metadata.name === name)
+
+/** Looks again at what the sets count of their machines, the pools of their nodes, and the router of its routes. */
+function refreshOpenShift(cluster: string) {
+  const at = new Date().toISOString()
+  const settle = (o: K8sObject, status: K8sObject["status"]) => {
+    if (JSON.stringify(status) === JSON.stringify(o.status)) return
+    o.status = status
+    bump(o)
+  }
+  for (const s of all(cluster, "MachineSet").filter(isMachineSet)) settle(s, machineSetStatus(s, machinesIn(cluster)))
+  for (const p of all(cluster, "MachineConfigPool").filter(isMachineConfigPool)) settle(p, machineConfigPoolStatus(p, all(cluster, "Node"), at))
+  const routes = all(cluster, "Route").filter(isOpenShiftRoute)
+  for (const r of routes) settle(r, routeStatus(cluster, r, routes, at))
+}
+
+/** A set makes the machines it lacks, each an instance that then joins as a node, and takes down the newest of those it has too many of. */
+function reconcileMachineSet(cluster: string, set: K8sObject) {
+  schedule(1000, () => {
+    const live = liveOf(cluster, set)
+    if (!live) return
+    const ctx = ctxFor(cluster)
+    const own = machinesOf(live, machinesIn(cluster)).sort((a, b) => Date.parse(b.metadata.creationTimestamp!) - Date.parse(a.metadata.creationTimestamp!))
+    const wanted = live.spec.replicas ?? 1
+    for (const m of own.slice(0, Math.max(0, own.length - wanted))) {
+      drop(cluster, m)
+      drainNode(cluster, m.status?.nodeRef?.name)
+    }
+    for (let i = own.length; i < wanted; i++) {
+      const m = makeMachine(ctx, live, 0)
+      // As the one there is: its zone has no such instance.
+      const refused = own.find((o) => o.status?.phase === "Failed")
+      if (refused) m.status = { ...structuredClone(refused.status), lastUpdated: new Date().toISOString() }
+      put(cluster, m)
+      if (refused) continue
+      schedule(3000, () => {
+        if (!liveOf(cluster, m)) return
+        provision(m, ctx.r, new Date().toISOString())
+        bump(m)
+      })
+      schedule(8000, () => {
+        if (!liveOf(cluster, m)) return
+        const node = nodeOfMachine(ctx, m, poolNamed(cluster, "worker"), FLEET.find((c) => c.name === cluster)?.version ?? "")
+        put(cluster, node)
+        join(m, node, new Date().toISOString())
+        bump(m)
+        refreshOpenShift(cluster)
+      })
+    }
+    refreshOpenShift(cluster)
+  })
+}
+
+/** Has OpenShift's controllers look again at one of theirs that changed. Whether it is one. */
+function reconcileOpenShift(cluster: string, obj: K8sObject): boolean {
+  if (isMachineSet(obj)) reconcileMachineSet(cluster, obj)
+  else if (isOpenShiftRoute(obj)) {
+    defaultRoute(cluster, obj)
+    schedule(600, () => refreshOpenShift(cluster))
+  } else if (isMachineConfigPool(obj)) schedule(600, () => refreshOpenShift(cluster))
+  else return isMachine(obj)
+  return true
+}
+
+/**
+ * What the cluster version operator, the machine config and machine API
+ * controllers and the router count, summed: as things are now since each
+ * object was made, but for the update, which each says when it began.
+ */
+function fakeOpenShift(cluster: string, q: RangeQuery): PromMatrix {
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  const seconds = (iso: string | undefined) => Date.parse(iso ?? "") / 1000 || -Infinity
+  const named = (label: string, objs: K8sObject[]) => ((takes) => objs.filter((o) => !takes || takes(o.metadata.name)))(labelMatcher(q.query, label))
+  if (q.query.includes("cluster_operator_")) {
+    const operators = all(cluster, "ClusterOperator")
+    if (!operators.length) return matrix([])
+    const wrong = operators.flatMap((o) => o.status.conditions.filter((c: { type: string; status: string }) => (c.type === "Degraded" && c.status === "True") || (c.type === "Available" && c.status === "False")))
+    return countSeries(q, (t) => wrong.filter((c) => t >= seconds(c.lastTransitionTime)).length)
+  }
+  if (q.query.includes("mco_")) {
+    const field = /mco_(updated_|degraded_|unavailable_)?machine_count/.exec(q.query)?.[1] ?? ""
+    const pools = named("pool", all(cluster, "MachineConfigPool").filter(isMachineConfigPool))
+    return matrix(
+      pools.flatMap((p) => {
+        const { status } = p
+        const began = seconds(status.conditions.find((c: { type: string }) => c.type === "Updated")?.lastTransitionTime)
+        // Before the update every node was on the configuration of then, and each took its turn since.
+        const step = (t: number) => Math.min(1, Math.max(0, (t - began) / Math.max(1, Date.now() / 1000 - began)))
+        return seriesOf(q, {}, (t) =>
+          t < seconds(p.metadata.creationTimestamp) ? undefined
+          : field === "" ? status.machineCount
+          : field === "updated_" ? (t < began ? status.machineCount : Math.floor(status.updatedMachineCount * Math.min(1, step(t) * 1.5) + 1e-6))
+          : field === "degraded_" ? status.degradedMachineCount
+          : t < began ? 0 : status.unavailableMachineCount,
+        )
+      }),
+    )
+  }
+  if (q.query.includes("mapi_machine_set_status_")) {
+    const running = /_(available|ready)\b/.test(q.query)
+    return matrix(
+      named("name", all(cluster, "MachineSet").filter(isMachineSet)).flatMap((s) => {
+        const own = machinesOf(s, machinesIn(cluster)).filter((m) => !running || m.status?.phase === "Running")
+        return seriesOf(q, {}, (t) => (t < seconds(s.metadata.creationTimestamp) ? undefined : own.filter((m) => t >= seconds(m.metadata.creationTimestamp)).length))
+      }),
+    )
+  }
+  // The router's, by route: what a passthrough one carries it can't read, so it counts no answers of it.
+  const inNs = labelMatcher(q.query, "exported_namespace") ?? (() => true)
+  const responses = q.query.includes("_http_responses_total")
+  return matrix(
+    named("route", all(cluster, "Route").filter((r) => isOpenShiftRoute(r) && inNs(r.metadata.namespace!) && displayStatus(r) === "Admitted" && !(responses && r.spec.tls?.termination === "passthrough"))).flatMap((r) => {
+      const load = (t: number) => (t < seconds(r.metadata.creationTimestamp) ? undefined : (6 + 5 * Math.sin((t / 86_400) * 2 * Math.PI)) * (0.8 + 0.4 * noise(`route/${r.metadata.uid}/${Math.floor(t / 300)}`)))
+      const of = (metric: Record<string, string>, share: number) => seriesOf(q, metric, (t) => ((v) => (v === undefined ? undefined : v * share))(load(t)))
+      if (!responses) return of({}, q.query.includes("bytes_in") ? 900 : 24_000)
+      return [["2xx", 0.94], ["3xx", 0.03], ["4xx", 0.025], ["5xx", 0.005]].flatMap(([code, share]) => of({ code: String(code) }, Number(share)))
+    }),
+  )
+}
+
+/** What a ScaledObject's CRD schema and KEDA's admission webhook reject. */
+function admitKeda(cluster: string, obj: K8sObject) {
+  if (!isKeda(obj) || obj.kind !== "ScaledObject") return
+  const { spec, metadata } = obj
+  const invalid = (what: string) => new ApiError(422, "Invalid", `ScaledObject.keda.sh "${metadata.name}" is invalid: ${what}`)
+  const denied = (why: string) => new ApiError(403, "Forbidden", `admission webhook "vscaledobject.kb.io" denied the request: ${why}`)
+  if (!spec?.scaleTargetRef?.name) throw invalid("spec.scaleTargetRef.name: Required value")
+  const triggers = triggersOf(obj)
+  if (!triggers.length) throw denied("no triggers defined in the ScaledObject/ScaledJob")
+  const min = Number(spec.minReplicaCount ?? 0)
+  if (min > Number(spec.maxReplicaCount ?? 100)) throw invalid('spec: Invalid value: "object": minReplicaCount must be less than or equal to maxReplicaCount')
+  const { kind = "Deployment", name } = spec.scaleTargetRef
+  const other = all(cluster, "ScaledObject", metadata.namespace).find((o) => isKeda(o) && o.metadata.name !== metadata.name && o.spec?.scaleTargetRef?.name === name && (o.spec.scaleTargetRef.kind ?? "Deployment") === kind)
+  if (other) throw denied(`the workload '${name}' of type 'apps/v1.${kind}' is already managed by the ScaledObject '${other.metadata.name}'`)
+  if (min === 0 && triggers.every((t) => t.type === "cpu" || t.type === "memory")) throw denied("scaledobject has only cpu/memory triggers AND minReplica is 0 (scale to zero doesn't work in this case)")
+}
+
 // ------------------------------------------------------------------ Kyverno
 
 const kyvernoRuns = (cluster: string) => all(cluster, "Namespace").some((n) => n.metadata.name === KYVERNO_NS)
@@ -1089,6 +1713,962 @@ function reconcileKyverno(cluster: string, obj: K8sObject) {
     bump(live)
     rescanKyverno(cluster)
   })
+}
+
+// ------------------------------------------------------------------ OpenTelemetry Operator
+
+/** The operator applies a collector a moment later: what it makes of it is made, changed, or taken away where it no longer is. */
+function reconcileOtel(cluster: string, obj: K8sObject) {
+  if (obj.kind === "Instrumentation") return defaultInstrumentation(obj)
+  if (!isCollector(obj)) return
+  defaultCollector(obj)
+  schedule(800, () => {
+    const cr = liveOf(cluster, obj)
+    if (!cr || cr.spec.managementState === "unmanaged") return
+    const same = (a: K8sObject, b: K8sObject) => a.kind === b.kind && a.metadata.name === b.metadata.name
+    const made = madeFor(ctxFor(cluster), cr, 0)
+    for (const o of all(cluster, undefined, cr.metadata.namespace).filter((o) => o.metadata.ownerReferences?.some((r) => r.uid === cr.metadata.uid))) {
+      if (!made.some((m) => same(m, o))) cascadeDelete(cluster, o)
+    }
+    for (const m of made) {
+      const there = all(cluster, m.kind, m.metadata.namespace).find((o) => same(m, o))
+      if (!there) put(cluster, m)
+      else if (JSON.stringify(there.spec) !== JSON.stringify(m.spec) && (m.kind !== "Service" || JSON.stringify(there.spec.ports) !== JSON.stringify(m.spec.ports))) {
+        there.spec = m.kind === "Service" ? { ...there.spec, ports: m.spec.ports } : m.spec
+        there.metadata.generation = (there.metadata.generation ?? 1) + 1
+        if (isWorkloadOf(cr, m)) {
+          const { "fake.kubernetic.com/fault": _was, ...kept } = there.metadata.annotations ?? {}
+          void _was
+          there.metadata.annotations = { ...kept, ...m.metadata.annotations }
+        }
+        bump(there)
+      }
+      const w = there ?? m
+      if (!isWorkloadOf(cr, w)) continue
+      if (w.kind === "Deployment") reconcileDeployment(cluster, w)
+      else if (w.kind === "StatefulSet") reconcileStatefulSet(cluster, w)
+      else rollDaemonSet(cluster, w)
+    }
+    cr.status ??= {}
+    refreshStatuses(cluster)
+  })
+}
+
+/** Its webhook lets a collector keep its mode only. */
+function admitCollector(from: K8sObject, to: K8sObject) {
+  if (!isCollector(to) || from.spec?.mode === to.spec?.mode) return
+  throw new ApiError(403, "Forbidden", `admission webhook "vopentelemetrycollectorcreateupdatebeta.kb.io" denied the request: the OpenTelemetry Collector mode is set to ${from.spec?.mode}, which does not support modification`)
+}
+
+/** A pod on each node, made anew where its template changed. */
+function rollDaemonSet(cluster: string, ds: K8sObject) {
+  const ctx = ctxFor(cluster)
+  const template = ds.spec.template
+  const current = (p: K8sObject) => JSON.stringify(p.metadata.annotations) === JSON.stringify(template.metadata.annotations)
+  for (const p of ownedBy(cluster, "Pod", ds)) if (!current(p)) drop(cluster, p)
+  const on = new Set(ownedBy(cluster, "Pod", ds).map((p) => p.spec.nodeName))
+  const fault = ds.metadata.annotations?.["fake.kubernetic.com/fault"]
+  for (const node of ctx.nodes.filter((n) => !on.has(n))) {
+    startPod(cluster, ds, template, `${ds.metadata.name}-${ctx.r.hash(5)}`, podStateForReplica(fault, 0, 1), node)
+  }
+}
+
+/** The collectors' own metrics, of those with a ServiceMonitor and a pod running: what each component passes a second, and how full its queues are. */
+function fakeCollectors(cluster: string, q: RangeQuery): PromMatrix {
+  const matcher = (label: string) => new RegExp(`^(?:${(new RegExp(`${label}=~?"((?:[^"\\\\]|\\\\.)*)"`).exec(q.query)?.[1] ?? ".*").replace(/\\\\/g, "\\")})$`)
+  const ns = matcher("namespace")
+  const pod = matcher("pod")
+  const objs = all(cluster)
+  const up = objs.filter((o) => isCollector(o) && o.spec.observability?.metrics?.enableMetrics && ns.test(o.metadata.namespace ?? "") && pod.test(`${o.metadata.name}-collector-0`) && parseInt(o.status?.scale?.statusReplicas ?? "0") > 0)
+  const since = (o: K8sObject) => Date.parse(o.metadata.creationTimestamp ?? "") / 1000
+  const wobble = (o: K8sObject, what: string, t: number) => 0.9 + 0.2 * noise(`${o.metadata.uid}/${what}/${Math.floor(t / 60)}`)
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  const signals: Signal[] = ["spans", "metric_points", "log_records"]
+  if (q.query.includes("otelcol_exporter_queue_size")) {
+    const queues = up.flatMap((o) => [...new Map(signals.flatMap((s) => flowsOf(o, "exporters", s, objs)).map((f) => [f.component, f])).values()].map((f) => ({ o, f })))
+    return matrix(queues.flatMap(({ o, f }) => seriesOf(q, { namespace: o.metadata.namespace ?? "", exporter: f.component }, (t) => (t < since(o) ? undefined : f.delivered ? 0.02 * wobble(o, "queue", t) : Math.min(1, 0.75 * wobble(o, "queue", t))))))
+  }
+  const signal = signals.find((s) => q.query.includes(`_${s}`))
+  if (!signal) return matrix([])
+  const side = q.query.includes("otelcol_receiver_") ? "receivers" : "exporters"
+  const failed = q.query.includes("send_failed")
+  const flows = up.flatMap((o) => flowsOf(o, side, signal, objs).map((f) => ({ o, f })))
+  const value = ({ o, f }: (typeof flows)[number], t: number) => {
+    if (t < since(o)) return undefined
+    if (q.query.includes("_refused_")) return 0
+    return side === "exporters" && f.delivered === failed ? 0 : f.rate * wobble(o, signal, t)
+  }
+  const by = /by \((receiver|exporter)\)/.exec(q.query)?.[1]
+  if (!by) return matrix(seriesOf(q, {}, (t) => sumAt(flows, (x) => value(x, t))))
+  return matrix([...new Set(flows.map((x) => x.f.component))].flatMap((c) => seriesOf(q, { [by]: c }, (t) => sumAt(flows.filter((x) => x.f.component === c), (x) => value(x, t)))))
+}
+
+// ------------------------------------------------------------------ MetalLB
+
+/** Has MetalLB, where it runs, look again once a Service or something of its own changed. */
+function noteMetallb(cluster: string, obj: K8sObject) {
+  if (!isMetallb(obj) && !(obj.kind === "Service" && obj.apiVersion === "v1")) return
+  if (!all(cluster, "Deployment", METALLB_NS).length) return
+  schedule(1500, () => syncMetallb(cluster))
+}
+
+function syncMetallb(cluster: string) {
+  const ctx = ctxFor(cluster)
+  const allocations = allocate(all(cluster))
+  for (const a of allocations) {
+    const event = (type: "Normal" | "Warning", reason: string, message: string) => put(cluster, makeEvent(ctx, a.svc, type, reason, message, { ageMs: 0, source: "metallb-controller" }))
+    if (applyAllocation(a)) {
+      bump(a.svc)
+      if (a.ip) event("Normal", "IPAllocated", `Assigned IP ["${a.ip}"]`)
+    }
+    if (a.error && !all(cluster, "Event", a.svc.metadata.namespace).some((e) => e.involvedObject?.uid === a.svc.metadata.uid && e.message === a.error)) event("Warning", "AllocationFailed", a.error)
+  }
+  // One that no longer is a LoadBalancer gives its address back.
+  for (const svc of coreServices(cluster)) if (svc.spec?.type !== "LoadBalancer" && svc.metadata.annotations?.[FROM_POOL] && applyAllocation({ svc })) bump(svc)
+  for (const pool of all(cluster, "IPAddressPool").filter(isAddressPool)) {
+    const status = addressPoolStatus(pool, allocations)
+    if (JSON.stringify(status) === JSON.stringify(pool.status)) continue
+    pool.status = status
+    bump(pool)
+  }
+  // What the speakers and FRR report: those that still hold stay, by what they say.
+  const says = (o: K8sObject) => JSON.stringify([o.kind, Object.entries(o.status).sort()])
+  const wanted = [...serviceStatuses(ctx, all(cluster), allocations), ...sessionStates(ctx, all(cluster))]
+  const there = ["ServiceL2Status", "ServiceBGPStatus", "BGPSessionState"].flatMap((kind) => all(cluster, kind))
+  const [want, have] = [new Set(wanted.map(says)), new Set(there.map(says))]
+  for (const o of there) if (!want.has(says(o))) drop(cluster, o)
+  for (const o of wanted) if (!have.has(says(o))) put(cluster, o)
+}
+
+/** MetalLB's metrics, and FRR-K8s' for its sessions: what the cluster holds now, each since it was created. */
+function fakeMetallb(cluster: string, q: RangeQuery): PromMatrix {
+  const created = (o: K8sObject) => Date.parse(o.metadata.creationTimestamp ?? "") / 1000 || -Infinity
+  const since = (os: K8sObject[], t: number) => os.filter((o) => t >= created(o)).length
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  if (q.query.includes("metallb_allocator_")) {
+    const takes = labelMatcher(q.query, "pool") ?? (() => true)
+    const share = q.query.includes("/")
+    const used = q.query.includes("_in_use_total")
+    return matrix(
+      all(cluster, "IPAddressPool").filter((p) => isAddressPool(p) && takes(p.metadata.name)).flatMap((p) => {
+        const services = coreServices(cluster).filter((s) => s.metadata.annotations?.[FROM_POOL] === p.metadata.name)
+        const size = poolSize(p)
+        return seriesOf(q, { pool: p.metadata.name }, (t) => (t < created(p) || (share && !size) ? undefined : share ? since(services, t) / size : used ? since(services, t) : size))
+      }),
+    )
+  }
+  if (q.query.includes("metallb_speaker_announced")) {
+    return matrix(
+      [["layer2", "ServiceL2Status"], ["bgp", "ServiceBGPStatus"]].flatMap(([protocol, kind]) => {
+        const first = new Map(all(cluster, kind).map((s) => [`${s.status.serviceNamespace}/${s.status.serviceName}`, s]))
+        return seriesOf(q, { protocol }, (t) => since([...first.values()], t) || undefined)
+      }),
+    )
+  }
+  const takes = labelMatcher(q.query, "peer") ?? (() => true)
+  const sessions = all(cluster, "BGPSessionState").filter((s) => takes(s.status.peer))
+  if (!sessions.length) return matrix([])
+  const up = (s: K8sObject) => s.status.bgpStatus === "Established"
+  const nodeOf = (s: K8sObject) => String(s.metadata.ownerReferences?.[0]?.name ?? s.status.node)
+  if (q.query.includes("announced_prefixes")) {
+    return matrix(sessions.flatMap((s) => seriesOf(q, { pod: nodeOf(s) }, (t) => (t < created(s) ? undefined : up(s) ? since(all(cluster, "ServiceBGPStatus").filter((x) => x.status.node === s.status.node), t) : 0))))
+  }
+  if (q.query.includes("1 -")) return countSeries(q, (t) => since(sessions.filter((s) => !up(s)), t))
+  const by = q.query.includes("by (pod)") ? { label: "pod", of: nodeOf } : { label: "peer", of: (s: K8sObject) => String(s.status.peer) }
+  return matrix([...new Set(sessions.map(by.of))].flatMap((v) => seriesOf(q, { [by.label]: v }, (t) => since(sessions.filter((s) => by.of(s) === v && up(s)), t))))
+}
+
+// ------------------------------------------------------------------ Strimzi
+
+/** Its operators, a moment after what they watch changed, and then what reads that. */
+function reconcileStrimzi(cluster: string, obj: K8sObject) {
+  schedule(1500, () => {
+    const live = liveOf(cluster, obj)
+    if (!live) return
+    const before = JSON.stringify([live.metadata.annotations, live.status])
+    const { add, remove } = settleStrimzi(ctxFor(cluster), live, all(cluster))
+    for (const o of remove) drop(cluster, o)
+    for (const o of add) put(cluster, o)
+    if (JSON.stringify([live.metadata.annotations, live.status]) !== before || add.length || remove.length) bump(live)
+    for (const o of touchedBy(live, all(cluster))) reconcileStrimzi(cluster, o)
+  })
+}
+
+/** What Extra Metrics says of each topic and the groups reading it, and the operator of the clusters' CAs. */
+function fakeStrimzi(cluster: string, q: RangeQuery): PromMatrix {
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  const created = (o: K8sObject) => Date.parse(o.metadata.creationTimestamp ?? "") / 1000 || -Infinity
+  const inNamespace = labelMatcher(q.query, "resource_namespace") ?? labelMatcher(q.query, "namespace") ?? (() => true)
+  const kafkas = all(cluster, "Kafka").filter((k) => isStrimzi(k) && inNamespace(k.metadata.namespace ?? "") && k.status?.clusterId)
+  if (q.query.includes("strimzi_certificate_expiration_timestamp_ms")) {
+    const named = labelMatcher(q.query, "cluster") ?? (() => true)
+    // Made for a year, renewed 30 days before the end.
+    const left = (k: K8sObject, t: number) => 365 - ((((t - created(k)) / 86_400) % 335) + 335) % 335
+    return matrix(
+      kafkas.filter((k) => named(k.metadata.name)).flatMap((k) =>
+        q.query.includes("by (type)")
+          ? ["cluster-ca", "client-ca"].flatMap((type, i) => seriesOf(q, { type }, (t) => (t < created(k) ? undefined : left(k, t - i * 3 * 86_400))))
+          : seriesOf(q, { resource_namespace: k.metadata.namespace!, cluster: k.metadata.name }, (t) => (t < created(k) ? undefined : left(k, t))),
+      ),
+    )
+  }
+  const pod = labelMatcher(q.query, "pod") ?? (() => true)
+  const exporting = kafkas.filter((k) => k.spec.extraMetrics && all(cluster, "Pod", k.metadata.namespace).some((p) => p.metadata.labels?.["strimzi.io/name"] === `${k.metadata.name}-extra-metrics` && pod(p.metadata.name)))
+  const takes = labelMatcher(q.query, "topic") ?? (() => true)
+  const topics = all(cluster, "KafkaTopic").filter((o) => isStrimzi(o) && o.status?.topicId && takes(o.status.topicName) && exporting.some((k) => k.metadata.namespace === o.metadata.namespace && k.metadata.name === kafkaOf(o)))
+  // Busier by day.
+  const rate = (o: K8sObject, t: number) => (t < created(o) ? undefined : (TOPIC_RATE[o.metadata.name] ?? 1) * (0.75 + 0.35 * Math.sin((t / 86_400) * 2 * Math.PI) + 0.2 * noise(`${o.metadata.uid}/${Math.floor(t / 120)}`)))
+  if (q.query.includes("kafka_consumergroup_lag")) {
+    const reads = topics.flatMap((o) => (TOPIC_GROUPS[o.metadata.name] ?? []).map(([group, lag]) => ({ o, group, lag })))
+    const lag = (x: (typeof reads)[number], t: number) => (t < created(x.o) ? undefined : Math.round(x.lag * (0.4 + 0.8 * noise(`${x.group}/${Math.floor(t / 300)}`))))
+    if (/sum by \(consumergroup\)/.test(q.query)) return matrix([...new Set(reads.map((x) => x.group))].flatMap((group) => seriesOf(q, { consumergroup: group }, (t) => sumAt(reads.filter((x) => x.group === group), (x) => lag(x, t)))))
+    return matrix([...new Set(reads.map((x) => x.o.metadata.namespace!))].flatMap((namespace) => seriesOf(q, { namespace }, (t) => sumAt(reads.filter((x) => x.o.metadata.namespace === namespace), (x) => lag(x, t)))))
+  }
+  const value = q.query.includes("under_replicated") ? () => 0
+    : q.query.includes("in_sync_replica") ? (o: K8sObject, t: number) => (t < created(o) ? undefined : Number(o.spec.partitions) * Number(o.spec.replicas))
+    : q.query.includes("oldest_offset") ? (o: K8sObject, t: number) => { const r = rate(o, t); return r && Math.round(r * Math.min(t - created(o), Number(o.spec.config?.["retention.ms"] ?? 604_800_000) / 1000)) }
+    : rate
+  if (/sum by \(topic\)/.test(q.query)) return matrix(topics.flatMap((o) => seriesOf(q, { topic: o.status.topicName }, (t) => value(o, t))))
+  if (/sum by \(namespace\)/.test(q.query)) return matrix([...new Set(topics.map((o) => o.metadata.namespace!))].flatMap((namespace) => seriesOf(q, { namespace }, (t) => sumAt(topics.filter((o) => o.metadata.namespace === namespace), (o) => value(o, t)))))
+  return matrix(seriesOf(q, {}, (t) => sumAt(topics, (o) => value(o, t))))
+}
+
+// ------------------------------------------------------------------ Longhorn
+
+const longhornOf = (cluster: string, kind: string) => all(cluster, kind, LONGHORN_NS).filter(isLonghorn)
+const longhornNamed = (cluster: string, kind: string, name: unknown) => longhornOf(cluster, kind).find((o) => o.metadata.name === name)
+
+/** Its schedulers, once a volume or a node changed: replicas go where there is a node for them. */
+function syncLonghorn(cluster: string) {
+  if (!all(cluster, "DaemonSet", LONGHORN_NS).length) return
+  schedule(1500, () => {
+    const ctx = ctxFor(cluster)
+    for (const volume of longhornOf(cluster, "Volume")) {
+      const before = JSON.stringify([volume.status.robustness, longhornOf(cluster, "Replica").filter((r) => r.spec.volumeName === volume.metadata.name).map((r) => r.spec.nodeID)])
+      const { add, remove } = settleVolume(ctx, volume, all(cluster))
+      for (const r of remove) drop(cluster, r)
+      for (const r of add) put(cluster, r)
+      const replicas = longhornOf(cluster, "Replica").filter((r) => r.spec.volumeName === volume.metadata.name)
+      if (JSON.stringify([volume.status.robustness, replicas.map((r) => r.spec.nodeID)]) !== before || add.length || remove.length) for (const o of [volume, ...replicas]) bump(o)
+    }
+    for (const node of settleNodes(all(cluster))) bump(node)
+  })
+}
+
+/** A volume for a claim of its class that has just been bound. */
+function provisionLonghorn(cluster: string, pvc: K8sObject, pv: K8sObject) {
+  const ctx = ctxFor(cluster)
+  claimVolume(pv)
+  const node = ctx.r.pick(ctx.nodes)
+  for (const o of makeVolume(ctx, pvc, pv.metadata.name, { replicas: 2, node, ageMs: 0, pods: [] })) put(cluster, o)
+  syncLonghorn(cluster)
+}
+
+function reconcileLonghorn(cluster: string, obj: K8sObject) {
+  switch (obj.kind) {
+    case "Volume":
+    case "Node":
+      return syncLonghorn(cluster)
+    case "BackupTarget":
+      return schedule(1500, () => {
+        checkTarget(obj)
+        bump(obj)
+      })
+    case "Snapshot":
+      if (obj.status) return
+      return schedule(1500, () => {
+        const volume = longhornNamed(cluster, "Volume", obj.spec.volume)
+        if (volume?.status.state === "attached") takeSnapshot(obj, volume)
+        else obj.status = { readyToUse: false, error: `cannot take snapshot because the volume engine ${obj.spec.volume}-e-0 is not running` }
+        bump(obj)
+      })
+    case "Backup":
+      return obj.status ? undefined : runLonghornBackup(cluster, obj)
+  }
+}
+
+/** A Backup copies its snapshot to the volume's target, where it can be reached. */
+function runLonghornBackup(cluster: string, backup: K8sObject) {
+  const snapshot = longhornNamed(cluster, "Snapshot", backup.spec.snapshotName)
+  const volume = longhornNamed(cluster, "Volume", snapshot?.spec.volume)
+  const target = longhornNamed(cluster, "BackupTarget", volume?.spec.backupTargetName)
+  if (!snapshot || !volume || !target) return
+  let holder = longhornOf(cluster, "BackupVolume").find((b) => b.spec.volumeName === volume.metadata.name)
+  if (!holder) put(cluster, (holder = makeBackupVolume(ctxFor(cluster), volume, target, 0)))
+  claimBackup(backup, volume, holder)
+  schedule(1000, () => {
+    backup.status = { state: "InProgress", progress: 40, volumeName: volume.metadata.name, backupTargetName: target.metadata.name, snapshotName: snapshot.metadata.name, snapshotCreatedAt: snapshot.status?.creationTime }
+    bump(backup)
+  })
+  schedule(4000, () => {
+    finishBackup(backup, volume, snapshot, target.spec.backupTargetURL, 0, target.status?.available ? "" : `backup target ${target.metadata.name} is not available`)
+    noteBackups(volume, holder, all(cluster))
+    for (const o of [backup, volume, holder]) bump(o)
+  })
+}
+
+/** Its managers' metrics: volumes by how they are, what they read and write, the nodes' disks and the targets. */
+function fakeLonghorn(cluster: string, q: RangeQuery): PromMatrix {
+  const asks = (metric: string) => q.query.includes(metric)
+  const created = (o: K8sObject) => Date.parse(o.metadata.creationTimestamp ?? "") / 1000 || -Infinity
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  if (asks("longhorn_backup_target_status")) {
+    const down = longhornOf(cluster, "BackupTarget").filter((t) => t.spec.backupTargetURL && !t.status?.available)
+    return countSeries(q, (t) => down.filter((x) => t >= created(x)).length)
+  }
+  if (asks("longhorn_node_storage_")) {
+    const takes = labelMatcher(q.query, "node") ?? (() => true)
+    return matrix(
+      longhornOf(cluster, "Node").filter((n) => takes(n.metadata.name)).flatMap((n) => {
+        const disk = Object.values(n.status.diskStatus as Record<string, { storageMaximum: number; storageAvailable: number; storageScheduled: number }>)[0]
+        // It fills slowly, up to what it holds now.
+        const used = (t: number) => (disk.storageMaximum - disk.storageAvailable) * (1 - 0.01 * ((Date.now() / 1000 - t) / 86_400) - 0.004 * noise(`${n.metadata.name}/${Math.floor(t / 900)}`))
+        const value = asks("_capacity_bytes")
+          ? (t: number) => used(t) / disk.storageMaximum
+          : asks("_scheduled_bytes") ? () => disk.storageScheduled : asks("_reservation_bytes") ? () => 16 * 2 ** 30 : used
+        return seriesOf(q, { node: n.metadata.name }, (t) => (t < created(n) ? undefined : value(t)))
+      }),
+    )
+  }
+  const inNamespace = labelMatcher(q.query, "pvc_namespace") ?? (() => true)
+  const named = labelMatcher(q.query, "volume") ?? (() => true)
+  const volumes = longhornOf(cluster, "Volume").filter((v) => named(v.metadata.name) && inNamespace(String(v.status.kubernetesStatus?.namespace ?? "")))
+  if (asks("longhorn_volume_robustness")) {
+    const takes = labelMatcher(q.query, "state") ?? (() => true)
+    // Healthy until it was degraded.
+    const was = (v: K8sObject, t: number) => (v.status.robustness === "degraded" && t < Date.parse(v.status.lastDegradedAt) / 1000 ? "healthy" : v.status.robustness)
+    return countSeries(q, (t) => volumes.filter((v) => t >= created(v) && takes(was(v, t))).length)
+  }
+  if (!volumes.length) return matrix([])
+  if (asks("longhorn_volume_actual_size_bytes")) {
+    return matrix(seriesOf(q, {}, (t) => sumAt(volumes, (v) => (t < created(v) ? undefined : v.status.actualSize * Math.max(0.2, 1 - 0.02 * ((Date.now() / 1000 - t) / 86_400))))))
+  }
+  const writes = asks("_write_")
+  const base = asks("_iops") ? (writes ? 42 : 12) : asks("_latency") ? (writes ? 0.0031 : 0.0009) : writes ? 900_000 : 260_000
+  const load = (v: K8sObject, t: number) => (t < created(v) || v.status.state !== "attached" ? undefined : base * (0.6 + 0.8 * noise(`${v.metadata.name}/${writes}/${base}/${Math.floor(t / 120)}`)))
+  return matrix(seriesOf(q, {}, (t) => sumAt(volumes, (v) => load(v, t))))
+}
+
+// ------------------------------------------------------------------ Cluster API
+
+const workloadClusters = (cluster: string) => all(cluster, "Cluster").filter(isClusterApi)
+
+/** Its controllers, over every workload cluster, again while machines are on their way. */
+function syncClusterApi(cluster: string) {
+  schedule(2000, () => {
+    if (!all(cluster, "Deployment", CAPI_NS).length) return
+    let busy = false
+    for (const c of workloadClusters(cluster)) {
+      const mine = () => all(cluster, undefined, c.metadata.namespace).filter((o) => o === c || o.metadata.labels?.["cluster.x-k8s.io/cluster-name"] === c.metadata.name)
+      const was = new Map(mine().map((o) => [o, JSON.stringify([o.spec, o.status])]))
+      const step = settleWorkloadCluster(ctxFor(cluster), c, all(cluster))
+      for (const o of step.remove) drop(cluster, o)
+      for (const o of step.add) put(cluster, o)
+      for (const o of mine()) if (was.has(o) && was.get(o) !== JSON.stringify([o.spec, o.status])) bump(o)
+      busy ||= step.busy
+    }
+    if (busy) syncClusterApi(cluster)
+  })
+}
+
+/** Its managers' metrics: whether each workload cluster is connected, and what they fail to reconcile. */
+function fakeClusterApi(cluster: string, q: RangeQuery): PromMatrix {
+  if (q.query.includes("capi_reconcile_total")) {
+    const stuck = all(cluster, "Machine").filter((m) => isClusterApi(m) && m.status?.phase !== "Running")
+    return { resultType: "matrix", result: stuck.length ? seriesOf(q, { controller: "machine" }, (t) => (t < Date.parse(stuck[0].metadata.creationTimestamp!) / 1000 ? undefined : 1 + Math.round(3 * noise(`capi/${Math.floor(t / 300)}`)))) : [] }
+  }
+  // kube-state-metrics' of the sets of machines, under the config Cluster API maintains for it.
+  const count = /capi_(kubeadmcontrolplane|machinedeployment)_(spec_replicas|status_replicas_available)\b/.exec(q.query)
+  if (count) {
+    const ns = labelMatcher(q.query, "namespace") ?? (() => true)
+    const named = labelMatcher(q.query, "name") ?? (() => true)
+    const of = labelMatcher(q.query, "cluster_name") ?? (() => true)
+    const clusterOf = (o: K8sObject) => o.spec?.clusterName ?? o.metadata.labels?.["cluster.x-k8s.io/cluster-name"] ?? ""
+    const sets = all(cluster, count[1] === "machinedeployment" ? "MachineDeployment" : "KubeadmControlPlane").filter((o) => ns(o.metadata.namespace!) && named(o.metadata.name) && of(clusterOf(o)))
+    const counted = (o: K8sObject) => Number((count[2] === "spec_replicas" ? o.spec?.replicas : o.status?.availableReplicas) ?? 0)
+    // A set is as it is now, and had its machines a few minutes after it was made.
+    const at = (o: K8sObject, t: number) => {
+      const age = t - Date.parse(o.metadata.creationTimestamp!) / 1000
+      return age < 0 ? undefined : count[2] === "spec_replicas" || age > 240 ? counted(o) : 0
+    }
+    return { resultType: "matrix", result: sets.flatMap((o) => seriesOf(q, q.query.startsWith("max by (name)") ? { name: o.metadata.name } : {}, (t) => at(o, t))) }
+  }
+  const down = (c: K8sObject) => c.status?.conditions?.some((x: { type: string; status: string }) => x.type === "RemoteConnectionProbe" && x.status === "False")
+  const inNamespace = labelMatcher(q.query, "cluster_namespace") ?? (() => true)
+  const named = labelMatcher(q.query, "cluster_name") ?? (() => true)
+  const clusters = workloadClusters(cluster).filter((c) => inNamespace(c.metadata.namespace!) && named(c.metadata.name))
+  const there = (c: K8sObject, t: number) => t >= Date.parse(c.metadata.creationTimestamp!) / 1000
+  if (q.query.includes("count(")) return countSeries(q, (t) => clusters.filter((c) => there(c, t) && down(c)).length)
+  return { resultType: "matrix", result: clusters.flatMap((c) => seriesOf(q, {}, (t) => (there(c, t) ? (down(c) ? 0 : 1) : undefined))) }
+}
+
+// ------------------------------------------------------------------ Knative
+
+/** Sets a status, telling watchers only when it says something new. */
+function setKnativeStatus(o: K8sObject, change: () => void) {
+  const before = JSON.stringify([o.status, o.metadata.labels])
+  change()
+  if (JSON.stringify([o.status, o.metadata.labels]) !== before) bump(o)
+}
+
+/** Serving's controllers: a revision for each new template, its Deployment, and the traffic between them. */
+function reconcileKnativeService(cluster: string, svc: K8sObject) {
+  const ctx = ctxFor(cluster)
+  const now = new Date().toISOString()
+  defaultKnative(svc)
+  let [configuration] = ownedBy(cluster, "Configuration", svc)
+  let [route] = ownedBy(cluster, "Route", svc)
+  if (!configuration || !route) {
+    ;({ configuration, route } = partsOf(ctx, svc, 0))
+    put(cluster, configuration)
+    put(cluster, route)
+  }
+  if (JSON.stringify(route.spec.traffic) !== JSON.stringify(svc.spec.traffic)) {
+    route.spec.traffic = structuredClone(svc.spec.traffic)
+    route.metadata.generation = (route.metadata.generation ?? 1) + 1
+    bump(route)
+  }
+  const [newest] = revisionsOf(svc, all(cluster))
+  if (!isOfTemplate(newest, svc)) {
+    configuration.spec.template = structuredClone(svc.spec.template)
+    const rev = makeRevision(ctx, svc, configuration, newest ? generationOf(newest) + 1 : 1, 0)
+    configuration.metadata.generation = generationOf(rev)
+    bump(configuration)
+    rev.status = revisionStatus(rev, undefined, now)
+    put(cluster, rev)
+    put(cluster, makeEvent(ctx, configuration, "Normal", "Created", `Created Revision "${rev.metadata.name}"`, { ageMs: 0, source: "configuration-controller" }))
+    if (!isMissingImage(rev.spec.containers[0].image)) {
+      const deploy = revisionDeployment(ctx, rev, Math.max(1, Number(rev.metadata.annotations?.["autoscaling.knative.dev/min-scale"] ?? 0)), 0)
+      put(cluster, deploy)
+      reconcileDeployment(cluster, deploy)
+      // Up once its pods are, which take a few seconds.
+      schedule(5000, () => {
+        const [live, live_] = [liveOf(cluster, svc), liveOf(cluster, rev)]
+        if (!live || !live_) return
+        setKnativeStatus(live_, () => (live_.status = revisionStatus(live_, Number(deploy.spec.replicas), new Date().toISOString())))
+        reconcileKnativeService(cluster, live)
+      })
+    }
+  }
+  const revisions = revisionsOf(svc, all(cluster))
+  const before = new Map([svc, configuration, route, ...revisions].map((o) => [o, JSON.stringify([o.status, o.metadata.labels])]))
+  knativeServiceStatus(svc, configuration, route, revisions, now)
+  for (const [o, was] of before) if (JSON.stringify([o.status, o.metadata.labels]) !== was) bump(o)
+}
+
+/** Eventing's controllers look again at every broker, then at every trigger: what one sends to may have come or gone. */
+function syncEventing(cluster: string) {
+  const now = new Date().toISOString()
+  for (const o of [...all(cluster, "Broker").filter(isBroker), ...all(cluster, "Trigger").filter(isTrigger)]) {
+    defaultKnative(o)
+    setKnativeStatus(o, () => (o.status = isBroker(o) ? brokerStatus(o, all(cluster), now) : triggerStatus(o, all(cluster), now)))
+  }
+}
+
+/** Has Knative, where it runs, look again at what changed: its own objects, and what a broker or a trigger names. */
+function noteKnative(cluster: string, obj: K8sObject) {
+  if (!isKnative(obj) && obj.kind !== "Service" && obj.kind !== "ConfigMap") return
+  if (all(cluster, "Broker").some(isBroker)) schedule(1200, () => syncEventing(cluster))
+}
+
+/** Knative's autoscaler's and brokers' metrics, summed by the labels the query names. */
+function fakeKnative(cluster: string, q: RangeQuery): PromMatrix {
+  const raw: { labels: Record<string, string>; at: (t: number) => number | undefined }[] = []
+  const created = (o: K8sObject) => Date.parse(o.metadata.creationTimestamp ?? "") / 1000 || -Infinity
+  /** Busier by day than by night, each in its own time, from 0 to 1. */
+  const load = (key: string, t: number) => 0.5 + 0.5 * Math.sin(((t + rng(key).int(0, 6 * 3600)) / 86_400) * 2 * Math.PI) * (0.8 + 0.2 * Math.sin(t / 900))
+  if (q.query.includes("kn_revision_")) {
+    for (const rev of all(cluster, "Revision").filter(isRevision)) {
+      const pods = Number(rev.status?.actualReplicas ?? NaN)
+      if (Number.isNaN(pods)) continue
+      const { name, namespace = "", labels = {} } = rev.metadata
+      const max = Number(rev.metadata.annotations?.["autoscaling.knative.dev/max-scale"] ?? 5)
+      const min = Number(rev.metadata.annotations?.["autoscaling.knative.dev/min-scale"] ?? 0)
+      const routed = labels["serving.knative.dev/routingState"] === "active"
+      // As it is now at the end; before, by its load, scaled to zero while that is low.
+      const at = (t: number) => (t < created(rev) ? undefined : t > Date.now() / 1000 - 300 ? pods : !routed ? min : Math.max(min, Math.floor(load(name, t) * Math.min(max, pods + 2))))
+      raw.push({
+        labels: { k8s_namespace_name: namespace, kn_service_name: labels["serving.knative.dev/service"], kn_configuration_name: labels["serving.knative.dev/configuration"], kn_revision_name: name },
+        at: q.query.includes("_concurrency_target") ? (t) => (at(t) === undefined ? undefined : 70) : q.query.includes("_concurrency_stable") ? (t) => ((n) => n && Math.round(70 * load(`${name}/c`, t) * 10) / 10)(at(t)) : at,
+      })
+    }
+  } else {
+    const delivery = (o: K8sObject, code: string, type: string, to: string, rate: number) => {
+      const slow = q.query.includes("_duration_seconds_sum")
+      raw.push({
+        labels: { kn_broker_namespace: o.metadata.namespace!, kn_broker_name: o.spec.broker, cloudevents_type: type, messaging_destination_name: to, http_response_status_code: code },
+        at: (t) => (t < created(o) ? undefined : rate * (0.2 + load(type, t)) * (slow ? 0.04 + 0.03 * load(to, t) : 1)),
+      })
+    }
+    const events = { "io.acme.order.paid": 0.6, "io.acme.product.updated": 2.4, "io.acme.basket.changed": 5 }
+    const ready = (o: K8sObject) => conditionOf(o, "Ready") === "True"
+    for (const tr of all(cluster, "Trigger").filter((o) => isTrigger(o) && ready(o))) {
+      const only = tr.spec.filter?.attributes?.type
+      for (const [type, rate] of Object.entries(events)) {
+        if (only && only !== type) continue
+        const to = `trigger:${tr.metadata.name}.${tr.metadata.namespace}`
+        delivery(tr, "200", type, to, rate)
+        // A subscriber that turns some away, as the one starting from zero does.
+        if (tr.spec.subscriber?.ref?.name === "receipts") delivery(tr, "503", type, to, rate * 0.06)
+      }
+    }
+  }
+  const asked = [...new Set(raw.flatMap((s) => Object.keys(s.labels)))].flatMap((label) => ((takes) => (takes ? [{ label, takes }] : []))(labelMatcher(q.query, label)))
+  const kept = raw.filter((s) => asked.every(({ label, takes }) => takes(s.labels[label] ?? "")))
+  const by = /\bby \(([^)]*)\)/.exec(q.query)?.[1].split(",").map((l) => l.trim()) ?? []
+  const groups = new Map<string, typeof raw>()
+  for (const s of kept) ((k) => groups.set(k, [...(groups.get(k) ?? []), s]))(JSON.stringify(by.map((l) => s.labels[l] ?? "")))
+  const average = q.query.includes("_duration_seconds_sum")
+  const rates = average ? fakeKnative(cluster, { ...q, query: q.query.split(" / ")[1] }).result : []
+  return {
+    resultType: "matrix",
+    result: [...groups.values()].flatMap((of, i) => {
+      const count = new Map(rates[i]?.values)
+      return seriesOf(q, Object.fromEntries(by.map((l) => [l, of[0].labels[l] ?? ""])), (t) => ((v) => (average && v !== undefined ? v / Number(count.get(t) ?? NaN) : v))(sumAt(of, (s) => s.at(t))))
+    }),
+  }
+}
+
+// ------------------------------------------------------------------ Gatekeeper
+
+const constraintsOf = (cluster: string) => all(cluster).filter(isConstraint)
+
+/** Its webhook: what a constraint in `deny` turns away. And MetalLB's, Longhorn's, Knative's and Cluster API's, for their own types. */
+function admitGatekeeper(cluster: string, obj: K8sObject) {
+  const refused = metallbDenial(obj, all(cluster)) ?? longhornDenial(obj, all(cluster)) ?? knativeDenial(obj, liveOf(cluster, obj)) ?? clusterApiDenial(obj, all(cluster))
+  if (refused) throw new ApiError(403, "Forbidden", refused)
+  const why = gatekeeperDenial(obj, constraintsOf(cluster))
+  if (why) throw new ApiError(403, "Forbidden", why)
+}
+
+/** An audit of the constraints: sooner than its once a minute, so a change shows. */
+function auditGatekeeper(cluster: string) {
+  schedule(2500, () => {
+    const objs = all(cluster)
+    const at = new Date().toISOString()
+    for (const c of objs.filter(isConstraint)) {
+      c.status = auditStatus(c, objs, gatekeeperPods(objs), at)
+      bump(c)
+    }
+  })
+}
+
+/** A template is compiled, and its constraint kind served from then on. */
+function reconcileGatekeeper(cluster: string, obj: K8sObject) {
+  if (isConstraint(obj)) return auditGatekeeper(cluster)
+  schedule(800, () => {
+    const live = liveOf(cluster, obj)
+    if (!live) return
+    live.status = templateStatus(live, gatekeeperPods(all(cluster)))
+    const r = getDb().r
+    const made = constraintCrd(live, { name: "", uid: uid(r), resourceVersion: "1", generation: 1, creationTimestamp: new Date().toISOString() })
+    if (live.status.created && !all(cluster, "CustomResourceDefinition").some((c) => c.metadata.name === made.metadata.name)) {
+      put(cluster, made)
+      bump(made)
+      // What the status controller finds next: the types the cluster serves.
+      const known = all(HUB_CLUSTER, "Cluster").find((c) => isIdpCluster(c) && c.metadata.name === cluster)
+      if (known) bump(known)
+    }
+    bump(live)
+  })
+}
+
+/** What its pods count, as Prometheus has it: violations and constraints by enforcement, templates, requests answered and audits. */
+function fakeGatekeeper(cluster: string, q: RangeQuery): PromMatrix {
+  const constraints = constraintsOf(cluster)
+  const templates = all(cluster, "ConstraintTemplate").filter(isConstraintTemplate)
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  if (!templates.length) return matrix([])
+  const has = (metric: string) => q.query.includes(metric)
+  const key = (t: number, every: number) => `${cluster}/gatekeeper/${Math.floor(t / every)}`
+  if (has("gatekeeper_violations")) {
+    // A few more in the past, fixed since.
+    const at = (cs: K8sObject[]) => (t: number) => {
+      const now = cs.reduce((n, c) => n + (c.status?.totalViolations ?? 0), 0)
+      const ago = Date.now() / 1000 - t
+      return now + (now && ago > 1800 ? Math.round(3 * noise(key(t, 7200))) : 0)
+    }
+    if (!has("by (enforcement_action)")) return matrix(seriesOf(q, {}, at(constraints)))
+    const actions = [...new Set(constraints.map((c) => String(c.spec?.enforcementAction ?? "deny")))].sort()
+    return matrix(actions.flatMap((a) => seriesOf(q, { enforcement_action: a }, (t) => at(constraints.filter((c) => (c.spec?.enforcementAction ?? "deny") === a))(t) || undefined)))
+  }
+  if (has("gatekeeper_constraint_templates")) return countSeries(q, () => templates.filter((t) => !t.status?.created).length)
+  // Leases and statuses are most of what a cluster writes, so requests come steadily.
+  if (has("gatekeeper_validation_request_count_total")) {
+    const checked = (t: number) => Math.round(q.step * (0.6 + 0.5 * noise(key(t, 1800))))
+    const denies = constraints.some((c) => c.spec?.enforcementAction === "deny")
+    return countSeries(q, has('="deny"') ? (t) => (denies && noise(key(t, 3600)) > 0.8 ? 1 : 0) : checked)
+  }
+  if (has("gatekeeper_validation_request_duration_seconds")) return matrix(seriesOf(q, {}, (t) => 0.004 + 0.012 * noise(key(t, 900))))
+  if (has("gatekeeper_audit_duration_seconds")) return matrix(seriesOf(q, {}, (t) => (AUDIT_MS / 1000) * (0.03 + 0.02 * noise(key(t, 1800)))))
+  return matrix([])
+}
+
+// ------------------------------------------------------------------ Argo Rollouts
+
+/** How long the demo takes over a step, a timed pause and an analysis: sooner than theirs, so it shows. */
+const ROLLOUT_STEP_MS = 2500
+const ROLLOUT_PAUSE_MS = 15_000
+const ANALYSIS_MS = 8000
+
+function scaleReplicaSet(cluster: string, rs: K8sObject, replicas: number) {
+  rs.spec.replicas = replicas
+  const pods = ownedBy(cluster, "Pod", rs)
+  for (const p of pods.slice(replicas)) drop(cluster, p)
+  for (let i = pods.length; i < replicas; i++) startPod(cluster, rs, rs.spec.template, `${rs.metadata.name}-${getDb().r.hash(5)}`, "Running")
+}
+
+/** Its counts, as its pods come and go. */
+function refreshRollout(cluster: string, ro: K8sObject) {
+  if (!ro.status) return
+  const before = JSON.stringify(ro.status)
+  countReplicas(ro, ownedBy(cluster, "ReplicaSet", ro).map((rs) => ({ rs, pods: ownedBy(cluster, "Pod", rs) })))
+  if (JSON.stringify(ro.status) !== before) bump(ro)
+}
+
+/**
+ * Its controller: makes the ReplicaSet of a new template, then takes it
+ * through the strategy, a move at a time (`advance`), reading what the user
+ * writes in the status as the real one does.
+ */
+function reconcileRollout(cluster: string, ro: K8sObject) {
+  if (!ro.spec?.template) return
+  const ctx = ctxFor(cluster)
+  const hash = hashOf(ro)
+  const sets = ownedBy(cluster, "ReplicaSet", ro)
+  const s = (ro.status ??= { canary: {}, blueGreen: {} })
+  s.observedGeneration = String(ro.metadata.generation ?? 1)
+  if (s.currentPodHash !== hash) {
+    const known = sets.find((x) => x.metadata.labels?.[HASH_LABEL] === hash)
+    const revision = Math.max(0, ...sets.map((x) => Number(x.metadata.annotations?.[REVISION] ?? 0))) + 1
+    ro.metadata.annotations = { ...ro.metadata.annotations, [REVISION]: String(revision) }
+    if (known) known.metadata.annotations = { ...known.metadata.annotations, [REVISION]: String(revision) }
+    else {
+      put(cluster, rolloutReplicaSet(ctx, ro, revision, 0, 0))
+      put(cluster, makeEvent(ctx, ro, "Normal", "RolloutUpdated", `Rollout updated to revision ${revision}`, { ageMs: 0, source: "rollouts-controller" }))
+    }
+    s.currentPodHash = hash
+    s.stableRS ??= hash
+    // The stable version again (an undo of what isn't promoted): nothing to go through.
+    if (ro.spec.strategy?.canary?.steps) s.currentStepIndex = hash === s.stableRS ? ro.spec.strategy.canary.steps.length : 0
+    for (const k of ["abort", "abortedAt", "promoteFull", "pauseConditions", "controllerPause", "message"]) delete s[k]
+  }
+  if (ro.spec.restartAt && s.restartedAt !== ro.spec.restartAt) {
+    s.restartedAt = ro.spec.restartAt
+    for (const rs of ownedBy(cluster, "ReplicaSet", ro)) {
+      for (const p of ownedBy(cluster, "Pod", rs)) drop(cluster, p)
+    }
+  }
+  advance(cluster, ro)
+}
+
+/** One move of a Rollout's, from where its status says it is; the next is scheduled where nothing holds it. */
+function advance(cluster: string, ro: K8sObject) {
+  const s = ro.status!
+  const sets = ownedBy(cluster, "ReplicaSet", ro)
+  const want = Number(ro.spec.replicas ?? 1)
+  const next = sets.find((x) => x.metadata.labels?.[HASH_LABEL] === s.currentPodHash)
+  const stable = sets.find((x) => x.metadata.labels?.[HASH_LABEL] === s.stableRS)
+  if (!next || !stable) return
+  const revision = ro.metadata.annotations?.[REVISION] ?? "1"
+  const canary = ro.spec.strategy?.canary
+  const split = (onNew: number, onStable: number) => {
+    for (const rs of sets) scaleReplicaSet(cluster, rs, rs === next ? onNew : rs === stable ? onStable : 0)
+    refreshRollout(cluster, ro)
+  }
+  const weigh = (weight: number) => {
+    const name = canary?.trafficRouting?.plugins?.[GATEWAY_PLUGIN]?.httpRoute
+    const route = name && all(cluster, "HTTPRoute", ro.metadata.namespace).find((o) => o.metadata.name === name)
+    if (route) {
+      weighRoute(route, ro, weight)
+      bump(route)
+    }
+    if (canary?.trafficRouting) s.canary = { ...s.canary, weights: { canary: { weight, podTemplateHash: s.currentPodHash }, stable: { weight: 100 - weight, podTemplateHash: s.stableRS } } }
+  }
+  const say = (phase: string, message?: string) => {
+    s.phase = phase
+    if (message) s.message = message
+    else delete s.message
+  }
+  const resumed = () => {
+    delete s.controllerPause
+    delete s.pauseConditions
+  }
+  /** Moves on after a while, unless something else moved it meanwhile. */
+  const later = (ms: number, move: (live: K8sObject) => void) => {
+    const at = `${s.currentPodHash}/${s.currentStepIndex}/${s.abort}/${s.promoteFull}/${JSON.stringify(s.pauseConditions)}`
+    schedule(ms, () => {
+      const live = liveOf(cluster, ro)
+      const l = live?.status
+      if (!live || !l || `${l.currentPodHash}/${l.currentStepIndex}/${l.abort}/${l.promoteFull}/${JSON.stringify(l.pauseConditions)}` !== at || live.spec.paused) return
+      move(live)
+      advance(cluster, live)
+      bump(live)
+    })
+  }
+  const finish = () => {
+    s.stableRS = s.currentPodHash
+    delete s.promoteFull
+    resumed()
+    if (canary?.steps) s.currentStepIndex = canary.steps.length
+    if (ro.spec.strategy?.blueGreen) {
+      s.blueGreen = { activeSelector: s.currentPodHash, previewSelector: s.currentPodHash }
+      pointService(cluster, ro, ro.spec.strategy.blueGreen.activeService, s.currentPodHash)
+    }
+    for (const rs of sets) scaleReplicaSet(cluster, rs, rs === next ? want : 0)
+    weigh(0)
+    refreshRollout(cluster, ro)
+    say("Healthy")
+  }
+
+  if (s.currentPodHash === s.stableRS) return finish()
+  if (s.abort) {
+    resumed()
+    s.abortedAt ??= new Date().toISOString()
+    if (canary?.steps) s.currentStepIndex = 0
+    split(0, want)
+    weigh(0)
+    if (s.phase !== "Degraded") say("Degraded", abortMessage(revision))
+    return
+  }
+  delete s.abortedAt
+  if (ro.spec.paused) return say("Paused", "manually paused")
+  if (s.promoteFull) return finish()
+
+  if (!canary) {
+    split(want, want)
+    const bg = ro.spec.strategy?.blueGreen ?? {}
+    s.blueGreen = { activeSelector: s.stableRS, previewSelector: s.currentPodHash }
+    if (bg.previewService) pointService(cluster, ro, bg.previewService, s.currentPodHash)
+    // Its pause was cleared: that is the promotion.
+    if (s.controllerPause && !s.pauseConditions) return finish()
+    if (s.controllerPause) return
+    say("Progressing", "active service cutover pending")
+    if (bg.autoPromotionEnabled === false) {
+      return later(ROLLOUT_STEP_MS * 2, (live) => Object.assign(live.status!, { controllerPause: true, pauseConditions: [{ reason: "BlueGreenPause", startTime: new Date().toISOString() }], phase: "Paused", message: "BlueGreenPause" }))
+    }
+    return later(ROLLOUT_STEP_MS * 2, (live) => Object.assign(live.status!, { controllerPause: true }))
+  }
+
+  const steps: { setWeight?: number; pause?: { duration?: string | number }; analysis?: { templates?: { templateName: string; clusterScope?: boolean }[] } }[] = canary.steps ?? []
+  const index = Number(s.currentStepIndex ?? 0)
+  if (index >= steps.length) return finish()
+  const weight = weightAt(ro, index)
+  const onNew = Math.ceil((want * weight) / 100)
+  split(onNew, canary.trafficRouting ? want : want - onNew)
+  weigh(weight)
+  const step = steps[index]
+  const goOn = (live: K8sObject) => {
+    delete live.status!.controllerPause
+    delete live.status!.pauseConditions
+    live.status!.currentStepIndex = index + 1
+  }
+  if (step.pause) {
+    if (s.controllerPause && !s.pauseConditions) {
+      goOn(ro)
+      return advance(cluster, ro)
+    }
+    if (s.pauseConditions) return
+    Object.assign(s, { controllerPause: true, pauseConditions: [{ reason: "CanaryPauseStep", startTime: new Date().toISOString() }] })
+    say("Paused", "CanaryPauseStep")
+    if (step.pause.duration) later(ROLLOUT_PAUSE_MS, goOn)
+    return
+  }
+  // One from before a skip: this step holds nothing.
+  resumed()
+  say("Progressing", "more replicas need to be updated")
+  if (!step.analysis) return later(ROLLOUT_STEP_MS, goOn)
+  const named = step.analysis.templates?.[0]
+  const template = named && all(cluster, named.clusterScope ? "ClusterAnalysisTemplate" : "AnalysisTemplate", named.clusterScope ? undefined : ro.metadata.namespace).find((o) => o.metadata.name === named.templateName)
+  if (!template) return say("Degraded", `InvalidSpec: The Rollout "${ro.metadata.name}" is invalid: spec.strategy.canary.steps[${index}].analysis.templates: Invalid value: "${named?.templateName ?? ""}": AnalysisTemplate '${named?.templateName ?? ""}' not found`)
+  const name = `${ro.metadata.name}-${s.currentPodHash}-${revision}-${index}`
+  // One of the same step was retried: it is numbered on.
+  const again = all(cluster, "AnalysisRun", ro.metadata.namespace).filter((o) => o.metadata.name.startsWith(name))
+  if (again.some((o) => o.status?.phase === "Running")) return
+  const run = analysisRun(ctxFor(cluster), ro, again.length ? `${name}.${again.length}` : name, template, { ...ro.spec.selector.matchLabels, "rollout-type": "Step", "step-index": String(index), [HASH_LABEL]: s.currentPodHash }, 0)
+  put(cluster, run)
+  schedule(ANALYSIS_MS, () => {
+    const live = liveOf(cluster, run)
+    if (live?.status?.phase !== "Running") return
+    finishAnalysis(live, true, new Date().toISOString())
+    bump(live)
+  })
+  later(ANALYSIS_MS, goOn)
+}
+
+/** A blue-green Service sends to one version, by its pods' hash. */
+function pointService(cluster: string, ro: K8sObject, name: string, hash: string) {
+  const svc = coreServices(cluster, ro.metadata.namespace).find((o) => o.metadata.name === name)
+  if (!svc || svc.spec.selector?.[HASH_LABEL] === hash) return
+  svc.spec.selector = { ...svc.spec.selector, [HASH_LABEL]: hash }
+  bump(svc)
+}
+
+/** An AnalysisRun or Experiment told to stop ends as what it has so far says. */
+function terminateAnalysis(cluster: string, obj: K8sObject) {
+  if (!obj.spec?.terminate || (obj.status?.phase && obj.status.phase !== "Running")) return
+  schedule(1000, () => {
+    const live = liveOf(cluster, obj)
+    if (!live) return
+    live.status = { ...live.status, phase: "Successful", message: isAnalysisRun(live) ? "Run Terminated" : "Experiment terminated early", completedAt: new Date().toISOString() }
+    bump(live)
+  })
+}
+
+/** What its controller exports: Rollouts and analysis runs by phase, and a Rollout's replicas. */
+function fakeRollouts(cluster: string, q: RangeQuery): PromMatrix {
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  const inNs = labelMatcher(q.query, "exported_namespace") ?? (() => true)
+  const named = labelMatcher(q.query, "name") ?? (() => true)
+  const rollouts = all(cluster, "Rollout").filter(isRollout)
+  if (!rollouts.length) return matrix([])
+  const since = (o: K8sObject) => Date.parse(o.metadata.creationTimestamp ?? "") / 1000 || -Infinity
+  /** When it left its last phase: until then, it was as it should be. */
+  const changed = (o: K8sObject) => Date.parse(o.status?.abortedAt ?? o.status?.pauseConditions?.[0]?.startTime ?? "") / 1000 || -Infinity
+  const phaseOf = (o: K8sObject) => (isAnalysisRun(o) ? o.status?.phase : ({ Healthy: "Completed", Degraded: "Abort" }[String(o.status?.phase)] ?? o.status?.phase))
+  const metric = /rollout_info_replicas_(desired|available|updated)/.exec(q.query)?.[1]
+  if (metric) {
+    const ro = rollouts.find((o) => inNs(o.metadata.namespace ?? "") && named(o.metadata.name))
+    if (!ro) return matrix([])
+    const want = Number(ro.spec.replicas ?? 1)
+    const now = { desired: want, available: Number(ro.status?.availableReplicas ?? 0), updated: Number(ro.status?.updatedReplicas ?? 0) }[metric as "desired"]
+    return matrix(seriesOf(q, {}, (t) => (t < since(ro) ? undefined : t < changed(ro) ? want : now)))
+  }
+  const runs = q.query.includes("analysis_run_info")
+  const objects = (runs ? all(cluster, "AnalysisRun") : rollouts).filter((o) => inNs(o.metadata.namespace ?? ""))
+  const asked = labelMatcher(q.query, "phase") ?? (() => true)
+  const phaseAt = (o: K8sObject, t: number) => (t < since(o) ? undefined : !runs && t < changed(o) ? "Completed" : phaseOf(o))
+  const count = (phase: (p: string) => boolean) => (t: number) => objects.filter((o) => ((p) => p !== undefined && phase(p))(phaseAt(o, t))).length
+  if (!q.query.includes("by (phase)")) return countSeries(q, count(asked))
+  const phases = [...new Set(objects.map(phaseOf))].filter((p): p is string => !!p && asked(p)).sort()
+  return matrix(phases.flatMap((phase) => seriesOf(q, { phase }, (t) => count((p) => p === phase)(t) || undefined)))
+}
+
+// ------------------------------------------------------------------ Tekton
+
+const tektonOf = (cluster: string, kind: string, ns: string | undefined, name: string) => all(cluster, kind, ns).find((o) => isTekton(o) && o.metadata.name === name)
+const taskRunsOf = (cluster: string, run: K8sObject) => ownedBy(cluster, "TaskRun", run)
+
+function tektonEvent(cluster: string, obj: K8sObject, type: "Normal" | "Warning", reason: string, message: string) {
+  put(cluster, makeEvent(ctxFor(cluster), obj, type, reason, message, { ageMs: 0, source: `${obj.kind}` }))
+}
+
+/** Its controller, for a run made, cancelled or let start. */
+function reconcileTekton(cluster: string, obj: K8sObject) {
+  const now = new Date().toISOString()
+  if (isPipelineRun(obj)) {
+    obj.spec = { taskRunTemplate: { serviceAccountName: "default" }, timeouts: { pipeline: "1h0m0s" }, ...obj.spec }
+    if (obj.spec.pipelineRef?.name) obj.metadata.labels = { ...obj.metadata.labels, "tekton.dev/pipeline": obj.spec.pipelineRef.name }
+    schedule(400, () => advanceRun(cluster, obj))
+  } else if (isTaskRun(obj)) {
+    if (isOver(obj)) return
+    if (obj.spec.status === "TaskRunCancelled" && obj.status) return schedule(600, () => stopTask(cluster, obj, false))
+    if (obj.status) return
+    const task = tektonOf(cluster, "Task", obj.metadata.namespace, obj.spec.taskRef?.name ?? "")
+    if (!task) return refuse(obj, now, "TaskRunResolutionFailed", `failed to get task: tasks.tekton.dev "${obj.spec.taskRef?.name}" not found`)
+    runTask(cluster, undefined, obj, { name: task.metadata.name, task, member: "" })
+  }
+}
+
+/** Starts a task, which ends well after a few seconds: nothing the demo starts is made to fail. */
+function runTask(cluster: string, owner: K8sObject | undefined, given: K8sObject | undefined, t: { name: string; task: K8sObject; member: string }) {
+  const { taskRun, pod } = startTask(ctxFor(cluster), owner, given, t, 0)
+  put(cluster, taskRun)
+  put(cluster, pod)
+  tektonEvent(cluster, taskRun, "Normal", "Started", "")
+  schedule(4000 + 2500 * t.task.spec.steps.length, () => {
+    const live = liveOf(cluster, taskRun)
+    const p = liveOf(cluster, pod)
+    if (!live || !p || isOver(live)) return
+    endTask(live, p, new Date().toISOString())
+    bump(live)
+    bump(p)
+    tektonEvent(cluster, live, "Normal", "Succeeded", "All Steps have completed executing")
+    const run = owner && liveOf(cluster, owner)
+    if (run) advanceRun(cluster, run)
+  })
+}
+
+/** Cancels a task that runs: its pod is deleted, as its controller does. */
+function stopTask(cluster: string, taskRun: K8sObject, byRun: boolean) {
+  const live = liveOf(cluster, taskRun)
+  if (!live || isOver(live)) return
+  cancelTask(live, new Date().toISOString(), byRun)
+  bump(live)
+  for (const p of ownedBy(cluster, "Pod", live)) cascadeDelete(cluster, p)
+  const run = byRun ? undefined : controllerOf(cluster, live)
+  if (run) advanceRun(cluster, run)
+}
+
+/** Takes a run a step on: what `nextOf` says is next. */
+function advanceRun(cluster: string, obj: K8sObject) {
+  const run = liveOf(cluster, obj)
+  if (!run || isOver(run)) return
+  const now = new Date().toISOString()
+  const told = run.spec.status
+  if (told === "PipelineRunPending") {
+    if (!run.status) (setRun(run, "Unknown", "PipelineRunPending", `PipelineRun "${run.metadata.name}" is pending`, now), bump(run))
+    return
+  }
+  const ns = run.metadata.namespace
+  const name = run.spec.pipelineRef?.name ?? run.metadata.name
+  const pipeline = run.spec.pipelineSpec ? { ...run, kind: "Pipeline", spec: run.spec.pipelineSpec } : tektonOf(cluster, "Pipeline", ns, name)
+  const end = (type: "Normal" | "Warning") => (bump(run), tektonEvent(cluster, run, type, type === "Normal" ? "Succeeded" : "Failed", String(run.status!.conditions[0].message)))
+  if (!pipeline) return refuse(run, now, "CouldntGetPipeline", `Error retrieving pipeline for pipelinerun ${ns}/${run.metadata.name}: error when listing pipelines for pipelineRun ${run.metadata.name}: pipelines.tekton.dev "${name}" not found`), end("Warning")
+  const wanted = [...pipeline.spec.tasks, ...(pipeline.spec.finally ?? [])] as { name: string; taskRef?: { name: string } }[]
+  const taskOf = (t: { taskRef?: { name: string } }) => tektonOf(cluster, "Task", ns, t.taskRef?.name ?? "")
+  const missing = wanted.find((t) => !taskOf(t))
+  if (missing) return refuse(run, now, "CouldntGetTask", missingTask(run, name, missing.taskRef?.name ?? missing.name)), end("Warning")
+  const given = (run.spec.params ?? []) as { name: string }[]
+  const lacking = ((pipeline.spec.params ?? []) as { name: string; default?: unknown }[]).filter((p) => p.default === undefined && !given.some((g) => g.name === p.name)).map((p) => p.name)
+  if (lacking.length) return refuse(run, now, "ParameterMissing", `PipelineRun ${ns}/${run.metadata.name} parameters is missing some parameters required by Pipeline ${name}'s parameters: pipelineRun missing parameters: [${lacking.join(" ")}]`), end("Warning")
+
+  run.status = { startTime: now, ...run.status }
+  if (told === "Cancelled" || told === "CancelledRunFinally") {
+    for (const t of taskRunsOf(cluster, run)) if (!isOver(t) && t.metadata.labels?.["tekton.dev/memberOf"] !== "finally") stopTask(cluster, t, true)
+  }
+  const next = nextOf(run, pipeline, taskRunsOf(cluster, run))
+  for (const t of next.start) runTask(cluster, run, undefined, { name: t.name, task: taskOf(t)!, member: next.finally ? "finally" : "tasks" })
+  const taskRuns = taskRunsOf(cluster, run)
+  if (next.over) setRun(run, next.over.status, next.over.reason, next.over.message, now)
+  else running(run, now, taskRuns, pipeline)
+  noteTasks(run, pipeline, taskRuns, next.over ? next.skipped : [])
+  if (next.over) end(next.over.status === "True" ? "Normal" : "Warning")
+  else bump(run)
+}
+
+/** What its controller counts: the runs of each pipeline that ended, and how long they took. */
+function fakeTekton(cluster: string, q: RangeQuery): PromMatrix {
+  const inNs = labelMatcher(q.query, "exported_namespace") ?? (() => true)
+  const named = labelMatcher(q.query, "pipeline") ?? (() => true)
+  const asked = labelMatcher(q.query, "status") ?? (() => true)
+  const pipelines = all(cluster, "Pipeline").filter((o) => isTekton(o) && inNs(o.metadata.namespace ?? "") && named(o.metadata.name))
+  const by = /sum by \((\w+)\)/.exec(q.query)?.[1]
+  /** A pipeline's that ended in the step before `t` (five minutes at least, as a rate's window is): one every hour or two, one in five of them failing. */
+  const EVERY = 5400
+  const ran = (p: K8sObject, t: number, status: string) => {
+    const from = Math.max(t - Math.max(q.step, 300), Date.parse(p.metadata.creationTimestamp!) / 1000)
+    let n = 0
+    for (let i = Math.floor(from / EVERY); i * EVERY <= t; i++) {
+      const r = rng(`${cluster}/${p.metadata.namespace}/${p.metadata.name}/${i}`)
+      const at = (i + r.next()) * EVERY
+      if (at > from && at <= t && r.next() < 0.2 === (status === "failed")) n++
+    }
+    return n
+  }
+  const count = (status: string) => (t: number) => pipelines.reduce((n, p) => n + ran(p, t, status), 0)
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  if (!pipelines.length) return matrix([])
+  const statuses = ["success", "failed"].filter(asked)
+  if (!q.query.includes("_seconds_sum")) {
+    if (by) return matrix(statuses.flatMap((status) => seriesOf(q, { status }, count(status))))
+    return matrix(seriesOf(q, {}, (t) => statuses.reduce((n, s) => n + count(s)(t), 0)))
+  }
+  const took = (id: string, base: number) => (t: number) => base * (0.9 + rng(`${id}/${Math.floor(t / q.step)}`).next() * 0.2)
+  if (by === "task") return matrix(pipelines.flatMap((p) => [...p.spec.tasks, ...(p.spec.finally ?? [])].flatMap((x: { taskRef: { name: string } }) => seriesOf(q, { task: x.taskRef.name }, took(`${p.metadata.uid}/${x.taskRef.name}`, ({ "git-clone": 9, "go-test": 74, lint: 38, "build-image": 96, notify: 4 } as Record<string, number>)[x.taskRef.name] ?? 60)))))
+  // None in a step no run ended in.
+  if (by === "pipeline") return matrix(pipelines.flatMap((p) => seriesOf(q, { pipeline: p.metadata.name }, (t) => (ran(p, t, "success") ? took(p.metadata.uid!, 185)(t) : undefined))))
+  return matrix(statuses.flatMap((status) => seriesOf(q, { status }, (t) => (count(status)(t) ? took(`${cluster}/${status}`, status === "failed" ? 88 : 185)(t) : undefined))))
 }
 
 // ------------------------------------------------------------------ Crossplane
@@ -1332,11 +2912,223 @@ function notifyMonitoring(cluster: string, obj: K8sObject) {
   if (isGrafanaOperator(obj)) resyncGrafana(cluster)
 }
 
+/** What controllers write about in their logs (see `fakeLogs`). */
+const isLogged = (o: K8sObject) => isFlux(o) || isStrimzi(o) || isLonghorn(o) || isVelero(o) || isArgo(o) || isKarpenter(o) || isSealedSecret(o) || isConstraint(o) || isArgoRollouts(o) || isPipelineRun(o) || isTaskRun(o) || isCollector(o)
+
+const veleroObjectsOf = (cluster: string, kind: string, ns?: string) => all(cluster, kind, ns).filter(isVelero)
+
+/** How long until Velero lists again a backup whose object alone was deleted, from the storage it is still in. */
+const VELERO_SYNC_MS = 30_000
+
+const COPYING = ["New", "Accepted", "Prepared", "InProgress"]
+
+/** Whether an object is what a node agent copies one volume by. */
+const isVolumeCopy = (o: K8sObject) => ["PodVolumeBackup", "PodVolumeRestore", "DataUpload", "DataDownload"].includes(o.kind)
+
+/** What the node agents copy for a backup or a restore, by its label on each. */
+const volumeCopiesOf = (cluster: string, parent: K8sObject) =>
+  all(cluster, undefined, parent.metadata.namespace).filter((o) => isVelero(o) && isVolumeCopy(o) && o.metadata.labels?.[`velero.io/${parent.kind.toLowerCase()}-name`] === parent.metadata.name)
+
+/** Has the node agents copy volumes for a backup or a restore, by one object each, done after `ms` unless cancelled. */
+function copyVolumes(cluster: string, parent: K8sObject, volumes: MountedVolume[], moved: boolean, ms: number) {
+  const ctx = ctxFor(cluster)
+  const steps = 4
+  for (const v of volumes) {
+    const made = volumeCopy(parent, v, moved, ctx.r.hash(5), { phase: "InProgress", startTimestamp: new Date().toISOString(), progress: { bytesDone: 0, totalBytes: v.bytes } })
+    const copy = { ...made, metadata: meta(ctx, made.metadata.name!, made.metadata.namespace, 0, { labels: made.metadata.labels, annotations: made.metadata.annotations, ownerReferences: made.metadata.ownerReferences }) } as K8sObject
+    put(cluster, copy)
+    for (let i = 1; i <= steps; i++) {
+      schedule((ms * i) / steps, () => {
+        const live = liveOf(cluster, copy)
+        if (live?.status?.phase !== "InProgress") return
+        live.status = { ...live.status, progress: { bytesDone: Math.round((v.bytes * i) / steps), totalBytes: v.bytes }, ...(i === steps ? { phase: "Completed", completionTimestamp: new Date().toISOString() } : {}) }
+        bump(live)
+      })
+    }
+    const location = String(parent.spec.storageLocation ?? "default")
+    if (parent.kind === "Backup" && !veleroObjectsOf(cluster, "BackupRepository", parent.metadata.namespace).some((r) => r.spec.volumeNamespace === v.namespace && r.spec.backupStorageLocation === location)) {
+      put(cluster, {
+        apiVersion: "velero.io/v1", kind: "BackupRepository",
+        metadata: meta(ctx, repositoryName(v.namespace, location), parent.metadata.namespace, 0, { labels: { "velero.io/repository-type": "kopia", "velero.io/storage-location": location, "velero.io/volume-namespace": v.namespace } }),
+        spec: repositorySpec(v.namespace, location),
+        status: { phase: "Ready", lastMaintenanceTime: new Date().toISOString() },
+      })
+    }
+  }
+}
+
+/** What a restore copies back: the volumes its backup holds of the namespaces it brings back under another name. Those still where they were are left as they are. */
+function restoredVolumes(restore: K8sObject, copies: K8sObject[]): MountedVolume[] {
+  const mapping: Record<string, string> = restore.spec.namespaceMapping ?? {}
+  return copies.flatMap((c) => {
+    const from = String(c.spec.pod?.namespace ?? c.spec.sourceNamespace)
+    if (c.status?.phase !== "Completed" || !mapping[from] || !takesNamespace(restore.spec, from)) return []
+    const pvc = c.spec.sourcePVC ?? c.metadata.annotations?.["velero.io/pvc-name"]
+    return [{ namespace: mapping[from], pod: String(c.spec.pod?.name), node: String(c.status.node), volume: String(c.spec.volume), pvc, bytes: c.status.progress.totalBytes }]
+  })
+}
+
+/** Runs a Backup or a Restore as Velero's server does: refused at once, or done a few seconds later. */
+function runVelero(cluster: string, obj: K8sObject) {
+  const ns = obj.metadata.namespace
+  const refuse = (validationErrors: string[]) => {
+    obj.status = { phase: "FailedValidation", validationErrors }
+    bump(obj)
+  }
+  if (obj.kind === "Backup") {
+    const locations = veleroObjectsOf(cluster, "BackupStorageLocation", ns)
+    const wanted = obj.spec?.storageLocation ?? locations.find((l) => l.spec.default)?.metadata.name ?? "default"
+    const location = locations.find((l) => l.metadata.name === wanted)
+    const snapshots = veleroObjectsOf(cluster, "VolumeSnapshotLocation", ns).map((l) => l.metadata.name)
+    obj.spec = { ...backupSpec(obj.spec, wanted), ...(snapshots.length ? { volumeSnapshotLocations: obj.spec?.volumeSnapshotLocations ?? snapshots } : {}) }
+    obj.metadata.labels = { ...obj.metadata.labels, "velero.io/storage-location": wanted }
+    if (location?.status?.phase !== "Available") return refuse(unavailable(wanted, !!location))
+  } else {
+    obj.spec = { itemOperationTimeout: "4h0m0s", hooks: {}, ...obj.spec }
+    if (obj.spec.scheduleName && !obj.spec.backupName) {
+      const last = veleroObjectsOf(cluster, "Backup", ns)
+        .filter((b) => b.metadata.labels?.["velero.io/schedule-name"] === obj.spec.scheduleName && b.status?.phase === "Completed")
+        .sort((a, b) => String(b.status!.startTimestamp).localeCompare(String(a.status!.startTimestamp)))[0]
+      if (!last) return refuse(["No completed backups found for schedule"])
+      obj.spec.backupName = last.metadata.name
+    }
+    if (!veleroObjectsOf(cluster, "Backup", ns).some((b) => b.metadata.name === obj.spec.backupName)) {
+      return refuse([`Error retrieving backup: can't find backup ${ns}/${obj.spec.backupName}: Backup.velero.io "${obj.spec.backupName}" not found`])
+    }
+  }
+  const items = all(cluster).filter((o) => takesNamespace(obj.spec, o.metadata.namespace ?? "")).length
+  const backup = obj.kind === "Restore" ? veleroObjectsOf(cluster, "Backup", ns).find((b) => b.metadata.name === obj.spec.backupName) : undefined
+  const held = backup ? volumeCopiesOf(cluster, backup) : []
+  const moved = backup ? held.some((c) => c.kind === "DataUpload") : !!obj.spec.snapshotMoveData
+  const volumes = backup ? restoredVolumes(obj, held) : moved || obj.spec.defaultVolumesToFsBackup ? mountedVolumes(all(cluster), obj.spec) : []
+  // Volumes take the longest: long enough to see one copied, and to cancel it.
+  const takes = volumes.length ? 14_000 : 5000
+  if (volumes.length) copyVolumes(cluster, obj, volumes, moved, takes - 2000)
+  const started = Date.now()
+  const done = obj.kind === "Backup" ? "itemsBackedUp" : "itemsRestored"
+  obj.status = { phase: "InProgress", startTimestamp: new Date(started).toISOString(), progress: { totalItems: items, [done]: 0 } }
+  bump(obj)
+  schedule(2000, () => {
+    const live = liveOf(cluster, obj)
+    if (!live) return
+    live.status = { ...live.status, progress: { totalItems: items, [done]: Math.floor(items / 2) } }
+    bump(live)
+  })
+  schedule(takes, () => {
+    const live = liveOf(cluster, obj)
+    if (!live) return
+    const errors = volumeCopiesOf(cluster, live).filter((c) => c.status?.phase !== "Completed").length
+    // What a restore finds there already is left as it is, which it warns of.
+    live.status = finished(live.kind, started, Date.now() - started, items, { ttl: live.spec.ttl, errors, warnings: live.kind === "Restore" && !live.spec.namespaceMapping ? 1 : 0 })
+    bump(live)
+  })
+}
+
+/** Deletes a backup with its data and the record of its restores, and then the request; one that can't be stays, saying why. */
+function deleteVeleroBackup(cluster: string, request: K8sObject) {
+  const ns = request.metadata.namespace
+  const name = request.spec?.backupName
+  const backup = veleroObjectsOf(cluster, "Backup", ns).find((b) => b.metadata.name === name)
+  const location = veleroObjectsOf(cluster, "BackupStorageLocation", ns).find((l) => l.metadata.name === backup?.spec.storageLocation)
+  const error = !backup ? "backup not found" : !location ? `backup storage location ${backup.spec.storageLocation} not found` : location.status?.phase !== "Available" ? `cannot delete backup because backup storage location ${location.metadata.name} is currently in ${location.status?.phase} state` : undefined
+  if (error) {
+    request.status = { phase: "Processed", errors: [error] }
+    return bump(request)
+  }
+  request.status = { phase: "InProgress" }
+  backup!.status = { ...backup!.status, phase: "Deleting" }
+  bump(request)
+  bump(backup!)
+  schedule(3000, () => {
+    for (const r of veleroObjectsOf(cluster, "Restore", ns)) if (r.spec.backupName === name) drop(cluster, r)
+    for (const c of volumeCopiesOf(cluster, backup!)) drop(cluster, c)
+    if (liveOf(cluster, backup!)) drop(cluster, backup!)
+    if (liveOf(cluster, request)) drop(cluster, request)
+  })
+}
+
+/** How long a link into the storage is good for; the request for it goes with it. */
+const VELERO_LINK_MS = 10 * 60_000
+
+/** Answers a request for a file of a backup's or a restore's with a link to it; one of what isn't there, or whose storage can't be reached, gets none. */
+function answerDownload(cluster: string, request: K8sObject) {
+  const ns = request.metadata.namespace
+  const { kind = "", name } = request.spec?.target ?? {}
+  const restore = kind.startsWith("Restore") ? veleroObjectsOf(cluster, "Restore", ns).find((r) => r.metadata.name === name) : undefined
+  const backup = veleroObjectsOf(cluster, "Backup", ns).find((b) => b.metadata.name === (restore ? restore.spec.backupName : name))
+  const location = veleroObjectsOf(cluster, "BackupStorageLocation", ns).find((l) => l.metadata.name === backup?.spec.storageLocation)
+  const { bucket, prefix } = location?.spec.objectStorage ?? {}
+  const file = `${restore ? `restores/${name}/restore-${name}` : `backups/${name}/${name}`}-${kind.endsWith("Log") ? "logs" : "results"}.gz`
+  request.status = {
+    expiration: new Date(Date.now() + VELERO_LINK_MS).toISOString(),
+    ...(location?.status?.phase === "Available" ? { phase: "Processed", downloadURL: `https://storage.example.com/${[bucket, prefix, file].filter(Boolean).join("/")}?X-Expires=600` } : {}),
+  }
+  bump(request)
+  schedule(VELERO_LINK_MS, () => liveOf(cluster, request) && drop(cluster, request))
+}
+
+function reconcileVelero(cluster: string, obj: K8sObject) {
+  if (isVolumeCopy(obj)) {
+    if (!obj.spec?.cancel || !COPYING.includes(obj.status?.phase)) return
+    obj.status = { ...obj.status, phase: "Canceling" }
+    bump(obj)
+    return schedule(1500, () => {
+      const live = liveOf(cluster, obj)
+      if (!live) return
+      live.status = { ...live.status, phase: "Canceled", completionTimestamp: new Date().toISOString() }
+      bump(live)
+    })
+  }
+  if (obj.kind === "Schedule") {
+    const invalid = invalidSchedule(obj.spec?.schedule)
+    const { lastBackup } = obj.status ?? {}
+    obj.status = { ...(lastBackup ? { lastBackup } : {}), ...(invalid ? { phase: "FailedValidation", validationErrors: [invalid] } : { phase: "Enabled" }) }
+    bump(obj)
+  } else if (obj.kind === "BackupStorageLocation" && !obj.status) {
+    obj.status = { phase: "Available", lastValidationTime: new Date().toISOString(), lastSyncedTime: new Date().toISOString() }
+    bump(obj)
+  }
+}
+
+/** The server picks up what is made a moment later: until then it has no status. */
+function onCreateVelero(cluster: string, obj: K8sObject) {
+  delete obj.status
+  schedule(1000, () => {
+    const live = liveOf(cluster, obj)
+    if (!live) return
+    if (live.kind === "Backup" || live.kind === "Restore") return runVelero(cluster, live)
+    if (live.kind === "DeleteBackupRequest") return deleteVeleroBackup(cluster, live)
+    if (live.kind === "DownloadRequest") return answerDownload(cluster, live)
+    reconcileVelero(cluster, live)
+  })
+}
+
 function reconcile(cluster: string, obj: K8sObject) {
+  noteMetallb(cluster, obj)
+  if (isMetallb(obj)) return
+  if (isStrimzi(obj)) return reconcileStrimzi(cluster, obj)
+  if (isLonghorn(obj)) return reconcileLonghorn(cluster, obj)
+  if (isClusterApi(obj)) return syncClusterApi(cluster)
+  if (reconcileOpenShift(cluster, obj)) return
+  noteKnative(cluster, obj)
+  if (isKnativeService(obj)) return reconcileKnativeService(cluster, obj)
+  if (isKnative(obj)) return
+  if (isVelero(obj)) return reconcileVelero(cluster, obj)
   if (isEso(obj)) return reconcileEso(cluster, obj)
   if (reconcileCrossplane(cluster, obj)) return
+  if (reconcileKeda(cluster, obj)) return
+  if (isSealedSecret(obj)) return unseal(cluster, obj)
+  if (isKarpenter(obj)) return reconcileKarpenter(cluster, obj)
+  if (isProviderClass(obj)) return retryMounts(cluster, obj)
+  if (obj.kind === "Deployment" || obj.kind === "StatefulSet" || obj.kind === "Secret") retryKeda(cluster)
+  if (isConstraint(obj) || isConstraintTemplate(obj)) return reconcileGatekeeper(cluster, obj)
+  if (isTekton(obj)) return reconcileTekton(cluster, obj)
+  if (isRollout(obj)) reconcileRollout(cluster, obj)
+  else if (isAnalysisRun(obj) || isExperiment(obj)) return terminateAnalysis(cluster, obj)
+  if (constraintsOf(cluster).length) auditGatekeeper(cluster)
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) return reconcileKyverno(cluster, obj)
   if (isMonitoringServer(obj)) return reconcileMonitoringServer(cluster, obj)
+  if (isOtel(obj)) return reconcileOtel(cluster, obj)
   scanKyvernoLater(cluster, obj)
   if (obj.kind === "Cluster" && isCnpg(obj)) return reconcileCnpgCluster(cluster, obj)
   if (isPgo(obj)) {
@@ -1352,12 +3144,14 @@ function reconcile(cluster: string, obj: K8sObject) {
     case "Application":
       return reconcileApplication(obj)
   }
-  if (parseApiVersion(obj.apiVersion).group.endsWith(".toolkit.fluxcd.io")) reconcileFlux(cluster, obj)
+  if (isFlux(obj)) reconcileFlux(cluster, obj)
 }
 
 function onCreate(cluster: string, obj: K8sObject) {
   if (isCnpg(obj)) return onCreateCnpg(cluster, obj)
+  if (isTekton(obj)) return reconcileTekton(cluster, obj)
   if (isPgo(obj)) return onCreatePgo(cluster, obj)
+  if (isVelero(obj)) return onCreateVelero(cluster, obj)
   if (cluster === HUB_CLUSTER && isIdpCluster(obj)) {
     return schedule(1500, () => {
       obj.status = probeStatus(obj.metadata.name)
@@ -1373,17 +3167,24 @@ function onCreate(cluster: string, obj: K8sObject) {
     case "Pod":
       obj.spec.nodeName ??= ctx.r.pick(ctx.nodes)
       setPodState(ctx.r, obj, "ContainerCreating")
-      schedule(2500, () => setPodState(ctx.r, obj, "Running"))
+      schedule(2500, () => mountSecrets(cluster, obj) && setPodState(ctx.r, obj, "Running"))
       return
     case "PersistentVolumeClaim":
       obj.status = { phase: "Pending" }
       schedule(2500, () => {
         obj.status = { phase: "Bound", accessModes: obj.spec.accessModes, capacity: { storage: obj.spec.resources?.requests?.storage } }
         obj.spec.volumeName = `pvc-${uid(ctx.r)}`
+        if (obj.spec.storageClassName !== LONGHORN_CLASS) return
+        const pv = makePvc(ctx, obj.metadata.namespace!, obj.metadata.name, obj.spec.resources?.requests?.storage, {}, 0, true).pv!
+        pv.metadata.name = obj.spec.volumeName
+        put(cluster, pv)
+        provisionLonghorn(cluster, obj, pv)
       })
       return
     case "Application":
       obj.status = { sync: { status: "OutOfSync" }, health: { status: "Missing" } }
+      // One that doesn't sync automatically waits for someone to sync it.
+      if (!obj.spec?.syncPolicy?.automated) return
       schedule(3000, () => {
         obj.status = { sync: { status: "Synced", revision: ctx.r.hash(40) }, health: { status: "Healthy" }, operationState: { phase: "Succeeded", message: "successfully synced (all tasks run)", finishedAt: new Date().toISOString() }, reconciledAt: new Date().toISOString() }
       })
@@ -1392,9 +3193,12 @@ function onCreate(cluster: string, obj: K8sObject) {
       if (obj.apiVersion === "batch/v1") return runJob(cluster, obj)
       break
     case "Service":
+      // Knative's has the same name.
+      if (obj.apiVersion !== "v1") break
       obj.spec.clusterIP ??=`10.96.${ctx.r.int(0, 255)}.${ctx.r.int(2, 254)}`
       obj.spec.type ??= "ClusterIP"
-      return
+      noteKnative(cluster, obj)
+      return noteMetallb(cluster, obj)
   }
   reconcile(cluster, obj)
 }
@@ -1407,8 +3211,29 @@ function cascadeDelete(cluster: string, obj: K8sObject) {
   // Reports go with their resources (they're owned); a policy or exception that goes changes everyone's.
   if (isKyvernoPolicy(obj) || isPolicyException(obj)) rescanKyverno(cluster)
   notifyMonitoring(cluster, obj)
+  noteMetallb(cluster, obj)
+  if (isStrimzi(obj)) for (const o of touchedBy(obj, all(cluster))) reconcileStrimzi(cluster, o)
+  if (isLonghorn(obj)) syncLonghorn(cluster)
+  if (isClusterApi(obj)) syncClusterApi(cluster)
+  noteKnative(cluster, obj)
+  // A backup is what is in the storage: its object alone deleted, Velero makes it again.
+  if (isVelero(obj) && obj.kind === "Backup" && obj.status?.completionTimestamp) {
+    schedule(VELERO_SYNC_MS, () => put(cluster, { ...obj, metadata: { ...obj.metadata, uid: uid(getDb().r), creationTimestamp: new Date().toISOString() } }))
+  }
+  if (isKeda(obj)) refreshTriggerAuths(cluster)
+  if (isNodeClaim(obj)) drainNodeOf(cluster, obj)
+  if (isMachine(obj)) {
+    drainNode(cluster, obj.status?.nodeRef?.name)
+    // The set it was of makes another in its place.
+    const set = all(cluster, "MachineSet").find((s) => isMachineSet(s) && obj.metadata.ownerReferences?.some((r) => r.uid === s.metadata.uid))
+    if (set) reconcileMachineSet(cluster, set)
+  }
+  if (isMachine(obj) || isOpenShiftRoute(obj)) schedule(600, () => refreshOpenShift(cluster))
+  // Its constraints go with their kind, which Gatekeeper takes away with the template.
+  if (isConstraintTemplate(obj)) for (const o of constraintsOf(cluster)) if (o.kind.toLowerCase() === obj.metadata.name) drop(cluster, o)
   const dependents = all(cluster).filter((o) => o.metadata.ownerReferences?.some((r) => r.uid === obj.metadata.uid))
   for (const d of dependents) cascadeDelete(cluster, d)
+  if (isKarpenter(obj)) refreshNodePools(cluster)
   if (obj.kind === "Namespace") for (const o of all(cluster, undefined, obj.metadata.name)) drop(cluster, o)
   if (obj.kind === "Pod") {
     const owner = obj.metadata.ownerReferences?.[0]
@@ -1416,6 +3241,8 @@ function cascadeDelete(cluster: string, obj: K8sObject) {
       const rs = all(cluster, "ReplicaSet", obj.metadata.namespace).find((r) => r.metadata.uid === owner.uid)
       const deploy = rs && all(cluster, "Deployment", obj.metadata.namespace).find((d) => d.metadata.uid === rs.metadata.ownerReferences?.[0]?.uid)
       if (deploy) reconcileDeployment(cluster, deploy)
+      const rollout = rs && all(cluster, "Rollout", obj.metadata.namespace).find((o) => o.metadata.uid === rs.metadata.ownerReferences?.[0]?.uid)
+      if (rs && rollout) scaleReplicaSet(cluster, rs, rs.spec.replicas)
     } else if (owner?.kind === "StatefulSet") {
       const sts = all(cluster, "StatefulSet", obj.metadata.namespace).find((s) => s.metadata.uid === owner.uid)
       if (sts) reconcileStatefulSet(cluster, sts)
@@ -1785,6 +3612,80 @@ function cnpgInstances(cluster: string, q: RangeQuery) {
       from: Date.parse(pod.metadata.creationTimestamp ?? "") / 1000 || -Infinity,
       until,
     }))
+}
+
+/**
+ * What Velero's server exports, read off the Backups, Restores and locations
+ * there are, so nothing before the oldest:
+ *
+ * - Of its locations, how many it reaches, or whether it reaches one
+ *   (`velero_backup_location_status_gauge{backup_location_name="…"}`).
+ * - Of backups, a schedule's (`schedule="…"`) or all: how long since the last
+ *   that completed (one series a schedule, `max by (schedule)`), how many
+ *   ended how in the day before (`increase(…[1d])`), how long those took on
+ *   average, the snapshots they took, and how many objects the last one has
+ *   and their size, compressed.
+ * - Of restores, how many ended how in the day before.
+ */
+function fakeVelero(cluster: string, q: RangeQuery): PromMatrix {
+  const asks = (metric: string) => q.query.includes(metric)
+  const seconds = (v: unknown) => Date.parse(String(v)) / 1000
+  if (asks("velero_backup_location_status_gauge")) {
+    const named = labelMatcher(q.query, "backup_location_name")
+    const locations = veleroObjectsOf(cluster, "BackupStorageLocation").filter((l) => !named || named(l.metadata.name))
+    if (!locations.length) return { resultType: "matrix", result: [] }
+    const reached = locations.filter((l) => l.status?.phase === "Available").map((l) => seconds(l.metadata.creationTimestamp))
+    return countSeries(q, (t) => reached.filter((from) => t >= from).length)
+  }
+  const restores = asks("velero_restore_")
+  const inSchedule = (!restores && labelMatcher(q.query, "schedule")) || (() => true)
+  const runs = veleroObjectsOf(cluster, restores ? "Restore" : "Backup")
+    .map((b) => ({
+      schedule: b.metadata.labels?.["velero.io/schedule-name"] ?? "",
+      phase: String(b.status?.phase),
+      // One refused never ran.
+      from: seconds(b.status?.startTimestamp ?? b.metadata.creationTimestamp),
+      at: seconds(b.status?.completionTimestamp ?? b.metadata.creationTimestamp),
+      items: Number(b.status?.progress?.totalItems ?? 0),
+      snapshots: { taken: Number(b.status?.csiVolumeSnapshotsCompleted ?? 0), tried: Number(b.status?.csiVolumeSnapshotsAttempted ?? 0) },
+    }))
+    .filter((b) => ["Completed", "PartiallyFailed", "Failed", "FailedValidation"].includes(b.phase) && inSchedule(b.schedule))
+    .sort((a, b) => a.at - b.at)
+  const day = (t: number) => runs.filter((b) => b.at <= t && b.at > t - 86_400)
+  const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0)
+  const lastGood = (t: number, of = runs) => of.filter((b) => b.at <= t && b.phase === "Completed").pop()
+  // How each counter's ended, a query summing those it names.
+  const ends = Object.entries({ success_total: "Completed", partial_failure_total: "PartiallyFailed", _failure_total: "Failed", restore_failed_total: "Failed", validation_failure_total: "FailedValidation", validation_failed_total: "FailedValidation" })
+    .filter(([m]) => asks(m === "_failure_total" ? "velero_backup_failure_total" : m))
+    .map(([, phase]) => phase)
+  const value: ((t: number) => number | undefined) | undefined = asks("velero_backup_duration_seconds")
+    ? (t) => (day(t).length ? sum(day(t).map((b) => b.at - b.from)) / day(t).length : undefined)
+    : asks("velero_backup_tarball_size_bytes")
+      ? (t) => (lastGood(t) ? lastGood(t)!.items * 2300 : undefined)
+      : asks("velero_backup_items_total")
+        ? (t) => lastGood(t)?.items
+        : asks("velero_csi_snapshot_success_total")
+          ? (t) => sum(day(t).map((b) => b.snapshots.taken))
+          : asks("velero_csi_snapshot_failure_total")
+            ? (t) => sum(day(t).map((b) => b.snapshots.tried - b.snapshots.taken))
+            : ends.length
+              ? (t) => day(t).filter((b) => ends.includes(b.phase)).length
+              : undefined
+  const series = (metric: Record<string, string>, first: number | undefined, at: (t: number) => number | undefined) => {
+    const values: [number, string][] = []
+    for (let t = q.start; t <= q.end; t += q.step) {
+      const v = first !== undefined && t >= first ? at(t) : undefined
+      if (v !== undefined) values.push([t, String(v)])
+    }
+    return values.length ? [{ metric, values }] : []
+  }
+  if (asks("velero_backup_last_successful_timestamp")) {
+    const since = (of: typeof runs) => (t: number) => (lastGood(t, of) ? t - lastGood(t, of)!.at : undefined)
+    if (!asks("by (schedule)")) return { resultType: "matrix", result: series({}, runs[0]?.at, since(runs)) }
+    const schedules = veleroObjectsOf(cluster, "Schedule").map((s) => s.metadata.name)
+    return { resultType: "matrix", result: schedules.flatMap((schedule) => series({ schedule }, runs[0]?.at, since(runs.filter((b) => b.schedule === schedule)))) }
+  }
+  return { resultType: "matrix", result: value ? series({}, runs[0]?.at, value) : [] }
 }
 
 /**
@@ -2184,6 +4085,163 @@ function fakeNodeCapacity(cluster: string, q: RangeQuery): PromMatrix {
   return countSeries(q, (t) => capacities.filter((c) => t >= c.created).reduce((sum, c) => sum + c.value, 0))
 }
 
+// ------------------------------------------------------------------ KEDA's history
+
+/** When a ScaledObject or ScaledJob ran, in seconds: from its creation until it was paused, if it is. */
+const kedaSince = (o: K8sObject) => Date.parse(o.metadata.creationTimestamp ?? "") / 1000 || -Infinity
+const kedaUntil = (o: K8sObject) => (o.metadata.annotations?.[PAUSED_SINCE] ? Date.parse(o.metadata.annotations[PAUSED_SINCE]) / 1000 : Infinity)
+const lastActiveOf = (o: K8sObject) => Date.parse(o.status?.lastActiveTime ?? "") / 1000 || -Infinity
+const kedaKey = (cluster: string, o: K8sObject, i: number) => `${cluster}/${o.metadata.namespace}/${o.metadata.name}/${i}`
+
+/** The replicas (or Jobs) trigger `i` of `o` asked for at `t`, unrounded; undefined while KEDA couldn't read it, or wasn't. */
+function kedaDemand(cluster: string, o: K8sObject, i: number, t: number): number | undefined {
+  if (t < kedaSince(o) || t > kedaUntil(o) || conditionOf(o, "Ready") === "False") return undefined
+  const key = kedaKey(cluster, o, i)
+  // Failing since a trigger was last active: nothing is read from then on.
+  if (conditionOf(o, "Fallback") === "True" && t > lastActiveOf(o)) return undefined
+  if (conditionOf(o, "Active") === "False" && !isKedaPaused(o) && conditionOf(o, "Fallback") !== "True") return burstAt(key, lastActiveOf(o), t)
+  const running = o.kind === "ScaledJob" ? 2 : Number(pausedCount(o) ?? scaleTarget(cluster, o)?.spec.replicas ?? 1)
+  return demandAt(triggersOf(o)[i], key, Math.max(1, running), t)
+}
+
+/** The replicas of a ScaledObject's HPA at `t`; undefined before it had one, and while it is paused. */
+function kedaReplicas(cluster: string, so: K8sObject, t: number): number | undefined {
+  if (t < kedaSince(so) || t > kedaUntil(so) || conditionOf(so, "Ready") === "False") return undefined
+  if (conditionOf(so, "Fallback") === "True" && t > lastActiveOf(so)) return Number(so.spec?.fallback?.replicas ?? 1)
+  const asked = Math.max(...triggersOf(so).map((_, i) => kedaDemand(cluster, so, i, t) ?? 0))
+  const min = Number(so.spec?.minReplicaCount ?? 0)
+  if (min === 0 && conditionOf(so, "Active") === "False" && asked <= 0) return 0
+  return Math.min(Number(so.spec?.maxReplicaCount ?? 100), Math.max(min, 1, Math.ceil(asked)))
+}
+
+/** A series of `f` over the query's steps, or none where it never has a value. */
+function seriesOf(q: RangeQuery, metric: Record<string, string>, f: (t: number) => number | undefined): PromMatrix["result"] {
+  const values: [number, string][] = []
+  for (let t = q.start; t <= q.end; t += q.step) {
+    const v = f(t)
+    if (v !== undefined && Number.isFinite(v)) values.push([t, String(v)])
+  }
+  return values.length ? [{ metric, values }] : []
+}
+
+/** `f` of each of `items` summed at a time, or none where none of them has a value then. */
+function sumAt<T>(items: T[], f: (item: T) => number | undefined): number | undefined {
+  const values = items.map(f).filter((v): v is number => v !== undefined)
+  return values.length ? values.reduce((a, b) => a + b, 0) : undefined
+}
+
+/** Requests a second the HTTP add-on's interceptor passes on for a route: with its workload's load, or in the bursts that wake it. */
+function interceptorLoad(cluster: string, route: K8sObject, t: number): { rate: number; waking: boolean } | undefined {
+  if (t < kedaSince(route)) return undefined
+  const so = all(cluster, "ScaledObject", route.metadata.namespace).find((o) => isKeda(o) && triggersOf(o).some((x) => [x.metadata?.httpScaledObject, x.metadata?.interceptorRoute].includes(route.metadata.name)))
+  const asked = so ? (kedaDemand(cluster, so, 0, t) ?? 0) : 0
+  const { requestRate, concurrency } = route.spec?.scalingMetric ?? {}
+  const each = Number(requestRate?.targetValue ?? concurrency?.targetValue ?? 100)
+  return { rate: asked * each * 0.6, waking: asked > 0 && !!so && conditionOf(so, "Active") === "False" && t % 3600 < 600 }
+}
+
+/** The HTTP add-on's own metrics: requests, how long they took, how many are in flight and the wait for a first replica. */
+function fakeInterceptor(cluster: string, q: RangeQuery): PromMatrix {
+  const inNs = labelMatcher(q.query, "route_namespace") ?? (() => true)
+  const named = labelMatcher(q.query, "route_name") ?? (() => true)
+  const routes = all(cluster).filter((o) => isKedaHttp(o) && inNs(o.metadata.namespace ?? "") && named(o.metadata.name))
+  const total = (t: number, f: (l: { rate: number; waking: boolean }, o: K8sObject) => number | undefined) => sumAt(routes, (o) => { const l = interceptorLoad(cluster, o, t); return l && f(l, o) })
+  const wobble = (o: K8sObject, t: number, what: string) => 0.8 + 0.4 * noise(`${cluster}/${o.metadata.uid}/${what}/${Math.floor(t / 300)}`)
+  // No requests, no quantile: Prometheus answers NaN, which charts leave out.
+  const quantile = Number(/histogram_quantile\(([\d.]+)/.exec(q.query)?.[1] ?? 0.5)
+  if (q.query.includes("interceptor_cold_start_duration_seconds")) return { resultType: "matrix", result: seriesOf(q, {}, (t) => total(t, (l, o) => (l.waking ? 4.5 * wobble(o, t, "cold") : undefined))) }
+  if (q.query.includes("interceptor_request_duration_seconds")) {
+    return { resultType: "matrix", result: seriesOf(q, {}, (t) => total(t, (l, o) => (l.rate > 0 ? (quantile > 0.9 ? (l.waking ? 3.2 : 0.21) : 0.042) * wobble(o, t, "took") : undefined))) }
+  }
+  if (q.query.includes("interceptor_request_concurrency")) return { resultType: "matrix", result: seriesOf(q, {}, (t) => total(t, (l, o) => Math.round(l.rate * 0.2 * wobble(o, t, "inflight")))) }
+  const shares = { "200": 0.93, "304": 0.05, "404": 0.019, "502": 0.001 }
+  return { resultType: "matrix", result: Object.entries(shares).flatMap(([code, share]) => seriesOf(q, { code }, (t) => total(t, (l, o) => l.rate * (code === "502" && l.waking ? 0.03 : share) * wobble(o, t, code)))) }
+}
+
+/** kube-state-metrics' replicas of one workload, by its name. */
+const WORKLOAD_REPLICAS = /\bkube_(deployment|statefulset)_(?:status_|spec_)?replicas\{[^}]*\b\1=/
+
+/**
+ * What KEDA's operator says of itself, kube-state-metrics of the HPAs and Jobs
+ * it makes and of what it scales, and its HTTP add-on's interceptor of the requests: from the same
+ * load the HPAs report (`demandAt`), so the charts end at what the objects
+ * say. A cluster without KEDA has no series.
+ */
+function fakeKeda(cluster: string, q: RangeQuery): PromMatrix {
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  if (/\binterceptor_/.test(q.query)) return fakeInterceptor(cluster, q)
+  if (q.query.includes("kube_horizontalpodautoscaler_")) {
+    const inNs = labelMatcher(q.query, "namespace") ?? (() => true)
+    const named = labelMatcher(q.query, "horizontalpodautoscaler") ?? (() => true)
+    const sos = all(cluster, "ScaledObject").filter((o) => isKeda(o) && inNs(o.metadata.namespace ?? "") && named(hpaNameOf(o)))
+    // What it asks for is there a moment later.
+    const ahead = q.query.includes("_desired_replicas") ? 90 : 0
+    return matrix(seriesOf(q, {}, (t) => sumAt(sos, (o) => kedaReplicas(cluster, o, Math.min(t + ahead, Date.now() / 1000)))))
+  }
+  // The workload's own count: what KEDA asked of it, and what it was left at while paused or failing.
+  const workload = WORKLOAD_REPLICAS.exec(q.query)?.[1]
+  if (workload) {
+    const kind = workload === "deployment" ? "Deployment" : "StatefulSet"
+    const inNs = labelMatcher(q.query, "namespace") ?? (() => true)
+    const named = labelMatcher(q.query, workload) ?? (() => true)
+    const workloads = all(cluster, kind).filter((o) => parseApiVersion(o.apiVersion).group === "apps" && inNs(o.metadata.namespace ?? "") && named(o.metadata.name))
+    const ahead = q.query.includes("_status_replicas") ? 0 : 90
+    return matrix(seriesOf(q, {}, (t) => sumAt(workloads, (o) => {
+      if (t < kedaSince(o)) return undefined
+      const so = all(cluster, "ScaledObject", o.metadata.namespace).find((x) => isKeda(x) && x.spec?.scaleTargetRef?.name === o.metadata.name && (x.spec.scaleTargetRef.kind ?? "Deployment") === kind)
+      return (so && kedaReplicas(cluster, so, Math.min(t + ahead, Date.now() / 1000))) ?? Number(o.spec?.replicas ?? 1)
+    })))
+  }
+  if (q.query.includes("kube_job_owner")) {
+    const inNs = labelMatcher(q.query, "namespace") ?? (() => true)
+    const named = labelMatcher(q.query, "owner_name") ?? (() => true)
+    const jobs = all(cluster, "ScaledJob").filter((o) => isKeda(o) && inNs(o.metadata.namespace ?? "") && named(o.metadata.name))
+    const runs = new Map(jobs.map((sj) => [sj, all(cluster, "Job", sj.metadata.namespace).filter((j) => j.metadata.ownerReferences?.some((r) => r.uid === sj.metadata.uid)).map((j) => {
+      const failed = j.status?.conditions?.find((c: { type: string }) => c.type === "Failed")?.lastTransitionTime
+      return { from: Date.parse(j.status?.startTime ?? "") / 1000, to: Date.parse(j.status?.completionTime ?? failed ?? "") / 1000 || Infinity }
+    })]))
+    return matrix(seriesOf(q, {}, (t) => sumAt(jobs, (sj) => {
+      if (t < kedaSince(sj)) return undefined
+      const kept = runs.get(sj)!
+      // Jobs its history limit removed leave no object, only their series.
+      if (t >= Math.min(...kept.map((r) => r.from))) return kept.filter((r) => r.from <= t && t < r.to).length
+      const asked = kedaDemand(cluster, sj, 0, t)
+      return asked === undefined ? undefined : Math.min(Number(sj.spec?.maxReplicaCount ?? 100), Math.round(asked))
+    })))
+  }
+  const inNs = labelMatcher(q.query, "exported_namespace") ?? (() => true)
+  if (q.query.includes("keda_cloudeventsource_events_emitted_total")) {
+    const named = labelMatcher(q.query, "cloudeventsource") ?? (() => true)
+    const sources = all(cluster).filter((o) => isKedaEventing(o) && named(o.metadata.name) && inNs(o.metadata.namespace ?? ""))
+    return matrix(["emitted", "failed"].flatMap((state) => {
+      const those = sources.filter((o) => (conditionOf(o, "Active") === "True") === (state === "emitted"))
+      return seriesOf(q, { state }, (t) => sumAt(those, (o) => (t < kedaSince(o) ? undefined : noise(`${cluster}/${o.metadata.uid}/${Math.floor(t / 900)}`) > 0.7 ? 1 / 60 : 0)))
+    }))
+  }
+  const type = labelMatcher(q.query, "type") ?? (() => true)
+  const named = labelMatcher(q.query, "scaledObject") ?? (() => true)
+  const objs = all(cluster).filter((o) => isKeda(o) && triggersOf(o).length && inNs(o.metadata.namespace ?? "") && named(o.metadata.name) && type(o.kind.toLowerCase()))
+  if (q.query.includes("keda_scaled_object_paused")) {
+    return matrix(seriesOf(q, {}, (t) => sumAt(objs.filter((o) => o.kind === "ScaledObject"), (o) => (t < kedaSince(o) ? undefined : Number(t > kedaUntil(o))))))
+  }
+  const triggers = objs.flatMap((o) => triggersOf(o).flatMap((t, i) => { const metric = metricName(t, i); return metric ? [{ o, t, i, metric }] : [] }))
+  const failing = (o: K8sObject, t: number) => conditionOf(o, "Fallback") === "True" && t > lastActiveOf(o)
+  const value = ({ o, t: trigger, i, metric }: (typeof triggers)[number], t: number): number | undefined => {
+    const asked = kedaDemand(cluster, o, i, t)
+    if (q.query.includes("keda_scaler_detail_errors_total")) {
+      if (t < kedaSince(o) || t > kedaUntil(o) || conditionOf(o, "Ready") === "False") return undefined
+      return failing(o, t) ? 1 / Number(o.spec?.pollingInterval ?? 30) : 0
+    }
+    if (asked === undefined) return undefined
+    if (q.query.includes("keda_scaler_metrics_latency_seconds")) return (trigger.type === "cron" ? 0.0002 : 0.02) * (1 + 2 * noise(`${cluster}/${o.metadata.uid}/${metric}/${Math.floor(t / 60)}`))
+    if (q.query.includes("keda_scaler_active")) return trigger.type === "cron" ? Number(asked > 1) : Number(asked > 0)
+    return Math.round(asked * thresholdOf(trigger) * 10) / 10
+  }
+  // By object first, then summed: how many of them have an active trigger.
+  if (/sum\s*\(\s*max by/.test(q.query)) return matrix(seriesOf(q, {}, (t) => sumAt(objs, (o) => { const own = triggers.filter((x) => x.o === o).map((x) => value(x, t)).filter((v): v is number => v !== undefined); return own.length ? Math.max(...own) : undefined })))
+  return matrix(triggers.flatMap((x) => seriesOf(q, { metric: x.metric }, (t) => value(x, t))))
+}
+
 /** Which of the metrics the UI queries (`lib/promql.ts`) a PromQL query is about. */
 function fakeMetricOf(query: string): "cpu" | "memory" | "throttled" | "received" | "sent" | "volumeUsed" | "inodes" | undefined {
   if (query.includes("kubelet_volume_stats_inodes_used")) return "inodes"
@@ -2196,6 +4254,9 @@ function fakeMetricOf(query: string): "cpu" | "memory" | "throttled" | "received
 }
 
 type ContainerSpec = { name: string; resources?: { requests?: { cpu?: string; memory?: string }; limits?: { cpu?: string; memory?: string } } }
+
+/** The containers that run as long as the pod does: its own, and its sidecars, which are init containers that restart. */
+const runningContainers = (p: K8sObject): (ContainerSpec & { restartPolicy?: string })[] => [...(p.spec?.containers ?? []), ...(p.spec?.initContainers ?? []).filter((c: { restartPolicy?: string }) => c.restartPolicy === "Always")]
 
 /**
  * What a container uses in `minute` (since the epoch): what it asked for,
@@ -2226,7 +4287,7 @@ function metrics(cluster: string): { pods: K8sObject[]; nodes: K8sObject[] } {
     const node = pod.spec?.nodeName
     if (!node || !ready.has(node) || pod.status?.phase !== "Running") continue
     const key = `${cluster}/${pod.metadata.namespace}/${pod.metadata.name}`
-    const containers = (pod.spec.containers ?? []).map((c: ContainerSpec) => {
+    const containers = runningContainers(pod).map((c) => {
       const { cpu, memory } = containerUsage(key, c, minute)
       const n = perNode.get(node) ?? { cpu: 0, memory: 0 }
       perNode.set(node, { cpu: n.cpu + cpu, memory: n.memory + memory })
@@ -2263,7 +4324,13 @@ function findObject(ref: ObjectRef): { t: ResourceType; obj: K8sObject } {
 
 /** `obj` as a metadata-only answer has it: its metadata and its row's cells, nothing else. */
 function metadataRow(cluster: string, t: ResourceType, obj: K8sObject): ClusterObject {
-  const out = tagged(cluster, { apiVersion: obj.apiVersion, kind: obj.kind, metadata: obj.metadata } as K8sObject)
+  const out = tagged(cluster, { apiVersion: obj.apiVersion, kind: obj.kind, metadata: { ...obj.metadata } } as K8sObject)
+  // As the backend does: a Secret's values are in the copy `kubectl apply` keeps.
+  if (t.group === "" && t.kind === "Secret" && obj.metadata.annotations) {
+    const { "kubectl.kubernetes.io/last-applied-configuration": _applied, ...annotations } = obj.metadata.annotations
+    void _applied
+    out.metadata.annotations = annotations
+  }
   const cells = tableCells(t, obj)
   if (cells) out.$cells = cells
   return out
@@ -2423,7 +4490,7 @@ function followFake(ref: ObjectRef, container: string, sinceTime: string, h: Log
       return h.onEnd()
     }
     const image = pod.spec.containers.find((c: { name: string }) => c.name === container)?.image ?? ""
-    h.onLines([logLine(pod, container, image, r, new Date().toISOString())])
+    h.onLines([logLine(pod, container, image, r, new Date().toISOString(), all(ref.cluster).filter(isLogged))])
     timer = setTimeout(next, r.int(700, 3_000))
   }
   timer = setTimeout(next, config.latency)
@@ -2478,7 +4545,7 @@ export const fakeServer = {
         .map((c) => ({ name: c.name, server: c.spec.server, provider: c.spec.provider, hub: c.name === HUB_CLUSTER })),
     ),
 
-  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, CloudNativePG's Clusters by major version and up, and a Cluster's connections, transactions, replication lag and database sizes; Crunchy PGO's (pgMonitor's `ccp_*`) the same, its instances' uptime, versions and last full backup, and what pgMonitor's PG Details charts; cert-manager's and ESO's Ready conditions; CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
+  // Only the queries the UI writes (`lib/promql.ts`, and the seed's views and pages): nodes Ready and their capacity, kube-state-metrics' and Argo CD's object states (`STATE_METRICS`), the IDP's clusters by phase, GitHub's pull requests open and merged or closed in a window, CloudNativePG's Clusters by major version and up, and a Cluster's connections, transactions, replication lag and database sizes; Crunchy PGO's (pgMonitor's `ccp_*`) the same, its instances' uptime, versions and last full backup, and what pgMonitor's PG Details charts; cert-manager's and ESO's Ready conditions; Sealed Secrets' Synced ones, and how often unsealing was tried and failed; Velero's backups of a schedule and the locations it reaches; KEDA's triggers, the replicas of what it scales, the Jobs its ScaledJobs run, the events it sends and its HTTP add-on's requests (`fakeKeda`); CPU, memory, throttling or network of pods of a namespace or a node, summed or by container, pod or namespace; a node's own (`id="/"`).
   queryRange: (cluster: string, q: RangeQuery) =>
     respond<PromMatrix>(() => {
       const a = access()
@@ -2510,21 +4577,37 @@ export const fakeServer = {
       if (state) return state
       if (q.query.includes("kubernetic_cluster_phase")) return fakeClusterPhase(cluster, q)
       if (q.query.includes("kubernetic_github_pull_requests_")) return fakeGitHubPullRequests(cluster, q)
+      if (/velero_(backup|restore|csi_snapshot)_/.test(q.query)) return fakeVelero(cluster, q)
       if (q.query.includes("cnpg_collector_postgres_version")) return fakePostgresVersions(cluster, q)
       if (q.query.includes("cnpg_collector_up")) return fakePostgresUp(cluster, q)
       if (/cnpg_(backends_total|pg_stat_database_xact_|pg_replication_lag|pg_database_size_bytes)|ccp_(connection_stats_|stat_database_|replication_lag_|database_size_bytes|postmaster_uptime_seconds|postgresql_version_current|backrest_last_full_backup_time_since_completion_seconds|locks_count|wal_activity_|archive_command_status_|stat_bgwriter_|stat_user_tables_|transaction_wraparound_)/.test(q.query)) return fakePostgresStats(cluster, q)
       if (q.query.includes("certmanager_certificate_ready_status")) return fakeConditionCount(cluster, "cert-manager.io", "Certificate", "condition", q)
       if (q.query.includes("externalsecret_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "ExternalSecret", "status", q)
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)
+      if (q.query.includes("tekton_pipelines_controller_")) return fakeTekton(cluster, q)
+      if (/\b(rollout_info|analysis_run_info)/.test(q.query)) return fakeRollouts(cluster, q)
+      if (/\bkn_(revision|eventing)_/.test(q.query)) return fakeKnative(cluster, q)
+      if (/\b(metallb|frrk8s)_/.test(q.query)) return fakeMetallb(cluster, q)
+      if (/\b(kafka|strimzi)_/.test(q.query)) return fakeStrimzi(cluster, q)
+      if (/\blonghorn_/.test(q.query)) return fakeLonghorn(cluster, q)
+      if (/\bcapi_/.test(q.query)) return fakeClusterApi(cluster, q)
+      if (/\b(cluster_operator|mco|mapi|haproxy)_/.test(q.query)) return fakeOpenShift(cluster, q)
+      if (q.query.includes("gatekeeper_")) return fakeGatekeeper(cluster, q)
+      if (q.query.includes("otelcol_")) return fakeCollectors(cluster, q)
+      if (q.query.includes("sealed_secrets_controller_")) return fakeSealedSecrets(cluster, q)
+      if (/\bkeda_|\binterceptor_|\bkube_horizontalpodautoscaler_|\bkube_job_owner\b/.test(q.query) || WORKLOAD_REPLICAS.test(q.query)) return fakeKeda(cluster, q)
+      if (/\bkarpenter_/.test(q.query)) return fakeKarpenter(cluster, q)
+      if (/\b(node_publish_error|rotation_reconcile(_error)?)_total\b/.test(q.query)) return fakeSecretsStore(cluster, q)
       const field = fakeMetricOf(q.query)
       const ns =/namespace="([^"]*)"/.exec(q.query)?.[1]
       if (field === "volumeUsed" || field === "inodes") {
         const claim = /persistentvolumeclaim="([^"]*)"/.exec(q.query)?.[1]
         if (claim !== undefined) return fakeVolumeStats(cluster, ns ?? "", claim, field, q)
         // Every mounted claim, a series each, by the labels the query keeps.
+        const claims = labelMatcher(q.query, "persistentvolumeclaim") ?? (() => true)
         return {
           resultType: "matrix",
-          result: all(cluster, "PersistentVolumeClaim", ns).flatMap((c) =>
+          result: all(cluster, "PersistentVolumeClaim", ns).filter((c) => claims(c.metadata.name)).flatMap((c) =>
             fakeVolumeStats(cluster, c.metadata.namespace ?? "", c.metadata.name, field, q).result.map((r) => ({
               ...r,
               metric: { namespace: c.metadata.namespace ?? "", persistentvolumeclaim: c.metadata.name },
@@ -2548,6 +4631,7 @@ export const fakeServer = {
       const matches = (p: K8sObject) =>
         (nodeName === undefined || p.spec?.nodeName === nodeName) &&
         (podName !== undefined ? p.metadata.name === podName : podRe !== undefined ? new RegExp(`^(?:${podRe})$`).test(p.metadata.name) : true)
+      const container = /[{,]container="([^"]+)"/.exec(q.query)?.[1]
       // The label a `sum by (…)` keeps: a series each.
       const groupBy = /sum by \((container|pod|namespace)\)/.exec(q.query)?.[1]
       // Pods that ran and are gone too, until they went, as Prometheus keeps them.
@@ -2572,7 +4656,8 @@ export const fakeServer = {
             sums.set(k, (sums.get(k) ?? 0) + v)
             continue
           }
-          for (const c of (p.spec?.containers ?? []) as (ContainerSpec & { resources?: { limits?: { cpu?: string } } })[]) {
+          for (const c of runningContainers(p)) {
+            if (container !== undefined && c.name !== container) continue
             const u = containerUsage(key, c, minute)
             let v: number
             if (field === "throttled") {
@@ -2596,7 +4681,7 @@ export const fakeServer = {
       const services = typeOf(cluster, "", "services")
       store(cluster)
       authorize(a, "list", cluster, services)
-      const found = metricsCandidates(all(cluster, "Service"))
+      const found = metricsCandidates(coreServices(cluster))
       // OpenShift's querier by its Route, in place of its Services: the Route and the router's CA read as the user, as far as AccessPolicies tell.
       const openshift: MetricsCandidate[] = []
       if (isOpenShiftMonitoring(found)) {
@@ -2621,6 +4706,22 @@ export const fakeServer = {
             return { ...c, reachable: true, version: String(prom?.spec?.version ?? "v3.5.0").replace(/^v/, "") }
           }),
       ]
+    }),
+
+  sealingControllers: (cluster: string) =>
+    respond<SealingController[]>(() => {
+      const a = access()
+      const services = typeOf(cluster, "", "services")
+      store(cluster)
+      authorize(a, "list", cluster, services)
+      return coreServices(cluster)
+        .filter((s) => s.metadata.labels?.["app.kubernetes.io/name"] === "sealed-secrets")
+        .map((s) => {
+          const at = { namespace: s.metadata.namespace!, name: s.metadata.name }
+          // services/proxy, as far as AccessPolicies tell: reading the namespace's Services.
+          if (can(a, "get", { cluster, group: "", resource: "services", namespace: at.namespace, namespaced: true })) return { ...at, certificate: SEALING_CERTIFICATE }
+          return { ...at, message: `you may not reach it through the API server: that takes get on services/proxy in ${at.namespace}` }
+        })
     }),
 
   list: (q: ListQuery) =>
@@ -2681,7 +4782,9 @@ export const fakeServer = {
       if (t.namespaced && obj.kind !== "Namespace" && !all(cluster, "Namespace").some((n) => n.metadata.name === obj.metadata.namespace)) {
         throw new ApiError(404, "NotFound", `namespaces "${obj.metadata.namespace}" not found in cluster ${cluster}`)
       }
+      admitKeda(cluster, obj)
       admitKyverno(cluster, obj)
+      admitGatekeeper(cluster, obj)
       const key = keyOf(t.group, t.resource, obj.metadata.namespace, obj.metadata.name)
       if (store(cluster).has(key)) {
         throw new ApiError(409, "AlreadyExists", `${t.group ? `${t.resource}.${t.group}` : t.resource} "${obj.metadata.name}" already exists`)
@@ -2707,7 +4810,9 @@ export const fakeServer = {
       if (obj.metadata.resourceVersion && obj.metadata.resourceVersion !== current.metadata.resourceVersion) {
         throw new ApiError(409, "Conflict", `Operation cannot be fulfilled on ${t.resource} "${obj.metadata.name}": the object has been modified; please apply your changes to the latest version and try again`)
       }
+      admitKeda(cluster, obj)
       admitKyverno(cluster, obj)
+      admitGatekeeper(cluster, obj)
       const imageChanged = JSON.stringify(current.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image)) !== JSON.stringify(obj.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image))
       const specChanged = JSON.stringify(current.spec) !== JSON.stringify(obj.spec)
       const next: K8sObject = {
@@ -2740,7 +4845,10 @@ export const fakeServer = {
       next.status = current.status
       keepInternal(current, next)
       validate(t, next)
+      admitKeda(cluster, next)
       admitKyverno(cluster, next)
+      admitGatekeeper(cluster, next)
+      admitCollector(current, next)
       const specChanged = JSON.stringify(current.spec) !== JSON.stringify(next.spec)
       if (specChanged) next.metadata.generation = (current.metadata.generation ?? 1) + 1
       bump(next)
@@ -2750,6 +4858,18 @@ export const fakeServer = {
       return tagged(cluster, next)
     })
   },
+
+  patchStatus: (ref: ObjectRef, status: Record<string, unknown>): Promise<ClusterObject> =>
+    respond(() => {
+      const { t, obj } = findObject(ref)
+      if (t.group === IDP_GROUP) throw new ApiError(405, "MethodNotAllowed", `the status of the portal's own ${t.resource} is written by its controllers`)
+      authorize(access(), "patch", ref.cluster, { ...t, resource: `${t.resource}/status` }, ref.namespace)
+      const next = mergePatch(structuredClone(obj), { status }) as K8sObject
+      bump(next)
+      put(ref.cluster, next)
+      reconcile(ref.cluster, next)
+      return tagged(ref.cluster, next)
+    }),
 
   patch: (ref: ObjectRef, patch: Record<string, unknown>): Promise<ClusterObject> => {
     const t = typeOf(ref.cluster, ref.group, ref.resource)
@@ -2767,7 +4887,10 @@ export const fakeServer = {
       next.metadata.uid = obj.metadata.uid
       next.metadata.name = obj.metadata.name
       validate(t, next)
+      admitKeda(ref.cluster, next)
       admitKyverno(ref.cluster, next)
+      admitGatekeeper(ref.cluster, next)
+      admitCollector(obj, next)
       const imageChanged = JSON.stringify(obj.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image)) !== JSON.stringify(next.spec?.template?.spec?.containers?.map((c: { image: string }) => c.image))
       if (imageChanged && next.metadata.annotations) delete next.metadata.annotations["fake.kubernetic.com/fault"]
       if (JSON.stringify(obj.spec) !== JSON.stringify(next.spec)) next.metadata.generation = (obj.metadata.generation ?? 1) + 1
@@ -2794,7 +4917,7 @@ export const fakeServer = {
     respond(() => {
       const { t, obj } = findObject(ref)
       authorize(access(), "get", ref.cluster, t, ref.namespace)
-      return fakeLogs(obj, container)
+      return fakeLogs(obj, container, all(ref.cluster).filter(isLogged))
     }),
 
   followLogs: (ref: ObjectRef, container: string, sinceTime: string, h: LogStreamHandlers): (() => void) => followFake(ref, container, sinceTime, h),
@@ -2842,6 +4965,18 @@ export const fakeServer = {
       }
       portForwards.set(f.id, f)
       return f
+    }),
+
+  reconnectPortForward: (id: string) =>
+    respond<PortForward>(() => {
+      notLocal()
+      const f = portForwards.get(id)
+      if (!f) throw new ApiError(404, "NotFound", `no port forward ${id}`)
+      if (f.phase !== "Reconnecting" && f.phase !== "Failed") return f
+      const { pod, port } = resolveForward(f.target)
+      const next: PortForward = { ...f, pod, podPort: port, phase: "Active", message: undefined, lastError: undefined }
+      portForwards.set(id, next)
+      return next
     }),
 
   stopPortForward: (id: string) =>

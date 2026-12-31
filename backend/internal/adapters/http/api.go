@@ -263,6 +263,19 @@ func register(api huma.API, svc *app.Service, opts Options) {
 	})
 
 	huma.Register(api, huma.Operation{
+		OperationID: "list-sealing-controllers", Method: http.MethodGet, Path: "/api/clusters/{cluster}/sealing/controllers", Tags: tagIDP,
+		Summary: "Find a cluster's Sealed Secrets controllers",
+		Description: "The Sealed Secrets controllers of a cluster, each with the public certificate to seal values for it, read through the API server's service proxy, as you. " +
+			"Looked for among the Services, or, where you may not list those, in the namespaces it is usually installed in. Values are sealed by the caller (as `kubeseal` does): nothing here takes one.",
+	}, func(ctx context.Context, in *ClusterPath) (*body[[]SealingControllerModel], error) {
+		cs, err := svc.SealingControllers(ctx, in.Cluster)
+		if err != nil {
+			return nil, toHTTP(err)
+		}
+		return &body[[]SealingControllerModel]{Body: toSealingControllerModels(cs)}, nil
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID: "query-metrics-range", Method: http.MethodGet, Path: "/api/clusters/{cluster}/metrics/query_range", Tags: tagIDP,
 		Summary: "Query a cluster's Prometheus over time",
 		Description: "A PromQL range query on the Prometheus the cluster's `Cluster` names in `spec.metrics`: the entry named `source`, else its default (`default: true`), through the API server's service proxy, as you. " +
@@ -329,9 +342,14 @@ func register(api huma.API, svc *app.Service, opts Options) {
 		Summary: "Merge-patch an object", Description: "A JSON merge patch (RFC 7386): the fields it sets replace, `null` removes.",
 	}, func(ctx context.Context, in *struct {
 		ObjectPath
-		Body map[string]any
+		Subresource string `query:"subresource" enum:"status" doc:"Patch its status subresource instead: the body holds status alone."`
+		Body        map[string]any
 	}) (*body[KubeObject], error) {
-		o, err := svc.Patch(ctx, in.ref(), in.Body)
+		patch := svc.Patch
+		if in.Subresource == "status" {
+			patch = svc.PatchStatus
+		}
+		o, err := patch(ctx, in.ref(), in.Body)
 		return objectOut(o, err)
 	})
 

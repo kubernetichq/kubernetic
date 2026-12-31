@@ -17,6 +17,7 @@ export function UsedOfCell({
   unit = "bytes",
   sortsBy = "total",
   of,
+  align = "right",
 }: {
   used: number
   total: number
@@ -26,6 +27,7 @@ export function UsedOfCell({
   sortsBy?: "used" | "total"
   /** What the total is (`requested`, `allocatable`): the share is said of it on hover. */
   of?: string
+  align?: "left" | "right"
 }) {
   const share = total > 0 ? (used / total) * 100 : 0
   const pct = Math.min(share, 100)
@@ -35,7 +37,7 @@ export function UsedOfCell({
     <Tooltip hoverable>
       <TooltipTrigger asChild>
         {/* At least as wide as most figures, so the meters down a column are as long as each other and compare. */}
-        <span tabIndex={0} className="relative inline-block min-w-14 text-right whitespace-nowrap tabular-nums">
+        <span tabIndex={0} className={cn("relative inline-block min-w-14 whitespace-nowrap tabular-nums", align === "right" && "text-right")}>
           {formatQuantity(sortsBy === "used" ? used : total, unit)}
           {/* Under the figure and out of the flow: as wide as the cell, the row keeping its height, and midway between its baseline and the row's edge. */}
           <span className="absolute inset-x-0 -bottom-px h-0.5 overflow-hidden rounded-full bg-muted" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label="Used">

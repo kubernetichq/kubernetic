@@ -1,5 +1,5 @@
-import { Navigate, Outlet, type RouteObject } from "react-router"
-import { NavHistoryRoot } from "@/app/navHistory"
+import { Navigate, type RouteObject } from "react-router"
+import { NavHistoryRoot, TabOutlet } from "@/app/navHistory"
 import { OnboardingGate } from "@/app/onboarding"
 import { StartupGate } from "@/app/startupCheck"
 import { AppShell } from "@/components/templates/AppShell"
@@ -39,7 +39,7 @@ export const routes: RouteObject[] = [
           <OnboardingGate>
             <StartupGate>
               <AppShell>
-                <Outlet />
+                <TabOutlet />
               </AppShell>
             </StartupGate>
           </OnboardingGate>

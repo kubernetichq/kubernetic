@@ -413,6 +413,7 @@ export function ResourceDetailSheet({ objRef: current, pageHref, nav, onClose }:
             </SheetHeader>
             <div
               ref={scroller}
+              data-panel-scroller
               className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5"
               onScroll={(e) => {
                 if (!restoring.current) wanted.current = e.currentTarget.scrollTop

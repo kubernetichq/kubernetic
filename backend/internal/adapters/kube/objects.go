@@ -142,10 +142,20 @@ func (c *Cluster) resolve(ctx context.Context, find func() (*meta.RESTMapping, e
 	})
 }
 
-// mapping resolves a type.
+// mapping resolves a type. One the cluster serves, but not at the version
+// asked, is answered at the version it prefers: a Page names one version for a
+// fleet whose clusters don't all run the same release of what serves the type
+// (Flux's Alerts are v1beta3 before 2.10 and v1 since).
 func (c *Cluster) mapping(ctx context.Context, gvr schema.GroupVersionResource) (*meta.RESTMapping, error) {
 	m, err := c.resolve(ctx, func() (*meta.RESTMapping, error) {
 		gvk, err := c.mapper.KindFor(gvr)
+		if err != nil && meta.IsNoMatchError(err) && gvr.Version != "" {
+			gvk, err = c.mapper.KindFor(schema.GroupVersionResource{Group: gvr.Group, Resource: gvr.Resource})
+			// With no version, a group matches as a prefix too (`image` for image.toolkit.fluxcd.io): only the one asked.
+			if err == nil && gvk.Group != gvr.Group {
+				return nil, &meta.NoResourceMatchError{PartialResource: gvr}
+			}
+		}
 		if err != nil {
 			return nil, err
 		}

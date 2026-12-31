@@ -30,7 +30,7 @@ func apps(t *testing.T, names ...string) []string {
 }
 
 func TestMake(t *testing.T) {
-	files := apps(t, "Kubernetic-5.2.0.dmg", "Kubernetic-5.2.0-windows-amd64.exe")
+	files := apps(t, "Kubernetic-5.2.0.dmg", "Kubernetic-5.2.0-windows-amd64.exe", "Kubernetic-5.2.0-windows-arm64.exe")
 	l, err := Make("v5.2.0", "### Fixed\n\n- A fix.\n", []byte(plist), files)
 	if err != nil {
 		t.Fatal(err)
@@ -51,6 +51,9 @@ func TestMake(t *testing.T) {
 	}
 	if mac.MinimumOS != (MinimumOS{"macOS", "11.0"}) || l.Platforms["windows-amd64"].MinimumOS != Windows10 {
 		t.Errorf("minimum OS %+v", l.Platforms)
+	}
+	if arm := l.Platforms["windows-arm64"]; !strings.HasSuffix(arm.URL, "/v5.2.0/Kubernetic-5.2.0-windows-arm64.exe") || arm.SHA256 == l.Platforms["windows-amd64"].SHA256 {
+		t.Errorf("Windows on Arm: %+v", arm)
 	}
 	b, err := l.JSON()
 	if err != nil {

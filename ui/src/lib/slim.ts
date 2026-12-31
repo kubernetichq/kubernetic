@@ -11,8 +11,8 @@ import { USAGE_FROM_METADATA } from "./usage"
 
 type TypeKey = { group: string; resource: string }
 
-/** What an object read by its metadata and cells still has: its kind, metadata, cluster and cells. */
-const SLIM_ROOTS = new Set(["apiVersion", "kind", "metadata", "$cluster", "$cells"])
+/** What an object read by its metadata and cells still has: its kind, metadata, cluster and cells, and what is listed beside it (`$newest`). */
+const SLIM_ROOTS = new Set(["apiVersion", "kind", "metadata", "$cluster", "$cells", "$newest"])
 
 /**
  * Whether `path` reads only what a metadata-only object has. `$status` does
@@ -68,9 +68,11 @@ export function slimStatus(t: TypeKey & { builtin?: boolean }): boolean {
  */
 export function slimColumn(c: Column, type: TypeKey): boolean {
   if (c.path?.startsWith("$usage")) return c.pods ? slimTemplate(c.pods, type) : USAGE_FROM_METADATA.has(`${type.group}/${type.resource}`)
-  if (!slimPath(c.path, type) || !slimPath(c.ref, type)) return false
+  if (!slimPath(c.path, type) || !(c.ref ?? "").split("??").every((p) => slimPath(p, type))) return false
   if (!slimTemplate(c.template, type)) return false
   if (c.link && c.link !== "$detail" && !slimTemplate(c.link, type, ["$value"])) return false
+  if (![c.of].flat().every((p) => slimPath(p, type))) return false
+  if (!(c.cases ?? []).every((x) => slimWhere(x.when, type) && slimTemplate(x.value, type))) return false
   if (c.used && !Object.values(c.used.match).every((p) => slimPath(p, type))) return false
   return true
 }
@@ -84,6 +86,6 @@ export function slimWhere(where: Where[] | undefined, type: TypeKey): boolean {
  * `q`, metadata-only when `slim`. The portal's own types aren't: they're few,
  * and what is read of them (a built-in's `$builtIn`) is beside the metadata.
  */
-export function slimQuery(q: ListQuery, slim: boolean): ListQuery {
+export function slimQuery<Q extends ListQuery>(q: Q, slim: boolean): Q {
   return slim && q.group !== IDP_GROUP ? { ...q, metadataOnly: true } : q
 }

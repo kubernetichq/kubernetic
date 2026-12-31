@@ -30,9 +30,23 @@ export function ViewSettings({
   return (
     <Section title="View">
       <TextField label="API group" value={spec.target.group} onChange={(group) => onChange({ ...spec, target: { ...spec.target, group } })} mono hint="Empty for Kubernetes' core types (pods, services)." />
-      <TextField label="Resource" value={spec.target.resource} onChange={(resource) => onChange({ ...spec, target: { ...spec.target, resource } })} mono hint={kind ? `Lists and opens ${kind} objects.` : "No cluster in scope serves this type."} />
+      <TextField label="Resource" value={spec.target.resource} onChange={(resource) => onChange({ ...spec, target: { ...spec.target, resource } })} mono hint={spec.target.resource === "*" && kind ? "Every type of the group with no view of its own." : kind ? `Lists and opens ${kind} objects.` : "No cluster in scope serves this type."} />
       {rename && <NameField value={rename.name} onChange={rename.onChange} error={rename.error} />}
       <SelectField label="Icon" value={spec.icon ?? ""} options={ICONS} onChange={(icon) => onChange({ ...spec, icon: icon || undefined })} />
+      <YamlField
+        label="Related objects"
+        value={spec.related}
+        onChange={(related) => onChange({ ...spec, related: related as ViewSpec["related"] })}
+        rows={3}
+        hint="Objects its page reads beside it, each {name, ref, refType}: name one target at spec.scaleTargetRef, and its fields read $related.target.status.replicas, its widgets {{object.$related.target…}}. Or by its name, {name, named, refType}: a template such as {{metadata.name}}-{{status.stableRS}}."
+      />
+      <YamlField
+        label="Newest of another type"
+        value={spec.newest}
+        onChange={(newest) => onChange({ ...spec, newest: newest as ViewSpec["newest"] })}
+        rows={3}
+        hint="The newest object that names each of this type's, each {name, group, version, resource, by}: name one run by metadata.labels[&quot;tekton.dev/pipeline&quot;], and columns read $newest.run.$status."
+      />
     </Section>
   )
 }
@@ -49,6 +63,9 @@ const FORMATS: { value: ColumnFormat; label: string }[] = [
   { value: "namespace", label: "Namespace" },
   { value: "bytes", label: "Bytes (16Gi → 16 GiB)" },
   { value: "cpu", label: "CPU (cores)" },
+  { value: "duration", label: "Duration (from/to)" },
+  { value: "cron", label: "Cron expression" },
+  { value: "nextRun", label: "Next run of a cron expression" },
 ]
 
 /**
@@ -70,6 +87,9 @@ export function ColumnInspector({ column: c, onChange, onRemove, list, first }: 
         }
       >
         <TextField label="Header" value={c.header} onChange={(header) => set({ header })} />
+        {c.cases ? (
+          <YamlField label="Cases" value={c.cases} onChange={(cases) => set({ cases: cases as Column["cases"] })} rows={8} hint="The value of the first case whose conditions (when) all match; one with none always does." />
+        ) : (
         <TextField
           label="Value"
           value={value}
@@ -78,6 +98,7 @@ export function ColumnInspector({ column: c, onChange, onRemove, list, first }: 
           placeholder="spec.replicas or {{template}}"
           hint={<>A path into the object (<code>status.conditions[type=Ready].status</code>, <code>$status</code>, <code>$usage.cpu</code>), or a template: <code>{"{{status.readyReplicas ?? 0}}/{{spec.replicas}}"}</code>.</>}
         />
+        )}
         <SelectField label="Shown as" value={c.format ?? "text"} options={FORMATS} onChange={(format) => set({ format: format === "text" ? undefined : (format as ColumnFormat), ...(format === "link" && !c.link && !c.ref ? { link: "$detail" } : {}) })} />
         {c.format === "link" && <TextField label="Links to" value={c.link} onChange={(link) => set({ link: link || undefined })} mono placeholder="$detail, or https://{{$value}}" hint="$detail opens the object; a URL template reads the value as $value." />}
         <AreaField label="Description" value={c.description} onChange={(description) => set({ description: description || undefined })} rows={2} />
@@ -118,7 +139,7 @@ export function TypeColumnInspector({ column, onCustomize }: { column: Column; o
       <p className="text-xs">
         <span className="font-medium">{column.header}</span> is what <code>kubectl get</code> prints, which the list follows as the type changes.
       </p>
-      <p className="font-mono text-[11px] break-all text-muted-foreground">{column.template ?? column.path}</p>
+      <p className="font-mono text-[11px] break-all text-muted-foreground">{column.template ?? column.path ?? column.cases?.map((x) => x.value).join(", ")}</p>
       <Button size="sm" variant="outline" className="self-start" onClick={onCustomize}>
         Customize
       </Button>
@@ -195,7 +216,30 @@ function ActionEditor({ action, onChange }: { action: ActionSpec; onChange: (a: 
       <SwitchField label="Destructive" checked={action.destructive} onChange={(destructive) => set({ destructive })} />
       <AreaField label="Confirmation" value={action.confirm} onChange={(confirm) => set({ confirm: confirm || undefined })} rows={2} />
       <YamlField label="Patch" value={action.patch} onChange={(patch) => set({ patch: patch as ActionSpec["patch"] })} hint="A JSON merge patch of the object, templated against it ({{object…}}, {{inputs…}}, {{now}})." />
+      <YamlField label="Status patch" value={action.status} onChange={(status) => set({ status: status as ActionSpec["status"] })} hint="A merge patch of its status, sent first, for a controller told what to do there. It needs patch on the type's status subresource." />
+      <YamlField
+        label="Replace"
+        value={action.replace}
+        onChange={(replace) => set({ replace: replace as ActionSpec["replace"] })}
+        hint={'A field set whole to that of an object an input picks: { path: spec.template, with: "{{picked.<input>.spec.template}}", without: [paths left out] }.'}
+      />
+      <YamlField
+        label="Share"
+        value={action.share}
+        onChange={(share) => set({ share: share as ActionSpec["share"] })}
+        hint={'100 shared out anew among a list, the others keeping their proportion: { path: spec.traffic, amount: percent, to: { revisionName: "{{inputs.revision}}" }, give: "{{inputs.percent}}" }.'}
+      />
+      <YamlField
+        label="Before"
+        value={action.before}
+        onChange={(before) => set({ before: before as ActionSpec["before"] })}
+        hint="Other objects to annotate first, in order, each { ref: { group, kind, namespace, name }, annotations, when }: templated as the patch is."
+      />
       <YamlField label="Create" value={action.create} onChange={(create) => set({ create: create as ActionSpec["create"] })} hint="Or an object to create beside it, in its namespace: of a kind config's actions.create allows." />
+      <YamlField label="Form" value={action.form} onChange={(form) => set({ form: form as ActionSpec["form"] })} hint="Or a Form to open, {name, values}, its fields filled in from the object: values are templates of it." />
+      {(action.create || action.open) && (
+        <TextField label="Open link at" value={action.open} onChange={(open) => set({ open: open || undefined })} mono placeholder="e.g. status.downloadURL" hint="Where a controller answers with a link, on what Create made: offered to open once it is there." />
+      )}
       <YamlField label="Inputs" value={action.inputs} onChange={(inputs) => set({ inputs: inputs as ActionSpec["inputs"] })} hint="Fields asked before it runs, read as {{inputs.<name>}}: a list of a form's fields." />
       <WhereEditor label="Offered when" where={action.when} onChange={(when) => set({ when: when.length ? when : undefined })} />
     </div>
@@ -231,8 +275,12 @@ export function TopologyInspector({ topology = {}, onChange }: { topology: Topol
         </p>
         <TextField label="Pods it runs" value={topology.pods} onChange={(pods) => set({ pods: text(pods) })} mono placeholder="e.g. {{object.spec.selector.matchLabels}}" />
         <TextField label="Pods it sends to" value={topology.selects} onChange={(selects) => set({ selects: text(selects) })} mono placeholder="e.g. {{object.spec.selector}}" hint="Without managing them, as a Service: beneath it on dashed edges." />
+        <TextField label="What it scales" value={topology.scales} onChange={(scales) => set({ scales: text(scales) })} mono placeholder="e.g. spec.scaleTargetRef" hint="A path to the workload it names: beneath it on a dashed edge, with what that runs." />
         <SwitchField label="Passthrough: what's beneath shows what's above it" checked={topology.passthrough} onChange={(passthrough) => set({ passthrough })} />
+        <SwitchField label="Skipped: what's beneath goes under its owner instead" checked={topology.skipped} onChange={(skipped) => set({ skipped })} />
         <WhereEditor label="History, stacked behind its active sibling" where={topology.history} onChange={(history) => set({ history: history.length ? history : undefined })} />
+        <WhereEditor label="Finished, stacked together" where={topology.finished} onChange={(finished) => set({ finished: finished.length ? finished : undefined })} />
+        <YamlField label="Order among siblings" value={topology.order} onChange={(order) => set({ order: order as TopologySpec["order"] })} rows={3} hint="Before their names, each {path, first: [values that lead], descending}: a Job's running ones first, then the newest." />
       </Section>
       <Section title="What it applies">
         <TextField label="Resources it lists" value={topology.resources} onChange={(resources) => set({ resources: text(resources) })} mono placeholder="e.g. status.inventory.entries" />
@@ -246,18 +294,22 @@ export function TopologyInspector({ topology = {}, onChange }: { topology: Topol
           ]}
           onChange={(entries) => set({ entries: (entries || undefined) as TopologySpec["entries"] })}
         />
+        <TextField label="Cluster they are in" value={topology.cluster} onChange={(cluster) => set({ cluster: text(cluster) })} mono placeholder="e.g. spec.destination.name ?? spec.destination.server" hint="A path to its name or its API server's URL, where it may not be the object's own." />
+        <YamlField label="Badges on each" value={topology.resourceBadges} onChange={(resourceBadges) => set({ resourceBadges: resourceBadges as TopologySpec["resourceBadges"] })} rows={3} hint="Read from its entry in the list, each {label, path, format: status}: whether it is in sync." />
         <div className="grid grid-cols-2 gap-2">
           <TextField label="Label naming it" value={topology.labels?.name} onChange={(name) => set({ labels: name ? { ...topology.labels, name } : undefined })} mono />
           <TextField label="…and its namespace" value={topology.labels?.namespace} onChange={(namespace) => topology.labels && set({ labels: compact({ ...topology.labels, namespace: text(namespace) }) })} mono />
         </div>
+        <YamlField label="Annotation naming it" value={topology.annotation} onChange={(annotation) => set({ annotation: annotation as TopologySpec["annotation"] })} rows={3} hint="Where no label does, {key, pattern, namespace}: a regular expression with the groups name and, where it says them, namespace, ofKind and ofName; namespace, where it is otherwise." />
         <TextField label="Where it applies them" value={topology.namespace} onChange={(namespace) => set({ namespace: text(namespace) })} mono placeholder="e.g. {{object.spec.targetNamespace ?? object.metadata.namespace}}" />
+        <YamlField label="Its own types beneath it" value={topology.children} onChange={(children) => set({ children: children as TopologySpec["children"] })} rows={4} hint="Custom resources, each {group, resource}: by their owner, or by, the path in them to its name; newest, the path to when one began, stacks the older; holds, kept but not managed." />
         <TextField label="Namespace it holds" value={topology.contains} onChange={(contains) => set({ contains: text(contains) })} mono placeholder="e.g. {{object.metadata.name}}" hint="As a Namespace: everything there that nothing there manages is beneath it." />
         <WhereEditor label="Pods it hosts, of every pod in its cluster" where={topology.hosts} onChange={(hosts) => set({ hosts: hosts.length ? hosts : undefined })} />
         <TextField label="Cluster it stands for" value={topology.nodesIn} onChange={(nodesIn) => set({ nodesIn: text(nodesIn) })} mono placeholder="e.g. {{object.metadata.name}}" hint="As a portal Cluster: that cluster's Nodes are beneath it." />
       </Section>
       <Section title="Traffic">
         <YamlField label="What it sends to" value={topology.sendsTo} onChange={(sendsTo) => set({ sendsTo: sendsTo as TopologySpec["sendsTo"] })} rows={4} hint="Its rules' backends, as an HTTPRoute's: rules, refs, kind, groups by kind, label {items, path}, and through {refs, kind}: what traffic passes first (middlewares)." />
-        <YamlField label="Badges on its node" value={topology.badges} onChange={(badges) => set({ badges: badges as TopologySpec["badges"] })} rows={3} hint="Fields its node shows beside its status, each {label, path}: a route's entry points." />
+        <YamlField label="Badges on its node" value={topology.badges} onChange={(badges) => set({ badges: badges as TopologySpec["badges"] })} rows={3} hint="Fields its node shows beside its status, each {label, path, format: status}: a route's entry points." />
       </Section>
     </div>
   )
