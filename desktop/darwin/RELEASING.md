@@ -126,3 +126,7 @@ the Release as built in this run. A rerun builds the apps again, signed anew,
 so one kept from an earlier run doesn't match: `desktop-publish` says which,
 and attaches `latest.json` once those are deleted from the Release and it runs
 again.
+
+CI makes the Release without marking it GitHub's latest; `desktop-publish` does,
+as its last step. Until then `releases/latest`, the website's downloads and
+every install's check stay on the version before, however long the apps take.
