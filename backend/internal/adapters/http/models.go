@@ -204,7 +204,7 @@ func toListModel(l domain.ListResult) ListModel {
 type ClusterCandidateModel struct {
 	Name     string `json:"name" doc:"What the Cluster registering it must be named: the hub's name, or a kubeconfig context's."`
 	Server   string `json:"server" doc:"Its API server's URL."`
-	Provider string `json:"provider" enum:"gke,eks,aks,kind,k3s" doc:"Who runs it, guessed from the server's URL."`
+	Provider string `json:"provider" enum:"gke,eks,aks,kind,k3s,openshift" doc:"Who runs it, guessed from the server's URL."`
 	Hub      bool   `json:"hub" doc:"Whether it is the hub."`
 }
 

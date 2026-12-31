@@ -210,6 +210,16 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   confirmation shows how it is shared out, and "Send all to the latest" follows
   new revisions again.
 - **Forms for Knative** services and triggers.
+- **OpenShift**: a page with the version of every OpenShift cluster and how far
+  its update has got, the operators that are degraded or unavailable and why,
+  the machine config pools with nodes still to update, and the machines that
+  failed or haven't joined.
+- **OpenShift: Routes**, on the Networking page beside Ingresses: the hostname,
+  the encryption and the Services each goes to, and why the router refused one.
+- **OpenShift: scale a machine set, pause and resume a machine config pool.**
+- **A Service's Topology shows what sends it traffic**: the OpenShift Routes,
+  Gateway API and Traefik routes and Knative triggers of its namespace that
+  name it, beside what manages it.
 
 ### Changed
 
@@ -252,6 +262,10 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   own) no longer shows the other's events, nor its status.
 - A custom resource's column read from a label or annotation whose name has
   dots showed nothing where the CRD wrote it in quotes.
+- Topology said an object's owner could not be read where its controller wrote
+  the owner's kind in lower case, as some of OpenShift's do.
+- A custom resource's column that counts what is ready is shown as a number, no
+  longer as a status.
 
 ## [5.1.1] - 2026-12-25
 

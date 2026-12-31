@@ -773,6 +773,16 @@ spec:
       rowClick: details
       search: true
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: networking.k8s.io, version: v1, resource: ingresses }
+    - id: routes
+      type: table
+      title: Routes
+      description: "OpenShift's: the hostnames its router serves, and the Services they go to. Those it refused come first."
+      colSpan: 12
+      rowClick: details
+      search: true
+      requires: [{ group: route.openshift.io, resource: routes }]
+      order: [{ path: $status, first: [HostAlreadyClaimed, InvalidHost, NoHostValue, ExtendedValidationFailed, Rejected, Pending] }, { path: metadata.name }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: route.openshift.io, version: v1, resource: routes }
     - id: networkpolicies
       type: table
       title: NetworkPolicies
@@ -5961,3 +5971,123 @@ spec:
       search: false
       hideWhenForbidden: true
       query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: pods, labelSelector: strimzi.io/kind=cluster-operator }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: openshift
+spec:
+  title: OpenShift
+  description: "The version of each OpenShift cluster and how far an update has got: the operators that carry it out, the nodes that restart on it, and the machines they are."
+  icon: refresh-cw
+  requires:
+    - { group: config.openshift.io, resource: clusterversions }
+  widgets:
+    - id: updating
+      type: stat
+      title: Clusters updating
+      description: On their way to another version, those that can't go on included.
+      colSpan: 3
+      icon: refresh-cw
+      selectable: true
+      showTotal: true
+      meter: [{ atLeast: 1, intent: warning }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: config.openshift.io, version: v1, resource: clusterversions }
+      where: [{ path: $status, op: in, value: [Updating, Failing] }]
+    - id: operators-wrong
+      type: stat
+      title: Operators in trouble
+      description: Unavailable, or degraded.
+      colSpan: 3
+      icon: triangle-alert
+      selectable: true
+      showTotal: true
+      meter: [{ atLeast: 1, intent: critical }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", group: config.openshift.io, version: v1, resource: clusteroperators }
+      where: [{ path: $status, op: in, value: [Unavailable, Degraded] }]
+      trend:
+        # The cluster version operator's, which counts the cluster itself as `version`.
+        query: 'count(max by (name) ((cluster_operator_conditions{name!="version",condition="Degraded"} == 1) or (cluster_operator_up{name!="version"} == 0))) or vector(0)'
+    - id: pools-behind
+      type: stat
+      title: Pools not updated
+      description: Pools of nodes with some still on an older configuration, held there or on their way.
+      colSpan: 3
+      icon: boxes
+      selectable: true
+      showTotal: true
+      meter: [{ atLeast: 1, intent: warning }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", group: machineconfiguration.openshift.io, version: v1, resource: machineconfigpools }
+      where: [{ path: "status.conditions[type=Updated].status", op: neq, value: "True" }]
+    - id: machines-not-running
+      type: stat
+      title: Machines not running
+      description: Failed, or yet to join as nodes.
+      colSpan: 3
+      icon: server-crash
+      selectable: true
+      showTotal: true
+      meter: [{ atLeast: 1, intent: warning }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: warning
+      requires: [{ group: machine.openshift.io, resource: machines }]
+      query: { cluster: "{{scope.cluster}}", group: machine.openshift.io, version: v1beta1, resource: machines }
+      where: [{ path: $status, op: neq, value: Running }]
+    - id: clusters
+      type: table
+      title: Clusters
+      description: Open one for its operators, the versions it had, and those it may update to.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      filterBy: [updating]
+      query: { cluster: "{{scope.cluster}}", group: config.openshift.io, version: v1, resource: clusterversions }
+    - id: operators
+      type: table
+      title: Operators
+      description: What each release is made of, those with something wrong first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      filterBy: [operators-wrong]
+      order: [{ path: $status, first: [Unavailable, Degraded, Progressing] }, { path: metadata.name }]
+      query: { cluster: "{{scope.cluster}}", group: config.openshift.io, version: v1, resource: clusteroperators }
+    - id: pools
+      type: table
+      title: Machine config pools
+      description: Nodes that share a configuration, which an update changes too. Each is drained and restarted for it.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      filterBy: [pools-behind]
+      actions: [pause, resume]
+      query: { cluster: "{{scope.cluster}}", group: machineconfiguration.openshift.io, version: v1, resource: machineconfigpools }
+    - id: machinesets
+      type: table
+      title: Machine sets
+      description: How many worker machines there are to be, and of which kind.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      actions: [scale, edit]
+      requires: [{ group: machine.openshift.io, resource: machinesets }]
+      emptyText: None. Where OpenShift didn't make the machines itself, there are none.
+      query: { cluster: "{{scope.cluster}}", group: machine.openshift.io, version: v1beta1, resource: machinesets }
+    - id: machines
+      type: table
+      title: Machines
+      description: Each is one node, or is to be. Those not running come first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      filterBy: [machines-not-running]
+      order: [{ path: $status, first: [Failed, Deleting, Provisioning, Provisioned, Pending] }, { path: metadata.name }]
+      actions: [delete]
+      requires: [{ group: machine.openshift.io, resource: machines }]
+      emptyText: None. Where OpenShift didn't make the machines itself, there are none.
+      query: { cluster: "{{scope.cluster}}", group: machine.openshift.io, version: v1beta1, resource: machines }

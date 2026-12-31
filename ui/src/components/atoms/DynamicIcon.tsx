@@ -29,13 +29,13 @@ export const ICONS: Record<string, LucideIcon> = {
   zap: Zap, "cloud-download": CloudDownload, "git-commit-horizontal": GitCommitHorizontal, trash: Trash2, "lock-keyhole": LockKeyhole, "lock-keyhole-open": LockKeyholeOpen,
   syringe: Syringe, telescope: Telescope, "radio-tower": RadioTower, stethoscope: Stethoscope, funnel: Funnel, inbox: Inbox,
   // Cluster providers
-  gke: Cloud, eks: Cloud, aks: Cloud, kind: Container, k3s: Cpu,
+  gke: Cloud, eks: Cloud, aks: Cloud, kind: Container, k3s: Cpu, openshift: Cloud,
 }
 
 /** Every Explore screen's, left of its trail: the sidebar's own for Explore. */
 export const EXPLORE_ICON = "compass"
 
-export const ICON_NAMES = Object.keys(ICONS).filter((n) => !["gke", "eks", "aks", "kind", "k3s"].includes(n))
+export const ICON_NAMES = Object.keys(ICONS).filter((n) => !["gke", "eks", "aks", "kind", "k3s", "openshift"].includes(n))
 
 const KIND_ICONS: Record<string, string> = {
   Pod: "box", Deployment: "layers", StatefulSet: "database", DaemonSet: "boxes", ReplicaSet: "layers",
@@ -109,6 +109,12 @@ const GROUP_KIND_ICONS: Record<string, string> = {
   "longhorn.io/RecurringJob": "clock",
   "longhorn.io/Setting": "settings",
   "serving.knative.dev/Service": "zap",
+  "config.openshift.io/ClusterVersion": "refresh-cw",
+  "config.openshift.io/ClusterOperator": "server-cog",
+  "route.openshift.io/Route": "route",
+  "machine.openshift.io/Machine": "server",
+  "machine.openshift.io/MachineSet": "layers",
+  "machineconfiguration.openshift.io/MachineConfigPool": "boxes",
   "serving.knative.dev/Configuration": "settings",
   "serving.knative.dev/Route": "route",
 }

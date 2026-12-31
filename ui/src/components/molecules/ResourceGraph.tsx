@@ -29,9 +29,10 @@ export interface GraphNode {
    * Traffic flows: `selects`, picked by a selector (a Service's pods);
    * `routes`, named as a backend (an HTTPRoute's Services). `contains`
    * stays still: in it (a Namespace's objects); so does `scales`: it sets
-   * how many run (a ScaledObject's Deployment).
+   * how many run (a ScaledObject's Deployment). `sends` is a sender's, whose
+   * traffic flows to the current node (`senders`).
    */
-  relation?: "selects" | "routes" | "contains" | "scales"
+  relation?: "selects" | "routes" | "contains" | "scales" | "sends"
   /** Written on the edge from its parent: the paths an HTTPRoute sends to it. */
   edgeLabel?: string
   /**
@@ -125,6 +126,8 @@ interface Edge {
   /** Traffic: the dashes move from the sender, where motion isn't reduced. */
   flowing?: boolean
   label?: string
+  /** The label is over the edge's start, not its end: of several edges to one node, each has its own. */
+  labelAtStart?: boolean
   /** The gap the edge crosses, for its label's room. */
   gap: number
 }
@@ -145,13 +148,18 @@ function labelledDepths(root: GraphNode): Set<number> {
 /**
  * Left-to-right tree: each leaf takes the next row, each parent sits level
  * with its first child (so the root is in view on a tall graph), and every
- * depth is a column.
+ * depth is a column. `senders` are in the column before the current node,
+ * beneath what manages it.
  */
-function layout(root: GraphNode, collapsed: Set<string>, stacks: Map<string, Stack>) {
+function layout(root: GraphNode, collapsed: Set<string>, stacks: Map<string, Stack>, senders: GraphNode[], currentId: string | undefined) {
   // Each column's x: a wider gap before one reached by a labelled edge (an HTTPRoute's paths).
   const labelled = labelledDepths(root)
+  const currentDepth = currentId ? pathTo(root, currentId).size - 1 : -1
+  const sending = currentDepth >= 0 ? senders : []
+  if (sending.some((s) => s.edgeLabel)) labelled.add(currentDepth)
   const gapBefore = (depth: number) => (labelled.has(depth) ? GAP_X_LABELED : GAP_X)
-  const xs = [0]
+  // With nothing above the current node, its senders have a column of their own.
+  const xs = [sending.length && currentDepth === 0 ? W + gapBefore(0) : 0]
   const xOf = (depth: number) => {
     while (xs.length <= depth) xs.push(xs[xs.length - 1] + W + gapBefore(xs.length))
     return xs[depth]
@@ -182,6 +190,18 @@ function layout(root: GraphNode, collapsed: Set<string>, stacks: Map<string, Sta
     return y
   }
   walk(root, 0, new Set())
+  const current = placed.find((p) => p.node.id === currentId)
+  if (current && sending.length) {
+    const gap = gapBefore(currentDepth)
+    const x = current.x - gap - W
+    let y = placed.reduce((below, p) => (p.x === x ? Math.max(below, p.y + H + GAP_Y) : below), current.y)
+    for (const node of sending) {
+      placed.push({ node, x, y, hidden: 0 })
+      edges.push({ from: { x: x + W, y: y + H / 2 }, to: { x: current.x, y: current.y + H / 2 }, dashed: true, flowing: true, label: node.edgeLabel, labelAtStart: true, gap })
+      y += H + GAP_Y
+    }
+    nextY = Math.max(nextY, y)
+  }
   return { placed, edges, width: xOf(Math.max(0, depths - 1)) + W, height: Math.max(H, nextY - GAP_Y) }
 }
 
@@ -265,10 +285,12 @@ function NodeBody({ node }: { node: GraphNode }) {
  * in the graph it was opened from, so moving between objects through their
  * graphs keeps each where it was clicked. `history` nodes stack behind their
  * active sibling of the same kind, and `finished` ones behind the first of
- * them, a `+` beneath unfolding them.
+ * them, a `+` beneath unfolding them. `senders` send the current node traffic
+ * without managing it: beside what's above it, on dashed edges flowing to it.
  */
 export function ResourceGraph({
   root,
+  senders,
   selectedId,
   currentId,
   anchor,
@@ -278,6 +300,8 @@ export function ResourceGraph({
   ref,
 }: {
   root: GraphNode
+  /** What sends traffic to the `currentId` node (a Service's routes). */
+  senders?: GraphNode[]
   selectedId?: string
   currentId?: string
   /** Where on the screen (as rects are measured) the current node goes, instead of the middle. */
@@ -298,7 +322,7 @@ export function ResourceGraph({
   // Stacks the reader unfolded, by their `key`.
   const [unfolded, setUnfolded] = useState<Set<string>>(new Set())
   const stacked = useMemo(() => stackHistory(root, unfolded, currentId ? pathTo(root, currentId) : new Set()), [root, unfolded, currentId])
-  const { placed, edges, width, height } = useMemo(() => layout(stacked.root, collapsed, stacked.stacks), [stacked, collapsed])
+  const { placed, edges, width, height } = useMemo(() => layout(stacked.root, collapsed, stacked.stacks, senders ?? [], currentId), [stacked, collapsed, senders, currentId])
   const unfold = (key: string) =>
     setUnfolded((s) => {
       const next = new Set(s)
@@ -365,10 +389,10 @@ export function ResourceGraph({
             return <path key={i} d={`M ${e.from.x} ${e.from.y} C ${mid} ${e.from.y}, ${mid} ${e.to.y}, ${e.to.x} ${e.to.y}`} fill="none" className={cn("stroke-border", e.flowing && "motion-safe:animate-[graph-flow_1s_linear_infinite]")} strokeWidth={1.5} strokeDasharray={e.dashed ? "4 4" : undefined} />
           })}
         </svg>
-        {/* What an edge carries (an HTTPRoute's paths), above its end. */}
+        {/* What an edge carries (an HTTPRoute's paths), above its end; a sender's, above its start. */}
         {edges.map((e, i) =>
           e.label ? (
-            <div key={`label-${i}`} title={e.label} className="absolute truncate rounded bg-card px-1 font-mono text-[10px] leading-4 text-muted-foreground dark:text-muted-foreground/70" style={{ left: e.to.x - e.gap + 12, top: e.to.y - 20, maxWidth: e.gap - 20 }}>
+            <div key={`label-${i}`} title={e.label} className="absolute truncate rounded bg-card px-1 font-mono text-[10px] leading-4 text-muted-foreground dark:text-muted-foreground/70" style={{ left: e.to.x - e.gap + 12, top: (e.labelAtStart ? e.from.y : e.to.y) - 20, maxWidth: e.gap - 20 }}>
               {e.label}
             </div>
           ) : null,
@@ -383,7 +407,7 @@ export function ResourceGraph({
           )
           const style = { left: x, top: y, width: W, height: H }
           const stack = stacked.stacks.get(node.id)
-          const label = `${node.kind} ${node.name}${node.id === currentId ? " (this object)" : ""}${stack?.folded ? `, ${stack.count} earlier behind it` : ""}${node.relation === "selects" ? " (selected, not managed)" : node.relation === "routes" ? ` (sent traffic${node.edgeLabel ? ` for ${node.edgeLabel}` : ""})` : node.relation === "contains" ? " (in it, not managed)" : node.relation === "scales" ? " (scaled, not managed)" : ""}${node.badges?.length ? `, ${node.badges.map((b) => `${b.label} ${b.value}`).join(", ")}` : ""}`
+          const label = `${node.kind} ${node.name}${node.id === currentId ? " (this object)" : ""}${stack?.folded ? `, ${stack.count} earlier behind it` : ""}${node.relation === "selects" ? " (selected, not managed)" : node.relation === "routes" ? ` (sent traffic${node.edgeLabel ? ` for ${node.edgeLabel}` : ""})` : node.relation === "sends" ? ` (sends it traffic${node.edgeLabel ? ` for ${node.edgeLabel}` : ""})` : node.relation === "contains" ? " (in it, not managed)" : node.relation === "scales" ? " (scaled, not managed)" : ""}${node.badges?.length ? `, ${node.badges.map((b) => `${b.label} ${b.value}`).join(", ")}` : ""}`
           const count = node.children?.length ?? 0
           return (
             <div key={node.id}>

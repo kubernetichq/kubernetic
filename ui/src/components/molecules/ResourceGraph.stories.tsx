@@ -113,6 +113,24 @@ export const Traffic: Story = {
   },
 }
 
+/** What sends the current node traffic is beside what manages it, each edge with what it is sent for. */
+export const Senders: Story = {
+  args: {
+    currentId: "svc",
+    senders: [
+      { id: "route", kind: "HTTPRoute", name: "payments-api", icon: "route", relation: "sends", edgeLabel: "/api, /v1", badges: [{ label: "Status", value: "Accepted", intent: "good" }] },
+      { id: "route-legacy", kind: "HTTPRoute", name: "payments-legacy", icon: "route", relation: "sends", edgeLabel: "/legacy", badges: [{ label: "Status", value: "NotAccepted", intent: "critical" }] },
+    ],
+    root: {
+      id: "app",
+      kind: "Kustomization",
+      name: "payments",
+      icon: "layers",
+      children: [{ id: "svc", kind: "Service", name: "payments-api", icon: "network", children: [{ ...pod("payments-api-7c9d4f5b8e-x2k4p", "Running"), relation: "selects" }] }],
+    },
+  },
+}
+
 /** Seen from one of its pods: the Deployment that owns it at the root, the pod it is seen from dashed. */
 export const SeenFromAPod: Story = {
   args: { root: app.children![1], currentId: "payments-api-7c9d4f5b8e-q8m1z" },

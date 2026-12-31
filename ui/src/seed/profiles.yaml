@@ -39,6 +39,7 @@ spec:
     - title: Infrastructure
       items:
         - page: nodes
+        - page: openshift
         - page: autoscaling
         - page: keda
         - page: karpenter

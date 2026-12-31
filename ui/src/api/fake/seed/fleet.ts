@@ -1,6 +1,6 @@
-// The fake fleet: six clusters, a handful of product teams, and the usual
+// The fake fleet: seven clusters, a handful of product teams, and the usual
 // platform add-ons. Calico runs prod-us's network, where Karpenter launches the nodes, Cilium staging's and dev's,
-// and Istio meshes prod-eu. A few things are deliberately broken so the UI has
+// and Istio meshes prod-eu. One is an OpenShift, part way through an update. A few things are deliberately broken so the UI has
 // something to show: a crash-looping worker, an unschedulable pod, a pending
 // volume and an image that doesn't exist. Every cluster answers and every node
 // is Ready, so no screen opens on a cluster warning; a story that is about an
@@ -382,7 +382,7 @@ const monitoring = (prometheusReplicas: number, storage = "200Gi", opts: { unsch
   ],
 })
 
-const storefront = (scale: number, opts: { otel?: boolean; tag?: string; host: string; pendingWeb?: boolean; canary?: string }): NamespaceSeed => ({
+const storefront = (scale: number, opts: { otel?: boolean; tag?: string; host?: string; pendingWeb?: boolean; canary?: string }): NamespaceSeed => ({
   name: "storefront",
   team: "team-storefront",
   workloads: [
@@ -472,6 +472,34 @@ const search = (scale: number, opts: { pendingVolume?: boolean }): NamespaceSeed
     },
   ],
 })
+
+/** OpenShift's own: a few of the namespaces its operators work in (see `openshift.ts`). */
+const openshift: NamespaceSeed[] = (
+  [
+    ["openshift-cluster-version", [["cluster-version-operator", 1]]],
+    ["openshift-machine-api", [["machine-api-operator", 1], ["machine-api-controllers", 1]]],
+    ["openshift-machine-config-operator", [["machine-config-operator", 1], ["machine-config-controller", 1], ["machine-config-daemon", 0]]],
+    ["openshift-ingress-operator", [["ingress-operator", 1]]],
+    ["openshift-ingress", [["router-default", 2, 443]]],
+    ["openshift-dns", [["dns-default", 0]]],
+    ["openshift-authentication", [["oauth-openshift", 2, 6443]]],
+    ["openshift-console", [["console", 2, 8443]]],
+    ["openshift-insights", [["insights-operator", 1]]],
+    ["openshift-monitoring", [["prometheus-k8s", 2, 9091], ["thanos-querier", 2, 9091], ["kube-state-metrics", 1, 8443]]],
+  ] as [string, [string, number, number?][]][]
+).map(([name, workloads]) => ({
+  name,
+  workloads: workloads.map(([w, replicas, port]) => ({
+    name: w,
+    // None: one on each node.
+    kind: w === "prometheus-k8s" ? "StatefulSet" : replicas ? "Deployment" : "DaemonSet",
+    image: `quay.io/openshift-release-dev/ocp-v4.0-art-dev:${w}`,
+    ...(replicas ? { replicas } : {}),
+    ...(port ? { port } : {}),
+    cpu: "20m",
+    memory: "100Mi",
+  })),
+}))
 
 // ---------------------------------------------------------------- clusters
 
@@ -584,6 +612,17 @@ export const FLEET: ClusterSeed[] = [
     pools: [{ name: "edge", count: 2, instanceType: "c6g.xlarge", cpu: 4, memoryGi: 8 }],
     namespaces: [kubeSystem("registry.k8s.io/kube-proxy:v1.33.3", [sealedSecrets]), fluxSystem, storefront(1, { host: "in.shop.acme.io" }), traefik, certManager, gatekeeper(1), metallb, monitoring(1, "20Gi"), longhorn],
   },
+  {
+    name: "ocp-eu-central-1",
+    spec: { displayName: "OpenShift (Frankfurt)", provider: "openshift", region: "eu-central-1", environment: "production", server: "https://api.ocp-eu-central-1.acme.io:6443" },
+    version: "v1.33.5",
+    ageDays: 143,
+    pools: [
+      { name: "master", count: 3, instanceType: "m6i.xlarge", cpu: 4, memoryGi: 16 },
+      { name: "worker", count: 3, instanceType: "m6i.2xlarge", cpu: 8, memoryGi: 32 },
+    ],
+    namespaces: [...openshift, storefront(1, { canary: "2.15.0-rc.2" })],
+  },
 ]
 
 export const shortName = (cluster: string) =>
@@ -594,4 +633,5 @@ export const shortName = (cluster: string) =>
     "staging-eu-west-1": "staging",
     "dev-kind": "dev",
     "edge-ap-south-1": "edge",
+    "ocp-eu-central-1": "ocp-eu",
   })[cluster] ?? cluster

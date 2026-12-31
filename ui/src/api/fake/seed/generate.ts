@@ -23,7 +23,7 @@ import { certManagerObjects } from "./certmanager"
 import { cnpgObjects, isCnpg } from "./cnpg"
 import { pgoObjects } from "./crunchy"
 import { crossplaneObjects, isManaged } from "./crossplane"
-import { ARGO_CRDS, CALICO_CRDS, CAPI_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEKEEPER_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KARPENTER_CRDS, KEDA_CRDS, KEDA_HTTP_CRDS, KNATIVE_CRDS, KYVERNO_CRDS, LONGHORN_CRDS, METALLB_CRDS, MONITORING_CRDS, PGO_CRDS, ROLLOUTS_CRDS, SEALED_SECRETS_CRDS, SECRETS_STORE_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, STRIMZI_CRDS, TEKTON_CRDS, TRAEFIK_CRDS, VELERO_CRDS, VPA_CRDS } from "./crds"
+import { ARGO_CRDS, CALICO_CRDS, CAPI_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEKEEPER_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KARPENTER_CRDS, KEDA_CRDS, KEDA_HTTP_CRDS, KNATIVE_CRDS, KYVERNO_CRDS, LONGHORN_CRDS, METALLB_CRDS, MONITORING_CRDS, OPENSHIFT_CRDS, PGO_CRDS, ROLLOUTS_CRDS, SEALED_SECRETS_CRDS, SECRETS_STORE_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, STRIMZI_CRDS, TEKTON_CRDS, TRAEFIK_CRDS, VELERO_CRDS, VPA_CRDS } from "./crds"
 import { CALICO_NS, calicoObjects } from "./calico"
 import { ciliumObjects, hasCilium } from "./cilium"
 import { ISTIO_NS, istioObjects } from "./istio"
@@ -51,12 +51,14 @@ import { hasMetallb, metallbObjects, METALLB_NS } from "./metallb"
 import { CAPI_NAMESPACES, clusterApiObjects, hasClusterApi } from "./clusterapi"
 import { hasKnative, knativeObjects, KNATIVE_APPS_NS, KNATIVE_EVENTING_NS, KNATIVE_SERVING_NS, KOURIER_NS } from "./knative"
 import { monitoringObjects } from "./monitoring"
+import { hasOpenShift, openshiftObjects } from "./openshift"
 
-const STORAGE_CLASS: Record<string, string> = { gke: "standard-rwo", eks: "gp3", kind: "standard", k3s: "local-path", aks: "managed-csi" }
+const STORAGE_CLASS: Record<string, string> = { gke: "standard-rwo", eks: "gp3", kind: "standard", k3s: "local-path", aks: "managed-csi", openshift: "gp3-csi" }
 const ZONES: Record<string, string[]> = {
   "europe-west1": ["europe-west1-b", "europe-west1-c", "europe-west1-d"],
   "us-east-1": ["us-east-1a", "us-east-1b", "us-east-1c"],
   "ap-south-1": ["ap-south-1a"],
+  "eu-central-1": ["eu-central-1a", "eu-central-1b", "eu-central-1c"],
   local: ["local"],
 }
 
@@ -66,6 +68,8 @@ function nodeName(c: ClusterSeed, pool: string, r: ReturnType<typeof rng>): stri
       return `gke-${shortName(c.name)}-${pool}-${r.hash(8)}-${r.hash(4)}`
     case "eks":
       return `ip-10-${r.int(0, 3)}-${r.int(0, 255)}-${r.int(2, 254)}.ec2.internal`
+    case "openshift":
+      return `ip-10-0-${r.int(0, 95)}-${r.int(2, 254)}.${c.spec.region}.compute.internal`
     case "kind":
       return `${c.name}-control-plane`
     default:
@@ -104,7 +108,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
           role: c.spec.provider === "kind" ? "control-plane" : undefined,
           ageMs: r.int(2, Math.min(40, c.ageDays)) * DAY,
           os: c.spec.provider === "gke" ? "Container-Optimized OS from Google" : c.spec.provider === "eks" ? "Amazon Linux 2023.8" : "Debian GNU/Linux 12 (bookworm)",
-          runtime: "containerd://2.0.6",
+          runtime: hasOpenShift(c) ? "cri-o://1.33.5" : "containerd://2.0.6",
         }),
       )
       if (ready) readyNodes.push(name)
@@ -137,6 +141,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (hasClusterApi(c)) out.push(...structuredClone(CAPI_CRDS))
   if (hasKnative(c)) out.push(...structuredClone(KNATIVE_CRDS))
   if (hasStrimzi(c)) out.push(...structuredClone(STRIMZI_CRDS))
+  if (hasOpenShift(c)) out.push(...structuredClone(OPENSHIFT_CRDS))
   if (hasKeda(c)) out.push(...structuredClone(KEDA_CRDS))
   if (hasKedaHttp(c)) out.push(...structuredClone(KEDA_HTTP_CRDS))
   if (hasSealedSecrets(c)) out.push(...structuredClone(SEALED_SECRETS_CRDS))
@@ -155,7 +160,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
     apiVersion: "storage.k8s.io/v1",
     kind: "StorageClass",
     metadata: meta(ctx, ctx.storageClass, undefined, clusterAge, { annotations: { "storageclass.kubernetes.io/is-default-class": "true" } }),
-    provisioner: hasLonghorn(c) ? LONGHORN_DRIVER : { gke: "pd.csi.storage.gke.io", eks: "ebs.csi.aws.com", kind: "rancher.io/local-path", k3s: "rancher.io/local-path", aks: "disk.csi.azure.com" }[c.spec.provider],
+    provisioner: hasLonghorn(c) ? LONGHORN_DRIVER : { gke: "pd.csi.storage.gke.io", eks: "ebs.csi.aws.com", kind: "rancher.io/local-path", k3s: "rancher.io/local-path", aks: "disk.csi.azure.com", openshift: "ebs.csi.aws.com" }[c.spec.provider],
     reclaimPolicy: "Delete",
     volumeBindingMode: hasLonghorn(c) ? "Immediate" : "WaitForFirstConsumer",
     ...(hasLonghorn(c) ? { allowVolumeExpansion: true, parameters: { numberOfReplicas: "2", staleReplicaTimeout: "2880", fsType: "ext4" } } : {}),
@@ -354,6 +359,8 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   out.push(...knativeObjects(c, ctx, out))
   // On its own random stream, after its operator's pod.
   out.push(...strimziObjects(c, ctx, out))
+  // On its own random stream, after the nodes, the pods on them and the Services its Routes send to.
+  out.push(...openshiftObjects(c, ctx, out))
   // After ESO and CloudNativePG: it resolves their Secrets and monitors their clusters.
   out.push(...monitoringObjects(c, ctx, out))
   out.push(...rolloutObjects(c, ctx, out))
@@ -538,7 +545,10 @@ function clusterObjects(generated: Map<string, K8sObject[]>, unreachable: Readon
       // Where monitoring is, set up as onboarding would: kube-prometheus' Prometheus.
       spec: objs.some((o) => o.kind === "Service" && o.apiVersion === "v1" && o.metadata.namespace === "monitoring" && o.metadata.name === "prometheus-k8s")
         ? { ...c.spec, metrics: [{ name: "monitoring/prometheus-k8s", kind: "prometheus", default: true, service: { namespace: "monitoring", name: "prometheus-k8s", port: "http", scheme: "http" } }] }
-        : c.spec,
+        : // OpenShift's own: its querier, by its Route.
+          c.spec.provider === "openshift"
+          ? { ...c.spec, metrics: [{ name: "openshift-monitoring/thanos-querier", kind: "thanos", default: true, route: { namespace: "openshift-monitoring", name: "thanos-querier", host: `thanos-querier-openshift-monitoring.apps.${c.name}.acme.io` } }] }
+          : c.spec,
       status: unreachable.has(c.name)
         ? {
             phase: "Unreachable",
@@ -686,7 +696,7 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
   for (const c of FLEET) {
     const short = shortName(c.name)
     for (const ns of c.namespaces) {
-      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", GATEKEEPER_NS, ROLLOUTS_NS, TEKTON_NS, OTEL_OPERATOR_NS, OTEL_NS, METALLB_NS, LONGHORN_NS, STRIMZI_NS, STREAMING_NS, ...CAPI_NAMESPACES, KNATIVE_SERVING_NS, KNATIVE_EVENTING_NS, KOURIER_NS, KNATIVE_APPS_NS, "crossplane-system", "keda", VELERO_NS].includes(ns.name)) continue
+      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", GATEKEEPER_NS, ROLLOUTS_NS, TEKTON_NS, OTEL_OPERATOR_NS, OTEL_NS, METALLB_NS, LONGHORN_NS, STRIMZI_NS, STREAMING_NS, ...CAPI_NAMESPACES, KNATIVE_SERVING_NS, KNATIVE_EVENTING_NS, KOURIER_NS, KNATIVE_APPS_NS, "crossplane-system", "keda", VELERO_NS].includes(ns.name) || ns.name.startsWith("openshift-")) continue
       if (ns.name === "kubernetic-system") add("kubernetic", c.name, ns.name, "platform/kubernetic")
       // Each team's composite resources, from its folder in the deploy repo.
       else if (ns.name.startsWith("infra-")) add(ns.name, c.name, ns.name, `infra/${ns.name.slice("infra-".length)}`)

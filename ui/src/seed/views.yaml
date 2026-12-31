@@ -731,6 +731,9 @@ spec:
     - { header: Node pool, path: 'metadata.labels["karpenter.sh/nodepool"]', format: link, link: "/r/{{$cluster}}/karpenter.sh/v1/nodepools/_/{{$value}}", hideWhenEmpty: true }
     - { header: Node claim, path: "metadata.ownerReferences[kind=NodeClaim].name", format: link, ref: "metadata.ownerReferences[kind=NodeClaim]", hideWhenEmpty: true }
     - { header: Capacity type, path: 'metadata.labels["karpenter.sh/capacity-type"]', hideWhenEmpty: true }
+    # OpenShift's: whether it has the configuration its pool is to have, and what keeps it from it.
+    - { header: Machine config, path: 'metadata.annotations["machineconfiguration.openshift.io/state"]', format: status, intents: { Done: good, Working: warning }, hideWhenEmpty: true }
+    - { header: Config problem, path: 'metadata.annotations["machineconfiguration.openshift.io/reason"]', hideWhenEmpty: true }
     - { header: Internal IP, path: "status.addresses[type=InternalIP].address", format: mono }
     - { header: OS image, path: status.nodeInfo.osImage }
     - { header: Container runtime, path: status.nodeInfo.containerRuntimeVersion, format: mono }
@@ -12903,3 +12906,364 @@ spec:
       confirm: "The operator brings it to what its spec says, with every change made since it was paused."
       when: [{ path: 'metadata.annotations["strimzi.io/pause-reconciliation"]', op: eq, value: "true" }]
       patch: { metadata: { annotations: { strimzi.io/pause-reconciliation: null } } }
+---
+# OpenShift: the cluster itself, as objects. One ClusterVersion each, named `version`.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: openshift-clusterversions
+spec:
+  target: { group: config.openshift.io, resource: clusterversions }
+  icon: refresh-cw
+  topology:
+    # Its operator makes one for each operator of the release.
+    children: [{ group: config.openshift.io, resource: clusteroperators }]
+  extraColumns:
+    # In place of the message the type prints under this name, which is Progress here.
+    - { header: Status, description: "Updating while it is on its way to another version, Failing when something keeps it from it.", path: $status, format: status }
+    - { header: Progress, path: "status.conditions[type=Progressing].message" }
+    - { header: Target, description: "The version it is to have. The same as Version once it has it.", path: status.desired.version, format: mono }
+    - { header: Channel, description: "Where the versions it may update to come from.", path: spec.channel }
+    - { header: Updates, description: "Versions recommended to update to.", path: "status.availableUpdates[*].version" }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Version, description: "The last one it finished updating to.", path: "status.history[state=Completed].version", format: mono }
+    - { header: Target, path: status.desired.version, format: mono }
+    - { header: Progress, path: "status.conditions[type=Progressing].message" }
+    - { header: Why it fails, path: "status.conditions[type=Failing].message", hideWhenEmpty: true }
+    - { header: Channel, path: spec.channel }
+    - { header: Updates, description: "Versions recommended to update to.", path: "status.availableUpdates[*].version", format: mono, hideWhenEmpty: true }
+    - { header: Upgradeable, description: "Whether an update to another minor version may start.", path: "status.conditions[type=Upgradeable].status", format: status, intents: { "False": warning }, hideWhenEmpty: true }
+    - { header: Not upgradeable for, path: "status.conditions[type=Upgradeable].message", hideWhenEmpty: true }
+    - { header: Cluster ID, path: spec.clusterID, format: mono }
+  overview:
+    - id: operators
+      type: table
+      title: Operators
+      description: What the release is made of, those with something wrong first.
+      colSpan: 12
+      search: true
+      pageSize: 10
+      order: [{ path: $status, first: [Unavailable, Degraded, Progressing] }, { path: metadata.name }]
+      query: { cluster: "{{object.$cluster}}", group: config.openshift.io, version: v1, resource: clusteroperators }
+    - id: history
+      type: detail
+      title: History
+      description: The versions it had, the latest first.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.history
+      fields:
+        - { header: Version, path: version, format: mono }
+        - { header: State, path: state, format: status, intents: { Partial: warning, Completed: good } }
+        - { header: Started, path: startedTime, format: age }
+        - { header: Took, template: "{{startedTime ?? ''}}/{{completionTime ?? ''}}", format: duration }
+        - { header: Signed, description: "Whether its release image's signature was verified.", path: verified }
+    - id: conditional-updates
+      type: detail
+      title: Updates with known risks
+      description: Versions it could update to that are not recommended for every cluster, and why.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.conditionalUpdates
+      hideWhenEmpty: true
+      fields:
+        - { header: Version, path: release.version, format: mono }
+        - { header: Recommended, path: "conditions[type=Recommended].status", format: status }
+        - { header: Risk, path: "risks[*].name" }
+        - { header: What it is, path: "conditions[type=Recommended].message" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: openshift-clusteroperators
+spec:
+  target: { group: config.openshift.io, resource: clusteroperators }
+  icon: server-cog
+  extraColumns:
+    - { header: Status, description: "The worst it says of itself: Unavailable, Degraded, Progressing, else Available.", path: $status, format: status }
+    - header: Message
+      description: Why it is unavailable or degraded, or what it is changing.
+      cases:
+        - { when: [{ path: "status.conditions[type=Available].status", op: eq, value: "False" }], value: "{{status.conditions[type=Available].message ?? ''}}" }
+        - { when: [{ path: "status.conditions[type=Degraded].status", op: eq, value: "True" }], value: "{{status.conditions[type=Degraded].message ?? ''}}" }
+        - { when: [{ path: "status.conditions[type=Progressing].status", op: eq, value: "True" }], value: "{{status.conditions[type=Progressing].message ?? ''}}" }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Version, path: "status.versions[name=operator].version", format: mono }
+    - { header: Unavailable, path: "status.conditions[type=Available].reason", hideWhenEmpty: true }
+    - { header: Degraded since, path: "status.conditions[type=Degraded].lastTransitionTime", format: age, hideWhenEmpty: true }
+  overview:
+    - id: related
+      type: detail
+      title: Related objects
+      description: Where to look when something is wrong with it.
+      colSpan: 6
+      source: "{{object}}"
+      rows: status.relatedObjects
+      hideWhenEmpty: true
+      fields:
+        - { header: Type, template: "{{resource}}", format: mono }
+        - { header: Group, path: group, format: mono }
+        - { header: Namespace, path: namespace }
+        - { header: Name, path: name }
+    - id: versions
+      type: detail
+      title: Versions
+      description: Of itself, and of what it runs.
+      colSpan: 6
+      source: "{{object}}"
+      rows: status.versions
+      hideWhenEmpty: true
+      fields:
+        - { header: Of, path: name }
+        - { header: Version, path: version, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: openshift-routes
+spec:
+  target: { group: route.openshift.io, resource: routes }
+  icon: route
+  topology:
+    sendsTo:
+      # The whole spec is its one rule: a Service, and those it shares its traffic with.
+      rules: spec
+      refs: [to, alternateBackends]
+      kind: Service
+  extraColumns:
+    - { header: Status, description: "Admitted once a router serves it, else why the router refused it.", path: $status, format: status }
+    - header: Host/Port
+      description: "Where it is asked for: its own hostname, else the one its router gave it."
+      cases:
+        - { when: [{ path: "status.ingress[*].host", op: missing }, { path: spec.host, op: missing }], value: "" }
+        - { when: [{ path: spec.tls.termination, op: exists }], value: "https://{{spec.host ?? status.ingress[0].host ?? ''}}{{spec.path ?? ''}}" }
+        - { value: "http://{{spec.host ?? status.ingress[0].host ?? ''}}{{spec.path ?? ''}}" }
+      format: link
+      link: "{{$value}}"
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Why, path: "status.ingress[*].conditions[*].message", hideWhenEmpty: true }
+    - header: URL
+      description: "Its own hostname, else the one its router gave it."
+      cases:
+        - { when: [{ path: "status.ingress[*].host", op: missing }, { path: spec.host, op: missing }], value: "" }
+        - { when: [{ path: spec.tls.termination, op: exists }], value: "https://{{spec.host ?? status.ingress[0].host ?? ''}}{{spec.path ?? ''}}" }
+        - { value: "http://{{spec.host ?? status.ingress[0].host ?? ''}}{{spec.path ?? ''}}" }
+      format: link
+      link: "{{$value}}"
+    - { header: Service, path: spec.to.name, format: link, link: "/r/{{$cluster}}/core/v1/services/{{metadata.namespace}}/{{$value}}" }
+    - { header: Weight, description: "The Service's, beside those of the others it shares its traffic with.", path: spec.to.weight, hideWhenEmpty: true }
+    - { header: Port, path: spec.port.targetPort, format: mono }
+    - header: Encryption
+      description: Where the traffic is decrypted.
+      cases:
+        - { when: [{ path: spec.tls.termination, op: eq, value: edge }], value: "Edge: by the router, plain to the pods" }
+        - { when: [{ path: spec.tls.termination, op: eq, value: reencrypt }], value: "Re-encrypt: by the router, and again to the pods" }
+        - { when: [{ path: spec.tls.termination, op: eq, value: passthrough }], value: "Passthrough: by the pods, the router reads none of it" }
+        - { value: "None" }
+    - { header: Plain HTTP, description: "What a request without TLS gets.", path: spec.tls.insecureEdgeTerminationPolicy, hideWhenEmpty: true }
+    - { header: Routers, path: "status.ingress[*].routerName" }
+  overview:
+    - id: alternate
+      type: detail
+      title: Other Services
+      description: "Those it shares its traffic with, each by its weight beside the others' and its own Service's."
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.alternateBackends
+      hideWhenEmpty: true
+      fields:
+        - { header: Service, path: name, format: link, ref: ., refType: { group: "", kind: Service } }
+        - { header: Weight, path: weight, align: right }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      # The router's own. Prometheus keeps its own namespace label for the router's, so the route's is `exported_namespace`.
+      widgets:
+        - id: responses
+          type: timeseries
+          title: Responses per second
+          description: By status. The router reads none of a passthrough route's, so it has none.
+          colSpan: 12
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - { query: 'sum by (code) (rate(haproxy_backend_http_responses_total{exported_namespace="{{object.metadata.namespace}}",route="{{object.metadata.name}}"}[{{range.rate}}]))', legend: "{{metric.code}}" }
+        - id: traffic
+          type: timeseries
+          title: Traffic
+          colSpan: 12
+          cluster: "{{object.$cluster}}"
+          unit: bytesPerSecond
+          series:
+            - { query: 'sum(rate(haproxy_server_bytes_in_total{exported_namespace="{{object.metadata.namespace}}",route="{{object.metadata.name}}"}[{{range.rate}}]))', legend: in }
+            - { query: 'sum(rate(haproxy_server_bytes_out_total{exported_namespace="{{object.metadata.namespace}}",route="{{object.metadata.name}}"}[{{range.rate}}]))', legend: out }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: openshift-machinesets
+spec:
+  target: { group: machine.openshift.io, resource: machinesets }
+  icon: layers
+  topology:
+    children: [{ group: machine.openshift.io, resource: machines }]
+  extraColumns:
+    - { header: Status, path: $status, format: status }
+    - { header: Type, path: 'spec.template.spec.providerSpec.value.instanceType', format: mono, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Machines, template: "{{status.availableReplicas ?? 0}} of {{spec.replicas}} available" }
+    - { header: Instance type, path: spec.template.spec.providerSpec.value.instanceType, format: mono, hideWhenEmpty: true }
+    - { header: Zone, path: spec.template.spec.providerSpec.value.placement.availabilityZone, hideWhenEmpty: true }
+    - { header: Deletes first, description: "Which machines go when it is scaled down. Random unless it says so.", path: spec.deletePolicy, hideWhenEmpty: true }
+    - { header: Why it fails, path: status.errorMessage, hideWhenEmpty: true }
+  overview:
+    - id: machines
+      type: table
+      title: Machines
+      colSpan: 12
+      search: true
+      pageSize: 10
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: machine.openshift.io, version: v1beta1, resource: machines, labelSelector: "{{object.spec.selector.matchLabels}}" }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: machines
+          type: timeseries
+          title: Machines
+          colSpan: 12
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - { query: 'max(mapi_machine_set_status_replicas{name="{{object.metadata.name}}"})', legend: machines }
+            - { query: 'max(mapi_machine_set_status_replicas_available{name="{{object.metadata.name}}"})', legend: available }
+  actions:
+    - name: scale
+      key: "s"
+      label: Scale
+      icon: scaling
+      inputs:
+        - { name: replicas, label: Machines, help: "With more, machines are started and join as nodes. With fewer, some are drained and terminated, picked by the set's delete policy.", type: number, min: 0, max: 1000, required: true, default: "{{spec.replicas}}" }
+      patch:
+        spec:
+          replicas: "{{inputs.replicas}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: openshift-machines
+spec:
+  target: { group: machine.openshift.io, resource: machines }
+  icon: server
+  topology:
+    # Its one node, which it names, and which names it by an annotation: the node starts at the set.
+    passthrough: true
+    resources: status.nodeRef
+    annotation: { key: machine.openshift.io/machine, pattern: "^(?<namespace>[^/]+)/(?<name>.+)$" }
+  extraColumns:
+    - { header: Phase, path: $status, format: status }
+    - { header: Node, path: status.nodeRef.name, format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
+    - { header: Message, description: "Why it failed.", path: status.errorMessage }
+  summary:
+    - { header: Phase, path: $status, format: status }
+    - { header: Why it fails, path: status.errorMessage, hideWhenEmpty: true }
+    - { header: Node, path: status.nodeRef.name, format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
+    - { header: Machine set, path: "metadata.ownerReferences[kind=MachineSet].name", format: link, ref: "metadata.ownerReferences[kind=MachineSet]", hideWhenEmpty: true }
+    - { header: Role, path: 'metadata.labels["machine.openshift.io/cluster-api-machine-role"]' }
+    - { header: Instance type, path: 'metadata.labels["machine.openshift.io/instance-type"]', format: mono, hideWhenEmpty: true }
+    - { header: Zone, path: 'metadata.labels["machine.openshift.io/zone"]', hideWhenEmpty: true }
+    - { header: Instance, path: 'metadata.annotations["machine.openshift.io/instance-state"]', hideWhenEmpty: true }
+    - { header: Provider ID, path: spec.providerID, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: openshift-machineconfigpools
+spec:
+  target: { group: machineconfiguration.openshift.io, resource: machineconfigpools }
+  icon: boxes
+  extraColumns:
+    - { header: Status, description: "Updated once every node has its configuration. Paused, its nodes stay on the one they have.", path: $status, format: status }
+    - { header: UpdatedMachineCount, description: "How many of its nodes have the configuration they are to have.", path: status.updatedMachineCount, format: number, align: right }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Nodes updated, template: "{{status.updatedMachineCount ?? 0}} of {{status.machineCount ?? 0}}" }
+    - { header: Ready, description: "Updated, and taking pods.", path: status.readyMachineCount }
+    - { header: Unavailable, path: status.unavailableMachineCount }
+    - { header: Degraded, path: status.degradedMachineCount }
+    - { header: At a time, description: "How many nodes may be down at once while it updates. One unless it says so.", path: spec.maxUnavailable, hideWhenEmpty: true }
+    - { header: Doing, path: "status.conditions[type=Updating].message", hideWhenEmpty: true }
+    - { header: Wrong, path: "status.conditions[type=NodeDegraded].message", hideWhenEmpty: true }
+    - { header: Configuration, path: status.configuration.name, format: mono }
+    - { header: Going to, path: spec.configuration.name, format: mono }
+  overview:
+    - id: nodes
+      type: table
+      title: Nodes
+      description: "Each is drained, given its new configuration and restarted in its turn."
+      colSpan: 12
+      emptyText: "None. A control plane node that takes pods too is in the control plane's pool."
+      search: true
+      pageSize: 10
+      query:
+        cluster: "{{object.$cluster}}"
+        group: ""
+        version: v1
+        resource: nodes
+        labelSelector: "{{object.spec.nodeSelector.matchLabels}}"
+        # A node of two roles is in one pool: that whose configuration it is given.
+        where:
+          - path: 'metadata.annotations["machineconfiguration.openshift.io/desiredConfig"]'
+            op: in
+            value: ["{{object.spec.configuration.name ?? '-'}}", "{{object.status.configuration.name ?? '-'}}"]
+      columns:
+        - { header: Node, path: metadata.name, format: link, link: $detail }
+        - { header: Status, path: $status, format: status }
+        - { header: Schedulable, cases: [{ when: [{ path: spec.unschedulable, op: eq, value: "true" }], value: "No" }, { value: "Yes" }] }
+        - { header: Configuration, description: "Done once it has the one it is to have. Working while it is changed.", path: 'metadata.annotations["machineconfiguration.openshift.io/state"]', format: status, intents: { Done: good, Working: warning } }
+        - { header: Has, path: 'metadata.annotations["machineconfiguration.openshift.io/currentConfig"]', format: mono }
+        - { header: Going to, path: 'metadata.annotations["machineconfiguration.openshift.io/desiredConfig"]', format: mono }
+        - { header: Why, path: 'metadata.annotations["machineconfiguration.openshift.io/reason"]' }
+        - { header: OS, path: status.nodeInfo.osImage, priority: 1 }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: nodes
+          type: timeseries
+          title: Nodes
+          description: How many have the configuration they are to have, and how many are down for it
+          colSpan: 12
+          cluster: "{{object.$cluster}}"
+          unit: number
+          series:
+            - { query: 'max(mco_machine_count{pool="{{object.metadata.name}}"})', legend: nodes }
+            - { query: 'max(mco_updated_machine_count{pool="{{object.metadata.name}}"})', legend: updated }
+            - { query: 'max(mco_unavailable_machine_count{pool="{{object.metadata.name}}"})', legend: unavailable }
+            - { query: 'max(mco_degraded_machine_count{pool="{{object.metadata.name}}"})', legend: degraded }
+  actions:
+    - name: pause
+      key: "z"
+      label: Pause
+      icon: pause
+      confirm: "No more of its nodes are updated until it is resumed, and their certificates are not renewed either: don't leave it paused."
+      when: [{ path: spec.paused, op: neq, value: "true" }]
+      patch:
+        spec:
+          paused: true
+    - name: resume
+      key: "z"
+      label: Resume
+      icon: play
+      confirm: "Nodes that aren't on its configuration are drained and restarted, a few at a time."
+      when: [{ path: spec.paused, op: eq, value: "true" }]
+      patch:
+        spec:
+          paused: false

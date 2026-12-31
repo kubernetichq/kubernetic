@@ -248,6 +248,9 @@ func GuessProvider(server string) string {
 		return "aks"
 	case strings.Contains(server, "127.0.0.1"), strings.Contains(server, "localhost"):
 		return "kind"
+	case strings.Contains(server, "://api.") && strings.HasSuffix(server, ":6443"):
+		// How OpenShift's installer names it: api.<cluster>.<domain>:6443.
+		return "openshift"
 	default:
 		// GKE endpoints are bare IPs; it is the likeliest managed provider behind one.
 		return "gke"

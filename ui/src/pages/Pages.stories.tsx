@@ -47,6 +47,8 @@ export const PageViewClusterAPI: Story = { render: () => <PageViewPage />, param
 export const PageViewMetalLB: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/metallb" } }
 /** Knative on staging: a service trying a new revision, one scaled to zero, one whose last revision failed, and a trigger to a Service that isn't there. */
 export const PageViewKnative: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/knative" } }
+/** An OpenShift cluster halfway through an update: its operators done but for one, its nodes restarting in turn, and a machine its cloud refused. */
+export const PageViewOpenShift: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/openshift" } }
 export const PageViewSealedSecrets: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/sealed-secrets" } }
 export const PageViewKarpenter: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/karpenter" } }
 /** Secrets mounted from AWS and Vault, and a pod on staging whose role Vault refuses. */
@@ -111,6 +113,8 @@ export const MetricsVeleroSchedule: Story = { render: () => <ResourceDetailPage 
 export const TopologyVeleroSchedule: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/prod-eu-west-1/velero.io/v1/schedules/velero/payments?tab=topology" } }
 /** A Postgres cluster's: what names it, and of its backups those a schedule took beneath that. */
 export const TopologyPostgres: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/staging-eu-west-1/postgresql.cnpg.io/v1/clusters/payments/payments-db?tab=topology" } }
+/** What sends a Service traffic is beside what manages it: its Routes, one of them refused. */
+export const TopologyServiceRoutes: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/ocp-eu-central-1/core/v1/services/storefront/storefront-web?tab=topology" } }
 /** A certificate being renewed: each request, its ACME order, and the challenge that is stuck. */
 export const TopologyCertificate: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/staging-eu-west-1/cert-manager.io/v1/certificates/storefront/storefront-web-tls?tab=topology" } }
 /** An Argo CD application's: what it deployed into another cluster, read there, and whether each is in sync. */

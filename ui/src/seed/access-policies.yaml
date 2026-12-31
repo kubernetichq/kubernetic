@@ -81,12 +81,12 @@ spec:
   rules:
     - clusters: ["dev-*", "staging-*"]
       namespaces: [payments, "payments-pr-*"]
-      apiGroups: ["", apps, argoproj.io, tekton.dev, batch, autoscaling, autoscaling.k8s.io, keda.sh, eventing.keda.sh, http.keda.sh, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, opentelemetry.io, postgresql.cnpg.io, external-secrets.io, secrets-store.csi.x-k8s.io, bitnami.com, kyverno.io, wgpolicyk8s.io, templates.gatekeeper.sh, constraints.gatekeeper.sh]
+      apiGroups: ["", apps, argoproj.io, tekton.dev, batch, autoscaling, autoscaling.k8s.io, keda.sh, eventing.keda.sh, http.keda.sh, networking.k8s.io, route.openshift.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, opentelemetry.io, postgresql.cnpg.io, external-secrets.io, secrets-store.csi.x-k8s.io, bitnami.com, kyverno.io, wgpolicyk8s.io, templates.gatekeeper.sh, constraints.gatekeeper.sh]
       resources: ["*"]
       verbs: ["*"]
     - clusters: ["prod-*"]
       namespaces: [payments]
-      apiGroups: ["", apps, argoproj.io, tekton.dev, batch, autoscaling, autoscaling.k8s.io, keda.sh, eventing.keda.sh, http.keda.sh, networking.k8s.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, opentelemetry.io, postgresql.cnpg.io, external-secrets.io, secrets-store.csi.x-k8s.io, bitnami.com, kyverno.io, wgpolicyk8s.io, templates.gatekeeper.sh, constraints.gatekeeper.sh]
+      apiGroups: ["", apps, argoproj.io, tekton.dev, batch, autoscaling, autoscaling.k8s.io, keda.sh, eventing.keda.sh, http.keda.sh, networking.k8s.io, route.openshift.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, opentelemetry.io, postgresql.cnpg.io, external-secrets.io, secrets-store.csi.x-k8s.io, bitnami.com, kyverno.io, wgpolicyk8s.io, templates.gatekeeper.sh, constraints.gatekeeper.sh]
       resources: ["*"]
       verbs: [get, list, watch]
     # Production databases are read-only too, but the team can take a backup before a migration.
@@ -119,7 +119,7 @@ kind: AccessPolicy
 metadata:
   name: sre-oncall
 spec:
-  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, promote, abort and undo Argo Rollouts, run again and cancel Tekton runs, Flux reconcile and suspend, Postgres scale, restart, roles and backups, Velero backups, restores and pausing schedules, scaling and pausing Prometheus and Alertmanager, pausing Crossplane, pausing KEDA, raising a Karpenter pool's limits).
+  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, promote, abort and undo Argo Rollouts, run again and cancel Tekton runs, Flux reconcile and suspend, Postgres scale, restart, roles and backups, Velero backups, restores and pausing schedules, scaling and pausing Prometheus and Alertmanager, pausing Crossplane, pausing KEDA, raising a Karpenter pool's limits, scaling OpenShift's MachineSets and pausing its MachineConfigPools).
   subjects:
     - kind: Group
       name: sre-oncall
@@ -203,13 +203,22 @@ spec:
       apiGroups: [karpenter.sh]
       resources: [nodepools]
       verbs: [patch]
+    # OpenShift: more machines, and nodes kept from restarting during an incident.
+    - clusters: ["*"]
+      apiGroups: [machine.openshift.io]
+      resources: [machinesets]
+      verbs: [patch]
+    - clusters: ["*"]
+      apiGroups: [machineconfiguration.openshift.io]
+      resources: [machineconfigpools]
+      verbs: [patch]
     # Pausing Crossplane stops it fighting a manual fix in the cloud.
     - clusters: [mgmt-eu-west]
       apiGroups: [platform.acme.io]
       resources: ["*"]
       verbs: [patch]
   ui:
-    pages: [home, workloads, events, monitoring, opentelemetry, nodes, autoscaling, keda, karpenter, cluster-api, storage, snapshots, velero, longhorn, gateway, traefik, istio, calico, cilium, metallb, knative, certificates, secrets-store, sealed-secrets, argocd, argo-rollouts, tekton, flux, cnpg, crunchy-postgres, strimzi, kyverno, gatekeeper, crossplane, payments, access]
+    pages: [home, workloads, events, monitoring, opentelemetry, nodes, openshift, autoscaling, keda, karpenter, cluster-api, storage, snapshots, velero, longhorn, gateway, traefik, istio, calico, cilium, metallb, knative, certificates, secrets-store, sealed-secrets, argocd, argo-rollouts, tekton, flux, cnpg, crunchy-postgres, strimzi, kyverno, gatekeeper, crossplane, payments, access]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy

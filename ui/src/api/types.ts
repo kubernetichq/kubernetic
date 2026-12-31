@@ -323,7 +323,7 @@ export interface ClusterCandidate {
   name: string
   server: string
   /** Guessed from the server's URL. */
-  provider: "gke" | "eks" | "aks" | "kind" | "k3s"
+  provider: "gke" | "eks" | "aks" | "kind" | "k3s" | "openshift"
   hub: boolean
 }
 
