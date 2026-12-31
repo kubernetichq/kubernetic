@@ -194,6 +194,16 @@ const argoRollouts = (replicas: number): NamespaceSeed => ({
   ],
 })
 
+/** Argo Workflows (see `argoWorkflows.ts`), labelled as its manifests do. */
+const argoWorkflows: NamespaceSeed = {
+  name: "argo",
+  team: "platform",
+  workloads: [
+    { name: "workflow-controller", kind: "Deployment", image: "quay.io/argoproj/workflow-controller:v4.1.8", replicas: 1, port: 9090, cpu: "100m", memory: "128Mi", labels: { app: "workflow-controller" } },
+    { name: "argo-server", kind: "Deployment", image: "quay.io/argoproj/argocli:v4.1.8", replicas: 1, port: 2746, cpu: "50m", memory: "64Mi", labels: { app: "argo-server" } },
+  ],
+}
+
 /** Tekton Pipelines (see `tekton.ts`), labelled as its manifests do. */
 const tekton: NamespaceSeed = {
   name: "tekton-pipelines",
@@ -605,6 +615,7 @@ export const FLEET: ClusterSeed[] = [
       velero,
       gatekeeper(1),
       argoRollouts(1),
+      argoWorkflows,
       tekton,
       ...opentelemetry,
       ...knative,

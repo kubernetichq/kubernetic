@@ -33,6 +33,7 @@ spec:
       items:
         - page: argocd
         - page: argo-rollouts
+        - page: argo-workflows
         - page: tekton
         - page: flux
         - page: github
@@ -111,4 +112,5 @@ spec:
       items:
         - page: argocd
         - page: argo-rollouts
+        - page: argo-workflows
         - page: tekton

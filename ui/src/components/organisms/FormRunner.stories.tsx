@@ -27,7 +27,7 @@ const meta = {
   args: { name: "web-service" },
   // Forms default their cluster to the top bar's.
   parameters: { scope: { cluster: "staging-eu-west-1" } },
-  argTypes: { name: { control: "select", options: ["web-service", "namespace", "persistent-volume", "strimzi-kafka", "strimzi-topic", "strimzi-user", "argocd-application", "argocd-project", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "opentelemetry-collector", "opentelemetry-instrumentation", "karpenter-node-pool", "karpenter-ec2-node-class", "secret-provider-class", "velero-schedule", "velero-restore", "sealed-secret", "gatekeeper-constraint", "tekton-pipeline-run", "argo-rollout-canary", "argo-rollout-blue-green", "argo-analysis-template", "metallb-address-pool", "metallb-l2-advertisement", "metallb-bgp-peer", "metallb-bgp-advertisement", "longhorn-recurring-job", "longhorn-backup-target", "capi-cluster", "knative-service", "knative-trigger"] } },
+  argTypes: { name: { control: "select", options: ["web-service", "argo-workflow", "argo-cron-workflow", "namespace", "persistent-volume", "strimzi-kafka", "strimzi-topic", "strimzi-user", "argocd-application", "argocd-project", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "opentelemetry-collector", "opentelemetry-instrumentation", "karpenter-node-pool", "karpenter-ec2-node-class", "secret-provider-class", "velero-schedule", "velero-restore", "sealed-secret", "gatekeeper-constraint", "tekton-pipeline-run", "argo-rollout-canary", "argo-rollout-blue-green", "argo-analysis-template", "metallb-address-pool", "metallb-l2-advertisement", "metallb-bgp-peer", "metallb-bgp-advertisement", "longhorn-recurring-job", "longhorn-backup-target", "capi-cluster", "knative-service", "knative-trigger"] } },
 } satisfies Meta<typeof FormByName>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -141,5 +141,8 @@ export const KnativeTrigger: Story = {
 export const MetalLBAddressPool: Story = {
   args: { name: "metallb-address-pool", initialValues: { cluster: "edge-ap-south-1", name: "warehouse", addresses: [{ range: "192.168.50.10-192.168.50.20" }], namespaces: [{ name: "storefront" }], priority: 5 } },
 }
+/** The parameters are the ones its template declares, each with its own default and what it is for. */
+export const ArgoWorkflow: Story = { args: { name: "argo-workflow", initialValues: { cluster: "staging-eu-west-1", namespace: "storefront", from: "Workflow template", template: "release" } } }
+export const ArgoCronWorkflow: Story = { args: { name: "argo-cron-workflow", initialValues: { cluster: "staging-eu-west-1", namespace: "payments", name: "weekly-ledger", template: "reconcile-ledger", timezone: "Europe/Madrid" } } }
 /** `itemsFrom`: its parameters and workspaces are the ones the pipeline declares, each with its own default. */
 export const TektonPipelineRun: Story = { args: { name: "tekton-pipeline-run", initialValues: { cluster: "staging-eu-west-1", namespace: "storefront", pipeline: "storefront-build" } } }

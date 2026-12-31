@@ -51,9 +51,11 @@ function newestBy(items: ClusterObject[], by: string): Map<string, ClusterObject
   for (const o of items) {
     const name = getPath(o, by)
     if (typeof name !== "string" || !name) continue
-    const key = keyOf(o, name)
-    const other = out.get(key)
-    if (!other || (o.metadata.creationTimestamp ?? "") > (other.metadata.creationTimestamp ?? "")) out.set(key, o)
+    // One that is cluster-wide (a ClusterWorkflowTemplate) is named from any namespace.
+    for (const key of new Set([keyOf(o, name), `${o.$cluster}//${name}`])) {
+      const other = out.get(key)
+      if (!other || (o.metadata.creationTimestamp ?? "") > (other.metadata.creationTimestamp ?? "")) out.set(key, o)
+    }
   }
   return out
 }

@@ -88,6 +88,8 @@ const CRITICAL = new Set([
   "pipelineinvalidgraph", "createrunfailed", "requiredworkspacemarkedoptional", "resourceverificationfailed", "pipelineruntimeout", "taskruntimeout",
   "pipelineruncouldntcancel", "pipelineruncouldnttimeout", "taskrunimagepullfailed", "createcontainerconfigerror", "podcreationfailed", "podadmissionfailed",
   "taskrunresolutionfailed", "taskrunvalidationfailed", "taskrunstoppedsidecarfailed", "taskrunresultlargerthanallowedlimit", "podevicted", "stepoom", "stepfailed", "sidecaroom", "sidecarfailed", "initcontainerfailed", "initcontaineroom",
+  // Argo Workflows: a schedule that can't start its workflow
+  "specerror", "submissionerror",
   // Sealed Secrets: no key of the controller's opens it, a Secret of its name is someone else's, or its Secret couldn't be written
   "unsealfailed", "secretnotmanaged", "updatefailed",
   // Karpenter: what keeps a pool or a node class from launching, and a node from coming up

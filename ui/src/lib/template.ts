@@ -84,10 +84,13 @@ const SPREAD = /^\s*\{\{\s*\.\.\.\s*([^}]+?)\s*\}\}\s*$/
  * replaces lists whole: `["{{...spec.managed.roles}}", { name: … }]`. An
  * object's `"..."` key spreads the object at its path into it, the keys
  * beside it winning: `{ "...": "{{spec.instances[0]}}", replicas: 3 }`, to
- * change one field of a list's item. A list item with `$each`, a list,
+ * change one field of a list's item; `$without` beside it lists the keys it
+ * leaves out: `{ "...": "{{spec}}", $without: [shutdown] }`. A list item with `$each`, a list,
  * stands for one of each of its entries, read as `item`:
  * `{ $each: "{{values.params}}", name: "{{item.name}}" }`; those whose `$when`
- * is off are left out. A `$when` may be conditions, as a `where` is, on what
+ * is off are left out. An object with `$each` and `$key` is one key for each
+ * instead: `{ $each: "{{status.nodes[*]}}", $key: "{{item.id}}", phase: Succeeded }`,
+ * to change some of a map's entries. A `$when` may be conditions, as a `where` is, on what
  * the templates read: `[{ path: item.kind, op: eq, value: Secret }]`.
  */
 export function renderDeep<T>(value: T, ctx: unknown, missing: string[] = []): T {
@@ -95,10 +98,7 @@ export function renderDeep<T>(value: T, ctx: unknown, missing: string[] = []): T
   if (Array.isArray(value)) {
     return value.flatMap((v) => {
       if (v && typeof v === "object" && "$each" in v) {
-        const { $each, ...each } = v as Record<string, unknown>
-        const list = renderDeep($each, ctx, [])
-        const items = (Array.isArray(list) ? list : []).map((item) => renderDeep(each, { ...(ctx as object), item }, missing))
-        return items.flatMap(({ $when = true, ...item }) => ($when === false || $when === "false" || $when === "" ? [] : [item]))
+        return renderEach(v as Record<string, unknown>, ctx, missing)
       }
       const spread = typeof v === "string" ? v.match(SPREAD) : null
       if (!spread) return [renderDeep(v, ctx, missing)]
@@ -106,15 +106,19 @@ export function renderDeep<T>(value: T, ctx: unknown, missing: string[] = []): T
       return Array.isArray(list) ? structuredClone(list) : []
     }) as T
   }
+  if (value && typeof value === "object" && "$each" in value && "$key" in value) {
+    return Object.fromEntries(renderEach(value as Record<string, unknown>, ctx, missing).map(({ $key, ...entry }) => [String($key), entry])) as T
+  }
   if (value && typeof value === "object") {
     const out: Record<string, unknown> = {}
     const spread = (value as Record<string, unknown>)["..."]
     if (spread !== undefined) {
       const base = renderDeep(spread, ctx, missing)
       if (base && typeof base === "object" && !Array.isArray(base)) Object.assign(out, structuredClone(base))
+      for (const k of ((value as Record<string, unknown>).$without as string[] | undefined) ?? []) delete out[k]
     }
     for (const [k, v] of Object.entries(value)) {
-      if (k === "...") continue
+      if (k === "..." || (k === "$without" && spread !== undefined)) continue
       if (k === "$when" && Array.isArray(v)) {
         out[k] = matchesWhere(ctx, v as Where[])
         continue
@@ -125,6 +129,13 @@ export function renderDeep<T>(value: T, ctx: unknown, missing: string[] = []): T
     return out as T
   }
   return value
+}
+
+/** One of the template for each entry of its `$each`, without those whose `$when` is off. */
+function renderEach({ $each, ...each }: Record<string, unknown>, ctx: unknown, missing: string[]): Record<string, unknown>[] {
+  const list = renderDeep($each, ctx, [])
+  const items = (Array.isArray(list) ? list : []).map((item) => renderDeep(each, { ...(ctx as object), item }, missing))
+  return items.flatMap(({ $when = true, ...item }) => ($when === false || $when === "false" || $when === "" ? [] : [item]))
 }
 
 /** Like `renderDeep`, but reports which placeholders could not be resolved. */

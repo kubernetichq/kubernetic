@@ -275,6 +275,7 @@ export function TopologyInspector({ topology = {}, onChange }: { topology: Topol
           The Topology tab follows <code>ownerReferences</code> by itself. Say here what else its objects manage: nothing selects by owner, so a type that runs pods names them. Templated against the object as <code>{"{{object}}"}</code>.
         </p>
         <TextField label="Pods it runs" value={topology.pods} onChange={(pods) => set({ pods: text(pods) })} mono placeholder="e.g. {{object.spec.selector.matchLabels}}" />
+        <YamlField label="…and what tells them apart" value={topology.podGroups} onChange={(podGroups) => set({ podGroups: podGroups as TopologySpec["podGroups"] })} rows={2} hint="Where each runs something else (a workflow's steps), {by: a path in a pod, kind: Step}: the Logs tab lists each by itself." />
         <TextField label="Pods it sends to" value={topology.selects} onChange={(selects) => set({ selects: text(selects) })} mono placeholder="e.g. {{object.spec.selector}}" hint="Without managing them, as a Service: beneath it on dashed edges." />
         <TextField label="What it scales" value={topology.scales} onChange={(scales) => set({ scales: text(scales) })} mono placeholder="e.g. spec.scaleTargetRef" hint="A path to the workload it names: beneath it on a dashed edge, with what that runs." />
         <SwitchField label="Passthrough: what's beneath shows what's above it" checked={topology.passthrough} onChange={(passthrough) => set({ passthrough })} />

@@ -4,8 +4,8 @@ import { cronText, nextRun } from "@/lib/cron"
 import { CopyButton } from "./CopyButton"
 
 /** A cron expression, hovering says it in words. */
-export function CronText({ expression }: { expression: string }) {
-  const text = cronText(expression)
+export function CronText({ expression, zone }: { expression: string; zone?: string }) {
+  const text = cronText(expression, zone)
   const shown = <span className="font-mono text-xs whitespace-nowrap">{expression}</span>
   if (!text) return shown
   return (

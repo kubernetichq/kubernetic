@@ -95,6 +95,17 @@ export const ArgoRolloutUndo: Story = {
     await waitFor(() => expect(canvasElement.ownerDocument.querySelector("[role=dialog] .cm-content")?.textContent ?? "").toContain("recommendations:1.8.0"))
   },
 }
+/** Submit, from a workflow template, asks for the parameters it declares. */
+export const ArgoWorkflowTemplateSubmit: Story = {
+  args: { objRef: { cluster: "staging-eu-west-1", group: "argoproj.io", version: "v1alpha1", resource: "workflowtemplates", namespace: "storefront", name: "release" } },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole("button", { name: /^More actions/ }))
+    await waitFor(() => expect(body.getByRole("menuitem", { name: /^Submit/ })).not.toHaveAttribute("aria-disabled"))
+    await userEvent.click(body.getByRole("menuitem", { name: /^Submit/ }))
+    await waitFor(() => expect(body.getByRole("dialog")).toHaveTextContent("The branch, tag or commit to release."))
+  },
+}
 /** An action's `form`: Start opens the Form that asks for the pipeline's own parameters, filled in from it. */
 export const TektonPipelineStart: Story = {
   args: { objRef: { cluster: "staging-eu-west-1", group: "tekton.dev", version: "v1", resource: "pipelines", namespace: "storefront", name: "storefront-build" } },

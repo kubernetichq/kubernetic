@@ -67,7 +67,7 @@ spec:
       resources: [repositories, pullrequests]
       verbs: [get, list]
   ui:
-    pages: [home, self-service, storage, argocd, argo-rollouts, tekton, flux, github]
+    pages: [home, self-service, storage, argocd, argo-rollouts, argo-workflows, tekton, flux, github]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy
@@ -112,14 +112,14 @@ spec:
       resources: ["*"]
       verbs: [get, list, watch]
   ui:
-    pages: [payments, workloads, argo-rollouts, tekton, autoscaling, keda, events, monitoring, opentelemetry, cnpg, secrets-store, sealed-secrets, kyverno, gatekeeper, trivy, crossplane]
+    pages: [payments, workloads, argo-rollouts, argo-workflows, tekton, autoscaling, keda, events, monitoring, opentelemetry, cnpg, secrets-store, sealed-secrets, kyverno, gatekeeper, trivy, crossplane]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy
 metadata:
   name: sre-oncall
 spec:
-  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, promote, abort and undo Argo Rollouts, run again and cancel Tekton runs, Flux reconcile and suspend, Postgres scale, restart, roles and backups, Velero backups, restores and pausing schedules, scaling and pausing Prometheus and Alertmanager, pausing Crossplane, pausing KEDA, raising a Karpenter pool's limits, scaling OpenShift's MachineSets and pausing its MachineConfigPools).
+  description: On-call can see everything and take the usual remediation actions (scale, restart, delete pods, cordon, sync, promote, abort and undo Argo Rollouts, run again and cancel Tekton runs and Argo Workflows, Flux reconcile and suspend, Postgres scale, restart, roles and backups, Velero backups, restores and pausing schedules, scaling and pausing Prometheus and Alertmanager, pausing Crossplane, pausing KEDA, raising a Karpenter pool's limits, scaling OpenShift's MachineSets and pausing its MachineConfigPools).
   subjects:
     - kind: Group
       name: sre-oncall
@@ -136,6 +136,15 @@ spec:
     - clusters: ["*"]
       apiGroups: [argoproj.io]
       resources: [rollouts, rollouts/status]
+      verbs: [patch]
+    # Argo Workflows: one that failed for no fault of its own is submitted again, one that hangs is stopped, a schedule is run now or held.
+    - clusters: ["*"]
+      apiGroups: [argoproj.io]
+      resources: [workflows]
+      verbs: [create, patch]
+    - clusters: ["*"]
+      apiGroups: [argoproj.io]
+      resources: [cronworkflows]
       verbs: [patch]
     # Tekton: a run that failed for no fault of its own is run again, one that hangs is cancelled.
     - clusters: ["*"]
@@ -218,7 +227,7 @@ spec:
       resources: ["*"]
       verbs: [patch]
   ui:
-    pages: [home, workloads, events, monitoring, opentelemetry, nodes, openshift, olm, autoscaling, keda, karpenter, cluster-api, storage, snapshots, velero, longhorn, gateway, traefik, istio, calico, cilium, metallb, knative, certificates, secrets-store, sealed-secrets, argocd, argo-rollouts, tekton, flux, cnpg, crunchy-postgres, strimzi, kyverno, gatekeeper, trivy, crossplane, payments, access]
+    pages: [home, workloads, events, monitoring, opentelemetry, nodes, openshift, olm, autoscaling, keda, karpenter, cluster-api, storage, snapshots, velero, longhorn, gateway, traefik, istio, calico, cilium, metallb, knative, certificates, secrets-store, sealed-secrets, argocd, argo-rollouts, argo-workflows, tekton, flux, cnpg, crunchy-postgres, strimzi, kyverno, gatekeeper, trivy, crossplane, payments, access]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy

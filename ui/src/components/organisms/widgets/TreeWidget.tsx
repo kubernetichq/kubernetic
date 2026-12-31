@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/atoms/EmptyState"
 import { ResourceGraph, type GraphBadge, type GraphNode } from "@/components/molecules/ResourceGraph"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useFillHeight } from "@/hooks/use-fill-height"
-import { parseApiVersion } from "@/lib/k8s"
+import { formatDuration, parseApiVersion } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
 import { paths } from "@/lib/routing"
 import { intentOf } from "@/lib/status"
@@ -17,6 +17,7 @@ import { columnText } from "../CellValue"
 import { useDetailsPanel, usePanelRow, usePanelShowing } from "../detailsPanel"
 import { OwnershipTopology } from "./OwnershipTopology"
 import { useBound } from "./pageState"
+import { StepsGraph } from "./StepsGraph"
 import { byKindThenName, liveBadge, parseEntries } from "./treeNodes"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
 
@@ -30,10 +31,11 @@ export const DEFAULT_TREE_CHILDREN: TreeChildType[] = [
 
 const ownerKey = (kind: string, namespace: string | undefined, name: string) => `${kind}|${namespace ?? ""}|${name}`
 
-function badgesOf(columns: Column[] | undefined, obj: unknown): GraphBadge[] {
+export function badgesOf(columns: Column[] | undefined, obj: unknown): GraphBadge[] {
   return (columns ?? []).flatMap((c) => {
-    const value = columnText(c, obj)
-    if (!value) return []
+    const text = columnText(c, obj)
+    if (!text) return []
+    const value = c.format === "duration" ? formatDuration(Number(text) * 1000) : text
     return [{ label: c.header, value, intent: c.format === "status" ? intentOf(value, c.intents) : undefined }]
   })
 }
@@ -42,6 +44,7 @@ function badgesOf(columns: Column[] | undefined, obj: unknown): GraphBadge[] {
 export function TreeWidget({ widget }: { widget: TreeWidgetSpec }) {
   const { value, missing } = useBound(widget.source)
   const source = !missing.length && value && typeof value === "object" ? (value as ClusterObject) : undefined
+  if (source && widget.steps) return <StepsGraph widget={widget} steps={widget.steps} source={source} />
   if (source && !missing.length) return widget.owners ? <OwnershipTopology key={source.metadata.uid} widget={widget} source={source} /> : <ResourceTree widget={widget} source={source} />
   return (
     <WidgetFrame title={widget.title} description={widget.description}>

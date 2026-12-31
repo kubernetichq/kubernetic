@@ -86,6 +86,7 @@ actions:
     - { group: velero.io, kind: DownloadRequest }       # its Download log
     - { group: tekton.dev, kind: PipelineRun }          # a Tekton PipelineRun's Run again
     - { group: tekton.dev, kind: TaskRun }              # a TaskRun's Run again
+    - { group: argoproj.io, kind: Workflow }            # an Argo Workflow's Submit again, a CronWorkflow's Run now
     - { group: longhorn.io, kind: Snapshot }            # a Longhorn Volume's Take snapshot
     - { group: longhorn.io, kind: Backup }              # a Longhorn Snapshot's Back up
 # Whether the portal checks for a newer version of itself, at start and once a
